@@ -65,6 +65,7 @@ import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 @Composable
 fun LibraryRoute(
     onChooseFolders: () -> Unit,
+    onOpenBook: (BookItem) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
@@ -86,6 +87,7 @@ fun LibraryRoute(
         onRefresh = viewModel::refresh,
         onAllowAccess = { openAllFilesAccess(context) },
         onChooseFolders = onChooseFolders,
+        onOpenBook = onOpenBook,
         onSort = viewModel::setSort,
         onLayout = viewModel::setLayout,
         modifier = modifier,
@@ -104,6 +106,7 @@ fun LibraryScreen(
     onRefresh: () -> Unit,
     onAllowAccess: () -> Unit,
     onChooseFolders: () -> Unit,
+    onOpenBook: (BookItem) -> Unit,
     onSort: (SortBy) -> Unit,
     onLayout: (Layout) -> Unit,
     modifier: Modifier = Modifier,
@@ -149,7 +152,7 @@ fun LibraryScreen(
                         onClick = onChooseFolders,
                     )
                 }
-            else -> Views(state, onRefresh, onOpenFolder)
+            else -> Views(state, onRefresh, onOpenFolder, onOpenBook)
         }
     }
     if (sorting) {
@@ -169,6 +172,7 @@ private fun Views(
     state: LibraryUiState,
     onRefresh: () -> Unit,
     onOpenFolder: (String?) -> Unit,
+    onOpenBook: (BookItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val saved = rememberSaveableStateHolder()
@@ -178,18 +182,22 @@ private fun Views(
         modifier = modifier.fillMaxSize(),
     ) {
         when (state.view) {
-            LibraryView.Home -> saved.SaveableStateProvider("home") { Home(state) }
+            LibraryView.Home -> saved.SaveableStateProvider("home") { Home(state, onOpenBook) }
             // Each folder too, so going back up returns to where you were.
             LibraryView.Folders ->
                 saved.SaveableStateProvider("folders/${state.shelf?.folder}") {
-                    Folders(state, onOpenFolder)
+                    Folders(state, onOpenFolder, onOpenBook)
                 }
         }
     }
 }
 
 @Composable
-private fun Home(state: LibraryUiState, modifier: Modifier = Modifier) {
+private fun Home(
+    state: LibraryUiState,
+    onOpenBook: (BookItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val recent = state.recent ?: return
     val finding = state.finding
     LazyColumn(
@@ -199,7 +207,9 @@ private fun Home(state: LibraryUiState, modifier: Modifier = Modifier) {
         when {
             recent.isNotEmpty() -> {
                 item(key = "recent") { Section(stringResource(R.string.library_recent)) }
-                items(recent, key = { it.path }) { BookRow(it) }
+                items(recent, key = { it.path }) {
+                    BookRow(it, Modifier.clickable { onOpenBook(it) })
+                }
             }
             finding != null ->
                 item(key = "finding") {
@@ -242,6 +252,7 @@ private fun Section(title: String, modifier: Modifier = Modifier) {
 private fun Folders(
     state: LibraryUiState,
     onOpenFolder: (String?) -> Unit,
+    onOpenBook: (BookItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shelf = state.shelf ?: return
@@ -271,13 +282,13 @@ private fun Folders(
                     )
                 }
             }
-            books(shelf, covers = state.folders.layout == Layout.Covers)
+            books(shelf, covers = state.folders.layout == Layout.Covers, onOpenBook)
         }
     }
 }
 
 /** The folder's own books: rows, or covers with room above and below. */
-private fun LazyGridScope.books(shelf: Shelf, covers: Boolean) {
+private fun LazyGridScope.books(shelf: Shelf, covers: Boolean, onOpenBook: (BookItem) -> Unit) {
     when {
         shelf.folder != null && shelf.books.isEmpty() && shelf.folders.isEmpty() ->
             item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
@@ -293,12 +304,12 @@ private fun LazyGridScope.books(shelf: Shelf, covers: Boolean) {
                 Spacer(Modifier.height(14.dp))
             }
             items(shelf.books, key = { "book/${it.path}" }) {
-                BookTile(it, Modifier.padding(bottom = 18.dp))
+                BookTile(it, Modifier.clickable { onOpenBook(it) }.padding(bottom = 18.dp))
             }
         }
         else ->
             items(shelf.books, key = { "book/${it.path}" }, span = { GridItemSpan(maxLineSpan) }) {
-                BookRow(it)
+                BookRow(it, Modifier.clickable { onOpenBook(it) })
             }
     }
 }

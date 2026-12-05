@@ -13,3 +13,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
   what was added recently; Folders shows the real folders that hold books, as a list or as covers,
   sorted by title, author or date added. Kendai looks again each time it opens and when the list is
   pulled down, and the library's folders can be changed in Settings without touching a file.
+- Reading EPUB books. A book opens where it was left, on a page that fills the screen; taps at the
+  sides, swipes and the volume keys turn pages, and a tap in the middle brings the bars: the
+  chapter, the contents, how far through the book, the time left in the chapter and the night
+  theme. The Appearance sheet sets the theme (Paper, Sepia, Dusk or Night), the font (Literata,
+  Atkinson Hyperlegible or IBM Plex Serif), the size, spacing, margins and justifying for every
+  book, and pages or scrolling for each one. In e-ink, books are black on white and always turn
+  pages. A book locked with DRM says so.

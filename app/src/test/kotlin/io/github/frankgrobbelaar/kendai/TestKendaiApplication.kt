@@ -1,11 +1,13 @@
 package io.github.frankgrobbelaar.kendai
 
 import androidx.room.Room
+import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.places.Places
 import java.io.File
 import java.nio.file.Files
 import kotlin.io.path.invariantSeparatorsPathString
@@ -27,7 +29,9 @@ class TestKendaiApplication : KendaiApplication() {
             Room.inMemoryDatabaseBuilder(this, LibraryDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
+        val scope = CoroutineScope(SupervisorJob())
         AppContainer(
+            scope = scope,
             settings = KendaiSettings(MemoryStore()),
             einkScreen = false,
             storageAccess = { granted },
@@ -36,10 +40,12 @@ class TestKendaiApplication : KendaiApplication() {
                     dao = database.library(),
                     files = DeviceFileSystem(),
                     covers = Covers(File(root, ".covers")),
-                    scope = CoroutineScope(SupervisorJob()),
+                    scope = scope,
                     storageRoot = root,
                 ),
             suggestions = FolderSuggestions(DeviceFileSystem(), root),
+            opener = BookOpener(this),
+            places = Places(database.places()),
         )
     }
 

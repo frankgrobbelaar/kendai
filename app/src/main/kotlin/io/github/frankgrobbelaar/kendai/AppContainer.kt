@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
+import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.DeviceStorageAccess
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
@@ -14,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.places.Places
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,12 +23,16 @@ import kotlinx.coroutines.SupervisorJob
 
 /** Kendai's long-lived parts, made once for the process and handed to what needs them. */
 class AppContainer(
+    /** Work that outlives any one screen, such as looking for books or saving a place. */
+    val scope: CoroutineScope,
     val settings: KendaiSettings,
     /** Whether the screen is e-ink, which turns e-ink mode on unless Settings says otherwise. */
     val einkScreen: Boolean,
     val storageAccess: StorageAccess,
     val library: Library,
     val suggestions: FolderSuggestions,
+    val opener: BookOpener,
+    val places: Places,
 )
 
 /** Kendai's parts on a real device. */
@@ -34,7 +40,9 @@ fun deviceContainer(context: Context): AppContainer {
     val files = DeviceFileSystem()
     val root = deviceStorageRoot()
     val database = Room.databaseBuilder(context, LibraryDatabase::class.java, "library").build()
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     return AppContainer(
+        scope = scope,
         settings =
             KendaiSettings(
                 PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") }
@@ -46,11 +54,12 @@ fun deviceContainer(context: Context): AppContainer {
                 dao = database.library(),
                 files = files,
                 covers = Covers(File(context.filesDir, "covers")),
-                // Looking for books outlives any one screen: it's the app's.
-                scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                scope = scope,
                 storageRoot = root,
             ),
         suggestions = FolderSuggestions(files, root),
+        opener = BookOpener(context),
+        places = Places(database.places()),
     )
 }
 

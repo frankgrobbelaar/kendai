@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.library
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Embedded
@@ -12,6 +13,9 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import io.github.frankgrobbelaar.kendai.places.LayoutEntity
+import io.github.frankgrobbelaar.kendai.places.PlaceEntity
+import io.github.frankgrobbelaar.kendai.places.PlacesDao
 import kotlinx.coroutines.flow.Flow
 
 /** A book, known by its fingerprint wherever its files are. Kept when its files go. */
@@ -102,7 +106,21 @@ abstract class LibraryDao {
     abstract fun shelved(): Flow<List<ShelvedBook>>
 }
 
-@Database(entities = [BookEntity::class, CopyEntity::class, FolderEntity::class], version = 1)
+@Database(
+    entities =
+        [
+            BookEntity::class,
+            CopyEntity::class,
+            FolderEntity::class,
+            PlaceEntity::class,
+            LayoutEntity::class,
+        ],
+    version = 2,
+    // 2: where each book was left, and pages or scrolling for each book.
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
+
+    abstract fun places(): PlacesDao
 }

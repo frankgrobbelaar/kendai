@@ -1,0 +1,144 @@
+package io.github.frankgrobbelaar.kendai.ui.reader
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.readium.r2.shared.publication.Href
+import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.Url
+import org.readium.r2.shared.util.mediatype.MediaType
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class ContentsTest {
+    private fun url(href: String) = Url(href)!!
+
+    private fun link(href: String, title: String? = null, children: List<Link> = emptyList()) =
+        Link(href = Href(url(href)), title = title, children = children)
+
+    private fun pagesOf(href: String, count: Int) =
+        List(count) { Locator(href = url(href), mediaType = MediaType.XHTML) }
+
+    // Three resources: a cover page, then two chapters of 3 and 4 pages.
+    private val readingOrder = listOf(link("cover.xhtml"), link("ch1.xhtml"), link("ch2.xhtml"))
+    private val pages =
+        Pages(listOf(pagesOf("cover.xhtml", 1), pagesOf("ch1.xhtml", 3), pagesOf("ch2.xhtml", 4)))
+
+    @Test
+    fun `pages are counted from 1, across the book's resources`() {
+        assertEquals(8, pages.total)
+        assertEquals(1, pages.startOf(0))
+        assertEquals(2, pages.startOf(1))
+        assertEquals(5, pages.startOf(2))
+        assertEquals(9, pages.endOf(2))
+    }
+
+    @Test
+    fun `a spot in the book is the page that starts there`() {
+        assertEquals(url("cover.xhtml"), pages.locatorAt(0.0)?.href)
+        assertEquals(url("ch1.xhtml"), pages.locatorAt(0.3)?.href)
+        assertEquals(url("ch2.xhtml"), pages.locatorAt(1.0)?.href)
+        assertNull(Pages(emptyList()).locatorAt(0.5))
+    }
+
+    @Test
+    fun `dragging through the book names the page it would go to`() {
+        assertEquals(1, pageAt(0.0, 8))
+        // 0.3 of 8 pages is 2.4 pages in: on page 3, where locatorAt goes.
+        assertEquals(3, pageAt(0.3, 8))
+        assertEquals(8, pageAt(1.0, 8))
+        assertEquals(1, pageAt(0.5, 1))
+    }
+
+    @Test
+    fun `the contents keep their depth, and lines without a title or a resource are left out`() {
+        val toc =
+            listOf(
+                link("cover.xhtml"),
+                link(
+                    "ch1.xhtml",
+                    "Chapter 1",
+                    children = listOf(link("ch1.xhtml#scene-2", "A second scene")),
+                ),
+                link("missing.xhtml", "Not in the book"),
+                link("ch2.xhtml", "Chapter 2"),
+            )
+
+        val contents = contentsOf(toc, readingOrder, pages)
+
+        assertEquals(
+            listOf(
+                ContentsItem("Chapter 1", 0, 2, url("ch1.xhtml"), 1),
+                ContentsItem("A second scene", 1, 2, url("ch1.xhtml#scene-2"), 1),
+                ContentsItem("Chapter 2", 0, 5, url("ch2.xhtml"), 2),
+            ),
+            contents,
+        )
+    }
+
+    @Test
+    fun `where you are says the chapter and about how long it has left`() {
+        val contents =
+            contentsOf(
+                listOf(link("ch1.xhtml", "Chapter 1"), link("ch2.xhtml", "Chapter 2")),
+                readingOrder,
+                pages,
+            )
+
+        val inChapter2 = whereaboutsOf(6, resource = 2, progression = 0.7, contents, pages)
+
+        assertEquals("Chapter 2", inChapter2.chapter)
+        assertEquals(1, inChapter2.contentsIndex)
+        assertEquals(8, inChapter2.pages)
+        assertEquals(70, inChapter2.percent)
+        // Pages 7 and 8 are left after page 6.
+        assertEquals(2, inChapter2.minutesLeft)
+    }
+
+    @Test
+    fun `a file with a chapter and its scenes is in the chapter, and so is the file after it`() {
+        val contents =
+            contentsOf(
+                listOf(
+                    link("ch1.xhtml", "Part One"),
+                    link("ch1.xhtml", "Chapter 1"),
+                    link("ch1.xhtml#scene-2", "A second scene"),
+                ),
+                readingOrder,
+                pages,
+            )
+
+        // Where the scene starts isn't known, so all of the file is in the chapter at its start.
+        assertEquals("Chapter 1", whereaboutsOf(4, resource = 1, 0.4, contents, pages).chapter)
+        // The next file has no lines, so it's after the scene, wherever that started.
+        assertEquals(
+            "A second scene",
+            whereaboutsOf(6, resource = 2, 0.6, contents, pages).chapter,
+        )
+    }
+
+    @Test
+    fun `a file whose lines all have fragments is in its first one`() {
+        val contents =
+            contentsOf(
+                listOf(link("ch1.xhtml#one", "Chapter 1"), link("ch1.xhtml#two", "Chapter 2")),
+                readingOrder,
+                pages,
+            )
+
+        assertEquals("Chapter 1", whereaboutsOf(3, resource = 1, 0.3, contents, pages).chapter)
+    }
+
+    @Test
+    fun `before the first chapter there's no chapter, and the last page has none left`() {
+        val contents = contentsOf(listOf(link("ch1.xhtml", "Chapter 1")), readingOrder, pages)
+
+        assertNull(whereaboutsOf(1, resource = 0, progression = 0.0, contents, pages).chapter)
+        assertEquals(
+            0,
+            whereaboutsOf(4, resource = 1, progression = 0.4, contents, pages).minutesLeft,
+        )
+    }
+}

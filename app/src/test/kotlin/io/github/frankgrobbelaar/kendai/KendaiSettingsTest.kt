@@ -36,4 +36,56 @@ class KendaiSettingsTest {
 
         assertEquals(SortAndView(SortBy.Author, Layout.Covers), settings.choices.first().folders)
     }
+
+    @Test
+    fun `the reading look starts on Paper in Literata, and keeps each choice`() = runTest {
+        val settings = KendaiSettings(MemoryStore())
+        assertEquals(ReadingLook(), settings.choices.first().reading)
+
+        settings.setReadingTheme(ReadingTheme.Sepia)
+        settings.setReadingFont(ReadingFont.AtkinsonHyperlegible)
+        settings.setReadingSpacing(Spacing.Loose)
+        settings.setReadingMargins(Margins.Wide)
+        settings.setReadingJustify(false)
+
+        assertEquals(
+            ReadingLook(
+                theme = ReadingTheme.Sepia,
+                dayTheme = ReadingTheme.Sepia,
+                font = ReadingFont.AtkinsonHyperlegible,
+                spacing = Spacing.Loose,
+                margins = Margins.Wide,
+                justify = false,
+            ),
+            settings.choices.first().reading,
+        )
+    }
+
+    @Test
+    fun `night goes back to the day theme it came from`() = runTest {
+        val settings = KendaiSettings(MemoryStore())
+        settings.setReadingTheme(ReadingTheme.Dusk)
+
+        settings.toggleNight()
+        assertEquals(ReadingTheme.Night, settings.choices.first().reading.theme)
+
+        settings.toggleNight()
+        assertEquals(ReadingTheme.Dusk, settings.choices.first().reading.theme)
+    }
+
+    @Test
+    fun `the text size steps from where it is, within the sizes offered`() = runTest {
+        val settings = KendaiSettings(MemoryStore())
+        val start = ReadingLook().size
+
+        // Two quick taps are two steps, even before the first is seen.
+        settings.stepReadingSize(1)
+        settings.stepReadingSize(1)
+        assertEquals(start + 2, settings.choices.first().reading.size)
+
+        settings.stepReadingSize(-100)
+        assertEquals(12, settings.choices.first().reading.size)
+        settings.stepReadingSize(100)
+        assertEquals(32, settings.choices.first().reading.size)
+    }
 }

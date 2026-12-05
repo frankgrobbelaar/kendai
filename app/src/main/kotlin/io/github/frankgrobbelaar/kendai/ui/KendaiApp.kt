@@ -43,6 +43,8 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationBar
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationRail
 import io.github.frankgrobbelaar.kendai.ui.kit.Place
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryRoute
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
+import io.github.frankgrobbelaar.kendai.ui.reader.ReaderRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.SettingsRoute
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
@@ -86,6 +88,8 @@ fun KendaiApp(modifier: Modifier = Modifier) {
     Frame(
         place = place,
         placesShown = history.size == 1,
+        // A book has the whole screen, under Android's bars and the reader's own.
+        edgeToEdge = history.lastOrNull() is ReadBook,
         onSelect = { place = it },
         modifier = modifier,
     ) { screensModifier ->
@@ -104,12 +108,14 @@ fun KendaiApp(modifier: Modifier = Modifier) {
 
 /**
  * The places' bar along the bottom, or rail down the side when the window is wide, while
- * [placesShown], and the [screens] beside them, kept clear of Android's bars.
+ * [placesShown], and the [screens] beside them, kept clear of Android's bars unless they're
+ * [edgeToEdge].
  */
 @Composable
 private fun Frame(
     place: Place,
     placesShown: Boolean,
+    edgeToEdge: Boolean,
     onSelect: (Place) -> Unit,
     modifier: Modifier = Modifier,
     screens: @Composable (Modifier) -> Unit,
@@ -118,13 +124,21 @@ private fun Frame(
         modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .then(
+                if (edgeToEdge) Modifier
+                else
+                    Modifier.windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                    )
+            )
     ) {
         val wide = maxWidth >= RAIL_FROM
         // Without the bar along the bottom, the screens keep clear of Android's own.
         val clear =
-            Modifier.statusBarsPadding()
-                .then(if (wide || !placesShown) Modifier.navigationBarsPadding() else Modifier)
+            if (edgeToEdge) Modifier
+            else
+                Modifier.statusBarsPadding()
+                    .then(if (wide || !placesShown) Modifier.navigationBarsPadding() else Modifier)
         // One place for the screens either way, so they keep their state when the window changes.
         Row(Modifier.fillMaxSize()) {
             if (wide && placesShown) {
@@ -208,15 +222,41 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, onChooseFold
     entryProvider {
         // Each place keeps its own state for a screen, should two places ever open the same one.
         val keyIn: (NavKey) -> Any = { "${place.name}/$it" }
-        entry<LibraryHome>(keyIn) { LibraryRoute(onChooseFolders = onChooseFolders) }
+        entry<LibraryHome>(keyIn) {
+            LibraryRoute(
+                onChooseFolders = onChooseFolders,
+                onOpenBook = {
+                    history.open(ReadBook(it.fingerprint, it.path), from = LibraryHome)
+                },
+            )
+        }
+        entry<ReadBook>(keyIn) { book ->
+            ReaderRoute(book = book, onBack = { history.leave(book) })
+        }
         entry<JobsHome>(keyIn) { JobsScreen() }
         entry<SettingsHome>(keyIn) {
-            SettingsRoute(onLibraryFolders = { history.add(LibraryFolders) })
+            SettingsRoute(onLibraryFolders = { history.open(LibraryFolders, from = SettingsHome) })
         }
         entry<LibraryFolders>(keyIn) {
-            LibraryFoldersRoute(onBack = { history.removeLastOrNull() })
+            LibraryFoldersRoute(onBack = { history.leave(LibraryFolders) })
         }
     }
+
+/**
+ * Opens [key]'s screen over [from]'s, if that's still on top: a second tap on what opens it, while
+ * the new screen fades in, doesn't open it twice.
+ */
+private fun NavBackStack<NavKey>.open(key: NavKey, from: NavKey) {
+    if (lastOrNull() == from) add(key)
+}
+
+/**
+ * Back from [key]'s screen, if it's still on top: a second tap on its back button while it fades
+ * out doesn't take the screen under it too.
+ */
+private fun NavBackStack<NavKey>.leave(key: NavKey) {
+    if (lastOrNull() == key) removeLastOrNull()
+}
 
 /** Screens change with a short, calm crossfade; in e-ink, at once. */
 private fun screenChange(eink: Boolean): ContentTransform =

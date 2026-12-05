@@ -94,6 +94,57 @@
     <string name="view_covers">Covers</string>
     <string name="view_list">List</string>
 
+    <string name="reader_contents">Contents</string>
+    <string name="reader_appearance">Appearance</string>
+    <string name="reader_night">Night theme</string>
+    <string name="reader_day">Day theme</string>
+    <string name="reader_page">Page %1$d of %2$d</string>
+    <string name="reader_page_percent">Page %1$d of %2$d · %3$d%%</string>
+    <plurals name="reader_minutes_left">
+        <item quantity="one">%d min left in chapter</item>
+        <item quantity="other">%d min left in chapter</item>
+    </plurals>
+    <string name="reader_last_minute">Less than a minute left in chapter</string>
+    <plurals name="reader_pages">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+    <string name="reader_you_are_here">You\'re on page %d</string>
+    <string name="reader_how_far">How far through the book</string>
+    <string name="reader_no_contents">This book doesn\'t list its contents.</string>
+    <string name="reader_theme">Theme</string>
+    <string name="reader_theme_paper">Paper</string>
+    <string name="reader_theme_sepia">Sepia</string>
+    <string name="reader_theme_dusk">Dusk</string>
+    <string name="reader_theme_night">Night</string>
+    <string name="reader_font">Font</string>
+    <string name="reader_font_literata" translatable="false">Literata</string>
+    <string name="reader_font_atkinson" translatable="false">Atkinson Hyperlegible</string>
+    <string name="reader_font_plex" translatable="false">IBM Plex Serif</string>
+    <string name="reader_size">Size</string>
+    <string name="reader_smaller">Smaller text</string>
+    <string name="reader_larger">Larger text</string>
+    <string name="reader_spacing">Line spacing</string>
+    <string name="reader_spacing_tight">Tight</string>
+    <string name="reader_spacing_normal">Normal</string>
+    <string name="reader_spacing_loose">Loose</string>
+    <string name="reader_margins">Margins</string>
+    <string name="reader_margins_narrow">Narrow</string>
+    <string name="reader_margins_normal">Medium</string>
+    <string name="reader_margins_wide">Wide</string>
+    <string name="reader_justify">Justify</string>
+    <string name="reader_layout">Pages or scrolling, for this book</string>
+    <string name="reader_pages_layout">Pages</string>
+    <string name="reader_scrolling">Scrolling</string>
+    <string name="reader_missing_title">This book isn\'t where it was</string>
+    <string name="reader_missing_body">Kendai couldn\'t find %s. It may have been moved or deleted; the library looks again when you pull it down.</string>
+    <string name="reader_not_yet_title">Kendai can\'t open this yet</string>
+    <string name="reader_not_yet_body">Kendai opens EPUB books for now. PDFs, comics, plain-text guides and fixed-layout books come in the next updates.</string>
+    <string name="reader_damaged_title">Kendai can\'t read this book</string>
+    <string name="reader_damaged_body">%s looks damaged, or isn\'t what its name says. Another app may be able to open it.</string>
+    <string name="reader_locked_title">This book is locked</string>
+    <string name="reader_locked_body">%s is locked with DRM to the app of the shop it came from. Kendai only opens books without DRM.</string>
+
     <string name="settings_appearance">Appearance</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_system">System</string>

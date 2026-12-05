@@ -13,7 +13,7 @@ UI → ViewModel → repository → data source, with one owner for each piece o
 | `library/` | Finding books in the library's folders, their details and covers, and the views |
 | `books/` | Opening each format as something a reader can show, and the converters |
 | `places/` | Fingerprints, where each book was left, bookmarks and highlights |
-| `reader/` | The reading screens: Readium's readers, the text-guide reader, and the bars and panels they share |
+| `ui/reader/` | The reading screens: Readium's readers, the text-guide reader, and the bars and panels they share |
 | `sync/` | Keeping devices in step through the server folder |
 | `jobs/` | Downloads, file changes and Clean up, in a foreground service |
 | `cleanup/` | Mending pages, recognising text, and writing the new file |
@@ -29,7 +29,7 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 
 | Format | How it's read |
 | --- | --- |
-| EPUB | Readium's streamer and EPUB reader, reflowable or fixed layout |
+| EPUB | Readium's streamer, and its Compose navigator for reflowable books (`ReflowableWebRendition`); fixed layout comes with PDFs and comics |
 | FB2, MOBI, AZW, AZW3, Markdown, HTML | Converted on the device into a web publication in the cache (XHTML chapters, styles, images, contents), then read by the same EPUB reader |
 | PDF | Readium's PDF reader with its PDFium adapter: pages, zoom, the outline, text search and selection |
 | CBZ, CBR, CB7, CBT | Readium's image reader. CBZ opens directly; the others are read through archive readers behind Readium's container interface, without unpacking whole archives |
@@ -46,8 +46,25 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   lines in a fixed-width font sized to the guide's width. Sections come from the guide's own table
   of contents and section codes. Search streams through the file. Prose in a text file can switch
   to the reflowed reader by being converted like Markdown.
+- **Books locked with DRM** don't open: Readium reads them only as far as their contents, and the
+  reader says the book is locked.
 - **Licences:** Readium is BSD, PDFium BSD and Apache, Commons Compress Apache, commonmark BSD and
-  jsoup MIT. All fit kendai's MIT licence.
+  jsoup MIT. All fit kendai's MIT licence. Readium's Nimbus fonts, GPL stand-ins for Times and
+  Helvetica in fixed-layout books, are left out of the app by `ignoreAssetsPattern`.
+- **Why Readium's Compose navigator:** kendai has one activity and is built in Compose. Readium's
+  older navigators are fragments, which a single Compose activity can only host by working around
+  fragments being restored before the book is open again. The Compose navigators are experimental
+  (they lack key events and resource errors, among others, which kendai doesn't need from them), so
+  kendai pins Readium's version and handles page-turn keys itself. They also never destroy their
+  WebViews, which can go on loading a page after the reader has gone, so an opened book's files
+  (`BookFiles`) answer with an error once it's closed, where a closed ZIP would crash kendai. If the
+  Compose navigators let kendai down, the fragment navigators can be hosted after all.
+- **The reader's fonts** live in `assets/fonts`, where Readium serves them to books, and are
+  declared by family: Literata (variable, upright and italic), Atkinson Hyperlegible and IBM Plex
+  Serif (regular, italic, bold and bold italic). Their licences are in `licenses/`.
+- **Readium needs Java's newer APIs** on Android 11, so the app turns on core library desugaring.
+  Its library, `desugar_jdk_libs`, is part of Java's own class library, under the GPL 2 with the
+  Classpath Exception, which lets an app link it while keeping its own licence.
 
 ## Where you left off
 
@@ -57,9 +74,11 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 - **Places:** for the Readium formats, Readium's locator (the chapter, the progression through it
   and the book, and a few words of text either side); for text guides, the line. Each place records
   when it was made and on which device.
-- **Saving:** the reader's ViewModel writes the place to Room a moment after each change, and when
-  the book is left. Room's write-ahead log makes each write survive the process ending. A place is
-  never held only in memory.
+- **Saving:** the reader's ViewModel writes the place to Room a moment after each change, when
+  kendai goes into the background, and when the book is left, in the app's scope so it finishes
+  even then. Room's write-ahead log makes each write survive the process ending.
+- **Pages or scrolling** is kept for each book in Room beside its place; the look (theme, font,
+  size, spacing, margins, justifying) is one for every book, in DataStore.
 - **Back after a jump:** the reader keeps a history of places, so Back after a jump to the
   contents, a search result, a link or a bookmark returns to where it started.
 - **After Clean up:** a new file inherits its original's places, bookmarks, highlights and groups.
@@ -70,9 +89,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 
 - **Room** holds the books (fingerprint, details, kind, whether there's a cover, and a plain-text
   guide's first lines), their copies (path, the library folder it was found in, size and modified
-  time) and the library's folders. Statuses, favourites, hidden books and folders, groups, places,
-  bookmarks, highlights and edited details join as their iterations land. Each version of the
-  schema is kept in `app/schemas`, so later ones can be migrated to.
+  time), the library's folders, each book's place and whether it scrolls. Statuses, favourites,
+  hidden books and folders, groups, bookmarks, highlights and edited details join as their
+  iterations land. Each version of the schema is kept in `app/schemas`, so later ones can be
+  migrated to.
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
   when the list is pulled down, skipping hidden folders and the storage's `Android` folder. One
   look runs at a time; asking during one queues one more, so a folder added meanwhile is never
@@ -98,6 +118,15 @@ its own Navigation 3 back stack, saved with the state of its screens and ViewMod
 from a place, such as Settings › Library folders, covers the bar or rail; back from a place's first
 screen goes to the library. The folder view's way down is the library screen's own state, so back
 goes up a folder before it leaves.
+
+A book opens on top of the library's history and has the whole screen: Android's bars hide with
+the reader's own and come back with them, and as the book is left. While it fades out, the page is
+resized under it, so the reader stops reporting where it is then; the place it saves is the last
+one the reader chose. A new font, size, spacing, margins or layout lays the page out again, and
+Readium doesn't keep the place when it does. So the reader takes the page back to where the reader
+last moved to each time it's laid out, until it settles or the reader moves on: a touch on the page,
+a page key or a jump. The volume keys and an e-ink reader's page-turn buttons reach the open book
+first, through the activity's key dispatch.
 
 ## Files
 

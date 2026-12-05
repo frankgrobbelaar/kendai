@@ -15,12 +15,16 @@ object Samples {
             .map { it.toInt(16).toByte() }
             .toByteArray()
 
-    /** An EPUB 3 with a title, an author, a series and a cover. */
+    /**
+     * An EPUB 3 with a title, an author, a series and a cover, and, if it's [locked], the licence a
+     * book locked with Readium's own DRM, LCP, carries.
+     */
     fun epub(
         file: File,
         title: String = "Moby-Dick",
         author: String = "Herman Melville",
         cover: ByteArray? = PNG,
+        locked: Boolean = false,
     ): File {
         val coverItem =
             if (cover == null) ""
@@ -28,17 +32,21 @@ object Samples {
                 """<item id="c" href="images/the%20cover.png" media-type="image/png" properties="cover-image"/>"""
         val opf =
             """<?xml version="1.0" encoding="UTF-8"?>
-            <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
               <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:identifier id="id">urn:kendai:sample:${file.name}</dc:identifier>
+                <dc:language>en</dc:language>
                 <dc:title>$title</dc:title>
                 <dc:creator>$author</dc:creator>
                 <meta property="belongs-to-collection" id="s">Sea stories</meta>
                 <meta property="group-position" refines="#s">2</meta>
               </metadata>
               <manifest>
+                <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
                 <item id="text" href="text.xhtml" media-type="application/xhtml+xml"/>
                 $coverItem
               </manifest>
+              <spine><itemref idref="text"/></spine>
             </package>"""
                 .trimIndent()
         return zip(
@@ -54,10 +62,20 @@ object Samples {
                     .trimIndent()
                     .toByteArray(),
             "OEBPS/content.opf" to opf.toByteArray(),
-            "OEBPS/text.xhtml" to "<html><body><p>Call me Ishmael.</p></body></html>".toByteArray(),
+            "OEBPS/nav.xhtml" to NAV.toByteArray(),
+            "OEBPS/text.xhtml" to
+                "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1>Loomings</h1><p>Call me Ishmael.</p></body></html>"
+                    .toByteArray(),
             *(if (cover == null) emptyArray() else arrayOf("OEBPS/images/the cover.png" to cover)),
+            *(if (locked) arrayOf("META-INF/license.lcpl" to "{}".toByteArray()) else emptyArray()),
         )
     }
+
+    /** An EPUB 3's own table of contents: the one chapter. */
+    private const val NAV =
+        "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\">" +
+            "<body><nav epub:type=\"toc\"><ol><li><a href=\"text.xhtml\">Loomings</a></li></ol></nav>" +
+            "</body></html>"
 
     /** An FB2 with its title, author, series and a cover kept as Base64. */
     fun fb2(file: File, title: String = "The Valley of Fear"): File {

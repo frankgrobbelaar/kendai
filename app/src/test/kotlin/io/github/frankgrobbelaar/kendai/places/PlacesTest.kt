@@ -1,0 +1,77 @@
+package io.github.frankgrobbelaar.kendai.places
+
+import androidx.room.Room
+import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.Url
+import org.readium.r2.shared.util.mediatype.MediaType
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+@RunWith(RobolectricTestRunner::class)
+class PlacesTest {
+    private lateinit var database: LibraryDatabase
+    private lateinit var places: Places
+
+    @Before
+    fun openDatabase() {
+        database =
+            Room.inMemoryDatabaseBuilder(
+                    RuntimeEnvironment.getApplication(),
+                    LibraryDatabase::class.java,
+                )
+                .allowMainThreadQueries()
+                .build()
+        places = Places(database.places(), clock = { 1_000L })
+    }
+
+    @After
+    fun closeDatabase() {
+        database.close()
+    }
+
+    private val chapter41 =
+        Locator(
+            href = Url("OEBPS/ch41.xhtml")!!,
+            mediaType = MediaType.XHTML,
+            locations =
+                Locator.Locations(progression = 0.4, position = 214, totalProgression = 0.35),
+        )
+
+    @Test
+    fun `a book opens where it was left, wherever its file is`() = runTest {
+        places.keep("fingerprint", chapter41)
+
+        assertEquals(chapter41, places.of("fingerprint"))
+        assertEquals(0.35, database.places().place("fingerprint")?.progression)
+    }
+
+    @Test
+    fun `a book never opened has no place`() = runTest {
+        assertNull(places.of("never-opened"))
+    }
+
+    @Test
+    fun `a place that can't be read back opens the book at its start`() = runTest {
+        database.places().keep(PlaceEntity("fingerprint", "{not json", 0.0, 0L))
+
+        assertNull(places.of("fingerprint"))
+    }
+
+    @Test
+    fun `pages or scrolling is kept for each book`() = runTest {
+        assertNull(places.scrollOf("fingerprint"))
+
+        places.setScroll("fingerprint", true)
+
+        assertEquals(true, places.scrollOf("fingerprint"))
+        assertNull(places.scrollOf("another"))
+    }
+}

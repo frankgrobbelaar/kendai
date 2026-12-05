@@ -15,7 +15,7 @@ lands on `main`:
 | 0 | Design | Three design languages to choose from, then the chosen one and every workflow on the design canvas | Done: Washi, the kit and all twelve workflows, in [design.md](design.md) and [design/](design/README.md) |
 | 1 | Foundation | The Gradle project, linting and formatting, CI, the theme, and the app shell, with phone, tablet and e-ink layouts | Done |
 | 2 | The library on the device | All files access, picking folders, finding books, their details and covers, the home page, list and grid | Done: the first run, Home and Folders, Settings › Library folders, and Navigation 3 |
-| 3 | Reading EPUB | Readium, the place saved as you read, contents, appearance, pages or scrolling | |
+| 3 | Reading EPUB | Readium, the place saved as you read, contents, appearance, pages or scrolling | Done: reflowable EPUB on Readium's Compose navigator, the bars, contents and appearance sheets |
 | 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT | |
 | 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | |
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | |
@@ -40,5 +40,21 @@ from then on.
 - **Recently added's See all**, and Home's card offering to add a server: iterations 9 and 8.
 - **Undo** after removing a library folder, with the Kit's snackbar, when Manage books brings Undo
   in iteration 10. Adding the folder again brings its books back meanwhile.
-- **E-ink, the rest of the way:** Material's own motion (the sort sheet rising, pull to refresh)
-  still moves, and icons keep their 1.6 dp lines instead of 2. Iteration 13.
+- **E-ink, the rest of the way:** Material's own motion (the sheets rising, pull to refresh)
+  still moves, the sheets dim the page under them in grey, and icons keep their 1.6 dp lines
+  instead of 2. Iteration 13.
+- **Fixed-layout EPUBs** say they can't be opened yet; they come with the other fixed pages, PDFs
+  and comics, in iteration 4. Readium's stand-ins for Times and Helvetica in such books are GPL and
+  left out of the app for now; iteration 4 decides whether they're needed.
+- **The reader's other tools:** search, bookmarks and read-aloud in the bars, Back after a jump,
+  Settings › Reading defaults (pages or scrolling for each kind, the volume keys, keeping the
+  screen on) and the contents sheet's Bookmarks and Highlights tabs: iteration 7.
+- **Time left in a chapter** is estimated from Readium's pages, about a thousand characters each,
+  read at an average pace. Learning each reader's own pace can come with polish.
+- **The chapter in the bars** is the contents line at the start of the page's file. Where a line
+  that points inside a file (`#scene-2`) starts isn't known, so a file holding several chapters
+  shows its first throughout. Finding those lines on the page can come with polish.
+- **Books reaching out:** kendai can't reach the internet until servers bring that permission in
+  iteration 8. That iteration also keeps books to their own files: Readium's HTTP client would
+  fetch what a book points to online, and the reader's WebViews would load pictures, fonts and
+  scripts from anywhere a page names.

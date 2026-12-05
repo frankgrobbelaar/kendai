@@ -53,6 +53,16 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Readium's reader uses Java APIs newer than Android 11's, which desugaring brings along.
+        isCoreLibraryDesugaringEnabled = true
+    }
+
+    androidResources {
+        // Readium's stand-ins for Times and Helvetica are GPL and only for fixed-layout books on
+        // Android, so they stay out of the app until kendai reads those. The rest is the default.
+        ignoreAssetsPattern =
+            "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:" +
+                "<dir>android-fonts-patch"
     }
 
     buildFeatures {
@@ -66,6 +76,8 @@ android {
         checkDependencies = true
         // New library versions are Dependabot's job, not a reason to fail a build.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
+        // Timber comes with Readium, and its check would have kendai log through it too.
+        disable += "LogNotTimber"
     }
 
     testOptions {
@@ -98,6 +110,7 @@ detekt {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.datastore.preferences)
@@ -105,6 +118,9 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.coil.compose)
+    implementation(libs.readium.shared)
+    implementation(libs.readium.streamer)
+    implementation(libs.readium.navigator.web.reflowable)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

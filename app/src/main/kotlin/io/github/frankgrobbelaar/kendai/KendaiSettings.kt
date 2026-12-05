@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -39,6 +40,48 @@ enum class SortBy {
 /** A library view's order and layout, as its Sort and view sheet sets them. */
 data class SortAndView(val sort: SortBy = SortBy.Title, val layout: Layout = Layout.List)
 
+/** A book page's colours, as docs/design.md names them. */
+enum class ReadingTheme {
+    Paper,
+    Sepia,
+    Dusk,
+    Night,
+}
+
+/** The typefaces reflowed books can be read in, all bundled with kendai. */
+enum class ReadingFont {
+    Literata,
+    AtkinsonHyperlegible,
+    PlexSerif,
+}
+
+/** Room between lines of a book's text. */
+enum class Spacing {
+    Tight,
+    Normal,
+    Loose,
+}
+
+/** Room around a book's text. */
+enum class Margins {
+    Narrow,
+    Normal,
+    Wide,
+}
+
+/** How reflowed books look: one look for every book, chosen in the reader's Appearance sheet. */
+data class ReadingLook(
+    val theme: ReadingTheme = ReadingTheme.Paper,
+    /** The theme the night button goes back to. */
+    val dayTheme: ReadingTheme = ReadingTheme.Paper,
+    val font: ReadingFont = ReadingFont.Literata,
+    /** The text's size, in sp at Android's normal font size. */
+    val size: Int = 17,
+    val spacing: Spacing = Spacing.Normal,
+    val margins: Margins = Margins.Normal,
+    val justify: Boolean = true,
+)
+
 /** What Settings lets you choose. */
 data class Choices(
     val theme: Theme = Theme.System,
@@ -47,6 +90,7 @@ data class Choices(
     val einkMode: EinkMode = EinkMode.Automatic,
     /** The folder view's; each view keeps its own. */
     val folders: SortAndView = SortAndView(),
+    val reading: ReadingLook = ReadingLook(),
 )
 
 /** Kendai's own choices, kept on the device. */
@@ -69,6 +113,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
                                 Layout.entries.find { it.name == prefs[FOLDERS_LAYOUT] }
                                     ?: Layout.List,
                         ),
+                    reading = readingOf(prefs),
                 )
             }
             .distinctUntilChanged()
@@ -93,11 +138,83 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { it[FOLDERS_LAYOUT] = layout.name }
     }
 
+    /** Sets the reading theme; a day theme is also the one the night button goes back to. */
+    suspend fun setReadingTheme(theme: ReadingTheme) {
+        store.edit {
+            it[READING_THEME] = theme.name
+            if (theme != ReadingTheme.Night) it[READING_DAY_THEME] = theme.name
+        }
+    }
+
+    /** Night, or back from it to the day theme. */
+    suspend fun toggleNight() {
+        store.edit {
+            val look = readingOf(it)
+            it[READING_THEME] =
+                if (look.theme == ReadingTheme.Night) look.dayTheme.name
+                else ReadingTheme.Night.name
+        }
+    }
+
+    suspend fun setReadingFont(font: ReadingFont) {
+        store.edit { it[READING_FONT] = font.name }
+    }
+
+    /**
+     * The text a size larger, or smaller for negative [steps]. The step is taken from the stored
+     * size, so quick taps each count.
+     */
+    suspend fun stepReadingSize(steps: Int) {
+        store.edit {
+            val size = it[READING_SIZE] ?: ReadingLook().size
+            it[READING_SIZE] = (size + steps).coerceIn(SMALLEST, LARGEST)
+        }
+    }
+
+    suspend fun setReadingSpacing(spacing: Spacing) {
+        store.edit { it[READING_SPACING] = spacing.name }
+    }
+
+    suspend fun setReadingMargins(margins: Margins) {
+        store.edit { it[READING_MARGINS] = margins.name }
+    }
+
+    suspend fun setReadingJustify(justify: Boolean) {
+        store.edit { it[READING_JUSTIFY] = justify }
+    }
+
+    private fun readingOf(prefs: Preferences): ReadingLook {
+        val default = ReadingLook()
+        return ReadingLook(
+            theme = enumOf(prefs[READING_THEME], default.theme),
+            dayTheme = enumOf(prefs[READING_DAY_THEME], default.dayTheme),
+            font = enumOf(prefs[READING_FONT], default.font),
+            size = prefs[READING_SIZE] ?: default.size,
+            spacing = enumOf(prefs[READING_SPACING], default.spacing),
+            margins = enumOf(prefs[READING_MARGINS], default.margins),
+            justify = prefs[READING_JUSTIFY] ?: default.justify,
+        )
+    }
+
+    private inline fun <reified E : Enum<E>> enumOf(name: String?, default: E): E =
+        enumValues<E>().find { it.name == name } ?: default
+
     private companion object {
         val THEME = stringPreferencesKey("theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val EINK_MODE = stringPreferencesKey("eink_mode")
         val FOLDERS_SORT = stringPreferencesKey("folders_sort")
         val FOLDERS_LAYOUT = stringPreferencesKey("folders_layout")
+        val READING_THEME = stringPreferencesKey("reading_theme")
+        val READING_DAY_THEME = stringPreferencesKey("reading_day_theme")
+        val READING_FONT = stringPreferencesKey("reading_font")
+        val READING_SIZE = intPreferencesKey("reading_size")
+        val READING_SPACING = stringPreferencesKey("reading_spacing")
+        val READING_MARGINS = stringPreferencesKey("reading_margins")
+        val READING_JUSTIFY = booleanPreferencesKey("reading_justify")
+
+        /** The smallest and largest text sizes the reader offers, in sp. */
+        const val SMALLEST = 12
+        const val LARGEST = 32
     }
 }

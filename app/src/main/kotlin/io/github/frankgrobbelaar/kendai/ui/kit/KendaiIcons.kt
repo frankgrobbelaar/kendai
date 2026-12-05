@@ -64,6 +64,32 @@ object KendaiIcons {
 
     val Add: ImageVector by lazy { line("add", "M12 5v14M5 12h14") }
 
+    val Contents: ImageVector by lazy {
+        line("contents", "M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01")
+    }
+
+    val Night: ImageVector by lazy {
+        line("night", "M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z")
+    }
+
+    val SpacingTight: ImageVector by lazy { line("spacing-tight", "M5 8.5h14M5 12h14M5 15.5h14") }
+
+    val SpacingNormal: ImageVector by lazy { line("spacing-normal", "M5 7h14M5 12h14M5 17h14") }
+
+    val SpacingLoose: ImageVector by lazy { line("spacing-loose", "M5 5h14M5 12h14M5 19h14") }
+
+    val MarginsNarrow: ImageVector by lazy {
+        line("margins-narrow", "M5 4.5h14v15H5zM7.5 9h9M7.5 12h9M7.5 15h9")
+    }
+
+    val MarginsNormal: ImageVector by lazy {
+        line("margins-normal", "M5 4.5h14v15H5zM9 9h6M9 12h6M9 15h6")
+    }
+
+    val MarginsWide: ImageVector by lazy {
+        line("margins-wide", "M5 4.5h14v15H5zM10.5 9h3M10.5 12h3M10.5 15h3")
+    }
+
     val Settings: ImageVector by lazy {
         line(
             "settings",
