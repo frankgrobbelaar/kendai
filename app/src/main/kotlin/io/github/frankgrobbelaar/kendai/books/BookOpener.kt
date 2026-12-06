@@ -16,7 +16,6 @@ import org.readium.r2.shared.publication.services.isRestricted
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.asset.ContainerAsset
 import org.readium.r2.shared.util.getOrElse
-import org.readium.r2.shared.util.http.DefaultHttpClient
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
 
@@ -57,10 +56,12 @@ class BookOpener(
     private val pagesCache: File = File(context.cacheDir, "pages"),
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val httpClient = DefaultHttpClient()
-    private val assets = AssetRetriever(context.contentResolver, httpClient)
+    // Books are read from their own files only: nothing they point to online is fetched.
+    private val assets = AssetRetriever(context.contentResolver, OfflineHttpClient)
     private val opener =
-        PublicationOpener(DefaultPublicationParser(context, httpClient, assets, pdfFactory = null))
+        PublicationOpener(
+            DefaultPublicationParser(context, OfflineHttpClient, assets, pdfFactory = null)
+        )
 
     /** This run of kendai's caches start with it, so leftovers from earlier runs can go. */
     private val run = UUID.randomUUID().toString()

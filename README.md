@@ -8,10 +8,13 @@ A kendai is the stand a Japanese book rests on while it's read. This one holds t
 phone, tablet or e-ink reader, and the ones on your own servers, and always opens where you left
 off.
 
-[What's planned](docs/spec.md) · [How it will be built](docs/README.md)
+[**Download the latest APK**](https://frankgrobbelaar.github.io/kendai/) ·
+[What's new](CHANGELOG.md) · [What's planned](docs/spec.md) · [How it's built](docs/README.md)
 
+[![CI](https://github.com/frankgrobbelaar/kendai/actions/workflows/ci.yml/badge.svg)](https://github.com/frankgrobbelaar/kendai/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/frankgrobbelaar/kendai?label=release&color=A9402B)](https://github.com/frankgrobbelaar/kendai/releases/latest)
+[![Android 11 or newer](https://img.shields.io/badge/Android-11%2B-5E6B4E)](https://frankgrobbelaar.github.io/kendai/)
 [![MIT license](https://img.shields.io/badge/license-MIT-A89A8A)](LICENSE)
-[![Android 11 or newer](https://img.shields.io/badge/Android-11%2B-5E6B4E)](docs/spec.md)
 
 </div>
 
@@ -36,10 +39,11 @@ encrypted. Besides your own servers, kendai only talks to GitHub.
 
 ## Status
 
-Being built in iterations, tracked in [docs/plan.md](docs/plan.md); the
-[spec](docs/spec.md), the [architecture](docs/architecture.md) and the [design](docs/design.md)
-are in [docs/](docs/README.md). Kendai will be shared the way tansu is: not
-on any store, on purpose, with a downloads page that explains installing it.
+Version 0.1.0 reads EPUBs, PDFs and comics from the device, and updates itself. The rest is being
+built in iterations, tracked in [docs/plan.md](docs/plan.md); the [spec](docs/spec.md), the
+[architecture](docs/architecture.md) and the [design](docs/design.md) are in
+[docs/](docs/README.md). Kendai is shared the way tansu is: not on any store, on purpose, with a
+[downloads page](https://frankgrobbelaar.github.io/kendai/) that explains installing it.
 
 ## License
 

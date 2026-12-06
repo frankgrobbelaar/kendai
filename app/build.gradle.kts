@@ -61,10 +61,12 @@ android {
 
     androidResources {
         // Readium's stand-ins for Times and Helvetica are GPL and only for fixed-layout books on
-        // Android, so they stay out of the app until kendai reads those. The rest is the default.
+        // Android, so they stay out of the app until kendai reads those. Its older reader's comic
+        // player, OpenDyslexic (a font kendai doesn't offer) and its scripts' source maps go too.
+        // The rest is the default.
         ignoreAssetsPattern =
             "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:" +
-                "<dir>android-fonts-patch"
+                "<dir>android-fonts-patch:<dir>divina:<file>OpenDyslexic-*:<file>*.map"
     }
 
     buildFeatures {
@@ -123,6 +125,9 @@ dependencies {
     implementation(libs.readium.shared)
     implementation(libs.readium.streamer)
     implementation(libs.readium.navigator.web.reflowable)
+    // Already in Readium's reader: kendai uses it to keep books' pages offline
+    // (books/OfflineWebViews.kt).
+    implementation(libs.androidx.webkit)
     implementation(libs.pdfium)
     // PDFium's core, for walking a PDF's outline safely (books/PdfBook.kt).
     implementation(libs.pdfium.core)
@@ -137,6 +142,8 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.core)
+    // For GitHub's answer about the latest release (updates/Updates.kt).
+    implementation(libs.kotlinx.serialization.json)
     debugImplementation(libs.compose.ui.test.manifest)
 
     testImplementation(platform(libs.compose.bom))

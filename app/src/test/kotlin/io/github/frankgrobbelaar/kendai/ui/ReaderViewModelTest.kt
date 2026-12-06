@@ -13,6 +13,7 @@ import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.books.BookOpener
+import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
@@ -93,6 +94,8 @@ class ReaderViewModelTest {
                     settings = settings,
                     einkScreen = false,
                     appScope = this@reader,
+                    // Robolectric has no WebView to take offline.
+                    webViews = OfflineWebViews {},
                 )
             }
         }

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -91,6 +92,10 @@ data class Choices(
     /** The folder view's; each view keeps its own. */
     val folders: SortAndView = SortAndView(),
     val reading: ReadingLook = ReadingLook(),
+    /** Asking GitHub once a day for a new version. */
+    val checkUpdates: Boolean = true,
+    /** When kendai last asked GitHub, in milliseconds since the epoch; 0 if never. */
+    val lastUpdateCheck: Long = 0,
 )
 
 /** Kendai's own choices, kept on the device. */
@@ -114,6 +119,8 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
                                     ?: Layout.List,
                         ),
                     reading = readingOf(prefs),
+                    checkUpdates = prefs[CHECK_UPDATES] ?: true,
+                    lastUpdateCheck = prefs[LAST_UPDATE_CHECK] ?: 0,
                 )
             }
             .distinctUntilChanged()
@@ -183,6 +190,21 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { it[READING_JUSTIFY] = justify }
     }
 
+    suspend fun setCheckUpdates(on: Boolean) {
+        store.edit { it[CHECK_UPDATES] = on }
+    }
+
+    suspend fun updateChecked(at: Long) {
+        store.edit { it[LAST_UPDATE_CHECK] = at }
+    }
+
+    /** The newer release the last check found, as the updater keeps it; null when there's none. */
+    val offer: Flow<String?> = store.data.map { it[OFFER] }.distinctUntilChanged()
+
+    suspend fun setOffer(release: String?) {
+        store.edit { if (release == null) it.remove(OFFER) else it[OFFER] = release }
+    }
+
     private fun readingOf(prefs: Preferences): ReadingLook {
         val default = ReadingLook()
         return ReadingLook(
@@ -212,6 +234,9 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         val READING_SPACING = stringPreferencesKey("reading_spacing")
         val READING_MARGINS = stringPreferencesKey("reading_margins")
         val READING_JUSTIFY = booleanPreferencesKey("reading_justify")
+        val CHECK_UPDATES = booleanPreferencesKey("check_updates")
+        val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
+        val OFFER = stringPreferencesKey("update_offer")
 
         /** The smallest and largest text sizes the reader offers, in sp. */
         const val SMALLEST = 12

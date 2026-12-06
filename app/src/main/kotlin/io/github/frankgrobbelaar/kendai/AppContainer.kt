@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.BookOpener
+import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.DeviceStorageAccess
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
@@ -16,6 +17,7 @@ import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +36,10 @@ class AppContainer(
     val suggestions: FolderSuggestions,
     val opener: BookOpener,
     val places: Places,
+    /** The version installed, such as 0.1.0. */
+    val version: String,
+    val updates: Updates,
+    val webViews: OfflineWebViews,
 )
 
 /** Kendai's parts on a real device. */
@@ -44,12 +50,14 @@ fun deviceContainer(context: Context): AppContainer {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val opener = BookOpener(context)
     scope.launch { opener.clearLeftovers() }
+    val settings =
+        KendaiSettings(
+            PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") }
+        )
+    val version = BuildConfig.VERSION_NAME
     return AppContainer(
         scope = scope,
-        settings =
-            KendaiSettings(
-                PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") }
-            ),
+        settings = settings,
         einkScreen = EinkScreen.detect(),
         storageAccess = DeviceStorageAccess,
         library =
@@ -63,6 +71,9 @@ fun deviceContainer(context: Context): AppContainer {
         suggestions = FolderSuggestions(files, root),
         opener = opener,
         places = Places(database.places()),
+        version = version,
+        updates = Updates(version, context.cacheDir, settings, scope),
+        webViews = OfflineWebViews(),
     )
 }
 

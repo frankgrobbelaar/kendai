@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files kendai hands other apps: a downloaded update, for Android's installer
+     (updates/Updates.kt). -->
+<paths>
+    <cache-path name="update" path="update/" />
+</paths>

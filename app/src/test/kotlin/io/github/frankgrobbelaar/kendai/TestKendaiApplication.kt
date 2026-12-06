@@ -2,13 +2,16 @@ package io.github.frankgrobbelaar.kendai
 
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.BookOpener
+import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.CoroutineScope
@@ -30,9 +33,10 @@ class TestKendaiApplication : KendaiApplication() {
                 .allowMainThreadQueries()
                 .build()
         val scope = CoroutineScope(SupervisorJob())
+        val settings = KendaiSettings(MemoryStore())
         AppContainer(
             scope = scope,
-            settings = KendaiSettings(MemoryStore()),
+            settings = settings,
             einkScreen = false,
             storageAccess = { granted },
             library =
@@ -46,10 +50,16 @@ class TestKendaiApplication : KendaiApplication() {
             suggestions = FolderSuggestions(DeviceFileSystem(), root),
             opener = BookOpener(this),
             places = Places(database.places()),
+            version = VERSION,
+            // GitHub is never asked in tests.
+            updates =
+                Updates(VERSION, cacheDir, settings, scope, get = { throw IOException("offline") }),
+            webViews = OfflineWebViews {},
         )
     }
 
     companion object {
         @Volatile var granted = true
+        const val VERSION = "0.1.0"
     }
 }

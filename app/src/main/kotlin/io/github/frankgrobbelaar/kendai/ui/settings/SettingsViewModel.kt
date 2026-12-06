@@ -6,17 +6,21 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import io.github.frankgrobbelaar.kendai.BuildConfig
 import io.github.frankgrobbelaar.kendai.Choices
 import io.github.frankgrobbelaar.kendai.EinkMode
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.Theme
 import io.github.frankgrobbelaar.kendai.isOn
+import io.github.frankgrobbelaar.kendai.updates.Update
+import io.github.frankgrobbelaar.kendai.updates.Updates
+import java.io.File
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -31,15 +35,20 @@ data class SettingsUiState(
     val version: String = "",
     /** How many folders the library holds. */
     val folders: Int = 0,
+    val update: Update = Update.Unknown,
+    /** A downloaded update to hand to Android's installer, once. */
+    val install: File? = null,
 )
 
 class SettingsViewModel(
     private val settings: KendaiSettings,
     folders: Flow<List<String>>,
+    private val updates: Updates,
     einkScreen: Boolean,
     dynamicColorAvailable: Boolean,
     version: String,
 ) : ViewModel() {
+    private val install = MutableStateFlow<File?>(null)
 
     // What the screen shows before the settings are read: the defaults, on this device.
     private val fixed =
@@ -48,14 +57,21 @@ class SettingsViewModel(
             einkOn = Choices().einkMode.isOn(einkScreen),
             dynamicColorAvailable = dynamicColorAvailable,
             version = version,
+            update = updates.update.value,
         )
 
     val state: StateFlow<SettingsUiState> =
-        combine(settings.choices, folders) { choices, folders ->
+        combine(settings.choices, folders, updates.update, install) {
+                choices,
+                folders,
+                update,
+                install ->
                 fixed.copy(
                     choices = choices,
                     einkOn = choices.einkMode.isOn(einkScreen),
                     folders = folders.size,
+                    update = update,
+                    install = install,
                 )
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), fixed)
@@ -72,6 +88,32 @@ class SettingsViewModel(
         viewModelScope.launch { settings.setEinkMode(mode) }
     }
 
+    fun setCheckUpdates(on: Boolean) {
+        viewModelScope.launch { settings.setCheckUpdates(on) }
+    }
+
+    fun checkNow() = updates.check()
+
+    /** Downloads the update on offer, and has Android install it once it's here and checked. */
+    fun downloadAndInstall() {
+        updates.download()
+        viewModelScope.launch {
+            val ended = updates.update.first { it !is Update.Downloading }
+            if (ended is Update.Ready) install.value = ended.apk
+        }
+    }
+
+    fun cancelDownload() = updates.cancel()
+
+    /** Offers the downloaded update to Android's installer again, say after it was turned down. */
+    fun install() {
+        (updates.update.value as? Update.Ready)?.let { install.value = it.apk }
+    }
+
+    fun installHandled() {
+        install.value = null
+    }
+
     companion object {
         /** Kept alive this long after the screen goes, so turning the device doesn't restart it. */
         private const val STOP_AFTER_MILLIS = 5_000L
@@ -82,9 +124,10 @@ class SettingsViewModel(
                 SettingsViewModel(
                     settings = container.settings,
                     folders = container.library.folders,
+                    updates = container.updates,
                     einkScreen = container.einkScreen,
                     dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                    version = BuildConfig.VERSION_NAME,
+                    version = container.version,
                 )
             }
         }

@@ -16,8 +16,8 @@ lands on `main`:
 | 1 | Foundation | The Gradle project, linting and formatting, CI, the theme, and the app shell, with phone, tablet and e-ink layouts | Done |
 | 2 | The library on the device | All files access, picking folders, finding books, their details and covers, the home page, list and grid | Done: the first run, Home and Folders, Settings › Library folders, and Navigation 3 |
 | 3 | Reading EPUB | Readium, the place saved as you read, contents, appearance, pages or scrolling | Done: reflowable EPUB on Readium's Compose navigator, the bars, contents and appearance sheets |
-| 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | In progress: PDFs and comics on kendai's own page reader are done; fixed-layout EPUBs are next |
-| 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | |
+| 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | In progress: PDFs and comics on kendai's own page reader are done; fixed-layout EPUBs come after read-aloud |
+| 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | Done: version 0.1.0, the downloads page, updates in Settings, and books kept offline |
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | |
@@ -53,6 +53,9 @@ taken from iteration 7, and then the fixed-layout EPUBs that finish iteration 4.
   stand-ins for Times and Helvetica in such books are GPL and left out of the app for now; that
   slice decides whether they're needed.
 - **PDFs locked with a password** say so instead of asking for it. Asking can come with polish.
+- **A chapter without a `<head>`** shows a blank page: Readium adds its styles there and gives up on
+  a page that has none. Such a book is invalid and rare; kendai could add the missing head as it
+  serves the page, with polish.
 - **Search in PDFs and comics, and their bookmarks,** come with the reader's other tools in
   iteration 7.
 - **A comic's double pages** are shown as one picture, as big as fits. Splitting a double page
@@ -66,7 +69,3 @@ taken from iteration 7, and then the fixed-layout EPUBs that finish iteration 4.
 - **The chapter in the bars** is the contents line at the start of the page's file. Where a line
   that points inside a file (`#scene-2`) starts isn't known, so a file holding several chapters
   shows its first throughout. Finding those lines on the page can come with polish.
-- **Books reaching out:** kendai can't reach the internet until servers bring that permission in
-  iteration 8. That iteration also keeps books to their own files: Readium's HTTP client would
-  fetch what a book points to online, and the reader's WebViews would load pictures, fonts and
-  scripts from anywhere a page names.

@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-06
+
+The first version: the library on the device, and reading EPUBs, PDFs and comics.
+
 - Kendai's first shape: the Library, Jobs and Settings, in Washi, light or dark, with a bar along
   the bottom on phones and a rail down the side on tablets, and an e-ink mode in black and white
   that turns itself on on e-ink readers.
@@ -27,3 +31,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   side, with the cover alone. A book opens where it was left, zoomed in on the same spot, and keeps
   its fit, pages and direction. In e-ink, PDFs turn pages too. The library reads PDFs' own titles
   and authors, and every kind of comic's details and cover.
+- Updates from GitHub. At most once a day kendai looks for a new version, and Settings shows what's
+  in it, with a dot on the Settings tab; it downloads, is checked and goes to Android's installer
+  in a tap, keeping the library and every place. The daily check can be turned off, and tapping
+  Version checks at once. Settings also lists the open-source work kendai is built with.
+- Books stay offline: nothing a book points to online, a picture, a font or a script, is fetched.

@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
@@ -38,6 +39,7 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import io.github.frankgrobbelaar.kendai.appContainer
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobsScreen
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationBar
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationRail
@@ -46,8 +48,10 @@ import io.github.frankgrobbelaar.kendai.ui.library.LibraryRoute
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersRoute
+import io.github.frankgrobbelaar.kendai.ui.settings.LicencesScreen
 import io.github.frankgrobbelaar.kendai.ui.settings.SettingsRoute
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
+import io.github.frankgrobbelaar.kendai.updates.newVersion
 import kotlinx.serialization.Serializable
 
 @Serializable data object LibraryHome : NavKey
@@ -58,6 +62,9 @@ import kotlinx.serialization.Serializable
 
 /** Settings › Library folders: the folders the library holds. */
 @Serializable data object LibraryFolders : NavKey
+
+/** Settings › Licences: the open-source work kendai is built with. */
+@Serializable data object Licences : NavKey
 
 /**
  * Kendai's three places: Library, Jobs and Settings, each keeping its own history. Phones get a bar
@@ -85,9 +92,12 @@ fun KendaiApp(modifier: Modifier = Modifier) {
             },
         )
     val eink = Washi.eink
+    // A new version is marked on Settings until it's installed.
+    val update by appContainer().updates.update.collectAsStateWithLifecycle()
     Frame(
         place = place,
         placesShown = history.size == 1,
+        newVersion = update.newVersion,
         // A book has the whole screen, under Android's bars and the reader's own.
         edgeToEdge = history.lastOrNull() is ReadBook,
         onSelect = { place = it },
@@ -115,6 +125,7 @@ fun KendaiApp(modifier: Modifier = Modifier) {
 private fun Frame(
     place: Place,
     placesShown: Boolean,
+    newVersion: Boolean,
     edgeToEdge: Boolean,
     onSelect: (Place) -> Unit,
     modifier: Modifier = Modifier,
@@ -144,6 +155,7 @@ private fun Frame(
             if (wide && placesShown) {
                 KendaiNavigationRail(
                     current = place,
+                    newVersion = newVersion,
                     onSelect = onSelect,
                     modifier = Modifier.testTag(NAVIGATION_RAIL),
                 )
@@ -153,6 +165,7 @@ private fun Frame(
                 if (!wide && placesShown) {
                     KendaiNavigationBar(
                         current = place,
+                        newVersion = newVersion,
                         onSelect = onSelect,
                         modifier = Modifier.testTag(NAVIGATION_BAR),
                     )
@@ -235,11 +248,15 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, onChooseFold
         }
         entry<JobsHome>(keyIn) { JobsScreen() }
         entry<SettingsHome>(keyIn) {
-            SettingsRoute(onLibraryFolders = { history.open(LibraryFolders, from = SettingsHome) })
+            SettingsRoute(
+                onLibraryFolders = { history.open(LibraryFolders, from = SettingsHome) },
+                onLicences = { history.open(Licences, from = SettingsHome) },
+            )
         }
         entry<LibraryFolders>(keyIn) {
             LibraryFoldersRoute(onBack = { history.leave(LibraryFolders) })
         }
+        entry<Licences>(keyIn) { LicencesScreen(onBack = { history.leave(Licences) }) }
     }
 
 /**

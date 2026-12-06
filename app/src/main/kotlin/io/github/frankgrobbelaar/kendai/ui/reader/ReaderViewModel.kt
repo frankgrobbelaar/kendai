@@ -16,6 +16,7 @@ import io.github.frankgrobbelaar.kendai.ReadingLook
 import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.Spacing
 import io.github.frankgrobbelaar.kendai.books.BookOpener
+import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.isOn
@@ -97,6 +98,7 @@ class ReaderViewModel(
     private val einkScreen: Boolean,
     /** Where a place still being saved as the reader closes finishes saving. */
     private val appScope: CoroutineScope,
+    private val webViews: OfflineWebViews,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ReaderUiState>(ReaderUiState.Opening())
     val state: StateFlow<ReaderUiState> = mutableState.asStateFlow()
@@ -145,6 +147,8 @@ class ReaderViewModel(
                 }
         val bookPages = Pages(opened.positionsByReadingOrder())
         pages = bookPages
+        // No page is shown until nothing on it can reach the internet.
+        webViews.ready()
         mutableState.value =
             ReaderUiState.Reading(
                 title = opened.metadata.title?.takeIf { it.isNotBlank() } ?: book.name,
@@ -264,6 +268,7 @@ class ReaderViewModel(
                     settings = container.settings,
                     einkScreen = container.einkScreen,
                     appScope = container.scope,
+                    webViews = container.webViews,
                 )
             }
         }

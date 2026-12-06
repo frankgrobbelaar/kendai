@@ -185,4 +185,34 @@
     <string name="folders_none">The library has no folders. Add the ones that hold your books.</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Version</string>
+    <string name="settings_check_daily">Check for updates once a day</string>
+    <string name="settings_check_daily_body">Asks GitHub for a new version. Nothing about you is sent.</string>
+    <string name="settings_licences">Licences</string>
+
+    <string name="updates_checking">Asking GitHub…</string>
+    <string name="updates_up_to_date">Checked %1$s · Up to date</string>
+    <string name="updates_checked">Checked %1$s · Tap to check again</string>
+    <string name="updates_never">Tap to check for a new version</string>
+    <string name="updates_failed">Couldn\'t reach GitHub · Tap to try again</string>
+    <string name="updates_new">Kendai %1$s is out</string>
+    <string name="updates_badge">A new version of kendai</string>
+
+    <string name="update_ready">Kendai %1$s is ready</string>
+    <string name="update_ready_detail">You have %1$s · a %2$s download</string>
+    <string name="update_download">Download and install</string>
+    <string name="update_downloading">Downloading</string>
+    <string name="update_downloaded_of">%1$s of %2$s</string>
+    <string name="update_confirm_next">Android asks you to confirm the update next. The first time, it also asks you to let kendai install updates.</string>
+    <string name="update_downloaded">Kendai %1$s is downloaded</string>
+    <string name="update_downloaded_detail">Android asks you to confirm it. Your library, places and settings stay.</string>
+    <string name="update_install">Install</string>
+    <string name="update_no_installer">Android\'s installer isn\'t on this device, so the update can\'t be installed.</string>
+    <string name="update_failed">Kendai %1$s didn\'t download</string>
+    <string name="update_failed_detail">The connection dropped, or the file wasn\'t the one the release lists. Nothing was installed.</string>
+    <string name="update_try_again">Try again</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="licences_title">Open-source licences</string>
+    <string name="licences_intro">Kendai is open source, and built with the open-source work below. Tap one to read its licence.</string>
+    <string name="licences_no_browser">There\'s no browser on this device to open it.</string>
 </resources>

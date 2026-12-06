@@ -6,6 +6,14 @@ import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.Theme
 import io.github.frankgrobbelaar.kendai.ui.settings.SettingsViewModel
+import io.github.frankgrobbelaar.kendai.updates.Update
+import io.github.frankgrobbelaar.kendai.updates.Updates
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -15,14 +23,48 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class SettingsViewModelTest {
     @get:Rule val main = MainDispatcherRule()
+    @get:Rule val folder = TemporaryFolder()
 
-    private fun viewModel(einkScreen: Boolean) =
+    private val store = KendaiSettings(MemoryStore())
+    private val apk = "the next kendai".toByteArray()
+
+    /** GitHub, offering 0.2.0. */
+    private fun github(url: String): InputStream =
+        when (url) {
+            Updates.LATEST ->
+                """
+                {
+                  "tag_name": "v0.2.0",
+                  "body": "- Comics turn right to left.",
+                  "assets": [
+                    {"name": "kendai.apk", "size": ${apk.size}, "browser_download_url": "$APK_URL"},
+                    {"name": "kendai.apk.sha256", "size": 65, "browser_download_url": "$APK_URL.sha256"}
+                  ]
+                }
+                """
+                    .byteInputStream()
+            APK_URL -> apk.inputStream()
+            "$APK_URL.sha256" -> sha256(apk).byteInputStream()
+            else -> throw IOException("HTTP 404 from $url")
+        }
+
+    private fun viewModel(einkScreen: Boolean = false) =
         SettingsViewModel(
-            settings = KendaiSettings(MemoryStore()),
+            settings = store,
             folders = flowOf(listOf("/storage/emulated/0/Books", "/storage/emulated/0/Download")),
+            updates =
+                Updates(
+                    installed = "0.1.0",
+                    cache = folder.root,
+                    settings = store,
+                    scope = CoroutineScope(SupervisorJob() + main.dispatcher),
+                    get = ::github,
+                    io = main.dispatcher,
+                ),
             einkScreen = einkScreen,
             dynamicColorAvailable = true,
             version = "0.1.0",
@@ -53,5 +95,33 @@ class SettingsViewModelTest {
         assertTrue(state.einkOn)
         assertEquals("0.1.0", state.version)
         assertEquals(2, state.folders)
+    }
+
+    @Test
+    fun `a downloaded update is handed to Android's installer once`() = runTest {
+        val settings = viewModel()
+        backgroundScope.launch { settings.state.collect {} }
+
+        settings.checkNow()
+        assertTrue(settings.state.first { it.update is Update.Available }.install == null)
+
+        settings.downloadAndInstall()
+        val apk = settings.state.first { it.install != null }.install
+        assertEquals(File(folder.root, "${Updates.FOLDER}/kendai.apk"), apk)
+
+        settings.installHandled()
+        assertEquals(null, settings.state.first { it.install == null }.install)
+        // Turned down at first, it can be offered again.
+        settings.install()
+        assertEquals(apk, settings.state.first { it.install != null }.install)
+    }
+
+    private companion object {
+        const val APK_URL = "${Updates.DOWNLOADS}v0.2.0/kendai.apk"
+
+        fun sha256(bytes: ByteArray) =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
+                "%02x".format(it)
+            }
     }
 }

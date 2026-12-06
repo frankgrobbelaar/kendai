@@ -95,7 +95,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 - **Licences:** Readium is BSD, PDFium BSD and Apache, PdfiumAndroidKt Apache, libarchive BSD and its
   Android binding Apache (with Apache and BSD compression libraries), commonmark BSD and jsoup MIT.
   All fit kendai's MIT licence. Readium's Nimbus fonts, GPL stand-ins for Times and Helvetica in
-  fixed-layout books, are left out of the app by `ignoreAssetsPattern`.
+  fixed-layout books, are left out of the app by `ignoreAssetsPattern`, and so are what kendai
+  doesn't use: the older reader's comic player, OpenDyslexic and the scripts' source maps. Settings
+  › Licences lists everything that ships, down to what the native libraries and Readium's scripts
+  bundle (LZ4, Little CMS, Protocol Buffers and a few JavaScript helpers).
 - **Why Readium's Compose navigator:** kendai has one activity and is built in Compose. Readium's
   older navigators are fragments, which a single Compose activity can only host by working around
   fragments being restored before the book is open again. The Compose navigators are experimental
@@ -232,9 +235,38 @@ MOBI writes KF8, the newer Kindle format (AZW3), from the same documentation as 
 
 ## Updates
 
-As in tansu: at most once a day, kendai asks GitHub for the latest release. A newer one can be
-downloaded with progress and Cancel, is checked against its checksum, and is handed to Android's
-installer.
+As in tansu. Each time kendai comes to the front, if a day has gone by since the last check and the
+check is on, `updates/` reads GitHub's latest release and compares its version with the installed
+one; tapping Version in Settings checks at once. The request names only kendai in its User-Agent.
+A newer version shows in Settings with the changes from its release notes, and a dot marks the
+Settings tab.
+
+A version found is kept in settings, so it's still on offer after kendai closes without asking
+GitHub again. Download and install fetches `kendai.apk` into the cache with its progress and
+Cancel, accepting only GitHub's download address for the release, checks it against the release's
+`kendai.apk.sha256`, and hands it to Android's own installer through the `FileProvider`. That needs
+`REQUEST_INSTALL_PACKAGES`. The first time, Android asks the user to let kendai install apps and
+comes back to kendai, where Install offers the download again. Android checks the update is signed
+with kendai's key. The download isn't a job: it's one file that `Updates` owns, and the next check
+clears it away. See [releasing.md](releasing.md).
+
+## Books stay offline
+
+The update check brings the `INTERNET` permission, so the reader keeps books to their own files
+itself, three ways over:
+
+- Readium's HTTP client is one that refuses every request (`OfflineHttpClient`), so opening a book
+  never fetches what it points to online.
+- Readium serves a book's pages to the reader's WebView from made-up addresses, and answers any
+  other address a page names, a picture, a font, a script's fetch or a frame, with an error from
+  the book instead of loading it.
+- Before the reader shows its first page, every WebView in kendai is sent through a proxy that
+  goes nowhere (`OfflineWebViews`, with androidx.webkit's `ProxyController`), which also stops
+  what Readium never sees, such as a WebSocket or a preconnect.
+
+On the emulator, with its network captured, a book naming online pictures, fonts, styles, scripts,
+a frame, a WebSocket, preconnects and prefetches made no lookups and no connections, with or without
+the proxy. A link in a book that leads online isn't followed.
 
 ## Servers and secrets
 

@@ -20,16 +20,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 
-/** The bar along the bottom on phones, below a hairline, as on the design's Kit · Nav. */
+/**
+ * The bar along the bottom on phones, below a hairline, as on the design's Kit · Nav, with a dot on
+ * Settings while there's a [newVersion].
+ */
 @Composable
-fun KendaiNavigationBar(current: Place, onSelect: (Place) -> Unit, modifier: Modifier = Modifier) {
+fun KendaiNavigationBar(
+    current: Place,
+    newVersion: Boolean,
+    onSelect: (Place) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val rule = MaterialTheme.colorScheme.outlineVariant
     val width = Washi.ruleWidth
     Row(
@@ -46,14 +58,24 @@ fun KendaiNavigationBar(current: Place, onSelect: (Place) -> Unit, modifier: Mod
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Place.entries.forEach { place ->
-            PlaceItem(place, selected = place == current, onClick = { onSelect(place) })
+            PlaceItem(
+                place,
+                selected = place == current,
+                marked = newVersion && place == Place.Settings,
+                onClick = { onSelect(place) },
+            )
         }
     }
 }
 
 /** The rail down the side on tablets and in wide windows, beside a hairline. */
 @Composable
-fun KendaiNavigationRail(current: Place, onSelect: (Place) -> Unit, modifier: Modifier = Modifier) {
+fun KendaiNavigationRail(
+    current: Place,
+    newVersion: Boolean,
+    onSelect: (Place) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val rule = MaterialTheme.colorScheme.outlineVariant
     val width = Washi.ruleWidth
     Column(
@@ -76,32 +98,56 @@ fun KendaiNavigationRail(current: Place, onSelect: (Place) -> Unit, modifier: Mo
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Place.entries.forEach { place ->
-            PlaceItem(place, selected = place == current, onClick = { onSelect(place) })
+            PlaceItem(
+                place,
+                selected = place == current,
+                marked = newVersion && place == Place.Settings,
+                onClick = { onSelect(place) },
+            )
         }
     }
 }
 
-/** One place: its icon and label, the current one in ink with a 2 dp seal rule under its label. */
+/**
+ * One place: its icon and label, the current one in ink with a 2 dp seal rule under its label, and
+ * a seal dot on its icon when it's [marked].
+ */
 @Composable
 private fun PlaceItem(
     place: Place,
     selected: Boolean,
+    marked: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val color = if (selected || Washi.eink) colors.onSurface else colors.onSurfaceVariant
     val seal = colors.primary
+    val newVersion = stringResource(R.string.updates_badge)
     Column(
         modifier =
             modifier
                 .widthIn(min = 88.dp)
                 .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                // On the tab itself, which TalkBack reads, rather than on its icon.
+                .semantics { if (marked) stateDescription = newVersion }
                 .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(place.icon, contentDescription = null, tint = color)
+        Icon(
+            place.icon,
+            contentDescription = null,
+            tint = color,
+            modifier =
+                if (!marked) Modifier
+                else
+                    Modifier.drawWithContent {
+                        drawContent()
+                        val radius = DOT_RADIUS.toPx()
+                        drawCircle(seal, radius, Offset(size.width - radius, radius))
+                    },
+        )
         Text(
             text = stringResource(place.label),
             style =
@@ -119,3 +165,6 @@ private fun PlaceItem(
         )
     }
 }
+
+/** The seal dot marking a place, as on the design's Jobs count, but without a number. */
+private val DOT_RADIUS = 4.dp

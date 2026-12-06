@@ -6,8 +6,12 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.frankgrobbelaar.kendai.ui.ChosenTheme
 import io.github.frankgrobbelaar.kendai.ui.KendaiRoot
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /**
@@ -25,6 +29,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val updates = (application as KendaiApplication).container.updates
+        // Each time kendai comes up, it asks GitHub for a new version if a day has gone by.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { updates.checkIfDue() }
+        }
         setContent { ChosenTheme { KendaiRoot() } }
     }
 }

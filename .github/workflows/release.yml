@@ -1,0 +1,104 @@
+# Releases kendai when `release` moves forward: builds the APK signed with the release key, checks
+# the signature, publishes it as a GitHub release with its notes from CHANGELOG.md, and refreshes
+# the downloads page. `release` only ever moves to a commit on main (git push origin main:release).
+# See docs/releasing.md.
+name: Release
+
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+
+permissions:
+  contents: write # to tag the commit and publish the release
+  actions: write # to refresh the downloads page
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # every tag, to check the version is new
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Read the version
+        run: |
+          version=$(sed -n 's/^kendai.version=//p' gradle.properties)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # An installed kendai only takes a newer version, so a release must be newer than every
+      # earlier one.
+      - name: Check the version is new
+        run: |
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::v$VERSION is already out. Raise kendai.version in gradle.properties."
+            exit 1
+          fi
+          newest=$(git tag --list 'v*' | sed 's/^v//' | sort -V | tail -n 1)
+          if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
+            echo "::error::$VERSION isn't newer than $newest, so installed copies wouldn't update to it."
+            exit 1
+          fi
+
+      - name: Write the notes
+        run: node scripts/release-notes.mjs "$VERSION" notes.md
+
+      - name: Run every check
+        run: ./gradlew check
+
+      - name: Build the signed APK
+        env:
+          KENDAI_KEYSTORE_BASE64: ${{ secrets.KENDAI_KEYSTORE_BASE64 }}
+          KENDAI_KEYSTORE_PASSWORD: ${{ secrets.KENDAI_KEYSTORE_PASSWORD }}
+          KENDAI_KEY_PASSWORD: ${{ secrets.KENDAI_KEY_PASSWORD }}
+          # Not a secret: as one, GitHub would hide the word "kendai" all through the log.
+          KENDAI_KEY_ALIAS: kendai
+        run: |
+          if [ -z "$KENDAI_KEYSTORE_BASE64" ]; then
+            echo "::error::The release key isn't in the repository's secrets. See docs/releasing.md."
+            exit 1
+          fi
+          export KENDAI_KEYSTORE="$RUNNER_TEMP/kendai-release.jks"
+          printf '%s' "$KENDAI_KEYSTORE_BASE64" | base64 --decode > "$KENDAI_KEYSTORE"
+          ./gradlew assembleRelease
+          rm "$KENDAI_KEYSTORE"
+          cp app/build/outputs/apk/release/app-release.apk kendai.apk
+
+      # Signed with the release key and nothing else: Android won't update an installed kendai
+      # from an APK signed with any other.
+      - name: Check the signature
+        run: |
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner
+          "$apksigner" verify --print-certs kendai.apk | tee certs.txt
+          # apksigner says "Signer #1 certificate …" or "V2 Signer: certificate …" by version.
+          signer=$(grep -m 1 -oE 'certificate SHA-256 digest: [0-9a-f]+' certs.txt | awk '{print $4}')
+          expected=$(tr -d '[:space:]' < .github/release-certificate.sha256)
+          if [ "$signer" != "$expected" ]; then
+            echo "::error::kendai.apk is signed by $signer, not the release key ($expected)."
+            exit 1
+          fi
+          sha256sum kendai.apk | cut -d ' ' -f 1 > kendai.apk.sha256
+
+      - name: Publish the release
+        run: |
+          git tag "v$VERSION" "$GITHUB_SHA"
+          git push origin "v$VERSION"
+          gh release create "v$VERSION" kendai.apk kendai.apk.sha256 \
+            --title "kendai $VERSION" --notes-file notes.md --latest
+
+      - name: Refresh the downloads page
+        run: gh workflow run downloads.yml --ref main
