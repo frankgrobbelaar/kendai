@@ -80,6 +80,7 @@ fun LinkButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     icon: ImageVector? = null,
     description: String? = null,
     color: Color = MaterialTheme.colorScheme.primary,
@@ -87,6 +88,7 @@ fun LinkButton(
     TextButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 44.dp),
+        enabled = enabled,
         shape = WashiCorners.Button,
         contentPadding = PaddingValues(start = if (icon == null) 12.dp else 0.dp, end = 12.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = color),

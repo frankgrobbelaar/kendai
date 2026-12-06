@@ -1,0 +1,131 @@
+package io.github.frankgrobbelaar.kendai.convert
+
+import android.util.Log
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import java.io.File
+import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+/** Why a book couldn't be converted. */
+enum class ConvertFailure {
+    /** The file isn't where it was. */
+    Missing,
+
+    /** The file is damaged, or isn't what its name says. */
+    Damaged,
+
+    /** There's no room left on the device for the new file. */
+    NoSpace,
+
+    /** The book is too big to convert in the memory Android gives kendai. */
+    TooBig,
+}
+
+/** A conversion that failed, saying [why]. */
+class ConvertException(val why: ConvertFailure, cause: Throwable? = null) :
+    IOException(why.name, cause)
+
+/**
+ * Converts books from one format into another: into EPUB from formats Readium doesn't read, so they
+ * open in the reader and can be saved as EPUBs.
+ */
+interface Converter {
+    /** What a book in [format] can become, or null for nothing. */
+    fun targetOf(format: BookFormat): BookFormat?
+
+    /**
+     * Writes [source] as a book in [into] to [to], telling [progress] how far it got, from 0 to 1.
+     * Stops with a CancellationException soon after it's cancelled, and throws a ConvertException
+     * saying why when it can't.
+     */
+    suspend fun convert(source: File, into: BookFormat, to: File, progress: (Float) -> Unit = {})
+}
+
+/** Kendai's own converters, since Calibre's are GPL: FB2 into EPUB. */
+class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Converter {
+    override fun targetOf(format: BookFormat): BookFormat? =
+        when (format) {
+            BookFormat.Fb2 -> BookFormat.Epub
+            else -> null
+        }
+
+    override suspend fun convert(
+        source: File,
+        into: BookFormat,
+        to: File,
+        progress: (Float) -> Unit,
+    ) {
+        val format = BookFormat.of(source.name)
+        require(format != null && targetOf(format) == into) {
+            "${source.name} can't become a ${into.label}"
+        }
+        withContext(io) {
+            if (!source.isFile) throw ConvertException(ConvertFailure.Missing)
+            // The converters read in plain loops, so each report is where a cancelled one stops.
+            val job = currentCoroutineContext()[Job]
+            val report = { done: Float ->
+                job?.ensureActive()
+                progress(done)
+            }
+            write(source, to, report)
+            report(1f)
+        }
+    }
+
+    /**
+     * Writes [source] as an EPUB to [to], telling [report] how far it got. Whatever goes wrong
+     * takes [to] away again and, unless it was stopping, says why the book wasn't converted.
+     */
+    // Books are whatever people have on their devices. One that a converter trips over in a way
+    // nobody foresaw is a damaged book, not a reason for kendai to stop.
+    @Suppress("TooGenericExceptionCaught")
+    private fun write(source: File, to: File, report: (Float) -> Unit) {
+        try {
+            val book = Fb2Converter.read(source) { report(it * READING) }
+            EpubPacker.pack(book, to) { report(READING + (1 - READING) * it) }
+        } catch (e: Exception) {
+            to.delete()
+            throw if (e is CancellationException) e else failureOf(e, source)
+        } catch (e: OutOfMemoryError) {
+            // What the book took is let go of with it, so kendai carries on.
+            to.delete()
+            throw ConvertException(ConvertFailure.TooBig, e)
+        }
+    }
+
+    /** Why [source] wasn't converted, as [e] says. */
+    private fun failureOf(e: Exception, source: File): ConvertException {
+        val why =
+            when {
+                e is ConvertException -> e.why
+                e !is IOException -> {
+                    // Not trouble with the file, but a book nobody foresaw: worth noting down.
+                    Log.w(TAG, "Couldn't convert ${source.name}", e)
+                    ConvertFailure.Damaged
+                }
+                e.noSpace -> ConvertFailure.NoSpace
+                !source.isFile -> ConvertFailure.Missing
+                else -> ConvertFailure.Damaged
+            }
+        return ConvertException(why, e)
+    }
+
+    private companion object {
+        const val TAG = "BookConverter"
+
+        /** How much of the work reading the book is; packing it as an EPUB is the rest. */
+        const val READING = 0.9f
+    }
+}
+
+/** Whether this happened because the device's storage is full, as Android's messages say. */
+internal val IOException.noSpace: Boolean
+    get() =
+        generateSequence<Throwable>(this) { it.cause }
+            .any { it.message?.contains("ENOSPC") == true }

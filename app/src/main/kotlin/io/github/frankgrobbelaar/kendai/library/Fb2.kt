@@ -1,6 +1,5 @@
 package io.github.frankgrobbelaar.kendai.library
 
-import android.util.Xml
 import java.io.File
 import java.util.Base64
 import org.xmlpull.v1.XmlPullParser
@@ -12,7 +11,7 @@ import org.xmlpull.v1.XmlPullParser
 internal object Fb2 {
     fun read(file: File, fallback: Details): Found =
         file.inputStream().buffered().use { input ->
-            val parser = Xml.newPullParser().apply { setInput(input, null) }
+            val parser = bookXmlParser(forgiving = true).apply { setInput(input, null) }
             val book = Book()
             while (parser.next() != XmlPullParser.END_DOCUMENT && book.cover == null) {
                 when (parser.eventType) {

@@ -132,6 +132,7 @@ dependencies {
     // PDFium's core, for walking a PDF's outline safely (books/PdfBook.kt).
     implementation(libs.pdfium.core)
     implementation(libs.libarchive)
+    implementation(libs.jsoup)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

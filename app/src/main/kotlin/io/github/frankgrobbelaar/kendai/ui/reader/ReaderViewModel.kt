@@ -23,7 +23,6 @@ import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.places.Places
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +33,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.readium.navigator.web.reflowable.ReflowableWebGoLocation
 import org.readium.navigator.web.reflowable.ReflowableWebRenditionFactory
 import org.readium.navigator.web.reflowable.ReflowableWebRenditionState
@@ -122,8 +120,8 @@ class ReaderViewModel(
     }
 
     private suspend fun open() {
-        // Opened in full even if the reader is left meanwhile, so it can be closed again.
-        val opening = withContext(NonCancellable) { opener.open(book.path) }
+        // Converting the book stops if the reader is left; a book that opens meanwhile is closed.
+        val opening = opener.open(book.path)
         if (!currentCoroutineContext().isActive) {
             (opening as? Opening.Ready)?.book?.close()
             return

@@ -38,6 +38,14 @@ to choose from"). Converting comes next: MOBI, AZW, AZW3, FB2 and PDF to EPUB an
 with the jobs and the save sheet it needs, taken from iterations 6, 11 and 14. Read-aloud follows,
 taken from iteration 7, and then the fixed-layout EPUBs that finish iteration 4.
 
+Converting comes in slices:
+
+1. **FB2 to EPUB**, with jobs, their notifications and the save sheet. Done: FB2 books open in the
+   reader, and books chosen with a long press convert from the actions sheet.
+2. MOBI, AZW and AZW3 to EPUB, which also lets the library and the reader open Kindle files.
+3. PDF to EPUB, from the PDF's text.
+4. EPUB to AZW3, the newer Kindle format.
+
 ## Left for later
 
 - **Choosing folders inside kendai.** "Add another folder" uses Android's folder picker, which
@@ -66,6 +74,11 @@ taken from iteration 7, and then the fixed-layout EPUBs that finish iteration 4.
   screen on) and the contents sheet's Bookmarks and Highlights tabs: iteration 7.
 - **Time left in a chapter** is estimated from Readium's pages, about a thousand characters each,
   read at an average pace. Learning each reader's own pace can come with polish.
+- **The actions sheet** only offers converting for now; adding to a group, marking finished,
+  favourites, hiding, details, renaming, moving, keeping offline, sharing and deleting join it
+  with their iterations, and the selecting bar's group and finished buttons with them.
+- **A pull that finds a folder or book sorting before the first one on the screen** adds it above,
+  out of sight, since the list keeps its first item where it was. Scrolling up shows it. Polish.
 - **The chapter in the bars** is the contents line at the start of the page's file. Where a line
   that points inside a file (`#scene-2`) starts isn't known, so a file holding several chapters
   shows its first throughout. Finding those lines on the page can come with polish.

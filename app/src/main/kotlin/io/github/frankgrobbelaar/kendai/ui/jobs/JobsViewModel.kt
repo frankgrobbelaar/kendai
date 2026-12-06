@@ -1,0 +1,254 @@
+package io.github.frankgrobbelaar.kendai.ui.jobs
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.frankgrobbelaar.kendai.KendaiApplication
+import io.github.frankgrobbelaar.kendai.jobs.Job
+import io.github.frankgrobbelaar.kendai.jobs.JobBook
+import io.github.frankgrobbelaar.kendai.jobs.Jobs
+import io.github.frankgrobbelaar.kendai.jobs.SaveFailure
+import io.github.frankgrobbelaar.kendai.jobs.SaveOutcome
+import io.github.frankgrobbelaar.kendai.jobs.Saving
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import kotlinx.serialization.json.Json
+
+/** The parts of the Jobs screen, in the order it shows them. */
+enum class JobSection {
+    Now,
+    Done,
+    Paused,
+    Stopped,
+    Next,
+    Earlier,
+}
+
+/** The jobs, by section, and the save sheet when it's open. */
+@Immutable
+data class JobsUiState(
+    val sections: Map<JobSection, List<Job>> = emptyMap(),
+    val saving: SaveSheetState? = null,
+)
+
+/**
+ * Saving the [books] [job] converted, [bytes] in all: as new files, the one book [name]d, in
+ * [folder], or next to the originals when that's null; or in place of the originals, when it's to
+ * [replace] them. While it's [busy] saving, the sheet shows the books as they were when it began.
+ */
+@Immutable
+data class SaveSheetState(
+    val job: Job,
+    val books: List<JobBook>,
+    val bytes: Long,
+    val replace: Boolean = false,
+    val name: String = "",
+    val folder: String? = null,
+    val busy: Boolean = false,
+    val failure: SaveFailure? = null,
+)
+
+class JobsViewModel(private val jobs: Jobs, private val saved: SavedStateHandle) : ViewModel() {
+    // What the sheet says outlives kendai being closed behind Android's folder picker.
+    private val sheet = MutableStateFlow(saved.get<String>(SHEET)?.let(::sheetOf))
+
+    val state: StateFlow<JobsUiState> =
+        combine(jobs.all, sheet) { all, sheet ->
+                // The sheet goes once its job is saved, or gone some other way.
+                val job = sheet?.let {
+                    all.find { it.id == sheet.id && it.status == Job.Status.Ready }
+                }
+                JobsUiState(sectionsOf(all), job?.let { sheet.stateFor(it) })
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MILLIS), JobsUiState())
+
+    init {
+        sheet
+            .onEach { saved[SHEET] = it?.let { open -> JSON.encodeToString(open) } }
+            .launchIn(viewModelScope)
+    }
+
+    fun pause(id: Long) = jobs.pause(id)
+
+    fun resume(id: Long) = jobs.resume(id)
+
+    fun cancel(id: Long) = jobs.cancel(id)
+
+    fun retry(id: Long) = jobs.retry(id)
+
+    /**
+     * Opens the save sheet for a converted job, naming one book as its original was, once the jobs
+     * are back, as they may not be yet when a notification opens kendai. The sheet already open for
+     * it stays as it is.
+     */
+    fun openSave(id: Long) {
+        viewModelScope.launch {
+            val job = jobs.find(id)?.takeIf { it.status == Job.Status.Ready } ?: return@launch
+            if (sheet.value?.id == id) return@launch
+            val one = job.books.singleOrNull { it.path in job.made }
+            val name = one?.let {
+                "${File(it.path).nameWithoutExtension}.${job.into.extensions.first()}"
+            }
+            sheet.value =
+                Sheet(id, name = name.orEmpty(), folder = one?.let { File(it.path).parent })
+        }
+    }
+
+    /** Closes the sheet; a save under way carries on. */
+    fun closeSave() {
+        sheet.value = null
+    }
+
+    /** Throws away what the sheet's job converted, and the job with it, unless it's being saved. */
+    fun discard() {
+        val open = sheet.value ?: return
+        val saving = jobs.all.value.any { it.id == open.id && it.saving }
+        if (open.started != null || saving) return
+        sheet.value = null
+        jobs.cancel(open.id)
+    }
+
+    fun chooseReplace(replace: Boolean) = sheet.update {
+        it?.copy(replace = replace, failure = null)
+    }
+
+    /** Names the new file, which chooses to save one. */
+    fun rename(name: String) = sheet.update {
+        if (it == null || it.name == name) it
+        else it.copy(name = name, replace = false, failure = null)
+    }
+
+    /**
+     * Saves new files into [folder], a path picked with Android's folder picker, if it's on the
+     * device.
+     */
+    fun chooseFolder(folder: String?) = sheet.update {
+        when {
+            it == null -> null
+            folder == null -> it.copy(failure = SaveFailure.NotAllowed)
+            else -> it.copy(folder = folder, replace = false, failure = null)
+        }
+    }
+
+    /** Saves as the sheet says; it closes once saved, or says why it couldn't. */
+    fun save() {
+        val asked = sheet.value?.takeIf { it.started == null } ?: return
+        val job =
+            jobs.all.value.find { it.id == asked.id && it.status == Job.Status.Ready && !it.saving }
+                ?: return
+        val books = job.books.filter { it.path in job.made }
+        sheet.value = asked.copy(started = Started(books, job.madeBytes), failure = null)
+        val saving =
+            if (asked.replace) Saving.Replace
+            else Saving.NewFiles(folder = asked.folder, name = asked.name.ifBlank { null })
+        viewModelScope.launch {
+            val outcome = jobs.save(asked.id, saving)
+            // The sheet may have been closed meanwhile, or opened for another job.
+            sheet.update { open ->
+                if (open == null || open.id != asked.id) {
+                    open
+                } else {
+                    when (outcome) {
+                        is SaveOutcome.Saved -> null
+                        is SaveOutcome.Failed -> open.copy(started = null, failure = outcome.why)
+                    }
+                }
+            }
+        }
+    }
+
+    /** What the sheet says so far, for the job with [id]. */
+    @Serializable
+    private data class Sheet(
+        val id: Long,
+        val replace: Boolean = false,
+        val name: String = "",
+        val folder: String? = null,
+        /** What a save under way began with. */
+        @Transient val started: Started? = null,
+        @Transient val failure: SaveFailure? = null,
+    ) {
+        fun stateFor(job: Job) =
+            SaveSheetState(
+                job = job,
+                books = started?.books ?: job.books.filter { it.path in job.made },
+                bytes = started?.bytes ?: job.madeBytes,
+                replace = replace,
+                name = name,
+                folder = folder,
+                // Saving still, if the sheet was closed and opened again meanwhile.
+                busy = started != null || job.saving,
+                failure = failure,
+            )
+    }
+
+    /** The [books] a save began with, [bytes] in all, shown until it's done. */
+    private data class Started(val books: List<JobBook>, val bytes: Long)
+
+    companion object {
+        private const val STOP_MILLIS = 5_000L
+        private const val SHEET = "sheet"
+        private val JSON = Json { ignoreUnknownKeys = true }
+
+        private fun sheetOf(json: String): Sheet = JSON.decodeFromString(json)
+
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val application =
+                    checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
+                        as KendaiApplication
+                JobsViewModel(application.container.jobs, createSavedStateHandle())
+            }
+        }
+    }
+}
+
+/** The jobs by section, each oldest first but Earlier, which is newest first. */
+internal fun sectionsOf(jobs: List<Job>): Map<JobSection, List<Job>> {
+    val by = jobs.groupBy {
+        when (it.status) {
+            Job.Status.Running -> JobSection.Now
+            Job.Status.Ready -> JobSection.Done
+            Job.Status.Paused -> JobSection.Paused
+            Job.Status.Stopped -> JobSection.Stopped
+            Job.Status.Queued -> JobSection.Next
+            Job.Status.Saved -> JobSection.Earlier
+        }
+    }
+    return JobSection.entries
+        .mapNotNull { section ->
+            val list = by[section] ?: return@mapNotNull null
+            section to if (section == JobSection.Earlier) list.reversed() else list
+        }
+        .toMap()
+}
+
+/** [folder] as a person reads it: "Device › Books › Classics", or its path off the device. */
+internal fun labelOf(folder: String, root: String, device: String): String =
+    when {
+        folder == root -> device
+        folder.startsWith("$root/") ->
+            (listOf(device) + folder.removePrefix("$root/").split('/')).joinToString(" › ")
+        else -> folder.trim('/').split('/').joinToString(" › ")
+    }
+
+/**
+ * How many jobs the Jobs tab's badge counts: those running, waiting, paused or stopped, as the
+ * design's does, and those waiting to be saved, which only the Jobs screen can do.
+ */
+internal fun jobsToSeeTo(jobs: List<Job>): Int = jobs.count { it.status != Job.Status.Saved }

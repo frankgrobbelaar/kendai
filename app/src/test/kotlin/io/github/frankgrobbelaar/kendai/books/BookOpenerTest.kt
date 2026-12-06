@@ -45,6 +45,16 @@ class BookOpenerTest {
     }
 
     @Test
+    fun `an FB2 book opens as an EPUB converted from it`() = runTest {
+        val opening = opener.open(Samples.fb2(file("Valley.fb2")).path)
+
+        assertTrue(opening is Opening.Ready)
+        val publication = (opening as Opening.Ready).book
+        assertEquals("The Valley of Fear", publication.metadata.title)
+        publication.close()
+    }
+
+    @Test
     fun `a file that's gone is missing`() = runTest {
         assertEquals(Opening.Failed(OpenFailure.Missing), opener.open(file("Gone.epub").path))
     }

@@ -1,7 +1,13 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -20,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,6 +53,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,6 +61,7 @@ import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.files.openAllFilesAccess
+import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.BookTile
 import io.github.frankgrobbelaar.kendai.ui.kit.Chips
@@ -59,6 +70,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 
@@ -80,6 +92,11 @@ fun LibraryRoute(
     BackHandler(enabled = state.view == LibraryView.Folders && state.folder != null) {
         viewModel.up()
     }
+    // While choosing books, Back stops choosing first.
+    BackHandler(enabled = state.selected.isNotEmpty(), onBack = viewModel::clearSelection)
+    // A job says how it's going in a notification, which Android asks about the first time.
+    val askToNotify =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LibraryScreen(
         state = state,
         onView = viewModel::show,
@@ -90,13 +107,27 @@ fun LibraryRoute(
         onOpenBook = onOpenBook,
         onSort = viewModel::setSort,
         onLayout = viewModel::setLayout,
+        onToggle = viewModel::toggle,
+        onSelectAll = viewModel::selectAll,
+        onClearSelection = viewModel::clearSelection,
+        onConvert = { into ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val notify = Manifest.permission.POST_NOTIFICATIONS
+                val granted = PackageManager.PERMISSION_GRANTED
+                if (ContextCompat.checkSelfPermission(context, notify) != granted) {
+                    askToNotify.launch(notify)
+                }
+            }
+            viewModel.convert(into)
+        },
         modifier = modifier,
     )
 }
 
 /**
  * The library, as on the design's library board: Home with what was added recently, and Folders
- * with the real folders that hold books. Pulling the list down looks for books again.
+ * with the real folders that hold books. Pulling the list down looks for books again. A long press
+ * on a book starts choosing books, as on the design's Selecting board, for the actions sheet.
  */
 @Composable
 fun LibraryScreen(
@@ -109,51 +140,43 @@ fun LibraryScreen(
     onOpenBook: (BookItem) -> Unit,
     onSort: (SortBy) -> Unit,
     onLayout: (Layout) -> Unit,
+    onToggle: (BookItem) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+    onConvert: (BookFormat) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
-    val views = LibraryView.entries
-    val labels =
-        listOf(stringResource(R.string.library_home), stringResource(R.string.library_folders))
+    var acting by rememberSaveable { mutableStateOf(false) }
+    val choosing = state.selected.isNotEmpty()
+    // The actions are for the books chosen: once none are, they're closed for good.
+    LaunchedEffect(choosing) { if (!choosing) acting = false }
     Column(modifier.fillMaxSize()) {
-        KendaiTopBar(title = stringResource(R.string.nav_library)) {
-            if (state.view == LibraryView.Folders) {
-                IconButton(onClick = { sorting = true }) {
-                    Icon(
-                        KendaiIcons.More,
-                        contentDescription = stringResource(R.string.more_options),
-                    )
-                }
+        if (choosing) {
+            val count = state.selected.size
+            KendaiTopBar(
+                title = pluralStringResource(R.plurals.selected_count, count, count),
+                onBack = onClearSelection,
+                backIcon = KendaiIcons.Close,
+                backDescription = stringResource(R.string.selection_close),
+            ) {
+                MoreButton(onClick = { acting = true })
             }
+            SelectionLine(state, onSelectAll)
+        } else {
+            KendaiTopBar(title = stringResource(R.string.nav_library)) {
+                if (state.view == LibraryView.Folders) MoreButton(onClick = { sorting = true })
+            }
+            ViewChips(state.view, onView)
         }
-        Chips(
-            count = views.size,
-            label = { labels[it] },
-            selected = views.indexOf(state.view),
-            onSelect = { onView(views[it]) },
+        Shelves(
+            state = state,
+            taps = BookTaps(onOpen = onOpenBook, onToggle = onToggle),
+            onRefresh = onRefresh,
+            onOpenFolder = onOpenFolder,
+            onAllowAccess = onAllowAccess,
+            onChooseFolders = onChooseFolders,
         )
-        when {
-            !state.access ->
-                EmptyState(
-                    icon = KendaiIcons.Lock,
-                    title = stringResource(R.string.access_lost_title),
-                    body = stringResource(R.string.access_lost_body),
-                ) {
-                    InkButton(text = stringResource(R.string.access_allow), onClick = onAllowAccess)
-                }
-            !state.hasFolders ->
-                EmptyState(
-                    icon = KendaiIcons.Library,
-                    title = stringResource(R.string.library_empty_title),
-                    body = stringResource(R.string.library_empty_body),
-                ) {
-                    InkButton(
-                        text = stringResource(R.string.library_empty_action),
-                        onClick = onChooseFolders,
-                    )
-                }
-            else -> Views(state, onRefresh, onOpenFolder, onOpenBook)
-        }
     }
     if (sorting) {
         SortSheet(
@@ -163,16 +186,147 @@ fun LibraryScreen(
             onDismiss = { sorting = false },
         )
     }
+    if (acting && choosing) {
+        ActionsSheet(
+            books = state.chosen,
+            conversions = state.conversions,
+            onConvert = {
+                acting = false
+                onConvert(it)
+            },
+            onDismiss = { acting = false },
+        )
+    }
 }
+
+/** The library's books; or, when there are none to show yet, why, and what to do about it. */
+@Composable
+private fun Shelves(
+    state: LibraryUiState,
+    taps: BookTaps,
+    onRefresh: () -> Unit,
+    onOpenFolder: (String?) -> Unit,
+    onAllowAccess: () -> Unit,
+    onChooseFolders: () -> Unit,
+) {
+    when {
+        !state.access ->
+            EmptyState(
+                icon = KendaiIcons.Lock,
+                title = stringResource(R.string.access_lost_title),
+                body = stringResource(R.string.access_lost_body),
+            ) {
+                InkButton(text = stringResource(R.string.access_allow), onClick = onAllowAccess)
+            }
+        !state.hasFolders ->
+            EmptyState(
+                icon = KendaiIcons.Library,
+                title = stringResource(R.string.library_empty_title),
+                body = stringResource(R.string.library_empty_body),
+            ) {
+                InkButton(
+                    text = stringResource(R.string.library_empty_action),
+                    onClick = onChooseFolders,
+                )
+            }
+        else -> Views(state, taps, onRefresh, onOpenFolder)
+    }
+}
+
+@Composable
+private fun MoreButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onClick, modifier = modifier) {
+        Icon(KendaiIcons.More, contentDescription = stringResource(R.string.more_options))
+    }
+}
+
+/** The library's ways in: Home and Folders. */
+@Composable
+private fun ViewChips(
+    view: LibraryView,
+    onView: (LibraryView) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val views = LibraryView.entries
+    val labels =
+        listOf(stringResource(R.string.library_home), stringResource(R.string.library_folders))
+    Chips(
+        count = views.size,
+        label = { labels[it] },
+        selected = views.indexOf(view),
+        onSelect = { onView(views[it]) },
+        modifier = modifier,
+    )
+}
+
+/** Under the top bar while choosing: what the view holds, and Select all. */
+@Composable
+private fun SelectionLine(
+    state: LibraryUiState,
+    onSelectAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val count = state.books.size
+    val books = pluralStringResource(R.plurals.count_books, count, count)
+    val where =
+        when (state.view) {
+            LibraryView.Home -> stringResource(R.string.selection_recent, books)
+            LibraryView.Folders ->
+                stringResource(
+                    R.string.selection_folder,
+                    state.shelf?.crumbs?.lastOrNull()?.name.orEmpty(),
+                    books,
+                )
+        }
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 20.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = where,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        LinkButton(text = stringResource(R.string.select_all), onClick = onSelectAll)
+    }
+}
+
+/**
+ * What a tap on a book does: opens it, or with a long press starts choosing books with it. While
+ * choosing, a tap chooses a book or puts it back.
+ */
+private class BookTaps(val onOpen: (BookItem) -> Unit, val onToggle: (BookItem) -> Unit)
+
+/** The [taps] on [book], [selected] or not while choosing, or null when not choosing. */
+private fun Modifier.taps(
+    taps: BookTaps,
+    book: BookItem,
+    selected: Boolean?,
+    longPressLabel: String,
+): Modifier =
+    if (selected == null) {
+        combinedClickable(
+            onLongClickLabel = longPressLabel,
+            onLongClick = { taps.onToggle(book) },
+            onClick = { taps.onOpen(book) },
+        )
+    } else {
+        toggleable(value = selected, role = Role.Checkbox, onValueChange = { taps.onToggle(book) })
+    }
+
+/** Whether [book] is chosen, while books are being chosen; null when they aren't. */
+private fun LibraryUiState.selectionOf(book: BookItem): Boolean? =
+    if (selected.isEmpty()) null else book.path in selected
 
 /** The view chosen, which a pull looks for books again in. Each keeps its own scroll position. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Views(
     state: LibraryUiState,
+    taps: BookTaps,
     onRefresh: () -> Unit,
     onOpenFolder: (String?) -> Unit,
-    onOpenBook: (BookItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val saved = rememberSaveableStateHolder()
@@ -182,24 +336,21 @@ private fun Views(
         modifier = modifier.fillMaxSize(),
     ) {
         when (state.view) {
-            LibraryView.Home -> saved.SaveableStateProvider("home") { Home(state, onOpenBook) }
+            LibraryView.Home -> saved.SaveableStateProvider("home") { Home(state, taps) }
             // Each folder too, so going back up returns to where you were.
             LibraryView.Folders ->
                 saved.SaveableStateProvider("folders/${state.shelf?.folder}") {
-                    Folders(state, onOpenFolder, onOpenBook)
+                    Folders(state, taps, onOpenFolder)
                 }
         }
     }
 }
 
 @Composable
-private fun Home(
-    state: LibraryUiState,
-    onOpenBook: (BookItem) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun Home(state: LibraryUiState, taps: BookTaps, modifier: Modifier = Modifier) {
     val recent = state.recent ?: return
     val finding = state.finding
+    val select = stringResource(R.string.select)
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 16.dp),
@@ -208,7 +359,8 @@ private fun Home(
             recent.isNotEmpty() -> {
                 item(key = "recent") { Section(stringResource(R.string.library_recent)) }
                 items(recent, key = { it.path }) {
-                    BookRow(it, Modifier.clickable { onOpenBook(it) })
+                    val selected = state.selectionOf(it)
+                    BookRow(it, Modifier.taps(taps, it, selected, select), selected)
                 }
             }
             finding != null ->
@@ -251,11 +403,12 @@ private fun Section(title: String, modifier: Modifier = Modifier) {
 @Composable
 private fun Folders(
     state: LibraryUiState,
+    taps: BookTaps,
     onOpenFolder: (String?) -> Unit,
-    onOpenBook: (BookItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shelf = state.shelf ?: return
+    val select = stringResource(R.string.select)
     Column(modifier.fillMaxSize()) {
         Places()
         Crumbs(shelf, onOpenFolder)
@@ -282,13 +435,22 @@ private fun Folders(
                     )
                 }
             }
-            books(shelf, covers = state.folders.layout == Layout.Covers, onOpenBook)
+            books(state, shelf, covers = state.folders.layout == Layout.Covers) { book ->
+                Modifier.taps(taps, book, state.selectionOf(book), select)
+            }
         }
     }
 }
 
-/** The folder's own books: rows, or covers with room above and below. */
-private fun LazyGridScope.books(shelf: Shelf, covers: Boolean, onOpenBook: (BookItem) -> Unit) {
+/**
+ * The folder's own books: rows, or covers with room above and below, each tapped as [tapsOn] says.
+ */
+private fun LazyGridScope.books(
+    state: LibraryUiState,
+    shelf: Shelf,
+    covers: Boolean,
+    tapsOn: (BookItem) -> Modifier,
+) {
     when {
         shelf.folder != null && shelf.books.isEmpty() && shelf.folders.isEmpty() ->
             item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
@@ -304,12 +466,12 @@ private fun LazyGridScope.books(shelf: Shelf, covers: Boolean, onOpenBook: (Book
                 Spacer(Modifier.height(14.dp))
             }
             items(shelf.books, key = { "book/${it.path}" }) {
-                BookTile(it, Modifier.clickable { onOpenBook(it) }.padding(bottom = 18.dp))
+                BookTile(it, tapsOn(it).padding(bottom = 18.dp), state.selectionOf(it))
             }
         }
         else ->
             items(shelf.books, key = { "book/${it.path}" }, span = { GridItemSpan(maxLineSpan) }) {
-                BookRow(it, Modifier.clickable { onOpenBook(it) })
+                BookRow(it, tapsOn(it), state.selectionOf(it))
             }
     }
 }

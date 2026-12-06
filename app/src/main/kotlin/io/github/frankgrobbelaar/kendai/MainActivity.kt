@@ -1,6 +1,8 @@
 package io.github.frankgrobbelaar.kendai
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -29,11 +31,45 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val updates = (application as KendaiApplication).container.updates
+        val container = (application as KendaiApplication).container
+        lifecycle.addObserver(container.front)
+        val updates = container.updates
         // Each time kendai comes up, it asks GitHub for a new version if a day has gone by.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { updates.checkIfDue() }
         }
         setContent { ChosenTheme { KendaiRoot() } }
+        // Asked as it's first opened; one made again, as after turning the phone, was asked then.
+        if (savedInstanceState == null) showAsked(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        showAsked(intent)
+    }
+
+    /** A job's notification opens it in Jobs. */
+    private fun showAsked(intent: Intent) {
+        // Only through kendai's own way in, which no other app can use, and once: reopened from
+        // Recents, it's the old request again.
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (intent.component?.className != SHOW_JOB || fromRecents) return
+        val id = intent.getLongExtra(EXTRA_JOB, NO_JOB).takeIf { it != NO_JOB }
+        (application as KendaiApplication).container.showJob(id)
+    }
+
+    companion object {
+        /** The manifest's way in to this screen for showing a job, not exported. */
+        private const val SHOW_JOB = "io.github.frankgrobbelaar.kendai.ShowJob"
+        private const val EXTRA_JOB = "job"
+        private const val NO_JOB = -1L
+
+        /** Opens kendai's Jobs, on the job with [id] if there is one. */
+        fun showJob(context: Context, id: Long?): Intent =
+            Intent()
+                .setClassName(context, SHOW_JOB)
+                .putExtra(EXTRA_JOB, id ?: NO_JOB)
+                // Its own for each job, so a notification opens its job even once others are shown.
+                .setIdentifier("job/${id ?: NO_JOB}")
     }
 }

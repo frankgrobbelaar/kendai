@@ -55,6 +55,12 @@ internal fun Failed(
             OpenFailure.Password ->
                 stringResource(R.string.reader_password_title) to
                     stringResource(R.string.reader_password_body, name)
+            OpenFailure.NoSpace ->
+                stringResource(R.string.reader_no_space_title) to
+                    stringResource(R.string.reader_no_space_body, name)
+            OpenFailure.TooBig ->
+                stringResource(R.string.reader_too_big_title) to
+                    stringResource(R.string.reader_too_big_body, name)
         }
     Column(modifier.fillMaxSize().safeDrawingPadding()) {
         KendaiTopBar(title = name, onBack = onBack)

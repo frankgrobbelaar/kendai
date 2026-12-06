@@ -11,11 +11,12 @@ UI → ViewModel → repository → data source, with one owner for each piece o
 | --- | --- |
 | `files/` | The file-system interface and its device, SMB and SFTP backends, as in tansu |
 | `library/` | Finding books in the library's folders, their details and covers, and the views |
-| `books/` | Opening each format as something a reader can show, and the converters |
+| `books/` | Opening each format as something a reader can show |
+| `convert/` | Kendai's own converters, and the EPUBs kept for reading converted books |
 | `places/` | Fingerprints, where each book was left, bookmarks and highlights |
 | `ui/reader/` | The reading screens: Readium's readers, the text-guide reader, and the bars and panels they share |
 | `sync/` | Keeping devices in step through the server folder |
-| `jobs/` | Downloads, file changes and Clean up, in a foreground service |
+| `jobs/` | Converting books, and later downloads, file changes and Clean up, in a foreground service |
 | `cleanup/` | Mending pages, recognising text, and writing the new file |
 | `speech/` | Read-aloud |
 | `updates/` | The update check and install, as in tansu |
@@ -30,12 +31,28 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 | Format | How it's read |
 | --- | --- |
 | EPUB | Readium's streamer, and its Compose navigator for reflowable books (`ReflowableWebRendition`); fixed layout is next |
-| FB2, MOBI, AZW, AZW3, Markdown, HTML | Converted on the device into a web publication in the cache (XHTML chapters, styles, images, contents), then read by the same EPUB reader |
+| FB2 | Converted on the device into an EPUB, kept in the cache, and read by the same EPUB reader |
+| MOBI, AZW, AZW3, Markdown, HTML | To be converted the same way |
 | PDF | Kendai's page reader, described below, drawing pages with PDFium (PdfiumAndroidKt) |
 | CBZ, CBR, CB7, CBT | Kendai's page reader. A ZIP is read where it needs to be with `java.util.zip`; RAR, 7z and tar with libarchive, without unpacking whole archives |
 | TXT (guides) | Kendai's own reader, described below |
 
-- **FB2** is XML: its sections become chapters, its binaries images, its description the details.
+- **FB2** is XML: its sections become chapters, its notes chapters of their own, its binaries
+  pictures and its description the details. `Fb2Converter` writes it up as a `WebBook` (XHTML
+  chapters, pictures, contents and details), which `EpubPacker` packs as an EPUB 3 with an EPUB 2
+  table of contents for older readers. `ConvertedBooks` keeps the EPUBs of the five books read
+  last, by fingerprint, so a book opens at once the next time. The converter names chapters and
+  sections the same way each time, so a place in the kept EPUB holds in one saved from the same
+  book.
+- **FB2 files are often sloppy,** so they're read forgivingly: HTML's character names such as
+  `&nbsp;` are looked up in jsoup's table, prefixes nobody declared are let be, a picture is known
+  by its bytes rather than the type it claims, and loose text between blocks makes paragraphs of
+  its own. A section of more than 100,000 characters that holds sections is split, its sections
+  becoming chapters of their own, so no chapter is too long to page through quickly; changing that
+  limit would move places in converted books. Only links within the book and to the web or email
+  are kept, and a book nested more than 200 levels deep is refused. Anything a converter trips
+  over that nobody foresaw counts as a damaged book, and one too big for the memory Android gives
+  kendai says so, instead of stopping kendai.
 - **Kindle files** are written up from the format's own documentation: PalmDOC and HUFF/CDIC
   decompression, KF8's skeletons and fragments reassembled into HTML, older MOBI markup and its
   `filepos` links turned into HTML, and EXTH records for the details and cover.
@@ -129,6 +146,8 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   size, spacing, margins, justifying) is one for every book, in DataStore.
 - **Back after a jump:** the reader keeps a history of places, so Back after a jump to the
   contents, a search result, a link or a bookmark returns to where it started.
+- **After converting:** a converted book that's saved takes its original's place with it, so the
+  new file opens where the old one was left (`Places.carryOver`).
 - **After Clean up:** a new file inherits its original's places, bookmarks, highlights and groups.
   Pages that stay the same keep their places, and a reordered or converted book has its places
   mapped across.
@@ -167,7 +186,11 @@ One activity. The first run shows until the library has folders; then the three 
 its own Navigation 3 back stack, saved with the state of its screens and ViewModels. A screen opened
 from a place, such as Settings › Library folders, covers the bar or rail; back from a place's first
 screen goes to the library. The folder view's way down is the library screen's own state, so back
-goes up a folder before it leaves.
+goes up a folder before it leaves. A long press on a book starts choosing books, held in the
+library's view model; while choosing, Back stops choosing first.
+
+A job's notification opens the Jobs place, through an activity alias that isn't exported
+(`ShowJob`), so no other app can ask for it; a converted job's opens its save sheet.
 
 A book opens on top of the library's history and has the whole screen: Android's bars hide with
 the reader's own and come back with them, and as the book is left. While it fades out, the page is
@@ -198,8 +221,37 @@ the original only once it's whole.
 
 ## Jobs
 
-Downloads, file changes and Clean up run in a data sync foreground service, as in tansu: progress in
-the app and a notification, pause and cancel, and surviving Android closing the app.
+Converting books runs as jobs; downloads, file changes and Clean up will join them.
+
+- **`Jobs`** runs one job at a time, in the order they were started, converting a job's books one
+  after another into a folder of its own in kendai's files. A job can be paused, resumed and
+  cancelled, and one that stopped can be tried again; each book that failed says why. A book
+  paused halfway is converted again from its start, and cancelling throws away what the job made;
+  a pause tapped after a cancel, while the job stops, doesn't take the cancel back.
+- **The journal**, `jobs.json` beside the jobs' folders, is written after each change, synced to
+  the disk before it takes the old one's place, and read as kendai starts, off the main thread. A job kendai was closed in the middle of comes back
+  paused, keeping the books it had converted whole (each is synced to the disk before the journal
+  counts it, and checked against its size), and one waiting to be saved still waits. Saved and
+  stopped jobs are kept for a week; files no job owns are cleared away before any job starts.
+  Jobs are numbered by the clock, so a number is never given twice, even across restarts.
+- **`JobService`**, a data sync foreground service as in tansu, keeps kendai running while a job
+  runs, waits or is being saved, with the running job's progress in a notification with Pause and
+  Cancel, changed at most once a second. It stops once nothing is left to do, leaving a
+  notification saying how the last job ended, unless kendai is on the screen; there, the Jobs
+  tab's badge counts every job that isn't saved yet. Each job's notification opens that job, and
+  goes once the job is saved or thrown away. A job started just as the service stops keeps it
+  going. Android won't start the service while kendai is off the screen, as when a save waiting
+  its turn starts after the user leaves; the work carries on anyway. Android 15 caps a day's data
+  sync: when it's reached, the jobs pause, to be resumed by hand.
+- **Saving** (`SavedFiles`) first checks where each book goes: a name asked for must be free, and
+  the others take their originals' names with the new extension, made free with a number
+  ("Kokoro (1).epub"). Each file is copied under a hidden name, synced to the disk and given its
+  own with a move that won't replace a file that took the name meanwhile. An original being
+  replaced is removed only then, and if it can't be, the new file goes again; an original that
+  changed since it was converted isn't replaced at all. Each saved book is written down before
+  its converted copy goes, takes its original's place with it, and the library looks again; a
+  library that can't take note, as when the device is full, doesn't undo the save. A job being
+  saved can't be cancelled or discarded, and saves run one at a time.
 
 ## Read-aloud
 
@@ -219,7 +271,8 @@ previewed on one page before it runs on all of them as a job. Tesseract's langua
 its repository on GitHub when the user asks for a language. Tesseract and OpenCV are Apache,
 Leptonica BSD, and PDFBox's Android port Apache.
 
-The converters are kendai's own code, since Calibre's are GPL. A PDF becomes an EPUB from its text,
+The converters are kendai's own code, since Calibre's are GPL. FB2 to EPUB is done; the rest
+follow. A PDF becomes an EPUB from its text,
 read page by page with PDFBox and joined into paragraphs and chapters; its layout is lost. EPUB to
 MOBI writes KF8, the newer Kindle format (AZW3), from the same documentation as the Kindle reader.
 

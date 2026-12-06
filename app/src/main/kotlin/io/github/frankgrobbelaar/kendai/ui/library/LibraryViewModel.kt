@@ -15,6 +15,9 @@ import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.parentOf
+import io.github.frankgrobbelaar.kendai.jobs.JobBook
+import io.github.frankgrobbelaar.kendai.jobs.Jobs
+import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Finding
 import io.github.frankgrobbelaar.kendai.library.Library
 import kotlinx.coroutines.CoroutineDispatcher
@@ -57,13 +60,32 @@ data class LibraryUiState(
     val finding: Finding? = null,
     /** Whether a look asked for by pulling the list down is under way. */
     val refreshing: Boolean = false,
-)
+    /** The books chosen in the view, by their files; none while books aren't being chosen. */
+    val selected: Set<String> = emptySet(),
+    /** The chosen books, in the view's order. */
+    val chosen: List<BookItem> = emptyList(),
+    /** What the chosen books can be converted into, and which of them can. */
+    val conversions: List<Conversion> = emptyList(),
+) {
+    /** The books the view shows, which Select all chooses. */
+    val books: List<BookItem>
+        get() =
+            when (view) {
+                LibraryView.Home -> recent.orEmpty()
+                LibraryView.Folders -> shelf?.books.orEmpty()
+            }
+}
+
+/** Converting those of the chosen [books] that can become [into], all [from] one format or not. */
+@Immutable
+data class Conversion(val into: BookFormat, val books: List<BookItem>, val from: BookFormat?)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(
     private val library: Library,
     private val settings: KendaiSettings,
     private val storageAccess: StorageAccess,
+    private val jobs: Jobs,
     private val saved: SavedStateHandle,
     compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
@@ -71,6 +93,7 @@ class LibraryViewModel(
     private val folder = saved.getStateFlow<String?>(FOLDER, null)
     private val access = MutableStateFlow(storageAccess.granted())
     private val refreshing = MutableStateFlow(false)
+    private val selection = saved.getStateFlow(SELECTION, emptyList<String>()).map { it.toSet() }
     private val sortAndView = settings.choices.map { it.folders }.distinctUntilChanged()
     private val roots = library.folders.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -122,6 +145,8 @@ class LibraryViewModel(
                     shelf = shelf,
                 )
             }
+            .combine(selection) { state, selection -> state.choosing(selection, jobs::targetOf) }
+            .flowOn(compute)
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS),
@@ -134,12 +159,46 @@ class LibraryViewModel(
     }
 
     fun show(view: LibraryView) {
+        clearSelection()
         saved[VIEW] = view.name
     }
 
     /** Opens [folder] in the folder view, or the view's top when it's null. */
     fun open(folder: String?) {
+        clearSelection()
         saved[FOLDER] = folder
+    }
+
+    /**
+     * Chooses [book], or puts it back; a long press on a book starts choosing with it. Books chosen
+     * that the view no longer shows are let go, so they aren't chosen again if they come back.
+     */
+    fun toggle(book: BookItem) {
+        val shown = state.value.books.mapTo(mutableSetOf()) { it.path }
+        val chosen = saved.get<List<String>>(SELECTION).orEmpty().filter { it in shown }
+        choose(if (book.path in chosen) chosen - book.path else chosen + book.path)
+    }
+
+    /** Chooses every book in the view. */
+    fun selectAll() {
+        choose(state.value.books.map { it.path })
+    }
+
+    fun clearSelection() {
+        choose(emptyList())
+    }
+
+    /** Converts the chosen books that can become [into], as a job, and stops choosing. */
+    fun convert(into: BookFormat) {
+        val books = state.value.conversions.find { it.into == into }?.books ?: return
+        val asked = books.map { JobBook(it.path, it.title, it.fingerprint) }
+        clearSelection()
+        viewModelScope.launch { jobs.convert(asked, into) }
+    }
+
+    /** Chooses the books with these [paths], which outlive kendai being closed behind its back. */
+    private fun choose(paths: List<String>) {
+        saved[SELECTION] = ArrayList(paths)
     }
 
     /** Up a folder in the folder view; from a library folder, to the view's top. */
@@ -179,6 +238,7 @@ class LibraryViewModel(
     companion object {
         private const val VIEW = "view"
         private const val FOLDER = "folder"
+        private const val SELECTION = "selection"
         private const val STOP_AFTER_MILLIS = 5_000L
 
         val Factory = viewModelFactory {
@@ -188,9 +248,35 @@ class LibraryViewModel(
                     library = container.library,
                     settings = container.settings,
                     storageAccess = container.storageAccess,
+                    jobs = container.jobs,
                     saved = createSavedStateHandle(),
                 )
             }
         }
     }
+}
+
+/**
+ * This state with its [selection] of the view's books, and what [targetOf] says they can be
+ * converted into. Books chosen that the view no longer shows drop out.
+ */
+internal fun LibraryUiState.choosing(
+    selection: Set<String>,
+    targetOf: (BookFormat) -> BookFormat?,
+): LibraryUiState {
+    if (selection.isEmpty()) return this
+    val chosen = books.filter { it.path in selection }
+    val conversions =
+        chosen
+            .groupBy { targetOf(it.format) }
+            .mapNotNull { (into, books) ->
+                into?.let {
+                    Conversion(it, books, books.map { it.format }.distinct().singleOrNull())
+                }
+            }
+    return copy(
+        selected = chosen.mapTo(mutableSetOf()) { it.path },
+        chosen = chosen,
+        conversions = conversions,
+    )
 }

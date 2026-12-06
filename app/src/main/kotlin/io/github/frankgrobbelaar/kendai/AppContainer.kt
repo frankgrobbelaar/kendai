@@ -5,14 +5,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
+import io.github.frankgrobbelaar.kendai.convert.BookConverter
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.DeviceStorageAccess
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.deviceStorageRoot
+import io.github.frankgrobbelaar.kendai.jobs.JobService
+import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.Covers
+import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
@@ -22,7 +28,25 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Whether a kendai screen is in front, where a job's ending shows without a notification. */
+class Front : DefaultLifecycleObserver {
+    private var started = 0
+
+    val shown: Boolean
+        get() = started > 0
+
+    override fun onStart(owner: LifecycleOwner) {
+        started++
+    }
+
+    override fun onStop(owner: LifecycleOwner) {
+        started--
+    }
+}
 
 /** Kendai's long-lived parts, made once for the process and handed to what needs them. */
 class AppContainer(
@@ -40,7 +64,21 @@ class AppContainer(
     val version: String,
     val updates: Updates,
     val webViews: OfflineWebViews,
-)
+    /** Converting books, one job at a time. */
+    val jobs: Jobs,
+) {
+    val front = Front()
+
+    /** Jobs asked for from a job's notification, until Jobs has opened and let it go. */
+    val jobRequests = MutableStateFlow<JobRequest?>(null)
+
+    fun showJob(id: Long?) {
+        jobRequests.value = JobRequest(id)
+    }
+}
+
+/** Jobs, asked for from outside it: on the job with [id], if there's one. */
+data class JobRequest(val id: Long?)
 
 /** Kendai's parts on a real device. */
 fun deviceContainer(context: Context): AppContainer {
@@ -55,25 +93,42 @@ fun deviceContainer(context: Context): AppContainer {
             PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") }
         )
     val version = BuildConfig.VERSION_NAME
+    val places = Places(database.places())
+    val library =
+        Library(
+            dao = database.library(),
+            files = files,
+            covers = Covers(File(context.filesDir, "covers")),
+            scope = scope,
+            storageRoot = root,
+        )
+    val jobs =
+        Jobs(
+            scope = scope,
+            folder = File(context.filesDir, "jobs"),
+            converter = BookConverter(),
+            // A saved book takes its original's place with it, and the library finds it.
+            shelf = { book, file ->
+                val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
+                places.carryOver(from = book.fingerprint, to = fingerprint)
+                library.lookSoon()
+            },
+            onBusy = { JobService.start(context) },
+            onGone = { JobService.clearEnding(context, it) },
+        )
     return AppContainer(
         scope = scope,
         settings = settings,
         einkScreen = EinkScreen.detect(),
         storageAccess = DeviceStorageAccess,
-        library =
-            Library(
-                dao = database.library(),
-                files = files,
-                covers = Covers(File(context.filesDir, "covers")),
-                scope = scope,
-                storageRoot = root,
-            ),
+        library = library,
         suggestions = FolderSuggestions(files, root),
         opener = opener,
-        places = Places(database.places()),
+        places = places,
         version = version,
         updates = Updates(version, context.cacheDir, settings, scope),
         webViews = OfflineWebViews(),
+        jobs = jobs,
     )
 }
 

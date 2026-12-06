@@ -5,6 +5,18 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- FB2 books open in the reader, converted to EPUB on the phone as they open; one too big to
+  convert on the phone says so.
+- Choosing books: a long press on a book starts choosing, a tap chooses more, and Select all takes
+  every book in the view. The actions sheet converts the FB2 books chosen to EPUB.
+- Jobs. Converting runs as a job, which says how far it got and how long is left, here and in a
+  notification, and can be paused, resumed or cancelled; one that stops says why, and can be tried
+  again or dismissed. A badge on the Jobs tab counts the jobs that aren't saved yet.
+- Saving converted books: as new files, next to the originals or in another folder, with a name of
+  your own for one book, or in place of the originals, each removed only once its new file is
+  whole, and never if the original changed after it was converted. The new file opens where the
+  old one was left. A converted book can also be discarded.
+
 ## 0.1.0 - 2026-12-06
 
 The first version: the library on the device, and reading EPUBs, PDFs and comics.
