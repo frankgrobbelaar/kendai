@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -119,14 +120,18 @@ fun JobsScreen(
         }
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // The list keeps its first item where it is as jobs come in above it, so with an item
+            // that's always first, a list at its top shows a job that's started or just converted,
+            // rather than pushing it out of sight above the stopped ones.
+            item(key = TOP) { Spacer(Modifier) }
             state.sections.entries.forEachIndexed { at, (section, jobs) ->
                 item(key = "section/$section") {
                     Overline(
                         text = stringResource(section.label),
-                        modifier = Modifier.padding(top = if (at == 0) 4.dp else 12.dp),
+                        modifier = Modifier.padding(top = if (at == 0) 0.dp else 12.dp),
                     )
                 }
                 itemsIndexed(jobs, key = { _, job -> job.id }) { index, job ->
@@ -302,3 +307,6 @@ private val JobSection.label: Int
             JobSection.Next -> R.string.jobs_next
             JobSection.Earlier -> R.string.jobs_earlier
         }
+
+/** The key of the list item that is always first. */
+private const val TOP = "top"

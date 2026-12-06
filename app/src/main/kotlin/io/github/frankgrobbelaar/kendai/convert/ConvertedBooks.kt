@@ -23,8 +23,9 @@ class ConvertedBooks(
 ) {
     private val converting = Mutex()
 
-    /** Whether books in [format] open as EPUBs converted from them. */
-    fun converts(format: BookFormat): Boolean = converter.targetOf(format) == BookFormat.Epub
+    /** Whether books in [format] open as EPUBs converted from them: not PDFs, read as pages. */
+    fun converts(format: BookFormat): Boolean =
+        format != BookFormat.Pdf && converter.targetOf(format) == BookFormat.Epub
 
     /**
      * [file], with that [fingerprint], as an EPUB: the one kept, or one converted now. Throws a

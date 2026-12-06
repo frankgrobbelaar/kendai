@@ -25,6 +25,22 @@ class PagePlacesTest {
     }
 
     @Test
+    fun `a page's place starts where the screen's top is on its page, and another where it says`() {
+        val page = PagePlace(page = 4).toLocator(pages = 10, MediaType.PDF)
+        val halfWay = PagePlace(page = 4, y = 0.5f).toLocator(pages = 10, MediaType.PDF)
+        val chapter = Url("ch1.xhtml")!!
+
+        assertEquals(0.4, page.startProgression())
+        assertEquals(0.45, halfWay.startProgression())
+        assertEquals(
+            0.3,
+            Locator(chapter, MediaType.XHTML, locations = Locator.Locations(totalProgression = 0.3))
+                .startProgression(),
+        )
+        assertNull(Locator(chapter, MediaType.XHTML).startProgression())
+    }
+
+    @Test
     fun `a locator with only Readium's page fragment opens at that page`() {
         val locator =
             Locator(

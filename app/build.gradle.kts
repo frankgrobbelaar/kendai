@@ -129,7 +129,7 @@ dependencies {
     // (books/OfflineWebViews.kt).
     implementation(libs.androidx.webkit)
     implementation(libs.pdfium)
-    // PDFium's core, for walking a PDF's outline safely (books/PdfBook.kt).
+    // PDFium's core, for its lock and walking a PDF's outline safely (books/PdfBook.kt).
     implementation(libs.pdfium.core)
     implementation(libs.libarchive)
     implementation(libs.jsoup)

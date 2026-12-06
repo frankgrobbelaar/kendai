@@ -5,6 +5,14 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- PDFs convert to EPUB from the actions sheet, as their text in paragraphs, headings and chapters
+  without their layout: running heads and page numbers go, words broken at the end of a line are
+  made whole, and a page that's only a drawing comes as a picture. A scan, which has no text, and
+  a PDF locked with a password say so. Saved, the EPUB opens about where the PDF was left.
+- A PDF whose first page is a long strip shows it narrower as its cover, rather than squashed.
+- Jobs: a job that starts or finishes converting while the list is at its top shows there,
+  rather than out of sight above the others.
+
 ## 0.3.0 - 2026-12-06
 
 Kindle books, read and converted to EPUB.

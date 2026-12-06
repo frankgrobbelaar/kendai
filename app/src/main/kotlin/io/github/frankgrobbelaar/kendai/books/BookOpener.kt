@@ -118,6 +118,9 @@ class BookOpener(
                     ConvertFailure.NoSpace -> OpenFailure.NoSpace
                     ConvertFailure.TooBig -> OpenFailure.TooBig
                     ConvertFailure.Locked -> OpenFailure.Locked
+                    ConvertFailure.Password -> OpenFailure.Password
+                    // PDFs open as pages, not converted, so this doesn't come up.
+                    ConvertFailure.NoText -> OpenFailure.Damaged
                 }
             )
         } catch (_: IOException) {

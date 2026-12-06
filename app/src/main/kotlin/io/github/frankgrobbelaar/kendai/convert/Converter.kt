@@ -28,6 +28,12 @@ enum class ConvertFailure {
 
     /** The book is locked with DRM, which kendai doesn't open. */
     Locked,
+
+    /** The PDF is locked with a password, which kendai doesn't ask for. */
+    Password,
+
+    /** The PDF has no text to convert, only pictures of its pages, as a scan has. */
+    NoText,
 }
 
 /** A conversion that failed, saying [why]. */
@@ -50,14 +56,15 @@ interface Converter {
     suspend fun convert(source: File, into: BookFormat, to: File, progress: (Float) -> Unit = {})
 }
 
-/** Kendai's own converters, since Calibre's are GPL: FB2 and Kindle books into EPUB. */
+/** Kendai's own converters, since Calibre's are GPL: FB2, Kindle books and PDFs into EPUB. */
 class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Converter {
     override fun targetOf(format: BookFormat): BookFormat? =
         when (format) {
             BookFormat.Fb2,
             BookFormat.Mobi,
             BookFormat.Azw,
-            BookFormat.Azw3 -> BookFormat.Epub
+            BookFormat.Azw3,
+            BookFormat.Pdf -> BookFormat.Epub
             else -> null
         }
 
@@ -94,11 +101,13 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
     private fun write(source: File, format: BookFormat, to: File, report: (Float) -> Unit) {
         val failure =
             try {
-                if (format == BookFormat.Fb2) {
-                    val book = Fb2Converter.read(source) { report(it * READING) }
-                    EpubPacker.pack(book, to) { report(READING + (1 - READING) * it) }
-                } else {
-                    KindleConverter.write(source, to, report)
+                when (format) {
+                    BookFormat.Fb2 -> {
+                        val book = Fb2Converter.read(source) { report(it * READING) }
+                        EpubPacker.pack(book, to) { report(READING + (1 - READING) * it) }
+                    }
+                    BookFormat.Pdf -> PdfConverter.write(source, to, report)
+                    else -> KindleConverter.write(source, to, report)
                 }
                 return
             } catch (e: CancellationException) {

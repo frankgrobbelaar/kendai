@@ -45,7 +45,9 @@ Converting comes in slices:
 2. **MOBI, AZW and AZW3 to EPUB**, which also lets the library and the reader open Kindle files.
    Done: Kindle books show their details and covers, open in the reader and convert from the
    actions sheet; locked ones say so.
-3. PDF to EPUB, from the PDF's text.
+3. **PDF to EPUB**, from the PDF's text. Done: PDFs convert from the actions sheet into an EPUB of
+   their paragraphs, headings, chapters and drawings, and a saved one opens about where the PDF was
+   left; scans and PDFs locked with a password say so.
 4. EPUB to AZW3, the newer Kindle format.
 
 ## Left for later
@@ -63,6 +65,11 @@ Converting comes in slices:
   stand-ins for Times and Helvetica in such books are GPL and left out of the app for now; that
   slice decides whether they're needed.
 - **PDFs locked with a password** say so instead of asking for it. Asking can come with polish.
+- **Converting PDFs, the hard parts:** tables, equations and a figure's labels come out as pieces
+  of text; text set vertically, as Japanese often is, isn't read, so a PDF of only that says it
+  has no text; a drop cap drawn as a picture loses its letter, and one that's a word of its own,
+  as "I" is, runs into the next word, as PDFs don't say there's a space. Polish, if real books
+  need it.
 - **A chapter without a `<head>`** shows a blank page: Readium adds its styles there and gives up on
   a page that has none. Such a book is invalid and rare; kendai could add the missing head as it
   serves the page, with polish.

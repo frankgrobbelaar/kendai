@@ -102,7 +102,7 @@ private constructor(
                         document = opened,
                         title = pdfTitleOf(opened.getDocumentMeta().title),
                         aspects = sizes.map(::aspectOf),
-                        outline = outlineOf(file, sizes.size),
+                        outline = withContext(Dispatchers.IO) { pdfOutlineOf(file, sizes.size) },
                     )
                 return book
             } finally {
@@ -122,63 +122,60 @@ private constructor(
                 A4
             }
 
-        /**
-         * [file]'s outline, deepest last, without lines that go nowhere in it. PdfiumAndroidKt's
-         * own walk goes round for ever in an outline whose lines lead back to each other, as a
-         * damaged PDF's can, so the PDF is opened again through PDFium's core and walked here, each
-         * line once, taking PDFium's turn as PdfiumAndroidKt does.
-         */
-        private suspend fun outlineOf(file: File, pages: Int): List<OutlineEntry> =
-            withContext(Dispatchers.IO) {
-                PdfiumCoreU.lock.withLockBlocking {
-                    val descriptor =
-                        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-                    val document =
-                        try {
-                            PdfiumCoreU().newDocument(descriptor)
-                        } catch (e: IOException) {
-                            descriptor.close()
-                            throw e
-                        }
-                    // Closing the document closes its descriptor.
-                    document.use { walkOutline(it, pages) }
-                }
-            }
-
-        private fun walkOutline(document: PdfDocumentU, pages: Int): List<OutlineEntry> {
-            val native = document.nativeFactory.getNativeDocument()
-            val pointer = document.mNativeDocPtr
-            val entries = mutableListOf<OutlineEntry>()
-            val seen = HashSet<Long>()
-            fun add(first: Long, depth: Int) {
-                var mark = first
-                while (mark != 0L && seen.add(mark) && entries.size < MOST_LINES) {
-                    val title = native.getBookmarkTitle(mark).trim()
-                    val page = native.getBookmarkDestIndex(pointer, mark)
-                    if (title.isNotEmpty() && page in 0 until pages) {
-                        entries += OutlineEntry(title, depth, page.toInt())
-                    }
-                    if (depth + 1 < DEEPEST) {
-                        add(native.getFirstChildBookmark(pointer, mark), depth + 1)
-                    }
-                    mark = native.getSiblingBookmark(pointer, mark)
-                }
-            }
-            add(native.getFirstChildBookmark(pointer, 0L), depth = 0)
-            return entries
-        }
-
         /** An A4 page's shape, for a page that doesn't say what size it is. */
         private const val A4 = 210f / 297f
 
         /** How many times taller than wide, or wider than tall, a page is laid out at most. */
         private const val MOST_SLENDER = 20f
-
-        /** The deepest an outline goes, as PdfiumAndroidKt has it, and the most lines it has. */
-        private const val DEEPEST = 16
-        private const val MOST_LINES = 10_000
     }
 }
+
+/**
+ * [file]'s outline, deepest last, without lines that go nowhere in it. PdfiumAndroidKt's own walk
+ * goes round for ever in an outline whose lines lead back to each other, as a damaged PDF's can, so
+ * the PDF is opened again through PDFium's core and walked here, each line once, taking PDFium's
+ * turn as PdfiumAndroidKt does. It waits for that turn, so it's called away from the main thread.
+ */
+internal fun pdfOutlineOf(file: File, pages: Int): List<OutlineEntry> =
+    PdfiumCoreU.lock.withLockBlocking {
+        val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        val document =
+            try {
+                PdfiumCoreU().newDocument(descriptor)
+            } catch (e: IOException) {
+                descriptor.close()
+                throw e
+            }
+        // Closing the document closes its descriptor.
+        document.use { walkOutline(it, pages) }
+    }
+
+private fun walkOutline(document: PdfDocumentU, pages: Int): List<OutlineEntry> {
+    val native = document.nativeFactory.getNativeDocument()
+    val pointer = document.mNativeDocPtr
+    val entries = mutableListOf<OutlineEntry>()
+    val seen = HashSet<Long>()
+    fun add(first: Long, depth: Int) {
+        var mark = first
+        while (mark != 0L && seen.add(mark) && entries.size < MOST_OUTLINE_LINES) {
+            val title = native.getBookmarkTitle(mark).trim()
+            val page = native.getBookmarkDestIndex(pointer, mark)
+            if (title.isNotEmpty() && page in 0 until pages) {
+                entries += OutlineEntry(title, depth, page.toInt())
+            }
+            if (depth + 1 < DEEPEST_OUTLINE) {
+                add(native.getFirstChildBookmark(pointer, mark), depth + 1)
+            }
+            mark = native.getSiblingBookmark(pointer, mark)
+        }
+    }
+    add(native.getFirstChildBookmark(pointer, 0L), depth = 0)
+    return entries
+}
+
+/** The deepest an outline goes, as PdfiumAndroidKt has it, and the most lines it has. */
+private const val DEEPEST_OUTLINE = 16
+private const val MOST_OUTLINE_LINES = 10_000
 
 /**
  * A PDF's own title, unless it's blank or only names a file, as word processors often leave it

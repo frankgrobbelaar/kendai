@@ -132,7 +132,9 @@ class ReaderViewModel(
         val factory =
             ReflowableWebRenditionFactory(application, opened, ReaderConfiguration)
                 ?: return fail(OpenFailure.NotYet)
-        val place = places.of(book.fingerprint)
+        val bookPages = Pages(opened.positionsByReadingOrder())
+        val resources = opened.readingOrder.map { it.url().removeFragment() }
+        val place = places.of(book.fingerprint)?.let { bookPages.placeOf(it, resources) }
         val scroll = places.scrollOf(book.fingerprint) ?: false
         val choices = settings.choices.first()
         val eink = choices.einkMode.isOn(einkScreen)
@@ -143,7 +145,6 @@ class ReaderViewModel(
                 .getOrElse {
                     return fail(OpenFailure.Damaged)
                 }
-        val bookPages = Pages(opened.positionsByReadingOrder())
         pages = bookPages
         // No page is shown until nothing on it can reach the internet.
         webViews.ready()

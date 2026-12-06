@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.runtime.Immutable
+import io.github.frankgrobbelaar.kendai.places.startProgression
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import org.readium.r2.shared.publication.Link
@@ -60,6 +61,15 @@ class Pages(private val positions: List<List<Locator>>) {
      */
     fun locatorAt(progression: Double): Locator? =
         if (all.isEmpty()) null else all[pageAt(progression, all.size) - 1]
+
+    /**
+     * Where [saved] is in this book, whose resources are [resources]: there, if it's in one of
+     * them, or as far through this book if it was kept in another, as a book converted from a PDF
+     * is given the PDF's place.
+     */
+    fun placeOf(saved: Locator, resources: List<Url>): Locator? =
+        if (saved.href.removeFragment() in resources) saved
+        else saved.startProgression()?.let(::locatorAt)
 }
 
 /** The page that far through a book of [pages] pages, from 0 to 1, counting pages from 1. */

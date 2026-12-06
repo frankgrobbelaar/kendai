@@ -253,6 +253,8 @@
     <string name="job_failed_no_space">There\'s no room left on the device</string>
     <string name="job_failed_too_big">The book is too big to convert on this device</string>
     <string name="job_failed_locked">The book is locked with DRM</string>
+    <string name="job_failed_password">The PDF is locked with a password</string>
+    <string name="job_failed_no_text">The PDF has no text to convert, only pictures of its pages</string>
     <string name="job_saved_as">Saved as %s</string>
     <plurals name="job_saved_books">
         <item quantity="one">Saved %d book</item>

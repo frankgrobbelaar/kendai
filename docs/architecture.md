@@ -33,7 +33,7 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 | EPUB | Readium's streamer, and its Compose navigator for reflowable books (`ReflowableWebRendition`); fixed layout is next |
 | FB2, MOBI, AZW, AZW3 | Converted on the device into an EPUB, kept in the cache, and read by the same EPUB reader |
 | Markdown, HTML | To be converted the same way |
-| PDF | Kendai's page reader, described below, drawing pages with PDFium (PdfiumAndroidKt) |
+| PDF | Kendai's page reader, described below, drawing pages with PDFium (PdfiumAndroidKt); converted into an EPUB of its text only when asked |
 | CBZ, CBR, CB7, CBT | Kendai's page reader. A ZIP is read where it needs to be with `java.util.zip`; RAR, 7z and tar with libarchive, without unpacking whole archives |
 | TXT (guides) | Kendai's own reader, described below |
 
@@ -80,6 +80,41 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     Version 4 of the library's database forgets the Kindle books it knew, so they're found again
     with their details. A book locked with DRM says so, as does a KFX book in Amazon's locked
     wrapper (`DRMION`) saved with a Kindle book's name.
+- **A PDF** is converted only when asked, as a job, since its pages read best as they are; the EPUB
+  has its text without its layout (`PdfConverter`). PDFium reads each page's text a line at a time,
+  with where its letters are and how big they say they are; letters running up or down the page, as
+  a chart's labels do, aren't the text. PdfiumAndroidKt doesn't take PDFium's lock for everything
+  that reads text, so the converter holds it while it reads a page, and kendai gives the lock out in
+  the order it's asked for (`FairPdfiumLock`): PdfiumAndroidKt's own lets the converter take it
+  straight back, page after page, so the reader and the library would wait until it was done. A size
+  is the one the PDF sets its font at, and InDesign and Distiller set theirs at a point and stretch
+  the letters, so a line whose letters say they're smaller than 2 points is measured by how tall an
+  "h", a capital or an "x" is drawn, and a measured size within a fifth of the text's counts as the
+  text's.
+  - **`PdfParagraphs`** joins lines into a paragraph while they're the text's size (the most common
+    one), as close together as its lines usually are, and the one before ran on to the end; a
+    paragraph carries on over a page or into the next column unless the next starts a new one. A
+    page's columns are found from where its lines start and end, on pages of up to 500 lines. Words
+    broken at the end of a line are made whole, drop caps go back to the start of their paragraphs,
+    and headings are told by their size, three levels deep, a heading within a few percent of a
+    bigger one's size being at its level. Running heads and feet go: a page number in smaller print,
+    wherever it is, and a line among a page's top or bottom two, no bigger than the text, that's a
+    page number or comes back on three pages or more, if it's smaller or set apart from the text by
+    its own height. Roman page numbers count only in lower case and written as numerals are ("xii",
+    not "did"), so a section numbered "II" stays. Print under half the text's size goes too, as a
+    chart's labels say little without their chart.
+  - **`PdfLayout`** starts chapters where the outline's top lines point, and the lines under them
+    too when there are fewer than four, as when a book's title is at the top; without an outline, or
+    with one that points at one place at most, at the biggest headings that come more than once. A
+    chapter longer than 100,000 characters is split, as FB2's are. The contents are the outline,
+    each line pointing at the heading it names on its page, or else at the page's first paragraph;
+    without one, the headings.
+  - A page without text that shows something, as a drawing does, is a picture in the book, and the
+    first page is the cover. The PDF's title and author are the book's details. A PDF without any
+    text, as a scan is, stops at once, saying it has nothing to convert, and one locked with a
+    password says so.
+  - Tables, equations and a figure's labels come out as pieces of text, and text set vertically, as
+    Japanese often is, isn't read.
 - **Markdown** goes through commonmark; **HTML** is cleaned up with jsoup into a single chapter.
 - **The page reader** shows a book of fixed pages, a PDF's or a comic's pictures, behind one
   interface (`PagedBook`): its pages counted from 0, each drawn to the size it's shown at, whole or
@@ -171,7 +206,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 - **Back after a jump:** the reader keeps a history of places, so Back after a jump to the
   contents, a search result, a link or a bookmark returns to where it started.
 - **After converting:** a converted book that's saved takes its original's place with it, so the
-  new file opens where the old one was left (`Places.carryOver`).
+  new file opens where the old one was left (`Places.carryOver`). A PDF's place is a page, which
+  its EPUB doesn't have, so the EPUB opens as far through the book as the top of the screen was
+  (`Locator.startProgression`).
 - **After Clean up:** a new file inherits its original's places, bookmarks, highlights and groups.
   Pages that stay the same keep their places, and a reordered or converted book has its places
   mapped across.
@@ -295,10 +332,9 @@ previewed on one page before it runs on all of them as a job. Tesseract's langua
 its repository on GitHub when the user asks for a language. Tesseract and OpenCV are Apache,
 Leptonica BSD, and PDFBox's Android port Apache.
 
-The converters are kendai's own code, since Calibre's are GPL. FB2 to EPUB is done; the rest
-follow. A PDF becomes an EPUB from its text,
-read page by page with PDFBox and joined into paragraphs and chapters; its layout is lost. EPUB to
-MOBI writes KF8, the newer Kindle format (AZW3), from the same documentation as the Kindle reader.
+The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
+EPUB, described with the formats above. EPUB to AZW3 comes next, writing KF8, the newer Kindle
+format, from the same documentation as the Kindle reader.
 
 ## Tablets and e-ink
 

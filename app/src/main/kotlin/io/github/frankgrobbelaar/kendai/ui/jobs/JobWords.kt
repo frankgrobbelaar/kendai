@@ -101,6 +101,8 @@ object JobWords {
             ConvertFailure.NoSpace -> R.string.job_failed_no_space
             ConvertFailure.TooBig -> R.string.job_failed_too_big
             ConvertFailure.Locked -> R.string.job_failed_locked
+            ConvertFailure.Password -> R.string.job_failed_password
+            ConvertFailure.NoText -> R.string.job_failed_no_text
         }
 
     private const val PERCENT = 100
