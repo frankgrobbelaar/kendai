@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-06
+
+PDFs converted to EPUB, as their text.
+
 - PDFs convert to EPUB from the actions sheet, as their text in paragraphs, headings and chapters
   without their layout: running heads and page numbers go, words broken at the end of a line are
   made whole, and a page that's only a drawing comes as a picture. A scan, which has no text, and
