@@ -2,7 +2,11 @@ package io.github.frankgrobbelaar.kendai.books
 
 import android.content.Context
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.legere.pdfiumandroid.api.PdfPasswordException
 import java.io.File
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -29,34 +33,76 @@ enum class OpenFailure {
 
     /** The book is locked with DRM, which kendai doesn't open. */
     Locked,
+
+    /** The PDF is locked with a password, which kendai doesn't ask for. */
+    Password,
 }
 
-/** A book opened by Readium, or why it couldn't be. */
-sealed interface Opening {
-    /** The caller closes [publication] when it's done with it. */
-    class Ready(val publication: Publication) : Opening
+/** A book opened, or why it couldn't be. */
+sealed interface Opening<out T> {
+    /** The caller closes [book] when it's done with it. */
+    class Ready<out T>(val book: T) : Opening<T>
 
-    data class Failed(val why: OpenFailure) : Opening
+    data class Failed(val why: OpenFailure) : Opening<Nothing>
 }
 
 /**
- * Opens book files with Readium's streamer, which reads them as publications. Only the formats
- * kendai has a reader for open; the rest say they're not read yet.
+ * Opens book files: EPUBs with Readium's streamer, which reads them as publications, and PDFs and
+ * comics as fixed pages. Only the formats kendai has a reader for open; the rest say they're not
+ * read yet.
  */
-class BookOpener(context: Context, private val io: CoroutineDispatcher = Dispatchers.IO) {
+class BookOpener(
+    context: Context,
+    /** Where comics keep the pictures read from archives that are read front to back. */
+    private val pagesCache: File = File(context.cacheDir, "pages"),
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
     private val httpClient = DefaultHttpClient()
     private val assets = AssetRetriever(context.contentResolver, httpClient)
     private val opener =
         PublicationOpener(DefaultPublicationParser(context, httpClient, assets, pdfFactory = null))
 
-    suspend fun open(path: String): Opening =
+    /** This run of kendai's caches start with it, so leftovers from earlier runs can go. */
+    private val run = UUID.randomUUID().toString()
+    private val comicsOpened = AtomicInteger()
+
+    /** Opens an EPUB with Readium. */
+    suspend fun open(path: String): Opening<Publication> =
         withContext(io) {
             val file = File(path)
             when {
                 !file.isFile -> Opening.Failed(OpenFailure.Missing)
-                BookFormat.of(file.name) !in READ -> Opening.Failed(OpenFailure.NotYet)
+                BookFormat.of(file.name) != BookFormat.Epub -> Opening.Failed(OpenFailure.NotYet)
                 else -> openWithReadium(file)
             }
+        }
+
+    /**
+     * Opens a PDF or a comic as its pages. A comic's first read through its archive, which can take
+     * a while, stops with a CancellationException once the book is no longer [wanted].
+     */
+    suspend fun openPages(path: String, wanted: () -> Boolean = { true }): Opening<PagedBook> =
+        withContext(io) {
+            val file = File(path)
+            val format = BookFormat.of(file.name)
+            when {
+                !file.isFile -> Opening.Failed(OpenFailure.Missing)
+                format == BookFormat.Pdf -> openPdf(file)
+                format in COMICS -> openComic(file, wanted)
+                else -> Opening.Failed(OpenFailure.NotYet)
+            }
+        }
+
+    /**
+     * Deletes what comics kept in earlier runs of kendai, which can't have closed them if it was
+     * stopped while they were open.
+     */
+    suspend fun clearLeftovers() =
+        withContext(io) {
+            pagesCache
+                .listFiles()
+                ?.filterNot { it.name.startsWith(run) }
+                ?.forEach { it.deleteRecursively() }
         }
 
     /**
@@ -64,7 +110,7 @@ class BookOpener(context: Context, private val io: CoroutineDispatcher = Dispatc
      * damaged; if it's locked with DRM, Readium only reads it as far as its contents. The file is
      * closed again unless it opens, even when the opening is cancelled.
      */
-    private suspend fun openWithReadium(file: File): Opening {
+    private suspend fun openWithReadium(file: File): Opening<Publication> {
         val retrieved =
             assets.retrieve(file).getOrElse {
                 return Opening.Failed(OpenFailure.Damaged)
@@ -94,8 +140,41 @@ class BookOpener(context: Context, private val io: CoroutineDispatcher = Dispatc
         return Opening.Ready(publication)
     }
 
+    private suspend fun openPdf(file: File): Opening<PagedBook> {
+        if (Container.of(file) != Container.Pdf) return Opening.Failed(OpenFailure.Damaged)
+        val book =
+            try {
+                PdfBook.open(file)
+            } catch (_: PdfPasswordException) {
+                return Opening.Failed(OpenFailure.Password)
+            } catch (_: IOException) {
+                return Opening.Failed(OpenFailure.Damaged)
+            }
+        return ready(book)
+    }
+
+    private suspend fun openComic(file: File, wanted: () -> Boolean): Opening<PagedBook> {
+        val cache = File(pagesCache, "$run-${comicsOpened.incrementAndGet()}")
+        var archive: ComicArchive? = null
+        try {
+            archive = ComicArchives.open(file, cache, wanted)
+        } catch (_: IOException) {
+            return Opening.Failed(OpenFailure.Damaged)
+        } finally {
+            // A comic that didn't open, or whose opening was stopped, keeps nothing.
+            if (archive == null) cache.deleteRecursively()
+        }
+        return ready(Comic(archive))
+    }
+
+    /** [book], unless it has no pages to show, as a damaged file or an archive of no pictures. */
+    private suspend fun ready(book: PagedBook): Opening<PagedBook> {
+        if (book.pageCount > 0) return Opening.Ready(book)
+        book.close()
+        return Opening.Failed(OpenFailure.Damaged)
+    }
+
     private companion object {
-        /** The formats kendai reads so far. */
-        val READ = setOf(BookFormat.Epub)
+        val COMICS = setOf(BookFormat.Cbz, BookFormat.Cbr, BookFormat.Cb7, BookFormat.Cbt)
     }
 }

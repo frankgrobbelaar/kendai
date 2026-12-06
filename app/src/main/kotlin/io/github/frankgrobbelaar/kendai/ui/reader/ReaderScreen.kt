@@ -2,8 +2,6 @@
 
 package io.github.frankgrobbelaar.kendai.ui.reader
 
-import android.view.KeyEvent
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
@@ -15,17 +13,12 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -41,30 +34,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
-import io.github.frankgrobbelaar.kendai.MainActivity
 import io.github.frankgrobbelaar.kendai.Margins
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingFont
 import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.Spacing
-import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.files.nameOf
-import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
-import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
-import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.ui.reader.pages.PagesRoute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -91,6 +75,15 @@ data class ReadBook(val fingerprint: String, val path: String) : NavKey {
     /** The file's name, for saying which book couldn't be opened. */
     val name: String
         get() = nameOf(path)
+
+    /** Whether the book is fixed pages, as a PDF or a comic is, rather than reflowed text. */
+    val hasPages: Boolean
+        get() = BookFormat.of(name) in PAGED
+
+    private companion object {
+        val PAGED =
+            setOf(BookFormat.Pdf, BookFormat.Cbz, BookFormat.Cbr, BookFormat.Cb7, BookFormat.Cbt)
+    }
 }
 
 /** What the reader's screen asks for: moves are reported, choices are made. */
@@ -110,8 +103,18 @@ class ReaderActions(
     val setScroll: (Boolean) -> Unit,
 )
 
+/** The reader for [book]: the page reader for a PDF or a comic, Readium's for the rest. */
 @Composable
-fun ReaderRoute(
+fun ReaderRoute(book: ReadBook, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    if (book.hasPages) {
+        PagesRoute(book = book, onBack = onBack, modifier = modifier)
+    } else {
+        ReflowedRoute(book = book, onBack = onBack, modifier = modifier)
+    }
+}
+
+@Composable
+private fun ReflowedRoute(
     book: ReadBook,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -160,37 +163,14 @@ fun ReaderScreen(
     modifier: Modifier = Modifier,
 ) {
     BarIcons(darkPage = !state.eink && state.look.theme.isDark)
-    MaterialTheme(colorScheme = readerColors(state.look.theme, state.eink)) {
+    ReaderTheme(readerColors(state.look.theme, state.eink)) {
         Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             when (state) {
                 is ReaderUiState.Opening -> Unit
-                is ReaderUiState.Failed -> Failed(state, onBack)
+                is ReaderUiState.Failed -> Failed(state.why, state.name, onBack)
                 is ReaderUiState.Reading -> Reading(state, actions, leaving, onBack)
             }
         }
-    }
-}
-
-@Composable
-private fun Failed(state: ReaderUiState.Failed, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val (title, body) =
-        when (state.why) {
-            OpenFailure.Missing ->
-                stringResource(R.string.reader_missing_title) to
-                    stringResource(R.string.reader_missing_body, state.name)
-            OpenFailure.NotYet ->
-                stringResource(R.string.reader_not_yet_title) to
-                    stringResource(R.string.reader_not_yet_body)
-            OpenFailure.Damaged ->
-                stringResource(R.string.reader_damaged_title) to
-                    stringResource(R.string.reader_damaged_body, state.name)
-            OpenFailure.Locked ->
-                stringResource(R.string.reader_locked_title) to
-                    stringResource(R.string.reader_locked_body, state.name)
-        }
-    Column(modifier.fillMaxSize().safeDrawingPadding()) {
-        KendaiTopBar(title = state.name, onBack = onBack)
-        EmptyState(icon = KendaiIcons.Library, title = title, body = body)
     }
 }
 
@@ -239,7 +219,12 @@ private fun Reading(
             if (state.scrolling) {
                 ScrollRail(state.whereabouts.progression, Modifier.align(Alignment.CenterEnd))
             } else {
-                Footer(state.whereabouts, Modifier.align(Alignment.BottomCenter))
+                Footer(
+                    page = state.whereabouts.page,
+                    pages = state.whereabouts.pages,
+                    percent = state.whereabouts.percent,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
         }
         Bars(
@@ -281,11 +266,16 @@ private fun Sheets(
         Sheet.Contents ->
             ContentsSheet(
                 title = state.title,
-                contents = state.contents,
-                whereabouts = state.whereabouts,
-                onGo = onGo,
+                pages = state.whereabouts.pages,
+                tabs = listOf(stringResource(R.string.reader_contents)),
                 onDismiss = onDismiss,
-            )
+            ) {
+                ContentsList(
+                    contents = state.contents,
+                    whereabouts = state.whereabouts,
+                    onGo = onGo,
+                )
+            }
         Sheet.Appearance ->
             AppearanceSheet(
                 look = state.look,
@@ -320,11 +310,17 @@ private fun BoxScope.Bars(
     }
     AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), enter, exit) {
         PageBar(
-            whereabouts = state.whereabouts,
-            night = state.look.theme == ReadingTheme.Night,
+            progression = state.whereabouts.progression,
+            page = state.whereabouts.page,
+            pages = state.whereabouts.pages,
+            detail = timeLeftIn(state.whereabouts.minutesLeft),
             onSeek = onSeek,
-            onNight = onNight.takeUnless { state.eink },
-        )
+        ) {
+            // E-ink is black and white whatever the theme.
+            if (!state.eink) {
+                NightButton(night = state.look.theme == ReadingTheme.Night, onClick = onNight)
+            }
+        }
     }
 }
 
@@ -334,7 +330,7 @@ private fun BoxScope.Bars(
  */
 @Composable
 private fun ReaderEffects(keeper: PlaceKeeper?, barsShown: Boolean, leaving: Boolean) {
-    PageKeys(keeper, arrowsTurnPages = !barsShown)
+    PageKeys(arrowsTurnPages = !barsShown) { pageTurn -> keeper?.move { turn(pageTurn) } }
     ImmersiveBars(shown = barsShown || leaving)
 }
 
@@ -442,44 +438,6 @@ private fun Modifier.onTouchDown(key: Any?, onDown: () -> Unit): Modifier =
         }
     }
 
-/** The volume keys and an e-ink reader's page-turn buttons turn pages while the book is open. */
-@Composable
-private fun PageKeys(keeper: PlaceKeeper?, arrowsTurnPages: Boolean) {
-    val activity = LocalActivity.current as? MainActivity ?: return
-    val arrows by rememberUpdatedState(arrowsTurnPages)
-    DisposableEffect(activity, keeper) {
-        activity.pageKeys = handler@{ event ->
-            val pageTurn = pageTurnOf(event.keyCode, arrows) ?: return@handler false
-            if (keeper != null && event.action == KeyEvent.ACTION_DOWN) {
-                keeper.move { turn(pageTurn) }
-            }
-            // The key's release too, so the volume doesn't change.
-            true
-        }
-        onDispose { activity.pageKeys = null }
-    }
-}
-
-/** A page turn: through the book, or across the screen the way an arrow key points. */
-private enum class PageTurn {
-    Forward,
-    Backward,
-    Left,
-    Right,
-}
-
-/** The page turn a key makes, if any; the arrow keys only turn pages when [arrows] do. */
-private fun pageTurnOf(keyCode: Int, arrows: Boolean): PageTurn? =
-    when (keyCode) {
-        KeyEvent.KEYCODE_VOLUME_DOWN,
-        KeyEvent.KEYCODE_PAGE_DOWN -> PageTurn.Forward
-        KeyEvent.KEYCODE_VOLUME_UP,
-        KeyEvent.KEYCODE_PAGE_UP -> PageTurn.Backward
-        KeyEvent.KEYCODE_DPAD_RIGHT -> PageTurn.Right.takeIf { arrows }
-        KeyEvent.KEYCODE_DPAD_LEFT -> PageTurn.Left.takeIf { arrows }
-        else -> null
-    }
-
 /** Left and right follow the screen, so in a right-to-left book left is forward. */
 private suspend fun ReflowableWebRenditionController.turn(turn: PageTurn) =
     when (turn) {
@@ -489,62 +447,6 @@ private suspend fun ReflowableWebRenditionController.turn(turn: PageTurn) =
         PageTurn.Right -> moveRight()
     }
 
-/** Android's bars come and go with the reader's own. */
-@Composable
-private fun ImmersiveBars(shown: Boolean) {
-    val window = LocalActivity.current?.window ?: return
-    val view = LocalView.current
-    DisposableEffect(window, view, shown) {
-        val bars = WindowCompat.getInsetsController(window, view)
-        val behaviorBefore = bars.systemBarsBehavior
-        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (shown) {
-            bars.show(WindowInsetsCompat.Type.systemBars())
-        } else {
-            bars.hide(WindowInsetsCompat.Type.systemBars())
-        }
-        onDispose {
-            bars.show(WindowInsetsCompat.Type.systemBars())
-            bars.systemBarsBehavior = behaviorBefore
-        }
-    }
-}
-
-/** The icons in Android's bars suit the page under them, light or dark, as long as it's shown. */
-@Composable
-private fun BarIcons(darkPage: Boolean) {
-    val window = LocalActivity.current?.window ?: return
-    val view = LocalView.current
-    DisposableEffect(window, view, darkPage) {
-        val bars = WindowCompat.getInsetsController(window, view)
-        val lightStatusBefore = bars.isAppearanceLightStatusBars
-        val lightNavigationBefore = bars.isAppearanceLightNavigationBars
-        bars.isAppearanceLightStatusBars = !darkPage
-        bars.isAppearanceLightNavigationBars = !darkPage
-        onDispose {
-            bars.isAppearanceLightStatusBars = lightStatusBefore
-            bars.isAppearanceLightNavigationBars = lightNavigationBefore
-        }
-    }
-}
-
-/** The slim footer under the page: "Page 214 of 612 · 35%". */
-@Composable
-private fun Footer(whereabouts: Whereabouts, modifier: Modifier = Modifier) {
-    Text(
-        text =
-            stringResource(
-                R.string.reader_page_percent,
-                whereabouts.page,
-                whereabouts.pages,
-                whereabouts.percent,
-            ),
-        style = MaterialTheme.typography.bodySmall.copy(fontSize = FOOTER_TEXT),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(bottom = 14.dp),
-    )
-}
-
 /** How long the first layout after a new look may take: a long chapter in e-ink can be slow. */
 private const val FIRST_LAYOUT_MILLIS = 3_000L
 
@@ -553,6 +455,3 @@ private const val SETTLE_MILLIS = 1_000L
 
 /** The most times one new look is laid out before kendai stops taking the reader back. */
 private const val MOST_LAYOUTS = 4
-
-private val FOOTER_ROOM = 36.dp
-private val FOOTER_TEXT = 12.sp

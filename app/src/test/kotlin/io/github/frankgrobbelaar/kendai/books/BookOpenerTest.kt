@@ -26,7 +26,7 @@ class BookOpenerTest {
         val opening = opener.open(Samples.epub(file("Moby-Dick.epub")).path)
 
         assertTrue(opening is Opening.Ready)
-        val publication = (opening as Opening.Ready).publication
+        val publication = (opening as Opening.Ready).book
         assertEquals("Moby-Dick", publication.metadata.title)
         publication.close()
     }
@@ -34,7 +34,7 @@ class BookOpenerTest {
     @Test
     fun `once a book is closed, a page still loading gets an error instead of a crash`() = runTest {
         val opening = opener.open(Samples.epub(file("Moby-Dick.epub")).path)
-        val publication = (opening as Opening.Ready).publication
+        val publication = (opening as Opening.Ready).book
         val chapter = checkNotNull(publication.get(publication.readingOrder.first()))
         assertTrue(chapter.read().isSuccess)
 
@@ -52,10 +52,37 @@ class BookOpenerTest {
     @Test
     fun `formats kendai has no reader for yet say so`() = runTest {
         val guide = Samples.text(file("Starfall.txt"), "STARFALL TACTICS")
-        val comic = Samples.cbz(file("Nemo.cbz"))
 
         assertEquals(Opening.Failed(OpenFailure.NotYet), opener.open(guide.path))
-        assertEquals(Opening.Failed(OpenFailure.NotYet), opener.open(comic.path))
+        assertEquals(Opening.Failed(OpenFailure.NotYet), opener.openPages(guide.path))
+    }
+
+    @Test
+    fun `a comic opens as its pages`() = runTest {
+        val opening = opener.openPages(Samples.cbz(file("Nemo.cbz")).path)
+
+        assertTrue(opening is Opening.Ready)
+        val comic = (opening as Opening.Ready).book
+        assertEquals(2, comic.pageCount)
+        assertEquals("Little Nemo 1", comic.title)
+        comic.close()
+    }
+
+    @Test
+    fun `a PDF or a comic that isn't one is damaged, and one that's gone is missing`() = runTest {
+        val pdf = Samples.text(file("Taxes.pdf"), "not really a PDF")
+        val comic = Samples.text(file("Nemo.cbr"), "not really a comic")
+
+        assertEquals(Opening.Failed(OpenFailure.Damaged), opener.openPages(pdf.path))
+        assertEquals(Opening.Failed(OpenFailure.Damaged), opener.openPages(comic.path))
+        assertEquals(Opening.Failed(OpenFailure.Missing), opener.openPages(file("Gone.pdf").path))
+    }
+
+    @Test
+    fun `an archive with no pictures in it is damaged`() = runTest {
+        val empty = Samples.epub(file("NotAComic.cbz"), cover = null)
+
+        assertEquals(Opening.Failed(OpenFailure.Damaged), opener.openPages(empty.path))
     }
 
     @Test

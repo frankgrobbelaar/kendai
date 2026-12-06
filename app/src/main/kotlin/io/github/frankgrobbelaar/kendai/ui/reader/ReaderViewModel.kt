@@ -123,11 +123,11 @@ class ReaderViewModel(
         // Opened in full even if the reader is left meanwhile, so it can be closed again.
         val opening = withContext(NonCancellable) { opener.open(book.path) }
         if (!currentCoroutineContext().isActive) {
-            (opening as? Opening.Ready)?.publication?.close()
+            (opening as? Opening.Ready)?.book?.close()
             return
         }
         if (opening is Opening.Failed) return fail(opening.why)
-        val opened = (opening as Opening.Ready).publication
+        val opened = (opening as Opening.Ready).book
         publication = opened
         val factory =
             ReflowableWebRenditionFactory(application, opened, ReaderConfiguration)

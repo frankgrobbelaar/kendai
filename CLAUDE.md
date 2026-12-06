@@ -102,15 +102,19 @@ Decided with the owner on 2026-11-24:
 ## Tech stack
 
 - Native Android: Kotlin + Jetpack Compose with Material 3 Expressive. Minimum SDK 30 (Android 11),
-  so Android e-ink readers can run it; compile and target SDK 37. The main device is a Galaxy S24.
+  so Android e-ink readers can run it; target SDK 37, compiled against 37.2, which libarchive needs.
+  The main device is a Galaxy S24.
 - One activity. ViewModels expose state as `StateFlow`; coroutines and Flow for async work;
   Navigation 3. Layouts adapt to the window's size class.
 - Manual dependency injection to start; Hilt only if the app grows.
 - Reading engines, all behind one book interface:
   - Readium's Kotlin toolkit for EPUB, and for FB2, MOBI, AZW3, Markdown and HTML once converted
     to the same kind of web publication.
-  - PDFium, through Readium's adapter, for PDF.
-  - Readium's image reader for comics, with archive readers for CBR, CB7 and CBT.
+  - Kendai's own page reader for PDFs and comics, drawing PDF pages with PDFium (PdfiumAndroidKt)
+    and reading comics' archives with `java.util.zip` and libarchive (RAR, 7z and tar). Readium's
+    PDF and image navigators were the first plan, but they're fragments, show no spreads and can't
+    keep the zoom and spot on the page, and the PDFium adapter comes from JitPack (changed
+    2026-12-06, while building iteration 4).
   - Kendai's own reader for plain-text guides.
 - Storage backends, all behind one file-system interface, as in tansu: device storage (`java.nio`
   with All files access, `MANAGE_EXTERNAL_STORAGE`), SMB (smbj) and SFTP (sshj).

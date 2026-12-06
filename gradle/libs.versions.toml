@@ -13,6 +13,8 @@ room = "2.8.5"
 ksp = "2.3.14"
 coil = "3.6.3"
 readium = "3.4.0"
+pdfium = "2.0.3"
+libarchive = "1.1.7"
 desugar = "2.1.5"
 junit = "4.13.2"
 robolectric = "4.17"
@@ -44,6 +46,9 @@ desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref 
 readium-shared = { module = "org.readium.kotlin-toolkit:readium-shared", version.ref = "readium" }
 readium-streamer = { module = "org.readium.kotlin-toolkit:readium-streamer", version.ref = "readium" }
 readium-navigator-web-reflowable = { module = "org.readium.kotlin-toolkit:readium-navigator-web-reflowable", version.ref = "readium" }
+pdfium = { module = "io.legere:pdfiumandroid", version.ref = "pdfium" }
+pdfium-core = { module = "io.legere:pdfiumandroid-core", version.ref = "pdfium" }
+libarchive = { module = "me.zhanghai.android.libarchive:library", version.ref = "libarchive" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "serialization" }

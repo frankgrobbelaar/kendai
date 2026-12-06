@@ -1,0 +1,169 @@
+package io.github.frankgrobbelaar.kendai.ui.reader
+
+import android.view.KeyEvent
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import io.github.frankgrobbelaar.kendai.MainActivity
+import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.books.OpenFailure
+import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+
+/** A book that couldn't be opened, saying why, with the way back. */
+@Composable
+internal fun Failed(
+    why: OpenFailure,
+    name: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val (title, body) =
+        when (why) {
+            OpenFailure.Missing ->
+                stringResource(R.string.reader_missing_title) to
+                    stringResource(R.string.reader_missing_body, name)
+            OpenFailure.NotYet ->
+                stringResource(R.string.reader_not_yet_title) to
+                    stringResource(R.string.reader_not_yet_body)
+            OpenFailure.Damaged ->
+                stringResource(R.string.reader_damaged_title) to
+                    stringResource(R.string.reader_damaged_body, name)
+            OpenFailure.Locked ->
+                stringResource(R.string.reader_locked_title) to
+                    stringResource(R.string.reader_locked_body, name)
+            OpenFailure.Password ->
+                stringResource(R.string.reader_password_title) to
+                    stringResource(R.string.reader_password_body, name)
+        }
+    Column(modifier.fillMaxSize().safeDrawingPadding()) {
+        KendaiTopBar(title = name, onBack = onBack)
+        EmptyState(icon = KendaiIcons.Library, title = title, body = body)
+    }
+}
+
+/**
+ * The volume keys and an e-ink reader's page-turn buttons turn pages while the book is open, and
+ * the arrow keys do while [arrowsTurnPages].
+ */
+@Composable
+internal fun PageKeys(arrowsTurnPages: Boolean, onTurn: (PageTurn) -> Unit) {
+    val activity = LocalActivity.current as? MainActivity ?: return
+    val arrows by rememberUpdatedState(arrowsTurnPages)
+    val turn by rememberUpdatedState(onTurn)
+    DisposableEffect(activity) {
+        activity.pageKeys = handler@{ event ->
+            val pageTurn = pageTurnOf(event.keyCode, arrows) ?: return@handler false
+            if (event.action == KeyEvent.ACTION_DOWN) turn(pageTurn)
+            // The key's release too, so the volume doesn't change.
+            true
+        }
+        onDispose { activity.pageKeys = null }
+    }
+}
+
+/** A page turn: through the book, or across the screen the way an arrow key or a tap points. */
+internal enum class PageTurn {
+    Forward,
+    Backward,
+    Left,
+    Right,
+}
+
+/** The page turn a key makes, if any; the arrow keys only turn pages when [arrows] do. */
+private fun pageTurnOf(keyCode: Int, arrows: Boolean): PageTurn? =
+    when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_DOWN,
+        KeyEvent.KEYCODE_PAGE_DOWN -> PageTurn.Forward
+        KeyEvent.KEYCODE_VOLUME_UP,
+        KeyEvent.KEYCODE_PAGE_UP -> PageTurn.Backward
+        KeyEvent.KEYCODE_DPAD_RIGHT -> PageTurn.Right.takeIf { arrows }
+        KeyEvent.KEYCODE_DPAD_LEFT -> PageTurn.Left.takeIf { arrows }
+        else -> null
+    }
+
+/** Android's bars come and go with the reader's own. */
+@Composable
+internal fun ImmersiveBars(shown: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    val view = LocalView.current
+    DisposableEffect(window, view, shown) {
+        val bars = WindowCompat.getInsetsController(window, view)
+        val behaviorBefore = bars.systemBarsBehavior
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (shown) {
+            bars.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            bars.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            bars.show(WindowInsetsCompat.Type.systemBars())
+            bars.systemBarsBehavior = behaviorBefore
+        }
+    }
+}
+
+/** The icons in Android's bars suit the page under them, light or dark, as long as it's shown. */
+@Composable
+internal fun BarIcons(darkPage: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    val view = LocalView.current
+    DisposableEffect(window, view, darkPage) {
+        val bars = WindowCompat.getInsetsController(window, view)
+        val lightStatusBefore = bars.isAppearanceLightStatusBars
+        val lightNavigationBefore = bars.isAppearanceLightNavigationBars
+        bars.isAppearanceLightStatusBars = !darkPage
+        bars.isAppearanceLightNavigationBars = !darkPage
+        onDispose {
+            bars.isAppearanceLightStatusBars = lightStatusBefore
+            bars.isAppearanceLightNavigationBars = lightNavigationBefore
+        }
+    }
+}
+
+/** The slim footer under the page: "Page 214 of 612 · 35%". */
+@Composable
+internal fun Footer(page: Int, pages: Int, percent: Int, modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.reader_page_percent, page, pages, percent),
+        style = MaterialTheme.typography.bodySmall.copy(fontSize = FOOTER_TEXT),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(bottom = 14.dp),
+    )
+}
+
+/** The room the footer keeps at the foot of the page. */
+internal val FOOTER_ROOM = 36.dp
+private val FOOTER_TEXT = 12.sp
+
+/**
+ * The reader's own [colors] around [content]. Text and icons that don't say otherwise take the
+ * scheme's ink, as they would on its background, rather than the library's around the reader, which
+ * would be dark on a dark page.
+ */
+@Composable
+internal fun ReaderTheme(colors: ColorScheme, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = colors) {
+        CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
+    }
+}

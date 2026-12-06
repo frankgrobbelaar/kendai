@@ -17,7 +17,7 @@ internal fun ZipFile.bytesOf(name: String): ByteArray? = getEntry(name)?.let(::b
 /** [entry]'s bytes, refusing one bigger than [MAX_ENTRY_BYTES], whatever its header claims. */
 internal fun ZipFile.bytesOf(entry: ZipEntry): ByteArray =
     getInputStream(entry).use { input ->
-        val bytes = input.readUpTo(MAX_ENTRY_BYTES + 1)
+        val bytes = input.readUpTo(MAX_ENTRY_BYTES + 1, expected = entry.size)
         if (bytes.size > MAX_ENTRY_BYTES) throw IOException("${entry.name} is too big to read")
         bytes
     }
@@ -33,17 +33,26 @@ internal fun ZipFile.coverOf(entry: ZipEntry): ByteArray? =
         null
     }
 
-/** Up to [limit] bytes from the stream, fewer if it ends first. */
-internal fun InputStream.readUpTo(limit: Int): ByteArray {
-    val bytes = ByteArray(limit)
+/**
+ * Up to [limit] bytes from the stream, fewer if it ends first. The bytes are kept in room that
+ * grows as they come, starting from [expected], what a ZIP's entry says it holds, which may be
+ * wrong.
+ */
+internal fun InputStream.readUpTo(limit: Int, expected: Long = -1): ByteArray {
+    var bytes =
+        ByteArray(if (expected in 0 until limit) expected.toInt() + 1 else minOf(limit, CHUNK))
     var read = 0
     while (read < limit) {
-        val got = read(bytes, read, limit - read)
+        if (read == bytes.size) bytes = bytes.copyOf(minOf(limit.toLong(), 2L * bytes.size).toInt())
+        val got = read(bytes, read, bytes.size - read)
         if (got < 0) break
         read += got
     }
-    return bytes.copyOf(read)
+    return if (read == bytes.size) bytes else bytes.copyOf(read)
 }
+
+/** How much room [readUpTo] starts with when it isn't told what to expect. */
+private const val CHUNK = 64 * 1024
 
 /**
  * Names in the order people number things: `page2` before `page10`. Digits compare by value, the

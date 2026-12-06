@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.places
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Query
@@ -28,6 +29,13 @@ data class PlaceEntity(
 @Entity(tableName = "layouts")
 data class LayoutEntity(@PrimaryKey val fingerprint: String, val scroll: Boolean)
 
+/** How a PDF's or a comic's pages are shown, for a book it's been chosen for. */
+@Entity(tableName = "page_layouts")
+data class PageLayoutEntity(
+    @PrimaryKey val fingerprint: String,
+    @Embedded val layout: PageLayout,
+)
+
 @Dao
 interface PlacesDao {
     @Query("SELECT * FROM places WHERE fingerprint = :fingerprint")
@@ -39,11 +47,16 @@ interface PlacesDao {
     suspend fun scroll(fingerprint: String): Boolean?
 
     @Upsert suspend fun setLayout(layout: LayoutEntity)
+
+    @Query("SELECT * FROM page_layouts WHERE fingerprint = :fingerprint")
+    suspend fun pageLayout(fingerprint: String): PageLayoutEntity?
+
+    @Upsert suspend fun setPageLayout(layout: PageLayoutEntity)
 }
 
 /**
  * Where each book was left, by its fingerprint, so it opens there again wherever its file is; and
- * whether it's read in pages or scrolling.
+ * how it's laid out: a reflowed book in pages or scrolling, fixed pages fitted and paired.
  */
 class Places(
     private val dao: PlacesDao,
@@ -80,4 +93,11 @@ class Places(
 
     suspend fun setScroll(fingerprint: String, scroll: Boolean) =
         withContext(io) { dao.setLayout(LayoutEntity(fingerprint, scroll)) }
+
+    /** How the book's pages are laid out, as chosen for it, or as they start out. */
+    suspend fun pageLayoutOf(fingerprint: String): PageLayout =
+        withContext(io) { dao.pageLayout(fingerprint)?.layout ?: PageLayout() }
+
+    suspend fun setPageLayout(fingerprint: String, layout: PageLayout) =
+        withContext(io) { dao.setPageLayout(PageLayoutEntity(fingerprint, layout)) }
 }

@@ -98,21 +98,24 @@ object Samples {
         return file
     }
 
-    /** A CBZ with pages numbered the way people do, and a ComicInfo.xml. */
-    fun cbz(file: File): File =
-        zip(
+    /**
+     * A CBZ with pages numbered the way people do and, unless it's [plain], a ComicInfo.xml, which
+     * says the comic is read right to left if it's [manga].
+     */
+    fun cbz(file: File, manga: Boolean = false, plain: Boolean = false): File {
+        val info =
+            "<?xml version=\"1.0\"?><ComicInfo><Series>Little Nemo</Series><Number>1</Number>" +
+                "<Writer>Winsor McCay</Writer>" +
+                (if (manga) "<Manga>YesAndRightToLeft</Manga>" else "") +
+                "</ComicInfo>"
+        return zip(
             file,
             "page10.png" to byteArrayOf(1, 2, 3),
             "page2.png" to PNG,
             "__MACOSX/page1.png" to byteArrayOf(9),
-            "ComicInfo.xml" to
-                """
-                <?xml version="1.0"?>
-                                <ComicInfo><Series>Little Nemo</Series><Number>1</Number><Writer>Winsor McCay</Writer></ComicInfo>
-                """
-                    .trimIndent()
-                    .toByteArray(),
+            *(if (plain) emptyArray() else arrayOf("ComicInfo.xml" to info.toByteArray())),
         )
+    }
 
     fun text(file: File, text: String): File {
         file.writeText(text)

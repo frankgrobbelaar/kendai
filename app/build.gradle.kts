@@ -13,7 +13,9 @@ val kendaiVersion = providers.gradleProperty("kendai.version").get()
 
 android {
     namespace = "io.github.frankgrobbelaar.kendai"
-    compileSdk = 37
+    // 37.2: libarchive needs Android 17's second minor release to compile against. The app still
+    // targets 37 and runs from 30, so nothing changes on a device.
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "io.github.frankgrobbelaar.kendai"
@@ -121,6 +123,10 @@ dependencies {
     implementation(libs.readium.shared)
     implementation(libs.readium.streamer)
     implementation(libs.readium.navigator.web.reflowable)
+    implementation(libs.pdfium)
+    // PDFium's core, for walking a PDF's outline safely (books/PdfBook.kt).
+    implementation(libs.pdfium.core)
+    implementation(libs.libarchive)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

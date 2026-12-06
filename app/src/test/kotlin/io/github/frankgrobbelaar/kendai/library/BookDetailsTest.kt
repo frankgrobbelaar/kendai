@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.library
 
+import io.github.frankgrobbelaar.kendai.books.pdfTitleOf
 import java.io.File
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -56,6 +57,41 @@ class BookDetailsTest {
 
         assertEquals(Details("Little Nemo 1", "Winsor McCay", "Little Nemo", 1.0), found.details)
         assertArrayEquals(Samples.PNG, found.cover)
+    }
+
+    @Test
+    fun `a comic called a CBR that's really a ZIP is read as one`() {
+        val found = BookDetails.read(Samples.cbz(file("nemo.cbr")), BookFormat.Cbr)
+
+        assertEquals("Little Nemo 1", found.details.title)
+        assertArrayEquals(Samples.PNG, found.cover)
+    }
+
+    @Test
+    fun `a comic without ComicInfo is named after its file`() {
+        val found =
+            BookDetails.read(Samples.cbz(file("little_nemo.cbz"), plain = true), BookFormat.Cbz)
+
+        assertEquals(Details("little nemo"), found.details)
+        assertArrayEquals(Samples.PNG, found.cover)
+    }
+
+    @Test
+    fun `a PDF or a comic that isn't one is named after its file`() {
+        val pdf = Samples.text(file("Taxes 2025.pdf"), "not really a PDF")
+        val comic = Samples.text(file("Nemo.cb7"), "not really a comic")
+
+        assertEquals(Details("Taxes 2025"), BookDetails.read(pdf, BookFormat.Pdf).details)
+        assertEquals(Details("Nemo"), BookDetails.read(comic, BookFormat.Cb7).details)
+    }
+
+    @Test
+    fun `a PDF's own title is kept unless it only names a file`() {
+        assertEquals("Router manual", pdfTitleOf(" Router manual "))
+        assertNull(pdfTitleOf("Microsoft Word - manual.docx"))
+        assertNull(pdfTitleOf("untitled"))
+        assertNull(pdfTitleOf(""))
+        assertNull(pdfTitleOf(null))
     }
 
     @Test

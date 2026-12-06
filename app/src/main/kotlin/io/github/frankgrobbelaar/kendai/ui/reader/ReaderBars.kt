@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,17 +33,22 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.R
@@ -96,24 +103,26 @@ internal fun ReaderTopBar(
 
 /**
  * The bar under the page, as on the design's Kit · Page bar: how far through the book, which can be
- * dragged to go elsewhere, the page and the time left in the chapter, and the night theme, unless
- * there's no [onNight], as in e-ink, which is black and white whatever the theme.
+ * dragged to go elsewhere, the page with a [detail] under it, such as the time left in the chapter,
+ * and the book's [actions].
  */
 @Composable
 internal fun PageBar(
-    whereabouts: Whereabouts,
-    night: Boolean,
+    progression: Double,
+    page: Int,
+    pages: Int,
+    detail: String,
     onSeek: (Double) -> Unit,
-    onNight: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val rule = colors.outlineVariant
     val width = Washi.ruleWidth
     // Where a drag would go, while it's under way.
     var dragging by remember { mutableStateOf<Double?>(null) }
-    val shownProgression = dragging ?: whereabouts.progression
-    val shownPage = dragging?.let { pageAt(it, whereabouts.pages) } ?: whereabouts.page
+    val shownProgression = dragging ?: progression
+    val shownPage = dragging?.let { pageAt(it, pages) } ?: page
     Column(
         modifier =
             modifier
@@ -131,47 +140,79 @@ internal fun PageBar(
         ProgressRule(
             progression = shownProgression,
             onDrag = { dragging = it },
-            onRelease = { progression ->
+            onRelease = { target ->
                 dragging = null
-                onSeek(progression)
+                onSeek(target)
             },
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            PageAndTimeLeft(
-                shownPage,
-                whereabouts.pages,
-                whereabouts.minutesLeft,
-                Modifier.weight(1f),
-            )
-            if (onNight != null) {
-                IconButton(
-                    onClick = onNight,
-                    modifier = Modifier.size(44.dp).border(width, rule, WashiCorners.Tile),
-                ) {
-                    Icon(
-                        KendaiIcons.Night,
-                        contentDescription =
-                            stringResource(
-                                if (night) R.string.reader_day else R.string.reader_night
-                            ),
-                    )
-                }
-            }
+            PageAndDetail(shownPage, pages, detail, Modifier.weight(1f).padding(end = 6.dp))
+            actions()
         }
     }
 }
 
-/** "Page 214 of 612", and how long the rest of the chapter takes under it. */
+/** The night theme's button on the page bar, which turns night on or back off. */
 @Composable
-private fun PageAndTimeLeft(
-    page: Int,
-    pages: Int,
-    minutesLeft: Int,
+internal fun NightButton(night: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(
+        onClick = onClick,
+        modifier =
+            modifier
+                .size(44.dp)
+                .border(
+                    Washi.ruleWidth,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    WashiCorners.Tile,
+                ),
+    ) {
+        Icon(
+            KendaiIcons.Night,
+            contentDescription =
+                stringResource(if (night) R.string.reader_day else R.string.reader_night),
+        )
+    }
+}
+
+/**
+ * A choice on the page bar that's on or off, as on the design's PDF and comic boards: a 44 dp tile,
+ * filled with the seal while it's on.
+ */
+@Composable
+internal fun BarToggle(
+    icon: ImageVector,
+    label: String,
+    on: Boolean,
+    onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier =
+            modifier
+                .size(44.dp)
+                .clip(WashiCorners.Tile)
+                .background(if (on) colors.primary else Color.Transparent)
+                .border(Washi.ruleWidth, colors.outlineVariant, WashiCorners.Tile)
+                .toggleable(value = on, role = Role.Switch, onValueChange = onToggle)
+                .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (on) colors.onPrimary else colors.onSurface,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/** "Page 214 of 612", and what else there is to say under it. */
+@Composable
+private fun PageAndDetail(page: Int, pages: Int, detail: String, modifier: Modifier = Modifier) {
     Column(modifier) {
         Text(
             text = stringResource(R.string.reader_page, page, pages),
@@ -179,17 +220,23 @@ private fun PageAndTimeLeft(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text =
-                if (minutesLeft == 0) {
-                    stringResource(R.string.reader_last_minute)
-                } else {
-                    pluralStringResource(R.plurals.reader_minutes_left, minutesLeft, minutesLeft)
-                },
+            text = detail,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
+
+/** How long the rest of the chapter takes to read, for under the page. */
+@Composable
+internal fun timeLeftIn(minutesLeft: Int): String =
+    if (minutesLeft == 0) {
+        stringResource(R.string.reader_last_minute)
+    } else {
+        pluralStringResource(R.plurals.reader_minutes_left, minutesLeft, minutesLeft)
+    }
 
 /**
  * How far through the book: a hairline with a 3 dp seal rule along it and a knob at its end. A tap

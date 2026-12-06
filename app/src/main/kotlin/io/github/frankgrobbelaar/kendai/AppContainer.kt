@@ -20,6 +20,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Kendai's long-lived parts, made once for the process and handed to what needs them. */
 class AppContainer(
@@ -41,6 +42,8 @@ fun deviceContainer(context: Context): AppContainer {
     val root = deviceStorageRoot()
     val database = Room.databaseBuilder(context, LibraryDatabase::class.java, "library").build()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val opener = BookOpener(context)
+    scope.launch { opener.clearLeftovers() }
     return AppContainer(
         scope = scope,
         settings =
@@ -58,7 +61,7 @@ fun deviceContainer(context: Context): AppContainer {
                 storageRoot = root,
             ),
         suggestions = FolderSuggestions(files, root),
-        opener = BookOpener(context),
+        opener = opener,
         places = Places(database.places()),
     )
 }

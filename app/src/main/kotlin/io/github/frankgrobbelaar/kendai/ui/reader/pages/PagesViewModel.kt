@@ -1,0 +1,289 @@
+package io.github.frankgrobbelaar.kendai.ui.reader.pages
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.frankgrobbelaar.kendai.KendaiApplication
+import io.github.frankgrobbelaar.kendai.KendaiSettings
+import io.github.frankgrobbelaar.kendai.ReadingLook
+import io.github.frankgrobbelaar.kendai.books.BookOpener
+import io.github.frankgrobbelaar.kendai.books.OpenFailure
+import io.github.frankgrobbelaar.kendai.books.Opening
+import io.github.frankgrobbelaar.kendai.books.OutlineEntry
+import io.github.frankgrobbelaar.kendai.books.PagedBook
+import io.github.frankgrobbelaar.kendai.isOn
+import io.github.frankgrobbelaar.kendai.library.BookDetails
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.places.Fit
+import io.github.frankgrobbelaar.kendai.places.PageLayout
+import io.github.frankgrobbelaar.kendai.places.PagePlace
+import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.places.toLocator
+import io.github.frankgrobbelaar.kendai.places.toPagePlace
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
+import kotlin.math.roundToInt
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.readium.r2.shared.util.mediatype.MediaType
+
+/** Whether a book of pages is a PDF, read down the screen, or a comic, read a page at a time. */
+enum class PagesKind {
+    Pdf,
+    Comic,
+}
+
+/**
+ * The page reader's screen: opening, a book that couldn't be opened, or a PDF or a comic being
+ * read, each in the reading look, so a dark page doesn't flash light while a book opens.
+ */
+sealed interface PagesUiState {
+    val kind: PagesKind
+    val look: ReadingLook
+    val eink: Boolean
+
+    data class Opening(
+        override val kind: PagesKind,
+        override val look: ReadingLook = ReadingLook(),
+        override val eink: Boolean = false,
+    ) : PagesUiState
+
+    data class Failed(
+        val why: OpenFailure,
+        val name: String,
+        override val kind: PagesKind,
+        override val look: ReadingLook = ReadingLook(),
+        override val eink: Boolean = false,
+    ) : PagesUiState
+
+    data class Reading(
+        val title: String,
+        override val kind: PagesKind,
+        val pages: Int,
+        /** Each page's width over its height, for a PDF; a comic's are known as they're drawn. */
+        val aspects: ImmutableList<Float>?,
+        val outline: ImmutableList<OutlineEntry>,
+        /** Where the book opened. */
+        val start: PagePlace,
+        /** The page being read, counting from 0. */
+        val page: Int,
+        val layout: PageLayout,
+        /** Whether the book itself says it's read right to left. */
+        val bookRightToLeft: Boolean,
+        /** The pages' pictures, which the screen draws as they're shown. */
+        val pictures: PagePictures,
+        override val look: ReadingLook,
+        override val eink: Boolean,
+    ) : PagesUiState {
+        /**
+         * A PDF scrolls down the screen; a comic turns a page at a time, as everything does in
+         * e-ink.
+         */
+        val scrolling: Boolean
+            get() = kind == PagesKind.Pdf && !eink
+
+        /** What pages are fitted to: a page turned whole fits the screen. */
+        val fit: Fit
+            get() = if (scrolling) layout.fit else Fit.Page
+
+        val rightToLeft: Boolean
+            get() = layout.rightToLeft ?: bookRightToLeft
+
+        /** How far through the book, from 0 to 1, for the bar's knob: the page's middle. */
+        val progression: Double
+            get() = (page + HALF) / pages
+
+        /** How far through the book the page counts as read, as the footer says it. */
+        val percent: Int
+            get() = ((page + 1) * PERCENT / pages).roundToInt()
+    }
+}
+
+private const val HALF = 0.5
+private const val PERCENT = 100.0
+
+/** What the page reader's screen asks for: moves are reported, choices are made. */
+@Immutable
+class PagesActions(
+    val onMove: (place: PagePlace, showing: Int) -> Unit,
+    val setFit: (Fit) -> Unit,
+    val setTwoPages: (Boolean) -> Unit,
+    val setRightToLeft: (Boolean) -> Unit,
+)
+
+/**
+ * Opens a PDF or a comic and keeps its place and layout: it opens where it was left, and the place
+ * is saved a moment after each move, as kendai goes into the background, and as the book is left,
+ * which then closes.
+ */
+@OptIn(FlowPreview::class)
+class PagesViewModel(
+    private val book: ReadBook,
+    private val opener: BookOpener,
+    private val places: Places,
+    private val settings: KendaiSettings,
+    private val einkScreen: Boolean,
+    /** Where a place still being saved as the reader closes finishes saving. */
+    private val appScope: CoroutineScope,
+) : ViewModel() {
+    private val format = BookFormat.of(book.name)
+    private val kind = if (format == BookFormat.Pdf) PagesKind.Pdf else PagesKind.Comic
+    private val mutableState = MutableStateFlow<PagesUiState>(PagesUiState.Opening(kind))
+    val state: StateFlow<PagesUiState> = mutableState.asStateFlow()
+
+    private var opened: PagedBook? = null
+    private val latest = MutableStateFlow<PagePlace?>(null)
+
+    init {
+        // The look follows Settings and the EPUB reader's Appearance sheet.
+        viewModelScope.launch {
+            settings.choices.collect { now ->
+                val eink = now.einkMode.isOn(einkScreen)
+                mutableState.update { it.withLook(now.reading, eink) }
+            }
+        }
+        viewModelScope.launch { open() }
+        viewModelScope.launch {
+            latest.filterNotNull().debounce(SAVE_AFTER_MILLIS).collect { save(it) }
+        }
+    }
+
+    private suspend fun open() {
+        // Opened in full even if the reader is left meanwhile, so it can be closed again; only a
+        // comic's long first read through its archive stops early.
+        val reader = currentCoroutineContext().job
+        val opening = withContext(NonCancellable) { opener.openPages(book.path, reader::isActive) }
+        if (!currentCoroutineContext().isActive) {
+            (opening as? Opening.Ready)?.book?.close()
+            return
+        }
+        if (opening is Opening.Failed) {
+            mutableState.update {
+                PagesUiState.Failed(opening.why, book.name, kind, it.look, it.eink)
+            }
+            return
+        }
+        val pagedBook = (opening as Opening.Ready).book
+        opened = pagedBook
+        val pages = pagedBook.pageCount
+        val start =
+            places.of(book.fingerprint)?.toPagePlace()?.let {
+                it.copy(page = it.page.coerceAtMost(pages - 1))
+            } ?: PagePlace(page = 0)
+        val choices = settings.choices.first()
+        mutableState.value =
+            PagesUiState.Reading(
+                title = pagedBook.title ?: BookDetails.titleFromName(book.name),
+                kind = kind,
+                pages = pages,
+                aspects = pagedBook.aspects?.toImmutableList(),
+                outline = pagedBook.outline.toImmutableList(),
+                start = start,
+                page = start.page,
+                layout = places.pageLayoutOf(book.fingerprint),
+                bookRightToLeft = pagedBook.rightToLeft ?: false,
+                pictures = PagePictures(pagedBook),
+                look = choices.reading,
+                eink = choices.einkMode.isOn(einkScreen),
+            )
+    }
+
+    /** Where the reader is now: [place] to keep, and the page [showing] to say. */
+    fun onMove(place: PagePlace, showing: Int) {
+        if (opened == null) return
+        latest.value = place
+        // Only the page: the zoom changes every frame of a pinch, and the screen has it already.
+        reading { it.copy(page = showing) }
+    }
+
+    /** Saves the place now, as when kendai goes into the background. */
+    fun saveNow() {
+        latest.value?.let { place -> appScope.launch { save(place) } }
+    }
+
+    fun setFit(fit: Fit) = setLayout { it.copy(fit = fit) }
+
+    fun setTwoPages(twoPages: Boolean) = setLayout { it.copy(twoPages = twoPages) }
+
+    fun setRightToLeft(rightToLeft: Boolean) = setLayout { it.copy(rightToLeft = rightToLeft) }
+
+    private fun setLayout(change: (PageLayout) -> PageLayout) {
+        val reading = mutableState.value as? PagesUiState.Reading ?: return
+        val layout = change(reading.layout)
+        reading { it.copy(layout = layout) }
+        appScope.launch { places.setPageLayout(book.fingerprint, layout) }
+    }
+
+    private suspend fun save(place: PagePlace) {
+        val reading = mutableState.value as? PagesUiState.Reading ?: return
+        places.keep(book.fingerprint, place.toLocator(reading.pages, mediaType))
+    }
+
+    /** What Readium would call the book's type, for its locators. */
+    private val mediaType: MediaType
+        get() =
+            when (format) {
+                BookFormat.Pdf -> MediaType.PDF
+                BookFormat.Cbr -> MediaType.CBR
+                else -> MediaType.CBZ
+            }
+
+    private inline fun reading(transform: (PagesUiState.Reading) -> PagesUiState.Reading) {
+        mutableState.update { if (it is PagesUiState.Reading) transform(it) else it }
+    }
+
+    private fun PagesUiState.withLook(look: ReadingLook, eink: Boolean): PagesUiState =
+        when (this) {
+            is PagesUiState.Opening -> copy(look = look, eink = eink)
+            is PagesUiState.Failed -> copy(look = look, eink = eink)
+            is PagesUiState.Reading -> copy(look = look, eink = eink)
+        }
+
+    override fun onCleared() {
+        val place = latest.value
+        val pagedBook = opened
+        // The last place is saved, and only then is the book closed, whether or not that works.
+        appScope.launch {
+            try {
+                if (place != null) save(place)
+            } finally {
+                pagedBook?.close()
+            }
+        }
+    }
+
+    companion object {
+        private const val SAVE_AFTER_MILLIS = 1_000L
+
+        fun factory(book: ReadBook) = viewModelFactory {
+            initializer {
+                val container = (this[APPLICATION_KEY] as KendaiApplication).container
+                PagesViewModel(
+                    book = book,
+                    opener = container.opener,
+                    places = container.places,
+                    settings = container.settings,
+                    einkScreen = container.einkScreen,
+                    appScope = container.scope,
+                )
+            }
+        }
+    }
+}

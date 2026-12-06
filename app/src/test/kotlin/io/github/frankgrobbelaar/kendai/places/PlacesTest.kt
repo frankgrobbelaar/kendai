@@ -66,6 +66,17 @@ class PlacesTest {
     }
 
     @Test
+    fun `a PDF's or a comic's layout is kept for each book`() = runTest {
+        assertEquals(PageLayout(), places.pageLayoutOf("fingerprint"))
+        val layout = PageLayout(fit = Fit.Page, twoPages = true, rightToLeft = false)
+
+        places.setPageLayout("fingerprint", layout)
+
+        assertEquals(layout, places.pageLayoutOf("fingerprint"))
+        assertEquals(PageLayout(), places.pageLayoutOf("another"))
+    }
+
+    @Test
     fun `pages or scrolling is kept for each book`() = runTest {
         assertNull(places.scrollOf("fingerprint"))
 

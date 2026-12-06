@@ -20,3 +20,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
   Atkinson Hyperlegible or IBM Plex Serif), the size, spacing, margins and justifying for every
   book, and pages or scrolling for each one. In e-ink, books are black on white and always turn
   pages. A book locked with DRM says so.
+- Reading PDFs and comics. A PDF scrolls down the screen on the theme's desk, fitted to the width
+  or so each page fits whole, and its contents show the pages and the PDF's own outline. Comics
+  (CBZ, CBR, CB7 and CBT) turn a page at a time on charcoal, right to left for manga. Pinch or
+  double-tap to zoom, and pages are drawn sharp at any zoom. On a wide screen two pages sit side by
+  side, with the cover alone. A book opens where it was left, zoomed in on the same spot, and keeps
+  its fit, pages and direction. In e-ink, PDFs turn pages too. The library reads PDFs' own titles
+  and authors, and every kind of comic's details and cover.

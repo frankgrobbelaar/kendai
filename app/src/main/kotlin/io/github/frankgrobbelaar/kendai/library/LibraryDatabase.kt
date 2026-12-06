@@ -14,6 +14,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
 import io.github.frankgrobbelaar.kendai.places.LayoutEntity
+import io.github.frankgrobbelaar.kendai.places.PageLayoutEntity
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import io.github.frankgrobbelaar.kendai.places.PlacesDao
 import kotlinx.coroutines.flow.Flow
@@ -114,10 +115,16 @@ abstract class LibraryDao {
             FolderEntity::class,
             PlaceEntity::class,
             LayoutEntity::class,
+            PageLayoutEntity::class,
         ],
-    version = 2,
-    // 2: where each book was left, and pages or scrolling for each book.
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 3,
+    autoMigrations =
+        [
+            // 2: where each book was left, and pages or scrolling for each book.
+            AutoMigration(from = 1, to = 2),
+            // 3: how each PDF's or comic's pages are fitted, paired and turned.
+            AutoMigration(from = 2, to = 3),
+        ],
 )
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao

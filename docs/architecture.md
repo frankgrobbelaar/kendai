@@ -29,10 +29,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 
 | Format | How it's read |
 | --- | --- |
-| EPUB | Readium's streamer, and its Compose navigator for reflowable books (`ReflowableWebRendition`); fixed layout comes with PDFs and comics |
+| EPUB | Readium's streamer, and its Compose navigator for reflowable books (`ReflowableWebRendition`); fixed layout is next |
 | FB2, MOBI, AZW, AZW3, Markdown, HTML | Converted on the device into a web publication in the cache (XHTML chapters, styles, images, contents), then read by the same EPUB reader |
-| PDF | Readium's PDF reader with its PDFium adapter: pages, zoom, the outline, text search and selection |
-| CBZ, CBR, CB7, CBT | Readium's image reader. CBZ opens directly; the others are read through archive readers behind Readium's container interface, without unpacking whole archives |
+| PDF | Kendai's page reader, described below, drawing pages with PDFium (PdfiumAndroidKt) |
+| CBZ, CBR, CB7, CBT | Kendai's page reader. A ZIP is read where it needs to be with `java.util.zip`; RAR, 7z and tar with libarchive, without unpacking whole archives |
 | TXT (guides) | Kendai's own reader, described below |
 
 - **FB2** is XML: its sections become chapters, its binaries images, its description the details.
@@ -40,17 +40,54 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   decompression, KF8's skeletons and fragments reassembled into HTML, older MOBI markup and its
   `filepos` links turned into HTML, and EXTH records for the details and cover.
 - **Markdown** goes through commonmark; **HTML** is cleaned up with jsoup into a single chapter.
-- **Archives:** Apache Commons Compress reads 7z and tar. The RAR reader is chosen in the comics
-  iteration, since RAR5 support differs between them.
+- **The page reader** shows a book of fixed pages, a PDF's or a comic's pictures, behind one
+  interface (`PagedBook`): its pages counted from 0, each drawn to the size it's shown at, whole or
+  only its part on the screen. A PDF scrolls down the screen in a lazy column of rows, one page or
+  two side by side after the cover, fitted to the width or so a page fits whole; a comic, and a PDF
+  in e-ink, turns a spread at a time in a pager. Zooming (1 to 5 times, by pinching or a double
+  tap) stretches the page's picture at once, and once the page has been still for 150 ms its part
+  on the screen is drawn again at the size it's shown, so it's sharp. A whole page's picture is at
+  most 8,192 pixels on a side and about 8 megapixels, and is stretched to its size if the page is
+  bigger, as a long receipt is; the zoom stops before the column passes the 60,000 pixels or so
+  a Compose layout can be tall. Pictures of whole pages are kept in a 64 MB cache while the book
+  is open. `PagePictures` draws them for the screen the way Coil loads pictures for the library:
+  it's the UI's picture loader, handed over by the view model, so the screens reach the book's
+  pages through it. The place is a locator holding the page, the zoom and the spot on the page,
+  so a PDF that scrolls opens where it was left, zoomed in on the same corner; a page that's
+  turned is shown whole, so that's the place kept for it. The fit, two pages and right to left
+  are kept for each book. Right to left starts as the comic's `ComicInfo.xml` says (`Manga` of
+  `YesAndRightToLeft`).
+- **A PDF's outline** is read through PDFium's core (`pdfiumandroid-core`), a line at a time,
+  each line visited once and at most 16 deep, so a damaged outline whose lines lead back to each
+  other can't hang the reader as the wrapper's own walk would.
+- **Why kendai's own page reader:** Readium's PDF and image navigators are fragments, which the
+  single Compose activity can't host cleanly (see below); the PDF one shows no spreads and can't
+  keep the zoom and the spot on the page, and its PDFium adapter comes from JitPack. Drawing pages
+  needs little more than a Compose list or pager, so kendai does it itself (decided 2026-12-06).
+- **Archives:** what a comic's file really is comes from its first bytes, since a CBR is often a
+  ZIP. A ZIP's pictures are read in any order. RAR (4 and 5), 7z and tar go through libarchive,
+  which reads front to back: the archive stays open where it got to, the pictures within 8 of the
+  one asked for are kept on the way past in `cache/pages/<run>-<n>`, and only going back to one
+  that isn't kept starts again from the beginning, so a solid archive isn't unpacked for every
+  page. A picture on the way that can't be kept, too big or damaged, is left until it's asked
+  for, so it doesn't stop the one that was. Opening lists the archive first, and leaving the
+  reader stops the listing. Each comic's folder goes when it closes, and what a run that was
+  stopped left goes when kendai next starts. Commons Compress was the first plan; it can't read
+  RAR, and libarchive reads every format with one reader.
+- **Native code** (PDFium and libarchive) is only reached for a file whose first bytes say it's a
+  PDF or an archive, which also keeps it away from the unit tests' stand-in files. libarchive's
+  latest release compiles against Android 17's second minor release (37.2); the app still targets
+  37 and runs from 30.
 - **Text guides** are indexed once into line offsets, kept in the cache, and shown as a lazy list of
   lines in a fixed-width font sized to the guide's width. Sections come from the guide's own table
   of contents and section codes. Search streams through the file. Prose in a text file can switch
   to the reflowed reader by being converted like Markdown.
 - **Books locked with DRM** don't open: Readium reads them only as far as their contents, and the
   reader says the book is locked.
-- **Licences:** Readium is BSD, PDFium BSD and Apache, Commons Compress Apache, commonmark BSD and
-  jsoup MIT. All fit kendai's MIT licence. Readium's Nimbus fonts, GPL stand-ins for Times and
-  Helvetica in fixed-layout books, are left out of the app by `ignoreAssetsPattern`.
+- **Licences:** Readium is BSD, PDFium BSD and Apache, PdfiumAndroidKt Apache, libarchive and its
+  Android binding BSD (with Apache and BSD compression libraries), commonmark BSD and jsoup MIT.
+  All fit kendai's MIT licence. Readium's Nimbus fonts, GPL stand-ins for Times and Helvetica in
+  fixed-layout books, are left out of the app by `ignoreAssetsPattern`.
 - **Why Readium's Compose navigator:** kendai has one activity and is built in Compose. Readium's
   older navigators are fragments, which a single Compose activity can only host by working around
   fragments being restored before the book is open again. The Compose navigators are experimental
@@ -100,10 +137,12 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   dropped, and a folder that can't be read, such as an SD card taken out, keeps what was found in
   it. Server folders will be listed when they're opened and on pulling down.
 - **Details and covers** are read once per fingerprint: the EPUB package, FB2's description and
-  binary cover, a CBZ's `ComicInfo.xml` and first page, a PDF's first page drawn by Android's
-  renderer, a Markdown heading, an HTML title and a text guide's first lines, falling back to the
-  file name. Kindle EXTH records and the PDF's own details come with their readers. Covers are kept
-  as small JPEGs in kendai's files and shown with Coil.
+  binary cover, a comic's `ComicInfo.xml` and first page in page order (in one pass through a RAR,
+  7z or tar), a PDF's title and author and its first page, drawn by PDFium, a Markdown heading, an
+  HTML title and a text guide's first lines, falling back to the file name. A PDF title that only
+  names the file it was made from ("Microsoft Word - report.docx") gives way to the file's name.
+  Kindle EXTH records come with their reader. Covers are kept as small JPEGs in kendai's files
+  and shown with Coil.
 - **Views** are worked out from the library's books off the main thread, never during composition:
   the folder view from the copies' paths, and the home page from Room's most recently added.
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
@@ -177,7 +216,7 @@ MOBI writes KF8, the newer Kindle format (AZW3), from the same documentation as 
 
 - **Size classes** pick the layouts: Material 3's adaptive navigation (a bar or a rail) and
   list-detail panes. In landscape, Readium's EPUB reader shows two columns, and PDFs and comics
-  show spreads.
+  show two pages side by side unless that's turned off for the book.
 - **E-ink mode** is a theme of its own (black and white, no shadows), motion set to nothing through
   a composition local, and paged lists. It's switched on for known e-ink makers (Onyx, Bigme,
   Meebook and others), with a setting to override. Page-turn buttons arrive as page and volume key

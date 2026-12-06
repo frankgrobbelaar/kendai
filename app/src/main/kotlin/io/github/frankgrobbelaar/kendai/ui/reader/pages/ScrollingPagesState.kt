@@ -1,0 +1,149 @@
+package io.github.frankgrobbelaar.kendai.ui.reader.pages
+
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Offset
+import io.github.frankgrobbelaar.kendai.places.PagePlace
+import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/**
+ * A PDF's pages scrolling down the screen, zoomed and panned: where they are, kept across a new
+ * layout, as when the phone turns, or the fit or the number of pages side by side changes.
+ */
+@Stable
+internal class ScrollingPagesState(start: PagePlace, private val scope: CoroutineScope) :
+    PageMover, Zoomable {
+    val list = LazyListState()
+
+    override var zoom by mutableFloatStateOf(1f)
+        private set
+
+    var panX by mutableFloatStateOf(0f)
+        private set
+
+    private var column: PageColumn? = null
+
+    /** Where to go once the pages are laid out; after that, the place is the list's. */
+    private var pending: PagePlace? = start
+
+    /** Where the screen is in the book. */
+    fun place(): PagePlace? =
+        pending
+            ?: column?.placeAt(
+                Scroll(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset),
+                zoom,
+                panX,
+            )
+
+    /** The page across the middle of the screen, being read. */
+    fun showing(): Int? = column?.let { column ->
+        val row =
+            column.rowInMiddle(
+                Scroll(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset),
+                zoom,
+            )
+        column.spreads.pagesOf(row).first
+    }
+
+    /**
+     * Lays the pages out as [next] has them, at the same place in the book, as they become part of
+     * the screen.
+     */
+    fun layOut(next: PageColumn) {
+        val place = Snapshot.withoutReadObservation { place() } ?: return
+        column = next
+        pending = null
+        zoom = place.zoom.coerceIn(1f, next.maxZoom)
+        panX = (place.x * next.width * zoom).coerceIn(0f, next.maxPan(zoom))
+        val scroll = next.scrollTo(place, zoom)
+        list.requestScrollToItem(scroll.row, scroll.offset)
+    }
+
+    override fun zoomBy(factor: Float, focus: Offset) {
+        zoomTo(zoom * factor, focus)
+    }
+
+    override fun toggleZoom(focus: Offset) {
+        val most = column?.maxZoom ?: return
+        val from = zoom
+        val to = if (from > ZOOMED) 1f else minOf(DOUBLE_TAP_ZOOM, most)
+        scope.launch { animate(from, to) { value, _ -> zoomTo(value, focus) } }
+    }
+
+    private fun zoomTo(target: Float, focus: Offset) {
+        val column = column ?: return
+        val to = target.coerceIn(1f, column.maxZoom)
+        if (to == zoom) return
+        val scroll = Scroll(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        val zoomed = column.zoomed(scroll, panX, zoom, to, focus.x, focus.y)
+        zoom = to
+        panX = zoomed.panX
+        list.requestScrollToItem(zoomed.scroll.row, zoomed.scroll.offset)
+    }
+
+    /** Pans across by [delta], as far as the pages go; how far they went. */
+    fun panBy(delta: Float): Float {
+        val column = column ?: return 0f
+        val before = panX
+        panX = (panX + delta).coerceIn(0f, column.maxPan(zoom))
+        return panX - before
+    }
+
+    /** Most of a screen down or up: a page turn, with a little of the last screen still there. */
+    override fun turn(turn: PageTurn) {
+        val column = column ?: return
+        val down = turn == PageTurn.Forward || turn == PageTurn.Right
+        val by = column.height * TURN * if (down) 1 else -1
+        scope.launch { list.animateScrollBy(by) }
+    }
+
+    override fun goTo(page: Int) {
+        val column = column ?: return
+        list.requestScrollToItem(column.spreads.indexOf(page), 0)
+    }
+
+    companion object {
+        /** Keeps the place across a new activity, as when the phone turns. */
+        fun saver(scope: CoroutineScope) =
+            Saver<ScrollingPagesState, List<Float>>(
+                save = { state ->
+                    state.place()?.let { listOf(it.page.toFloat(), it.zoom, it.x, it.y) }
+                },
+                restore = { saved ->
+                    val place =
+                        PagePlace(
+                            page = saved[0].toInt(),
+                            zoom = saved[1],
+                            x = saved[2],
+                            y = saved[3],
+                        )
+                    ScrollingPagesState(place, scope)
+                },
+            )
+
+        /** How far a page turn scrolls, as a share of the screen. */
+        private const val TURN = 0.9f
+        private const val ZOOMED = 1.01f
+        private const val DOUBLE_TAP_ZOOM = 2.5f
+    }
+}
+
+@Composable
+internal fun rememberScrollingPagesState(start: PagePlace): ScrollingPagesState {
+    val scope = rememberCoroutineScope()
+    return rememberSaveable(saver = ScrollingPagesState.saver(scope)) {
+        ScrollingPagesState(start, scope)
+    }
+}

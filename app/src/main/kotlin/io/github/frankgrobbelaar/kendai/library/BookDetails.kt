@@ -37,10 +37,7 @@ object BookDetails {
         } catch (_: XmlPullParserException) {
             Found(fallback)
         } catch (_: IllegalArgumentException) {
-            // A cover that isn't valid Base64, or a page Android won't render.
-            Found(fallback)
-        } catch (_: SecurityException) {
-            // A PDF locked with a password.
+            // A cover that isn't valid Base64.
             Found(fallback)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Couldn't read the details of ${file.name}", e)
@@ -52,15 +49,20 @@ object BookDetails {
         when (format) {
             BookFormat.Epub -> Epub.read(file, fallback)
             BookFormat.Fb2 -> Fb2.read(file, fallback)
-            BookFormat.Cbz -> ComicZip.read(file, fallback)
-            BookFormat.Pdf -> PdfCover.read(file, fallback)
+            BookFormat.Pdf -> PdfDetails.read(file, fallback)
+            BookFormat.Cbz,
+            BookFormat.Cbr,
+            BookFormat.Cb7,
+            BookFormat.Cbt -> ComicDetails.read(file, fallback)
             BookFormat.Txt -> Found(fallback.copy(excerpt = PlainText.excerptOf(file)))
             BookFormat.Markdown ->
                 Found(fallback.copy(title = PlainText.markdownTitle(file) ?: fallback.title))
             BookFormat.Html ->
                 Found(fallback.copy(title = PlainText.htmlTitle(file) ?: fallback.title))
-            // Read as they get readers of their own: Kindle files, and the other comic archives.
-            else -> Found(fallback)
+            // Read once they're converted to EPUBs: Kindle books.
+            BookFormat.Mobi,
+            BookFormat.Azw,
+            BookFormat.Azw3 -> Found(fallback)
         }
 
     /** A title from a file's name: without its extension, with underscores as spaces. */

@@ -44,6 +44,19 @@ internal val ReadingTheme.text: Color
             ReadingTheme.Night -> Color(0xFFCDC3B4)
         }
 
+/**
+ * The desk under a PDF's white pages in each reading theme: a shade darker than the theme's page,
+ * so the pages stand out on it.
+ */
+internal val ReadingTheme.desk: Color
+    get() =
+        when (this) {
+            ReadingTheme.Paper -> Color(0xFFE4DACB)
+            ReadingTheme.Sepia -> Color(0xFFD9C7A9)
+            ReadingTheme.Dusk -> Color(0xFF221E1A)
+            ReadingTheme.Night -> Color(0xFF050505)
+        }
+
 internal val ReadingTheme.isDark: Boolean
     get() = this == ReadingTheme.Dusk || this == ReadingTheme.Night
 
