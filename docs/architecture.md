@@ -155,7 +155,9 @@ the app and a notification, pause and cancel, and surviving Android closing the 
 
 Readium's speech reader drives Android's `TextToSpeech` for the Readium formats and highlights what
 it's reading; the guide reader speaks line by line. It runs in a media playback foreground service
-with a media session, for the notification and headset buttons.
+with a media session, for the notification and headset buttons. The voices are the device's own:
+`TextToSpeech` lists the ones installed for the book's language, and the reader hears a sample of
+each before choosing. Kendai brings none.
 
 ## Clean up
 
@@ -166,6 +168,10 @@ pages, their order, details and compression. Comics are zipped again as CBZ. Eac
 previewed on one page before it runs on all of them as a job. Tesseract's language data comes from
 its repository on GitHub when the user asks for a language. Tesseract and OpenCV are Apache,
 Leptonica BSD, and PDFBox's Android port Apache.
+
+The converters are kendai's own code, since Calibre's are GPL. A PDF becomes an EPUB from its text,
+read page by page with PDFBox and joined into paragraphs and chapters; its layout is lost. EPUB to
+MOBI writes KF8, the newer Kindle format (AZW3), from the same documentation as the Kindle reader.
 
 ## Tablets and e-ink
 

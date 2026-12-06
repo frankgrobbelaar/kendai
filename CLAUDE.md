@@ -40,6 +40,9 @@ Decided with the owner on 2026-11-24:
   dictionary app is installed, read-aloud with the device's own voices, themes and fonts, pages or
   scrolling, keeping the screen on, and split screen. Large game guides get all of it, and Back
   returns to where a jump started.
+- Read-aloud offers the device's own voices to choose from, each with a sample to hear first, since
+  Android doesn't say which are male or female. Kendai brings no voices of its own (decided
+  2026-12-06; the owner had asked for "various male/female voices to choose from").
 - The library has organisation tools, not one long list (the owner: "Some organisation tools will
   be great instead of seeing just all of them"):
   - A home page: Continue reading, pinned groups and recently added.
@@ -57,7 +60,10 @@ Decided with the owner on 2026-11-24:
 - Clean up mends poor files:
   - Scans: straighten, crop, whiten, sharpen, black and white, rotate, reorder or remove pages,
     split two-page scans, add a text layer with on-device text recognition, and shrink.
-  - Any book: fix its details and cover, and convert MOBI and FB2 to EPUB.
+  - Any book: fix its details and cover, and convert it: MOBI and FB2 to EPUB, a PDF to EPUB, and
+    EPUB to MOBI for copying to a Kindle by cable (the last two added 2026-12-06). A PDF's
+    conversion is rough: its text comes across, not its layout. The converters are kendai's own
+    code, since Calibre's are GPL.
   - It runs as a job with progress, pause and cancel. It saves a new file or replaces the original,
     and the result keeps its place, bookmarks, highlights and groups. It comes after the reader
     itself.
@@ -77,7 +83,9 @@ Decided with the owner on 2026-11-24:
 
 - Public and MIT-licensed. Doesn't accept contributions, but forks are welcome.
 - Every library has to fit the MIT licence: no GPL or AGPL code. That rules out MuPDF, which would
-  read most formats on its own (decided 2026-11-24).
+  read most formats on its own (decided 2026-11-24). The one exception is `desugar_jdk_libs`, which
+  Readium needs on Android 11: it's GPL 2 with the Classpath Exception, which keeps the GPL off
+  kendai's own code (the owner agreed on 2026-12-06).
 - Work directly on `main`. No feature branches or PRs, apart from the ones Dependabot opens.
 - `release` is the branch kendai's users get updates from. It only moves forward to a commit on
   `main`, which publishes that version; nothing is committed to it directly. Every release also
