@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-06
+
+FB2 books, and converting them to EPUB as jobs.
+
 - FB2 books open in the reader, converted to EPUB on the phone as they open; one too big to
   convert on the phone says so.
 - Choosing books: a long press on a book starts choosing, a tap chooses more, and Select all takes
