@@ -82,7 +82,7 @@ class Fb2ConverterTest {
             listOf("The Warning", "Sherlock Holmes Discourses"),
             web.contents[1].children.map { it.title },
         )
-        assertEquals(2, web.pictures.size)
+        assertEquals(2, web.resources.size)
         assertNotNull(web.cover)
         val partOne = web.chapters[1].body
         // The note's link leads to the notes' chapter, and a link back to its own.
@@ -190,7 +190,7 @@ class Fb2ConverterTest {
                 )
             )
 
-        val picture = web.pictures.single()
+        val picture = web.resources.single()
         assertEquals("image/png", picture.mediaType)
         assertEquals("images/1-map.png", picture.name)
         val body = web.chapters.single().body

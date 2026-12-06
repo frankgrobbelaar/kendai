@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import io.github.frankgrobbelaar.kendai.library.KindleSamples
 import io.github.frankgrobbelaar.kendai.library.Samples
 import java.io.File
 import kotlinx.coroutines.test.runTest
@@ -52,6 +53,26 @@ class BookOpenerTest {
         val publication = (opening as Opening.Ready).book
         assertEquals("The Valley of Fear", publication.metadata.title)
         publication.close()
+    }
+
+    @Test
+    fun `Kindle books open as EPUBs converted from them`() = runTest {
+        KindleSamples.mobi(file("Tale.mobi"))
+        val books = listOf(file("Tale.mobi"), KindleSamples.azw3(file("Two.azw3")))
+
+        val titles = books.map { book ->
+            val publication = (opener.open(book.path) as Opening.Ready).book
+            publication.metadata.title.also { publication.close() }
+        }
+
+        assertEquals(listOf("A Tale of Two Cities", "Two Files"), titles)
+    }
+
+    @Test
+    fun `a Kindle book locked with DRM says so`() = runTest {
+        KindleSamples.mobi(file("Locked.azw"), encryption = 2)
+
+        assertEquals(Opening.Failed(OpenFailure.Locked), opener.open(file("Locked.azw").path))
     }
 
     @Test

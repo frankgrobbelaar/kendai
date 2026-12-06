@@ -25,6 +25,9 @@ enum class ConvertFailure {
 
     /** The book is too big to convert in the memory Android gives kendai. */
     TooBig,
+
+    /** The book is locked with DRM, which kendai doesn't open. */
+    Locked,
 }
 
 /** A conversion that failed, saying [why]. */
@@ -47,11 +50,14 @@ interface Converter {
     suspend fun convert(source: File, into: BookFormat, to: File, progress: (Float) -> Unit = {})
 }
 
-/** Kendai's own converters, since Calibre's are GPL: FB2 into EPUB. */
+/** Kendai's own converters, since Calibre's are GPL: FB2 and Kindle books into EPUB. */
 class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Converter {
     override fun targetOf(format: BookFormat): BookFormat? =
         when (format) {
-            BookFormat.Fb2 -> BookFormat.Epub
+            BookFormat.Fb2,
+            BookFormat.Mobi,
+            BookFormat.Azw,
+            BookFormat.Azw3 -> BookFormat.Epub
             else -> null
         }
 
@@ -73,7 +79,7 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
                 job?.ensureActive()
                 progress(done)
             }
-            write(source, to, report)
+            write(source, format, to, report)
             report(1f)
         }
     }
@@ -85,18 +91,29 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
     // Books are whatever people have on their devices. One that a converter trips over in a way
     // nobody foresaw is a damaged book, not a reason for kendai to stop.
     @Suppress("TooGenericExceptionCaught")
-    private fun write(source: File, to: File, report: (Float) -> Unit) {
-        try {
-            val book = Fb2Converter.read(source) { report(it * READING) }
-            EpubPacker.pack(book, to) { report(READING + (1 - READING) * it) }
-        } catch (e: Exception) {
-            to.delete()
-            throw if (e is CancellationException) e else failureOf(e, source)
-        } catch (e: OutOfMemoryError) {
-            // What the book took is let go of with it, so kendai carries on.
-            to.delete()
-            throw ConvertException(ConvertFailure.TooBig, e)
-        }
+    private fun write(source: File, format: BookFormat, to: File, report: (Float) -> Unit) {
+        val failure =
+            try {
+                if (format == BookFormat.Fb2) {
+                    val book = Fb2Converter.read(source) { report(it * READING) }
+                    EpubPacker.pack(book, to) { report(READING + (1 - READING) * it) }
+                } else {
+                    KindleConverter.write(source, to, report)
+                }
+                return
+            } catch (e: CancellationException) {
+                e
+            } catch (e: Exception) {
+                failureOf(e, source)
+            } catch (e: OutOfMemoryError) {
+                // What the book took is let go of with it, so kendai carries on.
+                ConvertException(ConvertFailure.TooBig, e)
+            } catch (e: StackOverflowError) {
+                // Markup nested deeper than reading it can go, as only a damaged book's is.
+                ConvertException(ConvertFailure.Damaged, e)
+            }
+        to.delete()
+        throw failure
     }
 
     /** Why [source] wasn't converted, as [e] says. */
@@ -119,7 +136,7 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
     private companion object {
         const val TAG = "BookConverter"
 
-        /** How much of the work reading the book is; packing it as an EPUB is the rest. */
+        /** How much of the work reading an FB2 book is; packing it as an EPUB is the rest. */
         const val READING = 0.9f
     }
 }

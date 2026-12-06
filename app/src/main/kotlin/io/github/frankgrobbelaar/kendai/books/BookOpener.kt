@@ -117,6 +117,7 @@ class BookOpener(
                     ConvertFailure.Damaged -> OpenFailure.Damaged
                     ConvertFailure.NoSpace -> OpenFailure.NoSpace
                     ConvertFailure.TooBig -> OpenFailure.TooBig
+                    ConvertFailure.Locked -> OpenFailure.Locked
                 }
             )
         } catch (_: IOException) {

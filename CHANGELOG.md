@@ -5,6 +5,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Kindle books: MOBI, AZW and AZW3 show their titles, authors and covers in the library, open in
+  the reader, converted to EPUB on the phone as they open, and convert to EPUB from the actions
+  sheet. A book made for older and newer Kindles alike is read from its newer part, with the
+  book's own styles and fonts. A book locked with DRM says so.
+
 ## 0.2.0 - 2026-12-06
 
 FB2 books, and converting them to EPUB as jobs.

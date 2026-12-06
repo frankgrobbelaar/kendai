@@ -9,17 +9,21 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * A book written up as web pages: chapters of XHTML, their pictures, the contents and the details.
- * A converter writes one from a format Readium doesn't read, and [pack] makes it an EPUB 3, which
- * the reader opens and which can be saved.
+ * A book written up as web pages: chapters of XHTML, their pictures and other files, the contents
+ * and the details. A converter writes one from a format Readium doesn't read, and [pack] makes it
+ * an EPUB 3, which the reader opens and which can be saved.
  */
 internal class WebBook(
     val details: WebDetails,
     val chapters: List<Chapter>,
-    val pictures: List<Picture> = emptyList(),
+    val resources: List<Resource> = emptyList(),
     val contents: List<ContentsLine> = emptyList(),
-    /** The cover, one of the [pictures]. */
-    val cover: Picture? = null,
+    /** The cover, one of the [resources]. */
+    val cover: Resource? = null,
+    /**
+     * Whether the cover gets a page of its own before the chapters: not if they show it already.
+     */
+    val coverPage: Boolean = cover != null,
     /** The book's own styles, after kendai's few. */
     val style: String = "",
 )
@@ -35,13 +39,37 @@ internal class WebDetails(
     val description: String = "",
     val publisher: String = "",
     val date: String = "",
+    /** Whether its pages are laid out as they're drawn, as comics and picture books are. */
+    val fixedLayout: Boolean = false,
+    /** Whether its pages turn from right to left, as manga's do. */
+    val rightToLeft: Boolean = false,
 )
 
-/** A chapter: its file's name in the book, its title, and what goes in its `<body>`, as XHTML. */
-internal class Chapter(val name: String, val title: String, val body: String)
+/**
+ * A chapter: its file's name in the book, its title, and what goes in its `<body>`, as XHTML. Its
+ * [head] is what goes in its `<head>` besides the title: kendai's few styles, unless the book
+ * brings its own; [bodyAttributes] are its `<body>` tag's, as XHTML.
+ */
+internal class Chapter(
+    val name: String,
+    val title: String,
+    val body: String,
+    val head: String = KENDAI_STYLES,
+    val bodyAttributes: String = "",
+)
 
-/** A picture in the book, at [name] (such as `images/cover.jpg`). */
-internal class Picture(val name: String, val mediaType: String, val bytes: ByteArray)
+/**
+ * A file in the book besides its chapters, at [name] (such as `images/cover.jpg`): a picture, a
+ * font or styles. Its bytes are only [read] as it's packed, so a big book's pictures needn't all be
+ * in memory at once.
+ */
+internal class Resource(val name: String, val mediaType: String, val read: () -> ByteArray) {
+    constructor(
+        name: String,
+        mediaType: String,
+        bytes: ByteArray,
+    ) : this(name, mediaType, { bytes })
+}
 
 /** A line of the contents, pointing into a chapter, with the lines under it. */
 internal class ContentsLine(
@@ -49,6 +77,9 @@ internal class ContentsLine(
     val href: String,
     val children: List<ContentsLine> = emptyList(),
 )
+
+/** What a chapter's head holds when its book brings no styles of its own: kendai's. */
+internal const val KENDAI_STYLES = """<link rel="stylesheet" type="text/css" href="style.css"/>"""
 
 /** Packs a [WebBook] as an EPUB 3, with an EPUB 2 table of contents for older readers. */
 internal object EpubPacker {
@@ -68,7 +99,7 @@ internal object EpubPacker {
         modified: Instant = Instant.now(),
         progress: (Float) -> Unit = {},
     ) {
-        val files = (book.chapters.size + book.pictures.size).coerceAtLeast(1)
+        val files = (book.chapters.size + book.resources.size).coerceAtLeast(1)
         var packed = 0
         val next = {
             packed++
@@ -82,34 +113,42 @@ internal object EpubPacker {
             zip.deflated("$ROOT/nav.xhtml", navigation(book))
             zip.deflated("$ROOT/toc.ncx", ncx(book))
             zip.deflated("$ROOT/style.css", STYLE + book.style)
-            if (book.cover != null) {
+            if (book.cover != null && book.coverPage) {
                 zip.deflated("$ROOT/$COVER_PAGE", coverPage(book.cover, book.details))
             }
             for (chapter in book.chapters) {
-                zip.deflated(
-                    "$ROOT/${chapter.name}",
-                    page(chapter.title, book.details, chapter.body),
-                )
+                zip.deflated("$ROOT/${chapter.name}", page(chapter, book.details))
                 next()
             }
-            for (picture in book.pictures) {
-                zip.stored("$ROOT/${picture.name}", picture.bytes)
+            for (resource in book.resources) {
+                val bytes = resource.read()
+                // Pictures are compressed already; fonts and styles shrink.
+                if (
+                    resource.mediaType.startsWith("image/") && !resource.mediaType.contains("svg")
+                ) {
+                    zip.stored("$ROOT/${resource.name}", bytes)
+                } else {
+                    zip.deflated("$ROOT/${resource.name}", bytes)
+                }
                 next()
             }
         }
     }
 
-    private fun packageDocument(book: WebBook, modified: Instant): String =
-        """<?xml version="1.0" encoding="utf-8"?>
+    private fun packageDocument(book: WebBook, modified: Instant): String {
+        val direction =
+            if (book.details.rightToLeft) """ page-progression-direction="rtl"""" else ""
+        return """<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id" xml:lang="${escape(book.details.language)}">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 ${metadata(book, modified)}</metadata>
 <manifest>
 ${manifest(book)}</manifest>
-<spine toc="ncx">
+<spine toc="ncx"$direction>
 ${spine(book)}</spine>
 </package>
 """
+    }
 
     private fun metadata(book: WebBook, modified: Instant): String = buildString {
         val details = book.details
@@ -126,6 +165,9 @@ ${spine(book)}</spine>
         if (details.date.isNotBlank()) appendLine("<dc:date>${escape(details.date)}</dc:date>")
         val stamp = modified.truncatedTo(ChronoUnit.SECONDS)
         appendLine("""<meta property="dcterms:modified">$stamp</meta>""")
+        if (details.fixedLayout) {
+            appendLine("""<meta property="rendition:layout">pre-paginated</meta>""")
+        }
         if (details.series.isNotBlank()) series(details.series, details.seriesIndex)
         if (book.cover != null) appendLine("""<meta name="cover" content="$COVER_ID"/>""")
     }
@@ -149,16 +191,22 @@ ${spine(book)}</spine>
         item("nav", "nav.xhtml", XHTML, properties = "nav")
         item("ncx", "toc.ncx", "application/x-dtbncx+xml")
         item("style", "style.css", "text/css")
-        if (book.cover != null) item("cover-page", COVER_PAGE, XHTML)
-        book.chapters.forEachIndexed { i, chapter -> item("chapter-${i + 1}", chapter.name, XHTML) }
-        book.pictures.forEachIndexed { i, picture ->
-            if (picture === book.cover) {
-                item(COVER_ID, picture.name, picture.mediaType, properties = "cover-image")
+        if (book.cover != null && book.coverPage) item("cover-page", COVER_PAGE, XHTML)
+        book.chapters.forEachIndexed { i, chapter ->
+            item("chapter-${i + 1}", chapter.name, XHTML, properties = chapter.properties)
+        }
+        book.resources.forEachIndexed { i, resource ->
+            if (resource === book.cover) {
+                item(COVER_ID, resource.name, resource.mediaType, properties = "cover-image")
             } else {
-                item("picture-${i + 1}", picture.name, picture.mediaType)
+                item("resource-${i + 1}", resource.name, resource.mediaType)
             }
         }
     }
+
+    /** What EPUB asks a chapter to say about itself: whether it draws SVG. */
+    private val Chapter.properties: String?
+        get() = if ("<svg" in body) "svg" else null
 
     private fun StringBuilder.item(
         id: String,
@@ -173,7 +221,7 @@ ${spine(book)}</spine>
     }
 
     private fun spine(book: WebBook): String = buildString {
-        if (book.cover != null) appendLine("""<itemref idref="cover-page"/>""")
+        if (book.cover != null && book.coverPage) appendLine("""<itemref idref="cover-page"/>""")
         book.chapters.indices.forEach { appendLine("""<itemref idref="chapter-${it + 1}"/>""") }
     }
 
@@ -189,7 +237,7 @@ ${spine(book)}</spine>
             }
         val body =
             """<nav epub:type="toc" id="toc"><h1>${escape(book.details.title)}</h1>${lines(contents)}</nav>"""
-        return page(book.details.title, book.details, body)
+        return page(Chapter(NAV, book.details.title, body), book.details)
     }
 
     private fun ncx(book: WebBook): String {
@@ -212,34 +260,42 @@ ${spine(book)}</spine>
 """
     }
 
-    private fun coverPage(cover: Picture, details: WebDetails): String =
+    private fun coverPage(cover: Resource, details: WebDetails): String =
         page(
-            details.title,
+            Chapter(
+                COVER_PAGE,
+                details.title,
+                """<div class="cover"><img src="${escape(cover.name)}" alt="${escape(details.title)}"/></div>""",
+            ),
             details,
-            """<div class="cover"><img src="${escape(cover.name)}" alt="${escape(details.title)}"/></div>""",
         )
 
-    /** A chapter's page: XHTML around its body, with the book's styles. */
-    private fun page(title: String, details: WebDetails, body: String): String {
+    /** A chapter's page: XHTML around its body, with its head. */
+    private fun page(chapter: Chapter, details: WebDetails): String {
         val language = escape(details.language)
+        val attributes = if (chapter.bodyAttributes.isBlank()) "" else " ${chapter.bodyAttributes}"
         return """<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="$language" xml:lang="$language">
 <head>
 <meta charset="utf-8"/>
-<title>${escape(title)}</title>
-<link rel="stylesheet" type="text/css" href="style.css"/>
+<title>${escape(chapter.title)}</title>
+${chapter.head}
 </head>
-<body>
-$body
+<body$attributes>
+${chapter.body}
 </body>
 </html>
 """
     }
 
     private fun ZipOutputStream.deflated(name: String, text: String) {
+        deflated(name, text.toByteArray())
+    }
+
+    private fun ZipOutputStream.deflated(name: String, bytes: ByteArray) {
         putNextEntry(ZipEntry(name))
-        write(text.toByteArray())
+        write(bytes)
         closeEntry()
     }
 
@@ -262,6 +318,7 @@ $body
 
     private const val MIMETYPE = "mimetype"
     private const val ROOT = "OEBPS"
+    private const val NAV = "nav.xhtml"
     private const val COVER_PAGE = "cover.xhtml"
     private const val COVER_ID = "cover-image"
     private const val XHTML = "application/xhtml+xml"
@@ -308,7 +365,7 @@ internal fun escape(text: String): String =
     }
 
 /** XML 1.0 refuses most control characters, which old books sometimes hold, and two others. */
-private fun Char.isAllowedInXml(): Boolean =
+internal fun Char.isAllowedInXml(): Boolean =
     if (this < ' ') this == '\t' || this == '\n' || this == '\r' else this !in NOT_CHARACTERS
 
 /** The two code points Unicode keeps for "not a character". */

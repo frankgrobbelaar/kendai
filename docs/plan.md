@@ -42,7 +42,9 @@ Converting comes in slices:
 
 1. **FB2 to EPUB**, with jobs, their notifications and the save sheet. Done: FB2 books open in the
    reader, and books chosen with a long press convert from the actions sheet.
-2. MOBI, AZW and AZW3 to EPUB, which also lets the library and the reader open Kindle files.
+2. **MOBI, AZW and AZW3 to EPUB**, which also lets the library and the reader open Kindle files.
+   Done: Kindle books show their details and covers, open in the reader and convert from the
+   actions sheet; locked ones say so.
 3. PDF to EPUB, from the PDF's text.
 4. EPUB to AZW3, the newer Kindle format.
 

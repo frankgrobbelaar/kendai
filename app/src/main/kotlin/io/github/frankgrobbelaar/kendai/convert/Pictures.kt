@@ -10,6 +10,7 @@ internal fun pictureTypeOf(bytes: ByteArray): String? =
         bytes.startsWith(PNG) -> "image/png"
         bytes.startsWith(GIF) -> "image/gif"
         bytes.startsWith(RIFF) && bytes.startsWith(WEBP, at = 8) -> "image/webp"
+        bytes.startsWith(BMP) -> "image/bmp"
         else -> null
     }
 
@@ -19,6 +20,7 @@ internal fun extensionOf(type: String): String =
         "image/png" -> "png"
         "image/gif" -> "gif"
         "image/webp" -> "webp"
+        "image/bmp" -> "bmp"
         else -> "jpg"
     }
 
@@ -32,3 +34,4 @@ private val PNG = magic("\u0089PNG")
 private val GIF = magic("GIF8")
 private val RIFF = magic("RIFF")
 private val WEBP = magic("WEBP")
+private val BMP = magic("BM")

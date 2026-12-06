@@ -139,7 +139,7 @@
     <string name="reader_missing_title">This book isn\'t where it was</string>
     <string name="reader_missing_body">Kendai couldn\'t find %s. It may have been moved or deleted; the library looks again when you pull it down.</string>
     <string name="reader_not_yet_title">Kendai can\'t open this yet</string>
-    <string name="reader_not_yet_body">Kendai opens EPUB and FB2 books, PDFs and comics for now. Plain-text guides and Kindle books come in the next updates.</string>
+    <string name="reader_not_yet_body">Kendai opens EPUB, FB2 and Kindle books, PDFs and comics for now. Plain-text guides come in the next updates.</string>
     <string name="reader_damaged_title">Kendai can\'t read this book</string>
     <string name="reader_damaged_body">%s looks damaged, or isn\'t what its name says. Another app may be able to open it.</string>
     <string name="reader_locked_title">This book is locked</string>
@@ -252,6 +252,7 @@
     <string name="job_failed_damaged">The file is damaged, or isn\'t what its name says</string>
     <string name="job_failed_no_space">There\'s no room left on the device</string>
     <string name="job_failed_too_big">The book is too big to convert on this device</string>
+    <string name="job_failed_locked">The book is locked with DRM</string>
     <string name="job_saved_as">Saved as %s</string>
     <plurals name="job_saved_books">
         <item quantity="one">Saved %d book</item>

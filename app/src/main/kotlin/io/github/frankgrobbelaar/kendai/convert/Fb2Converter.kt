@@ -247,7 +247,7 @@ private class Fb2Writer(
             .mapIndexed { i, (id, binary) ->
                 val base = safe(id).substringBeforeLast('.')
                 val name = "images/${i + 1}-$base.${extensionOf(binary.mediaType)}"
-                id to Picture(name, binary.mediaType, binary.bytes)
+                id to Resource(name, binary.mediaType, binary.bytes)
             }
             .toMap()
 
@@ -278,7 +278,7 @@ private class Fb2Writer(
         return WebBook(
             details = details(),
             chapters = chapters,
-            pictures = pictures.values.toList(),
+            resources = pictures.values.toList(),
             contents = contentsOf(main, parts),
             cover = cover?.let(pictures::get),
         )
@@ -418,7 +418,7 @@ private class Fb2Writer(
 
 /** Writes the book's elements as XHTML, a chapter at a time. */
 private class Fb2Xhtml(
-    private val pictures: Map<String, Picture>,
+    private val pictures: Map<String, Resource>,
     private val chapterOf: Map<String, String>,
 ) {
     private val out = StringBuilder()

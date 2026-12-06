@@ -31,8 +31,8 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 | Format | How it's read |
 | --- | --- |
 | EPUB | Readium's streamer, and its Compose navigator for reflowable books (`ReflowableWebRendition`); fixed layout is next |
-| FB2 | Converted on the device into an EPUB, kept in the cache, and read by the same EPUB reader |
-| MOBI, AZW, AZW3, Markdown, HTML | To be converted the same way |
+| FB2, MOBI, AZW, AZW3 | Converted on the device into an EPUB, kept in the cache, and read by the same EPUB reader |
+| Markdown, HTML | To be converted the same way |
 | PDF | Kendai's page reader, described below, drawing pages with PDFium (PdfiumAndroidKt) |
 | CBZ, CBR, CB7, CBT | Kendai's page reader. A ZIP is read where it needs to be with `java.util.zip`; RAR, 7z and tar with libarchive, without unpacking whole archives |
 | TXT (guides) | Kendai's own reader, described below |
@@ -53,9 +53,33 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   are kept, and a book nested more than 200 levels deep is refused. Anything a converter trips
   over that nobody foresaw counts as a damaged book, and one too big for the memory Android gives
   kendai says so, instead of stopping kendai.
-- **Kindle files** are written up from the format's own documentation: PalmDOC and HUFF/CDIC
-  decompression, KF8's skeletons and fragments reassembled into HTML, older MOBI markup and its
-  `filepos` links turned into HTML, and EXTH records for the details and cover.
+- **Kindle files** are written up from the format's own documentation, never from Calibre's or
+  KindleUnpack's code, which are GPL. A MOBI, AZW or AZW3 is a Palm database of records, which
+  `KindleFile` reads one at a time; the first holds the headers, and a book made for older and
+  newer Kindles alike holds a second set after a boundary record. The text records are unpacked
+  with PalmDOC or HUFF/CDIC once the trailing entries each one carries are cut off.
+  - **A KF8 book** (AZW3, or the newer part of a book for both) is converted from that part, as it
+    keeps the book's own styles: its files are put back together from their skeletons and
+    fragments, its `kindle:pos`, `kindle:embed` and `kindle:flow` links made paths, its styles and
+    SVG pictures taken from its flows and its fonts unpacked. Fragments are put in from the front
+    of their file, so a big book is put together in one pass. An element a link points at gets an
+    id named by its fragment and the offset into it (`kindle-12-5120`), so it's the same each time,
+    and characters XML refuses go, even written as references, as a reader shows nothing of a page
+    that holds one.
+  - **An older MOBI book** is one long page of Mobipocket's HTML: an anchor (`filepos5120`) goes
+    into the text at each byte a link or the contents point at, its page breaks divide it into
+    chapters, and its own markup becomes the web's: a `recindex` picture an image, a paragraph's
+    `height` and `width` its space above and indent. Such books are often written as XML, with
+    `<a name="x"/>`, `<mbp:pagebreak/>` and `<br></br>`, which jsoup would read as a browser does,
+    nesting everything after an unknown tag inside it, so that's made HTML first (`Xhtml.asHtml`).
+    An element that wraps page breaks, as an unclosed `<font>` can wrap the whole book, is cut
+    into copies of itself around them, and so is one holding more than 100,000 characters, so a
+    chapter longer than that is split, as FB2's are.
+  - The contents come from the book's NCX index, at most 16 levels deep, and its details and cover
+    from its EXTH records; the library reads those from the headers without converting the book.
+    Version 4 of the library's database forgets the Kindle books it knew, so they're found again
+    with their details. A book locked with DRM says so, as does a KFX book in Amazon's locked
+    wrapper (`DRMION`) saved with a Kindle book's name.
 - **Markdown** goes through commonmark; **HTML** is cleaned up with jsoup into a single chapter.
 - **The page reader** shows a book of fixed pages, a PDF's or a comic's pictures, behind one
   interface (`PagedBook`): its pages counted from 0, each drawn to the size it's shown at, whole or
