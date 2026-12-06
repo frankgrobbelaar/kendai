@@ -3,6 +3,8 @@ package io.github.frankgrobbelaar.kendai.books
 import io.github.frankgrobbelaar.kendai.library.Samples
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -29,6 +31,19 @@ class ComicArchivesTest {
         assertArrayEquals(Samples.PNG, archive.bytes(0))
         assertArrayEquals(byteArrayOf(1, 2, 3), archive.bytes(1))
         archive.close()
+        assertNull(archive.bytes(0))
+    }
+
+    @Test
+    fun `a comic closes even when whatever asked it to is cancelled`() = runTest {
+        val archive = ComicArchives.open(Samples.cbz(File(folder.root, "Nemo.cbz")), cache) { true }
+
+        launch {
+            cancel()
+            archive.close()
+        }
+            .join()
+
         assertNull(archive.bytes(0))
     }
 

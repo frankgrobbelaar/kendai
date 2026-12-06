@@ -12,6 +12,7 @@ import io.legere.pdfiumandroid.suspend.PdfiumCoreKt
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -70,10 +71,12 @@ private constructor(
         }
 
     override suspend fun close() {
-        turns.withLock {
-            if (!closed) {
-                closed = true
-                withContext(Dispatchers.IO) { document.close() }
+        withContext(NonCancellable + Dispatchers.IO) {
+            turns.withLock {
+                if (!closed) {
+                    closed = true
+                    document.close()
+                }
             }
         }
     }
@@ -155,7 +158,9 @@ private constructor(
                     if (title.isNotEmpty() && page in 0 until pages) {
                         entries += OutlineEntry(title, depth, page.toInt())
                     }
-                    if (depth < DEEPEST) add(native.getFirstChildBookmark(pointer, mark), depth + 1)
+                    if (depth + 1 < DEEPEST) {
+                        add(native.getFirstChildBookmark(pointer, mark), depth + 1)
+                    }
                     mark = native.getSiblingBookmark(pointer, mark)
                 }
             }

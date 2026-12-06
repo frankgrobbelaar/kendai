@@ -24,9 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -113,7 +111,7 @@ private fun Thumbnail(
                 if (here) {
                     Modifier.border(2.dp, colors.primary)
                 } else {
-                    Modifier.dropShadow(RectangleShape, PAGE_SHADOW)
+                    Modifier.pageShadow(PAGE_SHADOW)
                 }
             Box(edge.sized(box).background(Color.White)) {
                 if (image != null) {

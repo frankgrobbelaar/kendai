@@ -21,9 +21,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -155,10 +153,7 @@ private fun PageRow(
                     paper = true,
                     description = stringResource(R.string.reader_page_alone, page + 1),
                     modifier =
-                        Modifier.then(
-                                if (shadows) Modifier.dropShadow(RectangleShape, PAGE_SHADOW)
-                                else Modifier
-                            )
+                        Modifier.then(if (shadows) Modifier.pageShadow(PAGE_SHADOW) else Modifier)
                             .layout { measurable, _ ->
                                 val zoom = state.zoom
                                 val width = (column.pageWidth(page) * zoom).roundToInt()

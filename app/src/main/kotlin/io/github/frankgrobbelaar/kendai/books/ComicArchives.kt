@@ -11,6 +11,7 @@ import java.util.zip.ZipException
 import java.util.zip.ZipFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -36,8 +37,9 @@ internal object ComicArchives {
                     // aren't; libarchive reads them whatever they are.
                     LibarchiveComic.open(file, cache, wanted)
                 } catch (_: ZipException) {
-                    // Android refuses a ZIP with names such as "../page.jpg"; libarchive reads
-                    // them, and kendai never unpacks a file by its name.
+                    // Android refuses a ZIP with names such as "../page.jpg", or pictures packed
+                    // in ways Java can't unpack; libarchive reads them, and kendai never unpacks a
+                    // file by its name.
                     LibarchiveComic.open(file, cache, wanted)
                 }
             Container.Rar,
@@ -65,6 +67,13 @@ internal class ZipComicArchive(file: File) : ComicArchive {
             val byName = files.associateBy { it.name }
             pictures = comicPagesOf(byName.keys.toList())
             entries = pictures.map { byName.getValue(it) }
+            // Android 13 and older list pictures packed in ways Java can't unpack, such as BZip2,
+            // and only fail reading them; libarchive reads them.
+            entries
+                .find { it.method != ZipEntry.STORED && it.method != ZipEntry.DEFLATED }
+                ?.let {
+                    throw ZipException("${file.name} packs ${it.name} in a way Java can't read")
+                }
             comicInfo =
                 files
                     .find { isComicInfo(it.name) && it.size in 1..MAX_INFO_BYTES }
@@ -89,9 +98,11 @@ internal class ZipComicArchive(file: File) : ComicArchive {
         }
 
     override suspend fun close() {
-        turns.withLock {
-            closed = true
-            zip.close()
+        withContext(NonCancellable + Dispatchers.IO) {
+            turns.withLock {
+                closed = true
+                zip.close()
+            }
         }
     }
 }
@@ -198,17 +209,21 @@ private constructor(
     }
 
     private fun forgetReader() {
-        reader?.close()
+        // Forgotten first: libarchive frees an archive even when freeing it fails.
+        val open = reader
         reader = null
+        open?.close()
     }
 
     private fun keptFile(picture: Int) = File(cache, picture.toString())
 
     override suspend fun close() {
-        turns.withLock {
-            closed = true
-            forgetReader()
-            cache.deleteRecursively()
+        withContext(NonCancellable + Dispatchers.IO) {
+            turns.withLock {
+                closed = true
+                forgetReader()
+                cache.deleteRecursively()
+            }
         }
     }
 

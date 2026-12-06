@@ -52,7 +52,12 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   a Compose layout can be tall. Pictures of whole pages are kept in a 64 MB cache while the book
   is open. `PagePictures` draws them for the screen the way Coil loads pictures for the library:
   it's the UI's picture loader, handed over by the view model, so the screens reach the book's
-  pages through it. The place is a locator holding the page, the zoom and the spot on the page,
+  pages through it. Pages cast their shadows as gradients (`pageShadow`): Compose's `dropShadow`
+  blurs a picture as big as the page for every size it's drawn at, and keeps them all until kendai
+  goes to the background, so a page being zoomed would pile up hundreds of megabytes. A book
+  closes away from the main thread, and finishes closing even if the reader that asked has gone,
+  as it has when it's left while the book is opening. The place is a locator holding the page,
+  the zoom and the spot on the page,
   so a PDF that scrolls opens where it was left, zoomed in on the same corner; a page that's
   turned is shown whole, so that's the place kept for it. The fit, two pages and right to left
   are kept for each book. Right to left starts as the comic's `ComicInfo.xml` says (`Manga` of
@@ -65,7 +70,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   keep the zoom and the spot on the page, and its PDFium adapter comes from JitPack. Drawing pages
   needs little more than a Compose list or pager, so kendai does it itself (decided 2026-12-06).
 - **Archives:** what a comic's file really is comes from its first bytes, since a CBR is often a
-  ZIP. A ZIP's pictures are read in any order. RAR (4 and 5), 7z and tar go through libarchive,
+  ZIP. A ZIP's pictures are read in any order. A ZIP Java can't read goes through libarchive too:
+  names that aren't UTF-8 or that Android refuses, and pictures packed in ways Java can't unpack,
+  such as BZip2, which Android 13 and older only find out about when reading them. RAR (4 and 5),
+  7z and tar go through libarchive,
   which reads front to back: the archive stays open where it got to, the pictures within 8 of the
   one asked for are kept on the way past in `cache/pages/<run>-<n>`, and only going back to one
   that isn't kept starts again from the beginning, so a solid archive isn't unpacked for every
@@ -84,8 +92,8 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   to the reflowed reader by being converted like Markdown.
 - **Books locked with DRM** don't open: Readium reads them only as far as their contents, and the
   reader says the book is locked.
-- **Licences:** Readium is BSD, PDFium BSD and Apache, PdfiumAndroidKt Apache, libarchive and its
-  Android binding BSD (with Apache and BSD compression libraries), commonmark BSD and jsoup MIT.
+- **Licences:** Readium is BSD, PDFium BSD and Apache, PdfiumAndroidKt Apache, libarchive BSD and its
+  Android binding Apache (with Apache and BSD compression libraries), commonmark BSD and jsoup MIT.
   All fit kendai's MIT licence. Readium's Nimbus fonts, GPL stand-ins for Times and Helvetica in
   fixed-layout books, are left out of the app by `ignoreAssetsPattern`.
 - **Why Readium's Compose navigator:** kendai has one activity and is built in Compose. Readium's

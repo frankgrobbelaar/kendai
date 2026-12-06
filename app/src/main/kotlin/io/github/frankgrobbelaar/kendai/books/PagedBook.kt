@@ -44,7 +44,10 @@ interface PagedBook {
      */
     suspend fun part(index: Int, width: Int, height: Int, part: Rect): Bitmap?
 
-    /** Closes the book once whatever is being drawn has been. */
+    /**
+     * Closes the book once whatever is being drawn has been. It closes even if whatever asked is
+     * cancelled meanwhile, as a reader left while the book was opening is.
+     */
     suspend fun close()
 }
 

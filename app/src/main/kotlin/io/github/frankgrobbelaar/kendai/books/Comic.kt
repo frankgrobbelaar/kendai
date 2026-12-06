@@ -27,6 +27,7 @@ internal interface ComicArchive {
     /** Picture [index]'s bytes; null once the archive is closed. */
     suspend fun bytes(index: Int): ByteArray?
 
+    /** Closes the archive, as [PagedBook.close] closes a book. */
     suspend fun close()
 }
 

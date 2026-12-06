@@ -22,7 +22,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
@@ -32,7 +31,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -198,10 +196,6 @@ internal fun Modifier.sized(size: IntSize): Modifier = layout { measurable, _ ->
     val placeable = measurable.measure(Constraints.fixed(size.width, size.height))
     layout(size.width, size.height) { placeable.place(0, 0) }
 }
-
-/** A PDF's page's shadow on the desk, as the board draws it. */
-internal val PAGE_SHADOW =
-    Shadow(radius = 4.dp, color = Color(0x3326211C), offset = DpOffset(0.dp, 1.dp))
 
 /** How long a zoomed page stays still before its part on the screen is drawn sharp. */
 private const val STILL_MILLIS = 150L

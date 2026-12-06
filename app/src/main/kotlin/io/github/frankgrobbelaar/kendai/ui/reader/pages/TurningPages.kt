@@ -17,15 +17,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
@@ -193,7 +188,7 @@ private fun SpreadPage(
             modifier
                 .then(
                     if (shadows && picture is Picture.Ready) {
-                        Modifier.dropShadow(RectangleShape, shadow)
+                        Modifier.pageShadow(shadow)
                     } else {
                         Modifier
                     }
@@ -204,6 +199,3 @@ private fun SpreadPage(
 
 /** The room around a spread, from the comic board. */
 private val ROOM = 12.dp
-
-private val COMIC_SHADOW =
-    Shadow(radius = 20.dp, color = Color(0x80000000), offset = DpOffset(0.dp, 6.dp))
