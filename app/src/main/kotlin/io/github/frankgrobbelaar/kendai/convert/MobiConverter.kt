@@ -326,6 +326,6 @@ internal class MobiConverter(
             )
         val RECORD_ATTRIBUTES = listOf("recindex", "hirecindex", "lorecindex")
         val BLOCKS = setOf("p", "div", "blockquote", "li", "h1", "h2", "h3", "h4", "h5", "h6")
-        val LENGTH = Regex("-?\\d+(\\.\\d+)?(em|ex|pt|px|%)")
+        val LENGTH = Regex("""-?\d+(\.\d+)?(em|ex|pt|px|%)""")
     }
 }

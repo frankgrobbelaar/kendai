@@ -318,7 +318,7 @@ internal class Kf8Converter(
             )
         val HEAD_KEPT =
             Regex(
-                "<style\\b[^>]*>.*?</style>|<link\\b[^>]*>|<meta\\b[^>]*>",
+                """<style\b[^>]*>.*?</style>|<link\b[^>]*>|<meta\b[^>]*>""",
                 setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
             )
         val STYLESHEET = Regex("""rel="[^"]*stylesheet""", RegexOption.IGNORE_CASE)

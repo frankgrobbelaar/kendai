@@ -99,7 +99,13 @@ class BookDetailsTest {
         val guide =
             Samples.text(
                 file("starfall.txt"),
-                "STARFALL TACTICS WALKTHROUGH, VERSION 1.2\n\n\n[WLK01] The beginning\n",
+                """
+                STARFALL TACTICS WALKTHROUGH, VERSION 1.2
+
+
+                [WLK01] The beginning
+                """
+                    .trimIndent() + "\n",
             )
 
         val found = BookDetails.read(guide, BookFormat.Txt)

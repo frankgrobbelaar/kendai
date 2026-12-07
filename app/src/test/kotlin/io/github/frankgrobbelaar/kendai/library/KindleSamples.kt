@@ -131,13 +131,13 @@ internal object KindleSamples {
      * paragraph [paragraphs] times.
      */
     fun mobiText(wrapper: String = "", paragraphs: Int = 1): String =
-        "<html><head><guide><reference type=\"toc\" title=\"Contents\" filepos=@1 /></guide>" +
+        """<html><head><guide><reference type="toc" title="Contents" filepos=@1 /></guide>""" +
             "</head><body>$wrapper<p>Contents</p><p><a filepos=@2>One</a></p>" +
             "<p><a filepos=@4>Two</a></p><mbp:pagebreak/>" +
-            "<h2>Chapter One</h2><p height=\"1em\" width=\"2em\">A dark night.<br></br>Stormy.</p>" +
+            """<h2>Chapter One</h2><p height="1em" width="2em">A dark night.<br></br>Stormy.</p>""" +
             "<p>${"Café and “quotes”, again. ".repeat(160)}</p>".repeat(paragraphs) +
-            "<p><a name=\"here\"/>A place to come back to, <a href=\"#here\">here</a>.</p>" +
-            "<p><img recindex=\"00001\" /></p><mbp:pagebreak></mbp:pagebreak>" +
+            """<p><a name="here"/>A place to come back to, <a href="#here">here</a>.</p>""" +
+            """<p><img recindex="00001" /></p><mbp:pagebreak></mbp:pagebreak>""" +
             "<h2>Chapter Two</h2><p>The end; <a filepos=@2>back to one</a>.</p></body></html>"
 
     /** A font, as far as its first bytes go: TrueType's. */
@@ -335,32 +335,32 @@ internal object KindleSamples {
     private fun firstFragment(): String = FIRST_FRAGMENT.replace("@", base32(SECOND_PART, 10))
 
     private const val FIRST_SKELETON =
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?><html xmlns=\"http://www.w3.org/1999/xhtml\">" +
-            "<head><title>One</title><link href=\"kindle:flow:0001?mime=text/css\" " +
-            "rel=\"stylesheet\" type=\"text/css\"/></head><body aid=\"0\"></body></html>"
+        """<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml">""" +
+            """<head><title>One</title><link href="kindle:flow:0001?mime=text/css" """ +
+            """rel="stylesheet" type="text/css"/></head><body aid="0"></body></html>"""
 
     /** The first file's fragment; @ is where its second link points, filled in when it's known. */
     private const val FIRST_FRAGMENT =
-        "<h1 aid=\"1\">Chapter One</h1><p aid=\"2\">On to " +
-            "<a href=\"kindle:pos:fid:0001:off:0000000000\">two</a>, or to " +
-            "<a href=\"kindle:pos:fid:0001:off:@\">its second part</a>." +
-            "<img src=\"kindle:embed:0001?mime=image/png\" alt=\"\"/></p>"
+        """<h1 aid="1">Chapter One</h1><p aid="2">On to """ +
+            """<a href="kindle:pos:fid:0001:off:0000000000">two</a>, or to """ +
+            """<a href="kindle:pos:fid:0001:off:@">its second part</a>.""" +
+            """<img src="kindle:embed:0001?mime=image/png" alt=""/></p>"""
 
     private const val SECOND_SKELETON =
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?><html xmlns=\"http://www.w3.org/1999/xhtml\">" +
+        """<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml">""" +
             "<head><title>Two</title></head><body></body></html>"
 
     private const val SECOND_FRAGMENT =
-        "<div id=\"two\"><h1>Chapter Two</h1><p>A picture: " +
-            "<img src=\"kindle:flow:0002?mime=image/svg+xml\" alt=\"\"/></p>" +
-            "<p class=\"second\">The second part, in quotes.</p></div>"
+        """<div id="two"><h1>Chapter Two</h1><p>A picture: """ +
+            """<img src="kindle:flow:0002?mime=image/svg+xml" alt=""/></p>""" +
+            """<p class="second">The second part, in quotes.</p></div>"""
 
     private const val STYLES =
-        "p { margin: 0 } @font-face { font-family: \"Sample\"; " +
+        """p { margin: 0 } @font-face { font-family: "Sample"; """ +
             "src: url(kindle:embed:0002?mime=application/x-font-ttf) }"
 
     private const val SVG =
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" " +
-            "viewBox=\"0 0 1 1\"><image width=\"1\" height=\"1\" " +
-            "xlink:href=\"kindle:embed:0001?mime=image/png\"/></svg>"
+        """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" """ +
+            """viewBox="0 0 1 1"><image width="1" height="1" """ +
+            """xlink:href="kindle:embed:0001?mime=image/png"/></svg>"""
 }

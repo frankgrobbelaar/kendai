@@ -237,7 +237,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   out of sight; its locator holds the sentence's text, so the book opens on its page.
 - **Pages or scrolling** is kept for each book in Room beside its place, and so are a
   fixed-layout book's two pages and right to left; the look (theme, font, size, spacing, margins,
-  justifying) is one for every book, in DataStore.
+  justifying) is one for every book, in DataStore. Such a choice is saved in the app's scope, one
+  save at a time and each with the latest choice (`LatestSave`), so two made in quick succession
+  can't be saved out of order.
 - **Back after a jump:** the reader keeps a history of places, so Back after a jump to the
   contents, a search result, a link or a bookmark returns to where it started.
 - **After converting:** a converted book that's saved takes its original's place with it, so the

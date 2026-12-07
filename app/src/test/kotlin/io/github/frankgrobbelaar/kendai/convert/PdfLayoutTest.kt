@@ -49,8 +49,13 @@ class PdfLayoutTest {
         val (front, one, two) = layout.chapters.map { it.body }
         assertEquals("<h1>A Book</h1>\n<p>Contents</p>\n", front)
         assertEquals(
-            "<h2>Chapter One</h2>\n<p>It begins.</p>\n<p>It carries on.</p>\n" +
-                "<h3 id=\"part-6\">A Part</h3>\n",
+            """
+            <h2>Chapter One</h2>
+            <p>It begins.</p>
+            <p>It carries on.</p>
+            <h3 id="part-6">A Part</h3>
+            """
+                .trimIndent() + "\n",
             one,
         )
         assertEquals("<h2>Chapter Two</h2>\n<p>It goes on.</p>\n", two)
@@ -184,8 +189,11 @@ class PdfLayoutTest {
 
         assertEquals(listOf(5), layout.pictures)
         assertEquals(
-            "<p>Fish &amp; &lt;chips&gt;</p>\n" +
-                "<div class=\"image\"><img src=\"images/page-0006.jpg\" alt=\"\"/></div>\n",
+            """
+            <p>Fish &amp; &lt;chips&gt;</p>
+            <div class="image"><img src="images/page-0006.jpg" alt=""/></div>
+            """
+                .trimIndent() + "\n",
             layout.chapters.single().body,
         )
     }

@@ -34,8 +34,8 @@ internal object Xhtml {
     /** Whether [parts] make well-formed XHTML in the page an EPUB packs them in. */
     fun isWellFormed(parts: PageParts): Boolean {
         val page =
-            "<html xmlns=\"http://www.w3.org/1999/xhtml\" " +
-                "xmlns:epub=\"http://www.idpf.org/2007/ops\"><head>${parts.head}</head>" +
+            """<html xmlns="http://www.w3.org/1999/xhtml" """ +
+                """xmlns:epub="http://www.idpf.org/2007/ops"><head>${parts.head}</head>""" +
                 "<body ${parts.bodyAttributes}>${parts.body}</body></html>"
         val parser = bookXmlParser().apply { setInput(StringReader(page)) }
         return try {

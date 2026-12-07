@@ -117,9 +117,9 @@ internal class PdfLayout(
             val id = if (i in pointedAt && i != range.first) " id=\"${anchorOf(i)}\"" else ""
             when (val part = parts[i]) {
                 is PdfPart.Picture ->
-                    append("<div class=\"image\"$id><img src=\"")
-                        .append(pictureName(part.page))
-                        .append("\" alt=\"\"/></div>")
+                    append(
+                        """<div class="image"$id><img src="${pictureName(part.page)}" alt=""/></div>"""
+                    )
                 is PdfPart.Text -> {
                     val tag = if (part.level == 0) "p" else "h${part.level}"
                     append("<$tag$id>").append(escape(part.text)).append("</$tag>")
