@@ -28,7 +28,9 @@ off.
   series and kind.
 - Make large game guides easy: jump to a section, search, bookmark, keep the screen on, and keep a
   plain-text guide in its fixed-width layout.
-- Clean up poor scans: straighten, crop and sharpen them, and make their text searchable.
+- Read books aloud in the phone's own voices, following along on the page.
+- Convert FB2, Kindle books and PDFs to EPUB, and clean up poor scans: straighten, crop and sharpen
+  them, and make their text searchable.
 - Work on phones, tablets and Android e-ink readers.
 - Update itself from GitHub, checking once a day unless you turn that off.
 
@@ -39,8 +41,10 @@ encrypted. Besides your own servers, kendai only talks to GitHub.
 
 ## Status
 
-Version 0.1.0 reads EPUBs, PDFs and comics from the device, and updates itself. The rest is being
-built in iterations, tracked in [docs/plan.md](docs/plan.md); the [spec](docs/spec.md), the
+Version 0.6.0 reads EPUB, FB2, Kindle books, PDFs and comics from the device, converts FB2, Kindle
+books and PDFs to EPUB, reads books aloud, and updates itself. Fixed-layout EPUBs, as picture books
+and comics made as EPUBs are, keep their pages as they were made. The rest is being built in
+iterations, tracked in [docs/plan.md](docs/plan.md); the [spec](docs/spec.md), the
 [architecture](docs/architecture.md) and the [design](docs/design.md) are in
 [docs/](docs/README.md). Kendai is shared the way tansu is: not on any store, on purpose, with a
 [downloads page](https://frankgrobbelaar.github.io/kendai/) that explains installing it.

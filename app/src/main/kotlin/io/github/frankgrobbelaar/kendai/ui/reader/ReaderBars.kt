@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -58,14 +59,17 @@ import io.github.frankgrobbelaar.kendai.ui.theme.Literata
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
-/** The bar over the page: back, the book and its chapter, the contents and the appearance. */
+/**
+ * The bar over the page: back, the book and its chapter, the contents and the appearance, for a
+ * book that has one to choose.
+ */
 @Composable
 internal fun ReaderTopBar(
     title: String,
     chapter: String?,
     onBack: () -> Unit,
     onContents: () -> Unit,
-    onAppearance: () -> Unit,
+    onAppearance: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     KendaiTopBar(
@@ -87,19 +91,34 @@ internal fun ReaderTopBar(
                 contentDescription = stringResource(R.string.reader_contents),
             )
         }
-        val appearance = stringResource(R.string.reader_appearance)
-        IconButton(onClick = onAppearance) {
-            // "Aa", as the design draws it; TalkBack says what it opens.
-            Text(
-                text = "Aa",
-                fontFamily = Literata,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp,
-                modifier = Modifier.semantics { contentDescription = appearance },
-            )
+        if (onAppearance != null) {
+            val appearance = stringResource(R.string.reader_appearance)
+            IconButton(onClick = onAppearance) {
+                // "Aa", as the design draws it; TalkBack says what it opens.
+                Text(
+                    text = "Aa",
+                    fontFamily = Literata,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    modifier = Modifier.semantics { contentDescription = appearance },
+                )
+            }
         }
     }
 }
+
+/** What's said under fixed pages, as a comic's: "Left to right · one page". */
+@Composable
+internal fun directionAndPages(rightToLeft: Boolean, twoPages: Boolean): String =
+    stringResource(
+        R.string.reader_direction_pages,
+        stringResource(
+            if (rightToLeft) R.string.reader_right_to_left else R.string.reader_left_to_right
+        ),
+        stringResource(
+            if (twoPages) R.string.reader_two_pages_shown else R.string.reader_one_page_shown
+        ),
+    )
 
 /**
  * The bar under the page, as on the design's Kit · Page bar: how far through the book, which can be
@@ -155,25 +174,28 @@ internal fun PageBar(
     }
 }
 
-/** The night theme's button on the page bar, which turns night on or back off. */
+/**
+ * The night theme's button on the page bar, which turns night on or back off: a 44 dp tile, as on
+ * the design's read-a-book board, the same as the read-aloud one beside it.
+ */
 @Composable
 internal fun NightButton(night: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(
-        onClick = onClick,
+    val label = stringResource(if (night) R.string.reader_day else R.string.reader_night)
+    Box(
         modifier =
             modifier
                 .size(44.dp)
+                .clip(WashiCorners.Tile)
                 .border(
                     Washi.ruleWidth,
                     MaterialTheme.colorScheme.outlineVariant,
                     WashiCorners.Tile,
-                ),
+                )
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            KendaiIcons.Night,
-            contentDescription =
-                stringResource(if (night) R.string.reader_day else R.string.reader_night),
-        )
+        Icon(KendaiIcons.Night, contentDescription = null, modifier = Modifier.size(20.dp))
     }
 }
 

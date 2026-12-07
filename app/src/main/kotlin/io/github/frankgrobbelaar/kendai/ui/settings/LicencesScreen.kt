@@ -40,6 +40,7 @@ private val works =
     listOf(
         Work("Kendai", MIT, "https://github.com/frankgrobbelaar/kendai"),
         Work("AndroidX and Jetpack Compose", APACHE, "https://github.com/androidx/androidx"),
+        Work("AndroidX Media3", APACHE, "https://github.com/androidx/media"),
         Work("Compose Multiplatform", APACHE, "https://github.com/JetBrains/compose-multiplatform"),
         Work("Kotlin and kotlinx", APACHE, "https://github.com/JetBrains/kotlin"),
         Work("Readium Kotlin Toolkit", BSD_3, "https://github.com/readium/kotlin-toolkit"),

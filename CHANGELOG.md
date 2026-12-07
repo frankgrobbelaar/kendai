@@ -5,6 +5,71 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-07
+
+Fixed-layout EPUBs, page by page as they were made.
+
+- Fixed-layout EPUBs open: picture books, cookbooks and comics or manga made as EPUBs show each
+  page whole, as it was made, one at a time or two side by side, which landscape shows unless
+  that's turned off. Pages turn right to left as the book says, which the page bar can change, and
+  both choices are kept for each book. Taps, swipes and the volume keys turn pages, the footer and
+  the slider say how far through the book the page is, the contents go to a page and the links on
+  a page work. Read aloud, the book turns to the page each sentence is on. Kindle comics, and
+  other Kindle books made of fixed pages, open the same way, without a cover page of kendai's
+  before their own.
+
+## 0.5.0 - 2026-12-07
+
+Books read aloud, in the phone's own voices.
+
+- The page bar's new button reads the book aloud from the page on the screen, marking each
+  sentence and turning the page to follow it. The bar under the page pauses and plays, goes back
+  or on a sentence, sets the speed (0.75× to 2×) and a sleep timer, and shows the voice: tapping it
+  lists the phone's voices for the book's language, each with a sample to hear, since Android
+  doesn't say which are male or female. Reading carries on with the screen off or in another app,
+  with its controls in a notification, and the book opens again where the voice got to. It stops
+  when the book is left, and the volume keys set the volume meanwhile, rather than turning pages.
+  Only voices on the phone itself are used, so a book's text never leaves it, and a language with
+  no voice says so and opens Android's settings for more. EPUB, Kindle and FB2 books are read
+  aloud; PDFs and comics aren't yet.
+
+## 0.4.0 - 2026-12-06
+
+PDFs converted to EPUB, as their text.
+
+- PDFs convert to EPUB from the actions sheet, as their text in paragraphs, headings and chapters
+  without their layout: running heads and page numbers go, words broken at the end of a line are
+  made whole, and a page that's only a drawing comes as a picture. A scan, which has no text, and
+  a PDF locked with a password say so. Saved, the EPUB opens about where the PDF was left.
+- A PDF whose first page is a long strip shows it narrower as its cover, rather than squashed.
+- Jobs: a job that starts or finishes converting while the list is at its top shows there,
+  rather than out of sight above the others.
+
+## 0.3.0 - 2026-12-06
+
+Kindle books, read and converted to EPUB.
+
+- Kindle books: MOBI, AZW and AZW3 show their titles, authors and covers in the library, open in
+  the reader, converted to EPUB on the phone as they open, and convert to EPUB from the actions
+  sheet. A book made for older and newer Kindles alike is read from its newer part, with the
+  book's own styles and fonts. A book locked with DRM says so.
+
+## 0.2.0 - 2026-12-06
+
+FB2 books, and converting them to EPUB as jobs.
+
+- FB2 books open in the reader, converted to EPUB on the phone as they open; one too big to
+  convert on the phone says so.
+- Choosing books: a long press on a book starts choosing, a tap chooses more, and Select all takes
+  every book in the view. The actions sheet converts the FB2 books chosen to EPUB.
+- Jobs. Converting runs as a job, which says how far it got and how long is left, here and in a
+  notification, and can be paused, resumed or cancelled; one that stops says why, and can be tried
+  again or dismissed. A badge on the Jobs tab counts the jobs that aren't saved yet.
+- Saving converted books: as new files, next to the originals or in another folder, with a name of
+  your own for one book, or in place of the originals, each removed only once its new file is
+  whole, and never if the original changed after it was converted. The new file opens where the
+  old one was left. A converted book can also be discarded.
+
 ## 0.1.0 - 2026-12-06
 
 The first version: the library on the device, and reading EPUBs, PDFs and comics.

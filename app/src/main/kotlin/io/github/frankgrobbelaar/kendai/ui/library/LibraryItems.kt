@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.library.BookCount
+import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
@@ -20,6 +21,7 @@ data class BookItem(
     val path: String,
     val title: String,
     val author: String,
+    val format: BookFormat,
     /** The line under its title: "Jane Austen · EPUB · 520 KB". */
     val meta: String,
     /** Its cover picture, or null to draw one. */
@@ -109,6 +111,7 @@ internal fun itemOf(shelved: ShelvedBook, coverOf: (String) -> File, where: Stri
         path = shelved.path,
         title = book.title,
         author = book.author,
+        format = book.format,
         meta = meta.joinToString(" · "),
         cover = if (book.hasCover) coverOf(book.fingerprint) else null,
         kind = book.kind,

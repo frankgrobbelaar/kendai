@@ -13,9 +13,13 @@ room = "2.8.5"
 webkit = "1.17.0"
 ksp = "2.3.15"
 coil = "3.6.3"
+# Kendai has its own copy of one of Readium's pages, fixed-double-index.html in app/src/main/assets;
+# compare it with the new version's when updating (see docs/architecture.md).
 readium = "3.4.0"
+media3 = "1.11.0"
 pdfium = "2.0.3"
 libarchive = "1.1.7"
+jsoup = "1.23.2"
 desugar = "2.1.5"
 junit = "4.13.2"
 robolectric = "4.18.1"
@@ -48,9 +52,13 @@ desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref 
 readium-shared = { module = "org.readium.kotlin-toolkit:readium-shared", version.ref = "readium" }
 readium-streamer = { module = "org.readium.kotlin-toolkit:readium-streamer", version.ref = "readium" }
 readium-navigator-web-reflowable = { module = "org.readium.kotlin-toolkit:readium-navigator-web-reflowable", version.ref = "readium" }
+readium-navigator-web-fixedlayout = { module = "org.readium.kotlin-toolkit:readium-navigator-web-fixedlayout", version.ref = "readium" }
+readium-navigator-media-tts = { module = "org.readium.kotlin-toolkit:readium-navigator-media-tts", version.ref = "readium" }
+androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 pdfium = { module = "io.legere:pdfiumandroid", version.ref = "pdfium" }
 pdfium-core = { module = "io.legere:pdfiumandroid-core", version.ref = "pdfium" }
 libarchive = { module = "me.zhanghai.android.libarchive:library", version.ref = "libarchive" }
+jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "serialization" }

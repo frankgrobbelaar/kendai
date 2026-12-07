@@ -21,8 +21,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -40,7 +44,8 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.frankgrobbelaar.kendai.appContainer
-import io.github.frankgrobbelaar.kendai.ui.jobs.JobsScreen
+import io.github.frankgrobbelaar.kendai.ui.jobs.JobsRoute
+import io.github.frankgrobbelaar.kendai.ui.jobs.jobsToSeeTo
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationBar
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationRail
 import io.github.frankgrobbelaar.kendai.ui.kit.Place
@@ -92,11 +97,20 @@ fun KendaiApp(modifier: Modifier = Modifier) {
             },
         )
     val eink = Washi.eink
+    val container = appContainer()
     // A new version is marked on Settings until it's installed.
-    val update by appContainer().updates.update.collectAsStateWithLifecycle()
+    val update by container.updates.update.collectAsStateWithLifecycle()
+    // Only the count is read here, so a job's progress doesn't make the whole app compose again.
+    val jobs = container.jobs.all.collectAsStateWithLifecycle()
+    val toSeeTo by remember { derivedStateOf { jobsToSeeTo(jobs.value) } }
+    ShowRequestedJobs {
+        place = Place.Jobs
+        histories.jobs.retainAll(listOf(JobsHome))
+    }
     Frame(
         place = place,
         placesShown = history.size == 1,
+        jobs = toSeeTo,
         newVersion = update.newVersion,
         // A book has the whole screen, under Android's bars and the reader's own.
         edgeToEdge = history.lastOrNull() is ReadBook,
@@ -125,6 +139,7 @@ fun KendaiApp(modifier: Modifier = Modifier) {
 private fun Frame(
     place: Place,
     placesShown: Boolean,
+    jobs: Int,
     newVersion: Boolean,
     edgeToEdge: Boolean,
     onSelect: (Place) -> Unit,
@@ -155,6 +170,7 @@ private fun Frame(
             if (wide && placesShown) {
                 KendaiNavigationRail(
                     current = place,
+                    jobs = jobs,
                     newVersion = newVersion,
                     onSelect = onSelect,
                     modifier = Modifier.testTag(NAVIGATION_RAIL),
@@ -165,6 +181,7 @@ private fun Frame(
                 if (!wide && placesShown) {
                     KendaiNavigationBar(
                         current = place,
+                        jobs = jobs,
                         newVersion = newVersion,
                         onSelect = onSelect,
                         modifier = Modifier.testTag(NAVIGATION_BAR),
@@ -173,6 +190,17 @@ private fun Frame(
             }
         }
     }
+}
+
+/**
+ * Brings Jobs to the front when a job's notification asks for it. Jobs opens the job, and lets the
+ * request go.
+ */
+@Composable
+private fun ShowRequestedJobs(onShow: () -> Unit) {
+    val request by appContainer().jobRequests.collectAsStateWithLifecycle()
+    val show by rememberUpdatedState(onShow)
+    LaunchedEffect(request) { if (request != null) show() }
 }
 
 /** Each place's history of screens. */
@@ -246,7 +274,7 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, onChooseFold
         entry<ReadBook>(keyIn) { book ->
             ReaderRoute(book = book, onBack = { history.leave(book) })
         }
-        entry<JobsHome>(keyIn) { JobsScreen() }
+        entry<JobsHome>(keyIn) { JobsRoute() }
         entry<SettingsHome>(keyIn) {
             SettingsRoute(
                 onLibraryFolders = { history.open(LibraryFolders, from = SettingsHome) },

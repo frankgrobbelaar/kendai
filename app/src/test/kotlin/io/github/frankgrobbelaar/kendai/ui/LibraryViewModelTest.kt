@@ -8,22 +8,28 @@ import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
+import io.github.frankgrobbelaar.kendai.jobs.Jobs
+import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.ui.library.Conversion
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryView
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -38,6 +44,7 @@ class LibraryViewModelTest {
     @get:Rule val folder = TemporaryFolder()
 
     private lateinit var database: LibraryDatabase
+    private lateinit var jobs: Jobs
     private var granted = true
 
     private val root
@@ -51,6 +58,10 @@ class LibraryViewModelTest {
                     LibraryDatabase::class.java,
                 )
                 .allowMainThreadQueries()
+                // The screen watches the library's folders from the moment it opens, so its
+                // queries run on the test's scheduler, and none is still running as the database
+                // closes after the test.
+                .setQueryCoroutineContext(StandardTestDispatcher(main.dispatcher.scheduler))
                 .build()
         Samples.epub(file("Books/Moby-Dick.epub"))
         Samples.epub(
@@ -77,12 +88,22 @@ class LibraryViewModelTest {
                 storageRoot = root,
             )
         library.addFolders(listOf("$root/Books"))
+        jobs =
+            Jobs(
+                scope = backgroundScope,
+                folder = File(folder.root, ".jobs"),
+                converter = FakeConverter(),
+                shelf = { _, _ -> },
+            )
         val screen =
             LibraryViewModel(
                 library = library,
                 settings = KendaiSettings(MemoryStore()),
                 storageAccess = { granted },
+                jobs = jobs,
                 saved = SavedStateHandle(),
+                // On the test's scheduler, so none of its queries outlives the test's database.
+                compute = StandardTestDispatcher(testScheduler),
             )
         backgroundScope.launch { screen.state.collect {} }
         return screen
@@ -132,6 +153,55 @@ class LibraryViewModelTest {
 
         val state = screen.state.first { it.folders.layout == Layout.Covers }
         assertEquals(SortBy.Author, state.folders.sort)
+    }
+
+    @Test
+    fun `a long press starts choosing books, and the FB2 books chosen convert as a job`() =
+        runTest {
+            Samples.fb2(file("Books/Valley.fb2"))
+            val screen = libraryScreen()
+            val recent = screen.state.first { it.recent?.size == 3 }.recent.orEmpty()
+            val valley = recent.single { it.format == BookFormat.Fb2 }
+            val moby = recent.single { it.title == "Moby-Dick" }
+
+            screen.toggle(moby)
+            screen.toggle(valley)
+
+            val choosing = screen.state.first { it.selected.size == 2 }
+            assertEquals(listOf(moby, valley).map { it.path }.toSet(), choosing.selected)
+            assertEquals(
+                listOf(Conversion(BookFormat.Epub, listOf(valley), from = BookFormat.Fb2)),
+                choosing.conversions,
+            )
+
+            screen.convert(BookFormat.Epub)
+
+            assertTrue(screen.state.first { it.selected.isEmpty() }.conversions.isEmpty())
+            val job = jobs.all.first { it.isNotEmpty() }.single()
+            assertEquals(listOf(valley.path), job.books.map { it.path })
+            assertEquals(BookFormat.Epub, job.into)
+        }
+
+    @Test
+    fun `select all chooses the view's books, and changing the view stops choosing`() = runTest {
+        val screen = libraryScreen()
+        val recent = screen.state.first { it.recent?.size == 2 }.recent.orEmpty()
+
+        screen.toggle(recent.first())
+        screen.selectAll()
+        val all = screen.state.first { it.selected.size == 2 }
+        assertEquals(recent.map { it.path }.toSet(), all.selected)
+        assertTrue(all.conversions.isEmpty())
+
+        screen.toggle(recent.first())
+        screen.toggle(recent.last())
+        assertTrue(screen.state.first { it.selected.isEmpty() }.chosen.isEmpty())
+
+        screen.selectAll()
+        screen.state.first { it.selected.size == 2 }
+        screen.show(LibraryView.Folders)
+        val folders = screen.state.first { it.view == LibraryView.Folders && it.shelf != null }
+        assertTrue(folders.selected.isEmpty())
     }
 
     @Test

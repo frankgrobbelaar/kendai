@@ -11,6 +11,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Updates come from GitHub, not a store: kendai hands them to Android's installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Jobs, such as converting books, carry on after kendai leaves the screen, and show how
+         they're going in a notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- A book read aloud plays on with the screen off, with its controls in a notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- To hand an update to Android's own installer rather than any app that takes APKs. -->
     <queries>
@@ -39,6 +46,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- A job's notification opens it in Jobs. Not exported, so no other app can open kendai
+             this way. -->
+        <activity-alias
+            android:name=".ShowJob"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
+        <service
+            android:name=".jobs.JobService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Not exported: the notification, the lock screen and headsets reach it through its media
+             session, and no other app needs to. -->
+        <service
+            android:name=".speech.ReadAloudService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

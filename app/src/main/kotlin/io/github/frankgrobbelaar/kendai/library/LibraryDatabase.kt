@@ -13,6 +13,8 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.frankgrobbelaar.kendai.places.LayoutEntity
 import io.github.frankgrobbelaar.kendai.places.PageLayoutEntity
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
@@ -117,17 +119,36 @@ abstract class LibraryDao {
             LayoutEntity::class,
             PageLayoutEntity::class,
         ],
-    version = 3,
+    version = 4,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
             AutoMigration(from = 1, to = 2),
             // 3: how each PDF's or comic's pages are fitted, paired and turned.
             AutoMigration(from = 2, to = 3),
+            // 4: Kindle books' details are read now.
+            AutoMigration(from = 3, to = 4, spec = LibraryDatabase.ReadKindleBooksAgain::class),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
 
     abstract fun places(): PlacesDao
+
+    /**
+     * Kendai used to know Kindle books only by their files' names: they're forgotten, so the next
+     * look finds them afresh, with their titles, authors and covers. None could be opened, so none
+     * had a place to keep.
+     */
+    class ReadKindleBooksAgain : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DELETE FROM copies WHERE fingerprint IN ($KINDLE_BOOKS)")
+            db.execSQL("DELETE FROM books WHERE fingerprint IN ($KINDLE_BOOKS)")
+        }
+
+        private companion object {
+            const val KINDLE_BOOKS =
+                "SELECT fingerprint FROM books WHERE format IN ('Mobi', 'Azw', 'Azw3')"
+        }
+    }
 }

@@ -125,6 +125,37 @@ class BookDetailsTest {
     }
 
     @Test
+    fun `a Kindle book gives its details and cover from its headers, even locked`() {
+        KindleSamples.mobi(file("Tale.mobi"))
+        KindleSamples.mobi(file("Locked.azw"), encryption = 2)
+        KindleSamples.azw3(file("Two.azw3"))
+
+        for (name in listOf("Tale.mobi", "Locked.azw")) {
+            val found = BookDetails.read(file(name), checkNotNull(BookFormat.of(name)))
+
+            assertEquals(Details("A Tale of Two Cities", author = "Charles Dickens"), found.details)
+            assertArrayEquals(Samples.PNG, found.cover)
+        }
+        val two = BookDetails.read(file("Two.azw3"), BookFormat.Azw3)
+        assertEquals(Details("Two Files", author = "Ada Lovelace"), two.details)
+        assertArrayEquals(Samples.PNG, two.cover)
+    }
+
+    @Test
+    fun `a Kindle book's thumbnail stands in for its cover, and a cover that isn't a picture is none`() {
+        KindleSamples.azw3(file("Thumbnail.azw3"), listOf(KindleRecords.number(202, 0)))
+        // The record after the picture is the font.
+        KindleSamples.azw3(file("Font.azw3"), listOf(KindleRecords.number(201, 1)))
+
+        val thumbnail = BookDetails.read(file("Thumbnail.azw3"), BookFormat.Azw3)
+        val font = BookDetails.read(file("Font.azw3"), BookFormat.Azw3)
+
+        assertEquals(Details("Thumbnail"), thumbnail.details)
+        assertArrayEquals(Samples.PNG, thumbnail.cover)
+        assertNull(font.cover)
+    }
+
+    @Test
     fun `a damaged book still joins the library, named after its file`() {
         val broken = Samples.text(file("Broken Book.epub"), "this is not a zip")
 

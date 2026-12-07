@@ -59,10 +59,9 @@ object BookDetails {
                 Found(fallback.copy(title = PlainText.markdownTitle(file) ?: fallback.title))
             BookFormat.Html ->
                 Found(fallback.copy(title = PlainText.htmlTitle(file) ?: fallback.title))
-            // Read once they're converted to EPUBs: Kindle books.
             BookFormat.Mobi,
             BookFormat.Azw,
-            BookFormat.Azw3 -> Found(fallback)
+            BookFormat.Azw3 -> KindleDetails.read(file, fallback)
         }
 
     /** A title from a file's name: without its extension, with underscores as spaces. */

@@ -21,7 +21,8 @@ Android installs an update only if it's signed with the same key as the app alre
 - CI gets it as repository secrets: `KENDAI_KEYSTORE_BASE64`, `KENDAI_KEYSTORE_PASSWORD` and
   `KENDAI_KEY_PASSWORD`. The key's alias, `kendai`, isn't secret and is set in the workflow.
   `app/build.gradle.kts` signs a release build only when `KENDAI_KEYSTORE` (the keystore's path)
-  and those passwords are set.
+  and those passwords are set. The keystore is PKCS12, which keeps one password for the store and
+  its key, so `KENDAI_KEY_PASSWORD` is the store's password too.
 - The certificate's SHA-256 is in `.github/release-certificate.sha256`. The release workflow
   refuses to publish an APK signed by anything else.
 - **Lose it and every installed copy has to be uninstalled before a new one goes on**, losing its

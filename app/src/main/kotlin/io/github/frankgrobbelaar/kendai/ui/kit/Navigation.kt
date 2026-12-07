@@ -1,18 +1,23 @@
 package io.github.frankgrobbelaar.kendai.ui.kit
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,22 +27,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 
 /**
- * The bar along the bottom on phones, below a hairline, as on the design's Kit · Nav, with a dot on
- * Settings while there's a [newVersion].
+ * The bar along the bottom on phones, below a hairline, as on the design's Kit · Nav, with how many
+ * [jobs] there are to see to on Jobs and a dot on Settings while there's a [newVersion].
  */
 @Composable
 fun KendaiNavigationBar(
     current: Place,
+    jobs: Int,
     newVersion: Boolean,
     onSelect: (Place) -> Unit,
     modifier: Modifier = Modifier,
@@ -61,6 +70,7 @@ fun KendaiNavigationBar(
             PlaceItem(
                 place,
                 selected = place == current,
+                count = if (place == Place.Jobs) jobs else 0,
                 marked = newVersion && place == Place.Settings,
                 onClick = { onSelect(place) },
             )
@@ -72,6 +82,7 @@ fun KendaiNavigationBar(
 @Composable
 fun KendaiNavigationRail(
     current: Place,
+    jobs: Int,
     newVersion: Boolean,
     onSelect: (Place) -> Unit,
     modifier: Modifier = Modifier,
@@ -101,6 +112,7 @@ fun KendaiNavigationRail(
             PlaceItem(
                 place,
                 selected = place == current,
+                count = if (place == Place.Jobs) jobs else 0,
                 marked = newVersion && place == Place.Settings,
                 onClick = { onSelect(place) },
             )
@@ -109,13 +121,14 @@ fun KendaiNavigationRail(
 }
 
 /**
- * One place: its icon and label, the current one in ink with a 2 dp seal rule under its label, and
- * a seal dot on its icon when it's [marked].
+ * One place: its icon and label, the current one in ink with a 2 dp seal rule under its label, a
+ * seal badge on its icon with its [count], if it has one, and a seal dot when it's [marked].
  */
 @Composable
 private fun PlaceItem(
     place: Place,
     selected: Boolean,
+    count: Int,
     marked: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -124,30 +137,37 @@ private fun PlaceItem(
     val color = if (selected || Washi.eink) colors.onSurface else colors.onSurfaceVariant
     val seal = colors.primary
     val newVersion = stringResource(R.string.updates_badge)
+    val toSeeTo = pluralStringResource(R.plurals.jobs_badge, count, count)
     Column(
         modifier =
             modifier
                 .widthIn(min = 88.dp)
                 .selectable(selected = selected, role = Role.Tab, onClick = onClick)
                 // On the tab itself, which TalkBack reads, rather than on its icon.
-                .semantics { if (marked) stateDescription = newVersion }
+                .semantics {
+                    if (marked) stateDescription = newVersion
+                    if (count > 0) stateDescription = toSeeTo
+                }
                 .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(
-            place.icon,
-            contentDescription = null,
-            tint = color,
-            modifier =
-                if (!marked) Modifier
-                else
-                    Modifier.drawWithContent {
-                        drawContent()
-                        val radius = DOT_RADIUS.toPx()
-                        drawCircle(seal, radius, Offset(size.width - radius, radius))
-                    },
-        )
+        Box {
+            Icon(
+                place.icon,
+                contentDescription = null,
+                tint = color,
+                modifier =
+                    if (!marked) Modifier
+                    else
+                        Modifier.drawWithContent {
+                            drawContent()
+                            val radius = DOT_RADIUS.toPx()
+                            drawCircle(seal, radius, Offset(size.width - radius, radius))
+                        },
+            )
+            if (count > 0) Badge(count, Modifier.offset(x = 18.dp, y = (-5).dp))
+        }
         Text(
             text = stringResource(place.label),
             style =
@@ -162,6 +182,31 @@ private fun PlaceItem(
                         drawLine(seal, Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
                     }
                 },
+        )
+    }
+}
+
+/** How many there are to see to, as on the design's Jobs tab: white on a seal pill. */
+@Composable
+private fun Badge(count: Int, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier =
+            modifier
+                .heightIn(min = 18.dp)
+                .widthIn(min = 18.dp)
+                .background(colors.primary, RoundedCornerShape(9.dp))
+                .padding(horizontal = 5.dp)
+                // The tab says how many itself.
+                .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = count.toString(),
+            color = colors.onPrimary,
+            fontSize = 11.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Bold,
         )
     }
 }

@@ -11,11 +11,12 @@ UI → ViewModel → repository → data source, with one owner for each piece o
 | --- | --- |
 | `files/` | The file-system interface and its device, SMB and SFTP backends, as in tansu |
 | `library/` | Finding books in the library's folders, their details and covers, and the views |
-| `books/` | Opening each format as something a reader can show, and the converters |
+| `books/` | Opening each format as something a reader can show |
+| `convert/` | Kendai's own converters, and the EPUBs kept for reading converted books |
 | `places/` | Fingerprints, where each book was left, bookmarks and highlights |
 | `ui/reader/` | The reading screens: Readium's readers, the text-guide reader, and the bars and panels they share |
 | `sync/` | Keeping devices in step through the server folder |
-| `jobs/` | Downloads, file changes and Clean up, in a foreground service |
+| `jobs/` | Converting books, and later downloads, file changes and Clean up, in a foreground service |
 | `cleanup/` | Mending pages, recognising text, and writing the new file |
 | `speech/` | Read-aloud |
 | `updates/` | The update check and install, as in tansu |
@@ -29,16 +30,94 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 
 | Format | How it's read |
 | --- | --- |
-| EPUB | Readium's streamer, and its Compose navigator for reflowable books (`ReflowableWebRendition`); fixed layout is next |
-| FB2, MOBI, AZW, AZW3, Markdown, HTML | Converted on the device into a web publication in the cache (XHTML chapters, styles, images, contents), then read by the same EPUB reader |
-| PDF | Kendai's page reader, described below, drawing pages with PDFium (PdfiumAndroidKt) |
+| EPUB | Readium's streamer, and its Compose navigators: `ReflowableWebRendition` for reflowable books, `FixedWebRendition` for fixed-layout ones, described below |
+| FB2, MOBI, AZW, AZW3 | Converted on the device into an EPUB, kept in the cache, and read by the same EPUB reader |
+| Markdown, HTML | To be converted the same way |
+| PDF | Kendai's page reader, described below, drawing pages with PDFium (PdfiumAndroidKt); converted into an EPUB of its text only when asked |
 | CBZ, CBR, CB7, CBT | Kendai's page reader. A ZIP is read where it needs to be with `java.util.zip`; RAR, 7z and tar with libarchive, without unpacking whole archives |
 | TXT (guides) | Kendai's own reader, described below |
 
-- **FB2** is XML: its sections become chapters, its binaries images, its description the details.
-- **Kindle files** are written up from the format's own documentation: PalmDOC and HUFF/CDIC
-  decompression, KF8's skeletons and fragments reassembled into HTML, older MOBI markup and its
-  `filepos` links turned into HTML, and EXTH records for the details and cover.
+- **FB2** is XML: its sections become chapters, its notes chapters of their own, its binaries
+  pictures and its description the details. `Fb2Converter` writes it up as a `WebBook` (XHTML
+  chapters, pictures, contents and details), which `EpubPacker` packs as an EPUB 3 with an EPUB 2
+  table of contents for older readers. `ConvertedBooks` keeps the EPUBs of the five books read
+  last, by fingerprint, so a book opens at once the next time. The converter names chapters and
+  sections the same way each time, so a place in the kept EPUB holds in one saved from the same
+  book.
+- **FB2 files are often sloppy,** so they're read forgivingly: HTML's character names such as
+  `&nbsp;` are looked up in jsoup's table, prefixes nobody declared are let be, a picture is known
+  by its bytes rather than the type it claims, and loose text between blocks makes paragraphs of
+  its own. A section of more than 100,000 characters that holds sections is split, its sections
+  becoming chapters of their own, so no chapter is too long to page through quickly; changing that
+  limit would move places in converted books. Only links within the book and to the web or email
+  are kept, and a book nested more than 200 levels deep is refused. Anything a converter trips
+  over that nobody foresaw counts as a damaged book, and one too big for the memory Android gives
+  kendai says so, instead of stopping kendai.
+- **Kindle files** are written up from the format's own documentation, never from Calibre's or
+  KindleUnpack's code, which are GPL. A MOBI, AZW or AZW3 is a Palm database of records, which
+  `KindleFile` reads one at a time; the first holds the headers, and a book made for older and
+  newer Kindles alike holds a second set after a boundary record. The text records are unpacked
+  with PalmDOC or HUFF/CDIC once the trailing entries each one carries are cut off.
+  - **A KF8 book** (AZW3, or the newer part of a book for both) is converted from that part, as it
+    keeps the book's own styles: its files are put back together from their skeletons and
+    fragments, its `kindle:pos`, `kindle:embed` and `kindle:flow` links made paths, its styles and
+    SVG pictures taken from its flows and its fonts unpacked. Fragments are put in from the front
+    of their file, so a big book is put together in one pass. An element a link points at gets an
+    id named by its fragment and the offset into it (`kindle-12-5120`), so it's the same each time,
+    and characters XML refuses go, even written as references, as a reader shows nothing of a page
+    that holds one.
+  - **An older MOBI book** is one long page of Mobipocket's HTML: an anchor (`filepos5120`) goes
+    into the text at each byte a link or the contents point at, its page breaks divide it into
+    chapters, and its own markup becomes the web's: a `recindex` picture an image, a paragraph's
+    `height` and `width` its space above and indent. Such books are often written as XML, with
+    `<a name="x"/>`, `<mbp:pagebreak/>` and `<br></br>`, which jsoup would read as a browser does,
+    nesting everything after an unknown tag inside it, so that's made HTML first (`Xhtml.asHtml`).
+    An element that wraps page breaks, as an unclosed `<font>` can wrap the whole book, is cut
+    into copies of itself around them, and so is one holding more than 100,000 characters, so a
+    chapter longer than that is split, as FB2's are.
+  - The contents come from the book's NCX index, at most 16 levels deep, and its details and cover
+    from its EXTH records; the library reads those from the headers without converting the book.
+    A book they call fixed-layout, as Kindle comics are, becomes a fixed-layout EPUB without a
+    cover page of kendai's, a KF8 book's pages keeping the size their `viewport` gives them, so the
+    fixed-layout reader shows it as it was made.
+    Version 4 of the library's database forgets the Kindle books it knew, so they're found again
+    with their details. A book locked with DRM says so, as does a KFX book in Amazon's locked
+    wrapper (`DRMION`) saved with a Kindle book's name.
+- **A PDF** is converted only when asked, as a job, since its pages read best as they are; the EPUB
+  has its text without its layout (`PdfConverter`). PDFium reads each page's text a line at a time,
+  with where its letters are and how big they say they are; letters running up or down the page, as
+  a chart's labels do, aren't the text. PdfiumAndroidKt doesn't take PDFium's lock for everything
+  that reads text, so the converter holds it while it reads a page, and kendai gives the lock out in
+  the order it's asked for (`FairPdfiumLock`): PdfiumAndroidKt's own lets the converter take it
+  straight back, page after page, so the reader and the library would wait until it was done. A size
+  is the one the PDF sets its font at, and InDesign and Distiller set theirs at a point and stretch
+  the letters, so a line whose letters say they're smaller than 2 points is measured by how tall an
+  "h", a capital or an "x" is drawn, and a measured size within a fifth of the text's counts as the
+  text's.
+  - **`PdfParagraphs`** joins lines into a paragraph while they're the text's size (the most common
+    one), as close together as its lines usually are, and the one before ran on to the end; a
+    paragraph carries on over a page or into the next column unless the next starts a new one. A
+    page's columns are found from where its lines start and end, on pages of up to 500 lines. Words
+    broken at the end of a line are made whole, drop caps go back to the start of their paragraphs,
+    and headings are told by their size, three levels deep, a heading within a few percent of a
+    bigger one's size being at its level. Running heads and feet go: a page number in smaller print,
+    wherever it is, and a line among a page's top or bottom two, no bigger than the text, that's a
+    page number or comes back on three pages or more, if it's smaller or set apart from the text by
+    its own height. Roman page numbers count only in lower case and written as numerals are ("xii",
+    not "did"), so a section numbered "II" stays. Print under half the text's size goes too, as a
+    chart's labels say little without their chart.
+  - **`PdfLayout`** starts chapters where the outline's top lines point, and the lines under them
+    too when there are fewer than four, as when a book's title is at the top; without an outline, or
+    with one that points at one place at most, at the biggest headings that come more than once. A
+    chapter longer than 100,000 characters is split, as FB2's are. The contents are the outline,
+    each line pointing at the heading it names on its page, or else at the page's first paragraph;
+    without one, the headings.
+  - A page without text that shows something, as a drawing does, is a picture in the book, and the
+    first page is the cover. The PDF's title and author are the book's details. A PDF without any
+    text, as a scan is, stops at once, saying it has nothing to convert, and one locked with a
+    password says so.
+  - Tables, equations and a figure's labels come out as pieces of text, and text set vertically, as
+    Japanese often is, isn't read.
 - **Markdown** goes through commonmark; **HTML** is cleaned up with jsoup into a single chapter.
 - **The page reader** shows a book of fixed pages, a PDF's or a comic's pictures, behind one
   interface (`PagedBook`): its pages counted from 0, each drawn to the size it's shown at, whole or
@@ -69,6 +148,32 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   single Compose activity can't host cleanly (see below); the PDF one shows no spreads and can't
   keep the zoom and the spot on the page, and its PDFium adapter comes from JitPack. Drawing pages
   needs little more than a Compose list or pager, so kendai does it itself (decided 2026-12-06).
+- **Fixed-layout EPUBs**, as picture books and comics made as EPUBs are, say so in their details
+  (`rendition:layout` of `pre-paginated`), and Readium's fixed-layout Compose navigator shows them
+  (`FixedReading.kt`): each page whole, as it was made, on the theme's desk, one at a time or two
+  side by side. Two show in landscape unless that's turned off for the book, and pages turn right
+  to left as the book says unless that's changed; both are kept for the book, as a comic's are, and
+  the book opens laid out for the way the screen is turned, so it isn't laid out twice. A
+  book that mixes reflowed and fixed pages says it's reflowed, and the reflowed reader shows it.
+  The pages keep their own fonts and colours, so there's no Appearance sheet and no Night button:
+  the theme reaches the desk and the bars, and a sentence read aloud is marked as on a light page.
+  The place is the page shown, the first of two; the footer counts it as read, and the last page
+  as the whole book, which Readium's progression never reaches. The slider's knob sits in the
+  middle of the page, as a comic's does, so letting it go where it is stays on that page. Readium
+  is worked around four times:
+  - It centres the pages in all the room it has, whatever room it's asked to keep clear, so the
+    room for the footer, the read-aloud bar and the camera is left out of its view instead.
+  - Its page for two pages side by side (`fixed-double-index.html`) sets the box around each page
+    white, and a comment its style can't hold leaves the box as wide as half the screen, so the
+    white filled the screen around the pages. Kendai's own copy of that page, in
+    `assets/readium/navigator/web/internals/generated`, takes the place of Readium's with the box
+    see-through. It's compared with Readium's own whenever Readium is updated.
+  - Changed between one page and two, or turned the other way, it leaves the pages it already
+    shows where they were, so they're shown afresh when either changes. It also keeps to the left
+    of two pages, the later one when they turn right to left, so it's taken back to the page that
+    was shown.
+  - A link on either of two pages side by side comes as the address the page it points to is
+    served at, which is turned back into the page (`pageServedAt`).
 - **Archives:** what a comic's file really is comes from its first bytes, since a CBR is often a
   ZIP. A ZIP's pictures are read in any order. A ZIP Java can't read goes through libarchive too:
   names that aren't UTF-8 or that Android refuses, and pictures packed in ways Java can't unpack,
@@ -94,9 +199,12 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   reader says the book is locked.
 - **Licences:** Readium is BSD, PDFium BSD and Apache, PdfiumAndroidKt Apache, libarchive BSD and its
   Android binding Apache (with Apache and BSD compression libraries), commonmark BSD and jsoup MIT.
-  All fit kendai's MIT licence. Readium's Nimbus fonts, GPL stand-ins for Times and Helvetica in
-  fixed-layout books, are left out of the app by `ignoreAssetsPattern`, and so are what kendai
-  doesn't use: the older reader's comic player, OpenDyslexic and the scripts' source maps. Settings
+  All fit kendai's MIT licence, and kendai's copy of Readium's page for two fixed-layout pages
+  keeps Readium's BSD licence, in `licenses/`. Readium's Nimbus fonts, GPL stand-ins for Times and
+  Helvetica, are left out of the app by `ignoreAssetsPattern`: nothing of Readium's loads them, so
+  a fixed-layout book's text in either shows in Android's own fonts if the book doesn't bring them.
+  So are what kendai doesn't use: the older reader's comic player, OpenDyslexic and the scripts'
+  source maps. Settings
   › Licences lists everything that ships, down to what the native libraries and Readium's scripts
   bundle (LZ4, Little CMS, Protocol Buffers and a few JavaScript helpers).
 - **Why Readium's Compose navigator:** kendai has one activity and is built in Compose. Readium's
@@ -124,11 +232,18 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   when it was made and on which device.
 - **Saving:** the reader's ViewModel writes the place to Room a moment after each change, when
   kendai goes into the background, and when the book is left, in the app's scope so it finishes
-  even then. Room's write-ahead log makes each write survive the process ending.
-- **Pages or scrolling** is kept for each book in Room beside its place; the look (theme, font,
-  size, spacing, margins, justifying) is one for every book, in DataStore.
+  even then. Room's write-ahead log makes each write survive the process ending. While the book is
+  read aloud, each sentence is the place too, as the page doesn't follow the voice while kendai is
+  out of sight; its locator holds the sentence's text, so the book opens on its page.
+- **Pages or scrolling** is kept for each book in Room beside its place, and so are a
+  fixed-layout book's two pages and right to left; the look (theme, font, size, spacing, margins,
+  justifying) is one for every book, in DataStore.
 - **Back after a jump:** the reader keeps a history of places, so Back after a jump to the
   contents, a search result, a link or a bookmark returns to where it started.
+- **After converting:** a converted book that's saved takes its original's place with it, so the
+  new file opens where the old one was left (`Places.carryOver`). A PDF's place is a page, which
+  its EPUB doesn't have, so the EPUB opens as far through the book as the top of the screen was
+  (`Locator.startProgression`).
 - **After Clean up:** a new file inherits its original's places, bookmarks, highlights and groups.
   Pages that stay the same keep their places, and a reordered or converted book has its places
   mapped across.
@@ -167,7 +282,11 @@ One activity. The first run shows until the library has folders; then the three 
 its own Navigation 3 back stack, saved with the state of its screens and ViewModels. A screen opened
 from a place, such as Settings › Library folders, covers the bar or rail; back from a place's first
 screen goes to the library. The folder view's way down is the library screen's own state, so back
-goes up a folder before it leaves.
+goes up a folder before it leaves. A long press on a book starts choosing books, held in the
+library's view model; while choosing, Back stops choosing first.
+
+A job's notification opens the Jobs place, through an activity alias that isn't exported
+(`ShowJob`), so no other app can ask for it; a converted job's opens its save sheet.
 
 A book opens on top of the library's history and has the whole screen: Android's bars hide with
 the reader's own and come back with them, and as the book is left. While it fades out, the page is
@@ -198,16 +317,99 @@ the original only once it's whole.
 
 ## Jobs
 
-Downloads, file changes and Clean up run in a data sync foreground service, as in tansu: progress in
-the app and a notification, pause and cancel, and surviving Android closing the app.
+Converting books runs as jobs; downloads, file changes and Clean up will join them.
+
+- **`Jobs`** runs one job at a time, in the order they were started, converting a job's books one
+  after another into a folder of its own in kendai's files. A job can be paused, resumed and
+  cancelled, and one that stopped can be tried again; each book that failed says why. A book
+  paused halfway is converted again from its start, and cancelling throws away what the job made;
+  a pause tapped after a cancel, while the job stops, doesn't take the cancel back.
+- **The journal**, `jobs.json` beside the jobs' folders, is written after each change, synced to
+  the disk before it takes the old one's place, and read as kendai starts, off the main thread. A job kendai was closed in the middle of comes back
+  paused, keeping the books it had converted whole (each is synced to the disk before the journal
+  counts it, and checked against its size), and one waiting to be saved still waits. Saved and
+  stopped jobs are kept for a week; files no job owns are cleared away before any job starts.
+  Jobs are numbered by the clock, so a number is never given twice, even across restarts.
+- **`JobService`**, a data sync foreground service as in tansu, keeps kendai running while a job
+  runs, waits or is being saved, with the running job's progress in a notification with Pause and
+  Cancel, changed at most once a second. It stops once nothing is left to do, leaving a
+  notification saying how the last job ended, unless kendai is on the screen; there, the Jobs
+  tab's badge counts every job that isn't saved yet. Each job's notification opens that job, and
+  goes once the job is saved or thrown away. A job started just as the service stops keeps it
+  going. Android won't start the service while kendai is off the screen, as when a save waiting
+  its turn starts after the user leaves; the work carries on anyway. Android 15 caps a day's data
+  sync: when it's reached, the jobs pause, to be resumed by hand.
+- **Saving** (`SavedFiles`) first checks where each book goes: a name asked for must be free, and
+  the others take their originals' names with the new extension, made free with a number
+  ("Kokoro (1).epub"). Each file is copied under a hidden name, synced to the disk and given its
+  own with a move that won't replace a file that took the name meanwhile. An original being
+  replaced is removed only then, and if it can't be, the new file goes again; an original that
+  changed since it was converted isn't replaced at all. Each saved book is written down before
+  its converted copy goes, takes its original's place with it, and the library looks again; a
+  library that can't take note, as when the device is full, doesn't undo the save. A job being
+  saved can't be cancelled or discarded, and saves run one at a time.
 
 ## Read-aloud
 
-Readium's speech reader drives Android's `TextToSpeech` for the Readium formats and highlights what
-it's reading; the guide reader speaks line by line. It runs in a media playback foreground service
-with a media session, for the notification and headset buttons. The voices are the device's own:
-`TextToSpeech` lists the ones installed for the book's language, and the reader hears a sample of
-each before choosing. Kendai brings none.
+Readium's speech reader (`AndroidTtsNavigator`) reads the Readium formats aloud, EPUB (fixed-layout
+ones too) and the FB2 and Kindle books converted to it, driving Android's `TextToSpeech` a sentence at a time; PDFs,
+comics and the guide reader come later. `ReadAloud` keeps the one book being read (`Speech`) for
+all of kendai, and `ReadAloudService`, Media3's session service around the speech reader, keeps it
+going while kendai is out of sight, with its controls in a notification, on the lock screen and on
+headphones, where previous and next go a sentence back or on (`SentencePlayer`).
+
+- **Voices** are the device's own (`Voices`): those that read the book's language on the phone
+  itself. A voice that needs the internet, or whose data isn't on the phone yet, is left out, so a
+  book's text never leaves the phone; kendai brings none. A book that doesn't say its language, or
+  says "und", is read in the phone's. Android doesn't say whether a voice is a man's or a woman's,
+  so the voice sheet numbers them and plays a sample of each, pausing the book, which reads on as
+  the sheet closes. The speed is kept for every book, and the voice for each language. A language
+  with no voice on the phone says so, with a way into Android's text-to-speech settings, and so
+  does a page with no text after it, as a last page that's only a picture.
+- **Where it starts.** Reading starts at the page on the screen. A script in the web view showing
+  it (`PageOnScreen.kt`) counts the letters before the first line that's mostly on the screen, and
+  `startOf` (`PageInView.kt`) finds the paragraph holding that letter in the chapter's HTML, with
+  jsoup, starting the speech reader at it by a CSS selector. The speech reader starts only at a
+  paragraph's beginning, so a page that starts part-way through one is read from the page before,
+  which the page turns back to. If the page can't say, the paragraph is estimated from how far
+  through the chapter the page is, counting the text as the speech reader reads it.
+- **Following the voice.** The sentence being read is marked with a decoration, and the page turns
+  or scrolls to it as it starts. Readium's `goTo` hides the page until it's there, which would
+  flash on every sentence, so kendai finds the sentence on the page with a script of its own and
+  turns or scrolls the web view itself, as far as it takes; `goTo` is left for a sentence in a
+  chapter that isn't on the screen. A web view's scripts see the page as it was last drawn, a
+  moment behind a turn or a scroll, so the page is asked only once it has drawn where it is
+  (`postVisualStateCallback`), and scrolling distances are counted in the screen's pixels, so a
+  page made shorter that hasn't heard of it yet still answers right.
+- **The mark** (`SentenceMark`) blends into the page, multiplied into a light one and screened onto
+  a dark one, so the text stays as crisp as the rest; in e-ink it's a black underline. ReadiumCSS
+  makes everything see-through, with `!important`, where the book's colours give way to the look's,
+  so the mark's own styles are `!important` too.
+- **Room for the bar.** While a book is read aloud, the page sits above the read-aloud bar, whose
+  height is known at once, measured without the system bars. Making room lays the chapter's pages
+  out again, and Readium passes through other pages on the way back, so a picture of the page
+  (`drawToBitmap`) stands in until the reader is back and the web view has drawn, for 2 seconds at
+  most, and the same as the bar goes. Scrolling text needs neither: it shows a little less of
+  itself, or more.
+- **Keeping the place.** `PlaceKeeper` takes the reader back after anything that lays the pages out
+  again, a new look or the bar: it watches what Readium's reader shows, waits for it to stay put
+  and goes back to the sentence being read, or the reader's place, as many times as the layout
+  moves. The page isn't turned to each sentence meanwhile, as that would look like the page moving.
+  Touching or turning the page lets go of it: laid out again, it keeps to where the reader went,
+  and it goes back to the voice at the next sentence. So a link followed while listening, as to a
+  note, is a look: the voice reads on where it was.
+- **Fixed-layout books** show each page whole, so reading starts at the top of the page on the
+  screen, or of the first of two, and the book turns to each sentence's page with Readium's
+  `goTo`, which leaves a page that's shown already be. Making room for the bar only fits the pages
+  smaller, so neither a picture of the page nor `PlaceKeeper` is needed. A page the reader turns
+  to while listening is a look too: the book goes back to the voice at the next sentence.
+- **The rest of the reader.** A jump, from the contents or the slider, holds the voice and reads on
+  from the page it lands on. Leaving the book stops reading. The volume keys set the volume while a
+  book is read, rather than turning pages, and a sleep timer pauses it after 15 to 60 minutes,
+  counting on if it's paused sooner. A voice that fails stops reading, and Play tries again. The
+  speech reader splits the sentences itself, ending one at "Mr." too. Starting it isn't cancelled
+  part-way, even if the reader stops it, as it wouldn't let go of the speech engine; it's closed
+  once it has started instead.
 
 ## Clean up
 
@@ -219,15 +421,16 @@ previewed on one page before it runs on all of them as a job. Tesseract's langua
 its repository on GitHub when the user asks for a language. Tesseract and OpenCV are Apache,
 Leptonica BSD, and PDFBox's Android port Apache.
 
-The converters are kendai's own code, since Calibre's are GPL. A PDF becomes an EPUB from its text,
-read page by page with PDFBox and joined into paragraphs and chapters; its layout is lost. EPUB to
-MOBI writes KF8, the newer Kindle format (AZW3), from the same documentation as the Kindle reader.
+The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
+EPUB, described with the formats above. EPUB to AZW3, writing KF8, the newer Kindle format, waits
+for a way to check its books: the documentation the Kindle reader follows leaves out parts a Kindle
+needs, so what kendai writes has to be tried on a Kindle, or in Amazon's Kindle Previewer.
 
 ## Tablets and e-ink
 
 - **Size classes** pick the layouts: Material 3's adaptive navigation (a bar or a rail) and
-  list-detail panes. In landscape, Readium's EPUB reader shows two columns, and PDFs and comics
-  show two pages side by side unless that's turned off for the book.
+  list-detail panes. In landscape, Readium's EPUB reader shows two columns, and PDFs, comics and
+  fixed-layout EPUBs show two pages side by side unless that's turned off for the book.
 - **E-ink mode** is a theme of its own (black and white, no shadows), motion set to nothing through
   a composition local, and paged lists. It's switched on for known e-ink makers (Onyx, Bigme,
   Meebook and others), with a setting to override. Page-turn buttons arrive as page and volume key

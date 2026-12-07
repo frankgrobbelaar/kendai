@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -22,7 +23,8 @@ import io.github.frankgrobbelaar.kendai.R
 
 /**
  * A screen's top bar, as on the design's Kit · Bar: a Literata title for a place, or with [onBack]
- * a smaller title with a [subtitle], and [actions] on the right.
+ * a smaller title with a [subtitle], and [actions] on the right. Back is an arrow unless [backIcon]
+ * says otherwise, such as the cross that stops choosing books.
  */
 @Composable
 fun KendaiTopBar(
@@ -30,6 +32,8 @@ fun KendaiTopBar(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    backIcon: ImageVector = KendaiIcons.Back,
+    backDescription: String = stringResource(R.string.back),
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -42,7 +46,7 @@ fun KendaiTopBar(
     ) {
         if (onBack != null) {
             IconButton(onClick = onBack) {
-                Icon(KendaiIcons.Back, contentDescription = stringResource(R.string.back))
+                Icon(backIcon, contentDescription = backDescription)
             }
         }
         if (onBack == null) {

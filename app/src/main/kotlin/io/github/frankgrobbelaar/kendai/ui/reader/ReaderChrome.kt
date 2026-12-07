@@ -55,6 +55,12 @@ internal fun Failed(
             OpenFailure.Password ->
                 stringResource(R.string.reader_password_title) to
                     stringResource(R.string.reader_password_body, name)
+            OpenFailure.NoSpace ->
+                stringResource(R.string.reader_no_space_title) to
+                    stringResource(R.string.reader_no_space_body, name)
+            OpenFailure.TooBig ->
+                stringResource(R.string.reader_too_big_title) to
+                    stringResource(R.string.reader_too_big_body, name)
         }
     Column(modifier.fillMaxSize().safeDrawingPadding()) {
         KendaiTopBar(title = name, onBack = onBack)
@@ -63,17 +69,22 @@ internal fun Failed(
 }
 
 /**
- * The volume keys and an e-ink reader's page-turn buttons turn pages while the book is open, and
- * the arrow keys do while [arrowsTurnPages].
+ * An e-ink reader's page-turn buttons turn pages while the book is open, the volume keys do while
+ * [volumeTurnsPages], and the arrow keys while [arrowsTurnPages].
  */
 @Composable
-internal fun PageKeys(arrowsTurnPages: Boolean, onTurn: (PageTurn) -> Unit) {
+internal fun PageKeys(
+    arrowsTurnPages: Boolean,
+    volumeTurnsPages: Boolean = true,
+    onTurn: (PageTurn) -> Unit,
+) {
     val activity = LocalActivity.current as? MainActivity ?: return
     val arrows by rememberUpdatedState(arrowsTurnPages)
+    val volume by rememberUpdatedState(volumeTurnsPages)
     val turn by rememberUpdatedState(onTurn)
     DisposableEffect(activity) {
         activity.pageKeys = handler@{ event ->
-            val pageTurn = pageTurnOf(event.keyCode, arrows) ?: return@handler false
+            val pageTurn = pageTurnOf(event.keyCode, arrows, volume) ?: return@handler false
             if (event.action == KeyEvent.ACTION_DOWN) turn(pageTurn)
             // The key's release too, so the volume doesn't change.
             true
@@ -90,13 +101,16 @@ internal enum class PageTurn {
     Right,
 }
 
-/** The page turn a key makes, if any; the arrow keys only turn pages when [arrows] do. */
-private fun pageTurnOf(keyCode: Int, arrows: Boolean): PageTurn? =
+/**
+ * The page turn a key makes, if any; the arrow keys only turn pages when [arrows] do, and the
+ * volume keys when [volume] does.
+ */
+private fun pageTurnOf(keyCode: Int, arrows: Boolean, volume: Boolean): PageTurn? =
     when (keyCode) {
-        KeyEvent.KEYCODE_VOLUME_DOWN,
         KeyEvent.KEYCODE_PAGE_DOWN -> PageTurn.Forward
-        KeyEvent.KEYCODE_VOLUME_UP,
         KeyEvent.KEYCODE_PAGE_UP -> PageTurn.Backward
+        KeyEvent.KEYCODE_VOLUME_DOWN -> PageTurn.Forward.takeIf { volume }
+        KeyEvent.KEYCODE_VOLUME_UP -> PageTurn.Backward.takeIf { volume }
         KeyEvent.KEYCODE_DPAD_RIGHT -> PageTurn.Right.takeIf { arrows }
         KeyEvent.KEYCODE_DPAD_LEFT -> PageTurn.Left.takeIf { arrows }
         else -> null

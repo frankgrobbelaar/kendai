@@ -3,12 +3,15 @@ package io.github.frankgrobbelaar.kendai
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
+import io.github.frankgrobbelaar.kendai.convert.BookConverter
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
 import java.io.IOException
@@ -55,6 +58,14 @@ class TestKendaiApplication : KendaiApplication() {
             updates =
                 Updates(VERSION, cacheDir, settings, scope, get = { throw IOException("offline") }),
             webViews = OfflineWebViews {},
+            jobs =
+                Jobs(
+                    scope = scope,
+                    folder = File(filesDir, "jobs"),
+                    converter = BookConverter(),
+                    shelf = { _, _ -> },
+                ),
+            readAloud = ReadAloud(this, settings, scope),
         )
     }
 

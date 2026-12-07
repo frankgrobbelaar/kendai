@@ -1,6 +1,5 @@
 package io.github.frankgrobbelaar.kendai.library
 
-import android.util.Xml
 import java.io.File
 import java.io.StringReader
 import java.net.URLDecoder
@@ -119,7 +118,7 @@ internal object Epub {
     }
 
     private fun parserOf(xml: String): XmlPullParser =
-        Xml.newPullParser().apply { setInput(StringReader(xml)) }
+        bookXmlParser().apply { setInput(StringReader(xml)) }
 
     private const val CONTAINER = "META-INF/container.xml"
 }

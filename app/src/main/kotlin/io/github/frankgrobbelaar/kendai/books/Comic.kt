@@ -5,9 +5,9 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.os.Build
-import android.util.Xml
 import androidx.core.graphics.scale
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
+import io.github.frankgrobbelaar.kendai.library.bookXmlParser
 import java.io.IOException
 import java.io.StringReader
 import kotlin.math.roundToInt
@@ -89,7 +89,7 @@ internal fun comicInfoOf(xml: String): Map<String, String> {
     var field: String? = null
     val text = StringBuilder()
     try {
-        val parser = Xml.newPullParser().apply { setInput(StringReader(xml)) }
+        val parser = bookXmlParser().apply { setInput(StringReader(xml)) }
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             // Fields are the root's children; some, like Pages, hold elements of their own.
             if (parser.depth != FIELD_DEPTH) continue

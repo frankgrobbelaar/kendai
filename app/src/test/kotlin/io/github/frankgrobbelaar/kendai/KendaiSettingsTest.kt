@@ -88,4 +88,23 @@ class KendaiSettingsTest {
         settings.stepReadingSize(100)
         assertEquals(32, settings.choices.first().reading.size)
     }
+
+    @Test
+    fun `read-aloud keeps its speed, and a voice for each language`() = runTest {
+        val settings = KendaiSettings(MemoryStore())
+        assertEquals(ReadAloudChoices(), settings.choices.first().readAloud)
+
+        settings.setReadAloudSpeed(1.25)
+        settings.setVoice("en", "en-gb-x-rjs-local")
+        settings.setVoice("de", "de-de-x-deb-local")
+        settings.setVoice("en", "en-us-x-iol-local")
+
+        assertEquals(
+            ReadAloudChoices(
+                speed = 1.25,
+                voices = mapOf("en" to "en-us-x-iol-local", "de" to "de-de-x-deb-local"),
+            ),
+            settings.choices.first().readAloud,
+        )
+    }
 }

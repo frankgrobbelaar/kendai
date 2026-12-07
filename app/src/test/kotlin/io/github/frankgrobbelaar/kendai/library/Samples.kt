@@ -17,7 +17,8 @@ object Samples {
 
     /**
      * An EPUB 3 with a title, an author, a series and a cover, and, if it's [locked], the licence a
-     * book locked with Readium's own DRM, LCP, carries.
+     * book locked with Readium's own DRM, LCP, carries. A [fixed] one is laid out in fixed pages,
+     * as a picture book is, read right to left if it's [rightToLeft].
      */
     fun epub(
         file: File,
@@ -25,7 +26,11 @@ object Samples {
         author: String = "Herman Melville",
         cover: ByteArray? = PNG,
         locked: Boolean = false,
+        fixed: Boolean = false,
+        rightToLeft: Boolean = false,
     ): File {
+        val layout = if (fixed) """<meta property="rendition:layout">pre-paginated</meta>""" else ""
+        val direction = if (rightToLeft) " page-progression-direction=\"rtl\"" else ""
         val coverItem =
             if (cover == null) ""
             else
@@ -40,13 +45,14 @@ object Samples {
                 <dc:creator>$author</dc:creator>
                 <meta property="belongs-to-collection" id="s">Sea stories</meta>
                 <meta property="group-position" refines="#s">2</meta>
+                $layout
               </metadata>
               <manifest>
                 <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
                 <item id="text" href="text.xhtml" media-type="application/xhtml+xml"/>
                 $coverItem
               </manifest>
-              <spine><itemref idref="text"/></spine>
+              <spine$direction><itemref idref="text"/></spine>
             </package>"""
                 .trimIndent()
         return zip(

@@ -1,7 +1,12 @@
 package io.github.frankgrobbelaar.kendai.books
 
 import android.content.Context
+import io.github.frankgrobbelaar.kendai.convert.BookConverter
+import io.github.frankgrobbelaar.kendai.convert.ConvertException
+import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.convert.ConvertedBooks
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.legere.pdfiumandroid.api.PdfPasswordException
 import java.io.File
 import java.io.IOException
@@ -10,6 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.isRestricted
@@ -35,6 +41,12 @@ enum class OpenFailure {
 
     /** The PDF is locked with a password, which kendai doesn't ask for. */
     Password,
+
+    /** The book has to be converted to open, and there's no room left for that. */
+    NoSpace,
+
+    /** The book has to be converted to open, and is too big for the memory kendai has. */
+    TooBig,
 }
 
 /** A book opened, or why it couldn't be. */
@@ -46,14 +58,16 @@ sealed interface Opening<out T> {
 }
 
 /**
- * Opens book files: EPUBs with Readium's streamer, which reads them as publications, and PDFs and
- * comics as fixed pages. Only the formats kendai has a reader for open; the rest say they're not
- * read yet.
+ * Opens book files: EPUBs with Readium's streamer, which reads them as publications, books in
+ * formats Readium doesn't read as EPUBs [converted] from them, and PDFs and comics as fixed pages.
+ * Only the formats kendai has a reader for open; the rest say they're not read yet.
  */
 class BookOpener(
     context: Context,
     /** Where comics keep the pictures read from archives that are read front to back. */
     private val pagesCache: File = File(context.cacheDir, "pages"),
+    private val converted: ConvertedBooks =
+        ConvertedBooks(File(context.cacheDir, "converted"), BookConverter()),
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     // Books are read from their own files only: nothing they point to online is fetched.
@@ -67,15 +81,51 @@ class BookOpener(
     private val run = UUID.randomUUID().toString()
     private val comicsOpened = AtomicInteger()
 
-    /** Opens an EPUB with Readium. */
-    suspend fun open(path: String): Opening<Publication> =
-        withContext(io) {
-            val file = File(path)
-            when {
-                !file.isFile -> Opening.Failed(OpenFailure.Missing)
-                BookFormat.of(file.name) != BookFormat.Epub -> Opening.Failed(OpenFailure.NotYet)
-                else -> openWithReadium(file)
+    /**
+     * Opens an EPUB with Readium, or a book in another format as an EPUB converted from it. The
+     * first conversion can take a while, and stops with a CancellationException once whatever asked
+     * stops waiting. The book itself is opened in full even then, so it can be closed again:
+     * whatever asked closes it if it no longer wants it.
+     */
+    suspend fun open(path: String): Opening<Publication> {
+        val epub =
+            when (val readable = withContext(io) { epubOf(File(path)) }) {
+                is Readable.Failed -> return Opening.Failed(readable.why)
+                is Readable.Ready -> readable.epub
             }
+        return withContext(NonCancellable) { withContext(io) { openWithReadium(epub) } }
+    }
+
+    /** The EPUB to open for [file]: the file itself, or one converted from it. */
+    private suspend fun epubOf(file: File): Readable {
+        val format = BookFormat.of(file.name)
+        return when {
+            !file.isFile -> Readable.Failed(OpenFailure.Missing)
+            format == BookFormat.Epub -> Readable.Ready(file)
+            format != null && converted.converts(format) -> converted(file)
+            else -> Readable.Failed(OpenFailure.NotYet)
+        }
+    }
+
+    private suspend fun converted(file: File): Readable =
+        try {
+            Readable.Ready(converted.epubOf(file, Fingerprint.of(file)))
+        } catch (e: ConvertException) {
+            Readable.Failed(
+                when (e.why) {
+                    ConvertFailure.Missing -> OpenFailure.Missing
+                    ConvertFailure.Damaged -> OpenFailure.Damaged
+                    ConvertFailure.NoSpace -> OpenFailure.NoSpace
+                    ConvertFailure.TooBig -> OpenFailure.TooBig
+                    ConvertFailure.Locked -> OpenFailure.Locked
+                    ConvertFailure.Password -> OpenFailure.Password
+                    // PDFs open as pages, not converted, so this doesn't come up.
+                    ConvertFailure.NoText -> OpenFailure.Damaged
+                }
+            )
+        } catch (_: IOException) {
+            // Gone or locked since it was listed, as its fingerprint was read.
+            Readable.Failed(OpenFailure.Missing)
         }
 
     /**
@@ -173,6 +223,13 @@ class BookOpener(
         if (book.pageCount > 0) return Opening.Ready(book)
         book.close()
         return Opening.Failed(OpenFailure.Damaged)
+    }
+
+    /** An EPUB Readium can open, or why there isn't one. */
+    private sealed interface Readable {
+        class Ready(val epub: File) : Readable
+
+        class Failed(val why: OpenFailure) : Readable
     }
 
     private companion object {

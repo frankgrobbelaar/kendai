@@ -1,0 +1,164 @@
+package io.github.frankgrobbelaar.kendai.ui.library
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
+import io.github.frankgrobbelaar.kendai.ui.kit.Overline
+
+/**
+ * What can be done with the chosen [books], as on the design's Every action board: one sheet for
+ * one book or many, split by what each action touches. For now that's converting them, under Files;
+ * kendai's own records come with groups, statuses and favourites.
+ */
+@Composable
+fun ActionsSheet(
+    books: List<BookItem>,
+    conversions: List<Conversion>,
+    onConvert: (BookFormat) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(
+                Modifier.padding(bottom = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(text = titleOf(books), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = namesOf(books),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            Column {
+                Heading(
+                    name = stringResource(R.string.actions_files),
+                    note = stringResource(R.string.actions_files_body),
+                )
+                if (conversions.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.actions_none),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+                conversions.forEach { conversion ->
+                    Action(
+                        icon = KendaiIcons.Convert,
+                        label = stringResource(R.string.action_convert, conversion.into.label),
+                        detail = detailOf(conversion),
+                        onClick = { onConvert(conversion.into) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A part of the sheet: its name, and a note on what its actions touch. */
+@Composable
+private fun Heading(name: String, note: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Overline(text = name, modifier = Modifier.weight(1f).alignByBaseline())
+        Text(
+            text = note,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.alignByBaseline(),
+        )
+    }
+}
+
+/** One action: its icon and name, and what it would act on. */
+@Composable
+private fun Action(
+    icon: ImageVector,
+    label: String,
+    detail: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** The sheet's title: the one book's, or how many there are. */
+@Composable
+private fun titleOf(books: List<BookItem>): String =
+    books.singleOrNull()?.title
+        ?: pluralStringResource(R.plurals.count_books, books.size, books.size)
+
+/** Under the title: the one book's line, or the first two books' titles. */
+@Composable
+private fun namesOf(books: List<BookItem>): String =
+    when (books.size) {
+        0 -> ""
+        1 -> books.single().meta
+        2 -> stringResource(R.string.actions_two, books[0].title, books[1].title)
+        else -> {
+            val more = books.size - 2
+            pluralStringResource(R.plurals.actions_many, more, books[0].title, books[1].title, more)
+        }
+    }
+
+/** "1 FB2 book", or how many books when they're in different formats. */
+@Composable
+private fun detailOf(conversion: Conversion): String {
+    val count = conversion.books.size
+    val from = conversion.from
+    return if (from != null) {
+        pluralStringResource(R.plurals.action_convert_detail, count, count, from.label)
+    } else {
+        pluralStringResource(R.plurals.count_books, count, count)
+    }
+}

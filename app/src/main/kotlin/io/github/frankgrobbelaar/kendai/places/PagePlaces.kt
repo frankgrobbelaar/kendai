@@ -68,6 +68,19 @@ fun Locator.toPagePlace(): PagePlace? {
     )
 }
 
+/**
+ * How far through its book the place starts, from 0 to 1, if it says: a page's place, as
+ * [toLocator] gives it, says how far through the book its page ends, and how far down the page the
+ * screen's top edge is.
+ */
+fun Locator.startProgression(): Double? {
+    val progression = locations.totalProgression ?: return null
+    val page = locations.position
+    if (href != PAGES || page == null || page < 1) return progression
+    val down = (locations.otherLocations[Y] as? Number)?.toDouble()?.takeIf { it in 0.0..1.0 }
+    return progression * (page - 1 + (down ?: 0.0)) / page
+}
+
 /** The most a page zooms in, five times its size. */
 const val MAX_ZOOM = 5f
 

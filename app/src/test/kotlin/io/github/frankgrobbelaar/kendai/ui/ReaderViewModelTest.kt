@@ -17,10 +17,13 @@ import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderUiState
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderViewModel
+import io.github.frankgrobbelaar.kendai.ui.reader.Rendition
 import io.github.frankgrobbelaar.kendai.ui.reader.page
 import java.io.File
 import kotlinx.coroutines.delay
@@ -96,6 +99,8 @@ class ReaderViewModelTest {
                     appScope = this@reader,
                     // Robolectric has no WebView to take offline.
                     webViews = OfflineWebViews {},
+                    readAloud =
+                        ReadAloud(RuntimeEnvironment.getApplication(), settings, this@reader),
                 )
             }
         }
@@ -113,9 +118,37 @@ class ReaderViewModelTest {
         val reading = reader.reading()
 
         assertEquals("Moby-Dick", reading.title)
-        assertEquals(false, reading.scroll)
+        val reflowed = reading.rendition as Rendition.Reflowed
+        assertEquals(false, reflowed.scroll)
         assertEquals(ReadingTheme.Paper, reading.look.theme)
-        assertEquals(ReadingTheme.Paper.page.toArgb(), reading.preferences.backgroundColor?.int)
+        assertEquals(ReadingTheme.Paper.page.toArgb(), reflowed.preferences.backgroundColor?.int)
+    }
+
+    @Test
+    fun `a fixed-layout EPUB opens in its pages, as the book says it's read`() = readingTest {
+        val book = Samples.epub(File(folder.root, "Haruko.epub"), fixed = true, rightToLeft = true)
+
+        val fixed = reader(book).reading().rendition as Rendition.Fixed
+
+        assertEquals(PageLayout(), fixed.layout)
+        assertEquals(true, fixed.rightToLeft)
+    }
+
+    @Test
+    fun `a fixed-layout book keeps its layout, and opens that way next time`() = readingTest {
+        val book = Samples.epub(File(folder.root, "Haruko.epub"), fixed = true)
+        val reader = reader(book)
+        reader.reading()
+
+        reader.setTwoPages(true)
+        reader.setRightToLeft(true)
+
+        val fixed = (reader.state.value as ReaderUiState.Reading).rendition as Rendition.Fixed
+        assertEquals(PageLayout(twoPages = true, rightToLeft = true), fixed.layout)
+        // The choices are saved in the app's scope, so they outlive the reader.
+        savedSoon { places.pageLayoutOf("fingerprint").rightToLeft == true }
+        val again = reader(book).reading().rendition as Rendition.Fixed
+        assertEquals(PageLayout(twoPages = true, rightToLeft = true), again.layout)
     }
 
     @Test
@@ -127,10 +160,8 @@ class ReaderViewModelTest {
 
         val night =
             reader.state.first { (it as? ReaderUiState.Reading)?.look?.theme == ReadingTheme.Night }
-        assertEquals(
-            ReadingTheme.Night.page.toArgb(),
-            (night as ReaderUiState.Reading).preferences.backgroundColor?.int,
-        )
+        val reflowed = (night as ReaderUiState.Reading).rendition as Rendition.Reflowed
+        assertEquals(ReadingTheme.Night.page.toArgb(), reflowed.preferences.backgroundColor?.int)
     }
 
     @Test
@@ -141,10 +172,11 @@ class ReaderViewModelTest {
 
         reader.setScroll(true)
 
-        assertEquals(true, (reader.state.value as ReaderUiState.Reading).preferences.scroll)
+        val reflowed = (reader.state.value as ReaderUiState.Reading).rendition as Rendition.Reflowed
+        assertEquals(true, reflowed.preferences.scroll)
         // The choice is saved in the app's scope, so it outlives the reader.
         savedSoon { places.scrollOf("fingerprint") == true }
-        assertEquals(true, reader(book).reading().scroll)
+        assertEquals(true, (reader(book).reading().rendition as Rendition.Reflowed).scroll)
     }
 
     @Test

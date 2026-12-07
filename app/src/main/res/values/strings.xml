@@ -11,7 +11,7 @@
     <string name="library_empty_action">Choose folders</string>
 
     <string name="jobs_empty_title">Nothing running</string>
-    <string name="jobs_empty_body">Downloads, file changes and clean-ups show what they\'re doing here, how far they got and how long is left.</string>
+    <string name="jobs_empty_body">Converting a book runs here as a job, saying how far it got and how long is left.</string>
 
     <string name="back">Back</string>
     <string name="more_options">More options</string>
@@ -139,13 +139,17 @@
     <string name="reader_missing_title">This book isn\'t where it was</string>
     <string name="reader_missing_body">Kendai couldn\'t find %s. It may have been moved or deleted; the library looks again when you pull it down.</string>
     <string name="reader_not_yet_title">Kendai can\'t open this yet</string>
-    <string name="reader_not_yet_body">Kendai opens EPUB books, PDFs and comics for now. Plain-text guides, FB2 and Kindle books come in the next updates.</string>
+    <string name="reader_not_yet_body">Kendai opens EPUB, FB2 and Kindle books, PDFs and comics for now. Plain-text guides come in the next updates.</string>
     <string name="reader_damaged_title">Kendai can\'t read this book</string>
     <string name="reader_damaged_body">%s looks damaged, or isn\'t what its name says. Another app may be able to open it.</string>
     <string name="reader_locked_title">This book is locked</string>
     <string name="reader_locked_body">%s is locked with DRM to the app of the shop it came from. Kendai only opens books without DRM.</string>
     <string name="reader_password_title">This PDF is locked</string>
     <string name="reader_password_body">%s is locked with a password. Kendai doesn\'t open PDFs locked that way.</string>
+    <string name="reader_no_space_title">There\'s no room to open this</string>
+    <string name="reader_no_space_body">Kendai turns %s into an EPUB to open it, and the device has no room left for that. Free some space and try again.</string>
+    <string name="reader_too_big_title">This book is too big to open</string>
+    <string name="reader_too_big_body">Kendai turns %s into an EPUB to open it, and the book is too big to do that on this device.</string>
     <string name="reader_broken_page">This page can\'t be shown</string>
     <string name="reader_page_alone">Page %d</string>
     <string name="reader_page_here">Page %d, where you are</string>
@@ -161,6 +165,37 @@
     <string name="reader_one_page_shown">one page</string>
     <string name="reader_two_pages_shown">two pages</string>
     <string name="reader_direction_pages">%1$s · %2$s</string>
+
+    <string name="read_aloud">Read aloud</string>
+    <string name="read_aloud_play">Play</string>
+    <string name="read_aloud_pause">Pause</string>
+    <string name="read_aloud_previous">Previous sentence</string>
+    <string name="read_aloud_next">Next sentence</string>
+    <string name="read_aloud_sleep">Sleep timer</string>
+    <string name="read_aloud_ends_in">Ends in %d min</string>
+    <string name="read_aloud_sleep_ends_in">Sleep timer, ends in %d min</string>
+    <string name="read_aloud_sleep_off">Off</string>
+    <plurals name="read_aloud_sleep_in">
+        <item quantity="one">In %d minute</item>
+        <item quantity="other">In %d minutes</item>
+    </plurals>
+    <string name="read_aloud_speed">%s×</string>
+    <string name="read_aloud_speed_described">Reading speed, %s×</string>
+    <string name="read_aloud_voice_name">Voice %d</string>
+    <string name="read_aloud_voice">%1$s · %2$s</string>
+    <string name="read_aloud_voice_described">%1$s, %2$s. Choose another voice</string>
+    <string name="read_aloud_failed">The voice stopped. Play to try again.</string>
+    <string name="read_aloud_voices">Voice</string>
+    <string name="read_aloud_voices_body">The voices on this phone that read %s. Android doesn\'t say which are men\'s or women\'s, so listen to each before you choose.</string>
+    <string name="read_aloud_listen">Listen to %s</string>
+    <string name="read_aloud_more_voices">Get more voices</string>
+    <string name="read_aloud_no_voice_title">No voice for %s</string>
+    <string name="read_aloud_no_voice_body">This phone has no voice that reads %s without the internet. Android\'s text-to-speech settings can add one; then kendai can read this book aloud.</string>
+    <string name="read_aloud_no_engine_title">Read-aloud couldn\'t start</string>
+    <string name="read_aloud_no_engine_body">Android\'s text-to-speech didn\'t answer. Its settings show the engine the phone uses.</string>
+    <string name="read_aloud_nothing_title">Nothing to read aloud</string>
+    <string name="read_aloud_nothing_body">There\'s no text from this page to the end of the book.</string>
+    <string name="read_aloud_open_settings">Open text-to-speech settings</string>
 
     <string name="settings_appearance">Appearance</string>
     <string name="settings_theme">Theme</string>
@@ -215,4 +250,121 @@
     <string name="licences_title">Open-source licences</string>
     <string name="licences_intro">Kendai is open source, and built with the open-source work below. Tap one to read its licence.</string>
     <string name="licences_no_browser">There\'s no browser on this device to open it.</string>
+
+    <!-- Jobs: converting books, on their cards and in their notifications. -->
+    <string name="job_converting">Converting %1$s to %2$s</string>
+    <string name="job_converted">Converted %1$s to %2$s</string>
+    <plurals name="job_books">
+        <item quantity="one">%d book</item>
+        <item quantity="other">%d books</item>
+    </plurals>
+    <string name="job_starts_next">Starts next</string>
+    <string name="job_waiting">Waiting its turn</string>
+    <string name="job_paused">Paused</string>
+    <plurals name="job_paused_some">
+        <item quantity="one">Paused at %1$d of %2$d book</item>
+        <item quantity="other">Paused at %1$d of %2$d books</item>
+    </plurals>
+    <string name="job_book_of">Book %1$d of %2$d</string>
+    <string name="job_percent">%d%%</string>
+    <string name="job_left_moment">under a minute left</string>
+    <plurals name="job_left_minutes">
+        <item quantity="one">%d min left</item>
+        <item quantity="other">%d min left</item>
+    </plurals>
+    <string name="job_ready">Ready to save · %s</string>
+    <string name="job_saving">Saving…</string>
+    <plurals name="job_failed_some">
+        <item quantity="one">%d couldn\'t be converted</item>
+        <item quantity="other">%d couldn\'t be converted</item>
+    </plurals>
+    <string name="job_failed_all">None of the books could be converted</string>
+    <string name="job_failed_missing">The file isn\'t where it was</string>
+    <string name="job_failed_damaged">The file is damaged, or isn\'t what its name says</string>
+    <string name="job_failed_no_space">There\'s no room left on the device</string>
+    <string name="job_failed_too_big">The book is too big to convert on this device</string>
+    <string name="job_failed_locked">The book is locked with DRM</string>
+    <string name="job_failed_password">The PDF is locked with a password</string>
+    <string name="job_failed_no_text">The PDF has no text to convert, only pictures of its pages</string>
+    <string name="job_saved_as">Saved as %s</string>
+    <plurals name="job_saved_books">
+        <item quantity="one">Saved %d book</item>
+        <item quantity="other">Saved %d books</item>
+    </plurals>
+    <plurals name="job_stopped_body">
+        <item quantity="one">Kendai left the book as it was.</item>
+        <item quantity="other">Kendai left the books as they were.</item>
+    </plurals>
+    <string name="job_dismiss">Dismiss</string>
+    <string name="job_pause">Pause</string>
+    <string name="job_resume">Resume</string>
+    <string name="job_try_again">Try again</string>
+    <string name="job_done">Done</string>
+    <string name="jobs_now">Now</string>
+    <string name="jobs_done">Done</string>
+    <string name="jobs_paused">Paused</string>
+    <string name="jobs_stopped">Stopped</string>
+    <string name="jobs_next">Next</string>
+    <string name="jobs_earlier">Earlier</string>
+    <string name="jobs_footer">Jobs keep going when you leave kendai, and each one also shows in a notification.</string>
+    <plurals name="jobs_badge">
+        <item quantity="one">%d job to see to</item>
+        <item quantity="other">%d jobs to see to</item>
+    </plurals>
+    <string name="notification_channel_jobs">Jobs</string>
+    <string name="notification_channel_jobs_body">What a job is doing, and when it\'s done</string>
+    <string name="notification_channel_read_aloud">Read aloud</string>
+    <string name="job_getting_ready">Getting ready…</string>
+
+    <!-- Saving what a job converted. -->
+    <string name="save_title">Save the converted book</string>
+    <string name="save_title_books">Save the converted books</string>
+    <string name="save_book_line">%1$s · %2$s · %3$s</string>
+    <string name="save_new_file">Save as a new file</string>
+    <string name="save_new_files">Save as new files</string>
+    <string name="save_name">Name</string>
+    <string name="save_in">In</string>
+    <string name="save_next_to_originals">Next to the originals</string>
+    <string name="save_change">Change</string>
+    <string name="save_replace">Replace the original</string>
+    <string name="save_replace_books">Replace the originals</string>
+    <string name="save_replace_body">Replaced only once the new file is whole.</string>
+    <string name="save_replace_body_books">Each replaced only once its new file is whole.</string>
+    <plurals name="save_keeps">
+        <item quantity="one">Keeps your place in the book.</item>
+        <item quantity="other">Keeps your place in each book.</item>
+    </plurals>
+    <string name="save">Save</string>
+    <string name="save_discard">Discard</string>
+    <string name="save_failed_taken">There\'s a file called that there already.</string>
+    <string name="save_failed_bad_name">That can\'t be a file\'s name.</string>
+    <string name="save_failed_not_allowed">Kendai can\'t save in that folder.</string>
+    <string name="save_failed_no_space">There\'s no room left there.</string>
+    <string name="save_failed_gone">This has been saved already.</string>
+    <string name="save_failed_changed">A book changed after it was converted, so it wasn\'t replaced. Save it as a new file, or convert it again.</string>
+    <string name="save_name_field">File name</string>
+
+    <!-- Choosing books, and what to do with them. -->
+    <plurals name="selected_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <string name="select">Select</string>
+    <string name="select_all">Select all</string>
+    <string name="selection_close">Stop choosing books</string>
+    <string name="selection_recent">Recently added · %s</string>
+    <string name="selection_folder">%1$s · %2$s</string>
+    <string name="actions_two">%1$s and %2$s</string>
+    <plurals name="actions_many">
+        <item quantity="one">%1$s, %2$s and %3$d more</item>
+        <item quantity="other">%1$s, %2$s and %3$d more</item>
+    </plurals>
+    <string name="actions_files">Files</string>
+    <string name="actions_files_body">Asks before changing them</string>
+    <string name="action_convert">Convert to %s</string>
+    <plurals name="action_convert_detail">
+        <item quantity="one">%1$d %2$s book</item>
+        <item quantity="other">%1$d %2$s books</item>
+    </plurals>
+    <string name="actions_none">Kendai can\'t do anything with these yet. Converting FB2 books to EPUB is what it does for now; more comes with the next updates.</string>
 </resources>

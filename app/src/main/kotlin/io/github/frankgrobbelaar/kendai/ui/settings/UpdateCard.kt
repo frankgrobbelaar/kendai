@@ -7,11 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,19 +17,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
 import io.github.frankgrobbelaar.kendai.ui.kit.RuleButton
 import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
 import io.github.frankgrobbelaar.kendai.ui.theme.Literata
@@ -192,7 +188,7 @@ private fun Downloading(
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         HorizontalDivider(thickness = Washi.ruleWidth, color = colors.outlineVariant)
         Box(Modifier.padding(top = 6.dp)) {
-            Bar(fraction = fraction, track = colors.outlineVariant, fill = colors.primary)
+            ProgressLine(fraction = fraction, track = colors.outlineVariant, fill = colors.primary)
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -224,18 +220,5 @@ private fun Downloading(
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
-    }
-}
-
-/** A 4 dp bar filled as far as [fraction], with round ends. */
-@Composable
-private fun Bar(fraction: Float, track: Color, fill: Color, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(2.dp)
-    Box(
-        modifier.fillMaxWidth().height(4.dp).clip(shape).background(track).semantics {
-            progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-        }
-    ) {
-        Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(shape).background(fill))
     }
 }

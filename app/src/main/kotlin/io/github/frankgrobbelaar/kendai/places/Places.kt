@@ -100,4 +100,16 @@ class Places(
 
     suspend fun setPageLayout(fingerprint: String, layout: PageLayout) =
         withContext(io) { dao.setPageLayout(PageLayoutEntity(fingerprint, layout)) }
+
+    /**
+     * Gives the book [to], converted from the book [from], its place and layout: the converters
+     * write a book the same way each time, so the place points into the same chapters. A book with
+     * a place of its own keeps it.
+     */
+    suspend fun carryOver(from: String, to: String) =
+        withContext(io) {
+            if (dao.place(to) == null) dao.place(from)?.let { dao.keep(it.copy(fingerprint = to)) }
+            if (dao.scroll(to) == null)
+                dao.scroll(from)?.let { dao.setLayout(LayoutEntity(to, it)) }
+        }
 }

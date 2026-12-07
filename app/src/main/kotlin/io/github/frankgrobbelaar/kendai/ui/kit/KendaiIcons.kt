@@ -50,6 +50,48 @@ object KendaiIcons {
 
     val Check: ImageVector by lazy { line("check", "M5 12.5l4.5 4.5L19 7.5", width = 2.4f) }
 
+    /** A job's tick once it's done, a little lighter than a chosen book's. */
+    val Done: ImageVector by lazy { line("done", "M5 12.5l4.5 4.5L19 7.5", width = 2f) }
+
+    val Close: ImageVector by lazy { line("close", "M6 6l12 12M18 6L6 18") }
+
+    val Pause: ImageVector by lazy { line("pause", "M8.5 5.5v13M15.5 5.5v13", width = 1.8f) }
+
+    val Resume: ImageVector by lazy { filled("resume", "M8 5.5v13l10-6.5z") }
+
+    /** Read-aloud's previous sentence: back to a bar. */
+    val Previous: ImageVector by lazy { line("previous", "M6.5 6v12M18 6.5v11L9.5 12z") }
+
+    /** Read-aloud's next sentence: on to a bar. */
+    val Next: ImageVector by lazy { line("next", "M17.5 6v12M6 6.5v11l8.5-5.5z") }
+
+    /** The sleep timer's clock. */
+    val Timer: ImageVector by lazy {
+        line("timer", "M12 8v4l2.5 2.5M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16z")
+    }
+
+    /** Hearing a voice first: a speaker and its sound. */
+    val Listen: ImageVector by lazy {
+        line(
+            "listen",
+            "M4.5 9.5h3L12 5.5v13l-4.5-4h-3zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11",
+        )
+    }
+
+    /** A job card's Cancel, drawn as its Pause is. */
+    val Cancel: ImageVector by lazy { line("cancel", "M6 6l12 12M18 6L6 18", width = 1.8f) }
+
+    /** Two turning arrows: a book made into another format. */
+    val Convert: ImageVector by lazy {
+        line(
+            "convert",
+            "M5 9.5A7 7 0 0 1 17.5 6.5M19 4v4.5h-4.5M19 14.5A7 7 0 0 1 6.5 17.5M5 20v-4.5h4.5",
+        )
+    }
+
+    /** A bookmark, for what a book keeps: its place. */
+    val Keep: ImageVector by lazy { line("keep", "M7 4.5h10v15l-5-3.6-5 3.6z") }
+
     val More: ImageVector by lazy {
         filled(
             "more",

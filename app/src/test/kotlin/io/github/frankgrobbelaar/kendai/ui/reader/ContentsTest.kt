@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
+import io.github.frankgrobbelaar.kendai.places.PagePlace
+import io.github.frankgrobbelaar.kendai.places.toLocator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -41,6 +43,19 @@ class ContentsTest {
         assertEquals(url("ch1.xhtml"), pages.locatorAt(0.3)?.href)
         assertEquals(url("ch2.xhtml"), pages.locatorAt(1.0)?.href)
         assertNull(Pages(emptyList()).locatorAt(0.5))
+    }
+
+    @Test
+    fun `a place in the book stays, and one kept in another opens as far through this one`() {
+        val resources = readingOrder.map { it.url() }
+        val inBook = Locator(href = url("ch2.xhtml"), mediaType = MediaType.XHTML)
+        // The place a PDF was left at, on the 5th of its 10 pages, which starts 0.4 of the way in.
+        val pdf = PagePlace(page = 4).toLocator(pages = 10, MediaType.PDF)
+
+        assertEquals(inBook, pages.placeOf(inBook, resources))
+        // 0.4 of 8 pages is 3.2 pages in: on page 4, the first chapter's last.
+        assertEquals(url("ch1.xhtml"), pages.placeOf(pdf, resources)?.href)
+        assertNull(pages.placeOf(Locator(url("gone.xhtml"), MediaType.XHTML), resources))
     }
 
     @Test
@@ -140,5 +155,37 @@ class ContentsTest {
             0,
             whereaboutsOf(4, resource = 1, progression = 0.4, contents, pages).minutesLeft,
         )
+    }
+
+    @Test
+    fun `a fixed-layout page counts as read, and the last one is the end of the book`() {
+        val third = Locator(href = url("page3.xhtml"), mediaType = MediaType.XHTML)
+        val atThird =
+            third.copy(locations = Locator.Locations(position = 3, totalProgression = 0.2))
+
+        assertEquals(0.3, atThird.readThrough(pages = 10, last = false).locations.totalProgression)
+        // Two pages shown side by side at the end: Readium counts 0.8 there, the spread before.
+        val atNinth =
+            atThird.copy(locations = Locator.Locations(position = 9, totalProgression = 0.8))
+        assertEquals(1.0, atNinth.readThrough(pages = 10, last = true).locations.totalProgression)
+        assertEquals("page3.xhtml", atThird.readThrough(pages = 10, last = false).href.toString())
+    }
+
+    @Test
+    fun `a place without a page is kept as it is`() {
+        val place = Locator(href = url("page3.xhtml"), mediaType = MediaType.XHTML)
+
+        assertEquals(place, place.readThrough(pages = 10, last = true))
+    }
+
+    @Test
+    fun `a knob at the middle of the page, let go where it is, stays on that page`() {
+        for (total in 1..400) {
+            for (page in 1..total) {
+                val knob = Whereabouts(page = page, pages = total).pageMiddle
+
+                assertEquals("page $page of $total", page, pageAt(knob, total))
+            }
+        }
     }
 }

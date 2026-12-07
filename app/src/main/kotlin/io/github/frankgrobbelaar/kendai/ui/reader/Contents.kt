@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.runtime.Immutable
+import io.github.frankgrobbelaar.kendai.places.startProgression
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import org.readium.r2.shared.publication.Link
@@ -36,6 +37,14 @@ data class Whereabouts(
 ) {
     val percent: Int
         get() = (progression * PERCENT).roundToInt()
+
+    /**
+     * How far through the book the middle of the page is. A fixed-layout book's knob on the bar
+     * sits there, as a comic's does, so letting it go where it is stays on the page: at the page's
+     * end, where [progression] counts it as read, the knob would be at the next page's start.
+     */
+    val pageMiddle: Double
+        get() = (page - HALF) / pages.coerceAtLeast(1)
 }
 
 /**
@@ -60,11 +69,31 @@ class Pages(private val positions: List<List<Locator>>) {
      */
     fun locatorAt(progression: Double): Locator? =
         if (all.isEmpty()) null else all[pageAt(progression, all.size) - 1]
+
+    /**
+     * Where [saved] is in this book, whose resources are [resources]: there, if it's in one of
+     * them, or as far through this book if it was kept in another, as a book converted from a PDF
+     * is given the PDF's place.
+     */
+    fun placeOf(saved: Locator, resources: List<Url>): Locator? =
+        if (saved.href.removeFragment() in resources) saved
+        else saved.startProgression()?.let(::locatorAt)
 }
 
 /** The page that far through a book of [pages] pages, from 0 to 1, counting pages from 1. */
 fun pageAt(progression: Double, pages: Int): Int =
     (progression.coerceIn(0.0, 1.0) * pages).toInt().coerceAtMost(pages - 1).coerceAtLeast(0) + 1
+
+/**
+ * This place in a fixed-layout book of [pages] pages, saying how far through the book its page
+ * counts as read, as a comic's does. Readium counts the spreads before the one shown instead, which
+ * never comes to the end, so the book's [last] page is the end.
+ */
+fun Locator.readThrough(pages: Int, last: Boolean): Locator {
+    val page = locations.position ?: return this
+    val read = if (last) 1.0 else page.toDouble() / pages.coerceAtLeast(1)
+    return copy(locations = locations.copy(totalProgression = read.coerceIn(0.0, 1.0)))
+}
 
 /** The book's contents, deepest last, each line with the page it starts on. */
 fun contentsOf(toc: List<Link>, readingOrder: List<Link>, pages: Pages): List<ContentsItem> {
@@ -126,3 +155,6 @@ private fun chapterOf(resource: Int, contents: List<ContentsItem>): Int {
  */
 private const val MINUTES_PER_PAGE = 0.6
 private const val PERCENT = 100
+
+/** Half a page. */
+private const val HALF = 0.5
