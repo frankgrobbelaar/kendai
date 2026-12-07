@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-07
+
+Fixed-layout EPUBs, page by page as they were made.
+
 - Fixed-layout EPUBs open: picture books, cookbooks and comics or manga made as EPUBs show each
   page whole, as it was made, one at a time or two side by side, which landscape shows unless
   that's turned off. Pages turn right to left as the book says, which the page bar can change, and
