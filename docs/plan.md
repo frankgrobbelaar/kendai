@@ -16,7 +16,7 @@ lands on `main`:
 | 1 | Foundation | The Gradle project, linting and formatting, CI, the theme, and the app shell, with phone, tablet and e-ink layouts | Done |
 | 2 | The library on the device | All files access, picking folders, finding books, their details and covers, the home page, list and grid | Done: the first run, Home and Folders, Settings › Library folders, and Navigation 3 |
 | 3 | Reading EPUB | Readium, the place saved as you read, contents, appearance, pages or scrolling | Done: reflowable EPUB on Readium's Compose navigator, the bars, contents and appearance sheets |
-| 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | In progress: PDFs and comics on kendai's own page reader are done; fixed-layout EPUBs come next |
+| 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | Done: PDFs and comics on kendai's own page reader, and fixed-layout EPUBs on Readium's, in 0.6.0 |
 | 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | Done: version 0.1.0, the downloads page, updates in Settings, and books kept offline |
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | In progress: FB2, in 0.2.0 |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | In progress: read-aloud, in 0.5.0 |
@@ -37,7 +37,7 @@ items - file conversion (pdf, mobi, epub) - audio reading of the book, various m
 to choose from"). Converting comes first: MOBI, AZW, AZW3, FB2 and PDF to EPUB and EPUB to MOBI,
 with the jobs and the save sheet it needs, taken from iterations 6, 11 and 14. Read-aloud follows,
 taken from iteration 7, and then the fixed-layout EPUBs that finish iteration 4. EPUB to AZW3
-waits (slice 4 below), so read-aloud came before it, and the fixed-layout EPUBs are next.
+waits (slice 4 below), so read-aloud came before it, and the fixed-layout EPUBs after.
 
 Converting comes in slices:
 
@@ -59,6 +59,10 @@ phone's own voices from the page on the screen, with the sentence marked and the
 controls under the page and in a notification, a voice sheet with samples, speeds and a sleep
 timer.
 
+Fixed-layout EPUBs, the rest of iteration 4, are done in 0.6.0: picture books and comics made as
+EPUBs show their pages whole on the desk, one at a time or two side by side, right to left as the
+book says, and are read aloud with the book turning to follow the voice.
+
 ## Left for later
 
 - **Choosing folders inside kendai.** "Add another folder" uses Android's folder picker, which
@@ -70,9 +74,11 @@ timer.
 - **E-ink, the rest of the way:** Material's own motion (the sheets rising, pull to refresh)
   still moves, the sheets dim the page under them in grey, and icons keep their 1.6 dp lines
   instead of 2. Iteration 13.
-- **Fixed-layout EPUBs** say they can't be opened yet; they're the rest of iteration 4. Readium's
-  stand-ins for Times and Helvetica in such books are GPL and left out of the app for now; that
-  slice decides whether they're needed.
+- **Fixed-layout EPUBs, the rest:** zooming in, by pinching, is Readium's and isn't kept with the
+  place; in e-ink a swipe slides the page across, though taps and the keys turn at once; a page a
+  book marks as reflowed among fixed ones, or fixed among reflowed ones, is shown as the rest of
+  the book is; and a lone page shows on its own side of the spine, where a comic's is centred.
+  Polish, if real books need it.
 - **PDFs locked with a password** say so instead of asking for it. Asking can come with polish.
 - **Converting PDFs, the hard parts:** tables, equations and a figure's labels come out as pieces
   of text; text set vertically, as Japanese often is, isn't read, so a PDF of only that says it

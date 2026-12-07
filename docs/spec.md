@@ -24,7 +24,7 @@ Kindle, Kobo and iPhone can't run Android apps and are out.
 
 | Kind | Formats | Notes |
 | --- | --- | --- |
-| Ebooks | EPUB 2 and 3, FB2, MOBI, AZW, AZW3 | Reflowed to the reader's font and size. Kindle files only without DRM. |
+| Ebooks | EPUB 2 and 3, FB2, MOBI, AZW, AZW3 | Reflowed to the reader's font and size, except fixed-layout EPUBs, as picture books and comics made as EPUBs are, which keep their pages as they were made, one or two at a time. Kindle files only without DRM. |
 | PDF | PDF | Fixed pages, zoomed and fitted; scans can be given a text layer by Clean up |
 | Comics | CBZ, CBR, CB7, CBT | Page by page or two pages at a time; right to left for manga |
 | Text | TXT, Markdown, HTML | A plain-text guide keeps a fixed-width font and its layout; prose can be reflowed instead |
@@ -92,7 +92,8 @@ These are the workflows the design canvas draws, one board each.
   in the notification. The reader picks a voice from the device's list after hearing a sample of
   each, since Android doesn't say which are male or female.
 - Appearance: light, sepia, dark and black themes; fonts, size, spacing, margins and alignment for
-  reflowed books; fit, zoom and two-page spreads for PDFs and comics.
+  reflowed books; fit, zoom and two-page spreads for PDFs and comics; two-page spreads and right to
+  left for fixed-layout EPUBs, whose pages keep their own look.
 - Keep the screen on while reading.
 - After any jump (contents, search, a link, a bookmark), Back returns to where it started.
 
@@ -187,7 +188,7 @@ The most important thing kendai does.
   - Reflowed books (EPUB, FB2, Kindle files, Markdown, HTML): the spot in the text, kept with a few
     words around it, so it survives a new font, size, spacing, screen or two-page layout.
   - PDF: the page, with its zoom and where on the page the reader was.
-  - Comics: the page.
+  - Comics and fixed-layout EPUBs: the page.
   - Text guides: the exact line.
 - **Known by contents, not location.** A book moved or renamed, on the device or a server, or the
   same file in two places, keeps one place.
@@ -229,7 +230,8 @@ On by itself on known e-ink readers, and a switch in Settings:
 
 - A navigation rail instead of the bottom bar, and a library grid that fills the width.
 - Contents, search, bookmarks and highlights open in a side panel beside the page.
-- Landscape shows two pages side by side: reflowed books in two columns, PDFs and comics as spreads.
+- Landscape shows two pages side by side: reflowed books in two columns, PDFs, comics and
+  fixed-layout EPUBs as spreads.
 - Everything also works in split screen and in small windows.
 
 ## Settings

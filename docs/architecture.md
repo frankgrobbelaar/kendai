@@ -30,7 +30,7 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 
 | Format | How it's read |
 | --- | --- |
-| EPUB | Readium's streamer, and its Compose navigator for reflowable books (`ReflowableWebRendition`); fixed layout is next |
+| EPUB | Readium's streamer, and its Compose navigators: `ReflowableWebRendition` for reflowable books, `FixedWebRendition` for fixed-layout ones, described below |
 | FB2, MOBI, AZW, AZW3 | Converted on the device into an EPUB, kept in the cache, and read by the same EPUB reader |
 | Markdown, HTML | To be converted the same way |
 | PDF | Kendai's page reader, described below, drawing pages with PDFium (PdfiumAndroidKt); converted into an EPUB of its text only when asked |
@@ -77,6 +77,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     chapter longer than that is split, as FB2's are.
   - The contents come from the book's NCX index, at most 16 levels deep, and its details and cover
     from its EXTH records; the library reads those from the headers without converting the book.
+    A book they call fixed-layout, as Kindle comics are, becomes a fixed-layout EPUB without a
+    cover page of kendai's, a KF8 book's pages keeping the size their `viewport` gives them, so the
+    fixed-layout reader shows it as it was made.
     Version 4 of the library's database forgets the Kindle books it knew, so they're found again
     with their details. A book locked with DRM says so, as does a KFX book in Amazon's locked
     wrapper (`DRMION`) saved with a Kindle book's name.
@@ -145,6 +148,32 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   single Compose activity can't host cleanly (see below); the PDF one shows no spreads and can't
   keep the zoom and the spot on the page, and its PDFium adapter comes from JitPack. Drawing pages
   needs little more than a Compose list or pager, so kendai does it itself (decided 2026-12-06).
+- **Fixed-layout EPUBs**, as picture books and comics made as EPUBs are, say so in their details
+  (`rendition:layout` of `pre-paginated`), and Readium's fixed-layout Compose navigator shows them
+  (`FixedReading.kt`): each page whole, as it was made, on the theme's desk, one at a time or two
+  side by side. Two show in landscape unless that's turned off for the book, and pages turn right
+  to left as the book says unless that's changed; both are kept for the book, as a comic's are, and
+  the book opens laid out for the way the screen is turned, so it isn't laid out twice. A
+  book that mixes reflowed and fixed pages says it's reflowed, and the reflowed reader shows it.
+  The pages keep their own fonts and colours, so there's no Appearance sheet and no Night button:
+  the theme reaches the desk and the bars, and a sentence read aloud is marked as on a light page.
+  The place is the page shown, the first of two; the footer counts it as read, and the last page
+  as the whole book, which Readium's progression never reaches. The slider's knob sits in the
+  middle of the page, as a comic's does, so letting it go where it is stays on that page. Readium
+  is worked around four times:
+  - It centres the pages in all the room it has, whatever room it's asked to keep clear, so the
+    room for the footer, the read-aloud bar and the camera is left out of its view instead.
+  - Its page for two pages side by side (`fixed-double-index.html`) sets the box around each page
+    white, and a comment its style can't hold leaves the box as wide as half the screen, so the
+    white filled the screen around the pages. Kendai's own copy of that page, in
+    `assets/readium/navigator/web/internals/generated`, takes the place of Readium's with the box
+    see-through. It's compared with Readium's own whenever Readium is updated.
+  - Changed between one page and two, or turned the other way, it leaves the pages it already
+    shows where they were, so they're shown afresh when either changes. It also keeps to the left
+    of two pages, the later one when they turn right to left, so it's taken back to the page that
+    was shown.
+  - A link on either of two pages side by side comes as the address the page it points to is
+    served at, which is turned back into the page (`pageServedAt`).
 - **Archives:** what a comic's file really is comes from its first bytes, since a CBR is often a
   ZIP. A ZIP's pictures are read in any order. A ZIP Java can't read goes through libarchive too:
   names that aren't UTF-8 or that Android refuses, and pictures packed in ways Java can't unpack,
@@ -170,9 +199,12 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   reader says the book is locked.
 - **Licences:** Readium is BSD, PDFium BSD and Apache, PdfiumAndroidKt Apache, libarchive BSD and its
   Android binding Apache (with Apache and BSD compression libraries), commonmark BSD and jsoup MIT.
-  All fit kendai's MIT licence. Readium's Nimbus fonts, GPL stand-ins for Times and Helvetica in
-  fixed-layout books, are left out of the app by `ignoreAssetsPattern`, and so are what kendai
-  doesn't use: the older reader's comic player, OpenDyslexic and the scripts' source maps. Settings
+  All fit kendai's MIT licence, and kendai's copy of Readium's page for two fixed-layout pages
+  keeps Readium's BSD licence, in `licenses/`. Readium's Nimbus fonts, GPL stand-ins for Times and
+  Helvetica, are left out of the app by `ignoreAssetsPattern`: nothing of Readium's loads them, so
+  a fixed-layout book's text in either shows in Android's own fonts if the book doesn't bring them.
+  So are what kendai doesn't use: the older reader's comic player, OpenDyslexic and the scripts'
+  source maps. Settings
   › Licences lists everything that ships, down to what the native libraries and Readium's scripts
   bundle (LZ4, Little CMS, Protocol Buffers and a few JavaScript helpers).
 - **Why Readium's Compose navigator:** kendai has one activity and is built in Compose. Readium's
@@ -203,8 +235,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   even then. Room's write-ahead log makes each write survive the process ending. While the book is
   read aloud, each sentence is the place too, as the page doesn't follow the voice while kendai is
   out of sight; its locator holds the sentence's text, so the book opens on its page.
-- **Pages or scrolling** is kept for each book in Room beside its place; the look (theme, font,
-  size, spacing, margins, justifying) is one for every book, in DataStore.
+- **Pages or scrolling** is kept for each book in Room beside its place, and so are a
+  fixed-layout book's two pages and right to left; the look (theme, font, size, spacing, margins,
+  justifying) is one for every book, in DataStore.
 - **Back after a jump:** the reader keeps a history of places, so Back after a jump to the
   contents, a search result, a link or a bookmark returns to where it started.
 - **After converting:** a converted book that's saved takes its original's place with it, so the
@@ -318,8 +351,8 @@ Converting books runs as jobs; downloads, file changes and Clean up will join th
 
 ## Read-aloud
 
-Readium's speech reader (`AndroidTtsNavigator`) reads the Readium formats aloud, EPUB and the FB2
-and Kindle books converted to it, driving Android's `TextToSpeech` a sentence at a time; PDFs,
+Readium's speech reader (`AndroidTtsNavigator`) reads the Readium formats aloud, EPUB (fixed-layout
+ones too) and the FB2 and Kindle books converted to it, driving Android's `TextToSpeech` a sentence at a time; PDFs,
 comics and the guide reader come later. `ReadAloud` keeps the one book being read (`Speech`) for
 all of kendai, and `ReadAloudService`, Media3's session service around the speech reader, keeps it
 going while kendai is out of sight, with its controls in a notification, on the lock screen and on
@@ -365,6 +398,11 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   Touching or turning the page lets go of it: laid out again, it keeps to where the reader went,
   and it goes back to the voice at the next sentence. So a link followed while listening, as to a
   note, is a look: the voice reads on where it was.
+- **Fixed-layout books** show each page whole, so reading starts at the top of the page on the
+  screen, or of the first of two, and the book turns to each sentence's page with Readium's
+  `goTo`, which leaves a page that's shown already be. Making room for the bar only fits the pages
+  smaller, so neither a picture of the page nor `PlaceKeeper` is needed. A page the reader turns
+  to while listening is a look too: the book goes back to the voice at the next sentence.
 - **The rest of the reader.** A jump, from the contents or the slider, holds the voice and reads on
   from the page it lands on. Leaving the book stops reading. The volume keys set the volume while a
   book is read, rather than turning pages, and a sleep timer pauses it after 15 to 60 minutes,
@@ -391,8 +429,8 @@ needs, so what kendai writes has to be tried on a Kindle, or in Amazon's Kindle 
 ## Tablets and e-ink
 
 - **Size classes** pick the layouts: Material 3's adaptive navigation (a bar or a rail) and
-  list-detail panes. In landscape, Readium's EPUB reader shows two columns, and PDFs and comics
-  show two pages side by side unless that's turned off for the book.
+  list-detail panes. In landscape, Readium's EPUB reader shows two columns, and PDFs, comics and
+  fixed-layout EPUBs show two pages side by side unless that's turned off for the book.
 - **E-ink mode** is a theme of its own (black and white, no shadows), motion set to nothing through
   a composition local, and paged lists. It's switched on for known e-ink makers (Onyx, Bigme,
   Meebook and others), with a setting to override. Page-turn buttons arrive as page and volume key

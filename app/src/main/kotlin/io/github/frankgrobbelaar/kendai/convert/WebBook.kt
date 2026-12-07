@@ -20,13 +20,18 @@ internal class WebBook(
     val contents: List<ContentsLine> = emptyList(),
     /** The cover, one of the [resources]. */
     val cover: Resource? = null,
-    /**
-     * Whether the cover gets a page of its own before the chapters: not if they show it already.
-     */
-    val coverPage: Boolean = cover != null,
+    coverPage: Boolean = cover != null,
     /** The book's own styles, after kendai's few. */
     val style: String = "",
-)
+) {
+    /**
+     * Whether the cover gets a page of its own before the chapters: not if they show it already,
+     * nor in a fixed-layout book, whose pages are as it made them. A page of kendai's there would
+     * have no size for its pages to be shown at, and would move every page after it to the other
+     * side of the spine.
+     */
+    val coverPage: Boolean = coverPage && !details.fixedLayout
+}
 
 /** What a book says about itself. */
 internal class WebDetails(

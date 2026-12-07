@@ -58,6 +58,10 @@ class LibraryViewModelTest {
                     LibraryDatabase::class.java,
                 )
                 .allowMainThreadQueries()
+                // The screen watches the library's folders from the moment it opens, so its
+                // queries run on the test's scheduler, and none is still running as the database
+                // closes after the test.
+                .setQueryCoroutineContext(StandardTestDispatcher(main.dispatcher.scheduler))
                 .build()
         Samples.epub(file("Books/Moby-Dick.epub"))
         Samples.epub(

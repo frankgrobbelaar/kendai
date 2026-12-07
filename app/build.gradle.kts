@@ -60,10 +60,10 @@ android {
     }
 
     androidResources {
-        // Readium's stand-ins for Times and Helvetica are GPL and only for fixed-layout books on
-        // Android, so they stay out of the app until kendai reads those. Its older reader's comic
-        // player, OpenDyslexic (a font kendai doesn't offer) and its scripts' source maps go too.
-        // The rest is the default.
+        // Readium's stand-ins for Times and Helvetica are GPL, and nothing of Readium's loads them:
+        // a fixed-layout book's text in either, if the book doesn't bring the font, shows in
+        // Android's own. Its older reader's comic player, OpenDyslexic (a font kendai doesn't
+        // offer) and its scripts' source maps go too. The rest is the default.
         ignoreAssetsPattern =
             "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:" +
                 "<dir>android-fonts-patch:<dir>divina:<file>OpenDyslexic-*:<file>*.map"
@@ -125,6 +125,7 @@ dependencies {
     implementation(libs.readium.shared)
     implementation(libs.readium.streamer)
     implementation(libs.readium.navigator.web.reflowable)
+    implementation(libs.readium.navigator.web.fixedlayout)
     implementation(libs.readium.navigator.media.tts)
     // The media session read-aloud plays in, with its notification (speech/ReadAloudService.kt).
     implementation(libs.androidx.media3.session)

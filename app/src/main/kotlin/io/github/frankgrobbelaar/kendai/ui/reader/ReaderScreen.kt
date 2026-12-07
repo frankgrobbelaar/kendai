@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,15 +26,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -62,16 +60,12 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.reader.pages.PagesRoute
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import org.readium.navigator.common.Decoration
 import org.readium.navigator.common.InputListener
+import org.readium.navigator.common.OverflowController
 import org.readium.navigator.common.TapContext
 import org.readium.navigator.common.TapEvent
 import org.readium.navigator.common.defaultInputListener
@@ -81,8 +75,7 @@ import org.readium.navigator.web.reflowable.ReflowableWebDecorationLocation
 import org.readium.navigator.web.reflowable.ReflowableWebGoLocation
 import org.readium.navigator.web.reflowable.ReflowableWebRendition
 import org.readium.navigator.web.reflowable.ReflowableWebRenditionController
-import org.readium.navigator.web.reflowable.preferences.ReflowableWebPreferences
-import org.readium.navigator.web.reflowable.resource.ReflowableWebViewport
+import org.readium.navigator.web.reflowable.ReflowableWebRenditionState
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 
@@ -118,6 +111,9 @@ class ReaderActions(
     val setMargins: (Margins) -> Unit,
     val setJustify: (Boolean) -> Unit,
     val setScroll: (Boolean) -> Unit,
+    /** Two pages side by side in a fixed-layout book, or one. */
+    val setTwoPages: (Boolean) -> Unit,
+    val setRightToLeft: (Boolean) -> Unit,
     val readAloud: ReadAloudActions,
 )
 
@@ -149,12 +145,12 @@ fun ReaderRoute(book: ReadBook, onBack: () -> Unit, modifier: Modifier = Modifie
     if (book.hasPages) {
         PagesRoute(book = book, onBack = onBack, modifier = modifier)
     } else {
-        ReflowedRoute(book = book, onBack = onBack, modifier = modifier)
+        ReadiumRoute(book = book, onBack = onBack, modifier = modifier)
     }
 }
 
 @Composable
-private fun ReflowedRoute(
+private fun ReadiumRoute(
     book: ReadBook,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -178,6 +174,8 @@ private fun ReflowedRoute(
                 setMargins = viewModel::setMargins,
                 setJustify = viewModel::setJustify,
                 setScroll = viewModel::setScroll,
+                setTwoPages = viewModel::setTwoPages,
+                setRightToLeft = viewModel::setRightToLeft,
                 readAloud =
                     ReadAloudActions(
                         start = viewModel::startReadingAloud,
@@ -231,7 +229,7 @@ fun ReaderScreen(
 }
 
 /** What's on top of the page, if anything. */
-private enum class Sheet {
+internal enum class Sheet {
     None,
     Contents,
     Appearance,
@@ -246,18 +244,34 @@ private fun Reading(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    when (val rendition = state.rendition) {
+        is Rendition.Reflowed ->
+            ReflowedReading(state, rendition, actions, leaving, onBack, modifier)
+        is Rendition.Fixed -> FixedReading(state, rendition, actions, leaving, onBack, modifier)
+    }
+}
+
+/** A book whose text Readium reflows in the reader's look, in pages or scrolling. */
+@Composable
+private fun ReflowedReading(
+    state: ReaderUiState.Reading,
+    rendition: Rendition.Reflowed,
+    actions: ReaderActions,
+    leaving: Boolean,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var barsShown by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf(Sheet.None) }
-    val controller = state.rendition.controller
+    val controller = rendition.state.controller
     // Once Readium has the book on the page.
     val keeper = controller?.let {
-        rememberPlaceKeeper(it, state.preferences, leaving, actions.onLocation)
+        rememberPlaceKeeper(it, rendition.preferences, leaving, actions.onLocation)
     }
     val speech = (state.readAloud as? ReadAloudUi.On)?.speech
     val screen = LocalView.current
     val pageOnScreen = suspend { controller?.pageInView(state.scrolling, screen) }
-    val scope = rememberCoroutineScope()
-    ReaderEffects(state, keeper, barsShown, leaving)
+    ReaderEffects(state, controller, keeper, barsShown, leaving)
     // Once the book is read aloud, the page shows with the read-aloud bar under it.
     LaunchedEffect(speech != null) { if (speech != null) barsShown = false }
     // A jump the reader makes, after which the voice reads on from where they jumped to.
@@ -272,6 +286,7 @@ private fun Reading(
     Box(modifier.fillMaxSize()) {
         Page(
             state = state,
+            rendition = rendition.state,
             keeper = keeper,
             speech = speech,
             footShown = !barsShown,
@@ -279,9 +294,10 @@ private fun Reading(
             actions = actions.readAloud,
             onVoices = { sheet = Sheet.Voices },
         )
-        Bars(
+        ReflowedBars(
             state = state,
             shown = barsShown,
+            actions = actions,
             onBack = onBack,
             onSheet = { sheet = it },
             onSeek = { progression ->
@@ -289,11 +305,7 @@ private fun Reading(
                     jump { goTo(ReflowableWebGoLocation(target)) }
                 }
             },
-            onNight = actions.toggleNight,
-            onReadAloud = { on ->
-                if (on) scope.launch { actions.readAloud.start(pageOnScreen()) }
-                else actions.readAloud.stop()
-            },
+            pageOnScreen = pageOnScreen,
         )
     }
     Sheets(
@@ -310,6 +322,43 @@ private fun Reading(
 }
 
 /**
+ * The bars over and under a reflowed book, while they're [shown], with the night theme's button and
+ * the time left in the chapter. Read-aloud starts at the page [pageOnScreen] finds.
+ */
+@Composable
+private fun BoxScope.ReflowedBars(
+    state: ReaderUiState.Reading,
+    shown: Boolean,
+    actions: ReaderActions,
+    onBack: () -> Unit,
+    onSheet: (Sheet) -> Unit,
+    onSeek: (Double) -> Unit,
+    pageOnScreen: suspend () -> PageInView?,
+) {
+    val scope = rememberCoroutineScope()
+    Bars(
+        state = state,
+        shown = shown,
+        onBack = onBack,
+        onSheet = onSheet,
+        onSeek = onSeek,
+        onReadAloud = { on ->
+            if (on) scope.launch { actions.readAloud.start(pageOnScreen()) }
+            else actions.readAloud.stop()
+        },
+        detail = timeLeftIn(state.whereabouts.minutesLeft),
+    ) {
+        // E-ink is black and white whatever the theme.
+        if (!state.eink) {
+            NightButton(
+                night = state.look.theme == ReadingTheme.Night,
+                onClick = actions.toggleNight,
+            )
+        }
+    }
+}
+
+/**
  * The book's page, with what's at its foot while that's [footShown]. A tap that isn't a page turn
  * or a link goes to [taps]. While the book is read aloud, the page is above the read-aloud bar.
  * Making room for the bar, or giving it back, lays pages out again, which passes through others on
@@ -319,6 +368,7 @@ private fun Reading(
 @Composable
 private fun BoxScope.Page(
     state: ReaderUiState.Reading,
+    rendition: ReflowableWebRenditionState,
     keeper: PlaceKeeper?,
     speech: SpeechState?,
     footShown: Boolean,
@@ -348,11 +398,11 @@ private fun BoxScope.Page(
         }
     }
     ReflowableWebRendition(
-        state = state.rendition,
+        state = rendition,
         // A tap or a swipe on the page is the reader's own move.
         modifier = Modifier.padding(bottom = room).onTouchDown(keeper) { keeper?.letGo() },
         windowInsets = pageInsets(readingAloud = room > 0.dp, scrolling = state.scrolling),
-        inputListener = defaultInputListener(state.rendition.controller, fallbackListener = taps),
+        inputListener = defaultInputListener(rendition.controller, fallbackListener = taps),
     )
     picture?.let { PageAsItWas(it) }
     if (footShown) {
@@ -388,7 +438,7 @@ private fun pageInsets(readingAloud: Boolean, scrolling: Boolean): WindowInsets 
     else WindowInsets.displayCutout.union(WindowInsets(bottom = FOOTER_ROOM))
 
 /** Brings the bars or puts them away, for a tap on the page that isn't a page turn or a link. */
-private class BarsToggle(private val toggle: () -> Unit) : InputListener {
+internal class BarsToggle(private val toggle: () -> Unit) : InputListener {
     override fun onTap(event: TapEvent, context: TapContext) = toggle()
 }
 
@@ -398,7 +448,7 @@ private class BarsToggle(private val toggle: () -> Unit) : InputListener {
  * pages.
  */
 @Composable
-private fun BoxScope.PageFoot(
+internal fun BoxScope.PageFoot(
     state: ReaderUiState.Reading,
     speech: SpeechState?,
     actions: ReadAloudActions,
@@ -431,7 +481,7 @@ private fun BoxScope.PageFoot(
  * the book can't be read aloud.
  */
 @Composable
-private fun Sheets(
+internal fun Sheets(
     sheet: Sheet,
     state: ReaderUiState.Reading,
     actions: ReaderActions,
@@ -454,13 +504,15 @@ private fun Sheets(
                 )
             }
         Sheet.Appearance ->
-            AppearanceSheet(
-                look = state.look,
-                scroll = state.scroll,
-                eink = state.eink,
-                actions = actions,
-                onDismiss = onDismiss,
-            )
+            (state.rendition as? Rendition.Reflowed)?.let { reflowed ->
+                AppearanceSheet(
+                    look = state.look,
+                    scroll = reflowed.scroll,
+                    eink = state.eink,
+                    actions = actions,
+                    onDismiss = onDismiss,
+                )
+            }
         Sheet.Voices ->
             when (val readAloud = state.readAloud) {
                 is ReadAloudUi.On ->
@@ -474,16 +526,21 @@ private fun Sheets(
     }
 }
 
-/** The bars over and under the page, while they're [shown]: fading in, or at once in e-ink. */
+/**
+ * The bars over and under the page, while they're [shown]: fading in, or at once in e-ink. The bar
+ * under the page says the page with a [detail], and has read-aloud's button and the book's own
+ * [buttons]. A fixed-layout book's pages keep their look, so it has no Appearance sheet.
+ */
 @Composable
-private fun BoxScope.Bars(
+internal fun BoxScope.Bars(
     state: ReaderUiState.Reading,
     shown: Boolean,
     onBack: () -> Unit,
     onSheet: (Sheet) -> Unit,
     onSeek: (Double) -> Unit,
-    onNight: () -> Unit,
     onReadAloud: (Boolean) -> Unit,
+    detail: String,
+    buttons: @Composable RowScope.() -> Unit,
 ) {
     val enter = if (state.eink) EnterTransition.None else fadeIn()
     val exit = if (state.eink) ExitTransition.None else fadeOut()
@@ -493,15 +550,18 @@ private fun BoxScope.Bars(
             chapter = state.whereabouts.chapter,
             onBack = onBack,
             onContents = { onSheet(Sheet.Contents) },
-            onAppearance = { onSheet(Sheet.Appearance) },
+            onAppearance =
+                { onSheet(Sheet.Appearance) }.takeIf { state.rendition is Rendition.Reflowed },
         )
     }
     AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), enter, exit) {
         PageBar(
-            progression = state.whereabouts.progression,
+            progression =
+                if (state.rendition is Rendition.Fixed) state.whereabouts.pageMiddle
+                else state.whereabouts.progression,
             page = state.whereabouts.page,
             pages = state.whereabouts.pages,
-            detail = timeLeftIn(state.whereabouts.minutesLeft),
+            detail = detail,
             onSeek = onSeek,
         ) {
             BarToggle(
@@ -510,10 +570,7 @@ private fun BoxScope.Bars(
                 on = state.readAloud is ReadAloudUi.Starting || state.readAloud is ReadAloudUi.On,
                 onToggle = onReadAloud,
             )
-            // E-ink is black and white whatever the theme.
-            if (!state.eink) {
-                NightButton(night = state.look.theme == ReadingTheme.Night, onClick = onNight)
-            }
+            buttons()
         }
     }
 }
@@ -526,6 +583,7 @@ private fun BoxScope.Bars(
 @Composable
 private fun ReaderEffects(
     state: ReaderUiState.Reading,
+    controller: ReflowableWebRenditionController?,
     keeper: PlaceKeeper?,
     barsShown: Boolean,
     leaving: Boolean,
@@ -536,7 +594,7 @@ private fun ReaderEffects(
     }
     ImmersiveBars(shown = barsShown || leaving)
     FollowTheVoice(
-        controller = state.rendition.controller,
+        controller = controller,
         keeper = keeper,
         sentence = sentence,
         style = sentenceMark(state.look.theme, state.eink),
@@ -588,192 +646,16 @@ private suspend fun ReflowableWebRenditionController.pageInView(
 }
 
 /** The name of read-aloud's decoration, marking the sentence being read. */
-private const val READ_ALOUD = "read-aloud"
+internal const val READ_ALOUD = "read-aloud"
 
-/**
- * The reader's place in the book [controller] shows: reported as they move, except while the book
- * is [leaving] and its page is resized, and kept as the book takes on new [preferences].
- */
-@Composable
-private fun rememberPlaceKeeper(
-    controller: ReflowableWebRenditionController,
-    preferences: ReflowableWebPreferences,
-    leaving: Boolean,
-    onLocation: (Locator) -> Unit,
-): PlaceKeeper {
-    val scope = rememberCoroutineScope()
-    val screen = LocalView.current
-    val keeper = remember(controller) { PlaceKeeper(controller, screen, scope) }
-    val report by rememberUpdatedState(onLocation)
-    val isLeaving by rememberUpdatedState(leaving)
-    LaunchedEffect(keeper) { keeper.reportMoves(leaving = { isLeaving }, report = { report(it) }) }
-    LaunchedEffect(keeper, preferences) { keeper.show(preferences) }
-    return keeper
-}
-
-/**
- * Keeps the reader at their place. Readium lays the page out again for a new font, size, spacing,
- * margins or layout, and as the page makes room for the read-aloud bar, but keeps its offset, which
- * is elsewhere in the text then. So after such a change the reader is taken back to their place, or
- * to the sentence being read aloud, each time the page is laid out, until it settles or they move
- * on: their moves go through here, and touching the page counts as one.
- */
-@Stable
-private class PlaceKeeper(
-    private val controller: ReflowableWebRenditionController,
-    /** The screen the page is on, which shows the sentence being read aloud. */
-    private val screen: View,
-    private val scope: CoroutineScope,
-) {
-    /**
-     * Where the reader last moved to. Each new look's page starts a little before it, so going by
-     * where the page starts instead would drift back through the book, look after look.
-     */
-    private var place = controller.location
-
-    /**
-     * Taking the reader back after a new look or size; while it's active, the page's moves aren't
-     * theirs.
-     */
-    private var settling: Job? = null
-
-    /**
-     * Done once the page is first back at the reader's place, or sentence, as it's laid out again.
-     * Until then the page is the place keeper's to move, so it's not turned to each sentence: that
-     * would look like the page moving as it's laid out.
-     */
-    private var back: Deferred<Unit>? = null
-
-    /** The sentence being read aloud, if any, which the page keeps to instead of the place. */
-    private var sentence: Locator? = null
-
-    /** Bringing the sentence being read aloud onto the screen. */
-    private var following: Job? = null
-
-    /** Reports where the reader moves to, unless the book is [leaving]. */
-    suspend fun reportMoves(leaving: () -> Boolean, report: (Locator) -> Unit) {
-        snapshotFlow { controller.location }
-            .collect {
-                if (settling?.isActive != true && !leaving()) {
-                    place = it
-                    report(it.toLocator())
-                }
-            }
+/** Left and right follow the screen, so in a right-to-left book left is forward. */
+internal suspend fun OverflowController.turn(turn: PageTurn) =
+    when (turn) {
+        PageTurn.Forward -> moveForward()
+        PageTurn.Backward -> moveBackward()
+        PageTurn.Left -> moveLeft()
+        PageTurn.Right -> moveRight()
     }
-
-    /** Shows the book with [preferences], taking the reader back to their place if it reflows. */
-    fun show(preferences: ReflowableWebPreferences) {
-        val before = controller.preferences
-        if (before == preferences) return
-        val from = controller.viewport
-        controller.preferences = preferences
-        // New colours leave the text where it is, and whatever is settling carries on.
-        if (preferences.reflowsFrom(before)) settle(from)
-    }
-
-    /**
-     * The page is about to be laid out again at another size, to make room for the read-aloud bar
-     * or give it back: the reader stays at their place, or at the sentence being read aloud. Done
-     * once the page is back there, or stays put.
-     */
-    fun resize(): Deferred<Unit> {
-        following?.cancel()
-        return settle(from = controller.viewport)
-    }
-
-    /**
-     * Shows [sentence], the one being read aloud, and keeps to it if the page is laid out again;
-     * null once reading stops. Unlike the reader's own moves, this leaves the page settling.
-     */
-    fun follow(sentence: Locator?) {
-        this.sentence = sentence
-        following?.cancel()
-        if (sentence != null && back?.isActive != true) {
-            following = scope.launch { controller.show(sentence, screen) }
-        }
-    }
-
-    /** Makes a move the reader asked for, such as a page turn or a jump. */
-    fun move(move: suspend ReflowableWebRenditionController.() -> Unit) {
-        letGo()
-        scope.launch { controller.move() }
-    }
-
-    /**
-     * The reader is moving on: the page is theirs again, wherever it goes, till the next sentence,
-     * and laid out again it keeps to their place rather than the sentence they moved away from.
-     */
-    fun letGo() {
-        sentence = null
-        settling?.cancel()
-        following?.cancel()
-    }
-
-    /**
-     * Takes the reader back to the sentence being read aloud, or to their place, as the page moves
-     * [from] what it showed while it's laid out again. Done once it's first back, or doesn't move.
-     */
-    private fun settle(from: ReflowableWebViewport): Deferred<Unit> {
-        val back = CompletableDeferred<Unit>()
-        this.back = back
-        settling?.cancel()
-        settling = scope.launch {
-            try {
-                controller.keepPlace(from) {
-                    val reading = sentence
-                    if (reading != null) show(reading, screen) else goTo(place)
-                    back.complete(Unit)
-                }
-                // A last step of the layout may have come as the page went back; one more look
-                // costs nothing if the sentence is on the page, while going to the place would
-                // hide it.
-                sentence?.let { controller.show(it, screen) }
-            } finally {
-                back.complete(Unit)
-            }
-        }
-        return back
-    }
-}
-
-/**
- * Takes the reader back, by [goBack], each time the page moves [from] what it showed as it's laid
- * out again, until it stays put a moment: Readium can lay a page out more than once for one change,
- * as when a new font has loaded, and in steps, so each time it waits for the last. What the page
- * shows is watched rather than where it starts, which stays put at the start of a chapter.
- */
-private suspend fun ReflowableWebRenditionController.keepPlace(
-    from: ReflowableWebViewport,
-    goBack: suspend ReflowableWebRenditionController.() -> Unit,
-) {
-    var here = from
-    repeat(MOST_LAYOUTS) { layout ->
-        val wait = if (layout == 0) FIRST_LAYOUT_MILLIS else SETTLE_MILLIS
-        withTimeoutOrNull(wait) { snapshotFlow { viewport }.first { it != here } } ?: return
-        stayPut()
-        goBack()
-        here = viewport
-    }
-}
-
-/**
- * Shows [sentence] on the page. If the [screen] shows its chapter, the page turns or scrolls to it
- * at once, as for a page turn; if not, Readium's reader goes there, hiding the page until it has.
- */
-private suspend fun ReflowableWebRenditionController.show(sentence: Locator, screen: View) {
-    if (!screen.showSentence(sentence, scrolls = overflow.scroll)) {
-        goTo(ReflowableWebGoLocation(sentence))
-    }
-}
-
-/** Waits for the page to stay put a moment, as it does once it's laid out. */
-private suspend fun ReflowableWebRenditionController.stayPut() {
-    do {
-        val now = viewport
-        val moved =
-            withTimeoutOrNull(STILL_MILLIS) { snapshotFlow { viewport }.first { it != now } }
-    } while (moved != null)
-}
 
 /** Calls [onDown] as a finger touches down, before what's under it takes the touch. */
 private fun Modifier.onTouchDown(key: Any?, onDown: () -> Unit): Modifier =
@@ -784,29 +666,8 @@ private fun Modifier.onTouchDown(key: Any?, onDown: () -> Unit): Modifier =
         }
     }
 
-/** Left and right follow the screen, so in a right-to-left book left is forward. */
-private suspend fun ReflowableWebRenditionController.turn(turn: PageTurn) =
-    when (turn) {
-        PageTurn.Forward -> moveForward()
-        PageTurn.Backward -> moveBackward()
-        PageTurn.Left -> moveLeft()
-        PageTurn.Right -> moveRight()
-    }
-
 /**
  * How long a picture of the page may stand in for it while it's laid out again at another size, at
  * most, should taking the reader back take longer than it should.
  */
 private const val MOST_PICTURE_MILLIS = 2_000L
-
-/** How long the first layout after a new look may take: a long chapter in e-ink can be slow. */
-private const val FIRST_LAYOUT_MILLIS = 3_000L
-
-/** How long the page has to stay put to be laid out, between Readium's steps. */
-private const val STILL_MILLIS = 200L
-
-/** How long the page has to stay put, once the reader is back at their place, to be settled. */
-private const val SETTLE_MILLIS = 1_000L
-
-/** The most times one new look is laid out before kendai stops taking the reader back. */
-private const val MOST_LAYOUTS = 4

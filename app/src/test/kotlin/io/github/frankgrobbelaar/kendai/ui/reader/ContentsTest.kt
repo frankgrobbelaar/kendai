@@ -156,4 +156,36 @@ class ContentsTest {
             whereaboutsOf(4, resource = 1, progression = 0.4, contents, pages).minutesLeft,
         )
     }
+
+    @Test
+    fun `a fixed-layout page counts as read, and the last one is the end of the book`() {
+        val third = Locator(href = url("page3.xhtml"), mediaType = MediaType.XHTML)
+        val atThird =
+            third.copy(locations = Locator.Locations(position = 3, totalProgression = 0.2))
+
+        assertEquals(0.3, atThird.readThrough(pages = 10, last = false).locations.totalProgression)
+        // Two pages shown side by side at the end: Readium counts 0.8 there, the spread before.
+        val atNinth =
+            atThird.copy(locations = Locator.Locations(position = 9, totalProgression = 0.8))
+        assertEquals(1.0, atNinth.readThrough(pages = 10, last = true).locations.totalProgression)
+        assertEquals("page3.xhtml", atThird.readThrough(pages = 10, last = false).href.toString())
+    }
+
+    @Test
+    fun `a place without a page is kept as it is`() {
+        val place = Locator(href = url("page3.xhtml"), mediaType = MediaType.XHTML)
+
+        assertEquals(place, place.readThrough(pages = 10, last = true))
+    }
+
+    @Test
+    fun `a knob at the middle of the page, let go where it is, stays on that page`() {
+        for (total in 1..400) {
+            for (page in 1..total) {
+                val knob = Whereabouts(page = page, pages = total).pageMiddle
+
+                assertEquals("page $page of $total", page, pageAt(knob, total))
+            }
+        }
+    }
 }

@@ -18,10 +18,13 @@ import org.readium.navigator.web.common.FontFamilyDeclarations
 import org.readium.navigator.web.common.FontStyle
 import org.readium.navigator.web.common.FontWeight
 import org.readium.navigator.web.common.WebDecorationTemplates
+import org.readium.navigator.web.fixedlayout.FixedWebConfiguration
+import org.readium.navigator.web.fixedlayout.preferences.FixedWebPreferences
 import org.readium.navigator.web.reflowable.ReflowableWebConfiguration
 import org.readium.navigator.web.reflowable.preferences.ReflowableWebPreferences
 import org.readium.r2.navigator.preferences.Color as ReadiumColor
 import org.readium.r2.navigator.preferences.FontFamily
+import org.readium.r2.navigator.preferences.ReadingProgression
 import org.readium.r2.navigator.preferences.TextAlign
 import org.readium.r2.shared.ExperimentalReadiumApi
 
@@ -125,6 +128,17 @@ private fun ReflowableWebPreferences.withoutColours() =
         overridePublisherColors = null,
     )
 
+/**
+ * What Readium shows a fixed-layout book with: [twoPages] side by side or one at a time, turning
+ * right to left if [rightToLeft] says so, or as the book says for null. Its pages keep their look.
+ */
+internal fun fixedPreferencesOf(twoPages: Boolean, rightToLeft: Boolean?): FixedWebPreferences =
+    FixedWebPreferences(
+        readingProgression =
+            rightToLeft?.let { if (it) ReadingProgression.RTL else ReadingProgression.LTR },
+        spreads = twoPages,
+    )
+
 /** The font family Readium knows each reading font by, as [ReaderConfiguration] declares it. */
 internal val ReadingFont.family: FontFamily
     get() =
@@ -154,14 +168,21 @@ private val Margins.factor: Double
 /** Literata's weights: it varies, so one file covers them all. */
 private val VARIABLE_WEIGHTS = 200..900
 
+/** The marks kendai draws on a book's pages: the sentence being read aloud. */
+private val Marks =
+    WebDecorationTemplates(defaultTemplates = null) { set(SentenceMark::class, SentenceTemplate) }
+
+/**
+ * What a fixed-layout book is shown with: the sentence's mark alone, as its pages keep their own
+ * fonts and colours.
+ */
+internal val FixedConfiguration = FixedWebConfiguration(decorationTemplates = Marks)
+
 /** The reading fonts, served to books from kendai's assets, and the read-aloud sentence's mark. */
 internal val ReaderConfiguration =
     ReflowableWebConfiguration(
         servedAssets = persistentListOf("fonts/.*"),
-        decorationTemplates =
-            WebDecorationTemplates(defaultTemplates = null) {
-                set(SentenceMark::class, SentenceTemplate)
-            },
+        decorationTemplates = Marks,
         fontFamilyDeclarations =
             FontFamilyDeclarations {
                 addFontFamilyDeclaration(ReadingFont.Literata.family) {

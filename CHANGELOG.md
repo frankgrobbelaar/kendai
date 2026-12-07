@@ -5,6 +5,15 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Fixed-layout EPUBs open: picture books, cookbooks and comics or manga made as EPUBs show each
+  page whole, as it was made, one at a time or two side by side, which landscape shows unless
+  that's turned off. Pages turn right to left as the book says, which the page bar can change, and
+  both choices are kept for each book. Taps, swipes and the volume keys turn pages, the footer and
+  the slider say how far through the book the page is, the contents go to a page and the links on
+  a page work. Read aloud, the book turns to the page each sentence is on. Kindle comics, and
+  other Kindle books made of fixed pages, open the same way, without a cover page of kendai's
+  before their own.
+
 ## 0.5.0 - 2026-12-07
 
 Books read aloud, in the phone's own voices.

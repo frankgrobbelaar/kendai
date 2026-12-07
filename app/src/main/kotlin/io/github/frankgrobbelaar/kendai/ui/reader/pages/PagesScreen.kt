@@ -58,6 +58,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderTheme
 import io.github.frankgrobbelaar.kendai.ui.reader.desk
+import io.github.frankgrobbelaar.kendai.ui.reader.directionAndPages
 import io.github.frankgrobbelaar.kendai.ui.reader.isDark
 import io.github.frankgrobbelaar.kendai.ui.reader.pageAt
 import io.github.frankgrobbelaar.kendai.ui.reader.readerColors
@@ -317,16 +318,7 @@ private fun detailOf(state: PagesUiState.Reading, twoPages: Boolean, zoom: Float
             )
         stringResource(R.string.reader_fit_zoom, fit, (zoom * PERCENT).roundToInt())
     } else {
-        stringResource(
-            R.string.reader_direction_pages,
-            stringResource(
-                if (state.rightToLeft) R.string.reader_right_to_left
-                else R.string.reader_left_to_right
-            ),
-            stringResource(
-                if (twoPages) R.string.reader_two_pages_shown else R.string.reader_one_page_shown
-            ),
-        )
+        directionAndPages(state.rightToLeft, twoPages)
     }
 
 /** A PDF's contents, as on the design's long-PDF board: its pages, and its outline. */

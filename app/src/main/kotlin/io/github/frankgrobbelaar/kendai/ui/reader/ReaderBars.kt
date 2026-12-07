@@ -59,14 +59,17 @@ import io.github.frankgrobbelaar.kendai.ui.theme.Literata
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
-/** The bar over the page: back, the book and its chapter, the contents and the appearance. */
+/**
+ * The bar over the page: back, the book and its chapter, the contents and the appearance, for a
+ * book that has one to choose.
+ */
 @Composable
 internal fun ReaderTopBar(
     title: String,
     chapter: String?,
     onBack: () -> Unit,
     onContents: () -> Unit,
-    onAppearance: () -> Unit,
+    onAppearance: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     KendaiTopBar(
@@ -88,19 +91,34 @@ internal fun ReaderTopBar(
                 contentDescription = stringResource(R.string.reader_contents),
             )
         }
-        val appearance = stringResource(R.string.reader_appearance)
-        IconButton(onClick = onAppearance) {
-            // "Aa", as the design draws it; TalkBack says what it opens.
-            Text(
-                text = "Aa",
-                fontFamily = Literata,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp,
-                modifier = Modifier.semantics { contentDescription = appearance },
-            )
+        if (onAppearance != null) {
+            val appearance = stringResource(R.string.reader_appearance)
+            IconButton(onClick = onAppearance) {
+                // "Aa", as the design draws it; TalkBack says what it opens.
+                Text(
+                    text = "Aa",
+                    fontFamily = Literata,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    modifier = Modifier.semantics { contentDescription = appearance },
+                )
+            }
         }
     }
 }
+
+/** What's said under fixed pages, as a comic's: "Left to right · one page". */
+@Composable
+internal fun directionAndPages(rightToLeft: Boolean, twoPages: Boolean): String =
+    stringResource(
+        R.string.reader_direction_pages,
+        stringResource(
+            if (rightToLeft) R.string.reader_right_to_left else R.string.reader_left_to_right
+        ),
+        stringResource(
+            if (twoPages) R.string.reader_two_pages_shown else R.string.reader_one_page_shown
+        ),
+    )
 
 /**
  * The bar under the page, as on the design's Kit · Page bar: how far through the book, which can be
