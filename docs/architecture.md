@@ -424,9 +424,9 @@ its repository on GitHub when the user asks for a language. Tesseract and OpenCV
 Leptonica BSD, and PDFBox's Android port Apache.
 
 The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
-EPUB, described with the formats above. EPUB to AZW3, writing KF8, the newer Kindle format, waits
-for a way to check its books: the documentation the Kindle reader follows leaves out parts a Kindle
-needs, so what kendai writes has to be tried on a Kindle, or in Amazon's Kindle Previewer.
+EPUB, described with the formats above. EPUB to AZW3, writing KF8, the newer Kindle format, is on
+hold: the documentation the Kindle reader follows leaves out parts a Kindle needs, so what kendai
+writes would have to be tried on a Kindle or in Amazon's Kindle Previewer, and neither is at hand.
 
 ## Tablets and e-ink
 

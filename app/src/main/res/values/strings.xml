@@ -366,5 +366,5 @@
         <item quantity="one">%1$d %2$s book</item>
         <item quantity="other">%1$d %2$s books</item>
     </plurals>
-    <string name="actions_none">Kendai can\'t do anything with these yet. Converting FB2 books to EPUB is what it does for now; more comes with the next updates.</string>
+    <string name="actions_none">Kendai can\'t do anything with these yet. For now it converts FB2 and Kindle books and PDFs to EPUB; more comes with the next updates.</string>
 </resources>

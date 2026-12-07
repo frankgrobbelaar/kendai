@@ -5,6 +5,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Choosing books kendai can't convert, such as EPUBs, no longer says that FB2 books are the only
+  ones it converts.
+
 ## 0.6.0 - 2026-12-07
 
 Fixed-layout EPUBs, page by page as they were made.

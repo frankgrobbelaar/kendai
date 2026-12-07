@@ -37,7 +37,7 @@ items - file conversion (pdf, mobi, epub) - audio reading of the book, various m
 to choose from"). Converting comes first: MOBI, AZW, AZW3, FB2 and PDF to EPUB and EPUB to MOBI,
 with the jobs and the save sheet it needs, taken from iterations 6, 11 and 14. Read-aloud follows,
 taken from iteration 7, and then the fixed-layout EPUBs that finish iteration 4. EPUB to AZW3
-waits (slice 4 below), so read-aloud came before it, and the fixed-layout EPUBs after.
+is on hold (slice 4 below), so read-aloud came before it, and the fixed-layout EPUBs after.
 
 Converting comes in slices:
 
@@ -49,10 +49,11 @@ Converting comes in slices:
 3. **PDF to EPUB**, from the PDF's text. Done: PDFs convert from the actions sheet into an EPUB of
    their paragraphs, headings, chapters and drawings, and a saved one opens about where the PDF was
    left; scans and PDFs locked with a password say so.
-4. **EPUB to AZW3**, the newer Kindle format. Waiting: the documentation the Kindle reader follows
+4. **EPUB to AZW3**, the newer Kindle format. On hold: the documentation the Kindle reader follows
    leaves out parts a Kindle needs (the FDST record, the SKEL and FRAG indexes, KF8's NCX tags,
-   `kindle:` links, font and resource records), so what kendai writes has to be tried on a Kindle
-   or in Amazon's Kindle Previewer. The owner decides how (asked on 2026-12-07).
+   `kindle:` links, font and resource records), so what kendai writes would have to be tried on a
+   Kindle or in Amazon's Kindle Previewer. There's no Kindle to try it on, and the owner chose not
+   to install Kindle Previewer or Calibre to check it (2026-12-07).
 
 Read-aloud, from iteration 7, is done in 0.5.0: EPUB, FB2 and Kindle books are read aloud in the
 phone's own voices from the page on the screen, with the sentence marked and the page following,
