@@ -23,6 +23,7 @@ import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.places.toPagePlace
+import io.github.frankgrobbelaar.kendai.ui.reader.LatestSave
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
@@ -150,6 +151,8 @@ class PagesViewModel(
 
     private var opened: PagedBook? = null
     private val latest = MutableStateFlow<PagePlace?>(null)
+    private val saveLayout =
+        LatestSave<PageLayout>(appScope) { places.setPageLayout(book.fingerprint, it) }
 
     init {
         // The look follows Settings and the EPUB reader's Appearance sheet.
@@ -228,7 +231,7 @@ class PagesViewModel(
         val reading = mutableState.value as? PagesUiState.Reading ?: return
         val layout = change(reading.layout)
         reading { it.copy(layout = layout) }
-        appScope.launch { places.setPageLayout(book.fingerprint, layout) }
+        saveLayout(layout)
     }
 
     private suspend fun save(place: PagePlace) {

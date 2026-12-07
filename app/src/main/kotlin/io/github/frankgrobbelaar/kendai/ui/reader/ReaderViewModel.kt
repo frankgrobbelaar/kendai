@@ -158,6 +158,10 @@ class ReaderViewModel(
     val state: StateFlow<ReaderUiState> = mutableState.asStateFlow()
 
     private var publication: Publication? = null
+    private val saveScroll =
+        LatestSave<Boolean>(appScope) { places.setScroll(book.fingerprint, it) }
+    private val savePageLayout =
+        LatestSave<PageLayout>(appScope) { places.setPageLayout(book.fingerprint, it) }
     private var pages: Pages? = null
     private val latest = MutableStateFlow<Locator?>(null)
 
@@ -420,7 +424,7 @@ class ReaderViewModel(
             val preferences = preferencesOf(reading.look, scroll, reading.eink)
             reading.copy(rendition = reflowed.copy(scroll = scroll, preferences = preferences))
         }
-        appScope.launch { places.setScroll(book.fingerprint, scroll) }
+        saveScroll(scroll)
     }
 
     /** Two pages side by side in a fixed-layout book, or one at a time. */
@@ -434,7 +438,7 @@ class ReaderViewModel(
         val fixed = reading.rendition as? Rendition.Fixed ?: return
         val layout = change(fixed.layout)
         reading { it.copy(rendition = fixed.copy(layout = layout)) }
-        appScope.launch { places.setPageLayout(book.fingerprint, layout) }
+        savePageLayout(layout)
     }
 
     private fun change(block: suspend () -> Unit) {

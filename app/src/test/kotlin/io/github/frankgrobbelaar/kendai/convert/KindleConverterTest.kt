@@ -144,7 +144,7 @@ class KindleConverterTest {
     @Test
     fun `a long chapter in an element wrapping the whole book is split, its id kept once`() {
         val text =
-            KindleSamples.mobiText(wrapper = "<font id=\"book\" size=\"3\">", paragraphs = 30)
+            KindleSamples.mobiText(wrapper = """<font id="book" size="3">""", paragraphs = 30)
         val places =
             KindleSamples.mobi(
                 file("Long.mobi"),

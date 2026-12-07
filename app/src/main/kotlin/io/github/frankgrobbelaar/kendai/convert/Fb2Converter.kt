@@ -589,10 +589,10 @@ private class Fb2Xhtml(
         val alt = escape(element.attributes["alt"].orEmpty())
         if (block) {
             out.append(
-                "<div class=\"image\"$id><img src=\"${escape(picture.name)}\" alt=\"$alt\"/></div>"
+                """<div class="image"$id><img src="${escape(picture.name)}" alt="$alt"/></div>"""
             )
         } else {
-            out.append("<img src=\"${escape(picture.name)}\" alt=\"$alt\"$id/>")
+            out.append("""<img src="${escape(picture.name)}" alt="$alt"$id/>""")
         }
     }
 

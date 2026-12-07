@@ -89,12 +89,14 @@ data class ReadBook(val fingerprint: String, val path: String) : NavKey {
     /** Whether the book is fixed pages, as a PDF or a comic is, rather than reflowed text. */
     val hasPages: Boolean
         get() = BookFormat.of(name) in PAGED
-
-    private companion object {
-        val PAGED =
-            setOf(BookFormat.Pdf, BookFormat.Cbz, BookFormat.Cbr, BookFormat.Cb7, BookFormat.Cbt)
-    }
 }
+
+/**
+ * The formats kendai's own page reader shows. Not in [ReadBook]'s companion: a serializable class's
+ * companion holds its serializer, which has to stay public.
+ */
+private val PAGED =
+    setOf(BookFormat.Pdf, BookFormat.Cbz, BookFormat.Cbr, BookFormat.Cb7, BookFormat.Cbt)
 
 /** What the reader's screen asks for: moves are reported, choices are made. */
 @Immutable

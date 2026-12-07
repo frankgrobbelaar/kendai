@@ -79,8 +79,8 @@ object Samples {
 
     /** An EPUB 3's own table of contents: the one chapter. */
     private const val NAV =
-        "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\">" +
-            "<body><nav epub:type=\"toc\"><ol><li><a href=\"text.xhtml\">Loomings</a></li></ol></nav>" +
+        """<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">""" +
+            """<body><nav epub:type="toc"><ol><li><a href="text.xhtml">Loomings</a></li></ol></nav>""" +
             "</body></html>"
 
     /** An FB2 with its title, author, series and a cover kept as Base64. */
