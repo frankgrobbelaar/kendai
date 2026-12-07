@@ -14,6 +14,7 @@ webkit = "1.17.0"
 ksp = "2.3.14"
 coil = "3.6.3"
 readium = "3.4.0"
+media3 = "1.11.0"
 pdfium = "2.0.3"
 libarchive = "1.1.7"
 jsoup = "1.23.2"
@@ -49,6 +50,8 @@ desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref 
 readium-shared = { module = "org.readium.kotlin-toolkit:readium-shared", version.ref = "readium" }
 readium-streamer = { module = "org.readium.kotlin-toolkit:readium-streamer", version.ref = "readium" }
 readium-navigator-web-reflowable = { module = "org.readium.kotlin-toolkit:readium-navigator-web-reflowable", version.ref = "readium" }
+readium-navigator-media-tts = { module = "org.readium.kotlin-toolkit:readium-navigator-media-tts", version.ref = "readium" }
+androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 pdfium = { module = "io.legere:pdfiumandroid", version.ref = "pdfium" }
 pdfium-core = { module = "io.legere:pdfiumandroid-core", version.ref = "pdfium" }
 libarchive = { module = "me.zhanghai.android.libarchive:library", version.ref = "libarchive" }

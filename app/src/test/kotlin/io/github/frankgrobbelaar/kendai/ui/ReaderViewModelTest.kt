@@ -18,6 +18,7 @@ import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderUiState
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderViewModel
@@ -96,6 +97,8 @@ class ReaderViewModelTest {
                     appScope = this@reader,
                     // Robolectric has no WebView to take offline.
                     webViews = OfflineWebViews {},
+                    readAloud =
+                        ReadAloud(RuntimeEnvironment.getApplication(), settings, this@reader),
                 )
             }
         }

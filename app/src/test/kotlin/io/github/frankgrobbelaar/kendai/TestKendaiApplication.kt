@@ -11,6 +11,7 @@ import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
 import java.io.IOException
@@ -64,6 +65,7 @@ class TestKendaiApplication : KendaiApplication() {
                     converter = BookConverter(),
                     shelf = { _, _ -> },
                 ),
+            readAloud = ReadAloud(this, settings, scope),
         )
     }
 

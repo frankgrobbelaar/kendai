@@ -125,6 +125,9 @@ dependencies {
     implementation(libs.readium.shared)
     implementation(libs.readium.streamer)
     implementation(libs.readium.navigator.web.reflowable)
+    implementation(libs.readium.navigator.media.tts)
+    // The media session read-aloud plays in, with its notification (speech/ReadAloudService.kt).
+    implementation(libs.androidx.media3.session)
     // Already in Readium's reader: kendai uses it to keep books' pages offline
     // (books/OfflineWebViews.kt).
     implementation(libs.androidx.webkit)

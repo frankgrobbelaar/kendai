@@ -1,6 +1,6 @@
 package io.github.frankgrobbelaar.kendai
 
-import android.content.Context
+import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -23,6 +23,7 @@ import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +67,8 @@ class AppContainer(
     val webViews: OfflineWebViews,
     /** Converting books, one job at a time. */
     val jobs: Jobs,
+    /** Reading a book aloud, one at a time. */
+    val readAloud: ReadAloud,
 ) {
     val front = Front()
 
@@ -81,16 +84,16 @@ class AppContainer(
 data class JobRequest(val id: Long?)
 
 /** Kendai's parts on a real device. */
-fun deviceContainer(context: Context): AppContainer {
+fun deviceContainer(application: Application): AppContainer {
     val files = DeviceFileSystem()
     val root = deviceStorageRoot()
-    val database = Room.databaseBuilder(context, LibraryDatabase::class.java, "library").build()
+    val database = Room.databaseBuilder(application, LibraryDatabase::class.java, "library").build()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val opener = BookOpener(context)
+    val opener = BookOpener(application)
     scope.launch { opener.clearLeftovers() }
     val settings =
         KendaiSettings(
-            PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") }
+            PreferenceDataStoreFactory.create { application.preferencesDataStoreFile("settings") }
         )
     val version = BuildConfig.VERSION_NAME
     val places = Places(database.places())
@@ -98,14 +101,14 @@ fun deviceContainer(context: Context): AppContainer {
         Library(
             dao = database.library(),
             files = files,
-            covers = Covers(File(context.filesDir, "covers")),
+            covers = Covers(File(application.filesDir, "covers")),
             scope = scope,
             storageRoot = root,
         )
     val jobs =
         Jobs(
             scope = scope,
-            folder = File(context.filesDir, "jobs"),
+            folder = File(application.filesDir, "jobs"),
             converter = BookConverter(),
             // A saved book takes its original's place with it, and the library finds it.
             shelf = { book, file ->
@@ -113,8 +116,8 @@ fun deviceContainer(context: Context): AppContainer {
                 places.carryOver(from = book.fingerprint, to = fingerprint)
                 library.lookSoon()
             },
-            onBusy = { JobService.start(context) },
-            onGone = { JobService.clearEnding(context, it) },
+            onBusy = { JobService.start(application) },
+            onGone = { JobService.clearEnding(application, it) },
         )
     return AppContainer(
         scope = scope,
@@ -126,9 +129,10 @@ fun deviceContainer(context: Context): AppContainer {
         opener = opener,
         places = places,
         version = version,
-        updates = Updates(version, context.cacheDir, settings, scope),
+        updates = Updates(version, application.cacheDir, settings, scope),
         webViews = OfflineWebViews(),
         jobs = jobs,
+        readAloud = ReadAloud(application, settings, scope),
     )
 }
 

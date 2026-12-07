@@ -16,17 +16,17 @@ lands on `main`:
 | 1 | Foundation | The Gradle project, linting and formatting, CI, the theme, and the app shell, with phone, tablet and e-ink layouts | Done |
 | 2 | The library on the device | All files access, picking folders, finding books, their details and covers, the home page, list and grid | Done: the first run, Home and Folders, Settings › Library folders, and Navigation 3 |
 | 3 | Reading EPUB | Readium, the place saved as you read, contents, appearance, pages or scrolling | Done: reflowable EPUB on Readium's Compose navigator, the bars, contents and appearance sheets |
-| 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | In progress: PDFs and comics on kendai's own page reader are done; fixed-layout EPUBs come after read-aloud |
+| 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | In progress: PDFs and comics on kendai's own page reader are done; fixed-layout EPUBs come next |
 | 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | Done: version 0.1.0, the downloads page, updates in Settings, and books kept offline |
-| 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | |
-| 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | |
+| 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | In progress: FB2, in 0.2.0 |
+| 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | In progress: read-aloud, in 0.5.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
-| 11 | Kindle files | MOBI, AZW and AZW3 | |
+| 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
-| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | |
+| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0 |
 | 15 | Polish | Accessibility, performance, and the small things | |
 
 Releases come early, at iteration 5, so kendai can go onto a tablet or an e-ink reader for testing
@@ -34,9 +34,10 @@ from then on.
 
 After iteration 5 the order changes, as the owner asked on 2026-12-06 ("then work on those 2
 items - file conversion (pdf, mobi, epub) - audio reading of the book, various male/female voices
-to choose from"). Converting comes next: MOBI, AZW, AZW3, FB2 and PDF to EPUB and EPUB to MOBI,
+to choose from"). Converting comes first: MOBI, AZW, AZW3, FB2 and PDF to EPUB and EPUB to MOBI,
 with the jobs and the save sheet it needs, taken from iterations 6, 11 and 14. Read-aloud follows,
-taken from iteration 7, and then the fixed-layout EPUBs that finish iteration 4.
+taken from iteration 7, and then the fixed-layout EPUBs that finish iteration 4. EPUB to AZW3
+waits (slice 4 below), so read-aloud came before it, and the fixed-layout EPUBs are next.
 
 Converting comes in slices:
 
@@ -48,7 +49,15 @@ Converting comes in slices:
 3. **PDF to EPUB**, from the PDF's text. Done: PDFs convert from the actions sheet into an EPUB of
    their paragraphs, headings, chapters and drawings, and a saved one opens about where the PDF was
    left; scans and PDFs locked with a password say so.
-4. EPUB to AZW3, the newer Kindle format.
+4. **EPUB to AZW3**, the newer Kindle format. Waiting: the documentation the Kindle reader follows
+   leaves out parts a Kindle needs (the FDST record, the SKEL and FRAG indexes, KF8's NCX tags,
+   `kindle:` links, font and resource records), so what kendai writes has to be tried on a Kindle
+   or in Amazon's Kindle Previewer. The owner decides how (asked on 2026-12-07).
+
+Read-aloud, from iteration 7, is done in 0.5.0: EPUB, FB2 and Kindle books are read aloud in the
+phone's own voices from the page on the screen, with the sentence marked and the page following,
+controls under the page and in a notification, a voice sheet with samples, speeds and a sleep
+timer.
 
 ## Left for later
 
@@ -70,15 +79,15 @@ Converting comes in slices:
   has no text; a drop cap drawn as a picture loses its letter, and one that's a word of its own,
   as "I" is, runs into the next word, as PDFs don't say there's a space. Polish, if real books
   need it.
-- **A chapter without a `<head>`** shows a blank page: Readium adds its styles there and gives up on
-  a page that has none. Such a book is invalid and rare; kendai could add the missing head as it
-  serves the page, with polish.
+- **A chapter without a `<head>`** shows a blank page, or Chrome's "Webpage not available":
+  Readium adds its styles there and gives up on a page that has none. Such a book is invalid and
+  rare; kendai could add the missing head as it serves the page, with polish.
 - **Search in PDFs and comics, and their bookmarks,** come with the reader's other tools in
   iteration 7.
 - **A comic's double pages** are shown as one picture, as big as fits. Splitting a double page
   into its halves, or giving it a spread of its own, can come with polish.
 - **PDF links and text selection** aren't followed or offered yet: pages are pictures for now.
-- **The reader's other tools:** search, bookmarks and read-aloud in the bars, Back after a jump,
+- **The reader's other tools:** search and bookmarks in the bars, Back after a jump,
   Settings › Reading defaults (pages or scrolling for each kind, the volume keys, keeping the
   screen on) and the contents sheet's Bookmarks and Highlights tabs: iteration 7.
 - **Time left in a chapter** is estimated from Readium's pages, about a thousand characters each,
@@ -91,3 +100,25 @@ Converting comes in slices:
 - **The chapter in the bars** is the contents line at the start of the page's file. Where a line
   that points inside a file (`#scene-2`) starts isn't known, so a file holding several chapters
   shows its first throughout. Finding those lines on the page can come with polish.
+- **Read-aloud for PDFs and guides:** a PDF's text could be read aloud as the PDF converter reads
+  it, and the guide reader's lines too; comics have no text. Iteration 7, with the guide reader.
+- **Read-aloud starts at a paragraph:** Readium's speech reader can't start part-way through one,
+  so a page that begins mid-paragraph is read from the page before. Starting at the page's first
+  sentence needs a change to Readium's speech reader. Polish.
+- **Read-aloud's sentences** are Readium's: its splitter ends one at "Mr." and the like, so "Mr.
+  Holmes" is read and marked as two. Polish, upstream or with a splitter of kendai's own.
+- **Read-aloud's first mark** can hide under the picture of the page while the page makes room for
+  the bar, about a second on the emulator; the voice starts at once. Polish, if it shows on a
+  phone.
+- **Reading aloud with the screen off** carried on without a wake lock on the emulator; the S24
+  decides whether one is needed. A sleep timer that stops at the end of a chapter can come with
+  polish.
+- **Read-aloud in a book written top to bottom, scrolling,** follows the voice with Readium's own
+  jumps, which hide the page a moment, and making room for the bar can lose the place: kendai
+  treats scrolling as up and down. Readium scrolls such a book sideways; following its axis rather
+  than whether it scrolls would mend both. Polish, with a vertical Japanese book and a voice for it
+  to try.
+- **Split screen:** where Android keeps its bars on the screen, the page runs under the navigation
+  bar, and the read-aloud bar covers the page's last lines. Iteration 13.
+- **Read-aloud after a jump while paused** keeps marking the sentence it was on until it plays
+  again, as Readium's speech reader says where it is only once it speaks.

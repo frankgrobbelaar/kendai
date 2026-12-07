@@ -17,6 +17,7 @@ import kotlinx.collections.immutable.persistentListOf
 import org.readium.navigator.web.common.FontFamilyDeclarations
 import org.readium.navigator.web.common.FontStyle
 import org.readium.navigator.web.common.FontWeight
+import org.readium.navigator.web.common.WebDecorationTemplates
 import org.readium.navigator.web.reflowable.ReflowableWebConfiguration
 import org.readium.navigator.web.reflowable.preferences.ReflowableWebPreferences
 import org.readium.r2.navigator.preferences.Color as ReadiumColor
@@ -153,10 +154,14 @@ private val Margins.factor: Double
 /** Literata's weights: it varies, so one file covers them all. */
 private val VARIABLE_WEIGHTS = 200..900
 
-/** The reading fonts, served to books from kendai's assets. */
+/** The reading fonts, served to books from kendai's assets, and the read-aloud sentence's mark. */
 internal val ReaderConfiguration =
     ReflowableWebConfiguration(
         servedAssets = persistentListOf("fonts/.*"),
+        decorationTemplates =
+            WebDecorationTemplates(defaultTemplates = null) {
+                set(SentenceMark::class, SentenceTemplate)
+            },
         fontFamilyDeclarations =
             FontFamilyDeclarations {
                 addFontFamilyDeclaration(ReadingFont.Literata.family) {

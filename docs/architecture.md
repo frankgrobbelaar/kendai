@@ -200,7 +200,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   when it was made and on which device.
 - **Saving:** the reader's ViewModel writes the place to Room a moment after each change, when
   kendai goes into the background, and when the book is left, in the app's scope so it finishes
-  even then. Room's write-ahead log makes each write survive the process ending.
+  even then. Room's write-ahead log makes each write survive the process ending. While the book is
+  read aloud, each sentence is the place too, as the page doesn't follow the voice while kendai is
+  out of sight; its locator holds the sentence's text, so the book opens on its page.
 - **Pages or scrolling** is kept for each book in Room beside its place; the look (theme, font,
   size, spacing, margins, justifying) is one for every book, in DataStore.
 - **Back after a jump:** the reader keeps a history of places, so Back after a jump to the
@@ -316,11 +318,60 @@ Converting books runs as jobs; downloads, file changes and Clean up will join th
 
 ## Read-aloud
 
-Readium's speech reader drives Android's `TextToSpeech` for the Readium formats and highlights what
-it's reading; the guide reader speaks line by line. It runs in a media playback foreground service
-with a media session, for the notification and headset buttons. The voices are the device's own:
-`TextToSpeech` lists the ones installed for the book's language, and the reader hears a sample of
-each before choosing. Kendai brings none.
+Readium's speech reader (`AndroidTtsNavigator`) reads the Readium formats aloud, EPUB and the FB2
+and Kindle books converted to it, driving Android's `TextToSpeech` a sentence at a time; PDFs,
+comics and the guide reader come later. `ReadAloud` keeps the one book being read (`Speech`) for
+all of kendai, and `ReadAloudService`, Media3's session service around the speech reader, keeps it
+going while kendai is out of sight, with its controls in a notification, on the lock screen and on
+headphones, where previous and next go a sentence back or on (`SentencePlayer`).
+
+- **Voices** are the device's own (`Voices`): those that read the book's language on the phone
+  itself. A voice that needs the internet, or whose data isn't on the phone yet, is left out, so a
+  book's text never leaves the phone; kendai brings none. A book that doesn't say its language, or
+  says "und", is read in the phone's. Android doesn't say whether a voice is a man's or a woman's,
+  so the voice sheet numbers them and plays a sample of each, pausing the book, which reads on as
+  the sheet closes. The speed is kept for every book, and the voice for each language. A language
+  with no voice on the phone says so, with a way into Android's text-to-speech settings, and so
+  does a page with no text after it, as a last page that's only a picture.
+- **Where it starts.** Reading starts at the page on the screen. A script in the web view showing
+  it (`PageOnScreen.kt`) counts the letters before the first line that's mostly on the screen, and
+  `startOf` (`PageInView.kt`) finds the paragraph holding that letter in the chapter's HTML, with
+  jsoup, starting the speech reader at it by a CSS selector. The speech reader starts only at a
+  paragraph's beginning, so a page that starts part-way through one is read from the page before,
+  which the page turns back to. If the page can't say, the paragraph is estimated from how far
+  through the chapter the page is, counting the text as the speech reader reads it.
+- **Following the voice.** The sentence being read is marked with a decoration, and the page turns
+  or scrolls to it as it starts. Readium's `goTo` hides the page until it's there, which would
+  flash on every sentence, so kendai finds the sentence on the page with a script of its own and
+  turns or scrolls the web view itself, as far as it takes; `goTo` is left for a sentence in a
+  chapter that isn't on the screen. A web view's scripts see the page as it was last drawn, a
+  moment behind a turn or a scroll, so the page is asked only once it has drawn where it is
+  (`postVisualStateCallback`), and scrolling distances are counted in the screen's pixels, so a
+  page made shorter that hasn't heard of it yet still answers right.
+- **The mark** (`SentenceMark`) blends into the page, multiplied into a light one and screened onto
+  a dark one, so the text stays as crisp as the rest; in e-ink it's a black underline. ReadiumCSS
+  makes everything see-through, with `!important`, where the book's colours give way to the look's,
+  so the mark's own styles are `!important` too.
+- **Room for the bar.** While a book is read aloud, the page sits above the read-aloud bar, whose
+  height is known at once, measured without the system bars. Making room lays the chapter's pages
+  out again, and Readium passes through other pages on the way back, so a picture of the page
+  (`drawToBitmap`) stands in until the reader is back and the web view has drawn, for 2 seconds at
+  most, and the same as the bar goes. Scrolling text needs neither: it shows a little less of
+  itself, or more.
+- **Keeping the place.** `PlaceKeeper` takes the reader back after anything that lays the pages out
+  again, a new look or the bar: it watches what Readium's reader shows, waits for it to stay put
+  and goes back to the sentence being read, or the reader's place, as many times as the layout
+  moves. The page isn't turned to each sentence meanwhile, as that would look like the page moving.
+  Touching or turning the page lets go of it: laid out again, it keeps to where the reader went,
+  and it goes back to the voice at the next sentence. So a link followed while listening, as to a
+  note, is a look: the voice reads on where it was.
+- **The rest of the reader.** A jump, from the contents or the slider, holds the voice and reads on
+  from the page it lands on. Leaving the book stops reading. The volume keys set the volume while a
+  book is read, rather than turning pages, and a sleep timer pauses it after 15 to 60 minutes,
+  counting on if it's paused sooner. A voice that fails stops reading, and Play tries again. The
+  speech reader splits the sentences itself, ending one at "Mr." too. Starting it isn't cancelled
+  part-way, even if the reader stops it, as it wouldn't let go of the speech engine; it's closed
+  once it has started instead.
 
 ## Clean up
 
@@ -333,8 +384,9 @@ its repository on GitHub when the user asks for a language. Tesseract and OpenCV
 Leptonica BSD, and PDFBox's Android port Apache.
 
 The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
-EPUB, described with the formats above. EPUB to AZW3 comes next, writing KF8, the newer Kindle
-format, from the same documentation as the Kindle reader.
+EPUB, described with the formats above. EPUB to AZW3, writing KF8, the newer Kindle format, waits
+for a way to check its books: the documentation the Kindle reader follows leaves out parts a Kindle
+needs, so what kendai writes has to be tried on a Kindle, or in Amazon's Kindle Previewer.
 
 ## Tablets and e-ink
 

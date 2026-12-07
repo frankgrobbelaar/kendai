@@ -59,6 +59,25 @@ object KendaiIcons {
 
     val Resume: ImageVector by lazy { filled("resume", "M8 5.5v13l10-6.5z") }
 
+    /** Read-aloud's previous sentence: back to a bar. */
+    val Previous: ImageVector by lazy { line("previous", "M6.5 6v12M18 6.5v11L9.5 12z") }
+
+    /** Read-aloud's next sentence: on to a bar. */
+    val Next: ImageVector by lazy { line("next", "M17.5 6v12M6 6.5v11l8.5-5.5z") }
+
+    /** The sleep timer's clock. */
+    val Timer: ImageVector by lazy {
+        line("timer", "M12 8v4l2.5 2.5M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16z")
+    }
+
+    /** Hearing a voice first: a speaker and its sound. */
+    val Listen: ImageVector by lazy {
+        line(
+            "listen",
+            "M4.5 9.5h3L12 5.5v13l-4.5-4h-3zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11",
+        )
+    }
+
     /** A job card's Cancel, drawn as its Pause is. */
     val Cancel: ImageVector by lazy { line("cancel", "M6 6l12 12M18 6L6 18", width = 1.8f) }
 

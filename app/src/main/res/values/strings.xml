@@ -166,6 +166,37 @@
     <string name="reader_two_pages_shown">two pages</string>
     <string name="reader_direction_pages">%1$s · %2$s</string>
 
+    <string name="read_aloud">Read aloud</string>
+    <string name="read_aloud_play">Play</string>
+    <string name="read_aloud_pause">Pause</string>
+    <string name="read_aloud_previous">Previous sentence</string>
+    <string name="read_aloud_next">Next sentence</string>
+    <string name="read_aloud_sleep">Sleep timer</string>
+    <string name="read_aloud_ends_in">Ends in %d min</string>
+    <string name="read_aloud_sleep_ends_in">Sleep timer, ends in %d min</string>
+    <string name="read_aloud_sleep_off">Off</string>
+    <plurals name="read_aloud_sleep_in">
+        <item quantity="one">In %d minute</item>
+        <item quantity="other">In %d minutes</item>
+    </plurals>
+    <string name="read_aloud_speed">%s×</string>
+    <string name="read_aloud_speed_described">Reading speed, %s×</string>
+    <string name="read_aloud_voice_name">Voice %d</string>
+    <string name="read_aloud_voice">%1$s · %2$s</string>
+    <string name="read_aloud_voice_described">%1$s, %2$s. Choose another voice</string>
+    <string name="read_aloud_failed">The voice stopped. Play to try again.</string>
+    <string name="read_aloud_voices">Voice</string>
+    <string name="read_aloud_voices_body">The voices on this phone that read %s. Android doesn\'t say which are men\'s or women\'s, so listen to each before you choose.</string>
+    <string name="read_aloud_listen">Listen to %s</string>
+    <string name="read_aloud_more_voices">Get more voices</string>
+    <string name="read_aloud_no_voice_title">No voice for %s</string>
+    <string name="read_aloud_no_voice_body">This phone has no voice that reads %s without the internet. Android\'s text-to-speech settings can add one; then kendai can read this book aloud.</string>
+    <string name="read_aloud_no_engine_title">Read-aloud couldn\'t start</string>
+    <string name="read_aloud_no_engine_body">Android\'s text-to-speech didn\'t answer. Its settings show the engine the phone uses.</string>
+    <string name="read_aloud_nothing_title">Nothing to read aloud</string>
+    <string name="read_aloud_nothing_body">There\'s no text from this page to the end of the book.</string>
+    <string name="read_aloud_open_settings">Open text-to-speech settings</string>
+
     <string name="settings_appearance">Appearance</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_system">System</string>
@@ -282,6 +313,7 @@
     </plurals>
     <string name="notification_channel_jobs">Jobs</string>
     <string name="notification_channel_jobs_body">What a job is doing, and when it\'s done</string>
+    <string name="notification_channel_read_aloud">Read aloud</string>
     <string name="job_getting_ready">Getting ready…</string>
 
     <!-- Saving what a job converted. -->

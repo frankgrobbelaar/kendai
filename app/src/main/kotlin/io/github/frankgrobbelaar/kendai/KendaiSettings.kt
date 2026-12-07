@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -83,6 +84,12 @@ data class ReadingLook(
     val justify: Boolean = true,
 )
 
+/**
+ * How books are read aloud: the speed, 1 being the voice's own, and the voice chosen for each
+ * language, by its language's code, such as "en".
+ */
+data class ReadAloudChoices(val speed: Double = 1.0, val voices: Map<String, String> = emptyMap())
+
 /** What Settings lets you choose. */
 data class Choices(
     val theme: Theme = Theme.System,
@@ -92,6 +99,7 @@ data class Choices(
     /** The folder view's; each view keeps its own. */
     val folders: SortAndView = SortAndView(),
     val reading: ReadingLook = ReadingLook(),
+    val readAloud: ReadAloudChoices = ReadAloudChoices(),
     /** Asking GitHub once a day for a new version. */
     val checkUpdates: Boolean = true,
     /** When kendai last asked GitHub, in milliseconds since the epoch; 0 if never. */
@@ -119,6 +127,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
                                     ?: Layout.List,
                         ),
                     reading = readingOf(prefs),
+                    readAloud = readAloudOf(prefs),
                     checkUpdates = prefs[CHECK_UPDATES] ?: true,
                     lastUpdateCheck = prefs[LAST_UPDATE_CHECK] ?: 0,
                 )
@@ -190,6 +199,15 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { it[READING_JUSTIFY] = justify }
     }
 
+    suspend fun setReadAloudSpeed(speed: Double) {
+        store.edit { it[READ_ALOUD_SPEED] = speed }
+    }
+
+    /** Chooses [voice] for books in [language], a language's code such as "en". */
+    suspend fun setVoice(language: String, voice: String) {
+        store.edit { it[stringPreferencesKey(VOICE + language)] = voice }
+    }
+
     suspend fun setCheckUpdates(on: Boolean) {
         store.edit { it[CHECK_UPDATES] = on }
     }
@@ -218,6 +236,20 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         )
     }
 
+    private fun readAloudOf(prefs: Preferences) =
+        ReadAloudChoices(
+            speed = prefs[READ_ALOUD_SPEED] ?: ReadAloudChoices().speed,
+            voices =
+                prefs
+                    .asMap()
+                    .entries
+                    .mapNotNull { (key, value) ->
+                        if (key.name.startsWith(VOICE)) key.name.removePrefix(VOICE) to "$value"
+                        else null
+                    }
+                    .toMap(),
+        )
+
     private inline fun <reified E : Enum<E>> enumOf(name: String?, default: E): E =
         enumValues<E>().find { it.name == name } ?: default
 
@@ -234,6 +266,10 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         val READING_SPACING = stringPreferencesKey("reading_spacing")
         val READING_MARGINS = stringPreferencesKey("reading_margins")
         val READING_JUSTIFY = booleanPreferencesKey("reading_justify")
+        val READ_ALOUD_SPEED = doublePreferencesKey("read_aloud_speed")
+
+        /** Each language's voice is kept under this and the language's code. */
+        const val VOICE = "read_aloud_voice_"
         val CHECK_UPDATES = booleanPreferencesKey("check_updates")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val OFFER = stringPreferencesKey("update_offer")

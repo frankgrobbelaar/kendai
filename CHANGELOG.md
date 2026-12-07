@@ -5,6 +5,18 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Books read aloud, in the phone's own voices.
+
+- The page bar's new button reads the book aloud from the page on the screen, marking each
+  sentence and turning the page to follow it. The bar under the page pauses and plays, goes back
+  or on a sentence, sets the speed (0.75× to 2×) and a sleep timer, and shows the voice: tapping it
+  lists the phone's voices for the book's language, each with a sample to hear, since Android
+  doesn't say which are male or female. Reading carries on with the screen off or in another app,
+  with its controls in a notification, and stops when the book is left; the volume keys set the
+  volume meanwhile, rather than turning pages. Only voices on the phone itself are used, so a
+  book's text never leaves it, and a language with no voice says so and opens Android's settings
+  for more. EPUB, Kindle and FB2 books are read aloud; PDFs and comics aren't yet.
+
 ## 0.4.0 - 2026-12-06
 
 PDFs converted to EPUB, as their text.

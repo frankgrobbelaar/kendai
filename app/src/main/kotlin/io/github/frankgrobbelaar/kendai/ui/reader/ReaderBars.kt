@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -155,25 +156,28 @@ internal fun PageBar(
     }
 }
 
-/** The night theme's button on the page bar, which turns night on or back off. */
+/**
+ * The night theme's button on the page bar, which turns night on or back off: a 44 dp tile, as on
+ * the design's read-a-book board, the same as the read-aloud one beside it.
+ */
 @Composable
 internal fun NightButton(night: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(
-        onClick = onClick,
+    val label = stringResource(if (night) R.string.reader_day else R.string.reader_night)
+    Box(
         modifier =
             modifier
                 .size(44.dp)
+                .clip(WashiCorners.Tile)
                 .border(
                     Washi.ruleWidth,
                     MaterialTheme.colorScheme.outlineVariant,
                     WashiCorners.Tile,
-                ),
+                )
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            KendaiIcons.Night,
-            contentDescription =
-                stringResource(if (night) R.string.reader_day else R.string.reader_night),
-        )
+        Icon(KendaiIcons.Night, contentDescription = null, modifier = Modifier.size(20.dp))
     }
 }
 

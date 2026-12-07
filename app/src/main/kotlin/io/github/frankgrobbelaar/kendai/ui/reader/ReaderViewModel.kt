@@ -21,15 +21,30 @@ import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.speech.PageInView
+import io.github.frankgrobbelaar.kendai.speech.ReadAloud
+import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
+import io.github.frankgrobbelaar.kendai.speech.Speech
+import io.github.frankgrobbelaar.kendai.speech.SpeechState
+import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
+import io.github.frankgrobbelaar.kendai.speech.startOf
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -75,6 +90,8 @@ sealed interface ReaderUiState {
         override val eink: Boolean,
         /** What Readium shows the book with, from the look, the layout and e-ink mode. */
         val preferences: ReflowableWebPreferences,
+        /** Reading the book aloud, if it's being read or about to be. */
+        val readAloud: ReadAloudUi? = null,
     ) : ReaderUiState {
         /** Whether the book scrolls now: e-ink turns pages, whatever was chosen. */
         val scrolling: Boolean
@@ -82,11 +99,21 @@ sealed interface ReaderUiState {
     }
 }
 
+/** Reading the book aloud: starting, reading, or why it couldn't start. */
+sealed interface ReadAloudUi {
+    data object Starting : ReadAloudUi
+
+    data class On(val speech: SpeechState) : ReadAloudUi
+
+    data class CantStart(val why: ReadAloudTrouble) : ReadAloudUi
+}
+
 /**
- * Opens a book and keeps its place: it opens where it was left, and the place is saved a moment
- * after each move, as kendai goes into the background, and as the book is left.
+ * Opens a book and keeps its place: it opens where it was left, and the place, or the sentence
+ * being read aloud, is saved a moment after each move, as kendai goes into the background, and as
+ * the book is left.
  */
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class ReaderViewModel(
     private val application: Application,
     private val book: ReadBook,
@@ -97,6 +124,7 @@ class ReaderViewModel(
     /** Where a place still being saved as the reader closes finishes saving. */
     private val appScope: CoroutineScope,
     private val webViews: OfflineWebViews,
+    private val readAloud: ReadAloud,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ReaderUiState>(ReaderUiState.Opening())
     val state: StateFlow<ReaderUiState> = mutableState.asStateFlow()
@@ -104,6 +132,16 @@ class ReaderViewModel(
     private var publication: Publication? = null
     private var pages: Pages? = null
     private val latest = MutableStateFlow<Locator?>(null)
+
+    /** Read-aloud starting, or why it couldn't, until it's reading the book. */
+    private val readAloudTrouble = MutableStateFlow<ReadAloudUi?>(null)
+    private var startingToRead: Job? = null
+
+    /** This book being read aloud, while it is. */
+    private val speaking: Flow<SpeechState?> =
+        readAloud.speech.flatMapLatest { speech ->
+            speech?.takeIf { it.publication === publication }?.state ?: flowOf(null)
+        }
 
     init {
         // The look follows Settings and the Appearance sheet, whatever the reader is showing.
@@ -116,6 +154,20 @@ class ReaderViewModel(
         viewModelScope.launch { open() }
         viewModelScope.launch {
             latest.filterNotNull().debounce(SAVE_AFTER_MILLIS).collect { save(it) }
+        }
+        viewModelScope.launch {
+            combine(speaking, readAloudTrouble) { speech, trouble ->
+                    speech?.let(ReadAloudUi::On) ?: trouble
+                }
+                .collect { readAloud -> reading { it.copy(readAloud = readAloud) } }
+        }
+        // The page follows the voice only while kendai is on the screen, so the place follows the
+        // sentence being read too, to be kept when the book is listened to out of sight.
+        viewModelScope.launch {
+            speaking
+                .mapNotNull { it?.sentence }
+                .distinctUntilChanged()
+                .collect { latest.value = it }
         }
     }
 
@@ -213,6 +265,87 @@ class ReaderViewModel(
 
     fun setJustify(justify: Boolean) = change { settings.setReadingJustify(justify) }
 
+    /** Reads the book aloud from [page], the page on the screen, or from the place it was left. */
+    fun startReadingAloud(page: PageInView?) {
+        val opened = publication ?: return
+        startingToRead?.cancel()
+        readAloudTrouble.value = ReadAloudUi.Starting
+        startingToRead = viewModelScope.launch {
+            readAloudTrouble.value =
+                readAloud.start(opened, page ?: placeInView())?.let(ReadAloudUi::CantStart)
+        }
+    }
+
+    /** Stops reading aloud, or starting to, or saying why it couldn't. */
+    fun stopReadingAloud() {
+        startingToRead?.cancel()
+        readAloudTrouble.value = null
+        publication?.let(readAloud::stop)
+    }
+
+    /** Holds the voice while the reader jumps somewhere else in the book, to read on from there. */
+    fun holdReadingAloud() {
+        speech()?.hold()
+    }
+
+    /**
+     * Reads on from [page], the page the reader jumped to, or from where it was if that's unknown.
+     */
+    fun readAloudFrom(page: PageInView?) {
+        val opened = publication ?: return
+        val speech = speech() ?: return
+        viewModelScope.launch { speech.readOn(page?.let { startOf(opened, it) }) }
+    }
+
+    fun playOrPause() {
+        speech()?.playOrPause()
+    }
+
+    fun previousSentence() {
+        speech()?.previous()
+    }
+
+    fun nextSentence() {
+        speech()?.next()
+    }
+
+    fun setReadingSpeed(speed: Double) {
+        speech()?.setSpeed(speed)
+    }
+
+    /** Pauses reading aloud [minutes] from now, or not at all for null. */
+    fun sleepIn(minutes: Int?) {
+        speech()?.sleepIn(minutes)
+    }
+
+    fun chooseVoice(voice: VoiceChoice) {
+        speech()?.choose(voice)
+    }
+
+    /** Says the sentence being read in [voice], to hear it before choosing it. */
+    fun sampleVoice(voice: VoiceChoice) {
+        speech()?.sample(voice)
+    }
+
+    fun stopSample() {
+        speech()?.stopSample()
+    }
+
+    fun refreshVoices() {
+        speech()?.refreshVoices()
+    }
+
+    /** What's reading this book aloud, if anything is. */
+    private fun speech(): Speech? =
+        readAloud.speech.value?.takeIf { it.publication === publication }
+
+    /** The place the book was left, as a page on the screen, for want of the page itself. */
+    private fun placeInView(): PageInView? =
+        latest.value?.let { place ->
+            val progression = place.locations.progression ?: 0.0
+            PageInView(place.href, progression, progression, scrolls = true)
+        }
+
     /** Pages or scrolling, for this book. */
     fun setScroll(scroll: Boolean) {
         reading { it.copy(scroll = scroll, preferences = preferencesOf(it.look, scroll, it.eink)) }
@@ -242,6 +375,8 @@ class ReaderViewModel(
     override fun onCleared() {
         val place = latest.value
         val opened = publication
+        // Read-aloud reads the book, so it stops before the book is closed.
+        opened?.let(readAloud::stop)
         // The last place is saved, and only then is the book closed, whether or not that works.
         appScope.launch {
             try {
@@ -268,6 +403,7 @@ class ReaderViewModel(
                     einkScreen = container.einkScreen,
                     appScope = container.scope,
                     webViews = container.webViews,
+                    readAloud = container.readAloud,
                 )
             }
         }
