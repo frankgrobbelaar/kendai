@@ -6,6 +6,9 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,8 +33,10 @@ class GuidesTest {
     private suspend fun open(file: File, fingerprint: String = "starfall"): Guide =
         (guides.open(file.path, fingerprint) as Opening.Ready).book
 
-    private fun keptIndex(fingerprint: String = "starfall"): GuideIndex =
-        DataInputStream(File(cache, "$fingerprint.index").inputStream()).use(GuideIndex::read)
+    private fun keptIndex(file: File, fingerprint: String = "starfall"): GuideIndex =
+        DataInputStream(File(cache, "$fingerprint.index").inputStream()).use {
+            GuideIndex.read(it, file.length(), file.lastModified())
+        }
 
     @Test
     fun `a guide opens with all its lines, each read from the file as it's wanted`() = runTest {
@@ -69,7 +74,7 @@ class GuidesTest {
         val file = write("Starfall.txt", SampleGuides.starfall())
         val index = open(file).use { it.index }
 
-        val kept = keptIndex()
+        val kept = keptIndex(file)
         assertEquals(index.lines, kept.lines)
         assertEquals((0 until index.lines).map(index::endOf), (0 until kept.lines).map(kept::endOf))
         assertEquals(index.sections, kept.sections)
@@ -89,7 +94,7 @@ class GuidesTest {
         file.setLastModified(file.lastModified() + 60_000)
 
         open(file, "notes").use { assertEquals(3, it.index.lines) }
-        assertEquals(3, keptIndex("notes").lines)
+        assertEquals(3, keptIndex(file, "notes").lines)
     }
 
     @Test
@@ -100,7 +105,7 @@ class GuidesTest {
         File(cache, "starfall.index").writeText("Not an index at all")
 
         open(file).use { assertEquals(lines, it.index.lines) }
-        assertEquals(lines, keptIndex().lines)
+        assertEquals(lines, keptIndex(file).lines)
     }
 
     @Test
@@ -141,14 +146,67 @@ class GuidesTest {
     }
 
     @Test
+    fun `a guide says how far it has read as it's first read through, and the next time opens at once`() =
+        runTest {
+            val file = write("Long.txt", SampleGuides.starfall(LONG_TURNS))
+            val first = mutableListOf<Float>()
+
+            guides.open(file.path, "long", onProgress = first::add).let {
+                (it as Opening.Ready).book.close()
+            }
+
+            assertTrue(first.size >= 10)
+            assertTrue(first.all { it > 0f && it < 1f })
+            assertEquals(first.sorted(), first)
+            val again = mutableListOf<Float>()
+            guides.open(file.path, "long", onProgress = again::add).let {
+                (it as Opening.Ready).book.close()
+            }
+            assertTrue(again.isEmpty())
+        }
+
+    @Test
+    fun `a guide left while it's first read through stops being read, and keeps nothing`() =
+        runTest {
+            val file = write("Long.txt", SampleGuides.starfall(LONG_TURNS))
+            val done = mutableListOf<Float>()
+            lateinit var opening: Job
+
+            opening = launch {
+                guides.open(file.path, "long") { now ->
+                    done += now
+                    if (now > 0.1f) opening.cancel()
+                }
+            }
+            opening.join()
+
+            assertTrue(opening.isCancelled)
+            assertTrue(done.last() < 0.2f)
+            assertFalse(File(cache, "long.index").exists())
+        }
+
+    @Test
+    fun `a guide of more lines than kendai can keep track of doesn't open, saying it's too big`() =
+        runTest {
+            val few = Guides(cache, mostLines = 100)
+            val most = write("Most.txt", buildString { repeat(100) { appendLine("Line $it") } })
+            val more = write("More.txt", buildString { repeat(101) { appendLine("Line $it") } })
+
+            (few.open(most.path, "most") as Opening.Ready).book.close()
+            assertEquals(Opening.Failed(OpenFailure.TooBig), few.open(more.path, "more"))
+        }
+
+    @Test
     fun `an index that's damaged, or isn't one, isn't read`() {
         fun bytesOf(index: GuideIndex) =
             ByteArrayOutputStream().also { DataOutputStream(it).use(index::write) }.toByteArray()
-        fun read(bytes: ByteArray) =
-            DataInputStream(ByteArrayInputStream(bytes)).use(GuideIndex::read)
-        fun index(starts: IntArray, sections: List<GuideSection> = emptyList()) =
+        fun read(bytes: ByteArray, length: Long = 12, modified: Long = 0) =
+            DataInputStream(ByteArrayInputStream(bytes)).use {
+                GuideIndex.read(it, length, modified)
+            }
+        fun index(starts: IntArray, sections: List<GuideSection> = emptyList(), length: Long = 12) =
             GuideIndex(
-                length = 12,
+                length = length,
                 modified = 0,
                 encoding = GuideEncoding.Utf8,
                 starts = starts,
@@ -168,5 +226,24 @@ class GuidesTest {
         assertThrows(IOException::class.java) {
             read(bytesOf(index(intArrayOf(0, 4, 12), listOf(GuideSection(5, null, "Late")))))
         }
+        // An index of the guide as it was, before it changed, isn't read at all.
+        assertThrows(IOException::class.java) { read(good, length = 13) }
+        assertThrows(IOException::class.java) { read(good, modified = 1) }
+        // Nor one that says more lines follow than it has bytes for, however long the guide.
+        val huge = 3_000_000_000L
+        val counted = bytesOf(index(intArrayOf(0, 4, 12), length = huge))
+        ByteBuffer.wrap(counted).putInt(STARTS_COUNT_AT, Int.MAX_VALUE - 8)
+        assertThrows(IOException::class.java) { read(counted, length = huge) }
+    }
+
+    private companion object {
+        /** A guide long enough to take a while to read through. */
+        const val LONG_TURNS = 16_000
+
+        /**
+         * Where an index says how many line starts follow: after its mark, version, length, time
+         * and encoding.
+         */
+        const val STARTS_COUNT_AT = 4 + 4 + 8 + 8 + 1
     }
 }

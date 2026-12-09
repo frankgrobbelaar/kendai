@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.guide
 
+import android.os.Bundle
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
@@ -13,7 +14,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import io.github.frankgrobbelaar.kendai.places.GuidePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import kotlin.math.roundToInt
@@ -41,6 +41,19 @@ internal class GuideScroll(start: GuidePlace, private val scope: CoroutineScope)
     /** Where to go once the rows are known; after that, the place is the list's. */
     private var pending by mutableStateOf<GuidePlace?>(start)
 
+    /**
+     * The line a pinch zooms on, to keep where it is as the rows next change height; else the line
+     * at the top of the screen stays at the top.
+     */
+    private var anchor: Anchor? = null
+
+    /**
+     * The place last gone to, and where the list put it: while the list stays there, the place is
+     * the one gone to, exactly, so rounding to pixels doesn't drift it as the window keeps changing
+     * size, as while split screen's divider is dragged.
+     */
+    private var went: Went? = null
+
     /** Whether turns are made at once, as in e-ink, rather than scrolled to. */
     var instant = false
 
@@ -53,11 +66,11 @@ internal class GuideScroll(start: GuidePlace, private val scope: CoroutineScope)
         if (pending != null || height == 0) return null
         val visible = list.layoutInfo.visibleItemsInfo
         if (visible.isEmpty()) return null
+        val line = list.firstVisibleItemIndex
+        val offset = list.firstVisibleItemScrollOffset
         val place =
-            GuidePlace(
-                line = list.firstVisibleItemIndex,
-                down = list.firstVisibleItemScrollOffset.toFloat() / height,
-            )
+            went?.takeIf { it.line == line && it.offset == offset }?.place
+                ?: GuidePlace(line, down = offset.toFloat() / height)
         return GuideWhere(place, visible.first().index..visible.last().index)
     }
 
@@ -67,29 +80,52 @@ internal class GuideScroll(start: GuidePlace, private val scope: CoroutineScope)
         return visible.isNotEmpty() && line in visible.first().index..visible.last().index
     }
 
-    /** How many rows the screen shows whole. */
-    val rows: Int
-        get() = if (rowHeight == 0) 0 else viewport() / rowHeight
+    /** How tall the screen is, in pixels. */
+    val height: Int
+        get() = viewport()
 
     /**
-     * Rows of text are [height] pixels tall now, as when the window changes size: the screen stays
-     * at the same place in the guide.
+     * Rows of text are [height] pixels tall, as they are once the guide is set, and again when the
+     * window changes size or the guide is zoomed: the screen stays at the same place in the guide,
+     * or the line a pinch zooms on stays under it.
      */
     fun layOut(height: Int) {
-        val place = Snapshot.withoutReadObservation { pending ?: where()?.place }
+        if (height == rowHeight && pending == null) {
+            anchor = null
+            return
+        }
+        val kept = anchor ?: (pending ?: where()?.place)?.let { Anchor(it, fromTop = 0) }
         rowHeight = height
         pending = null
-        if (place != null) goTo(place)
+        anchor = null
+        if (kept != null) goTo(kept.place, kept.fromTop)
     }
 
-    /** Goes to [place] at once. */
-    fun goTo(place: GuidePlace) {
-        val height = Snapshot.withoutReadObservation { rowHeight }
+    /**
+     * Keeps the line [y] pixels down the screen where it is as the rows next change height, as a
+     * pinch zooms in or out on it.
+     */
+    fun keepAt(y: Float) {
+        val height = rowHeight.takeIf { it > 0 } ?: return
+        val at = y.roundToInt()
+        val item =
+            list.layoutInfo.visibleItemsInfo.firstOrNull {
+                at in it.offset until it.offset + it.size
+            } ?: return
+        anchor = Anchor(GuidePlace(item.index, down = (y - item.offset) / height), at)
+    }
+
+    /** Goes to [place] at once, bringing it [fromTop] pixels down the screen. */
+    fun goTo(place: GuidePlace, fromTop: Int = 0) {
+        val height = rowHeight
         if (height == 0) {
             pending = place
             return
         }
-        list.requestScrollToItem(place.line, (place.down * height).roundToInt())
+        val offset = (place.down * height).roundToInt() - fromTop
+        // Before the line, the list goes back through the lines above it.
+        list.requestScrollToItem(place.line, offset)
+        went = if (fromTop == 0) Went(place, place.line, offset) else null
     }
 
     /** Turns a screen, as a tap at the side or a page key does. */
@@ -126,16 +162,31 @@ internal class GuideScroll(start: GuidePlace, private val scope: CoroutineScope)
 
     private fun viewport(): Int = list.layoutInfo.viewportSize.height
 
+    /** A place to keep [fromTop] pixels down the screen. */
+    private class Anchor(val place: GuidePlace, val fromTop: Int)
+
+    /** A [place] gone to, which put the list's [offset] pixels down [line]. */
+    private class Went(val place: GuidePlace, val line: Int, val offset: Int)
+
     companion object {
+        /** Keeps the line, as a whole number, and how far down it the screen's top is. */
         fun saver(scope: CoroutineScope) =
-            Saver<GuideScroll, List<Float>>(
+            Saver<GuideScroll, Bundle>(
                 save = { scroll ->
-                    val place = scroll.pending ?: scroll.where()?.place
-                    place?.let { listOf(it.line.toFloat(), it.down) }
+                    (scroll.pending ?: scroll.where()?.place)?.let { place ->
+                        Bundle().apply {
+                            putInt(LINE, place.line)
+                            putFloat(DOWN, place.down)
+                        }
+                    }
                 },
-                restore = { (line, down) -> GuideScroll(GuidePlace(line.toInt(), down), scope) },
+                restore = { kept ->
+                    GuideScroll(GuidePlace(kept.getInt(LINE), kept.getFloat(DOWN)), scope)
+                },
             )
 
+        private const val LINE = "line"
+        private const val DOWN = "down"
         private const val MOST_OF_A_SCREEN = 0.9f
     }
 }

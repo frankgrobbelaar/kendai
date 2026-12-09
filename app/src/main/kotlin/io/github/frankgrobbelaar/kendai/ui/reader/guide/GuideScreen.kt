@@ -39,7 +39,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -54,6 +56,7 @@ import io.github.frankgrobbelaar.kendai.places.GuidePlace
 import io.github.frankgrobbelaar.kendai.places.toGuidePlace
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
 import io.github.frankgrobbelaar.kendai.ui.reader.BackOffer
 import io.github.frankgrobbelaar.kendai.ui.reader.BackTo
 import io.github.frankgrobbelaar.kendai.ui.reader.BarIcons
@@ -76,6 +79,9 @@ import io.github.frankgrobbelaar.kendai.ui.reader.pageAt
 import io.github.frankgrobbelaar.kendai.ui.reader.readerColors
 import io.github.frankgrobbelaar.kendai.ui.reader.rememberFindsScroll
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -140,7 +146,7 @@ fun GuideScreen(
     ReaderTheme(colors) {
         val page = Modifier.fillMaxSize().background(colors.background)
         when (state) {
-            is GuideUiState.Opening -> Box(modifier.then(page))
+            is GuideUiState.Opening -> GuideOpening(state, onBack, modifier.then(page))
             is GuideUiState.Failed ->
                 Box(modifier.then(page)) { Failed(state.why, state.name, onBack) }
             is GuideUiState.Reading -> Reading(state, actions, leaving, onBack, modifier.then(page))
@@ -159,8 +165,10 @@ private fun Reading(
     var barShown by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf(GuideSheet.None) }
     val scroll = rememberGuideScroll(state.start)
+    val zoom = rememberGuideZoom(state.start.size)
     var found by rememberFoundWords(scroll)
-    GuideEffects(state, scroll, barShown, leaving, searching = sheet == GuideSheet.Search, actions)
+    val searching = sheet == GuideSheet.Search
+    GuideEffects(state, scroll, zoom, barShown, leaving, searching, actions)
     val jumps = rememberGuideJumps(scroll, actions, canGoBack = state.jumps.latest != null)
     val onTap =
         remember(scroll) {
@@ -168,6 +176,7 @@ private fun Reading(
         }
     val onLink =
         remember(jumps) { { section: GuideSection -> jumps.jumpTo(GuidePlace(section.line)) } }
+    val barActions = rememberBarActions(barShown, onTap)
     BoxWithConstraints(modifier) {
         // In half of a phone's screen, beside a game, the guide keeps all the height it can.
         val short = maxHeight < SHORT_WINDOW
@@ -176,11 +185,13 @@ private fun Reading(
             GuideText(
                 state = state,
                 scroll = scroll,
+                zoom = zoom,
                 found = found,
                 short = short,
                 footShown = barShown || !short,
                 onLink = onLink,
                 onTap = onTap,
+                barActions = barActions,
                 onBackTo = jumps::back,
                 modifier = Modifier.weight(1f),
             )
@@ -197,35 +208,83 @@ private fun Reading(
             }
         }
     }
-    fun goFromSheet(place: GuidePlace) {
-        sheet = GuideSheet.None
-        jumps.jumpTo(place)
+    ReadingSheets(
+        sheet = sheet,
+        state = state,
+        actions = actions,
+        scroll = scroll,
+        jumps = jumps,
+        onMark = { found = it },
+        onClose = { sheet = GuideSheet.None },
+    )
+}
+
+/**
+ * What TalkBack offers on each of the guide's lines, as it can't tap the middle of the guide: to
+ * show the page bar, or to hide it while it's [shown], as [onTap] in the middle does.
+ */
+@Composable
+private fun rememberBarActions(
+    shown: Boolean,
+    onTap: (PageTurn?) -> Unit,
+): ImmutableList<CustomAccessibilityAction> {
+    val label = stringResource(if (shown) R.string.reader_hide_bar else R.string.reader_show_bar)
+    return remember(label, onTap) {
+        persistentListOf(
+            CustomAccessibilityAction(label) {
+                onTap(null)
+                true
+            }
+        )
+    }
+}
+
+/**
+ * The [sheet] open over the guide, if one is. A section, bookmark or find chosen in it closes it
+ * and [jumps] there; a find's words go to [onMark] to be marked, and come a third of the way down
+ * the screen.
+ */
+@Composable
+private fun ReadingSheets(
+    sheet: GuideSheet,
+    state: GuideUiState.Reading,
+    actions: GuideActions,
+    scroll: GuideScroll,
+    jumps: GuideJumps,
+    onMark: (FoundWords) -> Unit,
+    onClose: () -> Unit,
+) {
+    fun go(place: GuidePlace, fromTop: Int = 0) {
+        onClose()
+        jumps.jumpTo(place, fromTop)
     }
     GuideSheets(
         sheet = sheet,
         state = state,
         actions = actions,
-        onSection = { goFromSheet(GuidePlace(it.line)) },
-        onBookmark = { bookmark -> bookmark.locator.toGuidePlace()?.let(::goFromSheet) },
+        onSection = { go(GuidePlace(it.line)) },
+        onBookmark = { bookmark -> bookmark.locator.toGuidePlace()?.let(::go) },
         onFind = { find ->
             val at = find.at
-            found = FoundWords(at.line, at.column, at.endLine, at.endColumn)
-            // The words come a third of the way down the screen, under the lines before them.
-            goFromSheet(GuidePlace((at.line - scroll.rows / FIND_AT).coerceAtLeast(0)))
+            onMark(FoundWords(at.line, at.column, at.endLine, at.endColumn))
+            // Under the lines before them, however many rows those take.
+            go(GuidePlace(at.line), fromTop = scroll.height / FIND_AT)
         },
-        onDismiss = { sheet = GuideSheet.None },
+        onDismiss = onClose,
     )
 }
 
 /**
  * What the reader does around the guide: turns a screen with the page-turn buttons, and the volume
  * keys unless Settings says not to, while the search doesn't have the keys; keeps the screen on if
- * Settings says to; and says where the screen is as it moves, until the guide is [leaving].
+ * Settings says to; and says where the screen is, and how far it's zoomed, as it moves, until the
+ * guide is [leaving].
  */
 @Composable
 private fun GuideEffects(
     state: GuideUiState.Reading,
     scroll: GuideScroll,
+    zoom: GuideZoom,
     barShown: Boolean,
     leaving: Boolean,
     searching: Boolean,
@@ -243,28 +302,31 @@ private fun GuideEffects(
     // E-ink shows each screen at once: what's in between would only smear.
     val eink = state.eink
     SideEffect { scroll.instant = eink }
-    LaunchedEffect(scroll, leaving, actions) {
+    LaunchedEffect(scroll, zoom, leaving, actions) {
         if (!leaving) {
-            snapshotFlow { scroll.where() }
+            snapshotFlow { scroll.where()?.let { it.place.copy(size = zoom.size) to it.shown } }
                 .filterNotNull()
-                .collect { where -> actions.onMove(where.place, where.shown) }
+                .collect { (place, shown) -> actions.onMove(place, shown) }
         }
     }
 }
 
 /**
- * The guide's lines, fitted to the width, with the way back after a jump over them. The bottom of
- * the window is kept clear unless the [footShown] does that.
+ * The guide's lines, fitted to the width or as [zoom] has them, with the way back after a jump over
+ * them, and TalkBack's [barActions] on each. The bottom of the window is kept clear unless the
+ * [footShown] does that.
  */
 @Composable
 private fun GuideText(
     state: GuideUiState.Reading,
     scroll: GuideScroll,
+    zoom: GuideZoom,
     found: FoundWords?,
     short: Boolean,
     footShown: Boolean,
     onLink: (GuideSection) -> Unit,
     onTap: (PageTurn?) -> Unit,
+    barActions: ImmutableList<CustomAccessibilityAction>,
     onBackTo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -275,26 +337,23 @@ private fun GuideText(
                 .only(WindowInsetsSides.Bottom)
                 .asPaddingValues()
                 .calculateBottomPadding()
-    Box(modifier.fillMaxWidth().guideTaps(scroll.list, state.eink, onTap)) {
+    Box(modifier.fillMaxWidth().guideTaps(scroll.list, zoom, state.eink, onTap)) {
         BoxWithConstraints(
             Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = if (short) 12.dp else 16.dp,
-                    bottom = bottom,
-                )
+                .padding(top = if (short) 12.dp else 16.dp, bottom = bottom)
         ) {
-            val layout = rememberGuideLayout(state.lines.index.columns, maxWidth)
-            LaunchedEffect(scroll, layout.rowHeight) { scroll.layOut(layout.rowHeight) }
+            val layout = rememberGuideLayout(state.lines.index.columns, maxWidth, zoom.size)
             GuidePage(
                 lines = state.lines,
                 scroll = scroll,
+                zoom = zoom,
                 layout = layout,
                 eink = state.eink,
                 found = found,
                 onLink = onLink,
+                actions = barActions,
+                modifier = Modifier.fillMaxSize(),
             )
         }
         val from = state.jumps.latest?.from
@@ -308,6 +367,60 @@ private fun GuideText(
             onBack = onBackTo,
             onStartAgain = {},
         )
+    }
+}
+
+/**
+ * A guide opening: the bar over it, with its title and the way back, which stops it opening. The
+ * first time, a guide is read through, which takes a while if it's long, so after a moment it says
+ * how far that's got.
+ */
+@Composable
+private fun GuideOpening(
+    state: GuideUiState.Opening,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(SLOW_OPEN_MILLIS)
+        slow = true
+    }
+    val colors = MaterialTheme.colorScheme
+    Column(modifier) {
+        KendaiTopBar(
+            title = state.title,
+            onBack = onBack,
+            modifier =
+                Modifier.windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                    )
+                ),
+        )
+        if (slow) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 40.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    stringResource(R.string.reader_guide_reading, (state.done * PERCENT).toInt()),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                ProgressLine(
+                    fraction = state.done,
+                    track = colors.outlineVariant,
+                    fill = colors.primary,
+                )
+                Text(
+                    stringResource(R.string.reader_guide_reading_once),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }
 
@@ -359,6 +472,8 @@ private fun GuideTopBar(
                 if (state.here.isEmpty()) actions.bookmark()
                 else actions.bookmarks.remove(state.here)
             },
+            bookmarkLabel = stringResource(R.string.reader_bookmark_line),
+            removeLabel = stringResource(R.string.reader_unbookmark_line),
         )
     }
 }
@@ -513,9 +628,10 @@ private fun rememberFoundWords(scroll: GuideScroll): MutableState<FoundWords?> {
 /** The reader's jumps to a place, which [scroll] makes and [actions] keeps. */
 @Stable
 private class GuideJumps(private val scroll: GuideScroll, private val actions: GuideActions) {
-    fun jumpTo(place: GuidePlace) {
+    /** Jumps to [place], bringing it [fromTop] pixels down the screen. */
+    fun jumpTo(place: GuidePlace, fromTop: Int = 0) {
         actions.jumped(place)
-        scroll.goTo(place)
+        scroll.goTo(place, fromTop)
     }
 
     /** Back to the place the latest jump started, if there's one. */
@@ -542,3 +658,7 @@ private val SHORT_WINDOW = 480.dp
 
 /** Found words come this share of the way down the screen. */
 private const val FIND_AT = 3
+
+/** How long a guide takes to open before it says how far it's got reading it through. */
+private const val SLOW_OPEN_MILLIS = 300L
+private const val PERCENT = 100

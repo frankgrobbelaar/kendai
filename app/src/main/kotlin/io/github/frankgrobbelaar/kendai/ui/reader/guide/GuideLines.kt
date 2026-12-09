@@ -73,3 +73,15 @@ class GuideLines internal constructor(private val guide: Guide) {
         const val AHEAD = 96
     }
 }
+
+/**
+ * Whether [line] says something in words: two letters or digits at least, as a rule across the page
+ * or a picture drawn in symbols doesn't.
+ */
+internal fun hasWords(line: String): Boolean {
+    var found = 0
+    for (letter in line) {
+        if (letter.isLetterOrDigit() && ++found == 2) return true
+    }
+    return false
+}

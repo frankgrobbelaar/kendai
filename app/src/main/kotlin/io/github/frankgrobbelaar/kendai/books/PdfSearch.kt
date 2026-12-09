@@ -124,7 +124,7 @@ internal class SearchText(val text: String, private val from: IntArray) {
  * split, and stays otherwise, as in "1990-2000" or "Jean-Pierre". A word that has a hyphen of its
  * own and is split there is found without it, as pdf.js finds it.
  */
-internal fun searchTextOf(page: String): SearchText {
+internal fun searchTextOf(page: CharSequence): SearchText {
     val text = StringBuilder(page.length)
     val from = IntArray(page.length)
     fun keep(letter: Char, at: Int) {
@@ -151,14 +151,14 @@ internal fun searchTextOf(page: String): SearchText {
             else -> keep(letter, at++)
         }
     }
-    return SearchText(text.toString(), from.copyOf(text.length))
+    return SearchText(text.toString(), from)
 }
 
 /**
  * Where the next line starts, after its leading spaces, if the line ends at [at], after any spaces;
  * [NO_LINE] if it doesn't end there.
  */
-private fun nextLineAfter(page: String, at: Int): Int {
+private fun nextLineAfter(page: CharSequence, at: Int): Int {
     var next = at
     while (next < page.length && page[next].isWhitespace() && page[next] !in LINE_BREAKS) next++
     if (next == page.length || page[next] !in LINE_BREAKS) return NO_LINE

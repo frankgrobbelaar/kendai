@@ -114,22 +114,28 @@ internal fun ReaderTopBar(
     }
 }
 
-/** The bookmark in the bar over the page: filled in the seal while the page is [bookmarked]. */
+/**
+ * The bookmark in the bar over the page: filled in the seal while the page is [bookmarked]. It says
+ * it bookmarks the page, or removes the page's bookmark, unless it's told what to say instead, as
+ * [bookmarkLabel] and [removeLabel].
+ */
 @Composable
 internal fun BookmarkButton(
     bookmarked: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    bookmarkLabel: String = stringResource(R.string.reader_bookmark),
+    removeLabel: String = stringResource(R.string.reader_unbookmark),
 ) {
     IconButton(onClick = onClick, modifier = modifier) {
         if (bookmarked) {
             Icon(
                 KendaiIcons.Bookmarked,
-                contentDescription = stringResource(R.string.reader_unbookmark),
+                contentDescription = removeLabel,
                 tint = MaterialTheme.colorScheme.primary,
             )
         } else {
-            Icon(KendaiIcons.Keep, contentDescription = stringResource(R.string.reader_bookmark))
+            Icon(KendaiIcons.Keep, contentDescription = bookmarkLabel)
         }
     }
 }

@@ -8,9 +8,15 @@ import kotlinx.collections.immutable.toPersistentList
 
 /**
  * A jump the reader made: from [from], on page [fromPage], to the page it [landedOn] once it got
- * there.
+ * there. Reading on more than [readOn] pages from there forgets it.
  */
-@Immutable data class Jump<out P>(val from: P, val fromPage: Int, val landedOn: Int? = null)
+@Immutable
+data class Jump<out P>(
+    val from: P,
+    val fromPage: Int,
+    val landedOn: Int? = null,
+    val readOn: Int = Jumps.READ_ON_PAGES,
+)
 
 /**
  * The reader's jumps that Back can undo, the latest last: to a line of the contents, a link, a
@@ -31,14 +37,15 @@ data class Jumps<P>(
         get() = made.lastOrNull()
 
     /**
-     * A jump from [from], on page [fromPage], is on its way. One made while the latest is still on
-     * its way goes back to where that one started.
+     * A jump from [from], on page [fromPage], is on its way; reading on more than [readOn] pages
+     * from where it lands forgets it. One made while the latest is still on its way goes back to
+     * where that one started.
      */
-    fun jumping(from: P, fromPage: Int): Jumps<P> {
+    fun jumping(from: P, fromPage: Int, readOn: Int = READ_ON_PAGES): Jumps<P> {
         if (underWay > 0 && made.isNotEmpty() && latest?.landedOn == null) {
             return copy(underWay = underWay + 1)
         }
-        val more = made.adding(Jump(from, fromPage))
+        val more = made.adding(Jump(from, fromPage, readOn = readOn))
         return Jumps(if (more.size > MOST_JUMPS) more.removingAt(0) else more, underWay + 1)
     }
 
@@ -65,13 +72,14 @@ data class Jumps<P>(
 
     /** The reader is on [page]: far enough from where the latest jump landed, they've read on. */
     fun movedTo(page: Int): Jumps<P> {
-        val landed = latest?.landedOn ?: return this
-        if (underWay > 0 || abs(page - landed) <= READ_ON_PAGES) return this
+        val jump = latest ?: return this
+        val landed = jump.landedOn ?: return this
+        if (underWay > 0 || abs(page - landed) <= jump.readOn) return this
         return Jumps()
     }
 
-    private companion object {
-        const val MOST_JUMPS = 20
+    companion object {
+        private const val MOST_JUMPS = 20
 
         /** How many pages from where a jump landed the reader can go and still go back. */
         const val READ_ON_PAGES = 5
@@ -85,7 +93,7 @@ data class Jumps<P>(
 fun <P> keptJumps(jumps: Jumps<P>, write: (P) -> String): ArrayList<String> =
     jumps.made.mapNotNullTo(ArrayList()) { jump ->
         jump.landedOn?.let { landedOn ->
-            listOf(jump.fromPage.toString(), landedOn.toString(), write(jump.from))
+            listOf(jump.fromPage, landedOn, jump.readOn, write(jump.from))
                 .joinToString(KEPT_SEPARATOR)
         }
     }
@@ -97,15 +105,18 @@ fun <P> keptJumps(jumps: Jumps<P>, write: (P) -> String): ArrayList<String> =
 fun <P : Any> jumpsKept(kept: List<String>?, read: (String) -> P?): Jumps<P> {
     val made =
         kept.orEmpty().mapNotNull { line ->
-            val parts = line.split(KEPT_SEPARATOR, limit = 3)
-            val fromPage = parts.getOrNull(0)?.toIntOrNull()
-            val landedOn = parts.getOrNull(1)?.toIntOrNull()
-            val from = parts.getOrNull(2)?.let(read)
-            if (fromPage == null || landedOn == null || from == null) null
-            else Jump(from, fromPage, landedOn)
+            val parts = line.split(KEPT_SEPARATOR, limit = KEPT_PARTS)
+            // Where it started and landed, and how far it can be read on, are numbers.
+            val numbers = parts.dropLast(1).mapNotNull(String::toIntOrNull)
+            val from = parts.getOrNull(KEPT_PARTS - 1)?.let(read)
+            if (numbers.size < KEPT_PARTS - 1 || from == null) null
+            else Jump(from, fromPage = numbers[0], landedOn = numbers[1], readOn = numbers[2])
         }
     return Jumps(made.toPersistentList())
 }
+
+/** A kept jump's parts: where it started and landed, how far it can be read on, and its place. */
+private const val KEPT_PARTS = 4
 
 /** Between the parts of a kept jump; where it started goes last, so it may hold anything. */
 private const val KEPT_SEPARATOR = "\n"

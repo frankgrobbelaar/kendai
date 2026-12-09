@@ -7,8 +7,11 @@ import org.junit.Test
 class GuideSectionsTest {
     private fun sectionsOf(text: String): FoundSections {
         val lines = text.lines()
-        val finder = SectionFinder(lines.size)
-        lines.forEach(finder::add)
+        val finder = SectionFinder(lines.size, GuideEncoding.Utf8)
+        for (line in lines) {
+            val bytes = line.toByteArray()
+            finder.add(bytes, bytes.size)
+        }
         return finder.finish()
     }
 
@@ -72,6 +75,147 @@ class GuideSectionsTest {
             found.sections.map { lines[it.line] },
         )
         assertTrue(found.sections.all { it.code == null })
+    }
+
+    @Test
+    fun `a contents title's section starts at its heading, not a line before it that only says it`() {
+        val text =
+            """
+            GUIDE
+
+            Table of Contents
+
+            1. Introduction
+            2. Walkthrough
+            3. Items
+            4. Credits
+
+
+            1. INTRODUCTION
+            ===============
+            Welcome.
+
+            2. WALKTHROUGH
+            ==============
+            First area.
+            Items
+            - Potion
+            - Ether
+            More walking.
+
+            3. ITEMS
+            ========
+            All the items.
+
+            4. CREDITS
+            ==========
+            Thanks.
+            """
+                .trimIndent()
+        val lines = text.lines()
+
+        val found = sectionsOf(text)
+
+        assertEquals(SectionsFrom.Contents, found.from)
+        assertEquals(
+            listOf("1. INTRODUCTION", "2. WALKTHROUGH", "3. ITEMS", "4. CREDITS"),
+            found.sections.map { lines[it.line] },
+        )
+    }
+
+    @Test
+    fun `a contents title's section starts at a short line of its own, if no heading says it`() {
+        val text =
+            """
+            Contents
+            Getting started
+            Boss tactics
+
+
+            Getting started
+            Pick the knight; the mage is hard early on, whatever the forums say.
+            Boss tactics
+            Stay behind the pillars until the second phase starts, then dodge left.
+            """
+                .trimIndent()
+
+        val found = sectionsOf(text)
+
+        assertEquals(SectionsFrom.Contents, found.from)
+        assertEquals(listOf(5, 7), found.sections.map { it.line })
+    }
+
+    @Test
+    fun `a log's tags, or a list's, aren't the codes of a guide's sections`() {
+        val levels = listOf("INFO", "WARN", "DEBUG", "ERROR")
+        val log = buildString {
+            repeat(2_000) { appendLine("[${levels[it % 7 % 4]}] request $it handled") }
+        }
+        val notes = buildString {
+            appendLine(
+                """
+                Shopping
+                [TODO] milk
+                [DONE] bread
+                [WAIT] eggs from the market
+
+                Work
+                [TODO] write the report
+                [DONE] call Sam
+                [WAIT] reply from finance
+                """
+                    .trimIndent()
+            )
+            repeat(200) { appendLine("Note $it") }
+        }
+
+        assertEquals(SectionsFrom.None, sectionsOf(log).from)
+        assertEquals(SectionsFrom.None, sectionsOf(notes).from)
+    }
+
+    @Test
+    fun `a heading that's repeated, as over each part of a table, isn't a section`() {
+        val table = buildString {
+            appendLine("My notes on the game")
+            appendLine()
+            repeat(5) { shop ->
+                appendLine(" ITEM               PRICE   WHERE")
+                appendLine(" -----------------------------------")
+                repeat(20) { appendLine(" Potion $it            ${it * 10}     Shop $shop") }
+                appendLine()
+            }
+        }
+
+        val found = sectionsOf(table)
+
+        assertEquals(SectionsFrom.None, found.from)
+        assertEquals(5, found.headings.size)
+    }
+
+    @Test
+    fun `a guide lists its first thousand sections, and sets the rest's headings in bold`() {
+        val text = buildString {
+            for (part in 1..1_005) {
+                appendLine("PART $part")
+                appendLine("==========")
+            }
+        }
+
+        val found = sectionsOf(text)
+
+        assertEquals(1_000, found.sections.size)
+        assertEquals((1_000 until 1_005).map { it * 2 }, found.headings.toList())
+    }
+
+    @Test(timeout = 5_000)
+    fun `contents with long runs of spaces in them are read in good time`() {
+        val wide = "ab" + " ".repeat(LONGEST_LINE - 6) + "cd"
+        val text = buildString {
+            appendLine("Contents")
+            repeat(100) { appendLine(wide) }
+        }
+
+        assertEquals(SectionsFrom.None, sectionsOf(text).from)
     }
 
     @Test

@@ -29,6 +29,20 @@ class JumpsTest {
     }
 
     @Test
+    fun `how far the reader can read on is the jump's own, as it was when the jump was made`() {
+        // A guide's jumps count in lines: five screens of 60 lines when the jump was made.
+        val landed =
+            Jumps<String>().jumping("line 100", fromPage = 100, readOn = 300).arrived(page = 30_000)
+
+        assertEquals(landed, landed.movedTo(30_300).movedTo(29_700))
+        assertNull(landed.movedTo(30_301).latest)
+        assertEquals(
+            Jump("line 100", fromPage = 100, landedOn = 30_000, readOn = 300),
+            landed.latest,
+        )
+    }
+
+    @Test
     fun `the pages a jump passes on its way don't count as reading on`() {
         val going = Jumps<String>().jumping("chapter 1", fromPage = 3)
 
@@ -100,7 +114,7 @@ class JumpsTest {
             Jumps<String>()
                 .jumping("chapter 1", fromPage = 3)
                 .arrived(page = 120)
-                .jumping(from, fromPage = 121)
+                .jumping(from, fromPage = 121, readOn = 240)
                 .arrived(page = 300)
 
         assertEquals(jumps.made, jumpsKept(keptJumps(jumps) { it }) { it }.made)

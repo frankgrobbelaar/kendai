@@ -17,6 +17,9 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -24,46 +27,84 @@ import kotlinx.coroutines.withContext
 /**
  * Opens plain-text guides for the guide reader. Each is read through once for its [GuideIndex],
  * which is kept in [folder] by the guide's fingerprint, so it opens at once the next time; only
- * those of the guides read last are kept.
+ * those of the guides read last are kept. A guide has [mostLines] lines at most, as its index has
+ * to fit in memory.
  */
 class Guides(
     private val folder: File,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val mostLines: Int = linesFor(Runtime.getRuntime().maxMemory()),
 ) {
-    private val indexing = Mutex()
+    // Indexes are kept, and the oldest let go, one guide at a time.
+    private val keeping = Mutex()
 
-    /** Opens the guide at [path], known by its [fingerprint]. */
-    suspend fun open(path: String, fingerprint: String): Opening<Guide> =
-        withContext(io) {
-            val file = File(path)
-            when {
-                !file.isFile -> Opening.Failed(OpenFailure.Missing)
-                // Its lines are found by where they start, which an Int has to be able to say.
-                file.length() >= Int.MAX_VALUE -> Opening.Failed(OpenFailure.TooBig)
-                else ->
-                    try {
-                        val index = indexing.withLock { indexOf(file, fingerprint) }
-                        Opening.Ready(Guide(file, index, io))
-                    } catch (e: NotAGuide) {
-                        Opening.Failed(e.why)
-                    } catch (_: IOException) {
-                        // Gone, or not to be read, since the library found it.
-                        Opening.Failed(OpenFailure.Missing)
-                    }
+    /**
+     * Opens the guide at [path], known by its [fingerprint]. The first time, it's read through,
+     * which [onProgress] hears how far, from 0 to 1, and which stops if the caller is cancelled.
+     */
+    suspend fun open(
+        path: String,
+        fingerprint: String,
+        onProgress: (done: Float) -> Unit = {},
+    ): Opening<Guide> {
+        val file = File(path)
+        val index =
+            when (val indexing = withContext(io) { indexing(file, fingerprint, onProgress) }) {
+                is Opening.Failed -> return indexing
+                is Opening.Ready -> indexing.book
             }
+        // Opened even if the caller is cancelled meanwhile, so it has the guide to close again.
+        return withContext(NonCancellable) {
+            withContext(io) {
+                try {
+                    Opening.Ready(Guide(file, index, io))
+                } catch (_: IOException) {
+                    Opening.Failed(OpenFailure.Missing)
+                }
+            }
+        }
+    }
+
+    private suspend fun indexing(
+        file: File,
+        fingerprint: String,
+        onProgress: (Float) -> Unit,
+    ): Opening<GuideIndex> =
+        when {
+            !file.isFile -> Opening.Failed(OpenFailure.Missing)
+            // Its lines are found by where they start, which an Int has to be able to say.
+            file.length() >= Int.MAX_VALUE -> Opening.Failed(OpenFailure.TooBig)
+            else ->
+                try {
+                    Opening.Ready(indexOf(file, fingerprint, onProgress))
+                } catch (e: NotAGuide) {
+                    Opening.Failed(e.why)
+                } catch (_: IOException) {
+                    // Gone, or not to be read, since the library found it.
+                    Opening.Failed(OpenFailure.Missing)
+                }
         }
 
     /** The guide's index: the one kept, if it's still the file's, or else one made now. */
-    private fun indexOf(file: File, fingerprint: String): GuideIndex {
+    private suspend fun indexOf(
+        file: File,
+        fingerprint: String,
+        onProgress: (Float) -> Unit,
+    ): GuideIndex {
         val kept = File(folder, "$fingerprint$INDEX")
         keptIndex(kept, file)?.let {
             kept.setLastModified(clock())
             return it
         }
-        val index = indexed(file)
+        val reading = currentCoroutineContext()
+        val index =
+            indexed(file, mostLines) { done ->
+                reading.ensureActive()
+                onProgress(done)
+            }
         try {
-            keep(index, kept)
+            keeping.withLock { keep(index, kept) }
         } catch (e: IOException) {
             // The guide opens all the same, and is read through again the next time.
             Log.w(TAG, "Couldn't keep ${file.name}'s index", e)
@@ -73,14 +114,14 @@ class Guides(
 
     private fun keptIndex(kept: File, file: File): GuideIndex? {
         if (!kept.isFile) return null
-        val index =
-            try {
-                DataInputStream(BufferedInputStream(FileInputStream(kept))).use(GuideIndex::read)
-            } catch (_: IOException) {
-                // Damaged, or from an older kendai: it's made again.
-                return null
+        return try {
+            DataInputStream(BufferedInputStream(FileInputStream(kept))).use {
+                GuideIndex.read(it, file.length(), file.lastModified())
             }
-        return index.takeIf { it.length == file.length() && it.modified == file.lastModified() }
+        } catch (_: IOException) {
+            // Damaged, from an older kendai, or of the guide before it changed: it's made again.
+            null
+        }
     }
 
     /** Keeps [index] as [kept], and only the indexes of the guides read last. */
@@ -108,23 +149,53 @@ class Guides(
         const val INDEX = ".index"
         const val PART = ".part"
 
-        /** How many guides' indexes are kept: each is a few hundred kilobytes at most. */
+        /**
+         * How many guides' indexes are kept: each takes 4 bytes for each of its guide's lines, 640
+         * kilobytes for a guide of 160,000.
+         */
         const val KEPT = 20
+
+        /**
+         * How many bytes of the memory kendai can have there are for each line of a guide: its
+         * start takes 4 bytes of the index, so the index takes a sixteenth of the memory at most,
+         * and three sixteenths for the moment it grows. That's over 4 million lines in 256 MB,
+         * where a long guide has a few hundred thousand.
+         */
+        const val MEMORY_PER_LINE = 64
+
+        fun linesFor(memory: Long): Int =
+            (memory / MEMORY_PER_LINE).coerceAtMost(Int.MAX_VALUE - 1L).toInt()
     }
 }
 
 /**
- * [file]'s index, made now: read through once for its lines, and again, a line at a time, for its
- * sections.
+ * [file]'s index, made now: read through once for its lines, of which there are [mostLines] at
+ * most, and again, a line at a time, for its sections, saying how far it's got, from 0 to 1, to
+ * [onRead], which can stop it by throwing.
  */
-internal fun indexed(file: File): GuideIndex {
+internal fun indexed(
+    file: File,
+    mostLines: Int = Int.MAX_VALUE,
+    onRead: (done: Float) -> Unit = {},
+): GuideIndex {
     val length = file.length()
     val modified = file.lastModified()
-    val scan = FileInputStream(file).use(::scanLines)
+    val scan =
+        FileInputStream(file).use { input ->
+            scanLines(input, mostLines) { read ->
+                onRead(SCAN_SHARE * read / length.coerceAtLeast(1))
+            }
+        }
     val lines = scan.starts.size - 1
-    val finder = SectionFinder(lines)
-    LineReader(file, scan.encoding, scan.starts::get, lines).use { reader ->
-        repeat(lines) { finder.add(reader.next()) }
+    val finder = SectionFinder(lines, scan.encoding)
+    LineReader(file, scan.starts::get, lines).use { reader ->
+        for (line in 0 until lines) {
+            if (line > 0 && line % PROGRESS_LINES == 0) {
+                onRead(SCAN_SHARE + (1 - SCAN_SHARE) * line / lines)
+            }
+            val read = reader.read()
+            finder.add(reader.bytes, read)
+        }
     }
     val found = finder.finish()
     return GuideIndex(
@@ -138,6 +209,15 @@ internal fun indexed(file: File): GuideIndex {
         headings = found.headings,
     )
 }
+
+/**
+ * How much of the time reading a guide through takes is the first read, for its lines; the rest is
+ * the second, for its sections.
+ */
+private const val SCAN_SHARE = 0.3f
+
+/** How many lines are read for its sections between saying how far it's got. */
+private const val PROGRESS_LINES = 4_096
 
 /**
  * A guide open for reading: its text [file], and its [index]. Its lines are read from the file as
@@ -179,34 +259,41 @@ internal constructor(
     }
 }
 
+/** Where each of a guide's lines starts in its file, counting lines from 0. */
+internal fun interface LineStarts {
+    fun startOf(line: Int): Int
+}
+
 /**
- * Reads a guide's [lines] lines in order from its [file], each from where [startOf] says it starts
- * until the next does, decoded with [encoding]: as a search reads it through, or the guide is read
- * for its sections.
+ * Reads a guide's [lines] lines in order from its [file], each from where [starts] says it starts
+ * until the next does, into [bytes]: as a search reads it through, or the guide is read for its
+ * sections.
  */
-internal class LineReader(
-    file: File,
-    private val encoding: GuideEncoding,
-    private val startOf: (Int) -> Int,
-    private val lines: Int,
-) : Closeable {
+internal class LineReader(file: File, private val starts: LineStarts, private val lines: Int) :
+    Closeable {
     private val input = DataInputStream(BufferedInputStream(FileInputStream(file), BLOCK))
-    private var bytes = ByteArray(LONGEST_LINE)
     private var line = 0
+
+    /** The line [read] last, line break and all, from its start. */
+    var bytes = ByteArray(LONGEST_LINE)
+        private set
 
     init {
         // A byte-order mark is no part of a line.
-        input.readFully(ByteArray(startOf(0)))
+        input.readFully(ByteArray(starts.startOf(0)))
     }
 
-    /** The next line, as the reader shows it. Throws an [IOException] if it can't be read. */
-    fun next(): String {
+    /**
+     * Reads the next line into [bytes]: how many of them it is. Throws an [IOException] if it can't
+     * be read.
+     */
+    fun read(): Int {
         check(line < lines) { "The guide has only $lines lines" }
-        val length = startOf(line + 1) - startOf(line)
+        val length = starts.startOf(line + 1) - starts.startOf(line)
         if (length > bytes.size) bytes = ByteArray(length)
         input.readFully(bytes, 0, length)
         line++
-        return lineOf(bytes, 0, length, encoding)
+        return length
     }
 
     override fun close() {

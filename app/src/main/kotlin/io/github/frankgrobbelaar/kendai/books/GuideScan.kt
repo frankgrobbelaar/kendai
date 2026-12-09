@@ -17,14 +17,19 @@ internal class NotAGuide(val why: OpenFailure) : IOException("Not a guide: $why"
  * they are, whatever it's encoded in: a line ends at a line feed, a carriage return, or both, as
  * Unix, the old Mac and Windows end them. A line too long to show in one piece, as a whole book on
  * one line, is split into [LONGEST_LINE] bytes or so, each a line of its own. A file with nul bytes
- * isn't text, unless it's UTF-16, which kendai doesn't read yet; either throws [NotAGuide].
+ * isn't text, unless it's UTF-16, which kendai doesn't read yet; either throws [NotAGuide], as does
+ * one of more than [mostLines] lines. Each block read, [onRead] hears how many bytes have been.
  */
-internal fun scanLines(input: InputStream): LineScan = LineScanner().scan(input)
+internal fun scanLines(
+    input: InputStream,
+    mostLines: Int = Int.MAX_VALUE,
+    onRead: (read: Int) -> Unit = {},
+): LineScan = LineScanner(mostLines).scan(input, onRead)
 
-private class LineScanner {
+private class LineScanner(private val mostLines: Int) {
     private var starts = IntArray(FIRST_LINES)
     private var lines = 0
-    private val utf8 = Utf8Check()
+    private val utf8 = Utf8Count()
 
     /** How many non-blank lines are each width, as UTF-8 and as Windows-1252 read them. */
     private val utf8Widths = IntArray(WIDEST + 2)
@@ -38,7 +43,7 @@ private class LineScanner {
     private var plainColumns = 0
     private var visible = false
 
-    fun scan(input: InputStream): LineScan {
+    fun scan(input: InputStream, onRead: (Int) -> Unit): LineScan {
         val buffer = ByteArray(BLOCK)
         var count = fill(input, buffer)
         val bom = startOf(buffer, count)
@@ -49,6 +54,7 @@ private class LineScanner {
         while (count > 0) {
             for (index in from until count) byte(buffer[index].toInt() and BYTE, at + index)
             at += count
+            onRead(at)
             from = 0
             count = fill(input, buffer)
         }
@@ -57,7 +63,9 @@ private class LineScanner {
         // A line break at the very end ends the last line, rather than starting an empty one.
         if (lines > 1 && starts[lines - 1] == at) lines--
         add(at)
-        val encoding = if (bom > 0 || utf8.valid) GuideEncoding.Utf8 else GuideEncoding.Windows1252
+        val encoding =
+            if (bom > 0 || isMostlyUtf8(utf8.read, utf8.stray)) GuideEncoding.Utf8
+            else GuideEncoding.Windows1252
         val widths = if (encoding == GuideEncoding.Utf8) utf8Widths else plainWidths
         return LineScan(encoding, starts.copyOf(lines), columnsOf(widths, nonBlank))
     }
@@ -80,7 +88,7 @@ private class LineScanner {
 
     /** Byte [byte] of the file, [at] that many bytes into it. */
     private fun byte(byte: Int, at: Int) {
-        utf8.feed(byte)
+        val beyondAscii = utf8.feed(byte)
         when (byte) {
             LINE_FEED ->
                 if (afterCarriageReturn && at == lineStart) {
@@ -97,14 +105,25 @@ private class LineScanner {
             }
             else -> {
                 afterCarriageReturn = false
-                if (at - lineStart >= LONGEST_LINE && !isContinuation(byte)) newLine(at)
-                letter(byte)
+                // A long line is split between UTF-8's letters, which are four bytes at most.
+                val long = at - lineStart
+                if (
+                    long >= LONGEST_LINE &&
+                        (!isContinuation(byte) || long >= LONGEST_LINE + THREE_CONTINUATIONS)
+                ) {
+                    newLine(at)
+                }
+                letter(byte, beyondAscii)
             }
         }
     }
 
-    /** A letter's byte, or part of one, which takes up a column, or a tab's worth. */
-    private fun letter(byte: Int) {
+    /**
+     * A letter's byte, or part of one, which takes up a column, or a tab's worth. It ends
+     * [beyondAscii] letters beyond ASCII, as UTF-8 reads it, each mark for a stray byte among them.
+     */
+    private fun letter(byte: Int, beyondAscii: Int) {
+        utf8Columns += beyondAscii
         when {
             byte == TAB -> {
                 utf8Columns = nextStop(utf8Columns)
@@ -113,7 +132,7 @@ private class LineScanner {
             // Control characters aren't shown.
             byte < SPACE || byte == DELETE -> Unit
             else -> {
-                if (!isContinuation(byte)) utf8Columns++
+                if (byte < CONTINUATION) utf8Columns++
                 plainColumns++
                 if (byte != SPACE) visible = true
             }
@@ -140,45 +159,64 @@ private class LineScanner {
     }
 
     private fun add(start: Int) {
-        if (lines == starts.size) starts = starts.copyOf(lines * 2)
+        // The starts, and where the last line ends: one more than there are lines.
+        if (lines > mostLines) throw NotAGuide(OpenFailure.TooBig)
+        if (lines == starts.size) starts = starts.copyOf(minOf(lines * 2L, mostLines + 1L).toInt())
         starts[lines++] = start
     }
 }
 
 /**
- * Whether bytes are UTF-8, as they come: each letter beyond ASCII a lead byte that says how many
- * continuation bytes follow, and then that many.
+ * Bytes read as UTF-8 as they come: each letter beyond ASCII a lead byte that says how many
+ * continuation bytes follow, and then that many. A byte that doesn't fit, or a letter cut short, is
+ * a stray byte, which shows as a mark.
  */
-private class Utf8Check {
-    var valid = true
+private class Utf8Count {
+    /** How many letters beyond ASCII were read. */
+    var read = 0
+        private set
+
+    /** How many stray bytes there were: a letter cut short counts once, as it shows one mark. */
+    var stray = 0
         private set
 
     private var expected = 0
 
-    fun feed(byte: Int) {
-        if (!valid) return
-        if (expected > 0) {
-            if (isContinuation(byte)) expected-- else valid = false
-            return
+    /** Byte [byte] of the text: how many letters beyond ASCII, marks among them, it ends. */
+    fun feed(byte: Int): Int {
+        if (expected == 0) return start(byte)
+        if (!isContinuation(byte)) {
+            // The letter was cut short, and this byte starts afresh.
+            expected = 0
+            stray++
+            return 1 + start(byte)
         }
-        expected =
-            when (byte) {
-                in 0 until CONTINUATION -> 0
-                // A continuation byte can't lead, and C0 and C1 would spell ASCII's letters the
-                // long way, which UTF-8 doesn't allow.
-                in TWO_BYTES + 2 until THREE_BYTES -> 1
-                in THREE_BYTES until FOUR_BYTES -> 2
-                in FOUR_BYTES..LAST_LEAD -> THREE_CONTINUATIONS
-                else -> {
-                    valid = false
-                    0
-                }
-            }
+        expected--
+        val ended = expected == 0
+        if (ended) read++
+        return if (ended) 1 else 0
     }
 
-    /** The text ended: a letter cut short isn't UTF-8. */
+    private fun start(byte: Int): Int {
+        when (byte) {
+            in 0 until CONTINUATION -> expected = 0
+            // A continuation byte can't lead, and C0 and C1 would spell ASCII's letters the long
+            // way, which UTF-8 doesn't allow.
+            in TWO_BYTES + 2 until THREE_BYTES -> expected = 1
+            in THREE_BYTES until FOUR_BYTES -> expected = 2
+            in FOUR_BYTES..LAST_LEAD -> expected = THREE_CONTINUATIONS
+            else -> {
+                stray++
+                return 1
+            }
+        }
+        return 0
+    }
+
+    /** The text ended: a letter cut short there is a stray byte. */
     fun end() {
-        if (expected > 0) valid = false
+        if (expected > 0) stray++
+        expected = 0
     }
 }
 

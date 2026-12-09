@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.ui.reader.guide
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
@@ -22,9 +23,10 @@ import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchProgress
 import java.io.File
-import kotlin.math.roundToInt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -92,6 +94,17 @@ class GuideViewModelTest {
     private fun starfallFile() =
         SampleGuides.write(File(folder.root, "Starfall Tactics walkthrough.txt"), starfall)
 
+    /** A guide of over 32,000 lines. */
+    private fun longFile() =
+        SampleGuides.write(File(folder.root, "Long walkthrough.txt"), SampleGuides.starfall(16_000))
+
+    /** A guide of 200,000 lines, which takes a while to read through. */
+    private fun hugeFile() =
+        SampleGuides.write(
+            File(folder.root, "Huge walkthrough.txt"),
+            SampleGuides.starfall(100_000),
+        )
+
     /**
      * A reader of [file], saving in the test's own scope, which the test waits for, and keeping
      * what it keeps while Android stops kendai in [savedState].
@@ -152,16 +165,30 @@ class GuideViewModelTest {
 
         assertEquals("WLK03", reader.now.section?.code)
         assertEquals(archive + 2, reader.now.line)
-        // How far through the guide the screen has read, to its last line.
-        assertEquals(((archive + 32) * 100.0 / lines.size).roundToInt(), reader.now.percent)
     }
+
+    @Test
+    fun `how far through the guide counts from the top line, all of it once the end shows`() =
+        readingTest {
+            val reader = reader(longFile())
+            val total = reader.reading().total
+            // The first screen is none of it, as on the boards line 1,482 of 9,610 is 15%.
+            reader.onMove(GuidePlace(line = 0), shown = 0..40)
+            assertEquals(0, reader.now.percent)
+            val line = total * 1_481 / 9_610
+            reader.onMove(GuidePlace(line), shown = line..line + 40)
+            assertEquals(15, reader.now.percent)
+            reader.onMove(GuidePlace(total - 41), shown = total - 41..total - 1)
+            assertEquals(100, reader.now.percent)
+        }
 
     @Test
     fun `leaving the guide saves where it was, and it opens there next time`() = readingTest {
         val file = starfallFile()
         val reader = reader(file)
         reader.reading()
-        val place = GuidePlace(line = 120, down = 0.25f)
+        // Zoomed in, too: it opens as it was left.
+        val place = GuidePlace(line = 120, down = 0.25f, size = 14f)
 
         reader.onMove(place, shown = 120..150)
 
@@ -214,8 +241,8 @@ class GuideViewModelTest {
             val from = GuidePlace(line = 10, down = 0.5f)
             reader.onMove(from, shown = 10..19)
 
-            // A jump to a line on the screen being read goes nowhere.
-            reader.jumped(GuidePlace(line = 15))
+            // A jump to the line at the top of the screen goes nowhere.
+            reader.jumped(GuidePlace(line = 10))
             assertNull(reader.now.jumps.latest)
 
             reader.jumped(GuidePlace(line = 150))
@@ -228,6 +255,54 @@ class GuideViewModelTest {
             reader.jumped(GuidePlace(line = 150))
             reader.onMove(GuidePlace(line = 150), shown = 150..159)
             reader.onMove(GuidePlace(line = 80), shown = 80..89)
+            assertNull(reader.now.jumps.latest)
+        }
+
+    @Test
+    fun `Back is still there when the screen shows a line more after a jump`() = readingTest {
+        val reader = reader(longFile())
+        reader.reading()
+        val from = GuidePlace(line = 100)
+        reader.onMove(from, shown = 100 until 159)
+        reader.jumped(GuidePlace(line = 30_000))
+
+        // The bar hides, and the screen shows 60 lines instead of 59.
+        reader.onMove(GuidePlace(line = 30_000), shown = 30_000 until 30_060)
+
+        assertEquals(from, reader.now.jumps.latest?.from)
+    }
+
+    @Test
+    fun `Back is still there as the phone turns or the window is split after a jump`() =
+        readingTest {
+            val reader = reader(longFile())
+            reader.reading()
+            val from = GuidePlace(line = 10)
+            for ((to, after) in listOf(120 to 10, 300 to 24)) {
+                reader.onMove(from, shown = 10 until 70)
+                reader.jumped(GuidePlace(line = to))
+
+                reader.onMove(GuidePlace(line = to), shown = to until to + after)
+
+                assertEquals(from, reader.now.jumps.latest?.from)
+                reader.back()
+            }
+        }
+
+    @Test
+    fun `Back is forgotten five screens on from a jump, as long as the screens were then`() =
+        readingTest {
+            val reader = reader(longFile())
+            reader.reading()
+            val from = GuidePlace(line = 10)
+            reader.onMove(from, shown = 10 until 70)
+            reader.jumped(GuidePlace(line = 1_000))
+
+            // The phone turns: the screens are shorter, but the jump still counts 60 lines a
+            // screen.
+            reader.onMove(GuidePlace(line = 1_300), shown = 1_300 until 1_310)
+            assertEquals(from, reader.now.jumps.latest?.from)
+            reader.onMove(GuidePlace(line = 1_301), shown = 1_301 until 1_311)
             assertNull(reader.now.jumps.latest)
         }
 
@@ -269,6 +344,50 @@ class GuideViewModelTest {
         )
         assertEquals(lines.indexOf(" last. Inside, take the Tide Key from the") + 1, found[0].page)
         assertEquals(found.size, found.map { it.key }.toSet().size)
+    }
+
+    @Test
+    fun `while a guide is first read through, it has its title and says how far it's got`() =
+        readingTest {
+            val reader = reader(hugeFile())
+
+            assertEquals("Huge walkthrough", (reader.state.value as GuideUiState.Opening).title)
+            val opening = reader.state.first { it !is GuideUiState.Opening || it.done > 0f }
+            assertTrue((opening as GuideUiState.Opening).done < 1f)
+        }
+
+    @Test
+    fun `leaving a guide while it's first read through stops the reading, which keeps nothing`() =
+        readingTest {
+            val reader = reader(hugeFile())
+            reader.state.first { it !is GuideUiState.Opening || it.done > 0f }
+            val reading = reader.viewModelScope.coroutineContext.job
+
+            readers.clear()
+            reading.join()
+
+            assertFalse(File(folder.root, "guides/fingerprint.index").exists())
+        }
+
+    @Test
+    fun `a search through a long guide says how far it's got as it goes`() = readingTest {
+        val reader = reader(longFile())
+        reader.reading()
+        val progress = mutableListOf<SearchProgress>()
+        val watching = backgroundScope.launch {
+            reader.state.collect {
+                (it as? GuideUiState.Reading)?.search?.progress?.let(progress::add)
+            }
+        }
+
+        reader.search.start("tide key")
+        reader.state.first {
+            (it as? GuideUiState.Reading)?.search?.progress == SearchProgress.Done
+        }
+        watching.cancel()
+
+        val along = progress.filterIsInstance<SearchProgress.Searching>().map { it.done }
+        assertTrue(along.count { it > 0f && it < 1f } >= 3)
     }
 
     @Test

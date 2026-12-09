@@ -44,13 +44,11 @@ import io.github.frankgrobbelaar.kendai.ui.reader.Searching
 import io.github.frankgrobbelaar.kendai.ui.reader.excerptOf
 import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
 import io.github.frankgrobbelaar.kendai.ui.reader.keptJumps
-import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,7 +63,6 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * The guide reader's screen: opening, a guide that couldn't be opened, or a guide being read, each
@@ -76,6 +73,10 @@ sealed interface GuideUiState {
     val eink: Boolean
 
     data class Opening(
+        /** The guide's title, for the bar over it while it opens. */
+        val title: String = "",
+        /** How far it's been read through, from 0 to 1, the first time it's opened. */
+        val done: Float = 0f,
         override val look: ReadingLook = ReadingLook(),
         override val eink: Boolean = false,
     ) : GuideUiState
@@ -127,14 +128,22 @@ sealed interface GuideUiState {
         val progression: Double
             get() = (line + HALF) / total
 
-        /** How far through the guide the screen has read, so the end of the guide is all of it. */
+        /** How far through the guide the screen is, in whole percent, as [readOf] says. */
         val percent: Int
-            get() = ((shown.last + 1) * PERCENT / total).roundToInt()
+            get() = (readOf(shown, total) * PERCENT).toInt()
     }
 }
 
+/**
+ * How far through a guide of [total] lines the lines [shown] on the screen are, from 0 to 1: the
+ * line at the top's share of the guide before it, so the first screen is none of it, and all of it
+ * once its end is on the screen.
+ */
+private fun readOf(shown: IntRange, total: Int): Double =
+    if (shown.last >= total - 1) 1.0 else shown.first.toDouble() / total
+
 private const val HALF = 0.5
-private const val PERCENT = 100.0
+private const val PERCENT = 100
 
 /** What the guide reader's screen asks for: moves are reported, choices are made. */
 @Immutable
@@ -169,7 +178,10 @@ class GuideViewModel(
     /** Where the jumps are kept while Android stops kendai in the background. */
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow<GuideUiState>(GuideUiState.Opening())
+    private val mutableState =
+        MutableStateFlow<GuideUiState>(
+            GuideUiState.Opening(title = BookDetails.titleFromName(book.name))
+        )
     val state: StateFlow<GuideUiState> = mutableState.asStateFlow()
 
     private var opened: Guide? = null
@@ -214,8 +226,12 @@ class GuideViewModel(
     }
 
     private suspend fun open() {
-        // Opened in full even if the reader is left meanwhile, so it can be closed again.
-        val opening = withContext(NonCancellable) { guides.open(book.path, book.fingerprint) }
+        // The first time, the guide is read through, which stops if the reader is left meanwhile;
+        // once it's read, it's opened in full all the same, so it can be closed again.
+        val opening =
+            guides.open(book.path, book.fingerprint) { done ->
+                mutableState.update { if (it is GuideUiState.Opening) it.copy(done = done) else it }
+            }
         if (!currentCoroutineContext().isActive) {
             (opening as? Opening.Ready)?.book?.close()
             return
@@ -269,7 +285,7 @@ class GuideViewModel(
                 it.copy(
                     shown = shown,
                     here = hereOf(it.bookmarks, shown),
-                    jumps = it.jumps.movedTo(screenOf(shown.first, shown)),
+                    jumps = it.jumps.movedTo(shown.first),
                 )
             }
         }
@@ -282,19 +298,21 @@ class GuideViewModel(
     fun bookmark() {
         val reading = mutableState.value as? GuideUiState.Reading ?: return
         val words =
-            reading.shown
-                .mapNotNull(reading.lines::kept)
-                .filter { line -> line.count(Char::isLetterOrDigit) >= 2 }
-                .joinToString(" ")
+            reading.shown.mapNotNull(reading.lines::kept).filter(::hasWords).joinToString(" ")
         bookmarks.add(GuidePlace(reading.line).toLocator(reading.total), excerptOf(words))
     }
 
-    /** The reader jumped from the place being read to [to]: the screen shows it at once. */
+    /**
+     * The reader jumped from the place being read to [to]: the screen shows it at once. A guide's
+     * jumps count in lines, and Back is there until the reader reads on five screens of lines, as
+     * long as the screens were as the jump was made: the phone turning, or the bar hiding, doesn't
+     * forget it.
+     */
     fun jumped(to: GuidePlace) {
         reading {
             val from = latest.value?.place ?: it.start
-            val screen = screenOf(it.line, it.shown)
-            it.copy(jumps = it.jumps.jumping(from, screen).arrived(screenOf(to.line, it.shown)))
+            val readOn = Jumps.READ_ON_PAGES * it.shown.count()
+            it.copy(jumps = it.jumps.jumping(from, it.line, readOn).arrived(to.line))
         }
     }
 
@@ -302,7 +320,7 @@ class GuideViewModel(
     fun back(): GuidePlace? {
         val reading = mutableState.value as? GuideUiState.Reading ?: return null
         val from = reading.jumps.latest?.from ?: return null
-        reading { it.copy(jumps = it.jumps.back().arrived(screenOf(from.line, it.shown))) }
+        reading { it.copy(jumps = it.jumps.back().arrived(from.line)) }
         return from
     }
 
@@ -333,7 +351,7 @@ class GuideViewModel(
         val total = reading.total
         places.keep(
             book.fingerprint,
-            moved.place.toLocator(total, through = (moved.last + 1.0) / total),
+            moved.place.toLocator(total, through = readOf(moved.place.line..moved.last, total)),
         )
     }
 
@@ -398,13 +416,6 @@ class GuideViewModel(
         }
     }
 }
-
-/**
- * Which screenful of the guide line [line] is on, counting from 1, with as many lines on a screen
- * as are [shown] now: how far a jump goes, for Back, which forgets it once the reader reads on a
- * few screens from where it landed.
- */
-private fun screenOf(line: Int, shown: IntRange): Int = line / shown.count().coerceAtLeast(1) + 1
 
 /** [bookmark] as the Bookmarks tab shows it, with its section; null if it has no line. */
 private fun rowOf(bookmark: Bookmark, reading: GuideUiState.Reading): BookmarkRow? {

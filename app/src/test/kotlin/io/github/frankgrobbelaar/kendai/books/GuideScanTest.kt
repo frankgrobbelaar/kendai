@@ -57,7 +57,7 @@ class GuideScanTest {
     }
 
     @Test
-    fun `valid UTF-8 is read as UTF-8, and anything else as Windows-1252`() {
+    fun `UTF-8 is read as UTF-8, and Windows-1252 as Windows-1252`() {
         val utf8 = "Pokémon — “quoted”".toByteArray(Charsets.UTF_8)
         val windows = "Pokémon — “quoted”".toByteArray(charset("windows-1252"))
 
@@ -68,7 +68,24 @@ class GuideScanTest {
     }
 
     @Test
-    fun `a letter cut short, or a stray continuation byte, isn't UTF-8`() {
+    fun `UTF-8 with a stray byte in it is still UTF-8, the byte marked as one that can't be read`() {
+        val text = "Pokémon — “quoted” ".repeat(5)
+        // A Windows-1252 é that got into the guide.
+        val bytes = text.toByteArray() + 0xE9.toByte() + " end".toByteArray()
+
+        val scan = scan(bytes)
+
+        assertEquals(GuideEncoding.Utf8, scan.encoding)
+        assertEquals(listOf("$text\uFFFD end"), scan.lines(bytes))
+    }
+
+    @Test
+    fun `it's UTF-8 if its letters read as UTF-8 outnumber its bad bytes four to one`() {
+        val bad = 0xE9.toByte()
+
+        assertEquals(GuideEncoding.Utf8, scan("éééé".toByteArray() + bad).encoding)
+        assertEquals(GuideEncoding.Windows1252, scan("ééé".toByteArray() + bad).encoding)
+        // A letter cut short, a stray continuation byte, and a letter spelled the long way.
         assertEquals(GuideEncoding.Windows1252, scan(byteArrayOf(0x41, 0xC3.toByte())).encoding)
         assertEquals(
             GuideEncoding.Windows1252,
@@ -106,6 +123,19 @@ class GuideScanTest {
     }
 
     @Test
+    fun `a long line of Windows-1252 is split too, whatever its bytes`() {
+        // No-break spaces, each a byte that UTF-8 would take for part of a letter.
+        val spaces = ByteArray(LONGEST_LINE * 3) { 0xA0.toByte() }
+
+        val scan = scan(spaces)
+
+        assertEquals(GuideEncoding.Windows1252, scan.encoding)
+        val lengths = scan.starts.toList().zipWithNext { start, end -> end - start }
+        assertTrue(lengths.size > 1)
+        assertTrue(lengths.all { it <= LONGEST_LINE + 3 })
+    }
+
+    @Test
     fun `tabs are spaces to the next stop, and control characters aren't shown`() {
         val tab = "\t"
         assertEquals(
@@ -133,8 +163,10 @@ class GuideScanTest {
         val accented = List(5) { "é".repeat(30) }.joinToString("\n").toByteArray()
         val tabbed = List(5) { "\tTide Key\tWLK03" }.joinToString("\n")
 
-        // Each é is two bytes in UTF-8, but one letter.
+        // Each é is two bytes in UTF-8, but one letter, and a byte that can't be read shows as one.
+        val stray = List(5) { "é".repeat(29).toByteArray() + 0xA9.toByte() }
         assertEquals(30, scan(accented).columns)
+        assertEquals(30, scan(stray.reduce { all, line -> all + 0x0A + line }).columns)
         assertEquals(29, scan(tabbed).columns)
     }
 }

@@ -1,8 +1,11 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.guide
 
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -10,77 +13,147 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.books.GuideIndex
 import io.github.frankgrobbelaar.kendai.books.GuideSection
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import io.github.frankgrobbelaar.kendai.ui.reader.foundMark
-import io.github.frankgrobbelaar.kendai.ui.theme.PlexMono
+import io.github.frankgrobbelaar.kendai.ui.reader.pages.Pinchable
+import io.github.frankgrobbelaar.kendai.ui.reader.pages.pinchToZoom
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiText
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.collections.immutable.ImmutableList
 
 /**
  * How a guide is set on the screen: in [style], its rows of text [rowHeight] pixels tall, starting
- * [margin] in from the left, so its usual lines sit in the middle; a longer one runs on to the
- * right before it wraps.
+ * [margin] in from the left of a block [width] pixels wide, so its usual lines sit in the middle; a
+ * longer one runs on to the right before it wraps. Zoomed in, the block is wider than the [screen],
+ * and pans across it.
  */
-@Immutable internal class GuideLayout(val style: TextStyle, val rowHeight: Int, val margin: Dp)
+@Immutable
+internal class GuideLayout(
+    val style: TextStyle,
+    val rowHeight: Int,
+    val margin: Dp,
+    /** The [margin] in pixels. */
+    val start: Float,
+    /** How wide each of the guide's columns is, in pixels. */
+    val column: Float,
+    val width: Int,
+    val screen: Int,
+    /** The type's size, in pixels, as it's set. */
+    val size: Float,
+    /** The type's size, in pixels, that fits the guide's lines to the screen. */
+    val fitted: Float,
+    /** The largest the type is zoomed to, in pixels. */
+    val largest: Float,
+) {
+    /** How far the block pans: how much wider than the screen it is, in pixels. */
+    val reach: Float
+        get() = (width - screen).coerceAtLeast(0).toFloat()
+}
 
 /**
- * The guide set to fit [width]: its [columns] fill it, in IBM Plex Mono as large as that allows, up
- * to the size the design's tablet board gives it, where a wide screen leaves room either side.
+ * The guide set on a screen [width] wide: its [columns] fill it, in IBM Plex Mono as large as that
+ * allows, up to the size the design's tablet board gives it, where a wide screen leaves room either
+ * side; or, once the reader has [zoomed] it to a size in sp, at that size.
  */
 @Composable
-internal fun rememberGuideLayout(columns: Int, width: Dp): GuideLayout {
+internal fun rememberGuideLayout(columns: Int, width: Dp, zoomed: Float?): GuideLayout {
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val density = LocalDensity.current
-    return remember(columns, width, density, measurer) {
-        val sample =
-            measurer.measure(
-                "0".repeat(SAMPLE),
-                TextStyle(fontFamily = PlexMono, fontSize = SAMPLE_SIZE.sp),
-                softWrap = false,
+    val fitted =
+        remember(columns, width, density, measurer) {
+            with(density) { fittedSize(measurer, columns, (width - GUTTER * 2).toPx()) }
+        }
+    return remember(fitted, zoomed, columns, width, density, measurer) {
+        with(density) {
+            val screen = width.toPx()
+            val largest = maxOf(fitted, LARGEST_ZOOM.toPx())
+            val size = zoomed?.sp?.toPx()?.coerceIn(fitted, largest) ?: fitted
+            val style = guideStyle(size)
+            val rowHeight = measurer.measure(" ", style).size.height
+            val line = measurer.measure(ZERO.repeat(columns), style, softWrap = false).size.width
+            val column = line / columns.toFloat()
+            // The guide's columns and one more, in the middle of the room.
+            val start =
+                GUTTER.toPx() + ((screen - GUTTER.toPx() * 2 - line - column) / 2).coerceAtLeast(0f)
+            GuideLayout(
+                style = style,
+                rowHeight = rowHeight,
+                margin = start.toDp(),
+                start = start,
+                column = column,
+                width = maxOf(screen.roundToInt(), line + GUTTER.roundToPx() * 2),
+                screen = screen.roundToInt(),
+                size = size,
+                fitted = fitted,
+                largest = largest,
             )
-        // How wide a column is for each sp of the type's size.
-        val column = sample.size.width / (SAMPLE * SAMPLE_SIZE)
-        val room = with(density) { width.toPx() }
-        // A hair under the width, so a line of the guide's full width never wraps.
-        val size = minOf(LARGEST_SIZE, room * FILL / (columns * column))
-        val style =
-            WashiText.Guide.copy(
-                fontSize = size.sp,
-                lineHeight = (size * SPACING).sp,
-                // Every row as tall as the others, the first and last of a line too, so turning a
-                // screen can count in rows.
-                lineHeightStyle =
-                    LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-            )
-        val rowHeight = measurer.measure(" ", style).size.height
-        val block = (columns + 1) * column * size
-        val margin = with(density) { ((room - block) / 2).coerceAtLeast(0f).toDp() }
-        GuideLayout(style, rowHeight, margin)
+        }
     }
 }
+
+/**
+ * The largest size of type, in pixels, up to the design's, at which the guide's [columns] fit in
+ * [room] pixels. It's worked out in pixels, as the phone's font size scales small type more than
+ * large, and checked at the size it's set at, so a line of the guide's full width never wraps.
+ */
+private fun Density.fittedSize(measurer: TextMeasurer, columns: Int, room: Float): Float {
+    val sample = measurer.measure(ZERO.repeat(SAMPLE), guideStyle(SAMPLE_SIZE), softWrap = false)
+    // How wide a column is for each pixel of the type's size.
+    val column = sample.size.width / (SAMPLE * SAMPLE_SIZE)
+    // A hair under the width, so rounding never wraps a line.
+    var size = minOf(LARGEST_SIZE.toPx(), room * FILL / (columns * column))
+    repeat(FIT_TRIES) {
+        val line = measurer.measure(ZERO.repeat(columns), guideStyle(size), softWrap = false)
+        if (line.size.width <= room) return size
+        size *= room * FILL / line.size.width
+    }
+    return size
+}
+
+/** A guide's type, [size] pixels large, in rows all as tall as each other. */
+private fun Density.guideStyle(size: Float): TextStyle =
+    WashiText.Guide.copy(
+        fontSize = size.toSp(),
+        lineHeight = (size * SPACING).toSp(),
+        // Every row as tall as the others, the first and last of a line too, so turning a screen
+        // can count in rows.
+        lineHeightStyle =
+            LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+    )
 
 /**
  * Words found in a guide that the reader went to, marked from [column] of [line] until [endColumn]
@@ -118,37 +191,82 @@ internal data class FoundWords(
 }
 
 /**
- * A guide's lines, as [scroll] scrolls them, set as [layout] says. Each is read from the guide as
- * it comes onto the screen. A section's code in the text is a link to it, which goes to [onLink];
- * [found] words are marked.
+ * A guide's lines, as [scroll] scrolls them and [zoom] zooms and pans them, set as [layout] says.
+ * Each is read from the guide as it comes onto the screen. A section's code in the text is a link
+ * to it, which goes to [onLink]; [found] words are marked. TalkBack reads the lines with words in
+ * them, and offers [actions] on each, and passes over the rest, rules and pictures drawn in
+ * symbols.
  */
 @Composable
 internal fun GuidePage(
     lines: GuideLines,
     scroll: GuideScroll,
+    zoom: GuideZoom,
     layout: GuideLayout,
     eink: Boolean,
     found: FoundWords?,
     onLink: (GuideSection) -> Unit,
+    actions: ImmutableList<CustomAccessibilityAction>,
     modifier: Modifier = Modifier,
 ) {
-    // E-ink turns a screen at a time instead of scrolling, which smears.
-    LazyColumn(state = scroll.list, modifier = modifier, userScrollEnabled = !eink) {
-        items(count = lines.count, key = { it }) { line ->
-            GuideLine(
-                line = line,
-                lines = lines,
-                layout = layout,
-                found = found?.takeIf { line in it.line..it.endLine },
-                onLink = onLink,
-            )
+    // Zooming and panning start from the guide as it's set; rows of a new height keep the place.
+    SideEffect {
+        zoom.layout = layout
+        scroll.layOut(layout.rowHeight)
+    }
+    val density = LocalDensity.current
+    val pinch =
+        remember(scroll, zoom, density) {
+            Pinchable { factor, focus ->
+                scroll.keepAt(focus.y)
+                zoom.zoomBy(factor, focus.x, density)
+            }
         }
+    Box(
+        modifier
+            .clipToBounds()
+            .pinchToZoom(pinch)
+            // E-ink pans a screen at a time instead, as a swipe does, as sliding smears.
+            .scrollable(
+                zoom.panning,
+                Orientation.Horizontal,
+                enabled = !eink && layout.reach > 0f,
+                reverseDirection = true,
+            )
+    ) {
+        // E-ink turns a screen at a time instead of scrolling.
+        LazyColumn(
+            state = scroll.list,
+            modifier = Modifier.panned(zoom, layout.width),
+            userScrollEnabled = !eink,
+        ) {
+            items(count = lines.count, key = { it }) { line ->
+                GuideLine(
+                    line = line,
+                    lines = lines,
+                    layout = layout,
+                    found = found?.takeIf { line in it.line..it.endLine },
+                    onLink = onLink,
+                    actions = actions,
+                )
+            }
+        }
+    }
+}
+
+/** The guide's lines laid out [width] pixels wide, however wide the screen, as [zoom] pans them. */
+private fun Modifier.panned(zoom: GuideZoom, width: Int): Modifier = layout { lines, constraints ->
+    val wide = maxOf(width, constraints.minWidth)
+    val placeable = lines.measure(constraints.copy(minWidth = wide, maxWidth = wide))
+    layout(constraints.maxWidth, placeable.height) {
+        val reach = (wide - constraints.maxWidth).coerceAtLeast(0)
+        placeable.place(-zoom.pan.roundToInt().coerceIn(0, reach), 0)
     }
 }
 
 /**
  * Line [line] of the guide: a section's first in the seal, other headings in bold, and the codes of
- * sections in the rest as links.
+ * sections in the rest as links. TalkBack reads it, offering [actions], if it has words in it.
  */
 @Composable
 private fun GuideLine(
@@ -157,6 +275,7 @@ private fun GuideLine(
     layout: GuideLayout,
     found: FoundWords?,
     onLink: (GuideSection) -> Unit,
+    actions: ImmutableList<CustomAccessibilityAction>,
     modifier: Modifier = Modifier,
 ) {
     val text by
@@ -170,7 +289,18 @@ private fun GuideLine(
         remember(text, found, seal, mark, onLink) {
             shownLine(line, text.orEmpty(), lines.index, found, seal, mark, onLink)
         }
-    Text(shown, style = layout.style, modifier = modifier.padding(start = layout.margin))
+    val read = text?.let(::hasWords) == true
+    Text(
+        shown,
+        style = layout.style,
+        modifier =
+            modifier
+                .padding(start = layout.margin, end = GUTTER)
+                .then(
+                    if (read) Modifier.semantics { customActions = actions }
+                    else Modifier.clearAndSetSemantics {}
+                ),
+    )
 }
 
 private fun shownLine(
@@ -210,14 +340,16 @@ private fun shownLine(
  * Taps on the guide: at the sides, the share nearest each edge, a tap turns a screen that way at
  * once; in the middle, it shows or hides the bar under the guide ([onTap] with no turn). A touch
  * that stops the [list] scrolling isn't a tap, nor is one a link takes, or one that scrolls. In
- * [eink], where the guide doesn't scroll, a swipe turns a screen: up or to the left goes on.
+ * [eink], where the guide doesn't scroll, a swipe turns a screen: up or to the left goes on; across
+ * a guide zoomed wider than the screen, it pans most of a screen.
  */
 internal fun Modifier.guideTaps(
     list: LazyListState,
+    zoom: GuideZoom,
     eink: Boolean,
     onTap: (PageTurn?) -> Unit,
 ): Modifier =
-    pointerInput(list, eink, onTap) {
+    pointerInput(list, zoom, eink, onTap) {
         awaitEachGesture {
             // Seen before the list sees it, which stops scrolling.
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -226,8 +358,9 @@ internal fun Modifier.guideTaps(
             if (stopping) return@awaitEachGesture
             val moved = up.position - down.position
             if (moved.getDistance() > viewConfiguration.touchSlop) {
-                if (eink) {
-                    val on = if (abs(moved.y) > abs(moved.x)) moved.y < 0 else moved.x < 0
+                val across = abs(moved.x) >= abs(moved.y)
+                if (eink && !(across && zoom.panScreen(right = moved.x < 0))) {
+                    val on = if (across) moved.x < 0 else moved.y < 0
                     onTap(if (on) PageTurn.Forward else PageTurn.Backward)
                 }
                 return@awaitEachGesture
@@ -244,12 +377,26 @@ internal fun Modifier.guideTaps(
         }
     }
 
-/** How many letters, and how large, the width of IBM Plex Mono's letters is measured with. */
+/**
+ * How many letters, and how large in pixels, the width of IBM Plex Mono's letters is measured with.
+ */
 private const val SAMPLE = 10
 private const val SAMPLE_SIZE = 100f
 
-/** The largest the guide is set, in sp, as on the design's tablet board. */
-private const val LARGEST_SIZE = 15f
+/** The letter the guide's width is measured in: all of IBM Plex Mono's are as wide. */
+private const val ZERO = "0"
+
+/** How many times the size is checked, and made smaller if a full line doesn't fit. */
+private const val FIT_TRIES = 3
+
+/** The largest the guide is set to fit the width, as on the design's tablet board. */
+private val LARGEST_SIZE = 15.sp
+
+/** The largest a guide zooms in to. */
+private val LARGEST_ZOOM = 20.sp
+
+/** The room left at each side of the guide's lines. */
+private val GUTTER = 16.dp
 
 /** How much of the width the guide's lines fill. */
 private const val FILL = 0.99f

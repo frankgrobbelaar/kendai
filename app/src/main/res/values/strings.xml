@@ -260,6 +260,12 @@
         <item quantity="one">%,d line searched</item>
         <item quantity="other">%,d lines searched</item>
     </plurals>
+    <string name="reader_bookmark_line">Bookmark this line</string>
+    <string name="reader_unbookmark_line">Remove this line\'s bookmark</string>
+    <string name="reader_show_bar">Show the page bar</string>
+    <string name="reader_hide_bar">Hide the page bar</string>
+    <string name="reader_guide_reading">Reading the guide through… %d%%</string>
+    <string name="reader_guide_reading_once">Only this once: the next time, it opens at once.</string>
 
     <string name="read_aloud">Read aloud</string>
     <string name="read_aloud_play">Play</string>

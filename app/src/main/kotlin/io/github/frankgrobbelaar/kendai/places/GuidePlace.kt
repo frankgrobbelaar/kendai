@@ -5,10 +5,11 @@ import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.mediatype.MediaType
 
 /**
- * Where a plain-text guide was left: the line at the top of the screen, counting from 0, and how
- * far [down] it the screen's top edge is, in rows of text, as a line that wraps has more than one.
+ * Where a plain-text guide was left: the line at the top of the screen, counting from 0, how far
+ * [down] it the screen's top edge is, in rows of text, as a line that wraps has more than one, and
+ * the [size] of type, in sp, the reader zoomed the guide to; null while it fits the screen.
  */
-data class GuidePlace(val line: Int, val down: Float = 0f)
+data class GuidePlace(val line: Int, val down: Float = 0f, val size: Float? = null)
 
 /**
  * The place as Readium's locator, in a guide of [lines] lines, saying it's [through] that share of
@@ -23,7 +24,9 @@ fun GuidePlace.toLocator(lines: Int, through: Double = (line + 1.0) / lines.coer
                 fragments = listOf("$LINE${line + 1}"),
                 position = line + 1,
                 totalProgression = through.coerceIn(0.0, 1.0),
-                otherLocations = mapOf(DOWN to down.toDouble()),
+                otherLocations =
+                    listOfNotNull(DOWN to down.toDouble(), size?.let { SIZE to it.toDouble() })
+                        .toMap(),
             ),
     )
 
@@ -34,10 +37,16 @@ fun Locator.toGuidePlace(): GuidePlace? {
         locations.position
             ?: locations.fragments.firstNotNullOfOrNull { it.removePrefix(LINE).toIntOrNull() }
             ?: return null
-    val down = (locations.otherLocations[DOWN] as? Number)?.toFloat()?.takeIf { it.isFinite() }
-    return GuidePlace(line = (line - 1).coerceAtLeast(0), down = down?.coerceAtLeast(0f) ?: 0f)
+    fun number(key: String) =
+        (locations.otherLocations[key] as? Number)?.toFloat()?.takeIf { it.isFinite() }
+    return GuidePlace(
+        line = (line - 1).coerceAtLeast(0),
+        down = number(DOWN)?.coerceAtLeast(0f) ?: 0f,
+        size = number(SIZE)?.takeIf { it > 0f },
+    )
 }
 
 private val GUIDE = checkNotNull(Url("guide"))
 private const val LINE = "line="
 private const val DOWN = "down"
+private const val SIZE = "size"

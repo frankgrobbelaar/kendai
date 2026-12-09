@@ -38,8 +38,8 @@ class GuideSearch(
     fun find(words: String, most: Int = BookSearch.MOST_FOUND): Flow<Searched<GuideFound>> = flow {
         val index = guide.index
         val lines = index.lines
-        LineReader(guide.file, index.encoding, index::startOf, lines).use { reader ->
-            val window = LineWindow(reader, lines)
+        LineReader(guide.file, index::startOf, lines).use { reader ->
+            val window = LineWindow(reader, lines, index.encoding)
             var left = most
             while (window.first < lines) {
                 val end = window.next()
@@ -60,50 +60,36 @@ class GuideSearch(
 
     /** [words] found in the [window]'s lines that start before line [end]. */
     private fun findIn(window: LineWindow, end: Int, words: String, most: Int): List<GuideFound> {
-        val lines = window.lines
-        val starts = IntArray(lines.size)
-        val text = StringBuilder()
-        lines.forEachIndexed { line, shown ->
-            starts[line] = text.length
-            text.append(shown).append('\n')
-        }
-        val searched = searchTextOf(text.toString())
+        val searched = searchTextOf(window.text)
         return rangesOf(words, searched.text, locale, most)
             .map(searched::pageRange)
-            .filter { window.first + lineAt(starts, it.first) < end }
-            .map { foundAt(lines, window.first, starts, it) }
+            .filter { window.first + window.lineAt(it.first) < end }
+            .map { foundAt(window, it) }
     }
 
-    /**
-     * The words at [range] of [lines] run on, each of which starts at [starts]; the first of the
-     * lines is the guide's line [first].
-     */
-    private fun foundAt(
-        lines: List<String>,
-        first: Int,
-        starts: IntArray,
-        range: IntRange,
-    ): GuideFound {
-        val line = lineAt(starts, range.first)
-        val column = range.first - starts[line]
-        val endLine = lineAt(starts, range.last)
-        val endColumn = range.last - starts[endLine] + 1
-        val shown = lines[line]
-        val next = lines.getOrNull(line + 1)
-        val text = if (next == null) shown else "$shown\n$next"
+    /** The words at [range] of the [window]'s text. */
+    private fun foundAt(window: LineWindow, range: IntRange): GuideFound {
+        val line = window.lineAt(range.first)
+        val column = range.first - window.startOf(line)
+        val endLine = window.lineAt(range.last)
+        val endColumn = range.last - window.startOf(endLine) + 1
+        // The line, and the next if there's one, as the snippet shows them.
+        val text = window.text.substring(window.startOf(line), window.startOf(line + 2) - 1)
+        val shown = window.startOf(line + 1) - 1 - window.startOf(line)
         // Words that run on past the next line are shown as far as it goes.
         val wordsEnd =
             when (endLine) {
                 line -> endColumn
-                line + 1 -> shown.length + 1 + endColumn
+                line + 1 -> shown + 1 + endColumn
                 else -> text.length
             }.coerceAtMost(text.length)
+        val first = window.first + line
         return GuideFound(
-            line = first + line,
+            line = first,
             column = column,
-            endLine = first + endLine,
+            endLine = window.first + endLine,
             endColumn = endColumn,
-            section = guide.index.sectionAt(first + line),
+            section = guide.index.sectionAt(first),
             snippet =
                 Snippet(
                     before = text.substring(0, column),
@@ -114,37 +100,58 @@ class GuideSearch(
     }
 }
 
-/** Which of the lines starting at [starts] the letter [at] is on. */
-private fun lineAt(starts: IntArray, at: Int): Int {
-    val found = starts.binarySearch(at)
-    return if (found >= 0) found else -found - 2
-}
-
 /**
- * The lines of a guide being searched, read in order with [reader]: a block of them, and a few
- * after it, for words that run on from the block's last line into the next block's first lines.
+ * The lines of a guide being searched, read in order with [reader] and decoded as [encoding] says:
+ * a block of them, and a few after it, for words that run on from the block's last line into the
+ * next block's first lines. They're one [text], each line followed by a line break, so no text is
+ * made of each line.
  */
-private class LineWindow(private val reader: LineReader, private val count: Int) {
-    private val held = ArrayDeque<String>()
+private class LineWindow(
+    private val reader: LineReader,
+    private val count: Int,
+    private val encoding: GuideEncoding,
+) {
+    /** The lines, each followed by a line break. */
+    val text = StringBuilder()
 
-    /** The guide's line the first of [lines] is. */
+    // Where each line starts in the text, and then where the last one ends.
+    private val starts = IntArray(BLOCK + RUN_ON + 1)
+    private var held = 0
+
+    /** The guide's line the first of the lines is. */
     var first = 0
         private set
 
-    val lines: List<String>
-        get() = held
+    /** Where line [line] of the lines starts in [text], or where the last ends, if it's past it. */
+    fun startOf(line: Int): Int = starts[line.coerceAtMost(held)]
+
+    /** Which of the lines the letter [at] of [text] is on. */
+    fun lineAt(at: Int): Int {
+        val found = starts.binarySearch(at, toIndex = held)
+        return if (found >= 0) found else -found - 2
+    }
 
     /** Reads up to the end of the next block, and a few lines after it; where the block ends. */
     fun next(): Int {
         val end = minOf(count, first + BLOCK)
         val ahead = minOf(count, end + RUN_ON)
-        while (first + held.size < ahead) held.addLast(reader.next())
+        while (first + held < ahead) {
+            starts[held++] = text.length
+            val read = reader.read()
+            text.appendShown(reader.bytes, 0, read, encoding)
+            text.appendLine()
+        }
+        starts[held] = text.length
         return end
     }
 
     /** Forgets the lines before line [end], where the next block starts. */
     fun moveTo(end: Int) {
-        repeat(end - first) { held.removeFirst() }
+        val gone = end - first
+        val cut = starts[gone]
+        text.deleteRange(0, cut)
+        for (line in gone..held) starts[line - gone] = starts[line] - cut
+        held -= gone
         first = end
     }
 

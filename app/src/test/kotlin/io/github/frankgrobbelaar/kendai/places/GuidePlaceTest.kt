@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 class GuidePlaceTest {
     @Test
     fun `a guide's place is kept as a locator, line and all, and read back the same`() {
-        val place = GuidePlace(line = 1_481, down = 0.5f)
+        val place = GuidePlace(line = 1_481, down = 0.5f, size = 13.5f)
 
         val locator = place.toLocator(lines = 9_610)
 
@@ -30,6 +30,16 @@ class GuidePlaceTest {
 
         assertEquals(1.0, end.locations.totalProgression)
         assertEquals(GuidePlace(line = 9_570), locatorOf(end.toJSON().toString())?.toGuidePlace())
+    }
+
+    @Test
+    fun `a place says how far the guide was zoomed in, if it was`() {
+        val fitted = GuidePlace(line = 3).toLocator(lines = 10)
+        val nonsense =
+            fitted.copy(locations = fitted.locations.copy(otherLocations = mapOf("size" to -2.0)))
+
+        assertNull(fitted.toGuidePlace()?.size)
+        assertEquals(GuidePlace(line = 3), nonsense.toGuidePlace())
     }
 
     @Test

@@ -141,12 +141,16 @@ EPUB to AZW3 stays on hold, as above.
   shows its first throughout. Finding those lines on the page can come with polish.
 - **Read-aloud for PDFs and guides:** a PDF's text could be read aloud as the PDF converter reads
   it, and the guide reader's lines too; comics have no text. Next, with Markdown and HTML.
-- **Guides, the rest:** the type has no smallest size, so a guide 80 columns wide is about 7 sp on
-  a phone held upright; turning the phone makes it larger. A zoom of the guide's own, scrolling
-  sideways, can come with polish if that's too small to read. Guides in UTF-16 say kendai can't
-  read them yet. The search page says "the book" for a guide where it couldn't be read, and as it
-  searches, to a screen reader. Board 6.4, a guide that's a PDF, is the PDF reader's, with the
-  rest of the PDF tools.
+- **Guides, the rest:** guides in UTF-16 say kendai can't read them yet. Chinese, Japanese and
+  Korean letters are twice as wide as others but count as one column, so such guides' tables
+  don't line up; Japanese guides in Shift-JIS read as Windows-1252, garbled; and the boxes DOS
+  guides draw in code page 437 read as Windows-1252's accented letters. Each could be read as it
+  was written, if guides kendai's readers have need it. A story or other prose in a .txt file
+  opens in the guide reader too, where it could switch to the reflowed reader by being converted
+  as Markdown is. Board 12.2's sections beside the guide are the Sections sheet for now. The
+  search page says "the book" for a guide where it couldn't be read, and as it searches, to a
+  screen reader. Board 6.4, a guide that's a PDF, is the PDF reader's, with the rest of the PDF
+  tools.
 - **Read-aloud starts at a paragraph:** Readium's speech reader can't start part-way through one,
   so a page that begins mid-paragraph is read from the page before. Starting at the page's first
   sentence needs a change to Readium's speech reader. Polish.

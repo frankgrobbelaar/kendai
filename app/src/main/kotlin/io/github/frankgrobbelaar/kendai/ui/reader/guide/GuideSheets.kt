@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -296,7 +294,7 @@ private fun SectionRow(
 /**
  * A find in the guide, as on the design's search board: its section's code and title, and its line,
  * over the line it's on and the next as the guide has them, in its own fixed-width letters, with
- * the words found marked. Lines too long for the screen start a little before the words.
+ * the words found marked. Lines too long for the screen wrap, so they're shown whole.
  */
 @Composable
 internal fun GuideFoundItem(
@@ -336,45 +334,16 @@ internal fun GuideFoundItem(
                 color = colors.onSurfaceVariant,
             )
         }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val column = with(LocalDensity.current) { (SNIPPET_SIZE * ADVANCE).sp.toPx() }
-            val fits = (constraints.maxWidth / column).toInt()
-            Text(
-                text = remember(found, fits, mark) { linesOf(found.at, fits, mark) },
-                style = SNIPPET,
-                softWrap = false,
-                maxLines = 2,
-            )
-        }
+        Text(text = remember(found, mark) { linesOf(found.at, mark) }, style = SNIPPET)
     }
 }
 
-/**
- * The line [found] is on and the next, with the words found marked; if they end past the [fits]
- * columns the screen shows, both lines start a little before them, after an ellipsis.
- */
-private fun linesOf(found: GuideFound, fits: Int, mark: SpanStyle): AnnotatedString {
+/** The line [found] is on and the next, with the words found marked. */
+private fun linesOf(found: GuideFound, mark: SpanStyle): AnnotatedString = buildAnnotatedString {
     val snippet = found.snippet
-    val lines = buildAnnotatedString {
-        append(snippet.before)
-        withStyle(mark) { append(snippet.words) }
-        append(snippet.after)
-    }
-    val oneLine = found.endLine == found.line
-    if (!oneLine || found.endColumn <= fits || found.column <= LEAD) return lines
-    val skip = found.column - LEAD
-    return buildAnnotatedString {
-        var start = 0
-        while (start <= lines.length) {
-            val end = lines.indexOf('\n', start).takeIf { it >= 0 } ?: lines.length
-            if (start > 0) append('\n')
-            if (end - start > skip) {
-                append('…')
-                append(lines.subSequence(start + skip + 1, end))
-            }
-            start = end + 1
-        }
-    }
+    append(snippet.before)
+    withStyle(mark) { append(snippet.words) }
+    append(snippet.after)
 }
 
 /** The sections that match [words], by their titles or codes; all of them for no words. */
@@ -397,12 +366,4 @@ private val CODE = TextStyle(fontFamily = PlexMono, fontSize = 13.sp)
 private val CODE_IN_TITLE = SpanStyle(fontFamily = PlexMono, fontWeight = FontWeight.SemiBold)
 
 /** A find's lines, in the guide's own fixed-width letters, as on the design's search board. */
-private const val SNIPPET_SIZE = 11.5f
-private val SNIPPET =
-    TextStyle(fontFamily = PlexMono, fontSize = SNIPPET_SIZE.sp, lineHeight = 17.8.sp)
-
-/** How wide IBM Plex Mono's letters are, for their size. */
-private const val ADVANCE = 0.6f
-
-/** How many letters of a long line are shown before the words found. */
-private const val LEAD = 12
+private val SNIPPET = TextStyle(fontFamily = PlexMono, fontSize = 11.5.sp, lineHeight = 17.8.sp)

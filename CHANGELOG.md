@@ -6,15 +6,21 @@ What changed in each version of kendai, newest first, in plain words. A release 
 ## Unreleased
 
 - Text guides: a .txt file, such as a game's walkthrough, opens in a reader of its own, in a
-  fixed-width font sized so the guide's lines fit the screen, its maps and tables drawn in symbols
-  lined up as their author drew them, in any window size and in split screen. A long guide opens
-  at once, where you left it. The bar says the section and line you're on; the Sections sheet lists
-  the guide's sections from its own contents, with Find a section, and a section's code in the
-  text, as "see [ITM01]", goes there. Taps at the sides and the volume keys turn a screen, and
-  guides keep the screen on unless Settings › Reading defaults says not to.
-- Search in a guide lists each find with its section and line, and a tap goes there with the words
-  marked. Back returns after any jump in a guide: to a section, a link, a find, a bookmark or along
-  the page bar.
+  fixed-width font sized so the guide's lines fit the screen, whatever the phone's font size, its
+  maps and tables drawn in symbols lined up as their author drew them, in any window size and in
+  split screen. A pinch zooms in, and the guide then pans sideways as a whole, so its tables stay
+  lined up; it opens zoomed as you left it. The first time a long guide opens, it's read through,
+  saying how far it's got; after that it opens at once, where you left it. The bar says the
+  section and line you're on, and how far through the guide you are; the Sections sheet lists the
+  guide's sections from its own contents, with Find a section, and a section's code in the text,
+  as "see [ITM01]", goes there. Taps at the sides and the volume keys turn a screen, and guides
+  keep the screen on unless Settings › Reading defaults says not to. A guide in UTF-8 that a
+  letter or two in another encoding got into still reads as UTF-8. TalkBack reads the lines with
+  words in them, and each line offers to show the page bar.
+- Search in a guide lists each find with its section and line, its lines shown whole, says how far
+  through the guide it's got, and a tap goes there with the words marked. Back returns after a
+  jump in a guide, to a section, a link, a find, a bookmark or along the page bar, until you've
+  read on five screens from where it landed.
 
 ## 0.9.0 - 2026-12-09
 

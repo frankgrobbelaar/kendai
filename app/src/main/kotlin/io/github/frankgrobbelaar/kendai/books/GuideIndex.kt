@@ -108,22 +108,27 @@ internal constructor(
         /** "KGUI": a guide's index. */
         private const val MAGIC = 0x4B475549
 
-        /** Raised when indexes are written differently, so ones kept from before are made again. */
-        private const val VERSION = 1
+        /**
+         * Raised when indexes are written, or guides read, differently, so ones kept from before
+         * are made again.
+         */
+        private const val VERSION = 2
 
         /**
-         * The index [write] wrote. Throws an [IOException] if it isn't one, is from an older
-         * kendai, or is damaged.
+         * The index [write] wrote of a guide that's [length] bytes long and was [modified] then.
+         * Throws an [IOException] if it isn't one, is from an older kendai, is of the guide before
+         * it changed, or is damaged: it says no more follows than the bytes left in [input] can.
          */
-        fun read(input: DataInputStream): GuideIndex {
+        fun read(input: DataInputStream, length: Long, modified: Long): GuideIndex {
             if (input.readInt() != MAGIC || input.readInt() != VERSION) {
                 throw IOException("Not a guide's index, or an older one")
             }
-            val length = input.readLong()
-            val modified = input.readLong()
+            if (input.readLong() != length || input.readLong() != modified) {
+                throw IOException("The index of the guide before it changed")
+            }
             val encoding = input.readOneOf(GuideEncoding.entries)
             // A file has at most a line for each of its bytes, and one more.
-            val starts = input.readInts(most = (length + 2).coerceAtMost(Int.MAX_VALUE.toLong()))
+            val starts = input.readInts(most = length + 2)
             // Every guide has a line, if an empty one, and where it ends, all within the file.
             intact(starts.size >= 2 && starts.isInOrder(0, length, equal = true))
             val lines = starts.size - 1
@@ -131,7 +136,7 @@ internal constructor(
             intact(columns in NARROWEST..WIDEST)
             val sectionsFrom = input.readOneOf(SectionsFrom.entries)
             val sections =
-                List(input.readCount(most = lines.toLong())) {
+                List(input.readCount(most = lines.toLong(), each = SECTION_BYTES)) {
                     GuideSection(
                         line = input.readInt(),
                         code = input.readUTF().ifEmpty { null },
@@ -155,18 +160,25 @@ internal constructor(
     }
 }
 
+/** A section's line, and how long its code and title are, before them. */
+private const val SECTION_BYTES = Int.SIZE_BYTES + 2 * Short.SIZE_BYTES
+
 private fun DataOutputStream.writeInts(ints: IntArray) {
     writeInt(ints.size)
     for (int in ints) writeInt(int)
 }
 
 /** Ints [writeInts] wrote: no more than [most], or the index is damaged. */
-private fun DataInputStream.readInts(most: Long): IntArray = IntArray(readCount(most)) { readInt() }
+private fun DataInputStream.readInts(most: Long): IntArray =
+    IntArray(readCount(most, each = Int.SIZE_BYTES)) { readInt() }
 
-/** How many of something follow: no more than [most], or the index is damaged. */
-private fun DataInputStream.readCount(most: Long): Int {
+/**
+ * How many of something follow, each in [each] bytes at least: no more than [most], nor than the
+ * bytes left can say, or the index is damaged.
+ */
+private fun DataInputStream.readCount(most: Long, each: Int): Int {
     val count = readInt()
-    intact(count in 0..most)
+    intact(count in 0..minOf(most, available().toLong() / each))
     return count
 }
 

@@ -45,11 +45,14 @@ internal sealed interface PageMover {
     fun onScreen(): IntRange?
 }
 
-/** What a book's pages do as they're pinched and double-tapped. */
-internal interface Zoomable {
+/** What zooms as it's pinched: a book's pages, or a guide. */
+internal fun interface Pinchable {
     /** Zooms in by [factor], or out for less than 1, keeping what's under [focus] there. */
     fun zoomBy(factor: Float, focus: Offset)
+}
 
+/** What a book's pages do as they're pinched and double-tapped. */
+internal interface Zoomable : Pinchable {
     /** Zooms in on [focus] for a double tap, or back out if it's zoomed in already. */
     fun toggleZoom(focus: Offset)
 }
@@ -58,7 +61,7 @@ internal interface Zoomable {
  * Pinching zooms [pages]. It looks at touches before what's under them does, and takes them as soon
  * as two fingers are down, so the pages don't scroll or turn under the pinch.
  */
-internal fun Modifier.pinchToZoom(pages: Zoomable): Modifier =
+internal fun Modifier.pinchToZoom(pages: Pinchable): Modifier =
     pointerInput(pages) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
