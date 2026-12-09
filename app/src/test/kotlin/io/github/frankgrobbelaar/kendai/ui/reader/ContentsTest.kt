@@ -3,7 +3,9 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.readium.r2.shared.publication.Href
@@ -194,6 +196,28 @@ class ContentsTest {
         val place = Locator(href = url("page3.xhtml"), mediaType = MediaType.XHTML)
 
         assertEquals(place, place.readThrough(pages = 10, last = true))
+    }
+
+    @Test
+    fun `a reflowed book's last screen is read to the end, which isn't its start`() {
+        val lastPage =
+            Locator(
+                href = url("ch2.xhtml"),
+                mediaType = MediaType.XHTML,
+                locations =
+                    Locator.Locations(progression = 0.9, position = 8, totalProgression = 0.9),
+            )
+
+        // Readium counts as far as the screen's start.
+        assertEquals(lastPage, lastPage.readToTheEnd(last = false))
+        assertFalse(lastPage.atTheEnd)
+        val end = lastPage.readToTheEnd(last = true)
+        assertEquals(1.0, end.locations.totalProgression)
+        assertEquals(0.9, end.locations.progression)
+        assertTrue(end.atTheEnd)
+        // A book of one page ends where it starts.
+        val onlyPage = end.copy(locations = end.locations.copy(position = 1))
+        assertFalse(onlyPage.atTheEnd)
     }
 
     @Test

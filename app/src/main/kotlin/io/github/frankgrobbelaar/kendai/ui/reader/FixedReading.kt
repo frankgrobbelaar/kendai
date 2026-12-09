@@ -112,6 +112,7 @@ internal fun FixedReading(
             actions = actions.readAloud,
             onVoices = { sheet = Sheet.Voices },
             onBackTo = jumps::back,
+            onStartAgain = { jumps.seek(0.0) },
         )
         FixedBars(
             state = state,
@@ -302,8 +303,8 @@ internal fun spreadsOf(sides: List<PageSide?>, rightToLeft: Boolean): List<IntRa
 /**
  * The book's pages on the desk, [twoPages] side by side or not, above what's at their foot, which
  * shows while that's [footShown]: the footer, or the read-aloud bar while the book is read aloud;
- * and the way back after a jump. A tap that isn't a page turn or a link goes to [taps]; a link goes
- * to [links].
+ * and the way back after a jump, or to the start of a book that opened at its end. A tap that isn't
+ * a page turn or a link goes to [taps]; a link goes to [links].
  */
 @Composable
 private fun BoxScope.FixedPage(
@@ -317,6 +318,7 @@ private fun BoxScope.FixedPage(
     actions: ReadAloudActions,
     onVoices: () -> Unit,
     onBackTo: () -> Unit,
+    onStartAgain: () -> Unit,
 ) {
     var barHeight by remember { mutableStateOf(0.dp) }
     // The footer's room stays until the read-aloud bar has said its own, so the pages move once.
@@ -357,10 +359,11 @@ private fun BoxScope.FixedPage(
         )
     }
     BackTo(
-        page = state.jumps.latest?.fromPage?.takeIf { footShown },
+        offer = backOfferOf(state.jumps.latest?.fromPage, state.startAgain).takeIf { footShown },
         eink = state.eink,
         foot = foot,
         onBack = onBackTo,
+        onStartAgain = onStartAgain,
     )
 }
 
@@ -412,11 +415,12 @@ private fun BoxScope.FixedBars(
 }
 
 /**
- * What the reader does around the pages: turns them with the volume keys and page-turn buttons,
- * except that the volume keys set the volume while the book is read aloud, and the keys are the
- * search's while it's [searching]; says where the reader is as they move, unless the book is
- * [leaving]; marks the sentence being read aloud and the words [found] that the reader went to;
- * follows the voice; and hides Android's bars with its own, bringing them back as the book is left.
+ * What the reader does around the pages: turns them with the page-turn buttons, and the volume keys
+ * unless Settings says not to, except that they set the volume while the book is read aloud, and
+ * the keys are the search's while it's [searching]; says where the reader is as they move, unless
+ * the book is [leaving]; marks the sentence being read aloud and the words [found] that the reader
+ * went to; follows the voice; and hides Android's bars with its own, bringing them back as the book
+ * is left.
  */
 @Composable
 private fun FixedEffects(
@@ -431,7 +435,10 @@ private fun FixedEffects(
     val sentence = (state.readAloud as? ReadAloudUi.On)?.speech?.sentence
     val scope = rememberCoroutineScope()
     if (!searching) {
-        PageKeys(arrowsTurnPages = !barsShown, volumeTurnsPages = sentence == null) { turn ->
+        PageKeys(
+            arrowsTurnPages = !barsShown,
+            volumeTurnsPages = state.volumeTurnsPages && sentence == null,
+        ) { turn ->
             controller?.let { scope.launch { it.turn(turn) } }
         }
     }

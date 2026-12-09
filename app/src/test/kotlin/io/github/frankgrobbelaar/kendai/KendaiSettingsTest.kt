@@ -90,6 +90,37 @@ class KendaiSettingsTest {
     }
 
     @Test
+    fun `PDFs start out scrolling and the rest turning pages, the volume keys turning them too`() =
+        runTest {
+            val defaults = KendaiSettings(MemoryStore()).choices.first().defaults
+
+            assertEquals(setOf(ReadingKind.Pdfs), defaults.scrolling)
+            assertEquals(emptySet<ReadingKind>(), defaults.screenOn)
+            assertEquals(true, defaults.volumeTurnsPages)
+        }
+
+    @Test
+    fun `the reading defaults keep each kind's choices`() = runTest {
+        val settings = KendaiSettings(MemoryStore())
+
+        settings.setScrolling(ReadingKind.Pdfs, false)
+        settings.setScrolling(ReadingKind.Books, true)
+        settings.setScreenOn(ReadingKind.Comics, true)
+        settings.setScreenOn(ReadingKind.Pdfs, true)
+        settings.setScreenOn(ReadingKind.Comics, false)
+        settings.setVolumeTurnsPages(false)
+
+        assertEquals(
+            ReadingDefaults(
+                scrolling = setOf(ReadingKind.Books),
+                screenOn = setOf(ReadingKind.Pdfs),
+                volumeTurnsPages = false,
+            ),
+            settings.choices.first().defaults,
+        )
+    }
+
+    @Test
     fun `read-aloud keeps its speed, and a voice for each language`() = runTest {
         val settings = KendaiSettings(MemoryStore())
         assertEquals(ReadAloudChoices(), settings.choices.first().readAloud)

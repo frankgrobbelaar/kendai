@@ -68,6 +68,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.Failed
 import io.github.frankgrobbelaar.kendai.ui.reader.Footer
 import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
 import io.github.frankgrobbelaar.kendai.ui.reader.ImmersiveBars
+import io.github.frankgrobbelaar.kendai.ui.reader.KeepScreenOn
 import io.github.frankgrobbelaar.kendai.ui.reader.PageBar
 import io.github.frankgrobbelaar.kendai.ui.reader.PageKeys
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
@@ -75,6 +76,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderTheme
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchPage
+import io.github.frankgrobbelaar.kendai.ui.reader.backOfferOf
 import io.github.frankgrobbelaar.kendai.ui.reader.desk
 import io.github.frankgrobbelaar.kendai.ui.reader.directionAndPages
 import io.github.frankgrobbelaar.kendai.ui.reader.isDark
@@ -185,29 +187,22 @@ private fun Reading(
         remember(mover) {
             { turn: PageTurn? -> if (turn == null) barsShown = !barsShown else mover.turn(turn) }
         }
-    // The keys are the search's while it covers the pages.
-    if (sheet != PagesSheet.Search) PageKeys(arrowsTurnPages = !barsShown, onTurn = mover::turn)
-    ImmersiveBars(shown = barsShown || leaving)
+    PagesEffects(state, mover, barsShown, leaving, searching = sheet == PagesSheet.Search)
     val jumps = rememberPageJumps(mover, actions, canGoBack = state.jumps.latest != null)
     var found by rememberFoundOnPage(mover, state.search.found)
     BoxWithConstraints(modifier.fillMaxSize()) {
         val twoPages = state.layout.twoPages ?: (maxWidth > maxHeight)
         Column(Modifier.fillMaxSize()) {
             Pages(state, mover, twoPages, found, onMove, onTap, Modifier.weight(1f).fillMaxWidth())
-            // The footer keeps its strip at the foot, so it never covers a page.
-            Box(
-                Modifier.fillMaxWidth().height(FOOTER_ROOM),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                if (!barsShown)
-                    Footer(page = state.page + 1, pages = state.pages, percent = state.percent)
-            }
+            FooterStrip(state, shown = !barsShown)
         }
         BackTo(
-            page = state.jumps.latest?.fromPage?.takeIf { !barsShown },
+            offer =
+                backOfferOf(state.jumps.latest?.fromPage, state.startAgain).takeIf { !barsShown },
             eink = state.eink,
             foot = FOOTER_ROOM,
             onBack = jumps::back,
+            onStartAgain = { jumps.jumpTo(0) },
         )
         Bars(
             state = state,
@@ -236,6 +231,49 @@ private fun Reading(
         },
         onDismiss = { sheet = PagesSheet.None },
     )
+}
+
+/**
+ * What the reader does around the pages: turns them with the page-turn buttons, and the volume keys
+ * unless Settings says not to, while the search doesn't have the keys; hides Android's bars with
+ * its own, bringing them back as the book is left; and keeps the screen on if Settings says to.
+ */
+@Composable
+private fun PagesEffects(
+    state: PagesUiState.Reading,
+    mover: PageMover,
+    barsShown: Boolean,
+    leaving: Boolean,
+    searching: Boolean,
+) {
+    // The keys are the search's while it covers the pages.
+    if (!searching) {
+        PageKeys(
+            arrowsTurnPages = !barsShown,
+            volumeTurnsPages = state.volumeTurnsPages,
+            onTurn = mover::turn,
+        )
+    }
+    ImmersiveBars(shown = barsShown || leaving)
+    if (state.screenOn) KeepScreenOn()
+}
+
+/**
+ * The footer's strip under the pages, which it keeps whether the footer is [shown] or not, so the
+ * footer never covers a page.
+ */
+@Composable
+private fun FooterStrip(
+    state: PagesUiState.Reading,
+    shown: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier.fillMaxWidth().height(FOOTER_ROOM),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        if (shown) Footer(page = state.page + 1, pages = state.pages, percent = state.percent)
+    }
 }
 
 /** What's open over the pages: nothing, the contents, or the search. */
@@ -412,6 +450,7 @@ private fun BoxScope.Bars(
             page = state.page + 1,
             pages = state.pages,
             detail = detailOf(state, twoPages, zoom()),
+            screenOn = state.screenOn,
             onSeek = onSeek,
         ) {
             if (state.kind == PagesKind.Pdf) {

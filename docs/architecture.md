@@ -122,8 +122,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 - **The page reader** shows a book of fixed pages, a PDF's or a comic's pictures, behind one
   interface (`PagedBook`): its pages counted from 0, each drawn to the size it's shown at, whole or
   only its part on the screen. A PDF scrolls down the screen in a lazy column of rows, one page or
-  two side by side after the cover, fitted to the width or so a page fits whole; a comic, and a PDF
-  in e-ink, turns a spread at a time in a pager. Zooming (1 to 5 times, by pinching or a double
+  two side by side after the cover, fitted to the width or so a page fits whole; a comic, a PDF in
+  e-ink, and every PDF while Settings › Reading defaults has PDFs turn pages, turns a spread at a
+  time in a pager. A comic can't scroll: the column needs each page's shape before it's drawn,
+  which a PDF says and a comic's pictures don't. Zooming (1 to 5 times, by pinching or a double
   tap) stretches the page's picture at once, and once the page has been still for 150 ms its part
   on the screen is drawn again at the size it's shown, so it's sharp. A whole page's picture is at
   most 8,192 pixels on a side and about 8 megapixels, and is stretched to its size if the page is
@@ -246,7 +248,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   fixed-layout book's two pages and right to left; the look (theme, font, size, spacing, margins,
   justifying) is one for every book, in DataStore. Such a choice is saved in the app's scope, one
   save at a time and each with the latest choice (`LatestSave`), so two made in quick succession
-  can't be saved out of order.
+  can't be saved out of order. A book without a choice of its own starts as Settings › Reading
+  defaults has its kind (`ReadingDefaults`, in DataStore): books turn pages and PDFs scroll unless
+  that's changed there. A PDF has no choice of its own yet, so it follows the default as it opens.
 - **Bookmarks** are kept in Room by the book's fingerprint (`Marks`), each with an id of its own
   for sync to go by, the locator, how far through the book it is (to list them in reading order),
   the first words on its page (read off the page Readium shows; fixed pages have none) and a name
@@ -271,6 +275,14 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   Readium never gets there. A PDF's jumps keep where on the page they left, zoomed in, so Back goes
   back to it. The jumps are kept in the view model's saved state, so Back still works after Android
   stops kendai in the background.
+- **A finished book** offers to start again: if the first place the reader reports as a book opens
+  is its end, "Start again" shows where "Back to page N" would, until the reader is anywhere else.
+  The end is the last screen of a reflowed book (Readium can't move on from it), the last page of a
+  fixed-layout one, or, in the page reader, the last page shown without the first. Readium counts
+  a reflowed book's last screen as far through the book as the screen's start, so kendai counts
+  it as the whole book (`readToTheEnd`), as it does a fixed-layout book's last page; the footer
+  says 100% there, and the place is saved so. Starting again is a jump, so Back returns to the
+  end, and it isn't offered again until the book is opened again.
 - **After converting:** a converted book that's saved takes its original's place and bookmarks
   with it, so the new file opens where the old one was left (`Places.carryOver`,
   `Marks.carryOver`). A PDF's place is a page, which its EPUB doesn't have, so the EPUB opens as far
@@ -312,7 +324,7 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 
 One activity. The first run shows until the library has folders; then the three places, each with
 its own Navigation 3 back stack, saved with the state of its screens and ViewModels. A screen opened
-from a place, such as Settings › Library folders, covers the bar or rail; back from a place's first
+from a place, such as Settings › Reading defaults, covers the bar or rail; back from a place's first
 screen goes to the library. The folder view's way down is the library screen's own state, so back
 goes up a folder before it leaves. A long press on a book starts choosing books, held in the
 library's view model; while choosing, Back stops choosing first.
@@ -327,7 +339,9 @@ one the reader chose. A new font, size, spacing, margins or layout lays the page
 Readium doesn't keep the place when it does. So the reader takes the page back to where the reader
 last moved to each time it's laid out, until it settles or the reader moves on: a touch on the page,
 a page key or a jump. The volume keys and an e-ink reader's page-turn buttons reach the open book
-first, through the activity's key dispatch.
+first, through the activity's key dispatch; the volume keys only turn pages while Settings ›
+Reading defaults lets them. While a book of a kind Settings keeps the screen on for is open, the
+reader's view keeps the screen on (`KeepScreenOn`), and the page bar says so.
 
 ## Files
 

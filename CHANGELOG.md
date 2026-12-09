@@ -5,6 +5,14 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Reading defaults, in Settings: whether books and PDFs start out turning pages or scrolling (a
+  book's own choice, in its Appearance sheet, still comes first), whether the volume keys turn
+  pages, and which kinds of book keep the screen on while they're open. The page bar says when the
+  screen is staying on.
+- A book that opens at its end offers to start again: "Start again" floats at the foot of the
+  page, and Back returns to the end. The last screen of an EPUB, FB2 or Kindle book now counts as
+  the whole book read, 100%, as the last page of a PDF, a comic or a fixed-layout book does.
+
 ## 0.8.0 - 2026-12-09
 
 Search in a book.

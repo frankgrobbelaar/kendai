@@ -75,7 +75,7 @@ internal fun Failed(
 @Composable
 internal fun PageKeys(
     arrowsTurnPages: Boolean,
-    volumeTurnsPages: Boolean = true,
+    volumeTurnsPages: Boolean,
     onTurn: (PageTurn) -> Unit,
 ) {
     val activity = LocalActivity.current as? MainActivity ?: return
@@ -90,6 +90,16 @@ internal fun PageKeys(
             true
         }
         onDispose { activity.pageKeys = null }
+    }
+}
+
+/** The screen stays on while this is shown: while a book Settings keeps it on for is open. */
+@Composable
+internal fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
     }
 }
 

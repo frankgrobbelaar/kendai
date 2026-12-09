@@ -287,6 +287,7 @@ private fun Reading(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (state.screenOn) KeepScreenOn()
     when (val rendition = state.rendition) {
         is Rendition.Reflowed ->
             ReflowedReading(state, rendition, actions, leaving, onBack, modifier)
@@ -347,6 +348,7 @@ private fun ReflowedReading(
             actions = actions.readAloud,
             onVoices = { sheet = Sheet.Voices },
             onBackTo = jumps::back,
+            onStartAgain = { jumps.seek(0.0) },
         )
         ReflowedBars(
             state = state,
@@ -555,12 +557,12 @@ private fun BoxScope.ReflowedBars(
 }
 
 /**
- * The book's page, with what's at its foot while that's [footShown], and the way back after a jump.
- * A tap that isn't a page turn or a link goes to [taps]; a link goes to [links]. While the book is
- * read aloud, the page is above the read-aloud bar. Making room for the bar, or giving it back,
- * lays pages out again, which passes through others on the way back to the reader's; so meanwhile a
- * picture of the page as it was stands in. Scrolling text stays where it is, showing a little less
- * of itself or more.
+ * The book's page, with what's at its foot while that's [footShown], and the way back after a jump,
+ * or to the start of a book that opened at its end. A tap that isn't a page turn or a link goes to
+ * [taps]; a link goes to [links]. While the book is read aloud, the page is above the read-aloud
+ * bar. Making room for the bar, or giving it back, lays pages out again, which passes through
+ * others on the way back to the reader's; so meanwhile a picture of the page as it was stands in.
+ * Scrolling text stays where it is, showing a little less of itself or more.
  */
 @Composable
 private fun BoxScope.Page(
@@ -574,6 +576,7 @@ private fun BoxScope.Page(
     actions: ReadAloudActions,
     onVoices: () -> Unit,
     onBackTo: () -> Unit,
+    onStartAgain: () -> Unit,
 ) {
     var barHeight by remember { mutableStateOf(0.dp) }
     val wanted = if (speech != null) barHeight else 0.dp
@@ -615,7 +618,7 @@ private fun BoxScope.Page(
         )
     }
     BackTo(
-        page = state.jumps.latest?.fromPage?.takeIf { footShown },
+        offer = backOfferOf(state.jumps.latest?.fromPage, state.startAgain).takeIf { footShown },
         eink = state.eink,
         foot =
             when {
@@ -624,19 +627,27 @@ private fun BoxScope.Page(
                 else -> FOOTER_ROOM
             },
         onBack = onBackTo,
+        onStartAgain = onStartAgain,
     )
 }
 
 /**
- * The way back to page [page], where the latest jump started, while there's one to go back to,
- * floating over the page above what's at its [foot].
+ * The way back the [offer] gives, if any: to page N, where the latest jump started, or to the start
+ * of a book that opened at its end; floating over the page above what's at its [foot].
  */
 @Composable
-internal fun BoxScope.BackTo(page: Int?, eink: Boolean, foot: Dp, onBack: () -> Unit) {
+internal fun BoxScope.BackTo(
+    offer: BackOffer?,
+    eink: Boolean,
+    foot: Dp,
+    onBack: () -> Unit,
+    onStartAgain: () -> Unit,
+) {
     BackChip(
-        page = page,
+        offer = offer,
         eink = eink,
         onBack = onBack,
+        onStartAgain = onStartAgain,
         modifier =
             Modifier.align(Alignment.BottomStart)
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
@@ -819,6 +830,7 @@ internal fun BoxScope.Bars(
             page = state.whereabouts.page,
             pages = state.whereabouts.pages,
             detail = detail,
+            screenOn = state.screenOn,
             onSeek = onSeek,
         ) {
             BarToggle(
@@ -833,11 +845,11 @@ internal fun BoxScope.Bars(
 }
 
 /**
- * What the reader does around the page: turns pages with the volume keys and page-turn buttons,
- * except that the volume keys set the volume while the book is read aloud, and the keys are the
- * search's while it's [searching]; marks the sentence being read aloud and the words [found] that
- * the reader went to; follows the voice; and hides Android's bars with its own, bringing them back
- * as the book is left.
+ * What the reader does around the page: turns pages with the page-turn buttons, and the volume keys
+ * unless Settings says not to, except that they set the volume while the book is read aloud, and
+ * the keys are the search's while it's [searching]; marks the sentence being read aloud and the
+ * words [found] that the reader went to; follows the voice; and hides Android's bars with its own,
+ * bringing them back as the book is left.
  */
 @Composable
 private fun ReaderEffects(
@@ -851,7 +863,10 @@ private fun ReaderEffects(
 ) {
     val sentence = (state.readAloud as? ReadAloudUi.On)?.speech?.sentence
     if (!searching) {
-        PageKeys(arrowsTurnPages = !barsShown, volumeTurnsPages = sentence == null) { pageTurn ->
+        PageKeys(
+            arrowsTurnPages = !barsShown,
+            volumeTurnsPages = state.volumeTurnsPages && sentence == null,
+        ) { pageTurn ->
             keeper?.move { turn(pageTurn) }
         }
     }

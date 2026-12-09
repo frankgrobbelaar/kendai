@@ -86,13 +86,16 @@ internal class PlaceKeeper(
     /** Bringing the sentence being read aloud onto the screen. */
     private var following: Job? = null
 
-    /** Reports where the reader moves to, unless the book is [leaving]. */
+    /**
+     * Reports where the reader moves to, unless the book is [leaving]; the book's last screen
+     * counts as read to its end, as a fixed-layout book's last page does.
+     */
     suspend fun reportMoves(leaving: () -> Boolean, report: (Locator) -> Unit) {
-        snapshotFlow { controller.location }
-            .collect {
+        snapshotFlow { controller.location to controller.canMoveForward }
+            .collect { (location, more) ->
                 if (settling?.isActive != true && !leaving()) {
-                    place = it
-                    report(it.toLocator())
+                    place = location
+                    report(location.toLocator().readToTheEnd(last = !more))
                 }
             }
     }

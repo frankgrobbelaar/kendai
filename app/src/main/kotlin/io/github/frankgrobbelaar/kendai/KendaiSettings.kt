@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -84,6 +85,27 @@ data class ReadingLook(
     val justify: Boolean = true,
 )
 
+/** The kinds of book Settings › Reading defaults chooses for, by the reader that shows them. */
+enum class ReadingKind {
+    /** EPUB, FB2 and Kindle books. */
+    Books,
+    Comics,
+    Pdfs,
+}
+
+/**
+ * How books start out and are read, as Settings › Reading defaults chooses: which kinds scroll and
+ * which keep the screen on, and whether the volume keys turn pages.
+ */
+data class ReadingDefaults(
+    /** The kinds that scroll rather than turn pages, unless a book is set otherwise. */
+    val scrolling: Set<ReadingKind> = setOf(ReadingKind.Pdfs),
+    /** The kinds that keep the screen on while they're open. */
+    val screenOn: Set<ReadingKind> = emptySet(),
+    /** The volume keys turn pages, as an e-ink reader's page-turn buttons do. */
+    val volumeTurnsPages: Boolean = true,
+)
+
 /**
  * How books are read aloud: the speed, 1 being the voice's own, and the voice chosen for each
  * language, by its language's code, such as "en".
@@ -99,6 +121,7 @@ data class Choices(
     /** The folder view's; each view keeps its own. */
     val folders: SortAndView = SortAndView(),
     val reading: ReadingLook = ReadingLook(),
+    val defaults: ReadingDefaults = ReadingDefaults(),
     val readAloud: ReadAloudChoices = ReadAloudChoices(),
     /** Asking GitHub once a day for a new version. */
     val checkUpdates: Boolean = true,
@@ -127,6 +150,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
                                     ?: Layout.List,
                         ),
                     reading = readingOf(prefs),
+                    defaults = defaultsOf(prefs),
                     readAloud = readAloudOf(prefs),
                     checkUpdates = prefs[CHECK_UPDATES] ?: true,
                     lastUpdateCheck = prefs[LAST_UPDATE_CHECK] ?: 0,
@@ -199,6 +223,31 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { it[READING_JUSTIFY] = justify }
     }
 
+    /** Books of [kind] start out scrolling, or turning pages; each can still be set otherwise. */
+    suspend fun setScrolling(kind: ReadingKind, scroll: Boolean) =
+        choose(READING_SCROLLING, ReadingDefaults().scrolling, kind, scroll)
+
+    /** Books of [kind] keep the screen on while they're open, or let it turn itself off. */
+    suspend fun setScreenOn(kind: ReadingKind, on: Boolean) =
+        choose(READING_SCREEN_ON, ReadingDefaults().screenOn, kind, on)
+
+    suspend fun setVolumeTurnsPages(on: Boolean) {
+        store.edit { it[VOLUME_TURNS_PAGES] = on }
+    }
+
+    /** Puts [kind] in the kinds kept under [key], which start out as [default], or takes it out. */
+    private suspend fun choose(
+        key: Preferences.Key<Set<String>>,
+        default: Set<ReadingKind>,
+        kind: ReadingKind,
+        chosen: Boolean,
+    ) {
+        store.edit { prefs ->
+            val kinds = prefs[key]?.let(::kindsOf) ?: default
+            prefs[key] = (if (chosen) kinds + kind else kinds - kind).map { it.name }.toSet()
+        }
+    }
+
     suspend fun setReadAloudSpeed(speed: Double) {
         store.edit { it[READ_ALOUD_SPEED] = speed }
     }
@@ -236,6 +285,19 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         )
     }
 
+    private fun defaultsOf(prefs: Preferences): ReadingDefaults {
+        val default = ReadingDefaults()
+        return ReadingDefaults(
+            scrolling = prefs[READING_SCROLLING]?.let(::kindsOf) ?: default.scrolling,
+            screenOn = prefs[READING_SCREEN_ON]?.let(::kindsOf) ?: default.screenOn,
+            volumeTurnsPages = prefs[VOLUME_TURNS_PAGES] ?: default.volumeTurnsPages,
+        )
+    }
+
+    /** The kinds [names] names; a name kendai no longer knows is left out. */
+    private fun kindsOf(names: Set<String>): Set<ReadingKind> =
+        ReadingKind.entries.filter { it.name in names }.toSet()
+
     private fun readAloudOf(prefs: Preferences) =
         ReadAloudChoices(
             speed = prefs[READ_ALOUD_SPEED] ?: ReadAloudChoices().speed,
@@ -266,6 +328,9 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         val READING_SPACING = stringPreferencesKey("reading_spacing")
         val READING_MARGINS = stringPreferencesKey("reading_margins")
         val READING_JUSTIFY = booleanPreferencesKey("reading_justify")
+        val READING_SCROLLING = stringSetPreferencesKey("reading_scrolling")
+        val READING_SCREEN_ON = stringSetPreferencesKey("reading_screen_on")
+        val VOLUME_TURNS_PAGES = booleanPreferencesKey("volume_turns_pages")
         val READ_ALOUD_SPEED = doublePreferencesKey("read_aloud_speed")
 
         /** Each language's voice is kept under this and the language's code. */

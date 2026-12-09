@@ -54,6 +54,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.LicencesScreen
+import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.SettingsRoute
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.updates.newVersion
@@ -64,6 +65,9 @@ import kotlinx.serialization.Serializable
 @Serializable data object JobsHome : NavKey
 
 @Serializable data object SettingsHome : NavKey
+
+/** Settings › Reading defaults: how books start out and are read, for each kind of book. */
+@Serializable data object ReadingDefaultsPage : NavKey
 
 /** Settings › Library folders: the folders the library holds. */
 @Serializable data object LibraryFolders : NavKey
@@ -277,9 +281,13 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, onChooseFold
         entry<JobsHome>(keyIn) { JobsRoute() }
         entry<SettingsHome>(keyIn) {
             SettingsRoute(
+                onReadingDefaults = { history.open(ReadingDefaultsPage, from = SettingsHome) },
                 onLibraryFolders = { history.open(LibraryFolders, from = SettingsHome) },
                 onLicences = { history.open(Licences, from = SettingsHome) },
             )
+        }
+        entry<ReadingDefaultsPage>(keyIn) {
+            ReadingDefaultsRoute(onBack = { history.leave(ReadingDefaultsPage) })
         }
         entry<LibraryFolders>(keyIn) {
             LibraryFoldersRoute(onBack = { history.leave(LibraryFolders) })

@@ -29,6 +29,9 @@ object KendaiIcons {
 
     val Chevron: ImageVector by lazy { line("chevron", "M9 6l6 6-6 6") }
 
+    /** A chevron pointing down: a menu of choices opens under it. */
+    val Dropdown: ImageVector by lazy { line("dropdown", "M6 9l6 6 6-6") }
+
     val Back: ImageVector by lazy { line("back", "M19 12H5M11 6l-6 6 6 6") }
 
     /** A folder with a tick: only the folders you choose. */
@@ -98,6 +101,20 @@ object KendaiIcons {
     /** Back to where a jump started. */
     val BackTo: ImageVector by lazy {
         line("back-to", "M9 14l-5-5 5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11")
+    }
+
+    /** Round to the start again, as for a book that's been read. */
+    val StartAgain: ImageVector by lazy {
+        line("start-again", "M4.5 12a7.5 7.5 0 1 0 2.2-5.3M6.7 2.9v3.8h3.8")
+    }
+
+    /** A sun, as the bars draw it while the screen stays on. */
+    val ScreenOn: ImageVector by lazy {
+        line(
+            "screen-on",
+            "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2" +
+                "M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4",
+        )
     }
 
     val More: ImageVector by lazy {

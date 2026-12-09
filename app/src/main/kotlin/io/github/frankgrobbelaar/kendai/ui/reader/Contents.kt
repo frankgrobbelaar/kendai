@@ -113,6 +113,17 @@ fun Locator.readThrough(pages: Int, last: Boolean): Locator {
     return copy(locations = locations.copy(totalProgression = read.coerceIn(0.0, 1.0)))
 }
 
+/**
+ * This place in a reflowed book, counted as read to the end if it's on the book's [last] screen:
+ * Readium counts a screen as far through the book as its start, which never comes to the end.
+ */
+fun Locator.readToTheEnd(last: Boolean): Locator =
+    if (last) copy(locations = locations.copy(totalProgression = 1.0)) else this
+
+/** Whether this place, as the readers report it, is at the end of its book but not its start. */
+val Locator.atTheEnd: Boolean
+    get() = (locations.totalProgression ?: 0.0) >= 1.0 && (locations.position ?: 1) > 1
+
 /** The book's contents, deepest last, each line with the page it starts on. */
 fun contentsOf(toc: List<Link>, readingOrder: List<Link>, pages: Pages): List<ContentsItem> {
     val resources = readingOrder.map { it.url().removeFragment() }

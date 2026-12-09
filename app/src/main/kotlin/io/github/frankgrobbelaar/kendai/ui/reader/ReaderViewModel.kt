@@ -11,10 +11,13 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.frankgrobbelaar.kendai.Choices
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.Margins
+import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingFont
+import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
 import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.Spacing
@@ -117,6 +120,12 @@ sealed interface ReaderUiState {
         val jumps: Jumps<Locator> = Jumps(),
         /** The search in the book, and what it's found. */
         val search: SearchUi<Locator> = SearchUi(),
+        /** Whether the screen stays on while the book is open, as Settings chose for books. */
+        val screenOn: Boolean = false,
+        /** Whether the volume keys turn pages, as Settings chose. */
+        val volumeTurnsPages: Boolean = true,
+        /** Whether the book opened at its end, and is still there: it offers to start again. */
+        val startAgain: Boolean = false,
     ) : ReaderUiState {
         /** Whether the book scrolls now: e-ink turns pages, whatever was chosen. */
         val scrolling: Boolean
@@ -194,6 +203,9 @@ class ReaderViewModel(
     private var pages: Pages? = null
     private val latest = MutableStateFlow<Locator?>(null)
 
+    /** Whether the reader has said where the book is yet: the first place says if it's the end. */
+    private var located = false
+
     /** The search in the book, which lists what's found as it's found. */
     val search =
         Searching(
@@ -217,7 +229,7 @@ class ReaderViewModel(
         viewModelScope.launch {
             settings.choices.collect { now ->
                 val eink = now.einkMode.isOn(einkScreen)
-                mutableState.update { it.withLook(now.reading, eink) }
+                mutableState.update { it.withChoices(now, eink) }
             }
         }
         viewModelScope.launch { open() }
@@ -267,7 +279,7 @@ class ReaderViewModel(
         val fixed = FixedWebRenditionFactory(application, opened, FixedConfiguration)
         val rendition =
             when {
-                reflowable != null -> reflowed(reflowable, place, choices.reading, eink)
+                reflowable != null -> reflowed(reflowable, place, choices, eink)
                 fixed != null -> fixed(fixed, place, opened)
                 else -> return fail(OpenFailure.NotYet)
             } ?: return fail(OpenFailure.Damaged)
@@ -276,15 +288,16 @@ class ReaderViewModel(
         webViews.ready()
         mutableState.value =
             ReaderUiState.Reading(
-                title = opened.metadata.title?.takeIf { it.isNotBlank() } ?: book.name,
-                rendition = rendition,
-                contents = contentsOf(opened.tableOfContents, opened.readingOrder, bookPages),
-                whereabouts = Whereabouts(pages = bookPages.total),
-                look = choices.reading,
-                eink = eink,
-                // Back still goes back after Android stopped kendai in the background.
-                jumps = jumpsKept(savedState[KEPT_JUMPS], ::locatorOf),
-            )
+                    title = opened.metadata.title?.takeIf { it.isNotBlank() } ?: book.name,
+                    rendition = rendition,
+                    contents = contentsOf(opened.tableOfContents, opened.readingOrder, bookPages),
+                    whereabouts = Whereabouts(pages = bookPages.total),
+                    look = choices.reading,
+                    eink = eink,
+                    // Back still goes back after Android stopped kendai in the background.
+                    jumps = jumpsKept(savedState[KEPT_JUMPS], ::locatorOf),
+                )
+                .following(choices.defaults)
         bookmarks.all.collect { bookmarks ->
             reading { reading ->
                 val rows = bookmarks.mapNotNull {
@@ -295,15 +308,19 @@ class ReaderViewModel(
         }
     }
 
-    /** The book's text reflowed in [look], at [place], in pages or scrolling as chosen for it. */
+    /**
+     * The book's text reflowed in the look [choices] give, at [place], in pages or scrolling as
+     * chosen for it, or as Settings chooses for books.
+     */
     private suspend fun reflowed(
         factory: ReflowableWebRenditionFactory,
         place: Locator?,
-        look: ReadingLook,
+        choices: Choices,
         eink: Boolean,
     ): Rendition? {
-        val scroll = places.scrollOf(book.fingerprint) ?: false
-        val preferences = preferencesOf(look, scroll, eink)
+        val scroll =
+            places.scrollOf(book.fingerprint) ?: (ReadingKind.Books in choices.defaults.scrolling)
+        val preferences = preferencesOf(choices.reading, scroll, eink)
         return factory
             .createRenditionState(preferences, place?.let { ReflowableWebGoLocation(it) })
             .getOrNull()
@@ -359,12 +376,17 @@ class ReaderViewModel(
         return locator.copy(locations = locator.locations.copy(totalProgression = total))
     }
 
-    /** Where the reader is now, as the rendition reports it. */
+    /**
+     * Where the reader is now, as the rendition reports it. A book that opens at its end offers to
+     * start again, until the reader is somewhere else.
+     */
     fun onLocation(location: Locator) {
         val bookPages = pages ?: return
         val publication = publication ?: return
         latest.value = location
         val page = location.locations.position ?: 1
+        val opening = !located
+        located = true
         reading { reading ->
             reading.copy(
                 whereabouts =
@@ -376,6 +398,7 @@ class ReaderViewModel(
                         pages = bookPages,
                     ),
                 jumps = reading.jumps.movedTo(page),
+                startAgain = (opening || reading.startAgain) && location.atTheEnd,
             )
         }
     }
@@ -558,8 +581,10 @@ class ReaderViewModel(
         mutableState.update { if (it is ReaderUiState.Reading) transform(it) else it }
     }
 
-    private fun ReaderUiState.withLook(look: ReadingLook, eink: Boolean): ReaderUiState =
-        when (this) {
+    /** The reader as Settings has it now: in its look, and following its reading defaults. */
+    private fun ReaderUiState.withChoices(choices: Choices, eink: Boolean): ReaderUiState {
+        val look = choices.reading
+        return when (this) {
             is ReaderUiState.Opening -> copy(look = look, eink = eink)
             is ReaderUiState.Failed -> copy(look = look, eink = eink)
             is ReaderUiState.Reading -> {
@@ -572,9 +597,17 @@ class ReaderViewModel(
                         // Fixed pages are shown as they were made, whatever the look.
                         is Rendition.Fixed -> rendition
                     }
-                copy(look = look, eink = eink, rendition = shown)
+                copy(look = look, eink = eink, rendition = shown).following(choices.defaults)
             }
         }
+    }
+
+    /** Keeping the screen on, and the volume keys turning pages, as [defaults] has for books. */
+    private fun ReaderUiState.Reading.following(defaults: ReadingDefaults) =
+        copy(
+            screenOn = ReadingKind.Books in defaults.screenOn,
+            volumeTurnsPages = defaults.volumeTurnsPages,
+        )
 
     override fun onCleared() {
         val place = latest.value

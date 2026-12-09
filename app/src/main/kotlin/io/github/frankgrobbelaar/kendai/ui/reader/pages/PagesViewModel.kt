@@ -8,8 +8,11 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.frankgrobbelaar.kendai.Choices
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
+import io.github.frankgrobbelaar.kendai.ReadingDefaults
+import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
 import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
@@ -126,17 +129,25 @@ sealed interface PagesUiState {
         val jumps: Jumps<PagePlace> = Jumps(),
         /** The search through a PDF's text; a comic has none. */
         val search: SearchUi<PdfFound> = SearchUi(),
+        /** Whether a PDF scrolls down the screen, as Settings chose for PDFs, or turns pages. */
+        val scroll: Boolean = false,
+        /** Whether the screen stays on while the book is open, as Settings chose for its kind. */
+        val screenOn: Boolean = false,
+        /** Whether the volume keys turn pages, as Settings chose. */
+        val volumeTurnsPages: Boolean = true,
+        /** Whether the book opened at its end, and is still there: it offers to start again. */
+        val startAgain: Boolean = false,
     ) : PagesUiState {
         /** The page being read, counting from 0: the first of those shown. */
         val page: Int
             get() = shown.first
 
         /**
-         * A PDF scrolls down the screen; a comic turns a page at a time, as everything does in
-         * e-ink.
+         * A PDF scrolls down the screen unless Settings chose pages for PDFs; a comic turns a page
+         * at a time, as everything does in e-ink.
          */
         val scrolling: Boolean
-            get() = kind == PagesKind.Pdf && !eink
+            get() = kind == PagesKind.Pdf && scroll && !eink
 
         /** What pages are fitted to: a page turned whole fits the screen. */
         val fit: Fit
@@ -195,10 +206,16 @@ class PagesViewModel(
 ) : ViewModel() {
     private val format = BookFormat.of(book.name)
     private val kind = if (format == BookFormat.Pdf) PagesKind.Pdf else PagesKind.Comic
+
+    /** What Settings › Reading defaults calls the book's kind. */
+    private val readingKind = if (kind == PagesKind.Pdf) ReadingKind.Pdfs else ReadingKind.Comics
     private val mutableState = MutableStateFlow<PagesUiState>(PagesUiState.Opening(kind))
     val state: StateFlow<PagesUiState> = mutableState.asStateFlow()
 
     private var opened: PagedBook? = null
+
+    /** Whether the pages have said where they are yet: the first place says if it's the end. */
+    private var located = false
 
     /** The reader's bookmarks in the book. */
     val bookmarks = Bookmarking(marks, book.fingerprint, appScope)
@@ -219,7 +236,7 @@ class PagesViewModel(
         viewModelScope.launch {
             settings.choices.collect { now ->
                 val eink = now.einkMode.isOn(einkScreen)
-                mutableState.update { it.withLook(now.reading, eink) }
+                mutableState.update { it.withChoices(now, eink) }
             }
         }
         viewModelScope.launch { open() }
@@ -264,21 +281,23 @@ class PagesViewModel(
         val choices = settings.choices.first()
         mutableState.value =
             PagesUiState.Reading(
-                title = pagedBook.title ?: BookDetails.titleFromName(book.name),
-                kind = kind,
-                pages = pages,
-                aspects = pagedBook.aspects?.toImmutableList(),
-                outline = pagedBook.outline.toImmutableList(),
-                start = start,
-                shown = start.page..start.page,
-                layout = places.pageLayoutOf(book.fingerprint),
-                bookRightToLeft = pagedBook.rightToLeft ?: false,
-                pictures = PagePictures(pagedBook),
-                look = choices.reading,
-                eink = choices.einkMode.isOn(einkScreen),
-                // Back still goes back after Android stopped kendai in the background.
-                jumps = jumpsKept(savedState[KEPT_JUMPS]) { locatorOf(it)?.toPagePlace() },
-            )
+                    title = pagedBook.title ?: BookDetails.titleFromName(book.name),
+                    kind = kind,
+                    pages = pages,
+                    aspects = pagedBook.aspects?.toImmutableList(),
+                    outline = pagedBook.outline.toImmutableList(),
+                    start = start,
+                    shown = start.page..start.page,
+                    layout = places.pageLayoutOf(book.fingerprint),
+                    bookRightToLeft = pagedBook.rightToLeft ?: false,
+                    pictures = PagePictures(pagedBook),
+                    look = choices.reading,
+                    eink = choices.einkMode.isOn(einkScreen),
+                    // Back still goes back after Android stopped kendai in the background.
+                    jumps = jumpsKept(savedState[KEPT_JUMPS]) { locatorOf(it)?.toPagePlace() },
+                    scroll = readingKind in choices.defaults.scrolling,
+                )
+                .following(choices.defaults)
         bookmarks.all.collect { bookmarks ->
             reading { reading ->
                 val rows = bookmarks.mapNotNull { rowOf(it, reading.outline) }
@@ -287,16 +306,22 @@ class PagesViewModel(
         }
     }
 
-    /** Where the reader is now: [place] to keep, and the pages [showing] to say. */
+    /**
+     * Where the reader is now: [place] to keep, and the pages [showing] to say. A book that opens
+     * at its end offers to start again, until other pages show.
+     */
     fun onMove(place: PagePlace, showing: IntRange) {
         if (opened == null) return
         latest.value = place
+        val opening = !located
+        located = true
         // Only the pages: the zoom changes every frame of a pinch, and the screen has it already.
         reading {
             it.copy(
                 shown = showing,
                 here = if (showing == it.shown) it.here else hereOf(it.bookmarks, showing),
                 jumps = it.jumps.movedTo(showing.first + 1),
+                startAgain = (opening || it.startAgain) && atTheEnd(showing, it.pages),
             )
         }
     }
@@ -380,12 +405,25 @@ class PagesViewModel(
         mutableState.update { if (it is PagesUiState.Reading) transform(it) else it }
     }
 
-    private fun PagesUiState.withLook(look: ReadingLook, eink: Boolean): PagesUiState =
-        when (this) {
+    /** The reader as Settings has it now: in its look, and following its reading defaults. */
+    private fun PagesUiState.withChoices(choices: Choices, eink: Boolean): PagesUiState {
+        val look = choices.reading
+        return when (this) {
             is PagesUiState.Opening -> copy(look = look, eink = eink)
             is PagesUiState.Failed -> copy(look = look, eink = eink)
-            is PagesUiState.Reading -> copy(look = look, eink = eink)
+            is PagesUiState.Reading -> copy(look = look, eink = eink).following(choices.defaults)
         }
+    }
+
+    /**
+     * Keeping the screen on, and the volume keys turning pages, as [defaults] has for the book's
+     * kind. Pages or scrolling stays as the book opened.
+     */
+    private fun PagesUiState.Reading.following(defaults: ReadingDefaults) =
+        copy(
+            screenOn = readingKind in defaults.screenOn,
+            volumeTurnsPages = defaults.volumeTurnsPages,
+        )
 
     override fun onCleared() {
         val place = latest.value
@@ -449,6 +487,9 @@ private fun foundRowOf(found: PdfFound, outline: List<OutlineEntry>) =
 /** The ids of those of [bookmarks] on the pages [shown], counting from 0. */
 private fun hereOf(bookmarks: List<BookmarkRow>, shown: IntRange): ImmutableList<String> =
     bookmarks.filter { it.page - 1 in shown }.map { it.id }.toImmutableList()
+
+/** Whether the pages [showing] hold the last of a book's [pages], but not its first. */
+private fun atTheEnd(showing: IntRange, pages: Int): Boolean = pages - 1 in showing && 0 !in showing
 
 /** The key the jumps Back can undo are kept under. */
 private const val KEPT_JUMPS = "jumps"

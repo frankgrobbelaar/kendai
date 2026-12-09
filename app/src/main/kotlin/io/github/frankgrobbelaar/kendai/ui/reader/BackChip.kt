@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -32,19 +33,19 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
 /**
- * Back to page [page], where the latest jump started, while there's one to go back to, as on the
- * design's game-guides board: floating over the foot of the page, in the seal, saying where. It
- * fades in and out, or comes and goes at once in [eink].
+ * The way back the [offer] gives, as on the design's game-guides board: floating over the foot of
+ * the page, in the seal, saying where. It fades in and out, or comes and goes at once in [eink].
  */
 @Composable
 internal fun BackChip(
-    page: Int?,
+    offer: BackOffer?,
     eink: Boolean,
     onBack: () -> Unit,
+    onStartAgain: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     AnimatedContent(
-        targetState = page,
+        targetState = offer,
         modifier = modifier,
         transitionSpec = {
             if (eink) EnterTransition.None togetherWith ExitTransition.None
@@ -52,13 +53,45 @@ internal fun BackChip(
         },
         label = "back",
     ) { target ->
-        // Each page's chip keeps its own number as it fades away.
-        if (target != null) Chip(target, eink, onBack)
+        // Each chip keeps its own words as it fades away.
+        when (target) {
+            is BackOffer.ToPage ->
+                Chip(
+                    icon = KendaiIcons.BackTo,
+                    text = stringResource(R.string.reader_back_to_page, target.page),
+                    eink = eink,
+                    onClick = onBack,
+                )
+            BackOffer.ToStart ->
+                Chip(
+                    icon = KendaiIcons.StartAgain,
+                    text = stringResource(R.string.reader_start_again),
+                    eink = eink,
+                    onClick = onStartAgain,
+                )
+            null -> Unit
+        }
     }
 }
 
+/** Where the chip over the foot of the page goes back to. */
+internal sealed interface BackOffer {
+    /** Page [page], where the latest jump started. */
+    data class ToPage(val page: Int) : BackOffer
+
+    /** The start of a book that opened at its end, to read it again. */
+    data object ToStart : BackOffer
+}
+
+/**
+ * Back to page [back], where the latest jump started, while there's one to go back to; or else, if
+ * the book opened at its end and is still there, as [startAgain] says, back to its start.
+ */
+internal fun backOfferOf(back: Int?, startAgain: Boolean): BackOffer? =
+    back?.let(BackOffer::ToPage) ?: BackOffer.ToStart.takeIf { startAgain }
+
 @Composable
-private fun Chip(page: Int, eink: Boolean, onBack: () -> Unit) {
+private fun Chip(icon: ImageVector, text: String, eink: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier =
@@ -67,22 +100,17 @@ private fun Chip(page: Int, eink: Boolean, onBack: () -> Unit) {
                 .clip(WashiCorners.Chip)
                 .background(colors.background)
                 .border(1.dp, colors.primary, WashiCorners.Chip)
-                .clickable(role = Role.Button, onClick = onBack)
+                .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(
-            KendaiIcons.BackTo,
+            icon,
             contentDescription = null,
             tint = colors.primary,
             modifier = Modifier.size(18.dp),
         )
-        Text(
-            text = stringResource(R.string.reader_back_to_page, page),
-            color = colors.primary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        Text(text = text, color = colors.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }

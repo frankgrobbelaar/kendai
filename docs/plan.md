@@ -19,7 +19,7 @@ lands on `main`:
 | 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | Done: PDFs and comics on kendai's own page reader, and fixed-layout EPUBs on Readium's, in 0.6.0 |
 | 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | Done: version 0.1.0, the downloads page, updates in Settings, and books kept offline |
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | In progress: FB2, in 0.2.0 |
-| 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | In progress: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0 |
+| 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | In progress: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; keeping the screen on, the reading defaults and starting a finished book again |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
@@ -114,8 +114,12 @@ EPUB to AZW3 stays on hold, as above.
 - **A comic's double pages** are shown as one picture, as big as fits. Splitting a double page
   into its halves, or giving it a spread of its own, can come with polish.
 - **PDF links and text selection** aren't followed or offered yet: pages are pictures for now.
-- **The reader's other tools:** Settings › Reading defaults (pages or scrolling for each kind, the
-  volume keys, keeping the screen on) and the contents sheet's Highlights tab: iteration 7.
+- **The reader's other tools:** the contents sheet's Highlights tab: iteration 7.
+- **Reading defaults, the rest:** the look, tap zones and the read-aloud voice, which the board
+  has on the page too, aren't there yet; the Appearance sheet sets the look for every book
+  meanwhile, and the voice is chosen as a book is read. Guides join pages or scrolling and keeping
+  the screen on with the guide reader. A PDF can't be set to pages or scrolling on its own, as a
+  reflowed book can, and comics only turn pages. Iteration 7 and the guide reader.
 - **A bookmark's first words** are read off the page Readium shows, so a fixed-layout EPUB's,
   a PDF's and a comic's bookmarks have none and go by their page. A PDF's could come from its
   text, with the PDF tools.

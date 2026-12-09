@@ -150,7 +150,8 @@ internal fun directionAndPages(rightToLeft: Boolean, twoPages: Boolean): String 
 /**
  * The bar under the page, as on the design's Kit · Page bar: how far through the book, which can be
  * dragged to go elsewhere, the page with a [detail] under it, such as the time left in the chapter,
- * and the book's [actions].
+ * and the book's [actions]. While Settings keeps the screen on for the book, as [screenOn] says,
+ * the bar says so too, as on the design's guide boards.
  */
 @Composable
 internal fun PageBar(
@@ -158,6 +159,7 @@ internal fun PageBar(
     page: Int,
     pages: Int,
     detail: String,
+    screenOn: Boolean,
     onSeek: (Double) -> Unit,
     modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
@@ -195,7 +197,13 @@ internal fun PageBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            PageAndDetail(shownPage, pages, detail, Modifier.weight(1f).padding(end = 6.dp))
+            PageAndDetail(
+                page = shownPage,
+                pages = pages,
+                detail = detail,
+                screenOn = screenOn,
+                modifier = Modifier.weight(1f).padding(end = 6.dp),
+            )
             actions()
         }
     }
@@ -259,9 +267,20 @@ internal fun BarToggle(
     }
 }
 
-/** "Page 214 of 612", and what else there is to say under it. */
+/**
+ * "Page 214 of 612", what else there is to say under it, and, while [screenOn], a sun saying the
+ * screen stays on.
+ */
 @Composable
-private fun PageAndDetail(page: Int, pages: Int, detail: String, modifier: Modifier = Modifier) {
+private fun PageAndDetail(
+    page: Int,
+    pages: Int,
+    detail: String,
+    screenOn: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val small = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp)
+    val ink2 = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier) {
         Text(
             text = stringResource(R.string.reader_page, page, pages),
@@ -270,11 +289,26 @@ private fun PageAndDetail(page: Int, pages: Int, detail: String, modifier: Modif
         )
         Text(
             text = detail,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = small,
+            color = ink2,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (screenOn) {
+            Row(
+                modifier = Modifier.padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    KendaiIcons.ScreenOn,
+                    contentDescription = null,
+                    tint = ink2,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(text = stringResource(R.string.reader_screen_on), style = small, color = ink2)
+            }
+        }
     }
 }
 

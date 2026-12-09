@@ -189,6 +189,8 @@
     <string name="reader_search_full">Stopped %d%% of the way through: that\'s as many as are listed</string>
     <string name="reader_search_failed">Stopped %d%% of the way through, where the book couldn\'t be read</string>
     <string name="reader_back_to_page">Back to page %d</string>
+    <string name="reader_start_again">Start again</string>
+    <string name="reader_screen_on">Screen stays on</string>
 
     <string name="read_aloud">Read aloud</string>
     <string name="read_aloud_play">Play</string>
@@ -234,6 +236,19 @@
     <string name="settings_eink_off">Off</string>
     <string name="settings_eink_found">This device has an e-ink screen, so e-ink mode is on.</string>
     <string name="settings_eink_not_found">Black and white, no motion, and page turns instead of scrolling. On by itself on e-ink readers.</string>
+    <string name="settings_reading">Reading</string>
+    <string name="settings_reading_defaults">Defaults</string>
+    <string name="defaults_title">Reading defaults</string>
+    <string name="defaults_pages_or_scrolling">Pages or scrolling</string>
+    <string name="defaults_books">Books</string>
+    <string name="defaults_comics">Comics</string>
+    <string name="defaults_pdfs">PDFs</string>
+    <string name="defaults_turning_pages">Turning pages</string>
+    <string name="defaults_volume_keys">Volume keys turn pages</string>
+    <string name="defaults_screen_on">Keep the screen on</string>
+    <string name="defaults_screen_on_body">While a book of each kind is open, the screen doesn\'t turn itself off.</string>
+    <string name="defaults_screen_on_off">Off</string>
+    <string name="defaults_screen_on_only">%s only</string>
     <string name="settings_library">Library</string>
     <string name="settings_folders">Folders</string>
     <string name="folders_title">Library folders</string>

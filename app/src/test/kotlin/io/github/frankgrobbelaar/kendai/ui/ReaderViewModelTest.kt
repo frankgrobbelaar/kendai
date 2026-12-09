@@ -12,6 +12,7 @@ import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
+import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
@@ -38,7 +39,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -308,6 +311,80 @@ class ReaderViewModelTest {
         assertNull(reading(reader).jumps.latest)
         assertNull(reader.back())
     }
+
+    @Test
+    fun `a book that opens at its end offers to start again, until the reader moves`() =
+        readingTest {
+            val reader = reader(twoChapters())
+            reader.reading()
+            val start = checkNotNull(reader.locatorAt(0.0))
+            // The reader counts the book's last screen as read to the end.
+            val end = checkNotNull(reader.locatorAt(1.0)).at(1.0)
+
+            reader.onLocation(end)
+            assertTrue(reading(reader).startAgain)
+            // The same place again, as when the device is turned.
+            reader.onLocation(end)
+            assertTrue(reading(reader).startAgain)
+
+            // Starting again is a jump, which Back undoes, and then it's not offered again.
+            reader.jumping()
+            reader.onLocation(start)
+            reader.arrived()
+            assertFalse(reading(reader).startAgain)
+            assertEquals(2, reading(reader).jumps.latest?.fromPage)
+            assertEquals(end, reader.back())
+            reader.onLocation(end)
+            assertFalse(reading(reader).startAgain)
+        }
+
+    @Test
+    fun `a book read to its end while it's open doesn't offer to start again`() = readingTest {
+        val reader = reader(twoChapters())
+        reader.reading()
+
+        reader.onLocation(checkNotNull(reader.locatorAt(0.0)))
+        reader.onLocation(checkNotNull(reader.locatorAt(1.0)).at(1.0))
+
+        assertFalse(reading(reader).startAgain)
+    }
+
+    @Test
+    fun `a book scrolls if Settings says books do, unless it's been set otherwise`() = readingTest {
+        settings.setScrolling(ReadingKind.Books, true)
+        val book = Samples.epub(File(folder.root, "Moby-Dick.epub"))
+        val reader = reader(book)
+        assertEquals(true, (reader.reading().rendition as Rendition.Reflowed).scroll)
+
+        reader.setScroll(false)
+
+        savedSoon { places.scrollOf("fingerprint") == false }
+        assertEquals(false, (reader(book).reading().rendition as Rendition.Reflowed).scroll)
+    }
+
+    @Test
+    fun `the screen stays on and the volume keys turn pages as Settings says, even while open`() =
+        readingTest {
+            settings.setScreenOn(ReadingKind.Books, true)
+            val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
+            val reading = reader.reading()
+            assertTrue(reading.screenOn)
+            assertTrue(reading.volumeTurnsPages)
+
+            settings.setScreenOn(ReadingKind.Books, false)
+            settings.setVolumeTurnsPages(false)
+
+            reader.state.first {
+                it is ReaderUiState.Reading && !it.screenOn && !it.volumeTurnsPages
+            }
+        }
+
+    /** A book of two chapters, so its end isn't its start. */
+    private fun twoChapters() =
+        Samples.epub(
+            File(folder.root, "Moby-Dick.epub"),
+            chapters = listOf("<p>Call me Ishmael.</p>", "<p>And I only am escaped.</p>"),
+        )
 
     /** This place, on page [page] of the book. */
     private fun Locator.onPage(page: Int) = copy(locations = locations.copy(position = page))

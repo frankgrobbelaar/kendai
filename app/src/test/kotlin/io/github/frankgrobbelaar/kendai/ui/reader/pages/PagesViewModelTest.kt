@@ -9,6 +9,7 @@ import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
+import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
@@ -29,6 +30,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -240,6 +242,64 @@ class PagesViewModelTest {
         again.reading()
 
         assertEquals(zoomed, again.back())
+    }
+
+    @Test
+    fun `a comic that opens at its last page offers to start again, until another page shows`() =
+        readingTest {
+            val reader = reader(Samples.cbz(File(folder.root, "Nemo.cbz")))
+            reader.reading()
+            val last = PagePlace(page = 1)
+
+            reader.onMove(last, showing = 1..1)
+            assertTrue(reader.now.startAgain)
+
+            // Starting again is a jump, which Back undoes, and then it's not offered again.
+            reader.jumped(0)
+            reader.onMove(PagePlace(page = 0), showing = 0..0)
+            assertFalse(reader.now.startAgain)
+            assertEquals(last, reader.back())
+            reader.onMove(last, showing = 1..1)
+            assertFalse(reader.now.startAgain)
+        }
+
+    @Test
+    fun `a comic read to its end, or open at its start too, doesn't offer to start again`() =
+        readingTest {
+            val book = Samples.cbz(File(folder.root, "Nemo.cbz"))
+            val reader = reader(book)
+            reader.reading()
+            reader.onMove(PagePlace(page = 0), showing = 0..0)
+            reader.onMove(PagePlace(page = 1), showing = 1..1)
+            assertFalse(reader.now.startAgain)
+
+            // Two pages side by side, the first and the last, are the start as much as the end.
+            val spread = reader(book)
+            spread.reading()
+            spread.onMove(PagePlace(page = 0), showing = 0..1)
+            assertFalse(spread.now.startAgain)
+        }
+
+    @Test
+    fun `the screen stays on and the volume keys turn pages as Settings says for the kind`() =
+        readingTest {
+            settings.setScreenOn(ReadingKind.Pdfs, true)
+            val reader = reader(Samples.cbz(File(folder.root, "Nemo.cbz")))
+            val reading = reader.reading()
+            assertFalse(reading.screenOn)
+            assertTrue(reading.volumeTurnsPages)
+
+            settings.setScreenOn(ReadingKind.Comics, true)
+            settings.setVolumeTurnsPages(false)
+
+            reader.state.first { it is PagesUiState.Reading && it.screenOn && !it.volumeTurnsPages }
+        }
+
+    @Test
+    fun `a comic turns a page at a time, whatever Settings says scrolls`() = readingTest {
+        settings.setScrolling(ReadingKind.Comics, true)
+
+        assertFalse(reader(Samples.cbz(File(folder.root, "Nemo.cbz"))).reading().scrolling)
     }
 
     @Test
