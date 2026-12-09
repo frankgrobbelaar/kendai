@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import io.github.frankgrobbelaar.kendai.convert.PdfLine
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
@@ -53,6 +54,9 @@ data class PdfFound(val page: Int, val at: Int, val boxes: List<PageBox>, val sn
 /** A PDF page's [text], as PDFium reads it, while the page is open. */
 internal interface PdfPageText {
     val text: String
+
+    /** The page's lines, as the PDF converter reads them. */
+    val lines: List<PdfLine>
 
     /** Where each of [ranges] of the [text] is drawn on the page: a box for each line it's on. */
     fun boxesOf(ranges: List<IntRange>): List<List<PageBox>>

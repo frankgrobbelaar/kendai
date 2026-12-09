@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -11,15 +13,22 @@ import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.books.BookOpener
+import io.github.frankgrobbelaar.kendai.books.FakePdf
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
+import io.github.frankgrobbelaar.kendai.books.Opening
+import io.github.frankgrobbelaar.kendai.books.PagedBook
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.speech.ReadAloud
+import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -38,6 +47,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowTextToSpeech
 
 // The test scheduler's runCurrent, to let the reader's main thread catch up.
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -85,13 +96,17 @@ class PagesViewModelTest {
 
     /**
      * A reader of [file], which the library calls [title], saving in the test's own scope, which
-     * the test waits for, and keeping what it keeps while Android stops kendai in [savedState].
+     * the test waits for, and keeping what it keeps while Android stops kendai in [savedState]. A
+     * [pdf] is opened in place of the file, as PDFium can't open one in a test.
      */
     private fun TestScope.reader(
         file: File,
         savedState: SavedStateHandle = SavedStateHandle(),
         title: String = "",
+        pdf: PagedBook? = null,
     ): PagesViewModel {
+        val opener =
+            BookOpener(RuntimeEnvironment.getApplication(), pagesCache = File(folder.root, "pages"))
         val factory = viewModelFactory {
             initializer {
                 PagesViewModel(
@@ -101,16 +116,16 @@ class PagesViewModelTest {
                             path = file.invariantSeparatorsPath,
                             title = title,
                         ),
-                    opener =
-                        BookOpener(
-                            RuntimeEnvironment.getApplication(),
-                            pagesCache = File(folder.root, "pages"),
-                        ),
+                    openPages = { path, wanted ->
+                        if (pdf != null) Opening.Ready(pdf) else opener.openPages(path, wanted)
+                    },
                     places = places,
                     marks = marks,
                     settings = settings,
                     einkScreen = false,
                     appScope = this@reader,
+                    readAloud =
+                        ReadAloud(RuntimeEnvironment.getApplication(), settings, this@reader),
                     savedState = savedState,
                 )
             }
@@ -336,6 +351,57 @@ class PagesViewModelTest {
                 PagesUiState.Failed(OpenFailure.Missing, "Gone.cbz", "Gone.cbz", PagesKind.Comic),
                 gone.state.first { it is PagesUiState.Failed },
             )
+        }
+
+    @Test
+    fun `a comic isn't read aloud`() = readingTest {
+        val reader = reader(Samples.cbz(File(folder.root, "Nemo.cbz")))
+        reader.reading()
+
+        reader.startReadingAloud()
+        runCurrent()
+
+        assertNull(reader.now.readAloud)
+    }
+
+    @Test
+    fun `a PDF without text says there's nothing to read aloud, until that's put away`() =
+        readingTest {
+            // A voice for the phone's language, so it's the text that's missing.
+            ShadowTextToSpeech.addVoice(
+                Voice(
+                    "en-x-test-local",
+                    Locale.getDefault(),
+                    Voice.QUALITY_HIGH,
+                    Voice.LATENCY_NORMAL,
+                    false,
+                    setOf(),
+                )
+            )
+            val scan = FakePdf(listOf(emptyList(), emptyList()))
+            val reader = reader(File(folder.root, "Scan.pdf"), pdf = scan)
+            reader.reading()
+
+            reader.startReadingAloud()
+            runCurrent()
+            assertEquals(ReadAloudUi.Starting, reader.now.readAloud)
+            // Robolectric's speech engine waits to be told it's ready.
+            shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
+                .onInitListener
+                .onInit(TextToSpeech.SUCCESS)
+
+            val trouble =
+                reader.state.first {
+                    (it as? PagesUiState.Reading)?.readAloud is ReadAloudUi.CantStart
+                }
+            assertEquals(
+                ReadAloudUi.CantStart(ReadAloudTrouble.NothingToRead),
+                (trouble as PagesUiState.Reading).readAloud,
+            )
+
+            reader.stopReadingAloud()
+            runCurrent()
+            assertNull(reader.now.readAloud)
         }
 
     /** Waits for a save the app's scope makes on the database's own threads. */

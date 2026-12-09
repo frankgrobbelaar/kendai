@@ -40,10 +40,13 @@ internal sealed interface PdfPart {
  * column unless the next starts a new one. Words broken at the end of a line are made whole, and
  * running heads, feet, page numbers and tiny print such as a chart's labels are left out. Headings
  * are told by their size. [pages] are each page's lines, in the order PDFium reads them; a page
- * with none is a picture if it [shows] anything, as a scanned page or a drawing does.
+ * with none is a picture if it [shows] anything, as a scanned page or a drawing does. Read aloud,
+ * the paragraphs don't carry on [acrossPages]: one is split where its page ends, so each part of it
+ * is on the page it's read from.
  */
 internal class PdfParagraphs(
     pages: List<List<PdfLine>>,
+    private val acrossPages: Boolean = true,
     private val shows: (page: Int) -> Boolean,
 ) {
     private val tidied = pages.map { lines -> lines.mapNotNull(::tidied) }
@@ -272,7 +275,7 @@ internal class PdfParagraphs(
 
     /**
      * [blocks] with each block that starts a page or a column joined to the paragraph it carries
-     * on.
+     * on, unless that's on the page before and paragraphs don't carry on [acrossPages].
      */
     private fun joined(blocks: List<Block>): List<Block> {
         val out = mutableListOf<Block>()
@@ -280,6 +283,7 @@ internal class PdfParagraphs(
             val last = out.lastOrNull()
             when {
                 block !is Lines || last !is Lines -> out += block
+                !acrossPages && block.page != last.page -> out += block
                 block.carries && carriesOn(last.lines.last(), block) -> last.lines += block.lines
                 else -> out += block
             }

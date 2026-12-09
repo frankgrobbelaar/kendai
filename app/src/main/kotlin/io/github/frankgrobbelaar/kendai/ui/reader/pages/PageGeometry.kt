@@ -122,6 +122,18 @@ internal class PageColumn(
         return Zoomed(Scroll(row, offset.roundToInt()), panToSee(page, words, zoom, panX))
     }
 
+    /** Whether all of [words] on [page] is on the screen at this scroll, zoom and pan. */
+    fun shows(page: Int, words: PageBox, scroll: Scroll, zoom: Float, panX: Float): Boolean {
+        val row = spreads.indexOf(page)
+        val tall = heights[row] * zoom
+        // Where the row's top is on the screen.
+        val rowTop = top + starts[row] * zoom - positionOf(scroll, zoom)
+        val left = (leftOf(page) + words.left * pageWidths[page]) * zoom
+        val right = (leftOf(page) + words.right * pageWidths[page]) * zoom
+        val across = left >= panX && right <= panX + width
+        return across && rowTop + words.top * tall >= 0 && rowTop + words.bottom * tall <= height
+    }
+
     private fun panToSee(page: Int, words: PageBox?, zoom: Float, panX: Float): Float {
         if (words == null) return panX
         val left = (leftOf(page) + words.left * pageWidths[page]) * zoom

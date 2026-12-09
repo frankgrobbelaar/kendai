@@ -41,6 +41,12 @@ internal sealed interface PageMover {
     /** Goes back to [place], zoomed and moved across and down it as it was there. */
     fun goTo(place: PagePlace)
 
+    /**
+     * Follows the voice to a sentence read aloud on [page], drawn in [lines]: pages that scroll
+     * scroll to it unless it's on the screen, and pages turned turn to it unless it's shown.
+     */
+    fun follow(page: Int, lines: List<PageBox>)
+
     /** The pages on the screen, whole or in part, counting from 0; null until they're laid out. */
     fun onScreen(): IntRange?
 }

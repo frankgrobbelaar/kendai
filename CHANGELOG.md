@@ -5,6 +5,12 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- PDFs are read aloud: the page bar's Read aloud button reads a PDF from the page on the screen, in
+  the voice and at the speed chosen, with each sentence marked on the page and the pages turning or
+  scrolling to follow it. The controls under the page, the voices, the sleep timer and the
+  notification are a book's. Going to another page, from the contents, a search, a bookmark or Back,
+  reads on from there. A PDF without text, as a scan is, says there's nothing to read.
+
 ## 0.11.0 - 2026-12-13
 
 Markdown and HTML documents, opened as books.

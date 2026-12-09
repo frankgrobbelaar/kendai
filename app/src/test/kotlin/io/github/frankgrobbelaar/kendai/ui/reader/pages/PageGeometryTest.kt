@@ -4,6 +4,8 @@ import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PageGeometryTest {
@@ -182,6 +184,22 @@ class PageGeometryTest {
         assertEquals(1, seen.scroll.row)
         // Their middle, 10 + 490 + 73.5 across at twice the size, in the middle of the screen.
         assertEquals(647f, seen.panX, 0.5f)
+    }
+
+    @Test
+    fun `a sentence is on the screen while all of it is, down and across`() {
+        // Pages 980 wide and 1,400 tall, on a screen 1,000 by 2,000, the first 20 down.
+        val column = column(List(6) { 0.7f })
+        val words = PageBox(left = 0.5f, top = 0.5f, right = 0.6f, bottom = 0.52f)
+
+        // With their page's top at the screen's, they're 720 to 748 down.
+        assertTrue(column.shows(page = 3, words, Scroll(row = 3, offset = 0), zoom = 1f, panX = 0f))
+        assertTrue(column.shows(page = 3, words, Scroll(row = 3, offset = 715), 1f, panX = 0f))
+        assertFalse(column.shows(page = 3, words, Scroll(row = 3, offset = 725), 1f, panX = 0f))
+        assertFalse(column.shows(page = 3, words, Scroll(row = 2, offset = 0), 1f, panX = 0f))
+        // At twice the size, they're 1,000 to 1,196 across.
+        assertFalse(column.shows(page = 3, words, Scroll(row = 3, offset = 1400), 2f, panX = 0f))
+        assertTrue(column.shows(page = 3, words, Scroll(row = 3, offset = 1400), 2f, panX = 500f))
     }
 
     private fun column(aspects: List<Float>, fit: Fit = Fit.Width, two: Boolean = false) =

@@ -5,6 +5,8 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.ParcelFileDescriptor
+import io.github.frankgrobbelaar.kendai.convert.PdfLine
+import io.github.frankgrobbelaar.kendai.convert.pdfLinesOf
 import io.legere.pdfiumandroid.PdfPage
 import io.legere.pdfiumandroid.PdfTextPage
 import io.legere.pdfiumandroid.api.Size
@@ -153,13 +155,23 @@ private constructor(
     }
 }
 
-/** A page's text that PDFium has open, which can say where its letters are drawn. */
+/**
+ * A page's text that PDFium has open, which can say where its letters are drawn. Each is read as
+ * it's asked for: the text, which search reads, and which says where a sentence read aloud is, and
+ * the lines, which read-aloud makes its paragraphs of.
+ */
 private class OpenPageText(private val page: PdfPage, private val textPage: PdfTextPage) :
     PdfPageText {
-    private val letters =
+    private val letters by lazy {
         textPage.textPageCountChars().takeIf { it > 0 }?.let { PdfiumText.of(textPage, it) }
+    }
 
-    override val text: String = letters?.text.orEmpty()
+    override val text: String
+        get() = letters?.text.orEmpty()
+
+    override val lines: List<PdfLine> by lazy {
+        pdfLinesOf(textPage, page.getPageHeightPoint().toFloat())
+    }
 
     override fun boxesOf(ranges: List<IntRange>): List<List<PageBox>> {
         val letters = letters ?: return ranges.map { emptyList() }

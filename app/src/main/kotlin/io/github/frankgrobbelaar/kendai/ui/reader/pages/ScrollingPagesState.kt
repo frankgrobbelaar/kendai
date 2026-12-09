@@ -142,6 +142,21 @@ internal class ScrollingPagesState(start: PagePlace, private val scope: Coroutin
         list.requestScrollToItem(seen.scroll.row, seen.scroll.offset)
     }
 
+    /**
+     * Scrolls to the sentence in [lines] on [page], unless all of it is on the screen, bringing its
+     * top a third of the way down; or to the top of the page, if it isn't on the screen at all,
+     * when where the sentence is on it isn't known.
+     */
+    override fun follow(page: Int, lines: List<PageBox>) {
+        val column = column ?: return goTo(page)
+        val sentence = lines.reduceOrNull(PageBox::union)
+        val scroll = Scroll(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        val seen =
+            if (sentence == null) onScreen()?.contains(page) == true
+            else column.shows(page, sentence, scroll, zoom, panX)
+        if (!seen) goTo(page, sentence)
+    }
+
     companion object {
         /** Keeps the place across a new activity, as when the phone turns. */
         fun saver(scope: CoroutineScope) =

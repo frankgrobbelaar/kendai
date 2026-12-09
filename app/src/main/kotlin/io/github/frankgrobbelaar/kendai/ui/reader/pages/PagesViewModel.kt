@@ -14,7 +14,6 @@ import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
-import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
@@ -22,6 +21,7 @@ import io.github.frankgrobbelaar.kendai.books.PagedBook
 import io.github.frankgrobbelaar.kendai.books.PdfBook
 import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.books.PdfSearch
+import io.github.frankgrobbelaar.kendai.books.PdfText
 import io.github.frankgrobbelaar.kendai.books.Searched
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -34,12 +34,21 @@ import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.places.toPagePlace
+import io.github.frankgrobbelaar.kendai.speech.PdfSentence
+import io.github.frankgrobbelaar.kendai.speech.ReadAloud
+import io.github.frankgrobbelaar.kendai.speech.Speech
+import io.github.frankgrobbelaar.kendai.speech.SpeechState
+import io.github.frankgrobbelaar.kendai.speech.SpokenPdf
+import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
+import io.github.frankgrobbelaar.kendai.speech.startOf
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Bookmarking
 import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Jumps
 import io.github.frankgrobbelaar.kendai.ui.reader.LatestSave
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudActions
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchUi
@@ -52,17 +61,24 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
@@ -138,6 +154,10 @@ sealed interface PagesUiState {
         val volumeTurnsPages: Boolean = true,
         /** Whether the book opened at its end, and is still there: it offers to start again. */
         val startAgain: Boolean = false,
+        /** Reading a PDF aloud, while it's starting, reading, or can't start; a comic has none. */
+        val readAloud: ReadAloudUi? = null,
+        /** The sentence being read aloud, which the pages follow and mark. */
+        val sentence: PdfSentence? = null,
     ) : PagesUiState {
         /** The page being read, counting from 0: the first of those shown. */
         val page: Int
@@ -185,23 +205,30 @@ class PagesActions(
     /** Forgets the latest jump, saying the place it started, for Back to go to; null if none. */
     val back: () -> PagePlace?,
     val search: SearchActions,
+    val readAloud: ReadAloudActions,
 )
 
 /**
- * Opens a PDF or a comic and keeps its place and layout: it opens where it was left, and the place
- * is saved a moment after each move, as kendai goes into the background, and as the book is left,
- * which then closes.
+ * Opens a PDF or a comic and keeps its place and layout: it opens where it was left, and the place,
+ * or the page of the sentence being read aloud, is saved a moment after each move, as kendai goes
+ * into the background, and as the book is left, which then closes. A PDF is read aloud as a book
+ * is, its pages following the voice.
  */
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class PagesViewModel(
     private val book: ReadBook,
-    private val opener: BookOpener,
+    /**
+     * Opens the book's file as its pages, as [io.github.frankgrobbelaar.kendai.books.BookOpener]
+     * does, a comic's first read stopping once the reader no longer wants it.
+     */
+    private val openPages: suspend (path: String, wanted: () -> Boolean) -> Opening<PagedBook>,
     private val places: Places,
     private val marks: Marks,
     private val settings: KendaiSettings,
     private val einkScreen: Boolean,
     /** Where a place still being saved as the reader closes finishes saving. */
     private val appScope: CoroutineScope,
+    private val readAloud: ReadAloud,
     /** Where the jumps are kept while Android stops kendai in the background. */
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
@@ -221,6 +248,9 @@ class PagesViewModel(
 
     private var opened: PagedBook? = null
 
+    /** The PDF as read-aloud reads it, once it's open; a comic has no text to read. */
+    private var spoken: SpokenPdf? = null
+
     /** Whether the pages have said where they are yet: the first place says if it's the end. */
     private var located = false
 
@@ -237,6 +267,16 @@ class PagesViewModel(
     private val latest = MutableStateFlow<PagePlace?>(null)
     private val saveLayout =
         LatestSave<PageLayout>(appScope) { places.setPageLayout(book.fingerprint, it) }
+
+    /** Read-aloud starting, or why it couldn't, until it's reading the PDF. */
+    private val readAloudTrouble = MutableStateFlow<ReadAloudUi?>(null)
+    private var startingToRead: Job? = null
+
+    /** This PDF being read aloud, while it is. */
+    private val speaking: Flow<SpeechState?> =
+        readAloud.speech.flatMapLatest { speech ->
+            speech?.takeIf { it.publication === spoken?.publication }?.state ?: flowOf(null)
+        }
 
     init {
         // The look follows Settings and the EPUB reader's Appearance sheet.
@@ -261,13 +301,39 @@ class PagesViewModel(
         viewModelScope.launch {
             latest.filterNotNull().debounce(SAVE_AFTER_MILLIS).collect { save(it) }
         }
+        viewModelScope.launch {
+            combine(speaking, readAloudTrouble) { speech, trouble ->
+                    speech?.let(ReadAloudUi::On) ?: trouble
+                }
+                .collect { readAloud -> reading { it.copy(readAloud = readAloud) } }
+        }
+        viewModelScope.launch { followTheVoice() }
+    }
+
+    /**
+     * Finds each sentence read aloud on its page, for the pages to follow and mark. The pages
+     * follow the voice only while kendai is on the screen, so the place follows the sentence's page
+     * too, to be kept when the PDF is listened to out of sight; a place on that page already, as
+     * the pages have it, stays as it is.
+     */
+    private suspend fun followTheVoice() {
+        speaking
+            .map { it?.sentence }
+            .distinctUntilChanged()
+            .collectLatest { said ->
+                val sentence = said?.let { spoken?.sentenceOn(it) }
+                if (sentence != null && latest.value?.page != sentence.page) {
+                    latest.value = PagePlace(sentence.page)
+                }
+                reading { it.copy(sentence = sentence) }
+            }
     }
 
     private suspend fun open() {
         // Opened in full even if the reader is left meanwhile, so it can be closed again; only a
         // comic's long first read through its archive stops early.
         val reader = currentCoroutineContext().job
-        val opening = withContext(NonCancellable) { opener.openPages(book.path, reader::isActive) }
+        val opening = withContext(NonCancellable) { openPages(book.path, reader::isActive) }
         if (!currentCoroutineContext().isActive) {
             (opening as? Opening.Ready)?.book?.close()
             return
@@ -280,6 +346,7 @@ class PagesViewModel(
         }
         val pagedBook = (opening as Opening.Ready).book
         opened = pagedBook
+        spoken = (pagedBook as? PdfText)?.let { SpokenPdf(it, title) }
         val pages = pagedBook.pageCount
         val start =
             places.of(book.fingerprint)?.toPagePlace()?.let {
@@ -348,6 +415,7 @@ class PagesViewModel(
             val from = latest.value ?: it.start
             it.copy(jumps = it.jumps.jumping(from, it.page + 1).arrived(page + 1))
         }
+        readAloudFrom(page)
     }
 
     /** Forgets the latest jump, saying the place it started, for Back to go to; null if none. */
@@ -355,6 +423,7 @@ class PagesViewModel(
         val reading = mutableState.value as? PagesUiState.Reading ?: return null
         val from = reading.jumps.latest?.from ?: return null
         reading { it.copy(jumps = it.jumps.back().arrived(from.page + 1)) }
+        readAloudFrom(from.page)
         return from
     }
 
@@ -375,6 +444,80 @@ class PagesViewModel(
             // background thread.
             .flowOn(Dispatchers.Default)
     }
+
+    /** Reads the PDF aloud from the top of the page being read, the first of two side by side. */
+    fun startReadingAloud() {
+        val pdf = spoken ?: return
+        val reading = mutableState.value as? PagesUiState.Reading ?: return
+        startingToRead?.cancel()
+        readAloudTrouble.value = ReadAloudUi.Starting
+        startingToRead = viewModelScope.launch {
+            readAloudTrouble.value =
+                readAloud
+                    .start(pdf.publication, pdf.pageInView(reading.page))
+                    ?.let(ReadAloudUi::CantStart)
+        }
+    }
+
+    /** Stops reading aloud, or starting to, or saying why it couldn't. */
+    fun stopReadingAloud() {
+        startingToRead?.cancel()
+        readAloudTrouble.value = null
+        spoken?.let { readAloud.stop(it.publication) }
+    }
+
+    /**
+     * Reads on from the top of [page], where the reader jumped to, if the PDF is being read aloud:
+     * the voice holds meanwhile, so the pages aren't taken back to the sentences it reads.
+     */
+    private fun readAloudFrom(page: Int) {
+        val pdf = spoken ?: return
+        val speech = speech() ?: return
+        speech.hold()
+        viewModelScope.launch { speech.readOn(startOf(pdf.publication, pdf.pageInView(page))) }
+    }
+
+    fun playOrPause() {
+        speech()?.playOrPause()
+    }
+
+    fun previousSentence() {
+        speech()?.previous()
+    }
+
+    fun nextSentence() {
+        speech()?.next()
+    }
+
+    fun setReadingSpeed(speed: Double) {
+        speech()?.setSpeed(speed)
+    }
+
+    /** Pauses reading aloud [minutes] from now, or not at all for null. */
+    fun sleepIn(minutes: Int?) {
+        speech()?.sleepIn(minutes)
+    }
+
+    fun chooseVoice(voice: VoiceChoice) {
+        speech()?.choose(voice)
+    }
+
+    /** Says the sentence being read in [voice], to hear it before choosing it. */
+    fun sampleVoice(voice: VoiceChoice) {
+        speech()?.sample(voice)
+    }
+
+    fun stopSample() {
+        speech()?.stopSample()
+    }
+
+    fun refreshVoices() {
+        speech()?.refreshVoices()
+    }
+
+    /** What's reading this PDF aloud, if anything is. */
+    private fun speech(): Speech? =
+        readAloud.speech.value?.takeIf { it.publication === spoken?.publication }
 
     /** Saves the place now, as when kendai goes into the background. */
     fun saveNow() {
@@ -435,6 +578,8 @@ class PagesViewModel(
     override fun onCleared() {
         val place = latest.value
         val pagedBook = opened
+        // Read-aloud reads the PDF, so it stops before the PDF is closed.
+        spoken?.let { readAloud.stop(it.publication) }
         // The last place is saved, and only then is the book closed, whether or not that works,
         // once a search has stopped reading it.
         appScope.launch {
@@ -455,12 +600,13 @@ class PagesViewModel(
                 val container = (this[APPLICATION_KEY] as KendaiApplication).container
                 PagesViewModel(
                     book = book,
-                    opener = container.opener,
+                    openPages = container.opener::openPages,
                     places = container.places,
                     marks = container.marks,
                     settings = container.settings,
                     einkScreen = container.einkScreen,
                     appScope = container.scope,
+                    readAloud = container.readAloud,
                     savedState = createSavedStateHandle(),
                 )
             }

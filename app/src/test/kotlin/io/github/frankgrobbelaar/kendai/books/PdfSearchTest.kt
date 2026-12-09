@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import io.github.frankgrobbelaar.kendai.convert.PdfLine
 import java.util.Locale
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -22,6 +23,7 @@ class PdfSearchTest {
             return read(
                 object : PdfPageText {
                     override val text = page
+                    override val lines = emptyList<PdfLine>()
 
                     override fun boxesOf(ranges: List<IntRange>) = ranges.map {
                         listOf(PageBox(it.first.toFloat(), 0f, it.last.toFloat(), 1f))

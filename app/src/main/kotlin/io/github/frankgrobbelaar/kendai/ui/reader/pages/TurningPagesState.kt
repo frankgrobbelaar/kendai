@@ -99,6 +99,11 @@ internal class TurningPagesState(start: Int, private val scope: CoroutineScope) 
     /** A page turned to shows whole, so going back to a place goes back to its page. */
     override fun goTo(place: PagePlace) = goTo(place.page)
 
+    override fun follow(page: Int, lines: List<PageBox>) {
+        val shown = spreads?.indexOf(page) == pager.currentPage
+        if (!shown) goTo(page)
+    }
+
     override fun zoomBy(factor: Float, focus: Offset) {
         val to = (zoom * factor).coerceIn(1f, MAX_ZOOM)
         offset = within(focus - (focus - offset) * (to / zoom), to)

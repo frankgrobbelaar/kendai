@@ -95,16 +95,16 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   text's.
   - **`PdfParagraphs`** joins lines into a paragraph while they're the text's size (the most common
     one), as close together as its lines usually are, and the one before ran on to the end; a
-    paragraph carries on over a page or into the next column unless the next starts a new one. A
-    page's columns are found from where its lines start and end, on pages of up to 500 lines. Words
-    broken at the end of a line are made whole, drop caps go back to the start of their paragraphs,
-    and headings are told by their size, three levels deep, a heading within a few percent of a
-    bigger one's size being at its level. Running heads and feet go: a page number in smaller print,
-    wherever it is, and a line among a page's top or bottom two, no bigger than the text, that's a
-    page number or comes back on three pages or more, if it's smaller or set apart from the text by
-    its own height. Roman page numbers count only in lower case and written as numerals are ("xii",
-    not "did"), so a section numbered "II" stays. Print under half the text's size goes too, as a
-    chart's labels say little without their chart.
+    paragraph carries on over a page or into the next column unless the next starts a new one (read
+    aloud, it's split where its page ends). A page's columns are found from where its lines start
+    and end, on pages of up to 500 lines. Words broken at the end of a line are made whole, drop
+    caps go back to the start of their paragraphs, and headings are told by their size, three levels
+    deep, a heading within a few percent of a bigger one's size being at its level. Running heads
+    and feet go: a page number in smaller print, wherever it is, and a line among a page's top or
+    bottom two, no bigger than the text, that's a page number or comes back on three pages or more,
+    if it's smaller or set apart from the text by its own height. Roman page numbers count only in
+    lower case and written as numerals are ("xii", not "did"), so a section numbered "II" stays.
+    Print under half the text's size goes too, as a chart's labels say little without their chart.
   - **`PdfLayout`** starts chapters where the outline's top lines point, and the lines under them
     too when there are fewer than four, as when a book's title is at the top; without an outline, or
     with one that points at one place at most, at the biggest headings that come more than once. A
@@ -548,7 +548,8 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   kendai goes into the background, and when the book is left, in the app's scope so it finishes
   even then. Room's write-ahead log makes each write survive the process ending. While the book is
   read aloud, each sentence is the place too, as the page doesn't follow the voice while kendai is
-  out of sight; its locator holds the sentence's text, so the book opens on its page.
+  out of sight; its locator holds the sentence's text, so the book opens on its page. A PDF's place
+  is the sentence's page, unless it's on that page already.
 - **Pages or scrolling** is kept for each book in Room beside its place, and so are a
   fixed-layout book's two pages and right to left; the look (theme, font, size, spacing, margins,
   justifying) is one for every book, in DataStore. Such a choice is saved in the app's scope, one
@@ -729,8 +730,9 @@ Converting books runs as jobs; downloads, file changes and Clean up will join th
 ## Read-aloud
 
 Readium's speech reader (`AndroidTtsNavigator`) reads the Readium formats aloud, EPUB (fixed-layout
-ones too) and the FB2 and Kindle books converted to it, driving Android's `TextToSpeech` a sentence at a time; PDFs,
-comics and the guide reader come later. `ReadAloud` keeps the one book being read (`Speech`) for
+ones too) and the FB2 and Kindle books converted to it, driving Android's `TextToSpeech` a sentence
+at a time, and PDFs through a book made of their text (below). Comics have no text to read, and the
+guide reader comes later. `ReadAloud` keeps the one book being read (`Speech`) for
 all of kendai, and `ReadAloudService`, Media3's session service around the speech reader, keeps it
 going while kendai is out of sight, with its controls in a notification, on the lock screen and on
 headphones, where previous and next go a sentence back or on (`SentencePlayer`).
@@ -781,6 +783,33 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   `goTo`, which leaves a page that's shown already be. Making room for the bar only fits the pages
   smaller, so neither a picture of the page nor `PlaceKeeper` is needed. A page the reader turns
   to while listening is a look too: the book goes back to the voice at the next sentence.
+- **PDFs** are read by the same speech reader, from a publication made in memory of the PDF's text
+  (`SpokenPdf`): an XHTML page for each of the PDF's, holding its paragraphs, each made as the
+  speech reader comes to it. Converting the whole PDF into an EPUB, as the library does, would take
+  as long as that before the first word, and only a page made of its own text says which page each
+  sentence is on. The paragraphs are the converter's (`PdfParagraphs`), from the lines it reads
+  (`pdfLinesOf`), found with three pages either side, as a running head is told by coming back and
+  the text by its size, except that one running over a page is split where the page ends, so each
+  sentence is on one page; the eight pages read lately are kept. Readium unescapes the text it
+  reads once more than XML does, so the pages' ampersands are escaped twice. A PDF doesn't say its
+  language, so it's read in the phone's. The notification names it but shows no cover: Media3
+  keeps a copy of the cover for each page, which for a long PDF would be tens of megabytes.
+  - **Where it starts and follows.** Reading starts at the top of the page on the screen, the first
+    of two. Each sentence's locator names its page and paragraph, where it's found after the text
+    that comes before it, and then in PDFium's text of the page by its letters and digits alone
+    (`drawnRange`), as that's what's alike between the two: read aloud, words broken across lines
+    are whole, ligatures are spelled out, running heads are left out and a drop cap is back at the
+    start of its paragraph. Where those letters are on the page more than once, as a short
+    sentence's can be, it's the place with the most letters alike around it. The sentence is
+    marked as a search's words are, where PDFium draws it, a box for each line it's on, and the
+    pages follow: scrolling, they bring its top a third of the way down the screen unless all of it
+    is on the screen already (`PageColumn.shows`), and turned, they turn to its page unless it's
+    shown. A sentence that can't be found on its page still has its page followed, and the place
+    follows the sentence's page too.
+  - **The rest of the page reader.** The read-aloud bar takes the footer's place under the pages,
+    which keep room for it. A jump, from the contents, a search, a bookmark or Back, holds the voice
+    and reads on from the top of the page it lands on. A PDF without text, as a scan is, says
+    there's nothing to read aloud, and a page PDFium can't open has nothing on it to read.
 - **The rest of the reader.** A jump, from the contents or the slider, holds the voice and reads on
   from the page it lands on. Leaving the book stops reading. The volume keys set the volume while a
   book is read, rather than turning pages, and a sleep timer pauses it after 15 to 60 minutes,

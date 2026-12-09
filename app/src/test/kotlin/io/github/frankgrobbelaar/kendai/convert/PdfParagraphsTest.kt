@@ -22,7 +22,7 @@ class PdfParagraphsTest {
     }
 
     private fun texts(vararg pages: List<PdfLine>, shows: (Int) -> Boolean = { false }) =
-        PdfParagraphs(pages.toList(), shows).parts.map { part ->
+        PdfParagraphs(pages.toList(), shows = shows).parts.map { part ->
             when (part) {
                 is PdfPart.Text -> if (part.level == 0) part.text else "h${part.level} ${part.text}"
                 is PdfPart.Picture -> "picture of page ${part.page}"
@@ -265,6 +265,36 @@ class PdfParagraphsTest {
                 "But this one starts on the next page.",
             ),
             texts(*pages.toTypedArray()),
+        )
+    }
+
+    @Test
+    fun `read aloud, a paragraph is split where its page ends, though not where a column does`() {
+        val half = LEFT + (RIGHT - LEFT) / 2
+        val pages =
+            listOf(
+                listOf(
+                    line("The first page ends in the middle of a", 0),
+                    line("sentence, which carries on over the", 1),
+                ),
+                listOf(
+                    line("page, and runs on", 0, right = half),
+                    line("down the column", 1, right = half),
+                    PdfLine("and into the next.", half + 20, TOP, RIGHT, TOP + 7, BODY),
+                ),
+            )
+
+        val parts = PdfParagraphs(pages, acrossPages = false) { false }.parts
+
+        assertEquals(
+            listOf(
+                PdfPart.Text(
+                    0,
+                    "The first page ends in the middle of a sentence, which carries on over the",
+                ),
+                PdfPart.Text(1, "page, and runs on down the column and into the next."),
+            ),
+            parts,
         )
     }
 

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.books.PdfFound
+import io.github.frankgrobbelaar.kendai.speech.PdfSentence
 import io.github.frankgrobbelaar.kendai.ui.reader.WhitePageMark
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import kotlin.math.ceil
@@ -91,7 +92,8 @@ private class OnRemembered(private val run: () -> Unit) : RememberObserver {
  * part of it on the screen is drawn again at the size it's shown, so it's sharp. A PDF's page is
  * white [paper] while it's drawn, and can be drawn sharp at any size, so it's drawn again whenever
  * it's shown bigger than its picture, as a very tall one is; a comic's picture is only as sharp as
- * its scan. Words found on the page that the reader went to are [marks]ed on it.
+ * its scan. Words found on the page that the reader went to, and the sentence being read aloud, are
+ * [marks]ed on it.
  */
 @OptIn(FlowPreview::class)
 @Composable
@@ -170,8 +172,8 @@ private fun DrawScope.drawSharp(part: SharpPart) {
 }
 
 /**
- * Marks the words found in [box] as the EPUB reader marks them on a light page: seal soft,
- * multiplied into the page so the words stay as crisp as the rest; in e-ink, underlined in black.
+ * Marks the words in [box] as the EPUB reader marks them on a light page: seal soft, multiplied
+ * into the page so the words stay as crisp as the rest; in e-ink, underlined in black.
  */
 private fun DrawScope.drawMark(box: PageBox, eink: Boolean) {
     val topLeft = Offset(box.left * size.width, box.top * size.height)
@@ -229,9 +231,20 @@ private suspend fun sharpPart(
     return pictures.part(page, full, rect)?.let { SharpPart(it, full, rect) }
 }
 
-/** Where the words [this] found are drawn on [page], if they're there. */
-internal fun PdfFound?.boxesOn(page: Int): List<PageBox> =
-    if (this != null && this.page == page) boxes else emptyList()
+/**
+ * What's marked on a PDF's pages: the words [found] that the reader went to, and the [sentence]
+ * being read aloud, each marked as a book marks them on a light page.
+ */
+@Immutable
+internal data class PageMarks(val found: PdfFound? = null, val sentence: PdfSentence? = null) {
+    /** Where the marks on [page] are drawn there. */
+    fun on(page: Int): List<PageBox> =
+        listOfNotNull(
+                found?.takeIf { it.page == page }?.boxes,
+                sentence?.takeIf { it.page == page }?.boxes,
+            )
+            .flatten()
+}
 
 /** Exactly [size] in pixels. */
 internal fun Modifier.sized(size: IntSize): Modifier = layout { measurable, _ ->
