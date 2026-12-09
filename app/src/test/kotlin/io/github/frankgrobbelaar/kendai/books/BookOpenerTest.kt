@@ -33,6 +33,18 @@ class BookOpenerTest {
     }
 
     @Test
+    fun `an EPUB's chapters keep their links in the link colour`() = runTest {
+        val opening = opener.open(Samples.epub(file("Moby-Dick.epub")).path)
+        val publication = (opening as Opening.Ready).book
+        val chapter = checkNotNull(publication.get(publication.readingOrder.first()))
+
+        val html = String(checkNotNull(chapter.read().getOrNull()))
+
+        assertTrue(html, "<body style=\"--USER__linkColor: var(--RS__linkColor);" in html)
+        publication.close()
+    }
+
+    @Test
     fun `once a book is closed, a page still loading gets an error instead of a crash`() = runTest {
         val opening = opener.open(Samples.epub(file("Moby-Dick.epub")).path)
         val publication = (opening as Opening.Ready).book

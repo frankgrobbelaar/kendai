@@ -14,6 +14,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   somewhere else along the page bar, "Back to page 12" floats at the foot of the page, and it or
   the phone's Back goes back there, in a PDF zoomed in as it was. Reading on a few pages forgets
   the jump, and Back leaves the book again.
+- Links in a book stay in the link colour on dark pages and in e-ink. They took the text's colour
+  there, and a link to a chapter kendai had ready took the page's, so it vanished.
 - Choosing books kendai can't convert, such as EPUBs, no longer says that FB2 books are the only
   ones it converts.
 

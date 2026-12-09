@@ -215,6 +215,12 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   WebViews, which can go on loading a page after the reader has gone, so an opened book's files
   (`BookFiles`) answer with an error once it's closed, where a closed ZIP would crash kendai. If the
   Compose navigators let kendai down, the fragment navigators can be hosted after all.
+- **Links on dark pages and in e-ink:** overriding a book's colours, Readium 3.4.0 gives links the
+  text's colour and links already followed the page's, so they vanish; and a link counts as
+  followed once Readium has the chapter it goes to ready. Each chapter's body is given the link
+  colour for both as the book is opened (`withLinkColours`), which only counts while Readium
+  overrides the colours. A style sheet would say it more plainly, but Readium leaves its own look
+  off books whose chapters have style sheets.
 - **The reader's fonts** live in `assets/fonts`, where Readium serves them to books, and are
   declared by family: Literata (variable, upright and italic), Atkinson Hyperlegible and IBM Plex
   Serif (regular, italic, bold and bold italic). Their licences are in `licenses/`.

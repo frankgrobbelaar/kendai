@@ -22,6 +22,7 @@ import org.readium.r2.shared.publication.services.isRestricted
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.asset.ContainerAsset
 import org.readium.r2.shared.util.getOrElse
+import org.readium.r2.shared.util.resource.TransformingContainer
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
 
@@ -166,10 +167,12 @@ class BookOpener(
             assets.retrieve(file).getOrElse {
                 return Opening.Failed(OpenFailure.Damaged)
             }
-        // A book's files, such as an EPUB's, stay safe to ask for once it's closed.
+        // A book's files, such as an EPUB's, stay safe to ask for once it's closed, and its links
+        // keep their colour.
         val asset =
             if (retrieved is ContainerAsset) {
-                ContainerAsset(retrieved.format, BookFiles(retrieved.container))
+                val files = TransformingContainer(retrieved.container, ::withLinkColours)
+                ContainerAsset(retrieved.format, BookFiles(files))
             } else {
                 retrieved
             }
