@@ -65,6 +65,16 @@ class Pages(private val positions: List<List<Locator>>) {
     fun endOf(resource: Int): Int = starts.getOrElse(resource + 1) { total + 1 }
 
     /**
+     * How far through the book, from 0 to 1, a place [progression] of the way through [resource]
+     * is: finer than its page, which Readium counts as far through as the page's start.
+     */
+    fun progressionOf(resource: Int, progression: Double): Double {
+        val before = startOf(resource) - 1
+        val pages = endOf(resource) - startOf(resource)
+        return ((before + progression.coerceIn(0.0, 1.0) * pages) / total).coerceIn(0.0, 1.0)
+    }
+
+    /**
      * Where a page that far through the book starts, from 0 to 1; null for a book without pages.
      */
     fun locatorAt(progression: Double): Locator? =
@@ -136,6 +146,10 @@ fun whereaboutsOf(
         minutesLeft = ceil(left * MINUTES_PER_PAGE).toInt(),
     )
 }
+
+/** The chapter somewhere in [resource] is in, from [contents], if they say. */
+fun chapterAt(resource: Int, contents: List<ContentsItem>): String? =
+    contents.getOrNull(chapterOf(resource, contents))?.title
 
 /**
  * Which line of [contents] somewhere in [resource] is in. Where a line with a fragment (`#scene-2`)

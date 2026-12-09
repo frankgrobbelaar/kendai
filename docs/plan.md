@@ -19,7 +19,7 @@ lands on `main`:
 | 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | Done: PDFs and comics on kendai's own page reader, and fixed-layout EPUBs on Readium's, in 0.6.0 |
 | 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | Done: version 0.1.0, the downloads page, updates in Settings, and books kept offline |
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | In progress: FB2, in 0.2.0 |
-| 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | In progress: read-aloud, in 0.5.0 |
+| 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | In progress: read-aloud, in 0.5.0; bookmarks and Back after a jump |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
@@ -64,6 +64,28 @@ Fixed-layout EPUBs, the rest of iteration 4, are done in 0.6.0: picture books an
 EPUBs show their pages whole on the desk, one at a time or two side by side, right to left as the
 book says, and are read aloud with the book turning to follow the voice.
 
+## Everything else
+
+On 2026-12-09 the owner asked for everything kendai still lacks ("All of these need to be done for
+kendai"), starting with the reading tools. The order from there:
+
+1. **Reading tools**, the rest of iteration 7, in slices:
+   1. Bookmarks, and Back after a jump.
+   2. Search in a book.
+   3. Highlights and notes, with the dictionary, copying and sharing.
+   4. Keeping the screen on, the reading defaults in Settings, and starting a finished book again.
+2. **Text guides, Markdown and HTML**, the rest of iteration 6, with read-aloud for guides and
+   PDFs.
+3. **PDFs, the rest**: links, selecting text and highlights, asking for a password, fast search.
+4. **Servers**, iteration 8.
+5. **Organise**, iteration 9, with Continue reading on Home.
+6. **Manage books**, iteration 10.
+7. **Sync**, iteration 12.
+8. **Clean up**, the rest of iteration 14.
+9. **Tablets and e-ink**, iteration 13, then **polish**, iteration 15.
+
+EPUB to AZW3 stays on hold, as above.
+
 ## Left for later
 
 - **Choosing folders inside kendai.** "Add another folder" uses Android's folder picker, which
@@ -89,14 +111,23 @@ book says, and are read aloud with the book turning to follow the voice.
 - **A chapter without a `<head>`** shows a blank page, or Chrome's "Webpage not available":
   Readium adds its styles there and gives up on a page that has none. Such a book is invalid and
   rare; kendai could add the missing head as it serves the page, with polish.
-- **Search in PDFs and comics, and their bookmarks,** come with the reader's other tools in
-  iteration 7.
+- **Search in PDFs** comes with the reader's search in iteration 7; comics have no text to
+  search.
 - **A comic's double pages** are shown as one picture, as big as fits. Splitting a double page
   into its halves, or giving it a spread of its own, can come with polish.
 - **PDF links and text selection** aren't followed or offered yet: pages are pictures for now.
-- **The reader's other tools:** search and bookmarks in the bars, Back after a jump,
-  Settings › Reading defaults (pages or scrolling for each kind, the volume keys, keeping the
-  screen on) and the contents sheet's Bookmarks and Highlights tabs: iteration 7.
+- **The reader's other tools:** search in the bars, Settings › Reading defaults (pages or
+  scrolling for each kind, the volume keys, keeping the screen on) and the contents sheet's
+  Highlights tab: iteration 7.
+- **A bookmark's first words** are read off the page Readium shows, so a fixed-layout EPUB's,
+  a PDF's and a comic's bookmarks have none and go by their page. A PDF's could come from its
+  text, with the PDF tools.
+- **Swiping to a book's very first or last screen** can leave the page between two screens when
+  the drag goes past the middle of the screen, until the next swipe. Readium 3.4 only lets the
+  first chapter turn back while it's more than half a screen from its start, and the last chapter
+  on while it's more than half a screen from its end. Books that open with a one-screen cover
+  aren't affected at the start. A fix belongs in Readium; kendai could settle the page itself
+  with polish.
 - **Time left in a chapter** is estimated from Readium's pages, about a thousand characters each,
   read at an average pace. Learning each reader's own pace can come with polish.
 - **The actions sheet** only offers converting for now; adding to a group, marking finished,

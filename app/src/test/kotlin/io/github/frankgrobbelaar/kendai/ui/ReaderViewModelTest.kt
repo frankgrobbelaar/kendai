@@ -3,6 +3,7 @@
 package io.github.frankgrobbelaar.kendai.ui
 
 import androidx.compose.ui.graphics.toArgb
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
@@ -17,6 +18,7 @@ import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
@@ -51,6 +53,7 @@ class ReaderViewModelTest {
 
     private lateinit var database: LibraryDatabase
     private lateinit var places: Places
+    private lateinit var marks: Marks
     private val settings = KendaiSettings(MemoryStore())
     private val readers = ViewModelStore()
     private var opened = 0
@@ -65,6 +68,7 @@ class ReaderViewModelTest {
                 .allowMainThreadQueries()
                 .build()
         places = Places(database.places())
+        marks = Marks(database.marks())
     }
 
     @After
@@ -84,8 +88,14 @@ class ReaderViewModelTest {
         }
     }
 
-    /** A reader of [file], saving in the test's own scope, which the test waits for. */
-    private fun TestScope.reader(file: File): ReaderViewModel {
+    /**
+     * A reader of [file], saving in the test's own scope, which the test waits for, and keeping
+     * what it keeps while Android stops kendai in [savedState].
+     */
+    private fun TestScope.reader(
+        file: File,
+        savedState: SavedStateHandle = SavedStateHandle(),
+    ): ReaderViewModel {
         val factory = viewModelFactory {
             initializer {
                 ReaderViewModel(
@@ -94,6 +104,7 @@ class ReaderViewModelTest {
                         ReadBook(fingerprint = "fingerprint", path = file.invariantSeparatorsPath),
                     opener = BookOpener(RuntimeEnvironment.getApplication()),
                     places = places,
+                    marks = marks,
                     settings = settings,
                     einkScreen = false,
                     appScope = this@reader,
@@ -101,6 +112,7 @@ class ReaderViewModelTest {
                     webViews = OfflineWebViews {},
                     readAloud =
                         ReadAloud(RuntimeEnvironment.getApplication(), settings, this@reader),
+                    savedState = savedState,
                 )
             }
         }
@@ -212,6 +224,85 @@ class ReaderViewModelTest {
         savedSoon { places.of("fingerprint") != null }
         assertEquals(0.5, places.of("fingerprint")?.locations?.totalProgression)
     }
+
+    @Test
+    fun `bookmarks are listed in reading order, with their chapter and page`() = readingTest {
+        val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
+        reader.reading()
+        val start = checkNotNull(reader.locatorAt(0.0))
+        // Further down the same page, which a big font can make two screens.
+        val later = start.copy(locations = start.locations.copy(progression = 0.9))
+
+        reader.bookmarks.add(later)
+        reader.bookmarks.describe(later, "Call me Ishmael.")
+        reader.bookmarks.add(start)
+
+        val listed =
+            reader.state.first { (it as? ReaderUiState.Reading)?.bookmarks?.size == 2 }
+                as ReaderUiState.Reading
+        assertEquals(listOf("", "Call me Ishmael."), listed.bookmarks.map { it.excerpt })
+        assertEquals(listOf(1, 1), listed.bookmarks.map { it.page })
+        assertEquals("Loomings", listed.bookmarks[1].chapter)
+    }
+
+    @Test
+    fun `Back goes to where a jump started, whatever pages it passed`() = readingTest {
+        val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
+        reader.reading()
+        val start = checkNotNull(reader.locatorAt(0.0))
+        reader.onLocation(start)
+
+        reader.jumping()
+        reader.onLocation(start.onPage(80))
+        reader.onLocation(start.onPage(40))
+        reader.arrived()
+        reader.onLocation(start.onPage(44))
+
+        assertEquals(1, reading(reader).jumps.latest?.fromPage)
+        assertEquals(start, reader.back())
+        assertNull(reading(reader).jumps.latest)
+    }
+
+    @Test
+    fun `Back still goes back after Android stopped kendai in the background`() = readingTest {
+        val book = Samples.epub(File(folder.root, "Moby-Dick.epub"))
+        val savedState = SavedStateHandle()
+        val reader = reader(book, savedState)
+        reader.reading()
+        val start = checkNotNull(reader.locatorAt(0.0))
+        reader.onLocation(start)
+        reader.jumping()
+        reader.onLocation(start.onPage(40))
+        reader.arrived()
+
+        // Only what was kept comes back.
+        val kept = savedState.keys().associateWith { savedState.get<Any>(it) }
+        val again = reader(book, SavedStateHandle(kept))
+        again.reading()
+
+        assertEquals(start, again.back())
+    }
+
+    @Test
+    fun `reading on from where a jump landed forgets it`() = readingTest {
+        val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
+        reader.reading()
+        val start = checkNotNull(reader.locatorAt(0.0))
+        reader.onLocation(start)
+        reader.jumping()
+        reader.onLocation(start.onPage(40))
+        reader.arrived()
+
+        reader.onLocation(start.onPage(46))
+
+        assertNull(reading(reader).jumps.latest)
+        assertNull(reader.back())
+    }
+
+    /** This place, on page [page] of the book. */
+    private fun Locator.onPage(page: Int) = copy(locations = locations.copy(position = page))
+
+    private fun reading(reader: ReaderViewModel) = reader.state.value as ReaderUiState.Reading
 
     /** This place, moved to [progression] of the way through the book. */
     private fun Locator.at(progression: Double) =

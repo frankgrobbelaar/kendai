@@ -2,6 +2,7 @@
 
 package io.github.frankgrobbelaar.kendai.ui.reader
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -32,25 +36,23 @@ import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.speech.PageInView
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
-import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.readium.navigator.common.Decoration
 import org.readium.navigator.common.HyperlinkListener
 import org.readium.navigator.common.InputListener
-import org.readium.navigator.common.LinkContext
-import org.readium.navigator.common.NavigationController
-import org.readium.navigator.common.defaultHyperlinkListener
 import org.readium.navigator.common.defaultInputListener
 import org.readium.navigator.web.fixedlayout.FixedWebDecorationLocation
 import org.readium.navigator.web.fixedlayout.FixedWebGoLocation
-import org.readium.navigator.web.fixedlayout.FixedWebLocation
 import org.readium.navigator.web.fixedlayout.FixedWebRendition
 import org.readium.navigator.web.fixedlayout.FixedWebRenditionController
 import org.readium.r2.navigator.preferences.ReadingProgression
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.Page as PageSide
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.Url
 
@@ -73,20 +75,23 @@ internal fun FixedReading(
     var sheet by rememberSaveable { mutableStateOf(Sheet.None) }
     val controller = rendition.state.controller
     val speech = (state.readAloud as? ReadAloudUi.On)?.speech
-    val scope = rememberCoroutineScope()
     FixedEffects(state, controller, barsShown, leaving, actions.onLocation)
     // Once the book is read aloud, the page shows with the read-aloud bar under it.
     LaunchedEffect(speech != null) { if (speech != null) barsShown = false }
-    // A jump the reader makes, after which the voice reads on from the page they jumped to.
-    val jump: (Url) -> Unit = { href ->
-        val reading = speech != null
-        if (controller != null) {
-            if (reading) actions.readAloud.hold()
-            scope.launch {
-                controller.goTo(FixedWebGoLocation(href.removeFragment()))
-                if (reading) actions.readAloud.from(wholePage(href))
-            }
-        }
+    val jumps =
+        rememberFixedJumps(
+            controller = controller,
+            readingAloud = speech != null,
+            canGoBack = state.jumps.latest != null,
+            actions = actions,
+            pages = rendition.pages,
+        )
+    val here by rememberBookmarksShown(controller, rendition, state.bookmarks)
+    // Going somewhere from a sheet puts it and the bars away.
+    val goFromSheet: (Url) -> Unit = { href ->
+        sheet = Sheet.None
+        barsShown = false
+        jumps.jump(href)
     }
     BoxWithConstraints(modifier.fillMaxSize().background(state.desk)) {
         // Two pages side by side on a wide screen, unless the reader chose.
@@ -99,18 +104,22 @@ internal fun FixedReading(
             speech = speech,
             footShown = !barsShown,
             taps = remember { BarsToggle { barsShown = !barsShown } },
+            links = jumps.links,
             actions = actions.readAloud,
             onVoices = { sheet = Sheet.Voices },
+            onBackTo = jumps::back,
         )
         FixedBars(
             state = state,
             rightToLeft = rendition.rightToLeft,
             twoPages = twoPages,
             shown = barsShown,
+            bookmarked = here.isNotEmpty(),
             actions = actions,
             onBack = onBack,
             onSheet = { sheet = it },
-            onSeek = { progression -> actions.locatorAt(progression)?.let { jump(it.href) } },
+            onSeek = jumps::seek,
+            onBookmark = { toggleBookmark(here, controller, actions) },
             // Reading starts at the top of the page, or of the first of the two shown.
             readFrom = { controller?.location?.href?.let(::wholePage) },
         )
@@ -119,19 +128,162 @@ internal fun FixedReading(
         sheet = sheet,
         state = state,
         actions = actions,
-        onGo = { item ->
-            sheet = Sheet.None
-            barsShown = false
-            jump(item.href)
-        },
+        onGo = { item -> goFromSheet(item.href) },
+        onBookmark = { bookmark -> goFromSheet(bookmark.locator.href) },
         onDismiss = { sheet = Sheet.None },
     )
 }
 
 /**
+ * The reader's jumps in a fixed-layout book, which [controller] makes, launched in [scope], and
+ * [actions] keeps for Back to undo. After one, the voice reading the book aloud, if [readingAloud]
+ * says it is, reads on from the top of the page.
+ */
+@Stable
+private class FixedJumps(
+    private val controller: FixedWebRenditionController?,
+    private val scope: CoroutineScope,
+    private val actions: ReaderActions,
+    private val readingAloud: () -> Boolean,
+    pages: List<Url>,
+) {
+    /**
+     * A link to another page is a jump too. Readium gives a link on either of two pages side by
+     * side as the address the page it points to is served at, which is turned back into that page
+     * of the book's [pages].
+     */
+    val links = LinkJumps(inBook = { pageServedAt(it, pages) }, jumpTo = ::jump)
+
+    fun jump(href: Url) {
+        if (controller == null) return
+        actions.jumping()
+        travel(controller, href)
+    }
+
+    /** A jump [progression] of the way through the book, along the page bar. */
+    fun seek(progression: Double) {
+        actions.locatorAt(progression)?.let { jump(it.href) }
+    }
+
+    /** Back to where the latest jump started, if there's one. */
+    fun back() {
+        if (controller == null) return
+        val from = actions.back() ?: return
+        travel(controller, from.href)
+    }
+
+    /**
+     * Goes to the page at [href], and says it arrived once that's over, however it ends: even if it
+     * never started, or Readium never finished it.
+     */
+    private fun travel(controller: FixedWebRenditionController, href: Url) {
+        val aloud = readingAloud()
+        if (aloud) actions.readAloud.hold()
+        scope
+            .launch {
+                withTimeoutOrNull(MOST_MOVE_MILLIS) {
+                    controller.goTo(FixedWebGoLocation(href.removeFragment()))
+                }
+                controller.settle()
+                if (aloud) actions.readAloud.from(wholePage(href))
+            }
+            .invokeOnCompletion { actions.arrived() }
+    }
+}
+
+/**
+ * The reader's jumps through [controller], once Readium has the book on the page, among the book's
+ * [pages]; Back undoes the latest while there's one to undo, as [canGoBack] says.
+ */
+@Composable
+private fun rememberFixedJumps(
+    controller: FixedWebRenditionController?,
+    readingAloud: Boolean,
+    canGoBack: Boolean,
+    actions: ReaderActions,
+    pages: List<Url>,
+): FixedJumps {
+    val scope = rememberCoroutineScope()
+    val aloud by rememberUpdatedState(readingAloud)
+    val jumps =
+        remember(controller, actions, pages) {
+            FixedJumps(controller, scope, actions, { aloud }, pages)
+        }
+    BackHandler(enabled = controller != null && canGoBack, onBack = jumps::back)
+    return jumps
+}
+
+/**
+ * Takes away the bookmarks [here] on the pages shown, if there are any; or else marks the page
+ * [controller] shows, the first of two side by side, which has no words to be known by but its own
+ * number.
+ */
+private fun toggleBookmark(
+    here: List<BookmarkRow>,
+    controller: FixedWebRenditionController?,
+    actions: ReaderActions,
+) {
+    if (here.isNotEmpty()) actions.bookmarks.remove(here.map { it.id })
+    else if (controller != null) actions.bookmark(controller.location.toLocator())
+}
+
+/**
+ * Which of the book's [bookmarks] are on the pages [controller] shows, as they turn: the one it
+ * says it's at, and the one beside it when two are side by side.
+ */
+@Composable
+private fun rememberBookmarksShown(
+    controller: FixedWebRenditionController?,
+    rendition: Rendition.Fixed,
+    bookmarks: List<BookmarkRow>,
+): State<List<BookmarkRow>> {
+    val rightToLeft = controller?.settings?.readingProgression == ReadingProgression.RTL
+    val spreads = remember(rendition.sides, rightToLeft) { spreadsOf(rendition.sides, rightToLeft) }
+    return remember(controller, rendition.pages, spreads, bookmarks) {
+        derivedStateOf {
+            val at = controller?.location?.href ?: return@derivedStateOf emptyList()
+            val page = rendition.pages.indexOfFirst { it.isEquivalent(at) }
+            val shown =
+                spreads.takeIf { controller.settings.spreads }?.firstOrNull { page in it }
+                    ?: page..page
+            val hrefs = shown.mapNotNull { rendition.pages.getOrNull(it) }
+            bookmarks.filter { bookmark -> hrefs.any { it.isEquivalent(bookmark.locator.href) } }
+        }
+    }
+}
+
+/**
+ * Which of a fixed-layout book's pages, counting from 0, are shown together when two are side by
+ * side, as Readium pairs them: two at a time from the start, but a page the book puts on the
+ * [sides] where a pair begins starts a new one, one put where a pair ends ends it, and one in the
+ * centre is shown alone. A pair begins on the left, or on the right in a book read [rightToLeft].
+ */
+internal fun spreadsOf(sides: List<PageSide?>, rightToLeft: Boolean): List<IntRange> {
+    val begins = if (rightToLeft) PageSide.RIGHT else PageSide.LEFT
+    val spreads = mutableListOf<IntRange>()
+    var waiting: Int? = null
+    for ((page, side) in sides.withIndex()) {
+        val first = waiting
+        waiting = null
+        when {
+            side == PageSide.CENTER || side == begins -> {
+                if (first != null) spreads += first..first
+                if (side == begins) waiting = page else spreads += page..page
+            }
+            side != null -> spreads += (first ?: page)..page
+            first == null -> waiting = page
+            else -> spreads += first..page
+        }
+    }
+    waiting?.let { spreads += it..it }
+    return spreads
+}
+
+/**
  * The book's pages on the desk, [twoPages] side by side or not, above what's at their foot, which
- * shows while that's [footShown]: the footer, or the read-aloud bar while the book is read aloud. A
- * tap that isn't a page turn or a link goes to [taps].
+ * shows while that's [footShown]: the footer, or the read-aloud bar while the book is read aloud;
+ * and the way back after a jump. A tap that isn't a page turn or a link goes to [taps]; a link goes
+ * to [links].
  */
 @Composable
 private fun BoxScope.FixedPage(
@@ -141,8 +293,10 @@ private fun BoxScope.FixedPage(
     speech: SpeechState?,
     footShown: Boolean,
     taps: InputListener,
+    links: HyperlinkListener,
     actions: ReadAloudActions,
     onVoices: () -> Unit,
+    onBackTo: () -> Unit,
 ) {
     var barHeight by remember { mutableStateOf(0.dp) }
     // The footer's room stays until the read-aloud bar has said its own, so the pages move once.
@@ -170,7 +324,7 @@ private fun BoxScope.FixedPage(
             windowInsets = WindowInsets(),
             inputListener =
                 defaultInputListener(rendition.state.controller, fallbackListener = taps),
-            hyperlinkListener = pageLinks(rendition.state.controller, rendition.pages),
+            hyperlinkListener = links,
         )
     }
     if (footShown) {
@@ -182,11 +336,18 @@ private fun BoxScope.FixedPage(
             onReadAloudRoom = { barHeight = it },
         )
     }
+    BackTo(
+        page = state.jumps.latest?.fromPage?.takeIf { footShown },
+        eink = state.eink,
+        foot = foot,
+        onBack = onBackTo,
+    )
 }
 
 /**
  * The bars over and under the pages, while they're [shown], with the buttons a comic has: right to
- * left, and [twoPages] side by side. Read-aloud starts at the page [readFrom] gives.
+ * left, and [twoPages] side by side. The bookmark is filled in while a page shown is [bookmarked].
+ * Read-aloud starts at the page [readFrom] gives.
  */
 @Composable
 private fun BoxScope.FixedBars(
@@ -194,18 +355,22 @@ private fun BoxScope.FixedBars(
     rightToLeft: Boolean,
     twoPages: Boolean,
     shown: Boolean,
+    bookmarked: Boolean,
     actions: ReaderActions,
     onBack: () -> Unit,
     onSheet: (Sheet) -> Unit,
     onSeek: (Double) -> Unit,
+    onBookmark: () -> Unit,
     readFrom: () -> PageInView?,
 ) {
     Bars(
         state = state,
         shown = shown,
+        bookmarked = bookmarked,
         onBack = onBack,
         onSheet = onSheet,
         onSeek = onSeek,
+        onBookmark = onBookmark,
         onReadAloud = { on ->
             if (on) actions.readAloud.start(readFrom()) else actions.readAloud.stop()
         },
@@ -320,24 +485,6 @@ private fun LayOutPages(
         pages.preferences = wanted
         pages.goTo(FixedWebGoLocation(shown))
     }
-}
-
-/**
- * Follows the links on the pages to others. Readium gives a link on either of two pages side by
- * side as the address the page it points to is served at, which is turned back into that page of
- * [pages], the book's reading order.
- */
-@Composable
-private fun pageLinks(
-    controller: FixedWebRenditionController?,
-    pages: ImmutableList<Url>,
-): HyperlinkListener {
-    val scope = rememberCoroutineScope()
-    val served: NavigationController<FixedWebLocation, *>.(AbsoluteUrl, LinkContext?) -> Unit =
-        remember(scope, pages) {
-            { url, _ -> pageServedAt(url, pages)?.let { scope.launch { goTo(it) } } }
-        }
-    return defaultHyperlinkListener(controller, onExternalLinkActivated = served)
 }
 
 /**

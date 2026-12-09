@@ -240,12 +240,35 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   justifying) is one for every book, in DataStore. Such a choice is saved in the app's scope, one
   save at a time and each with the latest choice (`LatestSave`), so two made in quick succession
   can't be saved out of order.
-- **Back after a jump:** the reader keeps a history of places, so Back after a jump to the
-  contents, a search result, a link or a bookmark returns to where it started.
-- **After converting:** a converted book that's saved takes its original's place with it, so the
-  new file opens where the old one was left (`Places.carryOver`). A PDF's place is a page, which
-  its EPUB doesn't have, so the EPUB opens as far through the book as the top of the screen was
-  (`Locator.startProgression`).
+- **Bookmarks** are kept in Room by the book's fingerprint (`Marks`), each with an id of its own
+  for sync to go by, the locator, how far through the book it is (to list them in reading order),
+  the first words on its page (read off the page Readium shows; fixed pages have none) and a name
+  if the reader gives it one. How far through is placed finer than Readium's page, which a big
+  font can make two screens (`Pages.progressionOf`). The ribbon marks the page at once, and the
+  words follow when they've been read; the changes are made in the app's scope, one at a time
+  and in order (`Bookmarking`), and a place is only marked once, so a quick second tap can't mark
+  it twice. A page is bookmarked if a bookmark falls between where the screen starts and where
+  the next one would (`onScreen`; Readium counts a right-to-left chapter's screens backwards), or
+  on either of two pages side by side: Readium only says the first, so kendai pairs a
+  fixed-layout book's pages as Readium does (`spreadsOf`). The screen starts where Readium's
+  location says, and is as long as its viewport says: in a right-to-left book the viewport can
+  stay where a page turned back passed through. A bookmark a pixel or so off where a screen
+  starts, as pixels round, is on that screen.
+- **Back after a jump:** the reader keeps the jumps Back can undo (`Jumps`): to a line of the
+  contents, a bookmark, a link in the book or along the page bar, and a search result once there's
+  search. "Back to page N" at the foot of the page, and the system Back, go to where the latest
+  started. Reading on more than five pages from where it landed forgets them all, so Back leaves
+  the book again, and a jump that lands on the page it left is forgotten at once. While a jump or
+  a Back is on its way, the pages it passes don't count: it's on its way until the page stays put
+  a moment, as Readium says where the page is a moment after it gets there, and it counts as there
+  however it ends, even if Readium never gets there. A PDF's jumps keep where on the page they
+  left, zoomed in, so Back goes back to it. The jumps are kept in the view model's saved state, so
+  Back still works after Android stops kendai in the background.
+- **After converting:** a converted book that's saved takes its original's place and bookmarks
+  with it, so the new file opens where the old one was left (`Places.carryOver`,
+  `Marks.carryOver`). A PDF's place is a page, which its EPUB doesn't have, so the EPUB opens as far
+  through the book as the top of the screen was (`Locator.startProgression`), and its bookmarks
+  are placed the same way.
 - **After Clean up:** a new file inherits its original's places, bookmarks, highlights and groups.
   Pages that stay the same keep their places, and a reordered or converted book has its places
   mapped across.
@@ -254,9 +277,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 
 - **Room** holds the books (fingerprint, details, kind, whether there's a cover, and a plain-text
   guide's first lines), their copies (path, the library folder it was found in, size and modified
-  time), the library's folders, each book's place and whether it scrolls. Statuses, favourites,
-  hidden books and folders, groups, bookmarks, highlights and edited details join as their
-  iterations land. Each version of the schema is kept in `app/schemas`, so later ones can be
+  time), the library's folders, each book's place and whether it scrolls, and its bookmarks.
+  Statuses, favourites, hidden books and folders, groups, highlights and edited details join as
+  their iterations land. Each version of the schema is kept in `app/schemas`, so later ones can be
   migrated to.
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
   when the list is pulled down, skipping hidden folders and the storage's `Android` folder. One

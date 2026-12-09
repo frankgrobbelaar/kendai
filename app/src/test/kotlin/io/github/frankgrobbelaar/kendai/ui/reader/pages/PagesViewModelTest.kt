@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
@@ -12,6 +13,7 @@ import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.Places
@@ -39,6 +41,7 @@ class PagesViewModelTest {
 
     private lateinit var database: LibraryDatabase
     private lateinit var places: Places
+    private lateinit var marks: Marks
     private val settings = KendaiSettings(MemoryStore())
     private val readers = ViewModelStore()
     private var opened = 0
@@ -53,6 +56,7 @@ class PagesViewModelTest {
                 .allowMainThreadQueries()
                 .build()
         places = Places(database.places())
+        marks = Marks(database.marks())
     }
 
     @After
@@ -69,8 +73,14 @@ class PagesViewModelTest {
         }
     }
 
-    /** A reader of [file], saving in the test's own scope, which the test waits for. */
-    private fun TestScope.reader(file: File): PagesViewModel {
+    /**
+     * A reader of [file], saving in the test's own scope, which the test waits for, and keeping
+     * what it keeps while Android stops kendai in [savedState].
+     */
+    private fun TestScope.reader(
+        file: File,
+        savedState: SavedStateHandle = SavedStateHandle(),
+    ): PagesViewModel {
         val factory = viewModelFactory {
             initializer {
                 PagesViewModel(
@@ -82,9 +92,11 @@ class PagesViewModelTest {
                             pagesCache = File(folder.root, "pages"),
                         ),
                     places = places,
+                    marks = marks,
                     settings = settings,
                     einkScreen = false,
                     appScope = this@reader,
+                    savedState = savedState,
                 )
             }
         }
@@ -128,7 +140,7 @@ class PagesViewModelTest {
         reader.reading()
         val place = PagePlace(page = 1, zoom = 2f, x = 0.5f, y = 0.25f)
 
-        reader.onMove(place, showing = 1)
+        reader.onMove(place, showing = 1..1)
 
         assertEquals(1, reader.now.page)
         assertEquals(100, reader.now.percent)
@@ -151,6 +163,73 @@ class PagesViewModelTest {
         assertEquals(layout, reader.now.layout)
         savedSoon { places.pageLayoutOf("fingerprint") == layout }
         assertEquals(layout, reader(book).reading().layout)
+    }
+
+    @Test
+    fun `the page being read can be bookmarked, and the bookmark taken away`() = readingTest {
+        val reader = reader(Samples.cbz(File(folder.root, "Nemo.cbz")))
+        reader.reading()
+        reader.onMove(PagePlace(page = 1), showing = 1..1)
+
+        reader.bookmark()
+
+        val marked = reader.state.first { (it as? PagesUiState.Reading)?.bookmarks?.size == 1 }
+        val bookmark = (marked as PagesUiState.Reading).bookmarks.single()
+        assertEquals(2, bookmark.page)
+        reader.bookmarks.remove(listOf(bookmark.id))
+        reader.state.first { (it as? PagesUiState.Reading)?.bookmarks?.isEmpty() == true }
+    }
+
+    @Test
+    fun `the ribbon shows and takes away a bookmark on either of two pages side by side`() =
+        readingTest {
+            val reader = reader(Samples.cbz(File(folder.root, "Nemo.cbz")))
+            reader.reading()
+            reader.onMove(PagePlace(page = 1), showing = 1..1)
+            reader.bookmark()
+            val marked = reader.state.first { (it as? PagesUiState.Reading)?.here?.size == 1 }
+
+            reader.onMove(PagePlace(page = 0), showing = 0..1)
+            assertEquals((marked as PagesUiState.Reading).here, reader.now.here)
+            reader.onMove(PagePlace(page = 0), showing = 0..0)
+            assertEquals(emptyList<String>(), reader.now.here)
+        }
+
+    @Test
+    fun `Back goes to the place a jump started, zoomed in as it was`() = readingTest {
+        val reader = reader(Samples.cbz(File(folder.root, "Nemo.cbz")))
+        reader.reading()
+        val zoomed = PagePlace(page = 0, zoom = 2f, x = 0.5f, y = 0.25f)
+        reader.onMove(zoomed, showing = 0..0)
+
+        // A jump to the page being read goes nowhere, and there's nothing to go back to.
+        reader.jumped(0)
+        assertNull(reader.now.jumps.latest)
+        reader.jumped(1)
+        reader.onMove(PagePlace(page = 1), showing = 1..1)
+
+        assertEquals(1, reader.now.jumps.latest?.fromPage)
+        assertEquals(zoomed, reader.back())
+        assertNull(reader.now.jumps.latest)
+        assertNull(reader.back())
+    }
+
+    @Test
+    fun `Back still goes back after Android stopped kendai in the background`() = readingTest {
+        val book = Samples.cbz(File(folder.root, "Nemo.cbz"))
+        val savedState = SavedStateHandle()
+        val reader = reader(book, savedState)
+        reader.reading()
+        val zoomed = PagePlace(page = 0, zoom = 2f, x = 0.5f, y = 0.25f)
+        reader.onMove(zoomed, showing = 0..0)
+        reader.jumped(1)
+
+        // Only what was kept comes back.
+        val kept = savedState.keys().associateWith { savedState.get<Any>(it) }
+        val again = reader(book, SavedStateHandle(kept))
+        again.reading()
+
+        assertEquals(zoomed, again.back())
     }
 
     @Test

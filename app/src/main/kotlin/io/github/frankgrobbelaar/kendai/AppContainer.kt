@@ -22,6 +22,7 @@ import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.updates.Updates
@@ -61,6 +62,8 @@ class AppContainer(
     val suggestions: FolderSuggestions,
     val opener: BookOpener,
     val places: Places,
+    /** The reader's bookmarks in each book. */
+    val marks: Marks,
     /** The version installed, such as 0.1.0. */
     val version: String,
     val updates: Updates,
@@ -97,6 +100,7 @@ fun deviceContainer(application: Application): AppContainer {
         )
     val version = BuildConfig.VERSION_NAME
     val places = Places(database.places())
+    val marks = Marks(database.marks())
     val library =
         Library(
             dao = database.library(),
@@ -110,10 +114,12 @@ fun deviceContainer(application: Application): AppContainer {
             scope = scope,
             folder = File(application.filesDir, "jobs"),
             converter = BookConverter(),
-            // A saved book takes its original's place with it, and the library finds it.
+            // A saved book takes its original's place and bookmarks with it, and the library
+            // finds it.
             shelf = { book, file ->
                 val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
                 places.carryOver(from = book.fingerprint, to = fingerprint)
+                marks.carryOver(from = book.fingerprint, to = fingerprint)
                 library.lookSoon()
             },
             onBusy = { JobService.start(application) },
@@ -128,6 +134,7 @@ fun deviceContainer(application: Application): AppContainer {
         suggestions = FolderSuggestions(files, root),
         opener = opener,
         places = places,
+        marks = marks,
         version = version,
         updates = Updates(version, application.cacheDir, settings, scope),
         webViews = OfflineWebViews(),

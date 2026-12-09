@@ -15,6 +15,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
+import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import kotlin.math.abs
 import kotlinx.coroutines.withTimeoutOrNull
@@ -32,6 +33,9 @@ internal sealed interface PageMover {
 
     /** Goes to [page], counting from 0. */
     fun goTo(page: Int)
+
+    /** Goes back to [place], zoomed and moved across and down it as it was there. */
+    fun goTo(place: PagePlace)
 }
 
 /** What a book's pages do as they're pinched and double-tapped. */

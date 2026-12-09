@@ -60,15 +60,17 @@ import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
 /**
- * The bar over the page: back, the book and its chapter, the contents and the appearance, for a
- * book that has one to choose.
+ * The bar over the page: back, the book and its chapter, the contents, the bookmark, filled in if
+ * the page is [bookmarked], and the appearance, for a book that has one to choose.
  */
 @Composable
 internal fun ReaderTopBar(
     title: String,
     chapter: String?,
+    bookmarked: Boolean,
     onBack: () -> Unit,
     onContents: () -> Unit,
+    onBookmark: () -> Unit,
     onAppearance: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -91,6 +93,7 @@ internal fun ReaderTopBar(
                 contentDescription = stringResource(R.string.reader_contents),
             )
         }
+        BookmarkButton(bookmarked = bookmarked, onClick = onBookmark)
         if (onAppearance != null) {
             val appearance = stringResource(R.string.reader_appearance)
             IconButton(onClick = onAppearance) {
@@ -103,6 +106,26 @@ internal fun ReaderTopBar(
                     modifier = Modifier.semantics { contentDescription = appearance },
                 )
             }
+        }
+    }
+}
+
+/** The bookmark in the bar over the page: filled in the seal while the page is [bookmarked]. */
+@Composable
+internal fun BookmarkButton(
+    bookmarked: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(onClick = onClick, modifier = modifier) {
+        if (bookmarked) {
+            Icon(
+                KendaiIcons.Bookmarked,
+                contentDescription = stringResource(R.string.reader_unbookmark),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        } else {
+            Icon(KendaiIcons.Keep, contentDescription = stringResource(R.string.reader_bookmark))
         }
     }
 }

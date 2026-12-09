@@ -15,7 +15,9 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.db.SupportSQLiteDatabase
+import io.github.frankgrobbelaar.kendai.places.BookmarkEntity
 import io.github.frankgrobbelaar.kendai.places.LayoutEntity
+import io.github.frankgrobbelaar.kendai.places.MarksDao
 import io.github.frankgrobbelaar.kendai.places.PageLayoutEntity
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import io.github.frankgrobbelaar.kendai.places.PlacesDao
@@ -118,8 +120,9 @@ abstract class LibraryDao {
             PlaceEntity::class,
             LayoutEntity::class,
             PageLayoutEntity::class,
+            BookmarkEntity::class,
         ],
-    version = 4,
+    version = 5,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
@@ -128,12 +131,16 @@ abstract class LibraryDao {
             AutoMigration(from = 2, to = 3),
             // 4: Kindle books' details are read now.
             AutoMigration(from = 3, to = 4, spec = LibraryDatabase.ReadKindleBooksAgain::class),
+            // 5: bookmarks.
+            AutoMigration(from = 4, to = 5),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
 
     abstract fun places(): PlacesDao
+
+    abstract fun marks(): MarksDao
 
     /**
      * Kendai used to know Kindle books only by their files' names: they're forgotten, so the next

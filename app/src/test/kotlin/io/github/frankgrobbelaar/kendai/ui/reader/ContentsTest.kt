@@ -38,6 +38,14 @@ class ContentsTest {
     }
 
     @Test
+    fun `a place in a resource is as far through the book as it is through the resource's pages`() {
+        // Halfway through the first chapter's 3 pages is 1.5 pages after the cover's 1: 2.5 of 8.
+        assertEquals(2.5 / 8, pages.progressionOf(1, 0.5), 0.0)
+        assertEquals(0.0, pages.progressionOf(0, 0.0), 0.0)
+        assertEquals(1.0, pages.progressionOf(2, 1.0), 0.0)
+    }
+
+    @Test
     fun `a spot in the book is the page that starts there`() {
         assertEquals(url("cover.xhtml"), pages.locatorAt(0.0)?.href)
         assertEquals(url("ch1.xhtml"), pages.locatorAt(0.3)?.href)

@@ -1,8 +1,10 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -17,16 +19,26 @@ import io.github.frankgrobbelaar.kendai.books.PagedBook
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.places.Bookmark
 import io.github.frankgrobbelaar.kendai.places.Fit
+import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.places.toPagePlace
+import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
+import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkRow
+import io.github.frankgrobbelaar.kendai.ui.reader.Bookmarking
+import io.github.frankgrobbelaar.kendai.ui.reader.Jumps
 import io.github.frankgrobbelaar.kendai.ui.reader.LatestSave
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
+import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
+import io.github.frankgrobbelaar.kendai.ui.reader.keptJumps
 import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
@@ -36,8 +48,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
@@ -83,8 +97,8 @@ sealed interface PagesUiState {
         val outline: ImmutableList<OutlineEntry>,
         /** Where the book opened. */
         val start: PagePlace,
-        /** The page being read, counting from 0. */
-        val page: Int,
+        /** The pages on the screen, counting from 0: one, or two side by side. */
+        val shown: IntRange,
         val layout: PageLayout,
         /** Whether the book itself says it's read right to left. */
         val bookRightToLeft: Boolean,
@@ -92,7 +106,17 @@ sealed interface PagesUiState {
         val pictures: PagePictures,
         override val look: ReadingLook,
         override val eink: Boolean,
+        /** The reader's bookmarks in the book, in reading order. */
+        val bookmarks: ImmutableList<BookmarkRow> = persistentListOf(),
+        /** The ids of the bookmarks on the pages [shown], which the ribbon takes away. */
+        val here: ImmutableList<String> = persistentListOf(),
+        /** The jumps Back can undo, each from the place it started. */
+        val jumps: Jumps<PagePlace> = Jumps(),
     ) : PagesUiState {
+        /** The page being read, counting from 0: the first of those shown. */
+        val page: Int
+            get() = shown.first
+
         /**
          * A PDF scrolls down the screen; a comic turns a page at a time, as everything does in
          * e-ink.
@@ -123,10 +147,17 @@ private const val PERCENT = 100.0
 /** What the page reader's screen asks for: moves are reported, choices are made. */
 @Immutable
 class PagesActions(
-    val onMove: (place: PagePlace, showing: Int) -> Unit,
+    val onMove: (place: PagePlace, showing: IntRange) -> Unit,
     val setFit: (Fit) -> Unit,
     val setTwoPages: (Boolean) -> Unit,
     val setRightToLeft: (Boolean) -> Unit,
+    /** Marks the page being read. */
+    val bookmark: () -> Unit,
+    val bookmarks: BookmarkActions,
+    /** The reader jumped from the page being read to a page, counting from 0. */
+    val jumped: (Int) -> Unit,
+    /** Forgets the latest jump, saying the place it started, for Back to go to; null if none. */
+    val back: () -> PagePlace?,
 )
 
 /**
@@ -139,10 +170,13 @@ class PagesViewModel(
     private val book: ReadBook,
     private val opener: BookOpener,
     private val places: Places,
+    private val marks: Marks,
     private val settings: KendaiSettings,
     private val einkScreen: Boolean,
     /** Where a place still being saved as the reader closes finishes saving. */
     private val appScope: CoroutineScope,
+    /** Where the jumps are kept while Android stops kendai in the background. */
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
     private val format = BookFormat.of(book.name)
     private val kind = if (format == BookFormat.Pdf) PagesKind.Pdf else PagesKind.Comic
@@ -150,6 +184,9 @@ class PagesViewModel(
     val state: StateFlow<PagesUiState> = mutableState.asStateFlow()
 
     private var opened: PagedBook? = null
+
+    /** The reader's bookmarks in the book. */
+    val bookmarks = Bookmarking(marks, book.fingerprint, appScope)
     private val latest = MutableStateFlow<PagePlace?>(null)
     private val saveLayout =
         LatestSave<PageLayout>(appScope) { places.setPageLayout(book.fingerprint, it) }
@@ -163,6 +200,17 @@ class PagesViewModel(
             }
         }
         viewModelScope.launch { open() }
+        viewModelScope.launch {
+            state
+                .mapNotNull { it as? PagesUiState.Reading }
+                .distinctUntilChangedBy { it.jumps.made }
+                .collect { reading ->
+                    savedState[KEPT_JUMPS] =
+                        keptJumps(reading.jumps) { place ->
+                            place.toLocator(reading.pages, mediaType).toJSON().toString()
+                        }
+                }
+        }
         viewModelScope.launch {
             latest.filterNotNull().debounce(SAVE_AFTER_MILLIS).collect { save(it) }
         }
@@ -199,21 +247,60 @@ class PagesViewModel(
                 aspects = pagedBook.aspects?.toImmutableList(),
                 outline = pagedBook.outline.toImmutableList(),
                 start = start,
-                page = start.page,
+                shown = start.page..start.page,
                 layout = places.pageLayoutOf(book.fingerprint),
                 bookRightToLeft = pagedBook.rightToLeft ?: false,
                 pictures = PagePictures(pagedBook),
                 look = choices.reading,
                 eink = choices.einkMode.isOn(einkScreen),
+                // Back still goes back after Android stopped kendai in the background.
+                jumps = jumpsKept(savedState[KEPT_JUMPS]) { locatorOf(it)?.toPagePlace() },
             )
+        bookmarks.all.collect { bookmarks ->
+            reading { reading ->
+                val rows = bookmarks.mapNotNull { rowOf(it, reading.outline) }
+                reading.copy(bookmarks = rows.toImmutableList(), here = hereOf(rows, reading.shown))
+            }
+        }
     }
 
-    /** Where the reader is now: [place] to keep, and the page [showing] to say. */
-    fun onMove(place: PagePlace, showing: Int) {
+    /** Where the reader is now: [place] to keep, and the pages [showing] to say. */
+    fun onMove(place: PagePlace, showing: IntRange) {
         if (opened == null) return
         latest.value = place
-        // Only the page: the zoom changes every frame of a pinch, and the screen has it already.
-        reading { it.copy(page = showing) }
+        // Only the pages: the zoom changes every frame of a pinch, and the screen has it already.
+        reading {
+            it.copy(
+                shown = showing,
+                here = if (showing == it.shown) it.here else hereOf(it.bookmarks, showing),
+                jumps = it.jumps.movedTo(showing.first + 1),
+            )
+        }
+    }
+
+    /** Marks the page being read. */
+    fun bookmark() {
+        val reading = mutableState.value as? PagesUiState.Reading ?: return
+        bookmarks.add(PagePlace(reading.page).toLocator(reading.pages, mediaType))
+    }
+
+    /**
+     * The reader jumped from the place being read to [page]: the pages show it at once, so it's
+     * there already.
+     */
+    fun jumped(page: Int) {
+        reading {
+            val from = latest.value ?: it.start
+            it.copy(jumps = it.jumps.jumping(from, it.page + 1).arrived(page + 1))
+        }
+    }
+
+    /** Forgets the latest jump, saying the place it started, for Back to go to; null if none. */
+    fun back(): PagePlace? {
+        val reading = mutableState.value as? PagesUiState.Reading ?: return null
+        val from = reading.jumps.latest?.from ?: return null
+        reading { it.copy(jumps = it.jumps.back().arrived(from.page + 1)) }
+        return from
     }
 
     /** Saves the place now, as when kendai goes into the background. */
@@ -282,11 +369,33 @@ class PagesViewModel(
                     book = book,
                     opener = container.opener,
                     places = container.places,
+                    marks = container.marks,
                     settings = container.settings,
                     einkScreen = container.einkScreen,
                     appScope = container.scope,
+                    savedState = createSavedStateHandle(),
                 )
             }
         }
     }
 }
+
+/** [bookmark] as the Bookmarks tab shows it, with its line of [outline]; null if it has no page. */
+private fun rowOf(bookmark: Bookmark, outline: List<OutlineEntry>): BookmarkRow? {
+    val page = bookmark.locator.toPagePlace()?.page ?: return null
+    return BookmarkRow(
+        id = bookmark.id,
+        locator = bookmark.locator,
+        name = bookmark.name,
+        excerpt = bookmark.excerpt,
+        page = page + 1,
+        chapter = outline.getOrNull(outlineLineAt(outline, page))?.title,
+    )
+}
+
+/** The ids of those of [bookmarks] on the pages [shown], counting from 0. */
+private fun hereOf(bookmarks: List<BookmarkRow>, shown: IntRange): ImmutableList<String> =
+    bookmarks.filter { it.page - 1 in shown }.map { it.id }.toImmutableList()
+
+/** The key the jumps Back can undo are kept under. */
+private const val KEPT_JUMPS = "jumps"

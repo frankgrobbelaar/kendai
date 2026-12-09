@@ -47,14 +47,14 @@ internal class ScrollingPagesState(start: PagePlace, private val scope: Coroutin
                 panX,
             )
 
-    /** The page across the middle of the screen, being read. */
-    fun showing(): Int? = column?.let { column ->
+    /** The pages across the middle of the screen, being read: one, or two side by side. */
+    fun showing(): IntRange? = column?.let { column ->
         val row =
             column.rowInMiddle(
                 Scroll(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset),
                 zoom,
             )
-        column.spreads.pagesOf(row).first
+        column.spreads.pagesOf(row)
     }
 
     /**
@@ -65,9 +65,18 @@ internal class ScrollingPagesState(start: PagePlace, private val scope: Coroutin
         val place = Snapshot.withoutReadObservation { place() } ?: return
         column = next
         pending = null
-        zoom = place.zoom.coerceIn(1f, next.maxZoom)
-        panX = (place.x * next.width * zoom).coerceIn(0f, next.maxPan(zoom))
-        val scroll = next.scrollTo(place, zoom)
+        show(place, next)
+    }
+
+    override fun goTo(place: PagePlace) {
+        column?.let { show(place, it) }
+    }
+
+    /** Shows [place] in the pages as [column] lays them out. */
+    private fun show(place: PagePlace, column: PageColumn) {
+        zoom = place.zoom.coerceIn(1f, column.maxZoom)
+        panX = (place.x * column.width * zoom).coerceIn(0f, column.maxPan(zoom))
+        val scroll = column.scrollTo(place, zoom)
         list.requestScrollToItem(scroll.row, scroll.offset)
     }
 

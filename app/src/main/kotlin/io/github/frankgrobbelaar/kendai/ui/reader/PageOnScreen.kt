@@ -17,6 +17,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import org.json.JSONTokener
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.Url
 
@@ -37,6 +38,21 @@ internal suspend fun View.firstLetterOnScreen(href: Url): Int? {
     val shown = page.shownPart() ?: return null
     val letter = page.answer("$FIRST_LETTER(${shown.first}, ${shown.last})")
     return letter?.toIntOrNull()?.takeIf { it >= 0 }
+}
+
+/**
+ * The first words on the screen of the chapter at [href], from the page that shows it among this
+ * view's, as many as a bookmark keeps to be known by; empty if no page on the screen shows the
+ * chapter or none of its text.
+ */
+internal suspend fun View.wordsOnScreen(href: Url): String {
+    val page = webViewShowing(href) ?: return ""
+    page.drawn()
+    val shown = page.shownPart() ?: return ""
+    val words = page.answer("$FIRST_WORDS(${shown.first}, ${shown.last}, $EXCERPT_LETTERS)")
+    // The page answers a string as JSON, or null if it has nothing to say.
+    val text = words?.takeIf { it.startsWith('"') }?.let { JSONTokener(it).nextValue() as? String }
+    return excerptOf(text.orEmpty())
 }
 
 /**
@@ -175,6 +191,75 @@ private val FIRST_LETTER =
         letters += count;
       }
       return -1;
+    })
+    """
+        .trimIndent()
+
+/**
+ * The text on the screen of the page between [top] and [bottom] pixels down it, from its first
+ * letter there, running on through what follows till there's more than [most] letters of it, or
+ * empty if none is on the screen. Which text is on the screen is found as for [FIRST_LETTER];
+ * within the text that runs on to the screen from the page before, a letter at a time. Text runs on
+ * as it reads: a word set in italics or a link stays whole, while a new paragraph or line, or a
+ * line break, starts after a space. A floated drop cap counts as part of its word.
+ */
+private val FIRST_WORDS =
+    """
+    (function (top, bottom, most) {
+      var ratio = window.devicePixelRatio;
+      function onScreen(box) {
+        var middle = (box.top + box.bottom) / 2 * ratio;
+        return box.width > 0 && box.right > 0 && box.left < window.innerWidth &&
+            middle > top && middle < bottom;
+      }
+      function blockOf(text) {
+        var element = text.parentElement;
+        for (; element && element !== document.body; element = element.parentElement) {
+          var style = getComputedStyle(element);
+          if (style.cssFloat === "none" && style.display.indexOf("inline") !== 0 &&
+              style.display !== "contents") return element;
+        }
+        return document.body;
+      }
+      var walker =
+          document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      var range = document.createRange();
+      var words = null;
+      var block = null;
+      var broken = false;
+      for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeType !== Node.TEXT_NODE) {
+          if (node.localName === "br") broken = true;
+          continue;
+        }
+        var text = node;
+        var parent = text.parentNode.localName;
+        if (parent === "script" || parent === "style") continue;
+        if (words === null) {
+          if (!/\S/.test(text.data)) continue;
+          range.selectNodeContents(text);
+          var boxes = range.getClientRects();
+          var shown = false;
+          for (var i = 0; i < boxes.length && !shown; i++) shown = onScreen(boxes[i]);
+          if (!shown) continue;
+          var start = 0;
+          for (; start < text.data.length - 1; start++) {
+            if (!/\S/.test(text.data[start])) continue;
+            range.setStart(text, start);
+            range.setEnd(text, start + 1);
+            if (onScreen(range.getBoundingClientRect())) break;
+          }
+          words = text.data.substring(start);
+          block = blockOf(text);
+        } else {
+          var next = blockOf(text);
+          words += (broken || next !== block ? " " : "") + text.data;
+          block = next;
+        }
+        broken = false;
+        if (words.replace(/\s+/g, " ").length > most) break;
+      }
+      return words === null ? "" : words;
     })
     """
         .trimIndent()

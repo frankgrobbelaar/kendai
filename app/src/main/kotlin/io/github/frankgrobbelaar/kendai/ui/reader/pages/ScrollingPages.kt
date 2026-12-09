@@ -50,7 +50,7 @@ internal fun ScrollingPages(
     twoPages: Boolean,
     pictures: PagePictures,
     shadows: Boolean,
-    onMove: (place: PagePlace, showing: Int) -> Unit,
+    onMove: (place: PagePlace, showing: IntRange) -> Unit,
     onTap: (PageTurn?) -> Unit,
     modifier: Modifier = Modifier,
 ) {

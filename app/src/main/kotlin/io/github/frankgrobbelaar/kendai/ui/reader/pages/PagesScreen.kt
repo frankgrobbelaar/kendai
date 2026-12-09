@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
@@ -25,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +47,12 @@ import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.reader.BackTo
 import io.github.frankgrobbelaar.kendai.ui.reader.BarIcons
 import io.github.frankgrobbelaar.kendai.ui.reader.BarToggle
+import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
+import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkButton
+import io.github.frankgrobbelaar.kendai.ui.reader.BookmarksList
 import io.github.frankgrobbelaar.kendai.ui.reader.ContentsSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.FOOTER_ROOM
 import io.github.frankgrobbelaar.kendai.ui.reader.Failed
@@ -85,6 +91,14 @@ fun PagesRoute(
                 setFit = viewModel::setFit,
                 setTwoPages = viewModel::setTwoPages,
                 setRightToLeft = viewModel::setRightToLeft,
+                bookmark = viewModel::bookmark,
+                bookmarks =
+                    BookmarkActions(
+                        rename = viewModel.bookmarks::rename,
+                        remove = viewModel.bookmarks::remove,
+                    ),
+                jumped = viewModel::jumped,
+                back = viewModel::back,
             )
         }
     PagesScreen(
@@ -147,7 +161,7 @@ private fun Reading(
         else rememberTurningPagesState(start.page)
     val onMove =
         remember(actions, leaving) {
-            { place: PagePlace, showing: Int -> if (!leaving) actions.onMove(place, showing) }
+            { place: PagePlace, showing: IntRange -> if (!leaving) actions.onMove(place, showing) }
         }
     val onTap =
         remember(mover) {
@@ -155,6 +169,7 @@ private fun Reading(
         }
     PageKeys(arrowsTurnPages = !barsShown, onTurn = mover::turn)
     ImmersiveBars(shown = barsShown || leaving)
+    val jumps = rememberPageJumps(mover, actions, canGoBack = state.jumps.latest != null)
     BoxWithConstraints(modifier.fillMaxSize()) {
         val twoPages = state.layout.twoPages ?: (maxWidth > maxHeight)
         Column(Modifier.fillMaxSize()) {
@@ -168,6 +183,12 @@ private fun Reading(
                     Footer(page = state.page + 1, pages = state.pages, percent = state.percent)
             }
         }
+        BackTo(
+            page = state.jumps.latest?.fromPage?.takeIf { !barsShown },
+            eink = state.eink,
+            foot = FOOTER_ROOM,
+            onBack = jumps::back,
+        )
         Bars(
             state = state,
             shown = barsShown,
@@ -176,20 +197,48 @@ private fun Reading(
             actions = actions,
             onBack = onBack,
             onContents = { contentsOpen = true },
-            onSeek = { progression -> mover.goTo(pageAt(progression, state.pages) - 1) },
+            onSeek = { progression -> jumps.jumpTo(pageAt(progression, state.pages) - 1) },
         )
     }
     if (contentsOpen) {
-        PdfContents(
+        PageContents(
             state = state,
+            bookmarks = actions.bookmarks,
             onGo = { page ->
                 contentsOpen = false
                 barsShown = false
-                mover.goTo(page)
+                jumps.jumpTo(page)
             },
             onDismiss = { contentsOpen = false },
         )
     }
+}
+
+/** The reader's jumps to a page, counting from 0, which [mover] makes and [actions] keeps. */
+@Stable
+private class PageJumps(private val mover: PageMover, private val actions: PagesActions) {
+    fun jumpTo(page: Int) {
+        actions.jumped(page)
+        mover.goTo(page)
+    }
+
+    /** Back to the place the latest jump started, if there's one. */
+    fun back() {
+        val from = actions.back() ?: return
+        mover.goTo(from)
+    }
+}
+
+/** The reader's jumps, through [mover]; Back undoes the latest while [canGoBack]. */
+@Composable
+private fun rememberPageJumps(
+    mover: PageMover,
+    actions: PagesActions,
+    canGoBack: Boolean,
+): PageJumps {
+    val jumps = remember(mover, actions) { PageJumps(mover, actions) }
+    BackHandler(enabled = canGoBack, onBack = jumps::back)
+    return jumps
 }
 
 /** The pages, scrolling down the screen or turning, as [mover] moves them. */
@@ -198,7 +247,7 @@ private fun Pages(
     state: PagesUiState.Reading,
     mover: PageMover,
     twoPages: Boolean,
-    onMove: (place: PagePlace, showing: Int) -> Unit,
+    onMove: (place: PagePlace, showing: IntRange) -> Unit,
     onTap: (PageTurn?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -249,28 +298,7 @@ private fun BoxScope.Bars(
     val enter = if (state.eink) EnterTransition.None else fadeIn()
     val exit = if (state.eink) ExitTransition.None else fadeOut()
     AnimatedVisibility(shown, Modifier.align(Alignment.TopCenter), enter, exit) {
-        KendaiTopBar(
-            title = state.title,
-            subtitle = stringResource(R.string.reader_page, state.page + 1, state.pages),
-            onBack = onBack,
-            modifier =
-                Modifier.background(MaterialTheme.colorScheme.background)
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-                        )
-                    ),
-        ) {
-            // A PDF has its pages and its outline to go to; a comic only its pages.
-            if (state.kind == PagesKind.Pdf) {
-                IconButton(onClick = onContents) {
-                    Icon(
-                        KendaiIcons.Contents,
-                        contentDescription = stringResource(R.string.reader_contents),
-                    )
-                }
-            }
-        }
+        PagesTopBar(state, actions, onBack, onContents)
     }
     AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), enter, exit) {
         PageBar(
@@ -308,6 +336,47 @@ private fun BoxScope.Bars(
     }
 }
 
+/**
+ * The bar over the pages, with the contents and the bookmark, which is filled in while a page on
+ * the screen has one, and takes it away again.
+ */
+@Composable
+private fun PagesTopBar(
+    state: PagesUiState.Reading,
+    actions: PagesActions,
+    onBack: () -> Unit,
+    onContents: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    KendaiTopBar(
+        title = state.title,
+        subtitle = stringResource(R.string.reader_page, state.page + 1, state.pages),
+        onBack = onBack,
+        modifier =
+            modifier
+                .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                    )
+                ),
+    ) {
+        IconButton(onClick = onContents) {
+            Icon(
+                KendaiIcons.Contents,
+                contentDescription = stringResource(R.string.reader_contents),
+            )
+        }
+        BookmarkButton(
+            bookmarked = state.here.isNotEmpty(),
+            onClick = {
+                if (state.here.isEmpty()) actions.bookmark()
+                else actions.bookmarks.remove(state.here)
+            },
+        )
+    }
+}
+
 /** What's said under the page: "Fit to width · 140%", or "Left to right · one page". */
 @Composable
 private fun detailOf(state: PagesUiState.Reading, twoPages: Boolean, zoom: Float): String =
@@ -321,28 +390,46 @@ private fun detailOf(state: PagesUiState.Reading, twoPages: Boolean, zoom: Float
         directionAndPages(state.rightToLeft, twoPages)
     }
 
-/** A PDF's contents, as on the design's long-PDF board: its pages, and its outline. */
+/**
+ * A PDF's contents, as on the design's long-PDF board: its pages, its outline and its bookmarks; or
+ * a comic's bookmarks. [onGo] goes to a page, counting from 0.
+ */
 @Composable
-private fun PdfContents(state: PagesUiState.Reading, onGo: (Int) -> Unit, onDismiss: () -> Unit) {
-    ContentsSheet(
-        title = state.title,
-        pages = state.pages,
-        tabs =
+private fun PageContents(
+    state: PagesUiState.Reading,
+    bookmarks: BookmarkActions,
+    onGo: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val pdf = state.kind == PagesKind.Pdf
+    val tabs =
+        if (pdf) {
             listOf(
                 stringResource(R.string.reader_pages_tab),
                 stringResource(R.string.reader_outline_tab),
-            ),
-        onDismiss = onDismiss,
-    ) { tab ->
-        if (tab == 0) {
-            PageGrid(
-                aspects = checkNotNull(state.aspects),
-                current = state.page,
-                pictures = state.pictures,
-                onGo = onGo,
+                stringResource(R.string.reader_bookmarks_tab),
             )
         } else {
-            OutlineList(outline = state.outline, current = state.page, onGo = onGo)
+            listOf(stringResource(R.string.reader_bookmarks_tab))
+        }
+    ContentsSheet(title = state.title, pages = state.pages, tabs = tabs, onDismiss = onDismiss) {
+        tab ->
+        when {
+            pdf && tab == 0 ->
+                PageGrid(
+                    aspects = checkNotNull(state.aspects),
+                    current = state.page,
+                    pictures = state.pictures,
+                    onGo = onGo,
+                )
+            pdf && tab == 1 ->
+                OutlineList(outline = state.outline, current = state.page, onGo = onGo)
+            else ->
+                BookmarksList(
+                    bookmarks = state.bookmarks,
+                    actions = bookmarks,
+                    onGo = { onGo(it.page - 1) },
+                )
         }
     }
 }

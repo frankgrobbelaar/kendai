@@ -92,6 +92,14 @@ object KendaiIcons {
     /** A bookmark, for what a book keeps: its place. */
     val Keep: ImageVector by lazy { line("keep", "M7 4.5h10v15l-5-3.6-5 3.6z") }
 
+    /** The bookmark filled in: the page on the screen has one. */
+    val Bookmarked: ImageVector by lazy { filled("bookmarked", "M7 4.5h10v15l-5-3.6-5 3.6z") }
+
+    /** Back to where a jump started. */
+    val BackTo: ImageVector by lazy {
+        line("back-to", "M9 14l-5-5 5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11")
+    }
+
     val More: ImageVector by lazy {
         filled(
             "more",

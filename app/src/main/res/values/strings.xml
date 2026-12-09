@@ -165,6 +165,16 @@
     <string name="reader_one_page_shown">one page</string>
     <string name="reader_two_pages_shown">two pages</string>
     <string name="reader_direction_pages">%1$s · %2$s</string>
+    <string name="reader_bookmark">Bookmark this page</string>
+    <string name="reader_unbookmark">Remove this page\'s bookmark</string>
+    <string name="reader_bookmarks_tab">Bookmarks</string>
+    <string name="reader_no_bookmarks">No bookmarks yet. The ribbon at the top marks the page you\'re on.</string>
+    <string name="reader_chapter_page">%1$s · page %2$d</string>
+    <string name="reader_bookmark_more">More for this bookmark</string>
+    <string name="reader_bookmark_rename">Rename</string>
+    <string name="reader_bookmark_name">The bookmark\'s name</string>
+    <string name="reader_bookmark_remove">Remove</string>
+    <string name="reader_back_to_page">Back to page %d</string>
 
     <string name="read_aloud">Read aloud</string>
     <string name="read_aloud_play">Play</string>

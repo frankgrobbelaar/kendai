@@ -10,6 +10,7 @@ import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.updates.Updates
@@ -53,6 +54,7 @@ class TestKendaiApplication : KendaiApplication() {
             suggestions = FolderSuggestions(DeviceFileSystem(), root),
             opener = BookOpener(this),
             places = Places(database.places()),
+            marks = Marks(database.marks()),
             version = VERSION,
             // GitHub is never asked in tests.
             updates =

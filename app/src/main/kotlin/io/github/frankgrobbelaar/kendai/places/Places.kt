@@ -66,13 +66,8 @@ class Places(
     /** Where the book was left, or null if it's never been opened. */
     suspend fun of(fingerprint: String): Locator? =
         withContext(io) {
-            val saved = dao.place(fingerprint) ?: return@withContext null
-            try {
-                Locator.fromJSON(JSONObject(saved.locator))
-            } catch (_: JSONException) {
-                // A place that can't be read back opens the book at its start.
-                null
-            }
+            // A place that can't be read back opens the book at its start.
+            dao.place(fingerprint)?.let { locatorOf(it.locator) }
         }
 
     suspend fun keep(fingerprint: String, locator: Locator) =
@@ -113,3 +108,11 @@ class Places(
                 dao.scroll(from)?.let { dao.setLayout(LayoutEntity(to, it)) }
         }
 }
+
+/** The locator [json] says, as [Locator.toJSON] writes it, or null if it can't be read. */
+fun locatorOf(json: String): Locator? =
+    try {
+        Locator.fromJSON(JSONObject(json))
+    } catch (_: JSONException) {
+        null
+    }

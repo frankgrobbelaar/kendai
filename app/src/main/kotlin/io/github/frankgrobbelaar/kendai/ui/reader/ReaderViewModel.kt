@@ -4,8 +4,10 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import android.app.Application
 import android.content.res.Configuration
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -21,8 +23,11 @@ import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.isOn
+import io.github.frankgrobbelaar.kendai.places.Bookmark
+import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.speech.PageInView
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
@@ -31,6 +36,7 @@ import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
 import io.github.frankgrobbelaar.kendai.speech.startOf
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,6 +50,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -61,8 +68,10 @@ import org.readium.navigator.web.reflowable.ReflowableWebRenditionState
 import org.readium.navigator.web.reflowable.preferences.ReflowableWebPreferences
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.Page as PageSide
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.ReadingProgression
+import org.readium.r2.shared.publication.page
 import org.readium.r2.shared.publication.services.positionsByReadingOrder
 import org.readium.r2.shared.util.Url
 
@@ -96,6 +105,10 @@ sealed interface ReaderUiState {
         override val eink: Boolean,
         /** Reading the book aloud, if it's being read or about to be. */
         val readAloud: ReadAloudUi? = null,
+        /** The reader's bookmarks in the book, in reading order. */
+        val bookmarks: ImmutableList<BookmarkRow> = persistentListOf(),
+        /** The jumps Back can undo. */
+        val jumps: Jumps<Locator> = Jumps(),
     ) : ReaderUiState {
         /** Whether the book scrolls now: e-ink turns pages, whatever was chosen. */
         val scrolling: Boolean
@@ -121,6 +134,8 @@ sealed interface Rendition {
         val bookRightToLeft: Boolean,
         /** The book's pages, in reading order. */
         val pages: ImmutableList<Url>,
+        /** Where the book says each page goes when two are side by side, if it says. */
+        val sides: ImmutableList<PageSide?> = persistentListOf(),
     ) : Rendition {
         val rightToLeft: Boolean
             get() = layout.rightToLeft ?: bookRightToLeft
@@ -147,17 +162,23 @@ class ReaderViewModel(
     private val book: ReadBook,
     private val opener: BookOpener,
     private val places: Places,
+    private val marks: Marks,
     private val settings: KendaiSettings,
     private val einkScreen: Boolean,
     /** Where a place still being saved as the reader closes finishes saving. */
     private val appScope: CoroutineScope,
     private val webViews: OfflineWebViews,
     private val readAloud: ReadAloud,
+    /** Where the jumps are kept while Android stops kendai in the background. */
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ReaderUiState>(ReaderUiState.Opening())
     val state: StateFlow<ReaderUiState> = mutableState.asStateFlow()
 
     private var publication: Publication? = null
+
+    /** The reader's bookmarks in the book, each placed as finely as its chapter allows. */
+    val bookmarks = Bookmarking(marks, book.fingerprint, appScope, place = ::placedFinely)
     private val saveScroll =
         LatestSave<Boolean>(appScope) { places.setScroll(book.fingerprint, it) }
     private val savePageLayout =
@@ -184,6 +205,14 @@ class ReaderViewModel(
             }
         }
         viewModelScope.launch { open() }
+        viewModelScope.launch {
+            state
+                .mapNotNull { (it as? ReaderUiState.Reading)?.jumps }
+                .distinctUntilChangedBy { it.made }
+                .collect { jumps ->
+                    savedState[KEPT_JUMPS] = keptJumps(jumps) { it.toJSON().toString() }
+                }
+        }
         viewModelScope.launch {
             latest.filterNotNull().debounce(SAVE_AFTER_MILLIS).collect { save(it) }
         }
@@ -237,7 +266,17 @@ class ReaderViewModel(
                 whereabouts = Whereabouts(pages = bookPages.total),
                 look = choices.reading,
                 eink = eink,
+                // Back still goes back after Android stopped kendai in the background.
+                jumps = jumpsKept(savedState[KEPT_JUMPS], ::locatorOf),
             )
+        bookmarks.all.collect { bookmarks ->
+            reading { reading ->
+                val rows = bookmarks.mapNotNull {
+                    rowOf(it, opened, resources, reading.contents, bookPages)
+                }
+                reading.copy(bookmarks = rows.toImmutableList())
+            }
+        }
     }
 
     /** The book's text reflowed in [look], at [place], in pages or scrolling as chosen for it. */
@@ -280,6 +319,8 @@ class ReaderViewModel(
                     layout = layout,
                     bookRightToLeft = opened.metadata.readingProgression == ReadingProgression.RTL,
                     pages = opened.readingOrder.map { link -> link.url() }.toImmutableList(),
+                    sides =
+                        opened.readingOrder.map { link -> link.properties.page }.toImmutableList(),
                 )
             }
     }
@@ -290,27 +331,56 @@ class ReaderViewModel(
         mutableState.update { ReaderUiState.Failed(why, book.name, it.look, it.eink) }
     }
 
+    /**
+     * [locator] as far through the book as its place in its chapter says: Readium says as far as
+     * its page's start, which can be the same for two screens with a big font.
+     */
+    private fun placedFinely(locator: Locator): Locator {
+        val bookPages = pages ?: return locator
+        val publication = publication ?: return locator
+        val progression = locator.locations.progression ?: return locator
+        val total = bookPages.progressionOf(publication.resourceOf(locator), progression)
+        return locator.copy(locations = locator.locations.copy(totalProgression = total))
+    }
+
     /** Where the reader is now, as the rendition reports it. */
     fun onLocation(location: Locator) {
         val bookPages = pages ?: return
         val publication = publication ?: return
         latest.value = location
-        val resource =
-            publication.readingOrder.indexOfFirst {
-                it.url().removeFragment() == location.href.removeFragment()
-            }
+        val page = location.locations.position ?: 1
         reading { reading ->
             reading.copy(
                 whereabouts =
                     whereaboutsOf(
-                        page = location.locations.position ?: 1,
-                        resource = resource.coerceAtLeast(0),
+                        page = page,
+                        resource = publication.resourceOf(location),
                         progression = location.locations.totalProgression ?: 0.0,
                         contents = reading.contents,
                         pages = bookPages,
-                    )
+                    ),
+                jumps = reading.jumps.movedTo(page),
             )
         }
+    }
+
+    /** The reader is about to jump somewhere else in the book, from where they are. */
+    fun jumping() {
+        val from = latest.value ?: return
+        reading { it.copy(jumps = it.jumps.jumping(from, it.whereabouts.page)) }
+    }
+
+    /** Forgets the latest jump, saying where it started, for Back to go there; null if none. */
+    fun back(): Locator? {
+        val reading = mutableState.value as? ReaderUiState.Reading ?: return null
+        val from = reading.jumps.latest?.from ?: return null
+        reading { it.copy(jumps = it.jumps.back()) }
+        return from
+    }
+
+    /** A jump or a Back got where it was going. */
+    fun arrived() {
+        reading { it.copy(jumps = it.jumps.arrived(it.whereabouts.page)) }
     }
 
     /** Saves the place now, as when kendai goes into the background. */
@@ -498,13 +568,48 @@ class ReaderViewModel(
                     book = book,
                     opener = container.opener,
                     places = container.places,
+                    marks = container.marks,
                     settings = container.settings,
                     einkScreen = container.einkScreen,
                     appScope = container.scope,
                     webViews = container.webViews,
                     readAloud = container.readAloud,
+                    savedState = createSavedStateHandle(),
                 )
             }
         }
     }
 }
+
+/** Which of the book's resources, in reading order, [locator] is in; the first if none. */
+private fun Publication.resourceOf(locator: Locator): Int =
+    readingOrder
+        .indexOfFirst { it.url().removeFragment() == locator.href.removeFragment() }
+        .coerceAtLeast(0)
+
+/**
+ * [bookmark] as the Bookmarks tab shows it, with its page and its chapter from [contents]: where it
+ * is in this book, whose resources are [resources], as a book converted from a PDF has the PDF's
+ * bookmarks as far through it. Null if that can't be told.
+ */
+private fun rowOf(
+    bookmark: Bookmark,
+    publication: Publication,
+    resources: List<Url>,
+    contents: List<ContentsItem>,
+    pages: Pages,
+): BookmarkRow? {
+    val locator = pages.placeOf(bookmark.locator, resources) ?: return null
+    val locations = locator.locations
+    return BookmarkRow(
+        id = bookmark.id,
+        locator = locator,
+        name = bookmark.name,
+        excerpt = bookmark.excerpt,
+        page = locations.position ?: pageAt(locations.totalProgression ?: 0.0, pages.total),
+        chapter = chapterAt(publication.resourceOf(locator), contents),
+    )
+}
+
+/** The key the jumps Back can undo are kept under. */
+private const val KEPT_JUMPS = "jumps"

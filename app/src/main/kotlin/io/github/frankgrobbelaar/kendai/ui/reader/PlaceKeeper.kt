@@ -129,10 +129,10 @@ internal class PlaceKeeper(
         }
     }
 
-    /** Makes a move the reader asked for, such as a page turn or a jump. */
-    fun move(move: suspend ReflowableWebRenditionController.() -> Unit) {
+    /** Makes a move the reader asked for, such as a page turn or a jump, which can be followed. */
+    fun move(move: suspend ReflowableWebRenditionController.() -> Unit): Job {
         letGo()
-        scope.launch { controller.move() }
+        return scope.launch { controller.move() }
     }
 
     /**

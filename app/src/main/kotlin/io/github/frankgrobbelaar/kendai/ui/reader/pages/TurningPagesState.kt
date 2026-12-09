@@ -15,6 +15,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import io.github.frankgrobbelaar.kendai.places.MAX_ZOOM
+import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -79,6 +80,9 @@ internal class TurningPagesState(start: Int, private val scope: CoroutineScope) 
         val spreads = spreads ?: return
         scope.launch { pager.scrollToPage(spreads.indexOf(page)) }
     }
+
+    /** A page turned to shows whole, so going back to a place goes back to its page. */
+    override fun goTo(place: PagePlace) = goTo(place.page)
 
     override fun zoomBy(factor: Float, focus: Offset) {
         val to = (zoom * factor).coerceIn(1f, MAX_ZOOM)

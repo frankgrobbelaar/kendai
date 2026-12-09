@@ -45,7 +45,7 @@ internal fun TurningPages(
     pictures: PagePictures,
     eink: Boolean,
     comic: Boolean,
-    onMove: (place: PagePlace, showing: Int) -> Unit,
+    onMove: (place: PagePlace, showing: IntRange) -> Unit,
     onTap: (PageTurn?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -62,8 +62,8 @@ internal fun TurningPages(
             .collect { spread ->
                 // Each spread is shown whole as it's turned to, so that's the place kept.
                 state.resetZoom()
-                val page = spreads.pagesOf(spread).first
-                move(PagePlace(page = page), page)
+                val pages = spreads.pagesOf(spread)
+                move(PagePlace(page = pages.first), pages)
             }
     }
     val swipe = if (eink) state::turn else null

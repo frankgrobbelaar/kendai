@@ -5,6 +5,15 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Bookmarks: the ribbon in the bar over the page marks the page you're on, and is filled in while
+  the page has one; tapping it again takes the bookmark away. The contents sheet's new Bookmarks
+  tab lists them in reading order, each with the first words on its page, its chapter and page; a
+  tap goes there, and More names or removes one. PDFs and comics have bookmarks too, and a book
+  converted and saved keeps its original's.
+- Back after a jump: after going to a line of the contents, a bookmark, a link in the book or
+  somewhere else along the page bar, "Back to page 12" floats at the foot of the page, and it or
+  the phone's Back goes back there, in a PDF zoomed in as it was. Reading on a few pages forgets
+  the jump, and Back leaves the book again.
 - Choosing books kendai can't convert, such as EPUBs, no longer says that FB2 books are the only
   ones it converts.
 
