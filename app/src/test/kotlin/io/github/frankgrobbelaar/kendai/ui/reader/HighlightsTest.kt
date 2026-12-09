@@ -33,9 +33,13 @@ import java.io.IOException
 import java.io.OutputStream
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
@@ -250,14 +254,89 @@ class HighlightsTest {
             assertEquals(listOf(full), documents.deleted)
         }
 
-    private fun TestScope.highlighting() =
+    @Test
+    fun `a file's app that can't open the file, or take it away, is a save that failed`() =
+        runTest {
+            val documents = Robolectric.setupContentProvider(Documents::class.java, DOCUMENTS)
+            documents.folder = folder.root
+            documents.broken = true
+            val file = Uri.parse("content://$DOCUMENTS/highlights.txt")
+
+            assertEquals(false, highlighting().save(file))
+            documents.keeps = true
+            assertEquals(false, highlighting().save(file))
+            assertEquals(listOf(file), documents.deleted)
+        }
+
+    @Test
+    fun `a save given up before the highlights are written takes the new file away`() = runTest {
+        val documents = Robolectric.setupContentProvider(Documents::class.java, DOCUMENTS)
+        documents.folder = folder.root
+        val file = Uri.parse("content://$DOCUMENTS/highlights.txt")
+        val highlighting = highlighting(text = { awaitCancellation() })
+
+        val saving = launch { highlighting.save(file) }
+        // The save starts, and waits for the highlights' text.
+        yield()
+        saving.cancelAndJoin()
+
+        assertEquals(listOf(file), documents.deleted)
+    }
+
+    @Test
+    fun `words whose letters aren't known are the highlight at their very place`() = runTest {
+        Marks(database.marks()).highlight("fingerprint", ishmaelOnPage, HighlightColour.Sage)
+        val highlighting = highlighting()
+        val words = Selected(ishmaelOnPage, letters = null)
+
+        assertEquals(HighlightColour.Sage, highlighting.around(words)?.colour)
+        val elsewhere = ishmaelOnPage.copy(locations = Locator.Locations(progression = 0.5))
+        assertEquals(null, highlighting.around(Selected(elsewhere, letters = null)))
+    }
+
+    @Test
+    fun `a file shared is kept a day, as the app it went to may still be reading it`() {
+        val shared = folder.newFolder("shared")
+        val now = 10 * DAY
+        val old = File(shared, "Moby-Dick.txt").apply { writeText("Old") }
+        old.setLastModified(now - DAY - 1)
+        val recent = File(shared, "Typee.txt").apply { writeText("Recent") }
+        recent.setLastModified(now - DAY + 1)
+
+        val file = sharedFile(shared, "Highlights", "Omoo", now)
+
+        assertEquals("Highlights", file.readText())
+        assertEquals(listOf("Omoo.txt", "Typee.txt"), shared.list()?.sorted())
+    }
+
+    @Test
+    fun `a shared file's long name is cut short, without cutting a letter in two`() {
+        val shared = folder.newFolder("shared")
+        // A face with tears of joy, two of Java's characters, straddling the 80th.
+        val name = "Moby/Dick " + "a".repeat(69) + "\uD83D\uDE02" + "b".repeat(20)
+
+        val file = sharedFile(shared, "Highlights", name, now = 0L)
+
+        assertEquals("Moby-Dick " + "a".repeat(69) + ".txt", file.name)
+    }
+
+    private fun TestScope.highlighting(text: suspend () -> String = { "Moby-Dick\n" }) =
         Highlighting(
             marks = Marks(database.marks()),
             fingerprint = "fingerprint",
             scope = this,
             documents = application.contentResolver,
-            text = { "Moby-Dick\n" },
+            text = text,
             io = StandardTestDispatcher(testScheduler),
+        )
+
+    /** "Ishmael", as a fixed-layout page quotes it. */
+    private val ishmaelOnPage =
+        Locator(
+            href = checkNotNull(Url("page-3.xhtml")),
+            mediaType = MediaType.XHTML,
+            locations = Locator.Locations(progression = 0.25),
+            text = Locator.Text(before = "Call me ", highlight = "Ishmael", after = "."),
         )
 
     @Test
@@ -332,15 +411,19 @@ class HighlightsTest {
 
 /**
  * A documents app as some are: it opens a file to write with "w", never "wt", and takes a file away
- * when asked to delete it, as Android asks it to, by its URI.
+ * when asked to delete it, as Android asks it to, by its URI. Some fail as Android's own don't: one
+ * that's [broken] can't open a file, and one that [keeps] files can't take one away.
  */
 internal class Documents : ContentProvider() {
     lateinit var folder: File
     val deleted = mutableListOf<Uri>()
+    var broken = false
+    var keeps = false
 
     override fun onCreate() = true
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        check(!broken) { "The storage has gone" }
         if (mode != "w") throw FileNotFoundException("Files open to write with w, not $mode")
         val file = File(folder, checkNotNull(uri.lastPathSegment))
         return ParcelFileDescriptor.open(
@@ -352,6 +435,7 @@ internal class Documents : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         // DocumentsContract.deleteDocument's method, and where it puts the file's URI.
         if (method == "android:deleteDocument") {
+            check(!keeps) { "Failed to delete" }
             deleted += checkNotNull(extras?.getParcelable("uri", Uri::class.java))
         }
         return null
@@ -380,3 +464,5 @@ internal class Documents : ContentProvider() {
 }
 
 private const val DOCUMENTS = "io.github.frankgrobbelaar.kendai.test.documents"
+
+private const val DAY = 24 * 60 * 60 * 1_000L

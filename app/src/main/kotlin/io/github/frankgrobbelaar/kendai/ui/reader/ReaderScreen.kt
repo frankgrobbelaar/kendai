@@ -588,7 +588,7 @@ private fun BoxScope.Page(
     var room by remember { mutableStateOf(0.dp) }
     var picture by remember { mutableStateOf<PagePicture?>(null) }
     val screen = LocalView.current
-    val highlighter = rememberHighlighter(rendition.controller, taps)
+    val highlighter = rememberHighlighter(rendition.controller, taps, links)
     LaunchedEffect(keeper, wanted, state.scrolling) {
         if (wanted == room) return@LaunchedEffect
         val pages = keeper?.takeUnless { state.scrolling }
@@ -614,7 +614,7 @@ private fun BoxScope.Page(
                 .then(highlighter.taps.placing),
         windowInsets = pageInsets(readingAloud = room > 0.dp, scrolling = state.scrolling),
         inputListener = highlighter.taps,
-        hyperlinkListener = links,
+        hyperlinkListener = highlighter.taps,
         decorationListener = highlighter.taps,
         textSelectionActionModeCallback = highlighter.selection,
     )
@@ -635,7 +635,7 @@ private fun BoxScope.Page(
         onBack = onBackTo,
         onStartAgain = onStartAgain,
     )
-    SelectionTools(highlighter, state, actions.highlights, boxOf = { screen.selectionBox() }) {
+    SelectionTools(highlighter, state, actions.highlights, lookAt = { screen.selectionLook() }) {
         rendition.controller?.selected(screen)
     }
 }

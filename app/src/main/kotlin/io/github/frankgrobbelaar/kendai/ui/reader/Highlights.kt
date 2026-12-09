@@ -71,6 +71,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -141,13 +142,11 @@ class Highlighting(
         rowOf(Highlight(NEW_HIGHLIGHT, place(selected.locator), HighlightColour.Seal, note = ""))
 
     /**
-     * The highlight the [selected] words are, or lie within, if there's one; none is known for
-     * words whose letters aren't.
+     * The highlight the [selected] words are, or lie within, if there's one, found as highlighting
+     * them finds it: by their letters, or, where those aren't known, at their very place.
      */
-    suspend fun around(selected: Selected): Highlight? {
-        val letters = selected.letters ?: return null
-        return marks.highlightAround(fingerprint, selected.locator.href, letters)
-    }
+    suspend fun around(selected: Selected): Highlight? =
+        marks.highlightAround(fingerprint, place(selected.locator), selected.letters)
 
     /** Highlights the [selected] words in [colour], with [note]. */
     fun add(selected: Selected, colour: HighlightColour, note: String = "") {
@@ -165,14 +164,26 @@ class Highlighting(
     /**
      * Writes the book's highlights, as text, to the file the reader chose, at [to]: one just made
      * for them, so it's opened with "w", which every app's files allow, as "wt" isn't. False if
-     * they couldn't be written, and then the file is taken away, so nothing half-written is left.
+     * they couldn't be written, and then the file is taken away, so nothing half-written is left;
+     * as it is if the save is given up before they're written, as when the reader leaves. Once
+     * they're being written, they're written.
      */
     suspend fun save(to: Uri): Boolean {
-        val text = text()
-        return withContext(io) { write(text, to).also { written -> if (!written) takeAway(to) } }
+        var written = false
+        try {
+            val text = text()
+            withContext(NonCancellable + io) { written = write(text, to) }
+        } finally {
+            if (!written) withContext(NonCancellable + io) { takeAway(to) }
+        }
+        return written
     }
 
-    /** Writes [text] to the file at [to]; false if it can't be. */
+    /**
+     * Writes [text] to the file at [to]; false if it can't be. Its app is another, which can fail
+     * with any of the exceptions Android hands back from one, not only an [IOException]: as
+     * [IllegalStateException], [IllegalArgumentException] or [SecurityException].
+     */
     private fun write(text: String, to: Uri): Boolean =
         try {
             val file = documents.openOutputStream(to, "w")
@@ -180,7 +191,7 @@ class Highlighting(
             file != null
         } catch (_: IOException) {
             false
-        } catch (_: SecurityException) {
+        } catch (_: RuntimeException) {
             false
         }
 
@@ -193,12 +204,8 @@ class Highlighting(
             DocumentsContract.deleteDocument(documents, to)
         } catch (_: FileNotFoundException) {
             // Gone already, or it can't be found to take away.
-        } catch (_: SecurityException) {
-            // It may be written, but not taken away.
-        } catch (_: IllegalArgumentException) {
-            // Not a file its app knows, or no app has it.
-        } catch (_: UnsupportedOperationException) {
-            // Its app doesn't take files away.
+        } catch (_: RuntimeException) {
+            // Its app won't take it away, or can't, saying so as another app can, as for write.
         }
     }
 
@@ -566,7 +573,10 @@ internal suspend fun shareText(context: Context, text: String, subject: String? 
         val name = subject ?: context.getString(R.string.reader_selection)
         val shared =
             try {
-                withContext(Dispatchers.IO) { sharedFile(context, text, name) }
+                withContext(Dispatchers.IO) {
+                    val file = sharedFile(File(context.cacheDir, SHARED), text, name)
+                    FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                }
             } catch (_: IOException) {
                 Toast.makeText(context, R.string.reader_share_failed, Toast.LENGTH_LONG).show()
                 return
@@ -581,16 +591,37 @@ internal suspend fun shareText(context: Context, text: String, subject: String? 
 }
 
 /**
- * [text] in a file named [name] in the cache's shared folder, in place of any shared before, as the
- * FileProvider hands it to other apps. Throws an [IOException] if it can't be written.
+ * [text] in a file named [name], cut short as a file's name must be, in [folder], the cache's for
+ * files shared with other apps, which the FileProvider hands them. An app may read a file a while
+ * after it's shared, so files are kept a day, and those older than that by [now] are cleared away.
+ * Throws an [IOException] if it can't be written.
  */
-private fun sharedFile(context: Context, text: String, name: String): Uri {
-    val folder = File(context.cacheDir, SHARED)
-    folder.deleteRecursively()
+internal fun sharedFile(
+    folder: File,
+    text: String,
+    name: String,
+    now: Long = System.currentTimeMillis(),
+): File {
     folder.mkdirs()
-    val file = File(folder, name.replace('/', '-').take(MOST_NAME_LETTERS) + ".txt")
+    folder
+        .listFiles()
+        ?.filter { now - it.lastModified() > SHARED_MILLIS }
+        ?.forEach {
+            it.deleteRecursively()
+        }
+    val file = File(folder, name.replace('/', '-').cutShort(MOST_NAME_LETTERS) + ".txt")
     file.writeText(text)
-    return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    return file
+}
+
+/**
+ * This text, cut to [most] of Java's characters, without cutting a letter in two: a letter past
+ * Unicode's first 65,536, as an emoji, takes two.
+ */
+internal fun String.cutShort(most: Int): String {
+    if (length <= most) return this
+    val end = if (this[most - 1].isHighSurrogate()) most - 1 else most
+    return substring(0, end)
 }
 
 /**
@@ -659,9 +690,12 @@ private const val MOST_SHARED_LETTERS = 50_000
 /** The cache's folder for files shared with other apps, which the FileProvider hands them. */
 private const val SHARED = "shared"
 
+/** How long a file shared with another app is kept: a day. */
+private const val SHARED_MILLIS = 24 * 60 * 60 * 1_000L
+
 /**
- * The most letters of a shared file's name: a name may have 255 bytes, and a letter takes three at
- * most.
+ * The most of Java's characters in a shared file's name: a name may have 255 bytes, and one of
+ * Java's characters takes three at most.
  */
 private const val MOST_NAME_LETTERS = 80
 

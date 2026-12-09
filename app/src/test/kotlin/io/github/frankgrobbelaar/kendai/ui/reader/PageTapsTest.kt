@@ -17,7 +17,9 @@ import org.junit.runner.RunWith
 import org.readium.navigator.common.Decoration
 import org.readium.navigator.common.DecorationListener
 import org.readium.navigator.common.DecorationLocation
+import org.readium.navigator.common.HyperlinkListener
 import org.readium.navigator.common.InputListener
+import org.readium.navigator.common.LinkContext
 import org.readium.navigator.common.Overflow
 import org.readium.navigator.common.OverflowController
 import org.readium.navigator.common.TapContext
@@ -25,6 +27,7 @@ import org.readium.navigator.common.TapEvent
 import org.readium.r2.navigator.preferences.Axis
 import org.readium.r2.navigator.preferences.ReadingProgression
 import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.Url
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -38,6 +41,8 @@ class PageTapsTest {
     private val turned = mutableListOf<String>()
     private val onPage = mutableListOf<DpOffset>()
     private val opened = mutableListOf<String>()
+    private val followed = mutableListOf<String>()
+    private var putAway = 0
     private var now = 0L
     private val selection = TextSelection(clock = { now })
     private lateinit var taps: PageTaps
@@ -63,6 +68,22 @@ class PageTapsTest {
             }
         }
 
+    /** Links in the book, which go where they point. */
+    private val links =
+        object : HyperlinkListener {
+            override fun onReadingOrderLinkActivated(url: Url, context: LinkContext?) {
+                followed += url.toString()
+            }
+
+            override fun onNonLinearLinkActivated(url: Url, context: LinkContext?) {
+                followed += url.toString()
+            }
+
+            override fun onExternalLinkActivated(url: AbsoluteUrl, context: LinkContext?) {
+                followed += url.toString()
+            }
+        }
+
     @Before
     fun showPage() {
         compose.setContent {
@@ -75,7 +96,9 @@ class PageTapsTest {
                                 onPage += event.offset
                             }
                         },
+                    links = links,
                     selection = selection,
+                    onHold = { putAway++ },
                     onHighlight = { opened += it },
                 )
             taps = pageTaps
@@ -115,6 +138,22 @@ class PageTapsTest {
 
         assertEquals(emptyList<String>(), turned + opened)
         assertEquals(emptyList<DpOffset>(), onPage)
+        // As a tap on the other page's frame of two side by side leaves the selection where it is.
+        assertEquals(4, putAway)
+    }
+
+    @Test
+    fun `a link goes where it points, unless text is selected, which it only puts away`() {
+        val chapter = checkNotNull(Url("ch2.xhtml"))
+        val note = checkNotNull(Url("notes.xhtml"))
+        val site = checkNotNull(AbsoluteUrl("https://example.com/"))
+
+        follow(chapter, note, site)
+        selection.onCreateActionMode(null, null)
+        follow(chapter, note, site)
+
+        assertEquals(listOf("ch2.xhtml", "notes.xhtml", "https://example.com/"), followed)
+        assertEquals(3, putAway)
     }
 
     @Test
@@ -140,6 +179,15 @@ class PageTapsTest {
 
     private fun tap(at: DpOffset) {
         compose.runOnIdle { taps.onTap(TapEvent(at), TapContext(DpSize(WIDTH, HEIGHT))) }
+        compose.waitForIdle()
+    }
+
+    private fun follow(chapter: Url, note: Url, site: AbsoluteUrl) {
+        compose.runOnIdle {
+            taps.onReadingOrderLinkActivated(chapter, null)
+            taps.onNonLinearLinkActivated(note, null)
+            taps.onExternalLinkActivated(site, null)
+        }
         compose.waitForIdle()
     }
 

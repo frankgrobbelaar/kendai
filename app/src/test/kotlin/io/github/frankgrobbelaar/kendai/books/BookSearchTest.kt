@@ -200,6 +200,19 @@ class BookSearchTest {
         assertEquals(null, text.lettersOf(quote("Call me ", "Queequeg", ".")))
     }
 
+    @Test
+    fun `quoted words are found as the page shows them, in capitals or without soft hyphens`() {
+        val body =
+            Jsoup.parse("<h1>Chapter 1. Loomings</h1><p>Call me Ish\u00ADmael. Some years</p>")
+                .body()
+
+        val text = ChapterText.of(body)
+
+        // A heading the book's style shows in capitals, as the page quotes it.
+        assertEquals(9..16, text.lettersOf(quote("CHAPTER 1. ", "LOOMINGS", "")))
+        assertEquals(23..29, text.lettersOf(quote("Call me ", "Ishmael", ". Some years")))
+    }
+
     private fun quote(before: String, words: String, after: String) =
         Locator.Text(before = before, highlight = words, after = after)
 

@@ -154,34 +154,38 @@ abstract class MarksDao {
     ): List<HighlightEntity>
 
     /**
+     * The book's highlights the words at [locator] in [chapter] are, or lie within: by the letters
+     * of the chapter's text they take, from [startsAt] to [endsAt], the closest fit first; or,
+     * where those aren't known, those at the very same place.
+     */
+    suspend fun highlightsHolding(
+        fingerprint: String,
+        chapter: String,
+        locator: String,
+        startsAt: Int?,
+        endsAt: Int?,
+    ): List<HighlightEntity> =
+        if (startsAt == null || endsAt == null) {
+            highlightsAt(fingerprint, locator)
+        } else {
+            highlightsAround(fingerprint, chapter, startsAt, endsAt)
+        }
+
+    /**
      * Adds [highlight]; or, if its words are a highlight already, or lie within one, gives that
      * highlight its colour, and its note unless that's blank.
      */
     @Transaction
     open suspend fun addHighlight(highlight: HighlightEntity) {
-        val same = highlightAround(highlight)
+        val same =
+            with(highlight) { highlightsHolding(fingerprint, chapter, locator, startsAt, endsAt) }
+                .firstOrNull()
         if (same == null) {
             addHighlights(listOf(highlight))
         } else {
             val note = highlight.note.ifBlank { same.note }
             changeHighlight(same.id, highlight.colour, note, at = highlight.changedAt)
         }
-    }
-
-    /**
-     * The highlight [highlight]'s words are, or lie within, if its book has one: by their letters;
-     * or, where those aren't known, one at the very same place.
-     */
-    private suspend fun highlightAround(highlight: HighlightEntity): HighlightEntity? {
-        val startsAt = highlight.startsAt
-        val endsAt = highlight.endsAt
-        val around =
-            if (startsAt == null || endsAt == null) {
-                highlightsAt(highlight.fingerprint, highlight.locator)
-            } else {
-                highlightsAround(highlight.fingerprint, highlight.chapter, startsAt, endsAt)
-            }
-        return around.firstOrNull()
     }
 
     /** Gives a highlight a colour and a note, unless it's been taken away. */
@@ -282,12 +286,24 @@ class Marks(
         dao.highlights(fingerprint).map { rows -> rows.mapNotNull { it.toHighlight() } }.flowOn(io)
 
     /**
-     * The highlight the [letters] of [chapter] in the book are, or lie within, if it has one: the
-     * closest fit, as one highlight can lie within another.
+     * The highlight the words at [locator] in the book are, or lie within, if it has one, as
+     * [highlight] finds it: by the [letters] of their chapter's text they take, the closest fit, as
+     * one highlight can lie within another; or, where those aren't known, one at the very same
+     * place.
      */
-    suspend fun highlightAround(fingerprint: String, chapter: Url, letters: IntRange): Highlight? =
+    suspend fun highlightAround(
+        fingerprint: String,
+        locator: Locator,
+        letters: IntRange?,
+    ): Highlight? =
         withContext(io) {
-            dao.highlightsAround(fingerprint, chapter.key, letters.first, letters.last + 1)
+            dao.highlightsHolding(
+                    fingerprint = fingerprint,
+                    chapter = locator.href.key,
+                    locator = locator.toJSON().toString(),
+                    startsAt = letters?.first,
+                    endsAt = letters?.let { it.last + 1 },
+                )
                 .firstNotNullOfOrNull { it.toHighlight() }
         }
 

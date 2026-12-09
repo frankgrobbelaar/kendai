@@ -83,16 +83,17 @@ private suspend fun WebView.away(sentence: Locator, scrolls: Boolean): Int? {
 }
 
 /**
- * Where the text selected on a page on the screen among this view's is on the screen, in pixels
- * from the window's corner; null if none is. Readium says where a selection is too, but as if the
- * text were its usual size, which it isn't once the reader picks another, and it reads through the
- * chapter's text to say what's selected, too much to ask a few times a second.
+ * The text selected on a page on the screen among this view's, as the menu sees it: its box on the
+ * screen, in pixels from the window's corner, and where its ends are; null if no page on the screen
+ * has any. Readium says where a selection is too, but as if the text were its usual size, which it
+ * isn't once the reader picks another, and it reads through the chapter's text to say what's
+ * selected, too much to ask a few times a second.
  */
-internal suspend fun View.selectionBox(): ScreenRect? {
+internal suspend fun View.selectionLook(): SelectionLook<List<Double>>? {
     for (page in pagesOnScreen()) {
-        val box = boxOf(page.answer(SELECTION_BOX)) ?: continue
+        val look = lookOf(page.answer(SELECTION_LOOK)) ?: continue
         val (x, y) = IntArray(2).also(page::getLocationInWindow)
-        return box.translate(x.toFloat(), y.toFloat())
+        return look.copy(box = look.box.translate(x.toFloat(), y.toFloat()))
     }
     return null
 }
@@ -114,13 +115,18 @@ internal suspend fun View.selectionInChapter(href: Url): InChapter? {
 }
 
 /**
- * The box a page answered for its selection, left, top, right and bottom; null for anything else,
- * as a book's own script might have the page answer.
+ * How a page answered it sees its selection: its box, left, top, right and bottom, then where its
+ * ends are and how long it is; null for anything else, as a book's own script might have the page
+ * answer.
  */
-internal fun boxOf(answer: String?): ScreenRect? {
-    val (left, top, right, bottom) = numbersOf(answer, count = 4) ?: return null
+internal fun lookOf(answer: String?): SelectionLook<List<Double>>? {
+    val numbers = numbersOf(answer, count = 7) ?: return null
+    val (left, top, right, bottom) = numbers
     if (right < left || bottom < top) return null
-    return ScreenRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+    return SelectionLook(
+        ScreenRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()),
+        what = numbers.drop(BOX_NUMBERS),
+    )
 }
 
 /**
@@ -397,18 +403,22 @@ private val SENTENCE_AWAY =
         .trimIndent()
 
 /**
- * Where the text selected on the page is on the screen: its box, left, top, right and bottom, in
- * the screen's pixels from the page's corner; or null if nothing is selected. The screen's pixels
- * are the page's times its pixel ratio.
+ * How the text selected on the page looks: where it is on the screen, its box, left, top, right and
+ * bottom, in the screen's pixels from the page's corner; then how far its start and its end are
+ * into the parts of the page they're in, and how many characters it has, which tell it from other
+ * text selected in the same box. Or null if nothing is selected. The screen's pixels are the page's
+ * times its pixel ratio. Nothing is read, so it's quick.
  */
-private val SELECTION_BOX =
+private val SELECTION_LOOK =
     """
     (function () {
       var selection = window.getSelection();
       if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
-      var box = selection.getRangeAt(0).getBoundingClientRect();
+      var range = selection.getRangeAt(0);
+      var box = range.getBoundingClientRect();
       var ratio = window.devicePixelRatio;
-      return [box.left * ratio, box.top * ratio, box.right * ratio, box.bottom * ratio];
+      return [box.left * ratio, box.top * ratio, box.right * ratio, box.bottom * ratio,
+        range.startOffset, range.endOffset, range.toString().length];
     })()
     """
         .trimIndent()
@@ -458,6 +468,9 @@ private val SELECTION_LETTERS =
 
 /** How long the page has to answer: it may have the whole chapter to look through, but no more. */
 private const val ANSWER_MILLIS = 1_000L
+
+/** How many of the numbers a page answers for its selection's look are its box's. */
+private const val BOX_NUMBERS = 4
 
 /**
  * How long the page has to count the letters around the selection: the whole chapter's, which in a

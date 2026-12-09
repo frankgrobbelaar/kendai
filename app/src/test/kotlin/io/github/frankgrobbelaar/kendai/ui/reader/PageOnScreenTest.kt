@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -10,12 +11,17 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PageOnScreenTest {
     @Test
-    fun `a selection's box is read from the four numbers a page answers`() {
-        assertEquals(Rect(1f, 2f, 30f, 40.5f), boxOf("[1, 2, 30, 40.5]"))
+    fun `a selection's look is read from the numbers a page answers, its box and its ends`() {
+        val look = lookOf("[1, 2, 30, 40.5, 6, 3, 120]")
+
+        assertEquals(Rect(1f, 2f, 30f, 40.5f), look?.box)
+        assertEquals(listOf(6.0, 3.0, 120.0), look?.what)
+        assertEquals(look, lookOf("[1, 2, 30, 40.5, 6, 3, 120]"))
+        assertNotEquals(look, lookOf("[1, 2, 30, 40.5, 6, 9, 126]"))
     }
 
     @Test
-    fun `anything else a page answers for a selection's box is none, rather than a crash`() {
+    fun `anything else a page answers for a selection's look is none, rather than a crash`() {
         val odd =
             listOf(
                 null,
@@ -24,15 +30,17 @@ class PageOnScreenTest {
                 "{",
                 "\"words\"",
                 "{\"left\": 1}",
-                "[1, 2, 30]",
-                "[1, 2, 30, 40, 50]",
-                "[1, 2, \"thirty\", 40]",
-                "[1, 2, null, 40]",
-                "[1e999, 2, 30, 40]",
-                "[30, 2, 1, 40]",
+                "[1, 2, 30, 40]",
+                "[1, 2, 30, 40, 6, 3]",
+                "[1, 2, 30, 40, 6, 3, 120, 7]",
+                "[1, 2, \"thirty\", 40, 6, 3, 120]",
+                "[1, 2, null, 40, 6, 3, 120]",
+                "[1e999, 2, 30, 40, 6, 3, 120]",
+                "[1, 2, 30, 40, 6, 3, 1e999]",
+                "[30, 2, 1, 40, 6, 3, 120]",
             )
 
-        for (answer in odd) assertEquals(answer, null, boxOf(answer))
+        for (answer in odd) assertEquals(answer, null, lookOf(answer))
     }
 
     @Test

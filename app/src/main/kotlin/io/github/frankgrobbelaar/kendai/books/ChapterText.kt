@@ -38,8 +38,10 @@ internal class ChapterText(
 
     /**
      * Where [quote]'s words are in this chapter: the letters of its [raw] text they take, counting
-     * anything but spaces. They're found with the text either side, as the page quoted them, which
-     * tells them from the same words elsewhere. Null if they aren't found.
+     * anything but spaces and what doesn't show. They're found with the text either side, as the
+     * page quoted them, which tells them from the same words elsewhere, and whatever their case:
+     * the page quotes words as it shows them, which a book's style can put in capitals. Null if
+     * they aren't found.
      */
     fun lettersOf(quote: Locator.Text): IntRange? {
         val words = lettersIn(quote.highlight.orEmpty())
@@ -105,8 +107,13 @@ private class TextReader : NodeVisitor {
     }
 }
 
-/** The letters of [text]: anything but spaces. */
-private fun lettersIn(text: String): String = text.filterNot(Char::isWhitespace)
+/**
+ * The letters of [text], as a page shows them, in small letters: anything but spaces and what
+ * doesn't show.
+ */
+private fun lettersIn(text: String): String = buildString {
+    for (c in text) if (!c.isWhitespace() && c !in UNSEEN) append(c.lowercaseChar())
+}
 
 /** Whether this element starts a line of its own, as a paragraph and a line break do. */
 private fun Element.breaksLine(): Boolean = isBlock || normalName() == "br"

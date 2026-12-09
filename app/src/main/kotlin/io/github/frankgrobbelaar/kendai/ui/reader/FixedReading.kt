@@ -320,7 +320,7 @@ private fun BoxScope.FixedPage(
 ) {
     var barHeight by remember { mutableStateOf(0.dp) }
     val controller = rendition.state.controller
-    val highlighter = rememberHighlighter(controller, taps)
+    val highlighter = rememberHighlighter(controller, taps, jumps.links)
     // The footer's room stays until the read-aloud bar has said its own, so the pages move once.
     val foot = if (speech != null) maxOf(barHeight, FOOTER_ROOM) else FOOTER_ROOM
     // Laid out again, Readium leaves the pages it has shown where they were, so after one page or
@@ -346,7 +346,7 @@ private fun BoxScope.FixedPage(
             backgroundColor = state.desk,
             windowInsets = WindowInsets(),
             inputListener = highlighter.taps,
-            hyperlinkListener = jumps.links,
+            hyperlinkListener = highlighter.taps,
             decorationListener = highlighter.taps,
             textSelectionActionModeCallback = highlighter.selection,
         )
@@ -372,8 +372,8 @@ private fun BoxScope.FixedPage(
         highlighter = highlighter,
         state = state,
         actions = actions.highlights,
-        boxOf = { controller?.selectionBox(pageTaps::onScreen) },
-        find = { controller?.selected(pageTaps, actions.highlights.lettersOf) },
+        lookAt = { controller?.selectionLook(pageTaps::onScreen) },
+        find = { it.selected(pageTaps, actions.highlights.lettersOf) },
     )
 }
 

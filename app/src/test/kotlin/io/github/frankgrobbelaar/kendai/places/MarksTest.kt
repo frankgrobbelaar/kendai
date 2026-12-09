@@ -218,7 +218,8 @@ class MarksTest {
 
     @Test
     fun `the highlight around words is the one that fits them closest`() = runTest {
-        val chapter = checkNotNull(Url("OEBPS/ch1.xhtml"))
+        // Words in the first chapter, found by their letters wherever they're quoted.
+        val there = words(1, "me", 0.011)
         // Words in a highlight are that highlight, so the one taking in others comes after them.
         marks.highlight(
             "fingerprint",
@@ -240,12 +241,12 @@ class MarksTest {
         )
         marks.removeHighlight("mark-2")
 
-        assertEquals("mark-1", marks.highlightAround("fingerprint", chapter, 8..10)?.id)
-        assertEquals("mark-1", marks.highlightAround("fingerprint", chapter, 6..12)?.id)
-        assertEquals("mark-3", marks.highlightAround("fingerprint", chapter, 15..20)?.id)
-        assertEquals("mark-3", marks.highlightAround("fingerprint", chapter, 6..17)?.id)
-        assertEquals(null, marks.highlightAround("fingerprint", chapter, 20..30))
-        assertEquals(null, marks.highlightAround("another", chapter, 8..10))
+        assertEquals("mark-1", marks.highlightAround("fingerprint", there, 8..10)?.id)
+        assertEquals("mark-1", marks.highlightAround("fingerprint", there, 6..12)?.id)
+        assertEquals("mark-3", marks.highlightAround("fingerprint", there, 15..20)?.id)
+        assertEquals("mark-3", marks.highlightAround("fingerprint", there, 6..17)?.id)
+        assertEquals(null, marks.highlightAround("fingerprint", there, 20..30))
+        assertEquals(null, marks.highlightAround("another", there, 8..10))
     }
 
     @Test

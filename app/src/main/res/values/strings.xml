@@ -186,6 +186,7 @@
     <string name="reader_share">Share</string>
     <string name="reader_copied">Copied</string>
     <string name="reader_no_dictionary">There\'s no dictionary app on this device to look words up in.</string>
+    <string name="reader_selection_unread">Kendai couldn\'t read the words selected. Select them again.</string>
     <string name="reader_colour">Colour</string>
     <string name="reader_colour_seal">Seal</string>
     <string name="reader_colour_ochre">Ochre</string>

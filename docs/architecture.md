@@ -529,33 +529,47 @@ Kindle books converted to them. A PDF's pages are pictures for now, and comics h
   fewer. Readium starts an action mode for the selection with kendai's callback
   (`TextSelection`), which leaves Android's toolbar empty and only says whether there's a
   selection: the page drops one whose action mode doesn't start. Back puts a selection away,
-  rather than leaving the book or going back after a jump, and so does another chapter coming on
-  the screen (`rememberHighlighter`).
+  rather than leaving the book or going back after a jump (`rememberHighlighter`), and so does
+  its page leaving the screen, as another chapter or page takes its place. Putting it away clears
+  it from every page Readium has loaded, as well as putting the menu away.
 - **Following it:** Android doesn't say as the handles move the selection, so while there's one
-  and kendai is on the screen, the menu (`SelectionMenu`) asks where it is four times a second. It
-  shows at the first answer, and is put away while the selection moves, as Android's own toolbar
-  is. A reflowed page is asked for the selection's box alone (`selectionBox`), which is quick. A
-  fixed-layout book's pages are in frames kendai can't script, so Readium is asked, which is quick
-  for a page's little text, and its box goes from the pages' corner to the window's
-  (`PageTaps.onScreen`). Every question has a time limit, and an odd answer is taken as none.
-- **What's selected** is read once: as the menu shows, or as a choice is made if it hasn't been
-  read yet. Readium says what's selected and its chapter, with the text either side, which is how
+  and kendai is on the screen, the menu (`SelectionMenu`) looks at it four times a second
+  (`SelectionLook`): where it is, and which text it is, as a handle can change it without moving
+  its box, moving along a line inside it. The menu shows at the first look, is put away while the
+  selection moves or changes, as Android's own toolbar is, and shows again once it stays put. A
+  selection seen on the screen, and then not there twice running, has gone with its page, and is
+  put away. A reflowed page is asked for the selection's box and where its ends are
+  (`selectionLook`), which is quick, as nothing is read. A fixed-layout book's pages are in frames
+  kendai can't script, so Readium is asked, which is quick for a page's little text, and its box
+  goes from the pages' corner to the window's (`PageTaps.onScreen`). Readium's answers come back
+  on another thread to a list of questions that thread and Android's main one both change
+  unguarded, so two questions at once can lose an answer, which it then waits for in vain: it's
+  asked one question at a time, and what it says is what's read. Every question has a time limit,
+  a second for Readium's on a fixed-layout page, and an odd answer is taken as none.
+- **What's selected** is read once for each selection the menu shows: as it shows, or as a choice
+  is made if it hasn't been read yet. Readium says what's selected and its chapter, with the text
+  either side, which is how
   it finds the words again. Chromium selects the spaces and line breaks around words too; they go
   to the text either side (`Locator.trimmed`), so the words are kept, looked up, copied and shared
   without them, and the page still finds them. Where they are in their chapter is counted in
   letters, anything but spaces: a reflowed chapter's page counts the letters before the
   selection's start and end, and all of its own, which says how far through the chapter the words
   start too (`selectionInChapter`); a fixed-layout page's words are found by their quote in the
-  page's text, read from the book (`ChapterText.lettersOf`), and how far down the page they start
-  comes from the selection's box (`PageTaps.downThePage`), to list the page's highlights in order.
+  page's text, read from the book (`ChapterText.lettersOf`), whatever their case and without soft
+  hyphens and the like, as the page quotes them as it shows them, which a book's style can put in
+  capitals; and how far down the page they start comes from the selection's box
+  (`PageTaps.downThePage`), to list the page's highlights in order.
 - **The menu** floats above the words, or below them, clear of the handles, where there's no room
   above, within the screen's safe area (`menuPlace`). Its four colours highlight the words, Note
   opens the note sheet for them, Look up hands them to the dictionary app the device has, as
-  Android hands selected text to other apps (`ACTION_PROCESS_TEXT`), or says there's none, Copy
-  puts them on the clipboard and Share sends them to the app the reader picks. Each choice puts
-  the selection away. E-ink has no colours, so there the menu has one Highlight. Words that are a
-  highlight, or lie within one, are that highlight (`Highlighting.around`): the menu rings its
-  colour, another colour changes it, e-ink's Highlight keeps it, and Note opens its note.
+  Android hands selected text to other apps (`ACTION_PROCESS_TEXT`), the first 500 characters at
+  most, or says there's none, Copy puts them on the clipboard and Share sends them to the app the
+  reader picks. A choice puts the menu away at once, but the selection stays, holding taps and
+  Back, until the choice is made, and is then put away; words that can't be read, as when the page
+  doesn't answer in time, say so. E-ink has no colours, so there the menu has one Highlight. Words
+  that are a highlight, or lie within one, are that highlight (`Highlighting.around`): the menu
+  rings its colour, another colour changes it, e-ink's Highlight keeps it, even when it's chosen
+  before the words are read, and Note opens its note.
 - **Kept** in Room by the book's fingerprint, beside the bookmarks (`Marks`): each highlight has an
   id of its own, Readium's locator, its chapter and where its words start and end in it, in
   letters, if that's known; how far through the book it starts (to list them in reading order),
@@ -566,8 +580,8 @@ Kindle books converted to them. A PDF's pages are pictures for now, and comics h
   another, it's the one fitting the words closest. Words that only overlap a highlight are a
   highlight of their own, and their colours blend on the page. Words whose letters aren't known,
   as when a fixed-layout page's text hasn't their quote, are the same highlight only at the very
-  same place. The changes are made in the app's scope, one at a time and in order
-  (`Highlighting`), as bookmarks' are.
+  same place, for the menu as for highlighting them again. The changes are made in the app's
+  scope, one at a time and in order (`Highlighting`), as bookmarks' are.
 - **On the page** they're Readium's decorations, a group of their own beside the sentence read
   aloud and the words found (`marksOn`): the colour behind the words, multiplied into a light
   page and screened onto a dark one so the text stays crisp, and underlined in seal if there's a
@@ -575,9 +589,15 @@ Kindle books converted to them. A PDF's pages are pictures for now, and comics h
   a rule, so their highlights are the light looks'. Readium hands a tap on a decoration to its
   decoration listener rather than the input listener, so the page's taps (`PageTaps`) open a
   highlight's note wherever it is, the page's sides too, and pass a tap on the other marks on as a
-  tap, which turns the page at its sides and brings the bars elsewhere. Links come first. While
-  text is selected, and for a moment after its action mode ends, a tap only puts the selection
-  away, as the tap that put it away can come after.
+  tap, which turns the page at its sides and brings the bars elsewhere. Links come first, and go
+  through the page's taps too. While text is selected, and for a moment after its action mode
+  ends, a tap, a link's too, only puts the selection away, as the tap that put it away can come
+  after; two fixed-layout pages side by side are each in a frame of their own, where a tap on the
+  other page would leave the words selected. Readium looks for the mark tapped through its groups
+  in the order they were first made on the page, so where the sentence read aloud or a word found
+  lies over a highlight, whichever group was made first wins; and it turns each group's list
+  around every time it looks, so taps on highlights one over another take turns. Both are
+  Readium's.
 - **The note sheet** quotes the words, with their chapter and page, and has their colour and the
   note, whose label is the field's own, so a screen reader reads what's typed; Save keeps both and
   Cancel neither. Opened from the menu for new words, it has the keyboard up, and Save highlights
@@ -591,9 +611,12 @@ Kindle books converted to them. A PDF's pages are pictures for now, and comics h
   sheet's header, writes them out as they're kept, rather than as the screen has them: the book's
   title, then each highlight's chapter and page, its words in quotes and its note. Save writes a
   text file where the reader chooses, through Android's file picker, opening it with "w", as every
-  documents app allows, and takes the file away if it can't be written. Share sends the text, or,
-  past 50,000 characters, which Android can fail to hand over, a file of it from kendai's cache
-  (`cache/shared`, through its FileProvider), which the app picked may read.
+  documents app allows, and takes the file away if it can't be written, whichever way its app
+  fails, or if the save is given up before the highlights are written, as when the reader leaves.
+  Share sends the text, or, past 50,000 characters, which Android can fail to hand over, a file of
+  it from kendai's cache (`cache/shared`, through its FileProvider), which the app picked may
+  read. Each file is kept a day, as the app may read it a while after, and its name is cut short
+  without cutting a letter in two.
 
 ## Clean up
 
