@@ -31,8 +31,7 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 | Format | How it's read |
 | --- | --- |
 | EPUB | Readium's streamer, and its Compose navigators: `ReflowableWebRendition` for reflowable books, `FixedWebRendition` for fixed-layout ones, described below |
-| FB2, MOBI, AZW, AZW3 | Converted on the device into an EPUB, kept in the cache, and read by the same EPUB reader |
-| Markdown, HTML | To be converted the same way |
+| FB2, MOBI, AZW, AZW3, Markdown, HTML | Converted on the device into an EPUB, kept in the cache, and read by the same EPUB reader |
 | PDF | Kendai's page reader, described below, drawing pages with PDFium (PdfiumAndroidKt); converted into an EPUB of its text only when asked |
 | CBZ, CBR, CB7, CBT | Kendai's page reader. A ZIP is read where it needs to be with `java.util.zip`; RAR, 7z and tar with libarchive, without unpacking whole archives |
 | TXT (guides) | Kendai's own reader, described below |
@@ -118,7 +117,17 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     password says so.
   - Tables, equations and a figure's labels come out as pieces of text, and text set vertically, as
     Japanese often is, isn't read.
-- **Markdown** goes through commonmark; **HTML** is cleaned up with jsoup into a single chapter.
+- **Markdown** becomes HTML through commonmark, with GitHub's tables, and an **HTML** page is read
+  as a browser reads it, in the encoding it says it's in (`DocumentConverter`). A Markdown file
+  that isn't UTF-8 is read as Windows-1252, as older ones written on Windows are. Either is then
+  tidied with jsoup. Nothing that runs or fetches stays: scripts, frames, forms' fields, `on…`
+  attributes and `javascript:` links. A link out of the book is left as its words, and a picture
+  comes into the book only from the document's own folder or one in it, as a path could point
+  anywhere on the device; one on the web leaves its words. The document is split into chapters at
+  its top headings that come more than once, when they're the page's own rather than inside its
+  layout, so the bars can name the chapter; a heading on its own, as a title is, starts the chapter
+  after it. Its headings to the third level make the contents, with the ids GitHub gives them, so
+  links written for GitHub land, and an HTML page's own styles follow kendai's in the style sheet.
 - **The page reader** shows a book of fixed pages, a PDF's or a comic's pictures, behind one
   interface (`PagedBook`): its pages counted from 0, each drawn to the size it's shown at, whole or
   only its part on the screen. A PDF scrolls down the screen in a lazy column of rows, one page or

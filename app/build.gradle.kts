@@ -137,6 +137,9 @@ dependencies {
     implementation(libs.pdfium.core)
     implementation(libs.libarchive)
     implementation(libs.jsoup)
+    // Markdown documents, with GitHub's tables, read as HTML (convert/DocumentConverter.kt).
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.ext.gfm.tables)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

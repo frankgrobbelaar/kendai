@@ -139,7 +139,7 @@
     <string name="reader_missing_title">This book isn\'t where it was</string>
     <string name="reader_missing_body">Kendai couldn\'t find %s. It may have been moved or deleted; the library looks again when you pull it down.</string>
     <string name="reader_not_yet_title">Kendai can\'t open this yet</string>
-    <string name="reader_not_yet_body">Kendai opens EPUB, FB2 and Kindle books, PDFs, comics and plain-text guides for now. Markdown and HTML come in the next updates.</string>
+    <string name="reader_not_yet_body">Kendai opens EPUB, FB2 and Kindle books, PDFs, comics, plain-text guides, and Markdown and HTML documents.</string>
     <string name="reader_damaged_title">Kendai can\'t read this book</string>
     <string name="reader_damaged_body">%s looks damaged, or isn\'t what its name says. Another app may be able to open it.</string>
     <string name="reader_locked_title">This book is locked</string>

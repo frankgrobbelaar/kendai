@@ -29,8 +29,8 @@ off.
 - Make large game guides easy: jump to a section, search, bookmark, keep the screen on, and keep a
   plain-text guide in its fixed-width layout.
 - Read books aloud in the phone's own voices, following along on the page.
-- Convert FB2, Kindle books and PDFs to EPUB, and clean up poor scans: straighten, crop and sharpen
-  them, and make their text searchable.
+- Convert FB2, Kindle books, PDFs, Markdown and HTML to EPUB, and clean up poor scans: straighten,
+  crop and sharpen them, and make their text searchable.
 - Work on phones, tablets and Android e-ink readers.
 - Update itself from GitHub, checking once a day unless you turn that off.
 

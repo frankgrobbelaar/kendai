@@ -56,7 +56,10 @@ interface Converter {
     suspend fun convert(source: File, into: BookFormat, to: File, progress: (Float) -> Unit = {})
 }
 
-/** Kendai's own converters, since Calibre's are GPL: FB2, Kindle books and PDFs into EPUB. */
+/**
+ * Kendai's own converters, since Calibre's are GPL: FB2, Kindle books, PDFs, Markdown and HTML into
+ * EPUB.
+ */
 class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Converter {
     override fun targetOf(format: BookFormat): BookFormat? =
         when (format) {
@@ -64,7 +67,9 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
             BookFormat.Mobi,
             BookFormat.Azw,
             BookFormat.Azw3,
-            BookFormat.Pdf -> BookFormat.Epub
+            BookFormat.Pdf,
+            BookFormat.Markdown,
+            BookFormat.Html -> BookFormat.Epub
             else -> null
         }
 
@@ -102,10 +107,10 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
         val failure =
             try {
                 when (format) {
-                    BookFormat.Fb2 -> {
-                        val book = Fb2Converter.read(source) { report(it * READING) }
-                        EpubPacker.pack(book, to) { report(READING + (1 - READING) * it) }
-                    }
+                    BookFormat.Fb2 ->
+                        pack(Fb2Converter.read(source) { report(it * READING) }, to, report)
+                    BookFormat.Markdown -> pack(DocumentConverter.readMarkdown(source), to, report)
+                    BookFormat.Html -> pack(DocumentConverter.readHtml(source), to, report)
                     BookFormat.Pdf -> PdfConverter.write(source, to, report)
                     else -> KindleConverter.write(source, to, report)
                 }
@@ -123,6 +128,11 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
             }
         to.delete()
         throw failure
+    }
+
+    /** Packs [book], read already, into [to] as the rest of the work. */
+    private fun pack(book: WebBook, to: File, report: (Float) -> Unit) {
+        EpubPacker.pack(book, to) { report(READING + (1 - READING) * it) }
     }
 
     /** Why [source] wasn't converted, as [e] says. */
@@ -145,7 +155,10 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
     private companion object {
         const val TAG = "BookConverter"
 
-        /** How much of the work reading an FB2 book is; packing it as an EPUB is the rest. */
+        /**
+         * How much of the work writing a book up as web pages is; packing it as an EPUB is the
+         * rest.
+         */
         const val READING = 0.9f
     }
 }

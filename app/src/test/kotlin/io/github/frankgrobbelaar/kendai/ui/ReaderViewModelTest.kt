@@ -518,14 +518,14 @@ class ReaderViewModelTest {
     @Test
     fun `a book that can't be opened says why`() = readingTest {
         val missing = reader(File(folder.root, "Gone.epub"))
-        val notes = reader(Samples.text(File(folder.root, "Notes.md"), "# Starfall Tactics"))
+        val notes = reader(Samples.text(File(folder.root, "Notes.docx"), "Starfall Tactics"))
 
         assertEquals(
             ReaderUiState.Failed(OpenFailure.Missing, "Gone.epub"),
             missing.state.first { it is ReaderUiState.Failed },
         )
         assertEquals(
-            ReaderUiState.Failed(OpenFailure.NotYet, "Notes.md"),
+            ReaderUiState.Failed(OpenFailure.NotYet, "Notes.docx"),
             notes.state.first { it is ReaderUiState.Failed },
         )
     }

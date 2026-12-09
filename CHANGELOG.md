@@ -5,6 +5,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Markdown and HTML documents open in the reader, with everything the reader does for EPUBs, and
+  convert to EPUB. Each is split into chapters at its headings, which make its contents, and keeps
+  its tables, code and the pictures from its own folder. Nothing in a document runs, and nothing is
+  fetched from the web.
+
 ## 0.10.0 - 2026-12-13
 
 Text guides, such as games' walkthroughs, in a reader of their own.

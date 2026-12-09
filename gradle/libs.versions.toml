@@ -20,6 +20,7 @@ media3 = "1.11.0"
 pdfium = "2.0.3"
 libarchive = "1.1.7"
 jsoup = "1.24.1"
+commonmark = "0.33.0"
 desugar = "2.1.5"
 junit = "4.13.2"
 robolectric = "4.18.1"
@@ -59,6 +60,8 @@ pdfium = { module = "io.legere:pdfiumandroid", version.ref = "pdfium" }
 pdfium-core = { module = "io.legere:pdfiumandroid-core", version.ref = "pdfium" }
 libarchive = { module = "me.zhanghai.android.libarchive:library", version.ref = "libarchive" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
+commonmark = { module = "org.commonmark:commonmark", version.ref = "commonmark" }
+commonmark-ext-gfm-tables = { module = "org.commonmark:commonmark-ext-gfm-tables", version.ref = "commonmark" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "serialization" }

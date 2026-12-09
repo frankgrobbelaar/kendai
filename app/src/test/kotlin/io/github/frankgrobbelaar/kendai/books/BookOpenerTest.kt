@@ -94,7 +94,7 @@ class BookOpenerTest {
 
     @Test
     fun `formats kendai has no reader for yet say so`() = runTest {
-        val notes = Samples.text(file("Notes.md"), "# Starfall Tactics")
+        val notes = Samples.text(file("Notes.docx"), "Starfall Tactics")
 
         assertEquals(Opening.Failed(OpenFailure.NotYet), opener.open(notes.path))
         assertEquals(Opening.Failed(OpenFailure.NotYet), opener.openPages(notes.path))
