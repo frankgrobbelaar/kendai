@@ -28,10 +28,11 @@ class ConvertedBooks(
         format != BookFormat.Pdf && converter.targetOf(format) == BookFormat.Epub
 
     /**
-     * [file], with that [fingerprint], as an EPUB: the one kept, or one converted now. Throws a
-     * ConvertException saying why it can't be.
+     * [file], with that [fingerprint], as an EPUB: the one kept, or one converted now, telling
+     * [progress] how far the conversion has got, from 0 to 1. Throws a ConvertException saying why
+     * it can't be.
      */
-    suspend fun epubOf(file: File, fingerprint: String): File =
+    suspend fun epubOf(file: File, fingerprint: String, progress: (Float) -> Unit = {}): File =
         withContext(io) {
             converting.withLock {
                 val epub = File(folder, "$fingerprint-$VERSION.epub")
@@ -42,7 +43,7 @@ class ConvertedBooks(
                 folder.mkdirs()
                 val part = File(folder, "$fingerprint.part")
                 try {
-                    converter.convert(file, BookFormat.Epub, part)
+                    converter.convert(file, BookFormat.Epub, part, progress)
                     Files.move(part.toPath(), epub.toPath(), StandardCopyOption.REPLACE_EXISTING)
                     epub.setLastModified(clock())
                 } finally {
@@ -69,7 +70,7 @@ class ConvertedBooks(
          * Raised when the converters write books differently, so ones kept from before are
          * converted again.
          */
-        const val VERSION = 1
+        const val VERSION = 2
         const val KEPT = 5
     }
 }

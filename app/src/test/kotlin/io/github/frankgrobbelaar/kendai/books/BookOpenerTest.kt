@@ -68,6 +68,22 @@ class BookOpenerTest {
     }
 
     @Test
+    fun `a book converted as it opens says how far the conversion has got, an EPUB nothing`() =
+        runTest {
+            val converting = mutableListOf<Float>()
+            val opening = mutableListOf<Float>()
+
+            val converted = opener.open(Samples.fb2(file("Valley.fb2")).path) { converting += it }
+            val epub = opener.open(Samples.epub(file("Moby-Dick.epub")).path) { opening += it }
+
+            listOf(converted, epub).forEach { (it as Opening.Ready).book.close() }
+            assertTrue(converting.toString(), converting.size > 2)
+            assertEquals(converting.sorted(), converting)
+            assertEquals(1f, converting.last())
+            assertEquals(emptyList<Float>(), opening)
+        }
+
+    @Test
     fun `Kindle books open as EPUBs converted from them`() = runTest {
         KindleSamples.mobi(file("Tale.mobi"))
         val books = listOf(file("Tale.mobi"), KindleSamples.azw3(file("Two.azw3")))

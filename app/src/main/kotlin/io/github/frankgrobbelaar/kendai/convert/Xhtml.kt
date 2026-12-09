@@ -31,27 +31,47 @@ internal class PageParts(val head: String, val bodyAttributes: String, val body:
  * up on at the first mistake, where HTML lets mistakes pass.
  */
 internal object Xhtml {
-    /** Whether [parts] make well-formed XHTML in the page an EPUB packs them in. */
-    fun isWellFormed(parts: PageParts): Boolean {
-        val page =
+    /**
+     * Whether [parts] make well-formed XHTML in the page an EPUB packs them in, telling [tick] as
+     * it reads it ([isXml]).
+     */
+    fun isWellFormed(parts: PageParts, tick: () -> Unit = {}): Boolean =
+        isXml(
             """<html xmlns="http://www.w3.org/1999/xhtml" """ +
                 """xmlns:epub="http://www.idpf.org/2007/ops"><head>${parts.head}</head>""" +
-                "<body ${parts.bodyAttributes}>${parts.body}</body></html>"
-        val parser = bookXmlParser().apply { setInput(StringReader(page)) }
-        return try {
-            var event = parser.next()
-            while (event != XmlPullParser.END_DOCUMENT) event = parser.next()
-            true
+                "<body ${parts.bodyAttributes}>${parts.body}</body></html>",
+            tick,
+        )
+
+    /**
+     * Whether [xml] is well-formed XML, as a reader's parser reads it, telling [tick] every ten
+     * thousand of its parts it reads, so reading a big page can be stopped as it goes.
+     */
+    fun isXml(xml: String, tick: () -> Unit = {}): Boolean {
+        val parser = bookXmlParser().apply { setInput(StringReader(xml)) }
+        var read = 0
+        while (true) {
+            when (nextIn(parser)) {
+                null -> return false
+                XmlPullParser.END_DOCUMENT -> return true
+                else -> if (++read % TICK_EVERY == 0) tick()
+            }
+        }
+    }
+
+    /** What [parser] reads next, or null if it isn't well-formed XML. */
+    private fun nextIn(parser: XmlPullParser): Int? =
+        try {
+            parser.next()
         } catch (_: XmlPullParserException) {
-            false
+            null
         } catch (_: IOException) {
-            false
+            null
         } catch (_: RuntimeException) {
             // What Android's parser throws for an attribute's namespace prefix nobody declared,
             // such as Word's v:shapes.
-            false
+            null
         }
-    }
 
     /**
      * [html] read as a browser reads HTML and written back as XHTML, keeping the elements of its
@@ -94,24 +114,86 @@ internal object Xhtml {
     /**
      * [markup] written as an HTML parser has to see it to read it as XML meant: an empty element
      * written the XML way, such as `<a id="x"/>`, opened and closed, as HTML would take everything
-     * after it to be inside it; and `<br></br>` one line break, not two. The elements HTML knows to
-     * be empty stay as they are.
+     * after it to be inside it; `<br></br>` one line break, not two; and CDATA as the words it
+     * holds ([withCdataAsText]). The elements HTML knows to be empty stay as they are.
      */
     fun asHtml(markup: String): String =
-        SELF_CLOSED.replace(markup) { match ->
+        SELF_CLOSED.replace(withCdataAsText(markup)) { match ->
                 val name = match.groupValues[1]
                 if (name.lowercase() in EMPTY) match.value
                 else "<$name${match.groupValues[2]}></$name>"
             }
             .replace(CLOSED_BREAK, "<br/>")
 
-    private const val HEX = 16
-    private val CHARACTER_REFERENCE = Regex("&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));")
     /**
-     * An element written empty the XML way, its attributes and the spaces after them taken whole,
-     * as one run, so a tag with a great many spaces in it takes no longer to read than it is long.
+     * [markup] with each CDATA section in it written as the words it holds, as XML reads one, where
+     * HTML would take it for a comment; but not in a comment, or in a style sheet or a script,
+     * which HTML reads as they're written, so CSS's comments still hide the CDATA's marks. One that
+     * isn't closed is left as it is.
      */
-    private val SELF_CLOSED = Regex("""<([A-Za-z][\w:.-]*)(\s[^<>]*)?/>""")
+    private fun withCdataAsText(markup: String): String {
+        if (CDATA_START !in markup) return markup
+        val written = StringBuilder(markup.length)
+        var copied = 0
+        var at = markup.indexOf('<')
+        while (at >= 0) {
+            val next =
+                when {
+                    markup.startsWith(CDATA_START, at) -> {
+                        val end = markup.indexOf(CDATA_END, at)
+                        if (end < 0) break
+                        written.append(markup, copied, at)
+                        written.append(escape(markup.substring(at + CDATA_START.length, end)))
+                        copied = end + CDATA_END.length
+                        copied
+                    }
+                    markup.startsWith(COMMENT_START, at) -> after(markup, COMMENT_END, at)
+                    else ->
+                        RAW_TEXT.firstOrNull { isStartTag(markup, at, it) }
+                            ?.let { markup.indexOf("</$it", at, ignoreCase = true) }
+                            ?.let { if (it < 0) markup.length else it } ?: (at + 1)
+                }
+            at = markup.indexOf('<', next)
+        }
+        return written.append(markup, copied, markup.length).toString()
+    }
+
+    /**
+     * Where [markup] goes on after the first [end] in it past [from], or its end if there's none.
+     */
+    private fun after(markup: String, end: String, from: Int): Int {
+        val found = markup.indexOf(end, from)
+        return if (found < 0) markup.length else found + end.length
+    }
+
+    /** Whether a start tag of the element [name] is at [at] in [markup], in any case. */
+    private fun isStartTag(markup: String, at: Int, name: String): Boolean {
+        val after = at + 1 + name.length
+        return markup.regionMatches(at + 1, name, 0, name.length, ignoreCase = true) &&
+            (after == markup.length || markup[after].isWhitespace() || markup[after] in "/>")
+    }
+
+    private const val HEX = 16
+
+    /** How many parts of a page are read between ticks, so its reading can be stopped. */
+    private const val TICK_EVERY = 10_000
+    private const val CDATA_START = "<![CDATA["
+    private const val CDATA_END = "]]>"
+    private const val COMMENT_START = "<!--"
+    private const val COMMENT_END = "-->"
+
+    /** The elements HTML reads the markup in as it's written. */
+    private val RAW_TEXT = listOf("style", "script")
+    private val CHARACTER_REFERENCE = Regex("&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));")
+
+    /**
+     * An element written empty the XML way. Its attributes are taken whole, each quoted value in
+     * one run, so a value can hold `/>`; and each run is taken once, so a tag with a great many
+     * spaces in it takes no longer to read than it is long. A quoted value stops at a `<`, which
+     * XML's can't hold, so one never closed doesn't run on through the page.
+     */
+    private val SELF_CLOSED =
+        Regex("""<([A-Za-z][\w:.-]*+)(\s(?:[^<>"'/]++|"[^"<]*+"|'[^'<]*+'|/(?!>))*+)?/>""")
     private val CLOSED_BREAK = Regex("""<br\b[^<>]*?/?>\s*</br\s*>""", RegexOption.IGNORE_CASE)
     private val EMPTY =
         setOf(

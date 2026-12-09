@@ -20,31 +20,35 @@ import org.jsoup.select.NodeVisitor
  * each heading's words are read once, and cut short if they're long. The headings, to the third
  * level, make the contents, and the top ones that come more than once split it into chapters,
  * through the plain wrappers exporters put around a document or its sections, each chapter keeping
- * copies of the wrappers it was split from. Every chapter keeps the page's direction and language.
+ * copies of the wrappers it was split from, until they come to [MAX_WRAPPER_CHARS]. Every chapter
+ * keeps the page's direction and language, and a page written right to left turns right to left.
  */
 internal class DocumentWriter(
     private val file: File,
     private val identifier: String,
     private val page: Document,
     /** The document's own title, as its `<title>` or its front matter gives it. */
-    title: String?,
+    given: String?,
     language: String?,
     private val report: (Float) -> Unit,
 ) {
-    private val given = cut(title?.trim().orEmpty())
+    private val title = titleOf(given, page) ?: BookDetails.titleFromName(file.name)
     private val language = language?.trim().orEmpty().ifEmpty { UNKNOWN_LANGUAGE }
 
-    /** How many copies of wrappers the chapters have been given, as they count as elements. */
-    private var copies = 0
+    /** How far the writing has got, told again as a long step goes on, so Cancel holds. */
+    private var done = 0f
+
+    /** How many characters the copies of wrappers the chapters have been given come to. */
+    private var wrapped = 0
 
     fun write(): WebBook {
         // The page's own styles go into the book's style sheet, after kendai's.
         val styles = DocumentStyles.of(page)
         val folder = file.absoluteFile.parentFile ?: File(".")
-        val copy = BodyCopy(folder, file.name) { report(COPIED * it) }
+        val copy = BodyCopy(folder, file.name) { told(COPIED * it) }
         val body = copy.of(page.body())
-        report(COPIED)
-        val renamed = UniqueIds.of(body)
+        told(COPIED)
+        val renamed = UniqueIds.of(body, ::tick)
         val headings = headingsIn(body)
         nameHeadings(headings, body)
         val parts = partsOf(body, headings)
@@ -52,13 +56,10 @@ internal class DocumentWriter(
         relink(body, renamed, targetsOf(parts), names)
         val byElement = headings.associateBy { it.element }
         val inParts = parts.map { headingsIn(it, byElement) }
-        val title =
-            given
-                .ifEmpty { headings.firstOrNull { it.level == 1 }?.words.orEmpty() }
-                .ifEmpty { BookDetails.titleFromName(file.name) }
-        val attributes = bodyAttributesOf(page)
+        val direction = directionIn(page)
+        val attributes = bodyAttributesOf(page, direction)
         val chapters = parts.mapIndexed { i, part ->
-            report(COPIED + (1 - COPIED) * i / parts.size)
+            told(COPIED + (1 - COPIED) * i / parts.size)
             val chapterTitle = inParts[i].firstOrNull()?.words?.ifEmpty { null }
             Chapter(
                 names[i],
@@ -68,13 +69,22 @@ internal class DocumentWriter(
             )
         }
         return WebBook(
-            details = WebDetails(title, identifier, language),
+            details = WebDetails(title, identifier, language, rightToLeft = direction == "rtl"),
             chapters = chapters,
             resources = copy.pictures,
             contents = contentsOf(parts, inParts, names, title),
             style = DOCUMENT_STYLE + styles,
         )
     }
+
+    /** Tells how far the writing has got. */
+    private fun told(fraction: Float) {
+        done = fraction
+        report(fraction)
+    }
+
+    /** Tells again how far the writing has got, as a long step goes on. */
+    private fun tick() = report(done)
 
     /**
      * Gives every heading without an id one, as GitHub does, so links and the contents can point at
@@ -168,15 +178,16 @@ internal class DocumentWriter(
     private fun xhtmlOf(part: List<Leaf>, body: Element, attributes: String): String {
         fill(body, part)
         val xhtml = Xhtml.withoutRefused(body.html())
-        return if (Xhtml.isWellFormed(PageParts(KENDAI_STYLES, attributes, xhtml))) xhtml
+        return if (Xhtml.isWellFormed(PageParts(KENDAI_STYLES, attributes, xhtml), ::tick)) xhtml
         else "<p>${escape(body.text().trim())}</p>"
     }
 
     /**
      * Puts [part] in [body], each node in shallow copies of the wrappers it was in, shared with the
      * nodes next to it that were in them too, so each copy holds what its wrapper did of the part.
-     * Throws TooBig past [MAX_ELEMENTS] copies, as wrappers deep in each other around many sections
-     * could make.
+     * Once the copies come to [MAX_WRAPPER_CHARS], as wrappers with long attributes, or deep in
+     * each other, around many sections would, no more are made, and what's left goes in those
+     * already open, or straight in the chapter.
      */
     private fun fill(body: Element, part: List<Leaf>) {
         body.empty()
@@ -192,8 +203,9 @@ internal class DocumentWriter(
             }
             while (open.size > (wrapper?.depth ?: -1) + 1) open.removeAt(open.lastIndex)
             for (opened in opening.asReversed()) {
-                if (++copies > MAX_ELEMENTS) throw ConvertException(ConvertFailure.TooBig)
+                if (wrapped > MAX_WRAPPER_CHARS) break
                 val copy = opened.element.shallowClone()
+                wrapped += copy.outerHtml().length
                 (open.lastOrNull()?.second ?: body).appendChild(copy)
                 open += opened to copy
             }
@@ -237,17 +249,30 @@ internal class DocumentWriter(
     private companion object {
         /** How far writing a document up has got once its body is copied. */
         const val COPIED = 1 / 3f
+
+        /**
+         * How many characters of copies of wrappers the chapters can have between them, about a
+         * megabyte: more than an exporter's wrappers come to, but not a long attribute's copies in
+         * each of hundreds of sections.
+         */
+        const val MAX_WRAPPER_CHARS = 1_000_000
     }
 }
 
 /**
  * Makes each id in a body one XHTML can have, on one element there, as it visits each element: an
  * empty one goes, spaces become hyphens, and of those alike the first keeps it and the others are
- * numbered after it, past the ids the body has. What points at one of a drawing's own ids that
- * changed, in the drawing, points at it still, as each drawing's references are to its own parts.
+ * numbered after it, past the ids the body has, each id's numbers carrying on from where they got
+ * to. What points at one of a drawing's own ids that changed, in the drawing, points at it still,
+ * as each drawing's references are to its own parts. Tells [tick] every [REPORT_EVERY] elements.
  */
-private class UniqueIds(private val given: Set<String>) : NodeVisitor {
+private class UniqueIds(private val given: Set<String>, private val tick: () -> Unit) :
+    NodeVisitor {
     private val taken = mutableSetOf<String>()
+
+    /** The number the next element with each id, made one XHTML can have, would try. */
+    private val next = mutableMapOf<String, Int>()
+    private var visited = 0
 
     /** What each id a link could give is now: what the first element with it has. */
     val now = mutableMapOf<String, String>()
@@ -258,6 +283,7 @@ private class UniqueIds(private val given: Set<String>) : NodeVisitor {
 
     override fun head(node: Node, depth: Int) {
         if (node !is Element) return
+        if (++visited % REPORT_EVERY == 0) tick()
         if (drawing == null && node.normalName() == "svg") drawing = node
         if (node.hasAttr("id")) rename(node)
     }
@@ -277,8 +303,11 @@ private class UniqueIds(private val given: Set<String>) : NodeVisitor {
             element.removeAttr("id")
         } else {
             var id = good
-            var count = 0
-            while (id in taken || id != good && id in given) id = "$good-${++count}"
+            if (id in taken) {
+                var count = next[good] ?: 0
+                do id = "$good-${++count}" while (id in taken || id in given)
+                next[good] = count
+            }
             taken += id
             element.id(id)
             now.putIfAbsent(old, id)
@@ -287,10 +316,13 @@ private class UniqueIds(private val given: Set<String>) : NodeVisitor {
     }
 
     companion object {
-        /** Makes [body]'s ids unique, returning what each id a link could give is now. */
-        fun of(body: Element): Map<String, String> {
-            val ids =
-                UniqueIds(body.getElementsByAttribute("id").mapTo(mutableSetOf()) { idOf(it.id()) })
+        /**
+         * Makes [body]'s ids unique, telling [tick] as it goes, returning what each id a link could
+         * give is now.
+         */
+        fun of(body: Element, tick: () -> Unit): Map<String, String> {
+            val given = body.getElementsByAttribute("id").mapTo(mutableSetOf()) { idOf(it.id()) }
+            val ids = UniqueIds(given, tick)
             body.traverse(ids)
             return ids.now
         }
@@ -319,6 +351,43 @@ private class Branch(val level: Int, val title: String, val href: String) {
     val under = mutableListOf<Branch>()
 
     fun line(): ContentsLine = ContentsLine(title, href, under.map { it.line() })
+}
+
+/**
+ * A document's title: [given], as its `<title>` or its front matter gives it, or else the words of
+ * [page]'s first top heading, as its book's contents have them, each cut short if it's long; null
+ * if it has neither. The library reads a document's title this way too, from its start.
+ */
+internal fun titleOf(given: String?, page: Document): String? {
+    val title = cut(given?.trim().orEmpty())
+    if (title.isNotEmpty()) return title
+    return firstTopHeadingIn(page.body())?.let { cut(it.text().trim()) }?.ifEmpty { null }
+}
+
+/**
+ * [body]'s first top heading as its book has it: not one inside another heading, which isn't one,
+ * or in what goes with everything in it as it's copied ([BodyCopy]), such as a template.
+ */
+private fun firstTopHeadingIn(body: Element): Element? {
+    var first: Element? = null
+    NodeTraversor.filter(
+        { node, _ ->
+            when {
+                node !is Element -> NodeFilter.FilterResult.CONTINUE
+                (Markup.of(node.tag().namespace()) ?: Markup.HTML).drops(
+                    node.tagName().substringAfterLast(':')
+                ) -> NodeFilter.FilterResult.SKIP_ENTIRELY
+                node.normalName() == "h1" -> {
+                    first = node
+                    NodeFilter.FilterResult.STOP
+                }
+                node.isHeading() -> NodeFilter.FilterResult.SKIP_ENTIRELY
+                else -> NodeFilter.FilterResult.CONTINUE
+            }
+        },
+        body,
+    )
+    return first
 }
 
 /** [body]'s headings, but not one inside another, which isn't one, in order. */
@@ -406,18 +475,24 @@ private fun idsAt(leaf: Leaf, seen: MutableSet<Wrapper>): List<String> {
 }
 
 /**
- * What every chapter's body says of [page]'s direction and language: its body's own, as Word says
- * its language there, and else its root's direction. Its root's language is the book's already.
+ * [page]'s direction: its body's, or else its root's, the first a browser reads as one
+ * ([directionOf]).
  */
-private fun bodyAttributesOf(page: Document): String {
-    val direction = page.body().attr("dir").ifBlank { page.selectFirst("html")?.attr("dir") }
-    val language = page.body().attr("lang")
-    return listOfNotNull(
-            direction?.trim()?.takeIf { it.isNotEmpty() }?.let { "dir=\"${escape(it)}\"" },
-            language.trim().takeIf { it.isNotEmpty() }?.let { "lang=\"${escape(it)}\"" },
+private fun directionIn(page: Document): String? =
+    listOfNotNull(page.body().attr("dir"), page.selectFirst("html")?.attr("dir"))
+        .firstNotNullOfOrNull(::directionOf)
+
+/**
+ * What every chapter's body says of [page]'s [direction] and language: its body's own language, as
+ * Word says it there, if it's written as a language tag ([languageTagOf]). Its root's language is
+ * the book's already.
+ */
+private fun bodyAttributesOf(page: Document, direction: String?): String =
+    listOfNotNull(
+            direction?.let { "dir=\"$it\"" },
+            languageTagOf(page.body().attr("lang"))?.let { "lang=\"$it\"" },
         )
         .joinToString(" ")
-}
 
 /**
  * Points [drawing]'s parts that point at one of its own ids that [changed], by `#` or `url(#`, at
@@ -542,8 +617,11 @@ private const val BLOCKS =
 
 private val SPACES = Regex("\\s+")
 
-/** A `url()` pointing at a place in a drawing, by its id. */
-private val LOCAL_URL = Regex("""url\(\s*(['"]?)#([^'")\s]+)\1\s*\)""")
+/**
+ * A `url()` pointing at a place in a drawing, by its id, which can't hold a bracket: so a run of
+ * `url(#` with no end, each tried in turn, is read no further than the next.
+ */
+private val LOCAL_URL = Regex("""url\(\s*(['"]?)#([^'"()\s]+)\1\s*\)""")
 
 /** The kinds of characters GitHub keeps in a heading's id. */
 private val SLUGGED =

@@ -120,18 +120,29 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 - **Markdown** becomes HTML through commonmark as GitHub writes it, with its tables, struck words,
   bare links, task lists and footnotes, and **HTML** is parsed by jsoup as the HTML standard says,
   as a browser with scripts turned off would (`DocumentConverter`). XHTML is too, once the elements
-  it writes empty the XML way, as `<title/>`, are written as HTML's (`Xhtml.asHtml`, as for Kindle
-  books). The page is then written up as a book (`DocumentWriter`). The language is the root's
-  `lang` or `xml:lang`, else the body's, where Word puts it.
+  it writes empty the XML way, as `<title/>`, are written as HTML's, their attributes' quoted
+  values taken whole, so one can hold `/>`, and its CDATA as the words it holds, but in a style
+  sheet or a script, where CSS's comments hide its marks (`Xhtml.asHtml`, as for Kindle books).
+  The page is then written up as a book (`DocumentWriter`). The language is the root's `lang` or
+  `xml:lang`, else the body's, where Word puts it: the first written as a language tag of at most
+  the 35 characters BCP 47 asks readers to take, else unknown (`und`).
   - Front matter at the top of a Markdown document, YAML between `---` lines or TOML between `+++`
     lines, as Jekyll, Hugo and Obsidian write it, is left out, and a plain one-line `title` in it is
-    the book's title, in the library too (`PlainText.markdownOf`). Without one, the title is an HTML
-    page's `<title>`, else its first top heading, else the file's name.
+    the book's title (`PlainText.markdownOf`). It starts with a key, and each of its lines has to
+    read as its language's: YAML's keys, list items, indented lines a value goes on on, comments
+    and blank lines; TOML's keys, tables, comments and blank lines. Otherwise it's no front matter,
+    and a document that starts with a rule keeps it, and what follows it.
+  - Without a title of its own, a document's is an HTML page's `<title>`, else its first top heading
+    that the book's contents have, not one inside another or in a template, cut at a word to about
+    200 characters, else the file's name (`titleOf`). The library reads it the same way, from the
+    first 16 KB, cut back to whole characters of UTF-8 and whole lines, decoded as the book is: its
+    title is the book's unless the heading comes later.
   - An HTML page is read in the encoding its byte order mark, `<meta>` tag or XML declaration says,
-    as browsers read the WHATWG Encoding standard's labels: `gb2312` and `gbk` as GB18030, `euc-kr`
-    as Windows-949, `shift_jis` as Windows-31J, `big5` as Big5-HKSCS, `iso-8859-9` as Windows-1254,
-    `tis-620` as Windows-874, and Latin-1 and ASCII as Windows-1252; labels Java doesn't know, as
-    `macintosh`, `x-mac-cyrillic`, `koi8-ru` and `iso-8859-8-i`, name the encodings they mean. One
+    if it's one of the WHATWG Encoding standard's labels, read as browsers read them: `gb2312` and
+    `gbk` as GB18030, `euc-kr` as Windows-949, `shift_jis` as Windows-31J, `big5` as Big5-HKSCS,
+    `iso-8859-9` as Windows-1254, `tis-620` as Windows-874, Latin-1 and ASCII as Windows-1252, and
+    UTF-16 as UTF-8, as a page that says so in ASCII isn't UTF-16. Any other label, such as
+    `utf-32` or `ibm037`, or the replacement encoding's, is passed over, and the bytes say. One
     that doesn't say, and Markdown, is read as UTF-8 if it is, or if nearly all of it is, so a stray
     byte shows as one replacement character rather than garbling every accent; else as
     Windows-1252, as older files written on Windows are.
@@ -154,8 +165,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     so a form's words, an object's fallback and what a page shows without scripts stay; scripts,
     styles, templates, frames, embeds, form fields, image maps, SVG's animations and foreign
     objects, and MathML's annotations go with what's in them, but a checkbox, as a task list has,
-    shows as ☐ or ☑. Comments go. SVG and MathML, and HTML inside them, say their namespace, so
-    XHTML draws them.
+    shows as ☐ or ☑. These, and the ↩ of a footnote's way back, are followed by U+FE0E, so they're
+    drawn as text in the page's colour, where Android would draw them as emoji. Comments go, and so
+    does a `dir` but `ltr`, `rtl` or `auto`, or a `lang` that isn't a language tag. SVG and MathML,
+    and HTML inside them, say their namespace, so XHTML draws them.
   - A link to the web or an email address stays one, though kendai doesn't follow it (see
     [Books stay offline](#books-stay-offline)). One to a place in the document, by its id, escaped
     or not, or through the document's own name, points at that place in its chapter, with the id
@@ -163,15 +176,20 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     and an anchor or a link to a place that isn't there, becomes a span, or a div if it holds
     blocks, with its id and what's in it: Readium takes a tap on any `<a>` for a link's, so it
     wouldn't turn the page. In a drawing, only a part that points at another part, as a gradient
-    can, keeps its link, and a link becomes a group. A link is read as a browser's URL parser reads
-    it, without the spaces and control characters around it or the tabs and line breaks in it, so
-    `javascript:` can't hide behind them.
+    can, keeps its link, and a link becomes a group, or a `tspan` in the drawing's words. A link is
+    read as a browser's URL parser reads it, without the spaces and control characters around it or
+    the tabs and line breaks in it, so `javascript:` can't hide behind them. A known limit: a
+    drawing's part that points at another drawing's, as an icon's `<use>` can at a `<symbol>` in a
+    sprite elsewhere in the page, finds it only in the same chapter, and only if its id stayed.
   - A picture comes into the book only from the document's own folder or one in it, found by its
     real path, as a path could point anywhere on the device, and only if it's 16 MB or less, both
     when it's found and when the book is packed. It's read only then, so the pictures aren't all in
     memory at once, and one that can't come in is looked at only once. An SVG file comes in as the
-    drawing it holds, copied through the same lists as a page's drawings, with its own styles kept
-    as a page's are. A `data:` picture stays if it's a PNG, JPEG, GIF, WebP or BMP, which only show
+    drawing it holds, parsed as a page is but with no more than 25,000 elements, copied through the
+    same lists as a page's drawings, with its own styles kept as a page's are, and written as XML a
+    reader's parser reads, of 16 MB at most. One that draws nothing, as one whose `<svg>` is only in
+    a comment, or is bigger, leaves its words: that's decided as it's found, and checked again as
+    it's packed. A `data:` picture stays if it's a PNG, JPEG, GIF, WebP or BMP, which only show
     themselves, but not an SVG one, which could fetch others. Any other, as one on the web or one
     that can't be found, leaves its words.
   - The page's style sheets follow kendai's in the book's (`DocumentStyles`), but not one for print
@@ -180,27 +198,36 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     those `data:` pictures or a place in the page becomes `none`, as a `data:` font does. A sheet or
     a style attribute that would still fetch something goes whole, read as CSS reads it, its
     escapes as `\75 rl(` is `url(` and its line breaks, so an escape before a CRLF can't hide one.
-    An attribute's value, a style's or any of a drawing's, is read as XML will read it first, its
-    tabs and line breaks as spaces, and what the book holds is what was checked.
+    Every `url(` in it is judged on its own, in a string or a comment too, where it could start a
+    string that hides the next, and its target is read after CSS's own spaces only, not a vertical
+    tab. An attribute's value, a style's or any of a drawing's, is read as XML will read it first,
+    its tabs and line breaks as spaces, and what the book holds is what was checked. A drawing's
+    sheet is its text and CDATA, as XML reads it, without its comments.
   - Each id is made one XHTML can have, on one element: an empty one goes, spaces become hyphens,
-    and of ids alike the first keeps its name and the others are numbered after it, as `n-1`. A
-    link finds the first, as a browser's does, and a drawing's references to its own parts follow
-    them.
+    and of ids alike the first keeps its name and the others are numbered after it, as `n-1`, each
+    id's numbers carrying on where they got to, so thousands alike take no longer than thousands
+    different. A link finds the first, as a browser's does, and a drawing's references to its own
+    parts follow them, read so a run of `url(#` with no end can't take long.
   - The document is split into chapters at its top headings that come more than once, rather than
     those inside its layout, so the bars can name the chapter. The headings can be in plain
     wrappers, a `div`, `section`, `article`, `main` or `header`, as Word, Notion, pandoc, Quarto,
     Sphinx, Obsidian and Typora put around a document or each of its sections, and each chapter
-    has copies of the wrappers it was split from, with their attributes, so their styles hold. A
-    heading with nothing shown before the next, as a title is, starts the chapter after it, and so
-    does what shows nothing, as an anchor or the page's navigation does. Every chapter keeps the
-    body's direction and language, else the root's direction, so a right-to-left page stays one.
+    has copies of the wrappers it was split from, with their attributes, so their styles hold,
+    until the copies come to about a megabyte, as a long attribute copied into hundreds of
+    chapters would; the chapters after that keep what's in them, and the page's direction and
+    language, without the wrappers. A heading with nothing shown before the next, as a title is,
+    starts the chapter after it, and so does what shows nothing, as an anchor or the page's
+    navigation does. Every chapter keeps the body's direction and language, else the root's
+    direction, so a right-to-left page stays one, and its book turns its pages right to left.
   - A heading inside another isn't one. Its words are read once, and cut at a word to about 200
     characters for a title or a line of the contents. The headings to the third level make the
     contents, with the ids GitHub gives them, letters, marks and numbers of any script kept, cut to
     200 characters, so links written for GitHub land.
-  - Reading a document tells how far it's got before it reads the file, once it has, once it's
-    parsed, and as it copies and writes up its chapters, so a long one shows its progress and stops
-    as soon as it's cancelled.
+  - Reading a document tells how far it's got before it reads the file, once it has, as commonmark
+    reads Markdown and writes it as HTML, every thousand elements as jsoup parses the page, as it's
+    copied and as its ids are made, and every ten thousand parts of each chapter as it's checked as
+    XML, so a long one shows its progress, and Cancel stops it within a second or so: each report
+    is a moment it can stop at.
 - **The page reader** shows a book of fixed pages, a PDF's or a comic's pictures, behind one
   interface (`PagedBook`): its pages counted from 0, each drawn to the size it's shown at, whole or
   only its part on the screen. A PDF scrolls down the screen in a lazy column of rows, one page or
@@ -383,6 +410,14 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   source maps. Settings
   › Licences lists everything that ships, down to what the native libraries and Readium's scripts
   bundle (LZ4, Little CMS, Protocol Buffers and a few JavaScript helpers).
+- **While a book opens,** the reader shows its title, as the library has it, and Back at once
+  (`OpeningBook`), over the page being made ready, until Readium has the page on the screen, as its
+  controller says. If it's still opening after 300 ms, it says it's getting ready, with a line as
+  far as converting it has got, to a hundredth, while it's being converted. Back stops the
+  conversion. A converted book kept from before opens in Readium in tens of milliseconds, and its
+  positions take tens more; the contents look each line's chapter up rather than searching the
+  reading order, as a document's hundreds of chapters made that slow. The rest is the WebView
+  starting and Readium laying out the chapter.
 - **Why Readium's Compose navigator:** kendai has one activity and is built in Compose. Readium's
   older navigators are fragments, which a single Compose activity can only host by working around
   fragments being restored before the book is open again. The Compose navigators are experimental

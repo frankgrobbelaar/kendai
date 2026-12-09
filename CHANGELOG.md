@@ -8,10 +8,14 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Markdown and HTML documents open in the reader, with everything the reader does for EPUBs, and
   convert to EPUB. Each is split into chapters at its headings, which make its contents, pages
   exported from Word, Notion, pandoc, Sphinx, Obsidian and Typora too, and keeps its tables, code,
-  drawings, equations, right-to-left text and the pictures from its own folder, SVG ones too.
-  Markdown has GitHub's struck words, bare links, task lists and footnotes, and the title in its
-  front matter names the book. Nothing that would run, or fetch something from the web or the
-  device, comes into the book, and a document of more than 16 MB is too big to open.
+  drawings, equations, right-to-left text and the pictures from its own folder, SVG ones too; a
+  right-to-left page turns its pages right to left. Markdown has GitHub's struck words, bare links,
+  task lists and footnotes, and the title in its front matter names the book. Nothing that would
+  run, or fetch something from the web or the device, comes into the book, and a document of more
+  than 16 MB is too big to open.
+- A book shows its title and Back as soon as you open it. If it takes more than a moment, it says
+  it's getting ready, and the first time a document, FB2 or Kindle book opens, how far converting
+  it has got; Back stops it. Books with hundreds of chapters open sooner.
 
 ## 0.10.0 - 2026-12-13
 

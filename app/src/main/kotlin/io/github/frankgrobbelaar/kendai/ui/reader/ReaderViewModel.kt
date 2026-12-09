@@ -43,6 +43,7 @@ import io.github.frankgrobbelaar.kendai.speech.Speech
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
 import io.github.frankgrobbelaar.kendai.speech.startOf
+import kotlin.math.floor
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -98,7 +99,11 @@ sealed interface ReaderUiState {
     val look: ReadingLook
     val eink: Boolean
 
+    /** The book opening, shown by its [title] until it's on the page. */
     data class Opening(
+        val title: String = "",
+        /** How far converting it has got, from 0 to 1, to a hundredth, if it's being converted. */
+        val progress: Float? = null,
         override val look: ReadingLook = ReadingLook(),
         override val eink: Boolean = false,
     ) : ReaderUiState
@@ -197,7 +202,10 @@ class ReaderViewModel(
     /** Where the jumps are kept while Android stops kendai in the background. */
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow<ReaderUiState>(ReaderUiState.Opening())
+    private val mutableState =
+        MutableStateFlow<ReaderUiState>(
+            ReaderUiState.Opening(title = book.title.ifBlank { book.name })
+        )
     val state: StateFlow<ReaderUiState> = mutableState.asStateFlow()
 
     private var publication: Publication? = null
@@ -283,7 +291,7 @@ class ReaderViewModel(
 
     private suspend fun open() {
         // Converting the book stops if the reader is left; a book that opens meanwhile is closed.
-        val opening = opener.open(book.path)
+        val opening = opener.open(book.path, ::converting)
         if (!currentCoroutineContext().isActive) {
             (opening as? Opening.Ready)?.book?.close()
             return
@@ -389,6 +397,12 @@ class ReaderViewModel(
                         opened.readingOrder.map { link -> link.properties.page }.toImmutableList(),
                 )
             }
+    }
+
+    /** Shows how far converting the book has got, to a hundredth, while it opens. */
+    private fun converting(done: Float) {
+        val shown = floor(done * HUNDREDTHS) / HUNDREDTHS
+        mutableState.update { if (it is ReaderUiState.Opening) it.copy(progress = shown) else it }
     }
 
     private fun fail(why: OpenFailure) {
@@ -787,3 +801,6 @@ private fun foundRowOf(found: Found, contents: List<ContentsItem>, pages: Pages)
 
 /** The key the jumps Back can undo are kept under. */
 private const val KEPT_JUMPS = "jumps"
+
+/** How finely the reader shows how far converting a book has got: to a hundredth. */
+private const val HUNDREDTHS = 100f

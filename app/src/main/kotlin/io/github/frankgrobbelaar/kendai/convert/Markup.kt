@@ -61,7 +61,8 @@ internal class Markup(
 
         /**
          * Drawings: shapes, text, paint, clipping and filters, but nothing that moves. A link in a
-         * drawing is kept as a group: one that leads nowhere would still take a tap.
+         * drawing is kept as a group, or a span of its words in them ([BodyCopy]): one that leads
+         * nowhere would still take a tap.
          */
         val SVG =
             Markup(

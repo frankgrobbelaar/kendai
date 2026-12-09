@@ -4,6 +4,7 @@ import io.github.frankgrobbelaar.kendai.library.MAX_ENTRY_BYTES
 import io.github.frankgrobbelaar.kendai.library.PlainText
 import io.github.frankgrobbelaar.kendai.library.readUpTo
 import java.io.File
+import java.io.Reader
 import java.security.MessageDigest
 import java.util.UUID
 import org.commonmark.ext.autolink.AutolinkExtension
@@ -28,19 +29,22 @@ import org.jsoup.parser.StreamParser
  * A document is read whole, so how much of it there can be is bounded, before each step that would
  * take more memory than its bound allows: its bytes ([MAX_DOCUMENT_BYTES]), Markdown's nodes
  * ([MAX_MARKDOWN_NODES]) and the page Markdown makes ([MAX_PAGE_CHARS]), and the elements of the
- * page ([MAX_ELEMENTS]). A document past one is too big to convert.
+ * page ([MAX_ELEMENTS]). A document past one is too big to convert. Each step says how far it's got
+ * as it goes, every thousand elements or so, so Cancel stops it soon.
  */
 internal object DocumentConverter {
     /**
      * Reads the Markdown document in [file], in the encoding it's in, telling [report] how far it
-     * got, from 0 to 1: before it reads the file, once it has, and once it's parsed.
+     * got, from 0 to 1: before it reads the file, once it has, as it's parsed, and as it's written
+     * up.
      */
     fun readMarkdown(file: File, report: (Float) -> Unit = {}): WebBook {
         report(0f)
         val bytes = bytesOf(file)
         report(READ)
         val markdown = PlainText.markdownOf(PlainText.textOf(bytes))
-        val page = pageOf(htmlOf(markdown.body))
+        val html = htmlOf(markdown.body) { report(READ + (MARKED - READ) * it) }
+        val page = pageOf(html) { report(MARKED + (PARSED - MARKED) * it) }
         report(PARSED)
         return DocumentWriter(file, identifierOf(bytes), page, markdown.title, null) {
                 report(PARSED + (1 - PARSED) * it)
@@ -51,22 +55,65 @@ internal object DocumentConverter {
     /**
      * Reads the HTML page in [file], in the encoding it says it's in, or else the one its bytes
      * suggest, telling [report] how far it got, from 0 to 1: before it reads the file, once it has,
-     * and once it's parsed.
+     * as it's parsed, and as it's written up.
      */
     fun readHtml(file: File, report: (Float) -> Unit = {}): WebBook {
         report(0f)
         val bytes = bytesOf(file)
         report(READ)
-        val text = PlainText.htmlTextOf(bytes)
-        // XHTML is XML: an empty element written the XML way, such as <a id="top"/>, would hold
-        // the rest of the page if it were read as HTML.
-        val xhtml = file.extension.equals("xhtml", ignoreCase = true)
-        val page = pageOf(if (xhtml) Xhtml.asHtml(text) else text)
+        val page = pageOf(htmlIn(file, bytes)) { report(READ + (PARSED - READ) * it) }
         report(PARSED)
         return DocumentWriter(file, identifierOf(bytes), page, page.title(), languageOf(page)) {
                 report(PARSED + (1 - PARSED) * it)
             }
             .write()
+    }
+
+    /**
+     * The title of the Markdown document in [file], as its book has it ([titleOf]): read the same
+     * way, but only from its start ([headOf]), as the library hasn't time to read each one whole.
+     * Throws a ConvertException if that's too big to read.
+     */
+    fun markdownTitleOf(file: File): String? {
+        val markdown = PlainText.markdownOf(headOf(file, PlainText::textOf))
+        return titleOf(markdown.title, pageOf(htmlOf(markdown.body)))
+    }
+
+    /**
+     * The title of the HTML page in [file], as its book has it ([titleOf]): read the same way, but
+     * only from its start ([headOf]). Throws a ConvertException if that's too big to read.
+     */
+    fun htmlTitleOf(file: File): String? {
+        val page = pageOf(headOf(file) { htmlIn(file, it) })
+        return titleOf(page.title(), page)
+    }
+
+    /**
+     * The start of [file], as [read] reads its bytes: as many whole characters of UTF-8 as
+     * [HEAD_BYTES] holds, and only whole lines of them if the file goes on, so a heading isn't cut
+     * short.
+     */
+    private fun headOf(file: File, read: (ByteArray) -> String): String {
+        val bytes = file.inputStream().use { it.readUpTo(HEAD_BYTES + 1) }
+        if (bytes.size <= HEAD_BYTES) return read(bytes)
+        var end = HEAD_BYTES
+        // A byte that goes on a character of UTF-8 started before it.
+        while (end > HEAD_BYTES - UTF8_GOING_ON && (bytes[end].toInt() and FIRST_TWO) == GOING_ON) {
+            end--
+        }
+        val head = read(bytes.copyOf(end))
+        return head.substring(0, head.lastIndexOf('\n') + 1).ifBlank { head }
+    }
+
+    /**
+     * The HTML page [bytes], from [file], hold, as an HTML parser has to see it: in the encoding it
+     * says it's in, or else the one its bytes suggest, and XHTML written as HTML.
+     */
+    private fun htmlIn(file: File, bytes: ByteArray): String {
+        val text = PlainText.htmlTextOf(bytes)
+        // XHTML is XML: an empty element written the XML way, such as <a id="top"/>, would hold
+        // the rest of the page if it were read as HTML.
+        return if (file.extension.equals("xhtml", ignoreCase = true)) Xhtml.asHtml(text) else text
     }
 
     /** [file]'s bytes, or TooBig if there are more than [MAX_DOCUMENT_BYTES], even as it's read. */
@@ -81,15 +128,17 @@ internal object DocumentConverter {
     /**
      * [markdown] as an HTML page, or TooBig if commonmark could make more than [MAX_MARKDOWN_NODES]
      * nodes of it, which it holds all at once, or if the page would be longer than
-     * [MAX_PAGE_CHARS], as one whose links say again and again where they lead can be.
+     * [MAX_PAGE_CHARS], as one whose links say again and again where they lead can be. Tells [read]
+     * how much of [markdown] commonmark has read, from 0 to 1, as it parses it, and again as it
+     * writes the page.
      */
-    private fun htmlOf(markdown: String): String {
+    private fun htmlOf(markdown: String, read: (Float) -> Unit = {}): String {
         if (nodesAtMost(markdown) > MAX_MARKDOWN_NODES) {
             throw ConvertException(ConvertFailure.TooBig)
         }
-        val html = BoundedText(MAX_PAGE_CHARS)
+        val html = BoundedText(MAX_PAGE_CHARS) { read(1f) }
         try {
-            RENDERER.render(MARKDOWN.parse(markdown), html)
+            RENDERER.render(MARKDOWN.parseReader(TextReader(markdown, read)), html)
         } catch (e: BoundedText.Full) {
             throw ConvertException(ConvertFailure.TooBig, e)
         }
@@ -122,23 +171,30 @@ internal object DocumentConverter {
     }
 
     /**
-     * [html] parsed as a browser parses it, or TooBig if it makes more than [MAX_ELEMENTS]
-     * elements, counted as they're parsed, so the parser stops once there are.
+     * [html] parsed as a browser parses it, or TooBig if it makes more than [most] elements,
+     * counted as they're parsed, so the parser stops once there are. Tells [read] how much of
+     * [html] it has read, from 0 to 1, every [REPORT_EVERY] elements.
      */
-    private fun pageOf(html: String): Document =
-        StreamParser(Parser.htmlParser()).use { parser ->
+    fun pageOf(html: String, most: Int = MAX_ELEMENTS, read: (Float) -> Unit = {}): Document {
+        val reader = TextReader(html)
+        return StreamParser(Parser.htmlParser()).use { parser ->
             var count = 0
-            parser.parse(html, "").iterator().forEach {
-                if (++count > MAX_ELEMENTS) throw ConvertException(ConvertFailure.TooBig)
+            parser.parse(reader, "").iterator().forEach {
+                if (++count > most) throw ConvertException(ConvertFailure.TooBig)
+                if (count % REPORT_EVERY == 0) read(reader.read)
             }
             parser.document()
         }
+    }
 
-    /** A page's language, as its root says it in HTML or in XML, or else its body, as Word's. */
+    /**
+     * A page's language: as its root says it in HTML or in XML, or else its body, as Word's does;
+     * the first that's written as a language tag ([languageTagOf]).
+     */
     private fun languageOf(page: Document): String? {
         val root = page.selectFirst("html")
         return listOfNotNull(root?.attr("lang"), root?.attr("xml:lang"), page.body().attr("lang"))
-            .firstOrNull { it.isNotBlank() }
+            .firstNotNullOfOrNull(::languageTagOf)
     }
 
     /** An id for a document made from its bytes, so the same document keeps one. */
@@ -156,32 +212,58 @@ internal object DocumentConverter {
     private val MARKDOWN = MarkdownParser.builder().extensions(EXTENSIONS).build()
     private val RENDERER = HtmlRenderer.builder().extensions(EXTENSIONS).build()
 
-    /** How far reading a document has got once it's read, and once it's parsed. */
+    /**
+     * How far reading a document has got once it's read, once Markdown has been made into HTML, and
+     * once the page is parsed.
+     */
     private const val READ = 0.1f
+    private const val MARKED = 0.25f
     private const val PARSED = 0.4f
 
     private const val ASCII = 0x80
+
+    /** How much of a document the library reads for its title. */
+    private const val HEAD_BYTES = 16 * 1024
+
+    /**
+     * How many bytes can go on a character of UTF-8, and how they start: with their first two
+     * bits 10.
+     */
+    private const val UTF8_GOING_ON = 3
+    private const val FIRST_TWO = 0xC0
+    private const val GOING_ON = 0x80
 }
 
-/** Text written up to [most] characters, past which it's [Full]. */
-private class BoundedText(private val most: Int) : Appendable {
+/** Text written up to [most] characters, past which it's [Full], telling [tick] as it grows. */
+internal class BoundedText(private val most: Int, private val tick: () -> Unit = {}) : Appendable {
     private val text = StringBuilder()
+    private var ticked = 0
 
     override fun append(csq: CharSequence?): Appendable = append(csq, 0, csq?.length ?: NULL)
 
     override fun append(csq: CharSequence?, start: Int, end: Int): Appendable {
         if (text.length + end - start > most) throw Full()
         text.append(csq, start, end)
+        grown()
         return this
     }
 
     override fun append(c: Char): Appendable {
         if (text.length + 1 > most) throw Full()
         text.append(c)
+        grown()
         return this
     }
 
     override fun toString(): String = text.toString()
+
+    /** Ticks each time the text has grown by [TICK_CHARS] since it last did. */
+    private fun grown() {
+        if (text.length - ticked >= TICK_CHARS) {
+            ticked = text.length
+            tick()
+        }
+    }
 
     /**
      * What writing past the bound throws: not an IOException, which commonmark would wrap in
@@ -194,6 +276,43 @@ private class BoundedText(private val most: Int) : Appendable {
         const val NULL = 4
     }
 }
+
+/**
+ * [text] read as a stream, saying how much of it has been [read], and telling [told] that each time
+ * [TICK_CHARS] more of it have been.
+ */
+private class TextReader(private val text: String, private val told: (Float) -> Unit = {}) :
+    Reader() {
+    private var at = 0
+    private var toldAt = 0
+
+    /** How much of the text has been read, from 0 to 1. */
+    val read: Float
+        get() = if (text.isEmpty()) 1f else at.toFloat() / text.length
+
+    override fun read(buffer: CharArray, offset: Int, length: Int): Int {
+        if (at == text.length) return -1
+        val count = minOf(length, text.length - at)
+        text.toCharArray(buffer, offset, at, at + count)
+        at += count
+        if (at - toldAt >= TICK_CHARS || at == text.length) {
+            toldAt = at
+            told(read)
+        }
+        return count
+    }
+
+    override fun close() = Unit
+}
+
+/**
+ * How many elements a step of reading a document goes through between reports of how far it's got,
+ * each a moment Cancel can stop it at: a few milliseconds' work on a phone.
+ */
+internal const val REPORT_EVERY = 1000
+
+/** How much text is read or written between reports of how far it's got. */
+private const val TICK_CHARS = 64 * 1024
 
 /**
  * The most bytes a document can have: as many as kendai reads of any one file of a book

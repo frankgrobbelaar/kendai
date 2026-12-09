@@ -84,33 +84,37 @@ class BookOpener(
 
     /**
      * Opens an EPUB with Readium, or a book in another format as an EPUB converted from it. The
-     * first conversion can take a while, and stops with a CancellationException once whatever asked
-     * stops waiting. The book itself is opened in full even then, so it can be closed again:
-     * whatever asked closes it if it no longer wants it.
+     * first conversion can take a while, telling [progress] how far it's got, from 0 to 1, and
+     * stops with a CancellationException once whatever asked stops waiting. The book itself is
+     * opened in full even then, so it can be closed again: whatever asked closes it if it no longer
+     * wants it.
      */
-    suspend fun open(path: String): Opening<Publication> {
+    suspend fun open(path: String, progress: (Float) -> Unit = {}): Opening<Publication> {
         val epub =
-            when (val readable = withContext(io) { epubOf(File(path)) }) {
+            when (val readable = withContext(io) { epubOf(File(path), progress) }) {
                 is Readable.Failed -> return Opening.Failed(readable.why)
                 is Readable.Ready -> readable.epub
             }
         return withContext(NonCancellable) { withContext(io) { openWithReadium(epub) } }
     }
 
-    /** The EPUB to open for [file]: the file itself, or one converted from it. */
-    private suspend fun epubOf(file: File): Readable {
+    /**
+     * The EPUB to open for [file]: the file itself, or one converted from it, telling [progress]
+     * how far the conversion has got.
+     */
+    private suspend fun epubOf(file: File, progress: (Float) -> Unit): Readable {
         val format = BookFormat.of(file.name)
         return when {
             !file.isFile -> Readable.Failed(OpenFailure.Missing)
             format == BookFormat.Epub -> Readable.Ready(file)
-            format != null && converted.converts(format) -> converted(file)
+            format != null && converted.converts(format) -> converted(file, progress)
             else -> Readable.Failed(OpenFailure.NotYet)
         }
     }
 
-    private suspend fun converted(file: File): Readable =
+    private suspend fun converted(file: File, progress: (Float) -> Unit): Readable =
         try {
-            Readable.Ready(converted.epubOf(file, Fingerprint.of(file)))
+            Readable.Ready(converted.epubOf(file, Fingerprint.of(file), progress))
         } catch (e: ConvertException) {
             Readable.Failed(
                 when (e.why) {

@@ -1,10 +1,12 @@
 package io.github.frankgrobbelaar.kendai.convert
 
+import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.MAX_ENTRY_BYTES
 import io.github.frankgrobbelaar.kendai.library.Samples
 import java.io.File
-import java.io.IOException
+import java.io.FileNotFoundException
 import java.io.RandomAccessFile
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,6 +35,59 @@ class DocumentSafetyTest {
     /** Why reading [file] was refused, or null if it wasn't. */
     private fun refusal(read: (File) -> WebBook, file: File): ConvertFailure? =
         (runCatching { read(file) }.exceptionOrNull() as? ConvertException)?.why
+
+    /** All the book the HTML page [text] makes holds as text: its styles and its chapters. */
+    private fun everythingIn(text: String): String {
+        val web = DocumentConverter.readHtml(html(text))
+        return web.style + web.chapters.joinToString("") { it.body }
+    }
+
+    /** All the book a page with the style sheet [sheet] makes holds as text. */
+    private fun withSheet(sheet: String): String =
+        everythingIn("<html><head><style>$sheet</style></head><body><p>x</p></body></html>")
+
+    @Test
+    fun `a url( in a string or a comment can't hide a fetch after it`() {
+        val sheets =
+            listOf(
+                """p { content: 'url("#'; background: url(https://evil.example/s.png); content: '"' }""",
+                """p { /* url("# */ background: url(https://evil.example/c.png); /* " */ }""",
+            )
+        val styles =
+            listOf(
+                """content: 'url(&quot;#'; background: url(https://evil.example/s.png); """ +
+                    """content: '&quot;'""",
+                """/* url(&quot;# */ background: url(https://evil.example/c.png); /* &quot; */""",
+            )
+
+        for (sheet in sheets) {
+            val book = withSheet(sheet)
+            assertFalse(book, book.contains("evil.example"))
+        }
+        for (style in styles) assertEquals("<p>x</p>", bodyOf("""<p style="$style">x</p>"""))
+    }
+
+    @Test
+    fun `a line break or a vertical tab can't end a url('s quotes early to hide a fetch`() {
+        val after = "); background: url(https://evil.example/lf.png); content: "
+        val sheets =
+            listOf(
+                """p { background: url("#a""" + "\n" + after + """"x" }""",
+                """p { background: url('#a""" + "\n" + after + """'x' }""",
+                """p { background: url(""" + Char(VERTICAL_TAB) + """"#a""" + after + """"x" }""",
+            )
+
+        for (sheet in sheets) {
+            val book = withSheet(sheet)
+            assertFalse(book, book.contains("evil.example"))
+        }
+        val drawn =
+            everythingIn(
+                """<html><body><svg><style>${sheets.first()}</style>""" +
+                    """<rect width="1" height="1"/></svg></body></html>"""
+            )
+        assertFalse(drawn, drawn.contains("evil.example"))
+    }
 
     @Test
     fun `an escape before a CRLF in a style attribute can't hide a fetch`() {
@@ -124,12 +179,17 @@ class DocumentSafetyTest {
     }
 
     @Test
-    fun `Markdown tables that would grow past what a book holds are refused as too big`() {
+    fun `Markdown tables that would grow past what a book holds are refused before they're read`() {
         val table = "|" + "a|".repeat(999) + "\n|" + "-|".repeat(999) + "\n" + "x\n".repeat(700)
+        val told = mutableListOf<Float>()
 
-        val why = refusal(DocumentConverter::readMarkdown, markdown("$table\n$table"))
+        val why = refusal({ DocumentConverter.readMarkdown(it) { told += it } }, markdown(table))
 
         assertEquals(ConvertFailure.TooBig, why)
+        // Refused as soon as the file is read, by the count of what commonmark could make of it.
+        // Parsed, the table's 700,000 cells would make too many elements too, but only once
+        // commonmark held them all, telling how far the page had got as it went.
+        assertEquals(told.toString(), 2, told.size)
     }
 
     @Test
@@ -208,25 +268,47 @@ class DocumentSafetyTest {
     }
 
     @Test
-    fun `a picture that grows too big before it's packed stops the conversion`() {
+    fun `a picture that grows too big before it's packed stops the conversion`() = runBlocking {
         val guide = folder.newFolder("guide")
         val picture = File(guide, "map.png").apply { writeBytes(Samples.PNG) }
-        val web =
-            DocumentConverter.readMarkdown(Samples.text(File(guide, "Guide.md"), "![Map](map.png)"))
+        val source = Samples.text(File(guide, "Guide.md"), "![Map](map.png)")
+        val to = File(folder.root, "Guide.epub")
+        var grown = false
 
-        RandomAccessFile(picture, "rw").use { it.setLength(MAX_ENTRY_BYTES + 1L) }
+        val failure = runCatching {
+            BookConverter().convert(source, BookFormat.Epub, to) { done ->
+                // Once the book is being packed, chapters first, its picture not yet.
+                if (done >= PACKING && !grown) {
+                    RandomAccessFile(picture, "rw").use {
+                        it.setLength(MAX_ENTRY_BYTES + 1L)
+                    }
+                    grown = true
+                }
+            }
+        }
+            .exceptionOrNull()
 
-        val packing = runCatching { web.resources.single().read() }
-        assertTrue(packing.toString(), packing.exceptionOrNull() is IOException)
+        assertTrue(grown)
+        assertEquals(ConvertFailure.Damaged, (failure as? ConvertException)?.why)
+        assertFalse(to.exists())
     }
 
     @Test
     fun `reading a document tells it's started before it reads the file`() {
-        val told = mutableListOf<Float>()
+        val file = markdown("# Notes\n\nWords.")
+        var told = 0
 
-        DocumentConverter.readMarkdown(markdown("# Notes\n\nWords.")) { told += it }
+        // Taken away as it's told the reading has started, the file is gone when it's read.
+        val reading = runCatching {
+            DocumentConverter.readMarkdown(file) { if (++told == 1) file.delete() }
+        }
 
-        assertEquals(0f, told.first())
-        assertEquals(told.sorted(), told)
+        assertTrue(reading.toString(), reading.exceptionOrNull() is FileNotFoundException)
     }
 }
+
+/** The character CSS reads as any other, and Kotlin and Java read as a space. */
+private const val VERTICAL_TAB = 0x0B
+
+/** How far a conversion has got when it starts packing the book it's written up. */
+private const val PACKING = 0.9f

@@ -37,6 +37,20 @@ class ConvertedBooksTest {
     }
 
     @Test
+    fun `converting a book says how far it's got, and opening the one kept says nothing`() =
+        runTest {
+            val valley = book("Valley.fb2")
+            val converting = mutableListOf<Float>()
+            val kept = mutableListOf<Float>()
+
+            books.epubOf(valley, "valley") { converting += it }
+            books.epubOf(valley, "valley") { kept += it }
+
+            assertEquals(listOf(0.5f, 1f), converting)
+            assertEquals(emptyList<Float>(), kept)
+        }
+
+    @Test
     fun `only the books read last are kept`() = runTest {
         val epubs =
             (1..6).map { number ->

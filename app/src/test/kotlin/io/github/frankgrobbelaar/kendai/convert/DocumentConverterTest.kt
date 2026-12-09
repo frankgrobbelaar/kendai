@@ -6,11 +6,9 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.MAX_ENTRY_BYTES
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.library.bookXmlParser
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.RandomAccessFile
 import java.io.StringReader
-import java.util.zip.ZipInputStream
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -625,15 +623,5 @@ Done.
             }
         }
         return namespaces
-    }
-
-    /** The file called [name] in [web] packed as an EPUB, as text. */
-    private fun entryOf(web: WebBook, name: String): String {
-        val epub = ByteArrayOutputStream().also { EpubPacker.pack(web, it) }.toByteArray()
-        return ZipInputStream(epub.inputStream()).use { zip ->
-            // Reading on from the entry found.
-            check(generateSequence { zip.nextEntry }.any { it.name == name }) { "No $name" }
-            zip.readBytes().decodeToString()
-        }
     }
 }

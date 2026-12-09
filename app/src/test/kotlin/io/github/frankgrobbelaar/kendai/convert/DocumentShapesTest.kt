@@ -3,9 +3,7 @@ package io.github.frankgrobbelaar.kendai.convert
 import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.library.Samples
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.zip.ZipInputStream
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -424,8 +422,10 @@ class DocumentShapesTest {
                     """<a href="http://www.example.org">www.example.org</a>."""
             ),
         )
-        assertTrue(body, body.contains("<li>☐ Pack</li>"))
-        assertTrue(body, body.contains("<li>☑ Book</li>"))
+        // Each drawn as text, in the page's colour, rather than as an emoji.
+        val asText = Char(0xFE0E)
+        assertTrue(body, body.contains("<li>☐$asText Pack</li>"))
+        assertTrue(body, body.contains("<li>☑$asText Book</li>"))
         assertTrue(
             body,
             body.contains(
@@ -435,7 +435,9 @@ class DocumentShapesTest {
         assertTrue(body, body.contains("""<li id="fn-1">"""))
         assertTrue(
             body,
-            body.contains("""<a href="chapter-001.xhtml#fnref-1" class="footnote-backref">"""),
+            body.contains(
+                """<a href="chapter-001.xhtml#fnref-1" class="footnote-backref">↩$asText</a>"""
+            ),
         )
     }
 
@@ -465,15 +467,5 @@ class DocumentShapesTest {
         )
         assertFalse(body, body.contains("never"))
         assertTrue(web.style, web.style.contains(".kendai-centre"))
-    }
-
-    /** The file called [name] in [web] packed as an EPUB, as text. */
-    private fun entryOf(web: WebBook, name: String): String {
-        val epub = ByteArrayOutputStream().also { EpubPacker.pack(web, it) }.toByteArray()
-        return ZipInputStream(epub.inputStream()).use { zip ->
-            // Reading on from the entry found.
-            check(generateSequence { zip.nextEntry }.any { it.name == name }) { "No $name" }
-            zip.readBytes().decodeToString()
-        }
     }
 }

@@ -2,10 +2,18 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import android.view.KeyEvent
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -13,9 +21,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -29,6 +43,71 @@ import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
+import kotlinx.coroutines.delay
+
+/**
+ * A book opening: its [title] and the way back at once, and, if it's still opening a moment later,
+ * that it's getting ready, with how far converting it has got, if it's being converted. It covers
+ * the page being made ready under it, taps and all.
+ */
+@Composable
+internal fun OpeningBook(
+    title: String,
+    progress: Float?,
+    eink: Boolean,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var waited by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(GETTING_READY_AFTER_MILLIS)
+        waited = true
+    }
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .pointerInput(Unit) {}
+            .safeDrawingPadding()
+    ) {
+        KendaiTopBar(title = title, onBack = onBack)
+        AnimatedVisibility(
+            visible = waited,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            // A fade smears on e-ink.
+            enter = if (eink) EnterTransition.None else fadeIn(tween(FADE_MILLIS)),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.reader_getting_ready),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (progress != null) {
+                    ProgressLine(
+                        fraction = progress,
+                        track = colors.outlineVariant,
+                        fill = colors.primary,
+                        modifier = Modifier.padding(top = 16.dp).width(160.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * How long a book can take to open before it says it's getting ready: an EPUB opens sooner, and
+ * shows nothing but its title on the way.
+ */
+private const val GETTING_READY_AFTER_MILLIS = 300L
+private const val FADE_MILLIS = 200
 
 /** A book that couldn't be opened, saying why, with the way back. */
 @Composable

@@ -8,7 +8,6 @@ import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLDecoder
-import org.jsoup.Jsoup
 import org.jsoup.nodes.DataNode
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -23,7 +22,8 @@ import org.jsoup.parser.Tag
  * in it, as a form, a video or one whose name has a namespace prefix does, leaving its id on an
  * empty span for links to find, unless it's one that goes with what's in it, as a script or a frame
  * does; but a checkbox, as a task list has, shows as ☐ or ☑. Comments go, as do the attributes it
- * doesn't keep and styles that would fetch something ([DocumentStyles.inAttribute]).
+ * doesn't keep, styles that would fetch something ([DocumentStyles.inAttribute]), and a direction
+ * or a language a browser wouldn't read as one ([directionOf], [languageTagOf]).
  *
  * A link stays one if it leads to the web, an email address or a place in the document, which is
  * pointed at its chapter later. Any other, and an anchor that leads nowhere, becomes a span, or a
@@ -68,9 +68,11 @@ internal class BodyCopy(
             // aren't copied: XML refuses comments HTML allows, such as one holding "--". An <xmp>
             // holds data too, but shows it: its markup, as it's written.
             when (node) {
-                is TextNode -> into.appendChild(TextNode(node.wholeText))
+                is TextNode -> into.appendChild(TextNode(asText(node.wholeText)))
                 is DataNode ->
-                    if (from.normalName() == "xmp") into.appendChild(TextNode(node.wholeData))
+                    if (from.normalName() == "xmp") {
+                        into.appendChild(TextNode(asText(node.wholeData)))
+                    }
                 is Element -> copy(node, into)
             }
         }
@@ -80,7 +82,7 @@ internal class BodyCopy(
         if (++copied % REPORT_EVERY == 0) progress(copied.toFloat() / elements)
         val markup = Markup.of(element.tag().namespace()) ?: Markup.HTML
         val name = element.tagName()
-        val kept = markup.element(name)
+        val kept = keptAs(markup, name, into)
         when {
             markup.drops(name.substringAfterLast(':')) -> dropped(element, markup, into)
             kept == null -> givesWay(element, markup, into)
@@ -97,7 +99,9 @@ internal class BodyCopy(
             markup === Markup.HTML &&
                 element.normalName() == "input" &&
                 element.attr("type").trim().equals("checkbox", ignoreCase = true)
-        if (checkbox) into.appendChild(TextNode(if (element.hasAttr("checked")) "☑" else "☐"))
+        if (checkbox) {
+            into.appendChild(TextNode(asText(if (element.hasAttr("checked")) "☑" else "☐")))
+        }
     }
 
     /** What's in [element], which gives way to it, after its id, on an empty span, if it's HTML. */
@@ -136,24 +140,42 @@ internal class BodyCopy(
     }
 
     /**
-     * Copies [from]'s attributes that [markup] keeps to [to], named as it writes them; a style, or
-     * any of a drawing's, as XML will read it, unless it would fetch something read that way.
-     * `xml:lang` stands in for a missing `lang`.
+     * What the element [name] of [markup] is kept as in [into], as [Markup.element] says, but a
+     * link in a drawing's words, which is a span of them, as a group can't be in words; null if it
+     * isn't.
+     */
+    private fun keptAs(markup: Markup, name: String, into: Element): String? =
+        if (
+            markup === Markup.SVG &&
+                name.equals("a", ignoreCase = true) &&
+                into.normalName() in WORDS
+        ) {
+            "tspan"
+        } else {
+            markup.element(name)
+        }
+
+    /**
+     * Copies [from]'s attributes that [markup] keeps to [to], named as it writes them: a direction
+     * or a language only if a browser reads it as one; a style, or any other of a drawing's, as XML
+     * will read it, unless it would fetch something read that way. `xml:lang` stands in for a
+     * missing `lang`.
      */
     private fun attributes(from: Element, markup: Markup, to: Element) {
         for (attribute in from.attributes()) {
             val name = markup.attribute(attribute.key) ?: continue
             val value =
-                if (name == "style" || markup === Markup.SVG) {
-                    DocumentStyles.inAttribute(attribute.value)
-                } else {
-                    attribute.value
+                when {
+                    name == "dir" -> directionOf(attribute.value)
+                    name == "lang" -> languageTagOf(attribute.value)
+                    name == "style" || markup === Markup.SVG ->
+                        DocumentStyles.inAttribute(attribute.value)
+                    else -> attribute.value
                 }
             if (value != null) to.attributes().put(name, value)
         }
-        val language = from.attr("xml:lang")
-        if (to.attr("lang").isBlank() && language.isNotBlank())
-            to.attributes().put("lang", language)
+        val language = languageTagOf(from.attr("xml:lang"))
+        if (!to.hasAttr("lang") && language != null) to.attributes().put("lang", language)
     }
 
     /**
@@ -219,11 +241,11 @@ internal class BodyCopy(
         urlOf(element.attr("href").ifEmpty { element.attr("xlink:href") })
 
     private companion object {
-        /** How many elements are copied between reports of how far the copy has got. */
-        const val REPORT_EVERY = 1000
-
         /** The parts of a drawing that can point at another part of it. */
         val POINTING = setOf("use", "textPath", "linearGradient", "radialGradient", "pattern")
+
+        /** The parts of a drawing that are words, as their tags read in lower case. */
+        val WORDS = setOf("text", "tspan", "textpath")
     }
 }
 
@@ -231,7 +253,7 @@ internal class BodyCopy(
  * The pictures a document shows from its own [folder], or a folder in it, packed into the book as
  * they're met: those of a kind [pictureTypeOf] tells as they are, and SVG drawings as [drawingOf]
  * copies them. A document's pictures from anywhere else, as on the web, can't come into the book.
- * Each is read only as the book is packed, so they needn't all be in memory at once.
+ * Each is read again as the book is packed, so they needn't all be in memory at once.
  */
 private class DocumentPictures(private val folder: File) {
     private val root = folder.canonicalFile
@@ -269,7 +291,7 @@ private class DocumentPictures(private val folder: File) {
 
     /**
      * What kind of picture [picture] is, or null if it's none a book shows, or too big to read, or
-     * can't be read: one [pictureTypeOf] tells, or an SVG file with a drawing near its start.
+     * can't be read: one [pictureTypeOf] tells, or an SVG file with a drawing a book can take.
      */
     private fun typeOf(picture: File): String? =
         try {
@@ -281,7 +303,7 @@ private class DocumentPictures(private val folder: File) {
                     pictureTypeOf(head)
                         ?: DRAWING.takeIf {
                             picture.extension.equals("svg", ignoreCase = true) &&
-                                SVG.containsMatchIn(head.decodeToString())
+                                drawingIn(picture) != null
                         }
                 }
         } catch (_: IOException) {
@@ -290,18 +312,26 @@ private class DocumentPictures(private val folder: File) {
 
     /**
      * [picture]'s bytes as they're packed, a drawing's as [drawingOf] copies it. Throws an
-     * IOException if it's grown past what a book holds since it was found, or can't be read, or
-     * draws nothing.
+     * IOException if it's grown past what a book holds since it was found, or can't be read, or no
+     * longer draws anything a book can take.
      */
-    private fun bytesOf(picture: File, type: String): ByteArray {
-        val bytes = picture.inputStream().use { it.readUpTo(MAX_ENTRY_BYTES + 1, picture.length()) }
-        if (bytes.size > MAX_ENTRY_BYTES) throw IOException("${picture.name} is too big now")
-        if (type != DRAWING) return bytes
-        val drawing =
-            drawingOf(PlainText.htmlTextOf(bytes), folder)
-                ?: throw IOException("${picture.name} draws nothing")
-        return drawing.toByteArray()
-    }
+    private fun bytesOf(picture: File, type: String): ByteArray =
+        if (type == DRAWING) {
+            drawingIn(picture) ?: throw IOException("${picture.name} draws nothing a book takes")
+        } else {
+            bytesIn(picture) ?: throw IOException("${picture.name} is too big now")
+        }
+
+    /** The drawing in the SVG file [picture], as [drawingOf] copies it, if a book can take it. */
+    private fun drawingIn(picture: File): ByteArray? =
+        bytesIn(picture)?.let { drawingOf(PlainText.htmlTextOf(it), folder) }
+
+    /** [picture]'s bytes, or null if there are more than a book's file can hold. */
+    private fun bytesIn(picture: File): ByteArray? =
+        picture
+            .inputStream()
+            .use { it.readUpTo(MAX_ENTRY_BYTES + 1, picture.length()) }
+            .takeIf { it.size <= MAX_ENTRY_BYTES }
 
     /** The path [src] says, within the document's folder, or null if it's somewhere else. */
     private fun pathOf(src: String): String? {
@@ -318,29 +348,40 @@ private class DocumentPictures(private val folder: File) {
     private companion object {
         /** How much of a file is read to tell what kind of picture it is. */
         const val HEAD = 16 * 1024
-
-        /** Where an SVG file's drawing starts. */
-        val SVG = Regex("""<svg[\s>]""", RegexOption.IGNORE_CASE)
     }
 }
 
 /**
- * The drawing an SVG file's [text] holds, as a book can take it: copied through the same allow-list
- * as a page's drawings, from [folder], with the file's own styles, as far as [DocumentStyles] keeps
- * them. Null if it holds none.
+ * The drawing an SVG file's [text] holds, as a book can take it: parsed as a page is, but with no
+ * more than [MAX_DRAWING_ELEMENTS] elements, and copied through the same allow-list as a page's
+ * drawings, from [folder], with the file's own styles, as far as [DocumentStyles] keeps them; then
+ * written as UTF-8, if it's no bigger than a book's file can be, and XML a reader's parser reads,
+ * as a page has to be. Null if it holds none, or is too big, or wouldn't be XML.
  */
-private fun drawingOf(text: String, folder: File): String? {
-    val file = Jsoup.parse(text)
+private fun drawingOf(text: String, folder: File): ByteArray? {
+    val file =
+        try {
+            DocumentConverter.pageOf(text, most = MAX_DRAWING_ELEMENTS)
+        } catch (_: ConvertException) {
+            return null
+        }
     val styles = DocumentStyles.of(file)
     // The drawing alone is copied, as a page's body is, so nothing else in the file comes with it.
     val svg = file.body().selectFirst("svg") ?: return null
-    val drawing = BodyCopy(folder, "") {}.of(Element("div").appendChild(svg)).child(0)
+    val copy = BodyCopy(folder, "") {}.of(Element("div").appendChild(svg))
     if (styles.isNotEmpty()) {
         val style =
             Element(Tag.valueOf("style", Markup.SVG.namespace, ParseSettings.preserveCase), "")
-        drawing.prependChild(style.appendChild(TextNode(styles)))
+        copy.child(0).prependChild(style.appendChild(TextNode(styles)))
     }
-    return drawing.outerHtml()
+    val written = BoundedText(MAX_ENTRY_BYTES)
+    try {
+        copy.html(written)
+    } catch (_: BoundedText.Full) {
+        return null
+    }
+    val drawing = Xhtml.withoutRefused(written.toString())
+    return drawing.toByteArray().takeIf { it.size <= MAX_ENTRY_BYTES && Xhtml.isXml(drawing) }
 }
 
 /**
@@ -358,8 +399,60 @@ internal fun percentDecoded(text: String): String =
         text
     }
 
+/**
+ * [dir] as a direction XHTML takes, `ltr`, `rtl` or `auto`, whatever case it's written in, or null
+ * if it's none of them, as a browser takes it.
+ */
+internal fun directionOf(dir: String): String? = DIRECTIONS.firstOrNull {
+    it.equals(dir.trim(), ignoreCase = true)
+}
+
+/**
+ * [lang] if it's written as a language tag, as `en`, `en-GB` or `zh-Hant-TW` are, of at most the 35
+ * characters BCP 47 asks readers to take, or else null.
+ */
+internal fun languageTagOf(lang: String): String? =
+    lang.trim().takeIf { it.length <= MAX_LANGUAGE_TAG && LANGUAGE_TAG.matches(it) }
+
+/**
+ * [text] with each ☐, ☑ and ↩ in it drawn as text, in the page's colour, rather than as an emoji,
+ * as Android draws them: each followed by the mark that asks for that, unless it says already how
+ * it's drawn.
+ */
+private fun asText(text: String): String {
+    if (text.none { it in EMOJI_LIKE }) return text
+    return buildString(text.length + 1) {
+        for ((i, character) in text.withIndex()) {
+            append(character)
+            val next = text.getOrNull(i + 1)
+            if (character in EMOJI_LIKE && next != AS_TEXT && next != AS_EMOJI) append(AS_TEXT)
+        }
+    }
+}
+
+/**
+ * The most elements an SVG file's drawing can have, which is read whole, once as it's found and
+ * again as it's packed, while the document's chapters are in memory: a tenth of a page's
+ * ([MAX_ELEMENTS]), which takes 17 MB or so at most. Maps and charts have a few thousand.
+ */
+internal const val MAX_DRAWING_ELEMENTS = 25_000
+
 /** The class of an old page's centred block, which kendai's style centres. */
 internal const val CENTRED = "kendai-centre"
 
 private val OUTSIDE = Regex("^(https?|mailto):", RegexOption.IGNORE_CASE)
 private val SCHEME = Regex("^[a-z][a-z0-9+.-]*:", RegexOption.IGNORE_CASE)
+private val DIRECTIONS = listOf("ltr", "rtl", "auto")
+
+/** How long a language tag can be, as BCP 47 asks every reader to take. */
+private const val MAX_LANGUAGE_TAG = 35
+
+/** A language tag's shape: a language, then subtags, as for a script, a region or a variant. */
+private val LANGUAGE_TAG = Regex("[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*")
+
+/** The characters Android draws as emoji unless asked not to. */
+private const val EMOJI_LIKE = "☐☑↩"
+
+/** What asks for the character before it to be drawn as text, or as an emoji. */
+private val AS_TEXT = Char(0xFE0E)
+private val AS_EMOJI = Char(0xFE0F)

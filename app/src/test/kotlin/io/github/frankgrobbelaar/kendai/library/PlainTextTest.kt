@@ -33,6 +33,14 @@ class PlainTextTest {
     }
 
     @Test
+    fun `a label that isn't the WHATWG's is passed over, and the page is read as its bytes are`() {
+        // UTF-8's é, which UTF-32 and EBCDIC would read as something else.
+        assertEquals("é", read("utf-32", 0xC3, 0xA9))
+        assertEquals("é", read("IBM037", 0xC3, 0xA9))
+        assertEquals("é", read("x-unknown", 0xC3, 0xA9))
+    }
+
+    @Test
     fun `a label is read whatever its case and the spaces around it`() {
         assertEquals("丂", read(" GB2312 ", 0x81, 0x40))
     }

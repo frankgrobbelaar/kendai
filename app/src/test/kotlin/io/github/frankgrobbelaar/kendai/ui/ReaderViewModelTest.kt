@@ -110,13 +110,18 @@ class ReaderViewModelTest {
     private fun TestScope.reader(
         file: File,
         savedState: SavedStateHandle = SavedStateHandle(),
+        title: String = "",
     ): ReaderViewModel {
         val factory = viewModelFactory {
             initializer {
                 ReaderViewModel(
                     application = RuntimeEnvironment.getApplication(),
                     book =
-                        ReadBook(fingerprint = "fingerprint", path = file.invariantSeparatorsPath),
+                        ReadBook(
+                            fingerprint = "fingerprint",
+                            path = file.invariantSeparatorsPath,
+                            title = title,
+                        ),
                     opener = BookOpener(RuntimeEnvironment.getApplication()),
                     places = places,
                     marks = marks,
@@ -149,6 +154,22 @@ class ReaderViewModelTest {
         assertEquals(false, reflowed.scroll)
         assertEquals(ReadingTheme.Paper, reading.look.theme)
         assertEquals(ReadingTheme.Paper.page.toArgb(), reflowed.preferences.backgroundColor?.int)
+    }
+
+    @Test
+    fun `while a book opens, the reader shows it by the title the library gave it`() = readingTest {
+        val book = Samples.epub(File(folder.root, "Moby-Dick.epub"))
+
+        val titled = reader(book, title = "Moby-Dick; or, The Whale")
+        val untitled = reader(book)
+
+        assertEquals(
+            "Moby-Dick; or, The Whale",
+            (titled.state.value as ReaderUiState.Opening).title,
+        )
+        assertEquals("Moby-Dick.epub", (untitled.state.value as ReaderUiState.Opening).title)
+        titled.reading()
+        untitled.reading()
     }
 
     @Test

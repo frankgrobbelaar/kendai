@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.library
 
 import android.util.Log
+import io.github.frankgrobbelaar.kendai.convert.DocumentConverter
 import java.io.File
 import java.io.IOException
 import org.xmlpull.v1.XmlPullParserException
@@ -55,10 +56,13 @@ object BookDetails {
             BookFormat.Cb7,
             BookFormat.Cbt -> ComicDetails.read(file, fallback)
             BookFormat.Txt -> Found(fallback.copy(excerpt = PlainText.excerptOf(file)))
+            // A document's title as its book has it, read from its start.
             BookFormat.Markdown ->
-                Found(fallback.copy(title = PlainText.markdownTitle(file) ?: fallback.title))
+                Found(
+                    fallback.copy(title = DocumentConverter.markdownTitleOf(file) ?: fallback.title)
+                )
             BookFormat.Html ->
-                Found(fallback.copy(title = PlainText.htmlTitle(file) ?: fallback.title))
+                Found(fallback.copy(title = DocumentConverter.htmlTitleOf(file) ?: fallback.title))
             BookFormat.Mobi,
             BookFormat.Azw,
             BookFormat.Azw3 -> KindleDetails.read(file, fallback)

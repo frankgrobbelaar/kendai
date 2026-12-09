@@ -95,9 +95,12 @@ import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.Url
 
-/** A book open in the reader: the file at [path], known by its [fingerprint]. */
+/**
+ * A book open in the reader: the file at [path], known by its [fingerprint], and by the [title] the
+ * library shows it by, if it has one, while it opens.
+ */
 @Serializable
-data class ReadBook(val fingerprint: String, val path: String) : NavKey {
+data class ReadBook(val fingerprint: String, val path: String, val title: String = "") : NavKey {
     /** The file's name, for saying which book couldn't be opened. */
     val name: String
         get() = nameOf(path)
@@ -275,9 +278,33 @@ fun ReaderScreen(
                 is ReaderUiState.Failed -> Failed(state.why, state.name, onBack)
                 is ReaderUiState.Reading -> Reading(state, actions, leaving, onBack)
             }
+            // The book's title and the way back show at once, over the page Readium is making
+            // ready, until it's on the screen.
+            val opening =
+                when (state) {
+                    is ReaderUiState.Opening -> state.title
+                    is ReaderUiState.Reading -> state.title.takeUnless { state.onPage }
+                    is ReaderUiState.Failed -> null
+                }
+            if (opening != null) {
+                OpeningBook(
+                    opening,
+                    (state as? ReaderUiState.Opening)?.progress,
+                    state.eink,
+                    onBack,
+                )
+            }
         }
     }
 }
+
+/** Whether Readium has the book's page on the screen: until it has, it can't say where it is. */
+private val ReaderUiState.Reading.onPage: Boolean
+    get() =
+        when (rendition) {
+            is Rendition.Reflowed -> rendition.state.controller != null
+            is Rendition.Fixed -> rendition.state.controller != null
+        }
 
 /** What's on top of the page, if anything. */
 internal enum class Sheet {

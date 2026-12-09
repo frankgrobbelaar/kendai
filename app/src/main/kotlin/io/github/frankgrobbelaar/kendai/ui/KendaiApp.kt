@@ -271,7 +271,7 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, onChooseFold
             LibraryRoute(
                 onChooseFolders = onChooseFolders,
                 onOpenBook = {
-                    history.open(ReadBook(it.fingerprint, it.path), from = LibraryHome)
+                    history.open(ReadBook(it.fingerprint, it.path, it.title), from = LibraryHome)
                 },
             )
         }

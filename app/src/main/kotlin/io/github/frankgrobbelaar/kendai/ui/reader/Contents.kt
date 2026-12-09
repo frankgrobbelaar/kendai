@@ -124,14 +124,18 @@ fun Locator.readToTheEnd(last: Boolean): Locator =
 val Locator.atTheEnd: Boolean
     get() = (locations.totalProgression ?: 0.0) >= 1.0 && (locations.position ?: 1) > 1
 
-/** The book's contents, deepest last, each line with the page it starts on. */
+/**
+ * The book's contents, deepest last, each line with the page it starts on. Each line's resource is
+ * looked up, not searched for, as a document can have hundreds of chapters and lines.
+ */
 fun contentsOf(toc: List<Link>, readingOrder: List<Link>, pages: Pages): List<ContentsItem> {
-    val resources = readingOrder.map { it.url().removeFragment() }
+    val resources = mutableMapOf<Url, Int>()
+    readingOrder.forEachIndexed { i, link -> resources.putIfAbsent(link.url().removeFragment(), i) }
     val items = mutableListOf<ContentsItem>()
     fun add(links: List<Link>, depth: Int) {
         for (link in links) {
             val href = link.url()
-            val resource = resources.indexOf(href.removeFragment())
+            val resource = resources[href.removeFragment()] ?: -1
             val title = link.title?.trim().orEmpty()
             if (title.isNotEmpty() && resource >= 0) {
                 items += ContentsItem(title, depth, pages.startOf(resource), href, resource)
