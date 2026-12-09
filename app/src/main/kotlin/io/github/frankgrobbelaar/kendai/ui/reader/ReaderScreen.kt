@@ -68,14 +68,11 @@ import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.reader.pages.PagesRoute
 import kotlin.math.abs
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
-import org.readium.navigator.common.Decoration
 import org.readium.navigator.common.HyperlinkListener
 import org.readium.navigator.common.InputListener
 import org.readium.navigator.common.LinkContext
@@ -83,6 +80,7 @@ import org.readium.navigator.common.NavigationController
 import org.readium.navigator.common.OverflowController
 import org.readium.navigator.common.TapContext
 import org.readium.navigator.common.TapEvent
+import org.readium.navigator.common.TextAnchor
 import org.readium.navigator.common.defaultInputListener
 import org.readium.navigator.common.moveLeft
 import org.readium.navigator.common.moveRight
@@ -139,6 +137,7 @@ class ReaderActions(
     /** Says what words the page marked at a place starts with, once they've been read off it. */
     val describeBookmark: (Locator, String) -> Unit,
     val bookmarks: BookmarkActions,
+    val search: SearchActions,
     /** A jump is about to be made, from where the reader is. */
     val jumping: () -> Unit,
     /** Forgets the latest jump, saying where it started, for Back to go there; null if none. */
@@ -229,6 +228,8 @@ private fun ReadiumRoute(
                         rename = viewModel.bookmarks::rename,
                         remove = viewModel.bookmarks::remove,
                     ),
+                search =
+                    SearchActions(find = viewModel.search::start, stop = viewModel.search::stop),
                 jumping = viewModel::jumping,
                 back = viewModel::back,
                 arrived = viewModel::arrived,
@@ -272,6 +273,8 @@ fun ReaderScreen(
 internal enum class Sheet {
     None,
     Contents,
+    /** The search, a page of its own over the book's. */
+    Search,
     Appearance,
     Voices,
 }
@@ -312,17 +315,25 @@ private fun ReflowedReading(
     val screen = LocalView.current
     val pageOnScreen = suspend { controller?.pageInView(state.scrolling, screen) }
     val scope = rememberCoroutineScope()
-    ReaderEffects(state, controller, keeper, barsShown, leaving)
+    val found = rememberFoundMark<Locator> { controller?.location }
+    ReaderEffects(state, controller, keeper, found.words, barsShown, leaving, sheet == Sheet.Search)
     // Once the book is read aloud, the page shows with the read-aloud bar under it.
     LaunchedEffect(speech != null) { if (speech != null) barsShown = false }
     val jumps =
         rememberJumps(keeper, speech != null, state.jumps.latest != null, actions, pageOnScreen)
     val here by rememberBookmarksOnScreen(controller, state.bookmarks)
-    // Going somewhere from a sheet puts it and the bars away.
-    val goFromSheet: (suspend ReflowableWebRenditionController.() -> Unit) -> Unit = { move ->
-        sheet = Sheet.None
-        barsShown = false
-        jumps.jump(move)
+    // Going somewhere from a sheet, or the search, puts it and the bars away, once the book is on
+    // the page to go somewhere in; false until then.
+    fun goFromSheet(
+        landed: () -> Unit = {},
+        move: suspend ReflowableWebRenditionController.() -> Unit,
+    ): Boolean {
+        val going = jumps.jump(landed, move)
+        if (going) {
+            sheet = Sheet.None
+            barsShown = false
+        }
+        return going
     }
     Box(modifier.fillMaxSize()) {
         Page(
@@ -355,8 +366,32 @@ private fun ReflowedReading(
         actions = actions,
         onGo = { item -> goFromSheet { goTo(item.href) } },
         onBookmark = { goFromSheet { goTo(ReflowableWebGoLocation(it.locator)) } },
+        // The words are marked on their page, which Readium finds them on by their text, once the
+        // jump there is under way.
+        onFind = { find ->
+            if (!goFromSheet(found.goingTo(find.at)) { goTo(goLocationOf(find.at)) }) found.clear()
+        },
         onDismiss = { sheet = Sheet.None },
     )
+}
+
+/**
+ * Where Readium goes for the words a search [found]. Readium looks for the two letters either side
+ * of where its anchor splits their quote, exactly, and tells the same two apart elsewhere by the
+ * text around them. Split before the words, as Readium splits a quote, one would be the text's
+ * before them, which the search reads with a space where the page may have none, as between
+ * paragraphs; split after the words' first letter, both are theirs, as they are on the page.
+ */
+private fun goLocationOf(found: Locator): ReflowableWebGoLocation {
+    val words = found.text.highlight.orEmpty()
+    return ReflowableWebGoLocation(found)
+        .copy(
+            textAnchor =
+                TextAnchor(
+                    textBefore = found.text.before.orEmpty() + words.take(1),
+                    textAfter = words.drop(1) + found.text.after.orEmpty(),
+                )
+        )
 }
 
 /**
@@ -374,10 +409,18 @@ private class ReflowedJumps(
     /** A link to elsewhere in the book is a jump too. */
     val links = LinkJumps { url -> jump { goTo(url) } }
 
-    fun jump(move: suspend ReflowableWebRenditionController.() -> Unit) {
-        if (keeper == null) return
+    /**
+     * Makes [move] as a jump Back can undo, and calls [landed] once it's over; false, doing
+     * nothing, until Readium has the book on the page.
+     */
+    fun jump(
+        landed: () -> Unit = {},
+        move: suspend ReflowableWebRenditionController.() -> Unit,
+    ): Boolean {
+        if (keeper == null) return false
         actions.jumping()
-        travel(keeper, move)
+        travel(keeper, landed, move)
+        return true
     }
 
     /** A jump [progression] of the way through the book, along the page bar. */
@@ -395,10 +438,11 @@ private class ReflowedJumps(
 
     /**
      * Makes [move], and says it arrived once it's over, however it ends: even if it never started,
-     * or Readium never finished it, so the next pages read count again.
+     * or Readium never finished it, so the next pages read count again. Then it calls [landed].
      */
     private fun travel(
         keeper: PlaceKeeper,
+        landed: () -> Unit = {},
         move: suspend ReflowableWebRenditionController.() -> Unit,
     ) {
         val aloud = readingAloud()
@@ -409,7 +453,10 @@ private class ReflowedJumps(
                 settle()
                 if (aloud) actions.readAloud.from(pageOnScreen())
             }
-            .invokeOnCompletion { actions.arrived() }
+            .invokeOnCompletion {
+                actions.arrived()
+                landed()
+            }
     }
 }
 
@@ -658,8 +705,8 @@ internal fun BoxScope.PageFoot(
 }
 
 /**
- * The sheet that's open over the page, if any: the contents and bookmarks, the appearance or the
- * voices; or why the book can't be read aloud.
+ * The sheet that's open over the page, if any: the contents and bookmarks, the search, the
+ * appearance or the voices; or why the book can't be read aloud.
  */
 @Composable
 internal fun Sheets(
@@ -668,10 +715,18 @@ internal fun Sheets(
     actions: ReaderActions,
     onGo: (ContentsItem) -> Unit,
     onBookmark: (BookmarkRow) -> Unit,
+    onFind: (FoundRow<Locator>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     when (sheet) {
         Sheet.None -> Unit
+        Sheet.Search ->
+            SearchPage(
+                search = state.search,
+                actions = actions.search,
+                onGo = onFind,
+                onClose = onDismiss,
+            )
         Sheet.Contents ->
             ContentsSheet(
                 title = state.title,
@@ -748,6 +803,7 @@ internal fun BoxScope.Bars(
             bookmarked = bookmarked,
             onBack = onBack,
             onContents = { onSheet(Sheet.Contents) },
+            onSearch = { onSheet(Sheet.Search) },
             onBookmark = onBookmark,
             onAppearance =
                 { onSheet(Sheet.Appearance) }.takeIf { state.rendition is Rendition.Reflowed },
@@ -776,53 +832,36 @@ internal fun BoxScope.Bars(
 
 /**
  * What the reader does around the page: turns pages with the volume keys and page-turn buttons,
- * except that the volume keys set the volume while the book is read aloud; follows the voice
- * reading it; and hides Android's bars with its own, bringing them back as the book is left.
+ * except that the volume keys set the volume while the book is read aloud, and the keys are the
+ * search's while it's [searching]; marks the sentence being read aloud and the words [found] that
+ * the reader went to; follows the voice; and hides Android's bars with its own, bringing them back
+ * as the book is left.
  */
 @Composable
 private fun ReaderEffects(
     state: ReaderUiState.Reading,
     controller: ReflowableWebRenditionController?,
     keeper: PlaceKeeper?,
+    found: Locator?,
     barsShown: Boolean,
     leaving: Boolean,
+    searching: Boolean,
 ) {
     val sentence = (state.readAloud as? ReadAloudUi.On)?.speech?.sentence
-    PageKeys(arrowsTurnPages = !barsShown, volumeTurnsPages = sentence == null) { pageTurn ->
-        keeper?.move { turn(pageTurn) }
+    if (!searching) {
+        PageKeys(arrowsTurnPages = !barsShown, volumeTurnsPages = sentence == null) { pageTurn ->
+            keeper?.move { turn(pageTurn) }
+        }
     }
     ImmersiveBars(shown = barsShown || leaving)
-    FollowTheVoice(
-        controller = controller,
-        keeper = keeper,
-        sentence = sentence,
-        style = sentenceMark(state.look.theme, state.eink),
-    )
-}
-
-/**
- * The page follows the voice: the [sentence] being read aloud is marked in [style], and the page
- * turns to it as each one starts. Nothing is marked once the book isn't read aloud.
- */
-@Composable
-private fun FollowTheVoice(
-    controller: ReflowableWebRenditionController?,
-    keeper: PlaceKeeper?,
-    sentence: Locator?,
-    style: Decoration.Style,
-) {
     // Until Readium has the book on the page.
     if (controller == null || keeper == null) return
-    LaunchedEffect(controller, sentence, style) {
-        val location = sentence?.let { ReflowableWebDecorationLocation(it) }
+    val style = pageMark(state.look.theme, state.eink)
+    LaunchedEffect(controller, sentence, found, style) {
         controller.decorations =
-            if (location == null) persistentMapOf()
-            else
-                persistentMapOf(
-                    READ_ALOUD to
-                        persistentListOf(Decoration(Decoration.Id(READ_ALOUD), location, style))
-                )
+            marksOn(sentence, found, style) { ReflowableWebDecorationLocation(it) }
     }
+    // The page follows the voice, turning to each sentence as it starts.
     LaunchedEffect(keeper, sentence) { keeper.follow(sentence) }
 }
 
@@ -843,9 +882,6 @@ private suspend fun ReflowableWebRenditionController.pageInView(
         firstLetter = screen.firstLetterOnScreen(href),
     )
 }
-
-/** The name of read-aloud's decoration, marking the sentence being read. */
-internal const val READ_ALOUD = "read-aloud"
 
 /** Left and right follow the screen, so in a right-to-left book left is forward. */
 internal suspend fun OverflowController.turn(turn: PageTurn) =

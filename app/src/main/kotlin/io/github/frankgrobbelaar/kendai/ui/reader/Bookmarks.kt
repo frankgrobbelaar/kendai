@@ -32,10 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +50,7 @@ import io.github.frankgrobbelaar.kendai.places.Bookmark
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
 import io.github.frankgrobbelaar.kendai.ui.theme.Literata
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
@@ -318,17 +317,6 @@ private fun Renaming(
                 onClick = { onSave(typed.text.toString()) },
             )
         }
-    }
-}
-
-/** A hairline under a row of the list. */
-@Composable
-private fun Modifier.ruleUnder(): Modifier {
-    val rule = MaterialTheme.colorScheme.outlineVariant
-    val width = Washi.ruleWidth
-    return drawBehind {
-        val y = size.height - width.toPx() / 2
-        drawLine(rule, Offset(0f, y), Offset(size.width, y), width.toPx())
     }
 }
 

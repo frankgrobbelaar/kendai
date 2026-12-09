@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
+import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.MAX_ZOOM
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
@@ -76,8 +77,13 @@ internal class TurningPagesState(start: Int, private val scope: CoroutineScope) 
         }
     }
 
-    override fun goTo(page: Int) {
-        val spreads = spreads ?: return
+    override fun goTo(page: Int, words: PageBox?) {
+        val spreads = spreads
+        // Before the spreads are known, the pager starts there once they are.
+        if (spreads == null) {
+            pending = page
+            return
+        }
         scope.launch { pager.scrollToPage(spreads.indexOf(page)) }
     }
 

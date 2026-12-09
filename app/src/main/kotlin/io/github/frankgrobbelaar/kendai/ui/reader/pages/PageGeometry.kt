@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.MAX_ZOOM
 import io.github.frankgrobbelaar.kendai.places.PagePlace
@@ -107,6 +108,36 @@ internal class PageColumn(
         return Scroll(row, (place.y * heights[row] * zoom).roundToInt())
     }
 
+    /**
+     * The scroll and pan at [zoom] that show [words] on [page]: their top a third of the way down
+     * the screen, if they're lower, with the page still across the middle of the screen, as the
+     * page being read is; and across, their middle in the middle of the screen, as far as the pages
+     * pan, unless they're on the screen already at [panX]. Without [words], the top of the page.
+     */
+    fun scrollToSee(page: Int, words: PageBox?, zoom: Float, panX: Float): Zoomed {
+        val row = spreads.indexOf(page)
+        val tall = heights[row] * zoom
+        val below = (words?.top ?: 0f) * tall - height * SEEN_AT
+        val offset = below.coerceAtMost(tall - height / 2).coerceAtLeast(0f)
+        return Zoomed(Scroll(row, offset.roundToInt()), panToSee(page, words, zoom, panX))
+    }
+
+    private fun panToSee(page: Int, words: PageBox?, zoom: Float, panX: Float): Float {
+        if (words == null) return panX
+        val left = (leftOf(page) + words.left * pageWidths[page]) * zoom
+        val right = (leftOf(page) + words.right * pageWidths[page]) * zoom
+        if (left >= panX && right <= panX + width) return panX
+        return ((left + right) / 2 - width / 2).coerceIn(0f, maxPan(zoom))
+    }
+
+    /** How far across the screen [page] starts, before zooming: a row's pages are in its middle. */
+    private fun leftOf(page: Int): Float {
+        val pages = spreads.pagesOf(spreads.indexOf(page))
+        val across = pages.sumOf { pageWidths[it].toDouble() }.toFloat()
+        val before = (pages.first until page).sumOf { pageWidths[it].toDouble() }.toFloat()
+        return (width - across) / 2 + before
+    }
+
     /** Where the screen is in the book at this scroll, zoom and pan. */
     fun placeAt(scroll: Scroll, zoom: Float, panX: Float): PagePlace {
         val at = rowAt(positionOf(scroll, zoom), zoom)
@@ -154,6 +185,9 @@ internal class PageColumn(
         return Scroll(row, (position - starts[row] * zoom).roundToInt().coerceAtLeast(0))
     }
 }
+
+/** How far down the screen words gone to are brought, as a share of the screen. */
+private const val SEEN_AT = 1 / 3f
 
 /**
  * The tallest a zoomed row is laid out, in pixels: Compose lays out nothing taller than 65,534

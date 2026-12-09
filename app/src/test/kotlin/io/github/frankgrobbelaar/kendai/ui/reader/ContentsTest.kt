@@ -38,6 +38,16 @@ class ContentsTest {
     }
 
     @Test
+    fun `a place in a resource is on the page that far through it`() {
+        assertEquals(2, pages.pageIn(1, 0.0))
+        assertEquals(3, pages.pageIn(1, 0.5))
+        assertEquals(4, pages.pageIn(1, 1.0))
+        // No sum through the book on the way: 4 of 8 pages is exactly the fifth's start.
+        assertEquals(5, pages.pageIn(2, 0.0))
+        assertEquals(8, pages.pageIn(2, 0.99))
+    }
+
+    @Test
     fun `a place in a resource is as far through the book as it is through the resource's pages`() {
         // Halfway through the first chapter's 3 pages is 1.5 pages after the cover's 1: 2.5 of 8.
         assertEquals(2.5 / 8, pages.progressionOf(1, 0.5), 0.0)

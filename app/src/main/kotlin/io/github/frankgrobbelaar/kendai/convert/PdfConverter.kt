@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.convert
 import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import io.github.frankgrobbelaar.kendai.books.Container
+import io.github.frankgrobbelaar.kendai.books.PdfiumText
 import io.github.frankgrobbelaar.kendai.books.pdfOutlineOf
 import io.github.frankgrobbelaar.kendai.books.pdfTitleOf
 import io.github.frankgrobbelaar.kendai.library.BookDetails
@@ -119,7 +120,7 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
     private fun linesOf(text: PdfTextPage, height: Float): List<PdfLine> {
         val count = text.textPageCountChars()
         if (count <= 0) return emptyList()
-        val chars = PageText.of(text, count)
+        val chars = PdfiumText.of(text, count)
         return LINE.findAll(chars.text)
             .mapNotNull { lineOf(text, chars, it.range, height) }
             .toList()
@@ -132,7 +133,7 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
      */
     private fun lineOf(
         text: PdfTextPage,
-        chars: PageText,
+        chars: PdfiumText,
         range: IntRange,
         height: Float,
     ): PdfLine? {
@@ -175,7 +176,7 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
      * How big [range]'s letters are, by how tall one of them is drawn: an "h" or a capital is about
      * seven tenths of the size, and an "x" a little under half. Null if there's none of them.
      */
-    private fun measuredSize(text: PdfTextPage, chars: PageText, range: IntRange): Float? =
+    private fun measuredSize(text: PdfTextPage, chars: PdfiumText, range: IntRange): Float? =
         MEASURES.firstNotNullOfOrNull { (letters, share) ->
             range
                 .firstOrNull { chars.text[it] in letters }
@@ -260,63 +261,5 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
         /** How much of a page has to be inked to show anything. */
         private const val SHOWS = 0.01f
         private const val INK = 224
-    }
-}
-
-/**
- * A page's text as PDFium reads it, and which of PDFium's characters each of its own is: PDFium
- * counts a letter outside Unicode's first plane as one character, and Kotlin as two.
- */
-private class PageText(val text: String, private val indices: IntArray?) {
-    /** Which of PDFium's characters is at [offset] in [text]. */
-    fun indexAt(offset: Int): Int = indices?.get(offset) ?: offset
-
-    companion object {
-        /**
-         * [text]'s [count] characters, read at once, or a letter at a time if what's read at once
-         * doesn't add up to them.
-         */
-        fun of(text: PdfTextPage, count: Int): PageText {
-            val whole = text.textPageGetText(0, count)
-            return when {
-                whole == null -> aLetterAtATime(text, count)
-                whole.length == count -> PageText(whole, null)
-                whole.codePointCount(0, whole.length) == count -> PageText(whole, indicesOf(whole))
-                else -> aLetterAtATime(text, count)
-            }
-        }
-
-        /**
-         * [text] read a letter at a time, each as PDFium spells it: a letter it can't spell shows
-         * as nothing, and one outside Unicode's first plane, which Kotlin spells with two of its
-         * characters, as one that's missing. PdfiumAndroidKt cuts that letter's number down to
-         * Kotlin's size, so it isn't read as a number.
-         */
-        private fun aLetterAtATime(text: PdfTextPage, count: Int): PageText =
-            PageText(
-                String(
-                    CharArray(count) {
-                        val letter = text.textPageGetText(it, 1).orEmpty()
-                        if (letter.isEmpty()) NOTHING else letter.singleOrNull() ?: MISSING
-                    }
-                ),
-                null,
-            )
-
-        private fun indicesOf(text: String): IntArray {
-            val indices = IntArray(text.length)
-            var index = 0
-            for (offset in text.indices) {
-                indices[offset] = index
-                // The first half of a pair is the same character as the second.
-                if (!text[offset].isHighSurrogate()) index++
-            }
-            return indices
-        }
-
-        private const val MISSING = '�'
-
-        /** A character that stands for nothing, which tidying the lines leaves out. */
-        private const val NOTHING = '\u0000'
     }
 }

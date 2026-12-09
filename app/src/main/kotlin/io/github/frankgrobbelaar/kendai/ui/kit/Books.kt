@@ -25,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -299,18 +298,9 @@ fun bookCountLabel(count: BookCount): String =
 /** A row in a list: at least 70 dp tall, above a hairline, as the design's rows are. */
 @Composable
 private fun ListRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    val rule = MaterialTheme.colorScheme.outlineVariant
-    val width = Washi.ruleWidth
     Row(
         modifier =
-            modifier
-                .fillMaxWidth()
-                .heightIn(min = 70.dp)
-                .drawBehind {
-                    val y = size.height - width.toPx() / 2
-                    drawLine(rule, Offset(0f, y), Offset(size.width, y), width.toPx())
-                }
-                .padding(vertical = 8.dp),
+            modifier.fillMaxWidth().heightIn(min = 70.dp).ruleUnder().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         content = content,

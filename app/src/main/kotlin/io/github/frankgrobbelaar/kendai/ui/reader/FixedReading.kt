@@ -36,8 +36,6 @@ import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.speech.PageInView
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -75,7 +73,9 @@ internal fun FixedReading(
     var sheet by rememberSaveable { mutableStateOf(Sheet.None) }
     val controller = rendition.state.controller
     val speech = (state.readAloud as? ReadAloudUi.On)?.speech
-    FixedEffects(state, controller, barsShown, leaving, actions.onLocation)
+    val found = rememberFoundMark<Locator> { controller?.location }
+    val searching = sheet == Sheet.Search
+    FixedEffects(state, controller, found.words, barsShown, leaving, searching, actions.onLocation)
     // Once the book is read aloud, the page shows with the read-aloud bar under it.
     LaunchedEffect(speech != null) { if (speech != null) barsShown = false }
     val jumps =
@@ -87,11 +87,15 @@ internal fun FixedReading(
             pages = rendition.pages,
         )
     val here by rememberBookmarksShown(controller, rendition, state.bookmarks)
-    // Going somewhere from a sheet puts it and the bars away.
-    val goFromSheet: (Url) -> Unit = { href ->
-        sheet = Sheet.None
-        barsShown = false
-        jumps.jump(href)
+    // Going somewhere from a sheet, or the search, puts it and the bars away, once the book is on
+    // the page to go somewhere in; false until then.
+    fun goFromSheet(href: Url, landed: () -> Unit = {}): Boolean {
+        val going = jumps.jump(href, landed)
+        if (going) {
+            sheet = Sheet.None
+            barsShown = false
+        }
+        return going
     }
     BoxWithConstraints(modifier.fillMaxSize().background(state.desk)) {
         // Two pages side by side on a wide screen, unless the reader chose.
@@ -130,6 +134,10 @@ internal fun FixedReading(
         actions = actions,
         onGo = { item -> goFromSheet(item.href) },
         onBookmark = { bookmark -> goFromSheet(bookmark.locator.href) },
+        // The words are marked once the jump to their page is under way.
+        onFind = { find ->
+            if (!goFromSheet(find.at.href, landed = found.goingTo(find.at))) found.clear()
+        },
         onDismiss = { sheet = Sheet.None },
     )
 }
@@ -154,10 +162,15 @@ private class FixedJumps(
      */
     val links = LinkJumps(inBook = { pageServedAt(it, pages) }, jumpTo = ::jump)
 
-    fun jump(href: Url) {
-        if (controller == null) return
+    /**
+     * Goes to the page at [href] as a jump Back can undo, and calls [landed] once it's there;
+     * false, doing nothing, until Readium has the book on the page.
+     */
+    fun jump(href: Url, landed: () -> Unit = {}): Boolean {
+        if (controller == null) return false
         actions.jumping()
-        travel(controller, href)
+        travel(controller, href, landed)
+        return true
     }
 
     /** A jump [progression] of the way through the book, along the page bar. */
@@ -174,9 +187,13 @@ private class FixedJumps(
 
     /**
      * Goes to the page at [href], and says it arrived once that's over, however it ends: even if it
-     * never started, or Readium never finished it.
+     * never started, or Readium never finished it. Then it calls [landed].
      */
-    private fun travel(controller: FixedWebRenditionController, href: Url) {
+    private fun travel(
+        controller: FixedWebRenditionController,
+        href: Url,
+        landed: () -> Unit = {},
+    ) {
         val aloud = readingAloud()
         if (aloud) actions.readAloud.hold()
         scope
@@ -187,7 +204,10 @@ private class FixedJumps(
                 controller.settle()
                 if (aloud) actions.readAloud.from(wholePage(href))
             }
-            .invokeOnCompletion { actions.arrived() }
+            .invokeOnCompletion {
+                actions.arrived()
+                landed()
+            }
     }
 }
 
@@ -393,29 +413,34 @@ private fun BoxScope.FixedBars(
 
 /**
  * What the reader does around the pages: turns them with the volume keys and page-turn buttons,
- * except that the volume keys set the volume while the book is read aloud; says where the reader is
- * as they move, unless the book is [leaving]; follows the voice; and hides Android's bars with its
- * own, bringing them back as the book is left.
+ * except that the volume keys set the volume while the book is read aloud, and the keys are the
+ * search's while it's [searching]; says where the reader is as they move, unless the book is
+ * [leaving]; marks the sentence being read aloud and the words [found] that the reader went to;
+ * follows the voice; and hides Android's bars with its own, bringing them back as the book is left.
  */
 @Composable
 private fun FixedEffects(
     state: ReaderUiState.Reading,
     controller: FixedWebRenditionController?,
+    found: Locator?,
     barsShown: Boolean,
     leaving: Boolean,
+    searching: Boolean,
     onLocation: (Locator) -> Unit,
 ) {
     val sentence = (state.readAloud as? ReadAloudUi.On)?.speech?.sentence
     val scope = rememberCoroutineScope()
-    PageKeys(arrowsTurnPages = !barsShown, volumeTurnsPages = sentence == null) { turn ->
-        controller?.let { scope.launch { it.turn(turn) } }
+    if (!searching) {
+        PageKeys(arrowsTurnPages = !barsShown, volumeTurnsPages = sentence == null) { turn ->
+            controller?.let { scope.launch { it.turn(turn) } }
+        }
     }
     ImmersiveBars(shown = barsShown || leaving)
     // Once Readium has the book on the page.
     controller?.let {
         ReportMoves(it, state.whereabouts.pages, leaving, onLocation)
         // The pages keep their own colours, light as a rule, so the mark is the light looks' one.
-        FollowTheVoiceOnPages(it, sentence, sentenceMark(ReadingTheme.Paper, state.eink))
+        FollowTheVoiceOnPages(it, sentence, found, pageMark(ReadingTheme.Paper, state.eink))
     }
 }
 
@@ -441,24 +466,21 @@ private fun ReportMoves(
 }
 
 /**
- * The pages follow the voice: the [sentence] being read aloud is marked in [style], and the book
- * turns to its page as each one starts. Nothing is marked once the book isn't read aloud.
+ * The pages follow the voice: the [sentence] being read aloud is marked in [style], as are the
+ * words [found] that the reader went to, and the book turns to the sentence's page as each one
+ * starts.
  */
 @Composable
 private fun FollowTheVoiceOnPages(
     controller: FixedWebRenditionController,
     sentence: Locator?,
+    found: Locator?,
     style: Decoration.Style,
 ) {
-    LaunchedEffect(controller, sentence, style) {
-        val location = sentence?.let { FixedWebDecorationLocation(it) }
-        controller.decorations =
-            if (location == null) persistentMapOf()
-            else
-                persistentMapOf(
-                    READ_ALOUD to
-                        persistentListOf(Decoration(Decoration.Id(READ_ALOUD), location, style))
-                )
+    LaunchedEffect(controller, sentence, found, style) {
+        controller.decorations = marksOn(sentence, found, style) { FixedWebDecorationLocation(it) }
+    }
+    LaunchedEffect(controller, sentence) {
         // Going to a page that's shown already leaves it be.
         sentence?.let { controller.goTo(FixedWebGoLocation(it.href.removeFragment())) }
     }

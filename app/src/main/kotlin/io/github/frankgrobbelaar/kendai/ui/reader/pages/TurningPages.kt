@@ -24,6 +24,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.books.PageBox
+import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.books.fitted
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
@@ -33,7 +35,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /**
  * Pages turned one spread at a time, as on the design's comic board: each spread as big as fits, a
  * page alone or two side by side, with the cover alone; right to left for manga. Swiping turns, or
- * in e-ink, where pages don't slide, a swipe turns at once. Pinching or double-tapping zooms.
+ * in e-ink, where pages don't slide, a swipe turns at once. Pinching or double-tapping zooms. The
+ * words [found] in a PDF that the reader went to are marked on their page.
  */
 @Composable
 internal fun TurningPages(
@@ -45,6 +48,7 @@ internal fun TurningPages(
     pictures: PagePictures,
     eink: Boolean,
     comic: Boolean,
+    found: PdfFound?,
     onMove: (place: PagePlace, showing: IntRange) -> Unit,
     onTap: (PageTurn?) -> Unit,
     modifier: Modifier = Modifier,
@@ -93,6 +97,7 @@ internal fun TurningPages(
             pictures = pictures,
             comic = comic,
             shadows = !eink,
+            found = found,
         )
     }
 }
@@ -111,6 +116,7 @@ private fun Spread(
     pictures: PagePictures,
     comic: Boolean,
     shadows: Boolean,
+    found: PdfFound?,
 ) {
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -148,6 +154,7 @@ private fun Spread(
                         pictures = pictures,
                         comic = comic,
                         shadows = shadows,
+                        marks = found.boxesOn(page),
                         modifier = Modifier.align(toSpine),
                     )
                 }
@@ -169,6 +176,7 @@ private fun SpreadPage(
     pictures: PagePictures,
     comic: Boolean,
     shadows: Boolean,
+    marks: List<PageBox>,
     modifier: Modifier = Modifier,
 ) {
     val picture by rememberPicture(pictures, page, slot)
@@ -184,6 +192,7 @@ private fun SpreadPage(
         pictures = pictures,
         paper = !comic,
         description = stringResource(R.string.reader_page_alone, page + 1),
+        marks = marks,
         modifier =
             modifier
                 .then(

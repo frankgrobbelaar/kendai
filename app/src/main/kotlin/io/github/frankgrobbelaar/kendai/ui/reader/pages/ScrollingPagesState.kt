@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
+import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import kotlinx.coroutines.CoroutineScope
@@ -118,9 +119,16 @@ internal class ScrollingPagesState(start: PagePlace, private val scope: Coroutin
         scope.launch { list.animateScrollBy(by) }
     }
 
-    override fun goTo(page: Int) {
-        val column = column ?: return
-        list.requestScrollToItem(column.spreads.indexOf(page), 0)
+    override fun goTo(page: Int, words: PageBox?) {
+        val column = column
+        // Before the pages are laid out, they're laid out there.
+        if (column == null) {
+            pending = PagePlace(page)
+            return
+        }
+        val seen = column.scrollToSee(page, words, zoom, panX)
+        panX = seen.panX
+        list.requestScrollToItem(seen.scroll.row, seen.scroll.offset)
     }
 
     companion object {

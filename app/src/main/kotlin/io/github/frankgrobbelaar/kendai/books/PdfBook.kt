@@ -3,7 +3,10 @@ package io.github.frankgrobbelaar.kendai.books
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.ParcelFileDescriptor
+import io.legere.pdfiumandroid.PdfPage
+import io.legere.pdfiumandroid.PdfTextPage
 import io.legere.pdfiumandroid.api.Size
 import io.legere.pdfiumandroid.core.unlocked.PdfDocumentU
 import io.legere.pdfiumandroid.core.unlocked.PdfiumCoreU
@@ -11,6 +14,8 @@ import io.legere.pdfiumandroid.suspend.PdfDocumentKt
 import io.legere.pdfiumandroid.suspend.PdfiumCoreKt
 import java.io.File
 import java.io.IOException
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -19,8 +24,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * A PDF, read with PDFium. PDFium does one thing at a time across the app, and a document mustn't
- * close while one of its pages is being drawn, so drawing and closing take turns, away from the
- * main thread: waiting for PDFium can take a while when the library is reading another PDF.
+ * close while one of its pages is being drawn or read, so drawing, reading and closing take turns,
+ * away from the main thread: waiting for PDFium can take a while when the library is reading
+ * another PDF.
  */
 internal class PdfBook
 private constructor(
@@ -28,7 +34,7 @@ private constructor(
     override val title: String?,
     override val aspects: List<Float>,
     override val outline: List<OutlineEntry>,
-) : PagedBook {
+) : PagedBook, PdfText {
     private val turns = Mutex()
     private var closed = false
 
@@ -69,6 +75,22 @@ private constructor(
                 }
             }
         }
+
+    override suspend fun <T> readText(index: Int, read: (PdfPageText) -> T): T? = turns.withLock {
+        if (closed) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                // PdfiumAndroidKt doesn't take PDFium's turn for everything that reads text, so
+                // the page takes it for all its reading.
+                PdfiumCoreU.lock.withLockBlocking {
+                    document.getDocument().openPage(index)?.use { page ->
+                        page.openTextPage().use { text -> read(OpenPageText(page, text)) }
+                    } ?: read(NoText)
+                }
+            }
+        }
+    }
 
     override suspend fun close() {
         withContext(NonCancellable + Dispatchers.IO) {
@@ -129,6 +151,57 @@ private constructor(
         private const val MOST_SLENDER = 20f
     }
 }
+
+/** A page's text that PDFium has open, which can say where its letters are drawn. */
+private class OpenPageText(private val page: PdfPage, private val textPage: PdfTextPage) :
+    PdfPageText {
+    private val letters =
+        textPage.textPageCountChars().takeIf { it > 0 }?.let { PdfiumText.of(textPage, it) }
+
+    override val text: String = letters?.text.orEmpty()
+
+    override fun boxesOf(ranges: List<IntRange>): List<List<PageBox>> {
+        val letters = letters ?: return ranges.map { emptyList() }
+        // PDFium's characters for each range: where it starts, and how many.
+        val wanted =
+            ranges
+                .flatMap { range ->
+                    val first = letters.indexAt(range.first)
+                    listOf(first, letters.indexAt(range.last) - first + 1)
+                }
+                .toIntArray()
+        val drawn = textPage.textPageGetRectsForRanges(wanted).orEmpty().groupBy { it.rangeStart }
+        return ranges.indices.map { range ->
+            drawn[wanted[range * 2]].orEmpty().mapNotNull { boxOf(it.rect) }
+        }
+    }
+
+    /**
+     * [rect], in the page's own measures, as a share of the page as it's drawn, turned as the page
+     * says it's turned; null if PDFium can't place it, as a damaged PDF's letters can be.
+     */
+    private fun boxOf(rect: RectF): PageBox? {
+        val drawn = page.mapRectToDevice(0, 0, BOX_SCALE, BOX_SCALE, 0, rect)
+        if (drawn.left < 0 && drawn.right < 0) return null
+        val scale = BOX_SCALE.toFloat()
+        return PageBox(
+            left = min(drawn.left, drawn.right) / scale,
+            top = min(drawn.top, drawn.bottom) / scale,
+            right = max(drawn.left, drawn.right) / scale,
+            bottom = max(drawn.top, drawn.bottom) / scale,
+        )
+    }
+}
+
+/** A page PDFium can't open, which has no text. */
+private object NoText : PdfPageText {
+    override val text = ""
+
+    override fun boxesOf(ranges: List<IntRange>): List<List<PageBox>> = ranges.map { emptyList() }
+}
+
+/** How big a page is taken to be to place its letters on it: fine enough to be exact. */
+private const val BOX_SCALE = 1_000_000
 
 /**
  * [file]'s outline, deepest last, without lines that go nowhere in it. PdfiumAndroidKt's own walk

@@ -19,7 +19,7 @@ lands on `main`:
 | 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | Done: PDFs and comics on kendai's own page reader, and fixed-layout EPUBs on Readium's, in 0.6.0 |
 | 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | Done: version 0.1.0, the downloads page, updates in Settings, and books kept offline |
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | In progress: FB2, in 0.2.0 |
-| 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | In progress: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0 |
+| 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | In progress: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
@@ -111,14 +111,11 @@ EPUB to AZW3 stays on hold, as above.
 - **A chapter without a `<head>`** shows a blank page, or Chrome's "Webpage not available":
   Readium adds its styles there and gives up on a page that has none. Such a book is invalid and
   rare; kendai could add the missing head as it serves the page, with polish.
-- **Search in PDFs** comes with the reader's search in iteration 7; comics have no text to
-  search.
 - **A comic's double pages** are shown as one picture, as big as fits. Splitting a double page
   into its halves, or giving it a spread of its own, can come with polish.
 - **PDF links and text selection** aren't followed or offered yet: pages are pictures for now.
-- **The reader's other tools:** search in the bars, Settings › Reading defaults (pages or
-  scrolling for each kind, the volume keys, keeping the screen on) and the contents sheet's
-  Highlights tab: iteration 7.
+- **The reader's other tools:** Settings › Reading defaults (pages or scrolling for each kind, the
+  volume keys, keeping the screen on) and the contents sheet's Highlights tab: iteration 7.
 - **A bookmark's first words** are read off the page Readium shows, so a fixed-layout EPUB's,
   a PDF's and a comic's bookmarks have none and go by their page. A PDF's could come from its
   text, with the PDF tools.

@@ -19,9 +19,12 @@ import io.github.frankgrobbelaar.kendai.ReadingLook
 import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.Spacing
 import io.github.frankgrobbelaar.kendai.books.BookOpener
+import io.github.frankgrobbelaar.kendai.books.BookSearch
+import io.github.frankgrobbelaar.kendai.books.Found
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
+import io.github.frankgrobbelaar.kendai.books.Searched
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.places.Bookmark
 import io.github.frankgrobbelaar.kendai.places.Marks
@@ -39,6 +42,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -55,6 +59,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -109,6 +115,8 @@ sealed interface ReaderUiState {
         val bookmarks: ImmutableList<BookmarkRow> = persistentListOf(),
         /** The jumps Back can undo. */
         val jumps: Jumps<Locator> = Jumps(),
+        /** The search in the book, and what it's found. */
+        val search: SearchUi<Locator> = SearchUi(),
     ) : ReaderUiState {
         /** Whether the book scrolls now: e-ink turns pages, whatever was chosen. */
         val scrolling: Boolean
@@ -185,6 +193,14 @@ class ReaderViewModel(
         LatestSave<PageLayout>(appScope) { places.setPageLayout(book.fingerprint, it) }
     private var pages: Pages? = null
     private val latest = MutableStateFlow<Locator?>(null)
+
+    /** The search in the book, which lists what's found as it's found. */
+    val search =
+        Searching(
+            scope = viewModelScope,
+            show = { change -> reading { it.copy(search = change(it.search)) } },
+            find = ::find,
+        )
 
     /** Read-aloud starting, or why it couldn't, until it's reading the book. */
     private val readAloudTrouble = MutableStateFlow<ReadAloudUi?>(null)
@@ -383,6 +399,25 @@ class ReaderViewModel(
         reading { it.copy(jumps = it.jumps.arrived(it.whereabouts.page)) }
     }
 
+    /** Looks for [words] through the book, once it's open, each find as the search lists it. */
+    private fun find(words: String): Flow<Searched<FoundRow<Locator>>>? {
+        val opened = publication ?: return null
+        val bookPages = pages ?: return null
+        val contents = (state.value as? ReaderUiState.Reading)?.contents ?: return null
+        return BookSearch(opened)
+            .find(words)
+            .map { searched ->
+                Searched(
+                    found = searched.found.map { foundRowOf(it, contents, bookPages) },
+                    done = searched.done,
+                    full = searched.full,
+                )
+            }
+            // Finding each find's chapter in a long book's contents is work for a background
+            // thread.
+            .flowOn(Dispatchers.Default)
+    }
+
     /** Saves the place now, as when kendai goes into the background. */
     fun saveNow() {
         latest.value?.let { place -> appScope.launch { save(place) } }
@@ -546,11 +581,13 @@ class ReaderViewModel(
         val opened = publication
         // Read-aloud reads the book, so it stops before the book is closed.
         opened?.let(readAloud::stop)
-        // The last place is saved, and only then is the book closed, whether or not that works.
+        // The last place is saved, and only then is the book closed, whether or not that works,
+        // once the search has stopped reading it.
         appScope.launch {
             try {
                 if (place != null) save(place)
             } finally {
+                search.stopped()
                 opened?.close()
             }
         }
@@ -610,6 +647,16 @@ private fun rowOf(
         chapter = chapterAt(publication.resourceOf(locator), contents),
     )
 }
+
+/** [found] as the search lists it, with its page and its chapter from [contents]. */
+private fun foundRowOf(found: Found, contents: List<ContentsItem>, pages: Pages) =
+    FoundRow(
+        key = "${found.chapter}:${found.at}",
+        at = found.locator,
+        page = pages.pageIn(found.chapter, found.locator.locations.progression ?: 0.0),
+        chapter = chapterAt(found.chapter, contents),
+        snippet = found.snippet,
+    )
 
 /** The key the jumps Back can undo are kept under. */
 private const val KEPT_JUMPS = "jumps"

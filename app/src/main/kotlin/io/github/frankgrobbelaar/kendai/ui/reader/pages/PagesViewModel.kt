@@ -16,6 +16,10 @@ import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import io.github.frankgrobbelaar.kendai.books.PagedBook
+import io.github.frankgrobbelaar.kendai.books.PdfBook
+import io.github.frankgrobbelaar.kendai.books.PdfFound
+import io.github.frankgrobbelaar.kendai.books.PdfSearch
+import io.github.frankgrobbelaar.kendai.books.Searched
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -31,9 +35,13 @@ import io.github.frankgrobbelaar.kendai.places.toPagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Bookmarking
+import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Jumps
 import io.github.frankgrobbelaar.kendai.ui.reader.LatestSave
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
+import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
+import io.github.frankgrobbelaar.kendai.ui.reader.SearchUi
+import io.github.frankgrobbelaar.kendai.ui.reader.Searching
 import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
 import io.github.frankgrobbelaar.kendai.ui.reader.keptJumps
 import kotlin.math.roundToInt
@@ -41,9 +49,11 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,6 +61,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -112,6 +124,8 @@ sealed interface PagesUiState {
         val here: ImmutableList<String> = persistentListOf(),
         /** The jumps Back can undo, each from the place it started. */
         val jumps: Jumps<PagePlace> = Jumps(),
+        /** The search through a PDF's text; a comic has none. */
+        val search: SearchUi<PdfFound> = SearchUi(),
     ) : PagesUiState {
         /** The page being read, counting from 0: the first of those shown. */
         val page: Int
@@ -158,6 +172,7 @@ class PagesActions(
     val jumped: (Int) -> Unit,
     /** Forgets the latest jump, saying the place it started, for Back to go to; null if none. */
     val back: () -> PagePlace?,
+    val search: SearchActions,
 )
 
 /**
@@ -187,6 +202,14 @@ class PagesViewModel(
 
     /** The reader's bookmarks in the book. */
     val bookmarks = Bookmarking(marks, book.fingerprint, appScope)
+
+    /** The search through a PDF's text, which lists what's found as it's found. */
+    val search =
+        Searching(
+            scope = viewModelScope,
+            show = { change -> reading { it.copy(search = change(it.search)) } },
+            find = ::find,
+        )
     private val latest = MutableStateFlow<PagePlace?>(null)
     private val saveLayout =
         LatestSave<PageLayout>(appScope) { places.setPageLayout(book.fingerprint, it) }
@@ -303,6 +326,24 @@ class PagesViewModel(
         return from
     }
 
+    /** Looks for [words] through a PDF, once it's open, each find as the search lists it. */
+    private fun find(words: String): Flow<Searched<FoundRow<PdfFound>>>? {
+        val pdf = opened as? PdfBook ?: return null
+        val outline = (mutableState.value as? PagesUiState.Reading)?.outline ?: return null
+        return PdfSearch(pdf)
+            .find(words)
+            .map { searched ->
+                Searched(
+                    found = searched.found.map { foundRowOf(it, outline) },
+                    done = searched.done,
+                    full = searched.full,
+                )
+            }
+            // Reading the pages, and finding each find's line in a long outline, is work for a
+            // background thread.
+            .flowOn(Dispatchers.Default)
+    }
+
     /** Saves the place now, as when kendai goes into the background. */
     fun saveNow() {
         latest.value?.let { place -> appScope.launch { save(place) } }
@@ -349,11 +390,13 @@ class PagesViewModel(
     override fun onCleared() {
         val place = latest.value
         val pagedBook = opened
-        // The last place is saved, and only then is the book closed, whether or not that works.
+        // The last place is saved, and only then is the book closed, whether or not that works,
+        // once a search has stopped reading it.
         appScope.launch {
             try {
                 if (place != null) save(place)
             } finally {
+                search.stopped()
                 pagedBook?.close()
             }
         }
@@ -392,6 +435,16 @@ private fun rowOf(bookmark: Bookmark, outline: List<OutlineEntry>): BookmarkRow?
         chapter = outline.getOrNull(outlineLineAt(outline, page))?.title,
     )
 }
+
+/** [found] as the search lists it, with its page and its line of [outline]. */
+private fun foundRowOf(found: PdfFound, outline: List<OutlineEntry>) =
+    FoundRow(
+        key = "${found.page}:${found.at}",
+        at = found,
+        page = found.page + 1,
+        chapter = outline.getOrNull(outlineLineAt(outline, found.page))?.title,
+        snippet = found.snippet,
+    )
 
 /** The ids of those of [bookmarks] on the pages [shown], counting from 0. */
 private fun hereOf(bookmarks: List<BookmarkRow>, shown: IntRange): ImmutableList<String> =

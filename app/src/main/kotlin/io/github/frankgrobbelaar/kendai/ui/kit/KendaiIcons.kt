@@ -118,6 +118,11 @@ object KendaiIcons {
         line("contents", "M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01")
     }
 
+    /** A magnifying glass. */
+    val Search: ImageVector by lazy {
+        line("search", "M16 16l4.5 4.5M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0z")
+    }
+
     val Night: ImageVector by lazy {
         line("night", "M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z")
     }

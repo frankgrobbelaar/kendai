@@ -26,12 +26,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,6 +47,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingTheme
+import io.github.frankgrobbelaar.kendai.books.PageBox
+import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
@@ -57,12 +63,15 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ContentsSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.FOOTER_ROOM
 import io.github.frankgrobbelaar.kendai.ui.reader.Failed
 import io.github.frankgrobbelaar.kendai.ui.reader.Footer
+import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
 import io.github.frankgrobbelaar.kendai.ui.reader.ImmersiveBars
 import io.github.frankgrobbelaar.kendai.ui.reader.PageBar
 import io.github.frankgrobbelaar.kendai.ui.reader.PageKeys
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderTheme
+import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
+import io.github.frankgrobbelaar.kendai.ui.reader.SearchPage
 import io.github.frankgrobbelaar.kendai.ui.reader.desk
 import io.github.frankgrobbelaar.kendai.ui.reader.directionAndPages
 import io.github.frankgrobbelaar.kendai.ui.reader.isDark
@@ -71,6 +80,8 @@ import io.github.frankgrobbelaar.kendai.ui.reader.readerColors
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiDark
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiEink
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun PagesRoute(
@@ -99,6 +110,8 @@ fun PagesRoute(
                     ),
                 jumped = viewModel::jumped,
                 back = viewModel::back,
+                search =
+                    SearchActions(find = viewModel.search::start, stop = viewModel.search::stop),
             )
         }
     PagesScreen(
@@ -153,7 +166,7 @@ private fun Reading(
     modifier: Modifier = Modifier,
 ) {
     var barsShown by rememberSaveable { mutableStateOf(false) }
-    var contentsOpen by rememberSaveable { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf(PagesSheet.None) }
     // A layout made anew, as when e-ink mode is turned on, starts where the reader is.
     val start = if (state.page == state.start.page) state.start else PagePlace(state.page)
     val mover: PageMover =
@@ -167,13 +180,15 @@ private fun Reading(
         remember(mover) {
             { turn: PageTurn? -> if (turn == null) barsShown = !barsShown else mover.turn(turn) }
         }
-    PageKeys(arrowsTurnPages = !barsShown, onTurn = mover::turn)
+    // The keys are the search's while it covers the pages.
+    if (sheet != PagesSheet.Search) PageKeys(arrowsTurnPages = !barsShown, onTurn = mover::turn)
     ImmersiveBars(shown = barsShown || leaving)
     val jumps = rememberPageJumps(mover, actions, canGoBack = state.jumps.latest != null)
+    var found by rememberFoundOnPage(state.shown)
     BoxWithConstraints(modifier.fillMaxSize()) {
         val twoPages = state.layout.twoPages ?: (maxWidth > maxHeight)
         Column(Modifier.fillMaxSize()) {
-            Pages(state, mover, twoPages, onMove, onTap, Modifier.weight(1f).fillMaxWidth())
+            Pages(state, mover, twoPages, found, onMove, onTap, Modifier.weight(1f).fillMaxWidth())
             // The footer keeps its strip at the foot, so it never covers a page.
             Box(
                 Modifier.fillMaxWidth().height(FOOTER_ROOM),
@@ -196,30 +211,92 @@ private fun Reading(
             zoom = { mover.zoom },
             actions = actions,
             onBack = onBack,
-            onContents = { contentsOpen = true },
+            onSheet = { sheet = it },
             onSeek = { progression -> jumps.jumpTo(pageAt(progression, state.pages) - 1) },
         )
     }
-    if (contentsOpen) {
-        PageContents(
-            state = state,
-            bookmarks = actions.bookmarks,
-            onGo = { page ->
-                contentsOpen = false
-                barsShown = false
-                jumps.jumpTo(page)
-            },
-            onDismiss = { contentsOpen = false },
-        )
+    fun goFromSheet(page: Int, words: PageBox? = null) {
+        sheet = PagesSheet.None
+        barsShown = false
+        jumps.jumpTo(page, words)
     }
+    PagesSheets(
+        sheet = sheet,
+        state = state,
+        actions = actions,
+        onGo = ::goFromSheet,
+        onFind = { find ->
+            found = find.at
+            goFromSheet(find.at.page, find.at.boxes.firstOrNull())
+        },
+        onDismiss = { sheet = PagesSheet.None },
+    )
+}
+
+/** What's open over the pages: nothing, the contents, or the search. */
+private enum class PagesSheet {
+    None,
+    Contents,
+    Search,
+}
+
+/**
+ * What's open over the pages, if anything: the contents and bookmarks, or a PDF's search, which is
+ * a page of its own over the book's.
+ */
+@Composable
+private fun PagesSheets(
+    sheet: PagesSheet,
+    state: PagesUiState.Reading,
+    actions: PagesActions,
+    onGo: (Int) -> Unit,
+    onFind: (FoundRow<PdfFound>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    when (sheet) {
+        PagesSheet.None -> Unit
+        PagesSheet.Contents ->
+            PageContents(
+                state = state,
+                bookmarks = actions.bookmarks,
+                onGo = onGo,
+                onDismiss = onDismiss,
+            )
+        PagesSheet.Search ->
+            SearchPage(
+                search = state.search,
+                actions = actions.search,
+                onGo = onFind,
+                onClose = onDismiss,
+            )
+    }
+}
+
+/**
+ * The words found in a PDF that the reader goes to, marked until their page has been [shown] and
+ * then isn't.
+ */
+@Composable
+private fun rememberFoundOnPage(shown: IntRange): MutableState<PdfFound?> {
+    val found = remember { mutableStateOf<PdfFound?>(null) }
+    val showing by rememberUpdatedState(shown)
+    val words = found.value
+    LaunchedEffect(words) {
+        if (words != null) {
+            snapshotFlow { words.page in showing }.dropWhile { !it }.first { !it }
+            found.value = null
+        }
+    }
+    return found
 }
 
 /** The reader's jumps to a page, counting from 0, which [mover] makes and [actions] keeps. */
 @Stable
 private class PageJumps(private val mover: PageMover, private val actions: PagesActions) {
-    fun jumpTo(page: Int) {
+    /** Jumps to [page], with the [words] found on it in view, if they're given. */
+    fun jumpTo(page: Int, words: PageBox? = null) {
         actions.jumped(page)
-        mover.goTo(page)
+        mover.goTo(page, words)
     }
 
     /** Back to the place the latest jump started, if there's one. */
@@ -247,6 +324,7 @@ private fun Pages(
     state: PagesUiState.Reading,
     mover: PageMover,
     twoPages: Boolean,
+    found: PdfFound?,
     onMove: (place: PagePlace, showing: IntRange) -> Unit,
     onTap: (PageTurn?) -> Unit,
     modifier: Modifier = Modifier,
@@ -263,6 +341,7 @@ private fun Pages(
                     twoPages = twoPages,
                     pictures = state.pictures,
                     shadows = !state.look.theme.isDark,
+                    found = found,
                     onMove = onMove,
                     onTap = onTap,
                 )
@@ -276,6 +355,7 @@ private fun Pages(
                     pictures = state.pictures,
                     eink = state.eink,
                     comic = state.kind == PagesKind.Comic,
+                    found = found,
                     onMove = onMove,
                     onTap = onTap,
                 )
@@ -292,13 +372,13 @@ private fun BoxScope.Bars(
     zoom: () -> Float,
     actions: PagesActions,
     onBack: () -> Unit,
-    onContents: () -> Unit,
+    onSheet: (PagesSheet) -> Unit,
     onSeek: (Double) -> Unit,
 ) {
     val enter = if (state.eink) EnterTransition.None else fadeIn()
     val exit = if (state.eink) ExitTransition.None else fadeOut()
     AnimatedVisibility(shown, Modifier.align(Alignment.TopCenter), enter, exit) {
-        PagesTopBar(state, actions, onBack, onContents)
+        PagesTopBar(state, actions, onBack, onSheet)
     }
     AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), enter, exit) {
         PageBar(
@@ -337,15 +417,15 @@ private fun BoxScope.Bars(
 }
 
 /**
- * The bar over the pages, with the contents and the bookmark, which is filled in while a page on
- * the screen has one, and takes it away again.
+ * The bar over the pages, with the contents, a PDF's search, and the bookmark, which is filled in
+ * while a page on the screen has one, and takes it away again.
  */
 @Composable
 private fun PagesTopBar(
     state: PagesUiState.Reading,
     actions: PagesActions,
     onBack: () -> Unit,
-    onContents: () -> Unit,
+    onSheet: (PagesSheet) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     KendaiTopBar(
@@ -361,11 +441,20 @@ private fun PagesTopBar(
                     )
                 ),
     ) {
-        IconButton(onClick = onContents) {
+        IconButton(onClick = { onSheet(PagesSheet.Contents) }) {
             Icon(
                 KendaiIcons.Contents,
                 contentDescription = stringResource(R.string.reader_contents),
             )
+        }
+        // A comic has no text to search.
+        if (state.kind == PagesKind.Pdf) {
+            IconButton(onClick = { onSheet(PagesSheet.Search) }) {
+                Icon(
+                    KendaiIcons.Search,
+                    contentDescription = stringResource(R.string.reader_search),
+                )
+            }
         }
         BookmarkButton(
             bookmarked = state.here.isNotEmpty(),

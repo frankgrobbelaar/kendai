@@ -15,6 +15,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
+import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import kotlin.math.abs
@@ -31,8 +32,11 @@ internal sealed interface PageMover {
 
     fun turn(turn: PageTurn)
 
-    /** Goes to [page], counting from 0. */
-    fun goTo(page: Int)
+    /**
+     * Goes to [page], counting from 0, with the [words] found on it in view, if they're given:
+     * pages that scroll scroll and pan to them, and a page turned to shows whole.
+     */
+    fun goTo(page: Int, words: PageBox? = null)
 
     /** Goes back to [place], zoomed and moved across and down it as it was there. */
     fun goTo(place: PagePlace)

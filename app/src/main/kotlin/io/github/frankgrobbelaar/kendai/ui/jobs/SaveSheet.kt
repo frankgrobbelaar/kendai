@@ -29,8 +29,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -54,6 +52,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.RadioRow
+import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
 import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
@@ -152,15 +151,8 @@ private fun NewFiles(
     onChangeFolder: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val rule = colors.outlineVariant
-    val width = Washi.ruleWidth
     Column(
-        modifier =
-            Modifier.drawBehind {
-                    val y = size.height - width.toPx() / 2
-                    drawLine(rule, Offset(0f, y), Offset(size.width, y), width.toPx())
-                }
-                .padding(bottom = 12.dp),
+        modifier = Modifier.ruleUnder().padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         RadioRow(

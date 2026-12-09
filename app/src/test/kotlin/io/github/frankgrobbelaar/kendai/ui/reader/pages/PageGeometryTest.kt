@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import org.junit.Assert.assertEquals
@@ -109,6 +110,55 @@ class PageGeometryTest {
         // A page 20 times as tall as it's wide is 19,600 high fitted to the width.
         assertEquals(60_000f / 19_600f, column(listOf(0.7f, 0.05f)).maxZoom, 0.001f)
         assertEquals(5f, column(listOf(0.05f), fit = Fit.Page).maxZoom)
+    }
+
+    @Test
+    fun `words gone to are brought a third of the way down the screen, and across into view`() {
+        // Pages 980 wide and 1,400 tall, on a screen 1,000 by 2,000.
+        val column = column(List(6) { 0.7f })
+        val words = PageBox(left = 0.5f, top = 0.5f, right = 0.6f, bottom = 0.52f)
+
+        val seen = column.scrollToSee(page = 3, words, zoom = 2f, panX = 0f)
+
+        // Their top is 1,400 down the page at twice its size, brought to 667 down the screen.
+        assertEquals(Scroll(row = 3, offset = 733), seen.scroll)
+        // Their middle, 10 + 539 across at twice the size, in the middle of the screen.
+        assertEquals(598f, seen.panX, 0.5f)
+    }
+
+    @Test
+    fun `words near the top of their page are gone to with the page's top, and the pan kept`() {
+        val column = column(List(6) { 0.7f })
+        val words = PageBox(left = 0.1f, top = 0.1f, right = 0.2f, bottom = 0.12f)
+
+        val seen = column.scrollToSee(page = 3, words, zoom = 2f, panX = 100f)
+
+        assertEquals(Scroll(row = 3, offset = 0), seen.scroll)
+        assertEquals(100f, seen.panX)
+    }
+
+    @Test
+    fun `words low on their page leave it across the middle of the screen`() {
+        val column = column(List(6) { 0.7f })
+        val words = PageBox(left = 0.1f, top = 0.98f, right = 0.2f, bottom = 1f)
+
+        val seen = column.scrollToSee(page = 3, words, zoom = 1f, panX = 0f)
+
+        // The page is 1,400 tall, so its foot stays half way down the 2,000 of screen.
+        assertEquals(Scroll(row = 3, offset = 400), seen.scroll)
+    }
+
+    @Test
+    fun `words on the second of two pages side by side are found across the row`() {
+        // A cover, then rows of two pages 490 wide, in the middle of the 1,000 across.
+        val column = column(List(5) { 0.7f }, two = true)
+        val words = PageBox(left = 0.1f, top = 0.1f, right = 0.2f, bottom = 0.12f)
+
+        val seen = column.scrollToSee(page = 2, words, zoom = 2f, panX = 0f)
+
+        assertEquals(1, seen.scroll.row)
+        // Their middle, 10 + 490 + 73.5 across at twice the size, in the middle of the screen.
+        assertEquals(647f, seen.panX, 0.5f)
     }
 
     private fun column(aspects: List<Float>, fit: Fit = Fit.Width, two: Boolean = false) =

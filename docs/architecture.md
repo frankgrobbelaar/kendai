@@ -261,15 +261,15 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   stay where a page turned back passed through. A bookmark a pixel or so off where a screen
   starts, as pixels round, is on that screen.
 - **Back after a jump:** the reader keeps the jumps Back can undo (`Jumps`): to a line of the
-  contents, a bookmark, a link in the book or along the page bar, and a search result once there's
-  search. "Back to page N" at the foot of the page, and the system Back, go to where the latest
-  started. Reading on more than five pages from where it landed forgets them all, so Back leaves
-  the book again, and a jump that lands on the page it left is forgotten at once. While a jump or
-  a Back is on its way, the pages it passes don't count: it's on its way until the page stays put
-  a moment, as Readium says where the page is a moment after it gets there, and it counts as there
-  however it ends, even if Readium never gets there. A PDF's jumps keep where on the page they
-  left, zoomed in, so Back goes back to it. The jumps are kept in the view model's saved state, so
-  Back still works after Android stops kendai in the background.
+  contents, a bookmark, a link in the book or along the page bar, and a search result. "Back to page
+  N" at the foot of the page, and the system Back, go to where the latest started. Reading on more
+  than five pages from where it landed forgets them all, so Back leaves the book again, and a jump
+  that lands on the page it left is forgotten at once. While a jump or a Back is on its way, the
+  pages it passes don't count: it's on its way until the page stays put a moment, as Readium says
+  where the page is a moment after it gets there, and it counts as there however it ends, even if
+  Readium never gets there. A PDF's jumps keep where on the page they left, zoomed in, so Back goes
+  back to it. The jumps are kept in the view model's saved state, so Back still works after Android
+  stops kendai in the background.
 - **After converting:** a converted book that's saved takes its original's place and bookmarks
   with it, so the new file opens where the old one was left (`Places.carryOver`,
   `Marks.carryOver`). A PDF's place is a page, which its EPUB doesn't have, so the EPUB opens as far
@@ -412,8 +412,9 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   moment behind a turn or a scroll, so the page is asked only once it has drawn where it is
   (`postVisualStateCallback`), and scrolling distances are counted in the screen's pixels, so a
   page made shorter that hasn't heard of it yet still answers right.
-- **The mark** (`SentenceMark`) blends into the page, multiplied into a light one and screened onto
-  a dark one, so the text stays as crisp as the rest; in e-ink it's a black underline. ReadiumCSS
+- **The mark** (`PageMark`, which marks the words a search found too) blends into the page,
+  multiplied into a light one and screened onto a dark one, so the text stays as crisp as the
+  rest; in e-ink it's a black underline. ReadiumCSS
   makes everything see-through, with `!important`, where the book's colours give way to the look's,
   so the mark's own styles are `!important` too.
 - **Room for the bar.** While a book is read aloud, the page sits above the read-aloud bar, whose
@@ -441,6 +442,54 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   speech reader splits the sentences itself, ending one at "Mr." too. Starting it isn't cancelled
   part-way, even if the reader stops it, as it wouldn't let go of the speech engine; it's closed
   once it has started instead.
+
+## Search
+
+Search looks through every book with text: EPUBs, fixed-layout ones too, the FB2 and Kindle books
+converted to them, and PDFs. Comics have no text to search.
+
+- **Looking through a book** (`BookSearch`) reads its chapters in reading order, each as text, as
+  Readium's own search does (its HTML extractor: jsoup's text of the body), and finds the words
+  with ICU's collator in the book's language, ignoring case and accents (`rangesOf`). Readium's
+  search service only answers once it has found something, so a long book with few finds would
+  sit silent; kendai's answers after every chapter, saying how far through the book it's got, and
+  the search page lists the finds as they come. It shows each find and each whole percent, and no
+  more often, so a book of many short chapters doesn't draw the page again for each. A search
+  stops at a thousand finds, as more would be no use and fill the memory, and says it got as far
+  as the last one it lists. Cancel stops it where it is, and a new search stops the one before
+  (`Searching`). A chapter that can't be read stops the search there, which says so. The book
+  isn't closed until every search has stopped reading it, one stopped for a new search too.
+- **A PDF** (`PdfSearch`) is searched a page at a time through PDFium's text, read as pdf.js reads
+  it: lines run on with a space, and a word broken across two lines with a hyphen is whole again
+  (`searchTextOf`). The hyphen goes too if it's a soft one or the next line starts with a small
+  letter, and stays otherwise, as in "1990-2000" or "Jean-Pierre". Each find keeps where PDFium
+  draws its words on the page, a box for each line they're on. PDFium does one thing at a time,
+  so the search takes turns with the pages being drawn. A page PDFium can't open stops the search
+  there, as an unreadable chapter does.
+- **A find** keeps the words with sixty letters of the text either side, which is how Readium finds
+  them on the page. Readium goes to them by the two letters either side of where it splits that
+  quote, which it looks for exactly, telling the same two apart elsewhere by the text around them.
+  It splits a quote before the words, where the search's text has a space between paragraphs that
+  the page may not, so kendai splits it after the words' first letter, and both letters are the
+  words' own. A find's page is reckoned from how far through the chapter's text the words are
+  (`Pages.pageIn`), as Readium's own search does, so a chapter whose pages hold more or less text
+  than most, as one with headings or pictures, can list a find a page out; a PDF's is the page it
+  was found on, with its chapter from the outline. The list shows each find amid its sentence:
+  from the sentence's start if that's close enough and to its end if that comes soon enough, or
+  else cut at whole words with "…" (`snippetOf`); text without spaces, as Japanese, is cut where
+  it has to be.
+- **The words found** that the reader goes to are marked on the page as the sentence read aloud is
+  (`PageMark`), once the jump to them is under way, until the page moves on from where it landed
+  (`FoundMark`). A PDF's are drawn over its page in the same colour, multiplied into the white
+  paper, or underlined in e-ink, until their page has been shown and then isn't. The jump brings
+  them a third of the way down the screen, keeping their page across its middle, as the page
+  being read is, and moves a zoomed-in page across so they're on the screen
+  (`PageColumn.scrollToSee`). Going to them is a jump, so Back returns to where the reader was.
+- **The search page** lies over the book's, so it keeps the search while it's closed and opened
+  again. A new search opens with the keyboard up; one with finds shows them, until the field is
+  touched or cleared. The field has the keys either way, so none turn or scroll the page under it,
+  and the page under it is out of a screen reader's reach. A screen reader is told what the search
+  found once it's over, rather than each find as it comes.
 
 ## Clean up
 

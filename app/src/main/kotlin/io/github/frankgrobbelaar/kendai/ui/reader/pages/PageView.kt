@@ -18,10 +18,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
@@ -36,6 +41,10 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.books.PageBox
+import io.github.frankgrobbelaar.kendai.books.PdfFound
+import io.github.frankgrobbelaar.kendai.ui.reader.WhitePageMark
+import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -82,7 +91,7 @@ private class OnRemembered(private val run: () -> Unit) : RememberObserver {
  * part of it on the screen is drawn again at the size it's shown, so it's sharp. A PDF's page is
  * white [paper] while it's drawn, and can be drawn sharp at any size, so it's drawn again whenever
  * it's shown bigger than its picture, as a very tall one is; a comic's picture is only as sharp as
- * its scan.
+ * its scan. Words found on the page that the reader went to are [marks]ed on it.
  */
 @OptIn(FlowPreview::class)
 @Composable
@@ -94,8 +103,10 @@ internal fun PageView(
     pictures: PagePictures,
     paper: Boolean,
     description: String,
+    marks: List<PageBox>,
     modifier: Modifier = Modifier,
 ) {
+    val eink = Washi.eink
     var inView by remember { mutableStateOf<InView?>(null) }
     var sharp by remember(page, base) { mutableStateOf<SharpPart?>(null) }
     val zoomed by rememberUpdatedState(zoom)
@@ -126,22 +137,8 @@ internal fun PageView(
                             filterQuality = FilterQuality.Medium,
                         )
                     }
-                    val part = sharp ?: return@drawBehind
-                    val scale = size.width / part.full.width
-                    drawImage(
-                        part.image,
-                        dstOffset =
-                            IntOffset(
-                                (part.rect.left * scale).roundToInt(),
-                                (part.rect.top * scale).roundToInt(),
-                            ),
-                        dstSize =
-                            IntSize(
-                                (part.rect.width * scale).roundToInt(),
-                                (part.rect.height * scale).roundToInt(),
-                            ),
-                        filterQuality = FilterQuality.Medium,
-                    )
+                    sharp?.let { drawSharp(it) }
+                    for (box in marks) drawMark(box, eink)
                 }
     ) {
         if (picture == Picture.Broken) {
@@ -153,6 +150,47 @@ internal fun PageView(
                 modifier = Modifier.align(Alignment.Center).padding(16.dp),
             )
         }
+    }
+}
+
+/** The [part] of the page drawn sharp, over its picture. */
+private fun DrawScope.drawSharp(part: SharpPart) {
+    val scale = size.width / part.full.width
+    drawImage(
+        part.image,
+        dstOffset =
+            IntOffset((part.rect.left * scale).roundToInt(), (part.rect.top * scale).roundToInt()),
+        dstSize =
+            IntSize(
+                (part.rect.width * scale).roundToInt(),
+                (part.rect.height * scale).roundToInt(),
+            ),
+        filterQuality = FilterQuality.Medium,
+    )
+}
+
+/**
+ * Marks the words found in [box] as the EPUB reader marks them on a light page: seal soft,
+ * multiplied into the page so the words stay as crisp as the rest; in e-ink, underlined in black.
+ */
+private fun DrawScope.drawMark(box: PageBox, eink: Boolean) {
+    val topLeft = Offset(box.left * size.width, box.top * size.height)
+    val bottomRight = Offset(box.right * size.width, box.bottom * size.height)
+    if (eink) {
+        drawLine(
+            Color.Black,
+            start = Offset(topLeft.x, bottomRight.y),
+            end = bottomRight,
+            strokeWidth = MARK_LINE.toPx(),
+        )
+    } else {
+        drawRoundRect(
+            WhitePageMark,
+            topLeft = topLeft,
+            size = Size(bottomRight.x - topLeft.x, bottomRight.y - topLeft.y),
+            cornerRadius = CornerRadius(MARK_CORNER.toPx()),
+            blendMode = BlendMode.Multiply,
+        )
     }
 }
 
@@ -191,11 +229,19 @@ private suspend fun sharpPart(
     return pictures.part(page, full, rect)?.let { SharpPart(it, full, rect) }
 }
 
+/** Where the words [this] found are drawn on [page], if they're there. */
+internal fun PdfFound?.boxesOn(page: Int): List<PageBox> =
+    if (this != null && this.page == page) boxes else emptyList()
+
 /** Exactly [size] in pixels. */
 internal fun Modifier.sized(size: IntSize): Modifier = layout { measurable, _ ->
     val placeable = measurable.measure(Constraints.fixed(size.width, size.height))
     layout(size.width, size.height) { placeable.place(0, 0) }
 }
+
+/** The underline under words found, in e-ink, and the corners of their mark elsewhere. */
+private val MARK_LINE = 2.dp
+private val MARK_CORNER = 3.dp
 
 /** How long a zoomed page stays still before its part on the screen is drawn sharp. */
 private const val STILL_MILLIS = 150L

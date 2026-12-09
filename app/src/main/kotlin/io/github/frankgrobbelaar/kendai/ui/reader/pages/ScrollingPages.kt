@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
@@ -40,7 +41,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * A PDF's pages down the screen on the desk, as on the design's PDF board: white pages fitted to
  * the width with a little room around them, or so each fits whole, in pairs side by side when
  * [twoPages]. Pinching or double-tapping zooms; dragging scrolls, and pans while zoomed in. Moves
- * are reported with [onMove], and taps go to [onTap].
+ * are reported with [onMove], and taps go to [onTap]. The words [found] that the reader went to are
+ * marked on their page.
  */
 @Composable
 internal fun ScrollingPages(
@@ -50,6 +52,7 @@ internal fun ScrollingPages(
     twoPages: Boolean,
     pictures: PagePictures,
     shadows: Boolean,
+    found: PdfFound?,
     onMove: (place: PagePlace, showing: IntRange) -> Unit,
     onTap: (PageTurn?) -> Unit,
     modifier: Modifier = Modifier,
@@ -107,7 +110,7 @@ internal fun ScrollingPages(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             items(count = column.rows, key = { column.spreads.pagesOf(it).first }) { row ->
-                PageRow(column, row, state, pictures, shadows)
+                PageRow(column, row, state, pictures, shadows, found)
             }
         }
     }
@@ -124,6 +127,7 @@ private fun PageRow(
     state: ScrollingPagesState,
     pictures: PagePictures,
     shadows: Boolean,
+    found: PdfFound?,
 ) {
     val last = row == column.rows - 1
     Box(
@@ -152,6 +156,7 @@ private fun PageRow(
                     pictures = pictures,
                     paper = true,
                     description = stringResource(R.string.reader_page_alone, page + 1),
+                    marks = found.boxesOn(page),
                     modifier =
                         Modifier.then(if (shadows) Modifier.pageShadow(PAGE_SHADOW) else Modifier)
                             .layout { measurable, _ ->

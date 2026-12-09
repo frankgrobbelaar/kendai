@@ -18,7 +18,8 @@ object Samples {
     /**
      * An EPUB 3 with a title, an author, a series and a cover, and, if it's [locked], the licence a
      * book locked with Readium's own DRM, LCP, carries. A [fixed] one is laid out in fixed pages,
-     * as a picture book is, read right to left if it's [rightToLeft].
+     * as a picture book is, read right to left if it's [rightToLeft]. Each of its [chapters] is the
+     * body of a page of its own, in reading order: the first is text.xhtml, the next text2.xhtml.
      */
     fun epub(
         file: File,
@@ -28,7 +29,9 @@ object Samples {
         locked: Boolean = false,
         fixed: Boolean = false,
         rightToLeft: Boolean = false,
+        chapters: List<String> = listOf("<h1>Loomings</h1><p>Call me Ishmael.</p>"),
     ): File {
+        val pages = chapters.indices.map { if (it == 0) "text.xhtml" else "text${it + 1}.xhtml" }
         val layout = if (fixed) """<meta property="rendition:layout">pre-paginated</meta>""" else ""
         val direction = if (rightToLeft) " page-progression-direction=\"rtl\"" else ""
         val coverItem =
@@ -49,10 +52,10 @@ object Samples {
               </metadata>
               <manifest>
                 <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
-                <item id="text" href="text.xhtml" media-type="application/xhtml+xml"/>
+                ${pages.joinToString("") { page -> """<item id="${page.substringBefore('.')}" href="$page" media-type="application/xhtml+xml"/>""" }}
                 $coverItem
               </manifest>
-              <spine$direction><itemref idref="text"/></spine>
+              <spine$direction>${pages.joinToString("") { """<itemref idref="${it.substringBefore('.')}"/>""" }}</spine>
             </package>"""
                 .trimIndent()
         return zip(
@@ -69,9 +72,13 @@ object Samples {
                     .toByteArray(),
             "OEBPS/content.opf" to opf.toByteArray(),
             "OEBPS/nav.xhtml" to NAV.toByteArray(),
-            "OEBPS/text.xhtml" to
-                "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1>Loomings</h1><p>Call me Ishmael.</p></body></html>"
-                    .toByteArray(),
+            *pages
+                .zip(chapters) { page, body ->
+                    "OEBPS/$page" to
+                        "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body>$body</body></html>"
+                            .toByteArray()
+                }
+                .toTypedArray(),
             *(if (cover == null) emptyArray() else arrayOf("OEBPS/images/the cover.png" to cover)),
             *(if (locked) arrayOf("META-INF/license.lcpl" to "{}".toByteArray()) else emptyArray()),
         )

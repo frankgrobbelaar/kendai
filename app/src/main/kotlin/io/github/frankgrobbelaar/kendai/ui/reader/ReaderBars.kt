@@ -60,8 +60,8 @@ import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
 /**
- * The bar over the page: back, the book and its chapter, the contents, the bookmark, filled in if
- * the page is [bookmarked], and the appearance, for a book that has one to choose.
+ * The bar over the page: back, the book and its chapter, the contents, the search, the bookmark,
+ * filled in if the page is [bookmarked], and the appearance, for a book that has one to choose.
  */
 @Composable
 internal fun ReaderTopBar(
@@ -70,6 +70,7 @@ internal fun ReaderTopBar(
     bookmarked: Boolean,
     onBack: () -> Unit,
     onContents: () -> Unit,
+    onSearch: () -> Unit,
     onBookmark: () -> Unit,
     onAppearance: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -92,6 +93,9 @@ internal fun ReaderTopBar(
                 KendaiIcons.Contents,
                 contentDescription = stringResource(R.string.reader_contents),
             )
+        }
+        IconButton(onClick = onSearch) {
+            Icon(KendaiIcons.Search, contentDescription = stringResource(R.string.reader_search))
         }
         BookmarkButton(bookmarked = bookmarked, onClick = onBookmark)
         if (onAppearance != null) {

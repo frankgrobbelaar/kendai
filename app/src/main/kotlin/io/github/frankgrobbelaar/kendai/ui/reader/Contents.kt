@@ -64,6 +64,14 @@ class Pages(private val positions: List<List<Locator>>) {
     /** The page after the last one of [resource]. */
     fun endOf(resource: Int): Int = starts.getOrElse(resource + 1) { total + 1 }
 
+    /** The page a place [progression] of the way through [resource] is on, counting from 1. */
+    fun pageIn(resource: Int, progression: Double): Int {
+        val start = startOf(resource)
+        val count = endOf(resource) - start
+        if (count <= 0) return start.coerceAtMost(total)
+        return start + (progression.coerceIn(0.0, 1.0) * count).toInt().coerceAtMost(count - 1)
+    }
+
     /**
      * How far through the book, from 0 to 1, a place [progression] of the way through [resource]
      * is: finer than its page, which Readium counts as far through as the page's start.

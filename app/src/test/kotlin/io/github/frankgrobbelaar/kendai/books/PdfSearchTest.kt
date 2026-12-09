@@ -1,0 +1,108 @@
+package io.github.frankgrobbelaar.kendai.books
+
+import java.util.Locale
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class PdfSearchTest {
+    /**
+     * A PDF of [pages] of text, as PDFium reads them; a missing page is where the PDF was closed.
+     * Each range's box says which of the page's letters it was: from its left to its right.
+     */
+    private class FakePdf(private val pages: List<String?>) : PdfText {
+        override val pageCount = pages.size
+
+        override suspend fun <T> readText(index: Int, read: (PdfPageText) -> T): T? {
+            val page = pages[index] ?: return null
+            return read(
+                object : PdfPageText {
+                    override val text = page
+
+                    override fun boxesOf(ranges: List<IntRange>) = ranges.map {
+                        listOf(PageBox(it.first.toFloat(), 0f, it.last.toFloat(), 1f))
+                    }
+                }
+            )
+        }
+    }
+
+    private fun search(vararg pages: String?) = PdfSearch(FakePdf(pages.toList()), Locale.ENGLISH)
+
+    /**
+     * A page's text as PDFium reads it: its [lines], a carriage return and a new line after each.
+     */
+    private fun page(vararg lines: String) = lines.joinToString(LINE_END)
+
+    @Test
+    fun `finds the words on each page, whatever their case and accents`() = runTest {
+        val searched =
+            search(page("Call me Ishmael."), "", page("No, call me ISHMAËL,", "said he."))
+                .find("ishmael")
+                .toList()
+
+        assertEquals(listOf(1f / 3, 2f / 3, 1f), searched.map { it.done })
+        val found = searched.flatMap { it.found }
+        assertEquals(listOf(0, 2), found.map { it.page })
+        assertEquals(listOf(8, 12), found.map { it.at })
+        assertEquals(PageBox(12f, 0f, 18f, 1f), found[1].boxes.single())
+        assertEquals(Snippet("No, call me ", "ISHMAËL", ", said he."), found[1].snippet)
+    }
+
+    @Test
+    fun `finds words across lines, and words split across them`() = runTest {
+        val searched = search(page("The gar-", "den path, the", "garden gate")).find("the garden")
+        val found = searched.toList().flatMap { it.found }
+
+        assertEquals(listOf(0, 17), found.map { it.at })
+        // The page's own letters, line breaks and the hyphen among them.
+        val boxes = found.flatMap { it.boxes }
+        assertEquals(listOf(PageBox(0f, 0f, 12f, 1f), PageBox(20f, 0f, 30f, 1f)), boxes)
+    }
+
+    @Test
+    fun `stops at the most it lists, and once the PDF is closed`() = runTest {
+        val full = search("a a", "a a a", "a").find("a", most = 4).toList()
+        assertEquals(listOf(2, 2), full.map { it.found.size })
+        assertEquals(listOf(false, true), full.map { it.full })
+
+        val closed = search("a", null, "a").find("a").toList()
+        assertEquals(listOf(1f / 3), closed.map { it.done })
+    }
+
+    @Test
+    fun `lines run on with a space, and split words are whole again`() {
+        val text =
+            page("The gar-", "den path", " leads  on,") + "\nbeyond the exam${SOFT_HYPHEN}ple."
+        assertEquals("The garden path leads on, beyond the example.", searchTextOf(text).text)
+        val pdfium = page("exam$PDFIUM_HYPHEN", "ple and exam${SOFT_HYPHEN}ple")
+        assertEquals("example and example", searchTextOf(pdfium).text)
+    }
+
+    @Test
+    fun `a hyphen before a capital or a number stays`() {
+        val text = page("Jean-", "Pierre, 1990-", "2000, and well -", "known")
+        assertEquals("Jean-Pierre, 1990-2000, and well - known", searchTextOf(text).text)
+    }
+
+    @Test
+    fun `says where in the page's text each part was`() {
+        val searched = searchTextOf(page("The gar-", "den", "", "path"))
+
+        assertEquals("The garden path", searched.text)
+        assertEquals(4..12, searched.pageRange(4..9))
+        assertEquals(17..20, searched.pageRange(11..14))
+    }
+
+    private companion object {
+        const val LINE_END = "\r\n"
+
+        /** Unicode's soft hyphen, and how PDFium spells one at the end of a line. */
+        val SOFT_HYPHEN = Char(0xAD)
+        val PDFIUM_HYPHEN = Char(2)
+    }
+}

@@ -168,17 +168,20 @@ private val Margins.factor: Double
 /** Literata's weights: it varies, so one file covers them all. */
 private val VARIABLE_WEIGHTS = 200..900
 
-/** The marks kendai draws on a book's pages: the sentence being read aloud. */
+/**
+ * The marks kendai draws on a book's pages: on the sentence being read aloud, and on the words
+ * found that the reader went to.
+ */
 private val Marks =
-    WebDecorationTemplates(defaultTemplates = null) { set(SentenceMark::class, SentenceTemplate) }
+    WebDecorationTemplates(defaultTemplates = null) { set(PageMark::class, PageMarkTemplate) }
 
 /**
- * What a fixed-layout book is shown with: the sentence's mark alone, as its pages keep their own
- * fonts and colours.
+ * What a fixed-layout book is shown with: the marks alone, as its pages keep their own fonts and
+ * colours.
  */
 internal val FixedConfiguration = FixedWebConfiguration(decorationTemplates = Marks)
 
-/** The reading fonts, served to books from kendai's assets, and the read-aloud sentence's mark. */
+/** The reading fonts, served to books from kendai's assets, and the marks. */
 internal val ReaderConfiguration =
     ReflowableWebConfiguration(
         servedAssets = persistentListOf("fonts/.*"),
