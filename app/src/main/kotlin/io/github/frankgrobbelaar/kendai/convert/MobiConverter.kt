@@ -41,7 +41,10 @@ internal class MobiConverter(
         parts.forEachIndexed { i, nodes ->
             nodes.filterIsInstance<Element>().forEach { node ->
                 node.getElementsByAttribute("id").forEach { chapterOf.putIfAbsent(it.id(), i) }
-                node.select("a[name]").forEach { chapterOf.putIfAbsent(it.attr("name"), i) }
+                node
+                    .getElementsByTag("a")
+                    .filter { it.hasAttr("name") }
+                    .forEach { chapterOf.putIfAbsent(it.attr("name"), i) }
             }
         }
         val bodies = parts.map { nodes -> bodyOf(nodes, chapterOf) }
@@ -213,7 +216,8 @@ internal class MobiConverter(
     private fun shows(node: Node): Boolean =
         when (node) {
             is TextNode -> !node.isBlank
-            is Element -> node.hasText() || node.select(SHOWN).isNotEmpty()
+            // The node itself or one inside it: from jsoup 1.25, select leaves out the node itself.
+            is Element -> node.hasText() || node.`is`(SHOWN) || node.selectFirst(SHOWN) != null
             else -> false
         }
 
