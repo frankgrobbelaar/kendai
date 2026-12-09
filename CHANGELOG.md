@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-09
+
+Search in a book.
+
 - Search in a book: the magnifier in the bar over the page looks for words through the whole book,
   whatever their case or accents, and lists each find as it's found, amid its sentence, with its
   chapter and page, saying how far through the book it's got, with Cancel. A tap goes there, with
