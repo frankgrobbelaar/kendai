@@ -94,10 +94,10 @@ class BookOpenerTest {
 
     @Test
     fun `formats kendai has no reader for yet say so`() = runTest {
-        val guide = Samples.text(file("Starfall.txt"), "STARFALL TACTICS")
+        val notes = Samples.text(file("Notes.md"), "# Starfall Tactics")
 
-        assertEquals(Opening.Failed(OpenFailure.NotYet), opener.open(guide.path))
-        assertEquals(Opening.Failed(OpenFailure.NotYet), opener.openPages(guide.path))
+        assertEquals(Opening.Failed(OpenFailure.NotYet), opener.open(notes.path))
+        assertEquals(Opening.Failed(OpenFailure.NotYet), opener.openPages(notes.path))
     }
 
     @Test

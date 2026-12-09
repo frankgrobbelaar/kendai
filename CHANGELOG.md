@@ -5,6 +5,17 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Text guides: a .txt file, such as a game's walkthrough, opens in a reader of its own, in a
+  fixed-width font sized so the guide's lines fit the screen, its maps and tables drawn in symbols
+  lined up as their author drew them, in any window size and in split screen. A long guide opens
+  at once, where you left it. The bar says the section and line you're on; the Sections sheet lists
+  the guide's sections from its own contents, with Find a section, and a section's code in the
+  text, as "see [ITM01]", goes there. Taps at the sides and the volume keys turn a screen, and
+  guides keep the screen on unless Settings › Reading defaults says not to.
+- Search in a guide lists each find with its section and line, and a tap goes there with the words
+  marked. Back returns after any jump in a guide: to a section, a link, a find, a bookmark or along
+  the page bar.
+
 ## 0.9.0 - 2026-12-09
 
 Highlights and notes, reading defaults, and starting a finished book again.

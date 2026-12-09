@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -41,13 +40,14 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 
 /**
- * A book's contents, as on the design's reading-tools board: the book and its length, with what
- * [action] has for the open tab beside them, then [tabs] of ways into it, each shown by [content].
+ * A book's contents, as on the design's reading-tools board: the book and a [detail] such as its
+ * length, with what [action] has for the open tab beside them, then [tabs] of ways into it, each
+ * shown by [content].
  */
 @Composable
 internal fun ContentsSheet(
     title: String,
-    pages: Int,
+    detail: String,
     tabs: List<String>,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -67,7 +67,7 @@ internal fun ContentsSheet(
                     modifier = Modifier.semantics { heading() },
                 )
                 Text(
-                    text = pluralStringResource(R.plurals.reader_pages, pages, pages),
+                    text = detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

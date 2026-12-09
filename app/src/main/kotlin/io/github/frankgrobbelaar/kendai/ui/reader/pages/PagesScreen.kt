@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
@@ -566,8 +567,12 @@ private fun PageContents(
         } else {
             listOf(stringResource(R.string.reader_bookmarks_tab))
         }
-    ContentsSheet(title = state.title, pages = state.pages, tabs = tabs, onDismiss = onDismiss) {
-        tab ->
+    ContentsSheet(
+        title = state.title,
+        detail = pluralStringResource(R.plurals.reader_pages, state.pages, state.pages),
+        tabs = tabs,
+        onDismiss = onDismiss,
+    ) { tab ->
         when {
             pdf && tab == 0 ->
                 PageGrid(

@@ -36,7 +36,7 @@ class ReadingDefaultsViewModelTest {
         assertEquals(
             ReadingDefaults(
                 scrolling = setOf(ReadingKind.Books, ReadingKind.Pdfs),
-                screenOn = setOf(ReadingKind.Comics),
+                screenOn = setOf(ReadingKind.Comics, ReadingKind.Guides),
                 volumeTurnsPages = false,
             ),
             changed,

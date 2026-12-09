@@ -139,7 +139,7 @@
     <string name="reader_missing_title">This book isn\'t where it was</string>
     <string name="reader_missing_body">Kendai couldn\'t find %s. It may have been moved or deleted; the library looks again when you pull it down.</string>
     <string name="reader_not_yet_title">Kendai can\'t open this yet</string>
-    <string name="reader_not_yet_body">Kendai opens EPUB, FB2 and Kindle books, PDFs and comics for now. Plain-text guides come in the next updates.</string>
+    <string name="reader_not_yet_body">Kendai opens EPUB, FB2 and Kindle books, PDFs, comics and plain-text guides for now. Markdown and HTML come in the next updates.</string>
     <string name="reader_damaged_title">Kendai can\'t read this book</string>
     <string name="reader_damaged_body">%s looks damaged, or isn\'t what its name says. Another app may be able to open it.</string>
     <string name="reader_locked_title">This book is locked</string>
@@ -235,6 +235,31 @@
     <string name="reader_back_to_page">Back to page %d</string>
     <string name="reader_start_again">Start again</string>
     <string name="reader_screen_on">Screen stays on</string>
+    <string name="reader_line_of">Line %1$,d of %2$,d</string>
+    <string name="reader_section_line_of">%1$s · line %2$,d of %3$,d</string>
+    <string name="reader_line_alone">Line %,d</string>
+    <string name="reader_line_short">line %,d</string>
+    <string name="reader_section_line">%1$s · line %2$,d</string>
+    <string name="reader_back_to_line">Back to line %,d</string>
+    <string name="reader_back_to_section_line">Back to %1$s · line %2$,d</string>
+    <string name="reader_percent">%d%%</string>
+    <plurals name="reader_lines">
+        <item quantity="one">%,d line</item>
+        <item quantity="other">%,d lines</item>
+    </plurals>
+    <string name="reader_sections">Sections</string>
+    <string name="reader_sections_from_contents">From the guide\'s own contents</string>
+    <string name="reader_sections_from_headings">From the guide\'s headings</string>
+    <string name="reader_no_sections">This guide doesn\'t mark its sections in a way Kendai can find.</string>
+    <string name="reader_find_section">Find a section</string>
+    <string name="reader_no_section_found">No section matches.</string>
+    <string name="reader_section_here">You\'re here</string>
+    <string name="reader_search_guide">Search the guide</string>
+    <string name="reader_search_guide_close">Back to the guide</string>
+    <plurals name="reader_lines_searched">
+        <item quantity="one">%,d line searched</item>
+        <item quantity="other">%,d lines searched</item>
+    </plurals>
 
     <string name="read_aloud">Read aloud</string>
     <string name="read_aloud_play">Play</string>
@@ -286,6 +311,7 @@
     <string name="defaults_pages_or_scrolling">Pages or scrolling</string>
     <string name="defaults_books">Books</string>
     <string name="defaults_comics">Comics</string>
+    <string name="defaults_guides">Guides</string>
     <string name="defaults_pdfs">PDFs</string>
     <string name="defaults_turning_pages">Turning pages</string>
     <string name="defaults_volume_keys">Volume keys turn pages</string>

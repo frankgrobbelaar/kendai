@@ -18,7 +18,7 @@ lands on `main`:
 | 3 | Reading EPUB | Readium, the place saved as you read, contents, appearance, pages or scrolling | Done: reflowable EPUB on Readium's Compose navigator, the bars, contents and appearance sheets |
 | 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | Done: PDFs and comics on kendai's own page reader, and fixed-layout EPUBs on Readium's, in 0.6.0 |
 | 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | Done: version 0.1.0, the downloads page, updates in Settings, and books kept offline |
-| 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | In progress: FB2, in 0.2.0 |
+| 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | In progress: FB2, in 0.2.0; the text-guide reader |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | |
@@ -75,7 +75,7 @@ kendai"), starting with the reading tools. The order from there:
    3. Highlights and notes, with the dictionary, copying and sharing.
    4. Keeping the screen on, the reading defaults in Settings, and starting a finished book again.
 2. **Text guides, Markdown and HTML**, the rest of iteration 6, with read-aloud for guides and
-   PDFs.
+   PDFs. The guide reader is built; Markdown, HTML and read-aloud follow.
 3. **PDFs, the rest**: links, selecting text and highlights, asking for a password, fast search.
 4. **Servers**, iteration 8.
 5. **Organise**, iteration 9, with Continue reading on Home.
@@ -116,9 +116,10 @@ EPUB to AZW3 stays on hold, as above.
 - **PDF links and text selection** aren't followed or offered yet: pages are pictures for now.
 - **Reading defaults, the rest:** the look, tap zones and the read-aloud voice, which the board
   has on the page too, aren't there yet; the Appearance sheet sets the look for every book
-  meanwhile, and the voice is chosen as a book is read. Guides join pages or scrolling and keeping
-  the screen on with the guide reader. A PDF can't be set to pages or scrolling on its own, as a
-  reflowed book can, and comics only turn pages. Iteration 7 and the guide reader.
+  meanwhile, and the voice is chosen as a book is read. Guides keep the screen on unless that's
+  changed there; they always scroll, so there's no choice of pages or scrolling for them. A PDF
+  can't be set to pages or scrolling on its own, as a reflowed book can, and comics only turn
+  pages. Iteration 7.
 - **A bookmark's first words** are read off the page Readium shows, so a fixed-layout EPUB's,
   a PDF's and a comic's bookmarks have none and go by their page. A PDF's could come from its
   text, with the PDF tools.
@@ -139,7 +140,13 @@ EPUB to AZW3 stays on hold, as above.
   that points inside a file (`#scene-2`) starts isn't known, so a file holding several chapters
   shows its first throughout. Finding those lines on the page can come with polish.
 - **Read-aloud for PDFs and guides:** a PDF's text could be read aloud as the PDF converter reads
-  it, and the guide reader's lines too; comics have no text. Iteration 7, with the guide reader.
+  it, and the guide reader's lines too; comics have no text. Next, with Markdown and HTML.
+- **Guides, the rest:** the type has no smallest size, so a guide 80 columns wide is about 7 sp on
+  a phone held upright; turning the phone makes it larger. A zoom of the guide's own, scrolling
+  sideways, can come with polish if that's too small to read. Guides in UTF-16 say kendai can't
+  read them yet. The search page says "the book" for a guide where it couldn't be read, and as it
+  searches, to a screen reader. Board 6.4, a guide that's a PDF, is the PDF reader's, with the
+  rest of the PDF tools.
 - **Read-aloud starts at a paragraph:** Readium's speech reader can't start part-way through one,
   so a page that begins mid-paragraph is read from the page before. Starting at the page's first
   sentence needs a change to Readium's speech reader. Polish.

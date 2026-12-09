@@ -1,0 +1,158 @@
+package io.github.frankgrobbelaar.kendai.books
+
+import java.util.Locale
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+
+/**
+ * Words found in a guide: from [column] of [line] until [endColumn] of [endLine], counting from 0,
+ * in its [section], if it's in one. [snippet] shows them on their line and the next, as the guide
+ * has them.
+ */
+data class GuideFound(
+    val line: Int,
+    val column: Int,
+    val endLine: Int,
+    val endColumn: Int,
+    val section: GuideSection?,
+    val snippet: Snippet,
+)
+
+/**
+ * Finds words in a [guide], reading it through from its file a block of lines at a time, so it's
+ * never all in memory at once, whatever their case or accents, as [locale]'s language compares
+ * letters. Words are found across lines, as if the lines ran on ([searchTextOf]).
+ */
+class GuideSearch(
+    private val guide: Guide,
+    private val locale: Locale = Locale.getDefault(),
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
+    /**
+     * Looks for [words], which mustn't be blank, from the guide's first line to its last, stopping
+     * once it has found [most]. A guide that can't be read stops it with an IOException.
+     */
+    fun find(words: String, most: Int = BookSearch.MOST_FOUND): Flow<Searched<GuideFound>> = flow {
+        val index = guide.index
+        val lines = index.lines
+        LineReader(guide.file, index.encoding, index::startOf, lines).use { reader ->
+            val window = LineWindow(reader, lines)
+            var left = most
+            while (window.first < lines) {
+                val end = window.next()
+                // One more than are wanted says whether there are more.
+                val found = findIn(window, end, words, left + 1)
+                val full = found.size > left
+                val listed = found.take(left)
+                // Read as far as the first find it won't list, which may be all of them.
+                val through = if (full) found[left].line else end
+                emit(Searched(listed, through.toFloat() / lines, full))
+                if (full) break
+                left -= found.size
+                window.moveTo(end)
+            }
+        }
+    }
+        .flowOn(io)
+
+    /** [words] found in the [window]'s lines that start before line [end]. */
+    private fun findIn(window: LineWindow, end: Int, words: String, most: Int): List<GuideFound> {
+        val lines = window.lines
+        val starts = IntArray(lines.size)
+        val text = StringBuilder()
+        lines.forEachIndexed { line, shown ->
+            starts[line] = text.length
+            text.append(shown).append('\n')
+        }
+        val searched = searchTextOf(text.toString())
+        return rangesOf(words, searched.text, locale, most)
+            .map(searched::pageRange)
+            .filter { window.first + lineAt(starts, it.first) < end }
+            .map { foundAt(lines, window.first, starts, it) }
+    }
+
+    /**
+     * The words at [range] of [lines] run on, each of which starts at [starts]; the first of the
+     * lines is the guide's line [first].
+     */
+    private fun foundAt(
+        lines: List<String>,
+        first: Int,
+        starts: IntArray,
+        range: IntRange,
+    ): GuideFound {
+        val line = lineAt(starts, range.first)
+        val column = range.first - starts[line]
+        val endLine = lineAt(starts, range.last)
+        val endColumn = range.last - starts[endLine] + 1
+        val shown = lines[line]
+        val next = lines.getOrNull(line + 1)
+        val text = if (next == null) shown else "$shown\n$next"
+        // Words that run on past the next line are shown as far as it goes.
+        val wordsEnd =
+            when (endLine) {
+                line -> endColumn
+                line + 1 -> shown.length + 1 + endColumn
+                else -> text.length
+            }.coerceAtMost(text.length)
+        return GuideFound(
+            line = first + line,
+            column = column,
+            endLine = first + endLine,
+            endColumn = endColumn,
+            section = guide.index.sectionAt(first + line),
+            snippet =
+                Snippet(
+                    before = text.substring(0, column),
+                    words = text.substring(column, wordsEnd),
+                    after = text.substring(wordsEnd),
+                ),
+        )
+    }
+}
+
+/** Which of the lines starting at [starts] the letter [at] is on. */
+private fun lineAt(starts: IntArray, at: Int): Int {
+    val found = starts.binarySearch(at)
+    return if (found >= 0) found else -found - 2
+}
+
+/**
+ * The lines of a guide being searched, read in order with [reader]: a block of them, and a few
+ * after it, for words that run on from the block's last line into the next block's first lines.
+ */
+private class LineWindow(private val reader: LineReader, private val count: Int) {
+    private val held = ArrayDeque<String>()
+
+    /** The guide's line the first of [lines] is. */
+    var first = 0
+        private set
+
+    val lines: List<String>
+        get() = held
+
+    /** Reads up to the end of the next block, and a few lines after it; where the block ends. */
+    fun next(): Int {
+        val end = minOf(count, first + BLOCK)
+        val ahead = minOf(count, end + RUN_ON)
+        while (first + held.size < ahead) held.addLast(reader.next())
+        return end
+    }
+
+    /** Forgets the lines before line [end], where the next block starts. */
+    fun moveTo(end: Int) {
+        repeat(end - first) { held.removeFirst() }
+        first = end
+    }
+
+    private companion object {
+        /** How many lines are searched at once: a few dozen kilobytes of a guide. */
+        const val BLOCK = 1_000
+
+        /** How many lines words can run on into. */
+        const val RUN_ON = 4
+    }
+}

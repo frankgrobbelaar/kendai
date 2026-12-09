@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai
 
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.BookOpener
+import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.convert.BookConverter
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
@@ -53,6 +54,7 @@ class TestKendaiApplication : KendaiApplication() {
                 ),
             suggestions = FolderSuggestions(DeviceFileSystem(), root),
             opener = BookOpener(this),
+            guides = Guides(File(cacheDir, "guides")),
             places = Places(database.places()),
             marks = Marks(database.marks()),
             version = VERSION,

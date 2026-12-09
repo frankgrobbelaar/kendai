@@ -151,7 +151,7 @@ internal fun directionAndPages(rightToLeft: Boolean, twoPages: Boolean): String 
  * The bar under the page, as on the design's Kit · Page bar: how far through the book, which can be
  * dragged to go elsewhere, the page with a [detail] under it, such as the time left in the chapter,
  * and the book's [actions]. While Settings keeps the screen on for the book, as [screenOn] says,
- * the bar says so too, as on the design's guide boards.
+ * the bar says so too, as on the design's guide boards. A guide's bar [countsLines] for its pages.
  */
 @Composable
 internal fun PageBar(
@@ -162,6 +162,7 @@ internal fun PageBar(
     screenOn: Boolean,
     onSeek: (Double) -> Unit,
     modifier: Modifier = Modifier,
+    countsLines: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
@@ -202,6 +203,7 @@ internal fun PageBar(
                 pages = pages,
                 detail = detail,
                 screenOn = screenOn,
+                countsLines = countsLines,
                 modifier = Modifier.weight(1f).padding(end = 6.dp),
             )
             actions()
@@ -268,8 +270,8 @@ internal fun BarToggle(
 }
 
 /**
- * "Page 214 of 612", what else there is to say under it, and, while [screenOn], a sun saying the
- * screen stays on.
+ * "Page 214 of 612", or a guide's "Line 1,482 of 9,610" if it [countsLines], what else there is to
+ * say under it, and, while [screenOn], a sun saying the screen stays on.
  */
 @Composable
 private fun PageAndDetail(
@@ -277,13 +279,19 @@ private fun PageAndDetail(
     pages: Int,
     detail: String,
     screenOn: Boolean,
+    countsLines: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val small = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp)
     val ink2 = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier) {
         Text(
-            text = stringResource(R.string.reader_page, page, pages),
+            text =
+                stringResource(
+                    if (countsLines) R.string.reader_line_of else R.string.reader_page,
+                    page,
+                    pages,
+                ),
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
             fontWeight = FontWeight.Bold,
         )

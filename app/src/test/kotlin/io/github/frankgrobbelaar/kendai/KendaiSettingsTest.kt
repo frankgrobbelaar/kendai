@@ -90,12 +90,12 @@ class KendaiSettingsTest {
     }
 
     @Test
-    fun `PDFs start out scrolling and the rest turning pages, the volume keys turning them too`() =
+    fun `PDFs start out scrolling, guides keeping the screen on, and the volume keys turn pages`() =
         runTest {
             val defaults = KendaiSettings(MemoryStore()).choices.first().defaults
 
             assertEquals(setOf(ReadingKind.Pdfs), defaults.scrolling)
-            assertEquals(emptySet<ReadingKind>(), defaults.screenOn)
+            assertEquals(setOf(ReadingKind.Guides), defaults.screenOn)
             assertEquals(true, defaults.volumeTurnsPages)
         }
 
@@ -108,6 +108,7 @@ class KendaiSettingsTest {
         settings.setScreenOn(ReadingKind.Comics, true)
         settings.setScreenOn(ReadingKind.Pdfs, true)
         settings.setScreenOn(ReadingKind.Comics, false)
+        settings.setScreenOn(ReadingKind.Guides, false)
         settings.setVolumeTurnsPages(false)
 
         assertEquals(

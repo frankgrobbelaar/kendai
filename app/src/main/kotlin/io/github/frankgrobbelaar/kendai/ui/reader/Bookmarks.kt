@@ -65,7 +65,7 @@ import org.readium.r2.shared.publication.Locator
 
 /**
  * A bookmark as the Bookmarks tab shows it: its name, the first words on its page, and its chapter
- * and page, counting from 1.
+ * and page, counting from 1; or, in a guide, which [countsLines], its section and line.
  */
 @Immutable
 data class BookmarkRow(
@@ -75,6 +75,7 @@ data class BookmarkRow(
     val excerpt: String,
     val page: Int,
     val chapter: String?,
+    val countsLines: Boolean = false,
 )
 
 /**
@@ -94,10 +95,13 @@ class Bookmarking(
     val all: Flow<List<Bookmark>>
         get() = marks.bookmarks(fingerprint)
 
-    /** Marks the page at [locator], unless it's marked there already. */
-    fun add(locator: Locator) {
+    /**
+     * Marks the page at [locator], which starts with [excerpt] if that's known, unless it's marked
+     * there already.
+     */
+    fun add(locator: Locator, excerpt: String = "") {
         val placed = place(locator)
-        change { marks.bookmark(fingerprint, placed) }
+        change { marks.bookmark(fingerprint, placed, excerpt) }
     }
 
     /** Says the page marked at [locator] starts with [excerpt], once that's been read off it. */
@@ -188,14 +192,23 @@ private fun BookmarkItem(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val page = stringResource(R.string.reader_page_alone, bookmark.page)
+    val page =
+        stringResource(
+            if (bookmark.countsLines) R.string.reader_line_alone else R.string.reader_page_alone,
+            bookmark.page,
+        )
     val byNumber = bookmark.name.isBlank() && bookmark.excerpt.isBlank()
     val title = if (byNumber) page else bookmark.name
     val where =
         when {
             byNumber -> bookmark.chapter
             bookmark.chapter != null ->
-                stringResource(R.string.reader_chapter_page, bookmark.chapter, bookmark.page)
+                stringResource(
+                    if (bookmark.countsLines) R.string.reader_section_line
+                    else R.string.reader_chapter_page,
+                    bookmark.chapter,
+                    bookmark.page,
+                )
             else -> page
         }
     Row(

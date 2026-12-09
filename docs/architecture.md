@@ -194,10 +194,30 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   PDF or an archive, which also keeps it away from the unit tests' stand-in files. libarchive's
   latest release compiles against Android 17's second minor release (37.2); the app still targets
   37 and runs from 30.
-- **Text guides** are indexed once into line offsets, kept in the cache, and shown as a lazy list of
-  lines in a fixed-width font sized to the guide's width. Sections come from the guide's own table
-  of contents and section codes. Search streams through the file. Prose in a text file can switch
-  to the reflowed reader by being converted like Markdown.
+- **Text guides** (`Guides`) are read through once, 64 KB at a time, into where each line starts
+  (`scanLines`): lines end at LF, CR or CR LF, and one longer than 4 KB is split. A guide is UTF-8
+  if it starts with UTF-8's byte-order mark or its bytes are all valid UTF-8, and Windows-1252
+  otherwise, as older guides are; UTF-16 says kendai can't read it yet, and nul bytes near the
+  start say it isn't text. Tabs become spaces to the next of every eighth column, and control
+  characters go. The index (`GuideIndex`) also holds the guide's working width, the width its
+  widest lines reach but for a stray few (the third widest line's, or in a long guide the width
+  one line in five hundred reaches), between 20 and 100 columns, and its sections and headings. It's kept in `cache/guides`, by fingerprint, for the twenty
+  guides read last, and used while the file's size and modified time are the same; one that's
+  damaged, or doesn't fit the file, is made again.
+- **The guide reader** (`ui/reader/guide`) reads its lines from the file as they come onto the
+  screen, 256 at a time, keeping the last sixteen such blocks (`GuideLines`), so not even a long
+  guide is ever all in memory. The lines are a lazy list, keyed by number, in IBM Plex Mono sized
+  so the working width fills the screen, up to 15 sp, as large as the design's tablet board sets
+  it; a longer line wraps. It's sized again as the window changes, as in split screen. Every row
+  of text is as tall as the others, so a screen turned with a tap at the side or a key brings the
+  first row that isn't all on the screen to the top, and one turned back the top row to the foot
+  (`GuideScroll`). In e-ink the list doesn't scroll: taps, swipes and keys turn a screen at once.
+- **A guide's sections** (`SectionFinder`) come from the codes in its contents, as "[WLK03]",
+  where each code heads its section further on; or else from a contents of titles found again as
+  headings further on; or else from headings underlined with "=", the ones underlined with "-"
+  within them; or there are none, and the Sections sheet says so. A section's code written in the
+  text, as "see [ITM01]", is a link to it. Prose in a text file could later switch to the
+  reflowed reader by being converted like Markdown.
 - **Books locked with DRM** don't open: Readium reads them only as far as their contents, and the
   reader says the book is locked.
 - **Licences:** Readium is BSD, PDFium BSD and Apache, PdfiumAndroidKt Apache, libarchive BSD and its
@@ -237,8 +257,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   few points between). A 1 GB PDF is fingerprinted in milliseconds, and the same file anywhere gets
   the same fingerprint.
 - **Places:** for the Readium formats, Readium's locator (the chapter, the progression through it
-  and the book, and a few words of text either side); for text guides, the line. Each place records
-  when it was made and on which device.
+  and the book, and a few words of text either side); for text guides, the line at the top of the
+  screen and how far down it the screen starts, in rows (`GuidePlace`), kept as a locator of its
+  own, so it's saved, synced and bookmarked as the others are. A guide that's got shorter since
+  opens at its last line. Each place records when it was made and on which device.
 - **Saving:** the reader's ViewModel writes the place to Room a moment after each change, when
   kendai goes into the background, and when the book is left, in the app's scope so it finishes
   even then. Room's write-ahead log makes each write survive the process ending. While the book is
@@ -250,7 +272,8 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   save at a time and each with the latest choice (`LatestSave`), so two made in quick succession
   can't be saved out of order. A book without a choice of its own starts as Settings › Reading
   defaults has its kind (`ReadingDefaults`, in DataStore): books turn pages and PDFs scroll unless
-  that's changed there. A PDF has no choice of its own yet, so it follows the default as it opens.
+  that's changed there, and guides keep the screen on. A guide always scrolls, a screen at a time
+  in e-ink, so it has no choice of pages or scrolling. A PDF has no choice of its own yet, so it follows the default as it opens.
 - **Bookmarks** are kept in Room by the book's fingerprint (`Marks`), each with an id of its own
   for sync to go by, the locator, how far through the book it is (to list them in reading order),
   the first words on its page (read off the page Readium shows; fixed pages have none) and a name
@@ -273,8 +296,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   pages it passes don't count: it's on its way until the page stays put a moment, as Readium says
   where the page is a moment after it gets there, and it counts as there however it ends, even if
   Readium never gets there. A PDF's jumps keep where on the page they left, zoomed in, so Back goes
-  back to it. The jumps are kept in the view model's saved state, so Back still works after Android
-  stops kendai in the background.
+  back to it. The guide reader's jumps are to a section, a code linked in the text, a search result,
+  a bookmark or along the page bar, and count in screens of lines rather than pages: "Back to WLK03
+  · line 1,482". The jumps are kept in the view model's saved state, so Back still works after
+  Android stops kendai in the background.
 - **A finished book** offers to start again: if the first place the reader reports as a book opens
   is its end, "Start again" shows where "Back to page N" would, until the reader is anywhere else.
   The end is the last screen of a reflowed book (Readium can't move on from it), the last page of a
@@ -348,6 +373,12 @@ a page key or a jump. The volume keys and an e-ink reader's page-turn buttons re
 first, through the activity's key dispatch; the volume keys only turn pages while Settings ›
 Reading defaults lets them. While a book of a kind Settings keeps the screen on for is open, the
 reader's view keeps the screen on (`KeepScreenOn`), and the page bar says so.
+
+The guide reader is read beside a game, so it keeps its bar over the guide and Android's bars, as
+the design's guide boards show, with a strip at the foot saying how far through it is and that the
+screen is staying on. A tap in the middle swaps the strip for the page bar. In a window shorter
+than 480 dp, as half a phone's screen in split screen, the strip goes, leaving the guide the
+height.
 
 ## Files
 
@@ -467,7 +498,7 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
 ## Search
 
 Search looks through every book with text: EPUBs, fixed-layout ones too, the FB2 and Kindle books
-converted to them, and PDFs. Comics have no text to search.
+converted to them, PDFs and text guides. Comics have no text to search.
 
 - **Looking through a book** (`BookSearch`) reads its chapters in reading order, each as the text
   of its page's body, read with jsoup, and finds the words with ICU's collator in the book's
@@ -487,6 +518,11 @@ converted to them, and PDFs. Comics have no text to search.
   draws its words on the page, a box for each line they're on. PDFium does one thing at a time,
   so the search takes turns with the pages being drawn. A page PDFium can't open stops the search
   there, as an unreadable chapter does.
+- **A guide** (`GuideSearch`) is read from its file a thousand lines at a time, its lines run on
+  with the next few's, so words split across two lines are found; nothing else of it is kept. Each
+  find says its section and line and shows its line and the next in the guide's font, starting a
+  little before the words if they'd be off the side. A tap brings the words' line a third of the
+  way down the screen, the words marked until their line has come onto the screen and left it.
 - **A find** quotes the words with sixty letters of the text either side, which is how Readium
   finds them on the page, in the text of its body (its `textContent`). That text has every line
   break, run of spaces and soft hyphen in the page's file, and paragraphs run into each other

@@ -269,6 +269,7 @@ private fun nameOf(kind: ReadingKind): String =
         when (kind) {
             ReadingKind.Books -> R.string.defaults_books
             ReadingKind.Comics -> R.string.defaults_comics
+            ReadingKind.Guides -> R.string.defaults_guides
             ReadingKind.Pdfs -> R.string.defaults_pdfs
         }
     )

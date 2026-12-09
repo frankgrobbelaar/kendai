@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -66,6 +67,7 @@ import io.github.frankgrobbelaar.kendai.speech.PageInView
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
+import io.github.frankgrobbelaar.kendai.ui.reader.guide.GuideRoute
 import io.github.frankgrobbelaar.kendai.ui.reader.pages.PagesRoute
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -103,6 +105,10 @@ data class ReadBook(val fingerprint: String, val path: String) : NavKey {
     /** Whether the book is fixed pages, as a PDF or a comic is, rather than reflowed text. */
     val hasPages: Boolean
         get() = BookFormat.of(name) in PAGED
+
+    /** Whether the book is a plain-text guide, read in its own fixed-width layout. */
+    val isGuide: Boolean
+        get() = BookFormat.of(name) == BookFormat.Txt
 }
 
 /**
@@ -168,13 +174,16 @@ class ReadAloudActions(
     val from: (PageInView?) -> Unit,
 )
 
-/** The reader for [book]: the page reader for a PDF or a comic, Readium's for the rest. */
+/**
+ * The reader for [book]: the page reader for a PDF or a comic, the guide reader for a plain-text
+ * guide, Readium's for the rest.
+ */
 @Composable
 fun ReaderRoute(book: ReadBook, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    if (book.hasPages) {
-        PagesRoute(book = book, onBack = onBack, modifier = modifier)
-    } else {
-        ReadiumRoute(book = book, onBack = onBack, modifier = modifier)
+    when {
+        book.hasPages -> PagesRoute(book = book, onBack = onBack, modifier = modifier)
+        book.isGuide -> GuideRoute(book = book, onBack = onBack, modifier = modifier)
+        else -> ReadiumRoute(book = book, onBack = onBack, modifier = modifier)
     }
 }
 
@@ -801,9 +810,10 @@ private fun BookContents(
 ) {
     // The id of the highlight whose note is open, from its Edit.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val pages = state.whereabouts.pages
     ContentsSheet(
         title = state.title,
-        pages = state.whereabouts.pages,
+        detail = pluralStringResource(R.plurals.reader_pages, pages, pages),
         tabs =
             listOf(
                 stringResource(R.string.reader_contents),

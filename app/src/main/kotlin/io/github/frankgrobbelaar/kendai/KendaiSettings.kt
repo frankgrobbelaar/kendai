@@ -90,6 +90,8 @@ enum class ReadingKind {
     /** EPUB, FB2 and Kindle books. */
     Books,
     Comics,
+    /** Plain-text guides, which always scroll. */
+    Guides,
     Pdfs,
 }
 
@@ -100,8 +102,8 @@ enum class ReadingKind {
 data class ReadingDefaults(
     /** The kinds that scroll rather than turn pages, unless a book is set otherwise. */
     val scrolling: Set<ReadingKind> = setOf(ReadingKind.Pdfs),
-    /** The kinds that keep the screen on while they're open. */
-    val screenOn: Set<ReadingKind> = emptySet(),
+    /** The kinds that keep the screen on while they're open: guides, read beside a game. */
+    val screenOn: Set<ReadingKind> = setOf(ReadingKind.Guides),
     /** The volume keys turn pages, as an e-ink reader's page-turn buttons do. */
     val volumeTurnsPages: Boolean = true,
 )

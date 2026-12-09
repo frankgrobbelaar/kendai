@@ -9,6 +9,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.BookOpener
+import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.convert.BookConverter
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
@@ -61,6 +62,8 @@ class AppContainer(
     val library: Library,
     val suggestions: FolderSuggestions,
     val opener: BookOpener,
+    /** Opens plain-text guides, for the guide reader. */
+    val guides: Guides,
     val places: Places,
     /** The reader's bookmarks in each book. */
     val marks: Marks,
@@ -133,6 +136,7 @@ fun deviceContainer(application: Application): AppContainer {
         library = library,
         suggestions = FolderSuggestions(files, root),
         opener = opener,
+        guides = Guides(File(application.cacheDir, "guides")),
         places = places,
         marks = marks,
         version = version,

@@ -63,6 +63,22 @@ internal fun BackChip(
                     eink = eink,
                     onClick = onBack,
                 )
+            is BackOffer.ToLine ->
+                Chip(
+                    icon = KendaiIcons.BackTo,
+                    text =
+                        if (target.section != null) {
+                            stringResource(
+                                R.string.reader_back_to_section_line,
+                                target.section,
+                                target.line,
+                            )
+                        } else {
+                            stringResource(R.string.reader_back_to_line, target.line)
+                        },
+                    eink = eink,
+                    onClick = onBack,
+                )
             BackOffer.ToStart ->
                 Chip(
                     icon = KendaiIcons.StartAgain,
@@ -79,6 +95,12 @@ internal fun BackChip(
 internal sealed interface BackOffer {
     /** Page [page], where the latest jump started. */
     data class ToPage(val page: Int) : BackOffer
+
+    /**
+     * A guide's [line], counting from 1, where the latest jump started, in the [section] its code
+     * names, if it has one.
+     */
+    data class ToLine(val section: String?, val line: Int) : BackOffer
 
     /** The start of a book that opened at its end, to read it again. */
     data object ToStart : BackOffer

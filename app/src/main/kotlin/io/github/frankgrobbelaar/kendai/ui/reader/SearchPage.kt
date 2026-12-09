@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,9 +77,11 @@ import kotlin.math.roundToInt
 
 /**
  * Searching the book, over the page, as the design's reading-tools board draws it: the words in a
- * field at the top; how many were found and how far through the book the search has got, with
- * Cancel; and each find in its chapter, amid the words around it, scrolled as [finds] says. A find
- * goes there; Back returns to the page.
+ * field at the top, called [fieldLabel], with the way back, [closeLabel]; how many were found and
+ * how far through the book the search has got, with Cancel, and, once it's done, how much it
+ * [searched], if that's to be said; and each find shown by [item], in its chapter amid the words
+ * around it unless it says otherwise, scrolled as [finds] says. A find goes there; Back returns to
+ * the page.
  */
 @Composable
 internal fun <P> SearchPage(
@@ -88,6 +91,12 @@ internal fun <P> SearchPage(
     onGo: (FoundRow<P>) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    fieldLabel: String = stringResource(R.string.reader_search_field),
+    closeLabel: String = stringResource(R.string.reader_search_close),
+    searched: String? = null,
+    item: @Composable (found: FoundRow<P>, onGo: () -> Unit) -> Unit = { found, go ->
+        FoundItem(found, onGo = go)
+    },
 ) {
     BackHandler(onBack = onClose)
     val title = stringResource(R.string.reader_search)
@@ -101,18 +110,16 @@ internal fun <P> SearchPage(
             .semantics { paneTitle = title }
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        SearchBar(search.words, actions = actions, onClose = onClose)
+        SearchBar(search.words, actions, fieldLabel, closeLabel, onClose = onClose)
         if (search.progress != SearchProgress.NotYet) {
-            SearchStatus(search.found.size, search.progress, onStop = actions.stop)
+            SearchStatus(search.found.size, search.progress, searched, onStop = actions.stop)
         }
         LazyColumn(
             state = finds,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
         ) {
-            items(search.found, key = { it.key }) { found ->
-                FoundItem(found, onGo = { onGo(found) })
-            }
+            items(search.found, key = { it.key }) { found -> item(found) { onGo(found) } }
         }
     }
 }
@@ -130,7 +137,13 @@ internal fun rememberFindsScroll(words: String): LazyListState =
  * Search is pressed. Clearing it clears the search, ready for other words.
  */
 @Composable
-private fun SearchBar(words: String, actions: SearchActions, onClose: () -> Unit) {
+private fun SearchBar(
+    words: String,
+    actions: SearchActions,
+    fieldLabel: String,
+    closeLabel: String,
+    onClose: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val typed = rememberTextFieldState(words)
     val focus = remember { FocusRequester() }
@@ -139,17 +152,13 @@ private fun SearchBar(words: String, actions: SearchActions, onClose: () -> Unit
     // is touched or cleared. Either way the field has the keys, so none reach the page under it.
     var keyboardOnFocus by remember { mutableStateOf(words.isEmpty()) }
     LaunchedEffect(focus) { focus.requestFocus() }
-    val label = stringResource(R.string.reader_search_field)
     Row(
         modifier = Modifier.fillMaxWidth().height(60.dp).padding(start = 4.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         IconButton(onClick = onClose) {
-            Icon(
-                KendaiIcons.Back,
-                contentDescription = stringResource(R.string.reader_search_close),
-            )
+            Icon(KendaiIcons.Back, contentDescription = closeLabel)
         }
         BasicTextField(
             state = typed,
@@ -170,7 +179,7 @@ private fun SearchBar(words: String, actions: SearchActions, onClose: () -> Unit
                     .focusRequester(focus)
                     .background(colors.surfaceContainer, WashiCorners.Button)
                     .border(Washi.ruleWidth, colors.primary, WashiCorners.Button)
-                    .semantics { contentDescription = label },
+                    .semantics { contentDescription = fieldLabel },
             decorator = { field ->
                 Row(
                     Modifier.heightIn(min = 48.dp).padding(start = 12.dp, end = 1.dp),
@@ -207,12 +216,18 @@ private fun ClearButton(onClick: () -> Unit) {
 
 /**
  * How many finds there are, and how far through the book the search has got, with Cancel while it's
- * looking and a line under it that fills as it goes.
+ * looking and a line under it that fills as it goes; once it's done, how much it [searched], if
+ * that's to be said.
  */
 @Composable
-private fun SearchStatus(found: Int, progress: SearchProgress, onStop: () -> Unit) {
+private fun SearchStatus(
+    found: Int,
+    progress: SearchProgress,
+    searched: String?,
+    onStop: () -> Unit,
+) {
     Column {
-        SearchCount(found, progress, onStop)
+        SearchCount(found, progress, searched.takeIf { progress == SearchProgress.Done }, onStop)
         if (progress is SearchProgress.Searching) {
             SearchLine(
                 done = progress.done,
@@ -224,11 +239,17 @@ private fun SearchStatus(found: Int, progress: SearchProgress, onStop: () -> Uni
 }
 
 /**
- * How many finds there are, and how far through the book the search has got, with Cancel. TalkBack
- * says what the search found once it's over, rather than each find as it comes.
+ * How many finds there are, and how far through the book the search has got, with Cancel, or how
+ * much it [searched]. TalkBack says what the search found once it's over, rather than each find as
+ * it comes.
  */
 @Composable
-private fun SearchCount(found: Int, progress: SearchProgress, onStop: () -> Unit) {
+private fun SearchCount(
+    found: Int,
+    progress: SearchProgress,
+    searched: String?,
+    onStop: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val count =
         if (found == 0 && progress == SearchProgress.Done) {
@@ -241,7 +262,7 @@ private fun SearchCount(found: Int, progress: SearchProgress, onStop: () -> Unit
         if (progress is SearchProgress.Searching) {
             stringResource(R.string.reader_search_progress)
         } else {
-            listOfNotNull(count, howFar).joinToString(". ")
+            listOfNotNull(count, howFar, searched).joinToString(". ")
         }
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 20.dp, end = 8.dp),
@@ -265,6 +286,14 @@ private fun SearchCount(found: Int, progress: SearchProgress, onStop: () -> Unit
         }
         if (progress is SearchProgress.Searching) {
             LinkButton(text = stringResource(R.string.cancel), onClick = onStop)
+        }
+        if (searched != null) {
+            Text(
+                searched,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(end = 12.dp).clearAndSetSemantics {},
+            )
         }
     }
 }
@@ -321,10 +350,7 @@ private fun <P> FoundItem(found: FoundRow<P>, onGo: () -> Unit, modifier: Modifi
         } else {
             stringResource(R.string.reader_page_alone, found.page)
         }
-    val mark =
-        if (Washi.eink)
-            SpanStyle(fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline)
-        else SpanStyle(background = colors.primaryContainer)
+    val mark = foundMark()
     Column(
         modifier =
             modifier.fillMaxWidth().ruleUnder().clickable(onClick = onGo).padding(vertical = 12.dp),
@@ -348,6 +374,19 @@ private fun <P> FoundItem(found: FoundRow<P>, onGo: () -> Unit, modifier: Modifi
         )
     }
 }
+
+/**
+ * How found words are marked: on the seal's soft colour, or bold and underlined in e-ink, which has
+ * no colours.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun foundMark(): SpanStyle =
+    if (Washi.eink) {
+        SpanStyle(fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline)
+    } else {
+        SpanStyle(background = MaterialTheme.colorScheme.primaryContainer)
+    }
 
 private fun percentOf(done: Float): Int = (done * PERCENT).roundToInt()
 

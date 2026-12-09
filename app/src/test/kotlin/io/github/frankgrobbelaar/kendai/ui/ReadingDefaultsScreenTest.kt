@@ -63,13 +63,20 @@ class ReadingDefaultsScreenTest {
 
     @Test
     fun `keeping the screen on says for which kinds, and its sheet switches each`() {
+        // Guides keep it on to start with, as they're read beside a game.
         show(ReadingDefaultsUiState())
-        compose.onNodeWithText("Off").assertExists()
+        compose.onNodeWithText("Guides only").assertExists()
 
         compose.onNodeWithText("Keep the screen on").performClick()
         compose.onNodeWithText("Comics").performClick()
 
         assertEquals(listOf("Comics screen on true"), asked)
+    }
+
+    @Test
+    fun `with no kind keeping the screen on, it's off`() {
+        show(ReadingDefaultsUiState(ReadingDefaults(screenOn = emptySet())))
+        compose.onNodeWithText("Off").assertExists()
     }
 
     @Test

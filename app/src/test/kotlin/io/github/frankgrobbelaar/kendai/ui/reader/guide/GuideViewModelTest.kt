@@ -1,0 +1,320 @@
+package io.github.frankgrobbelaar.kendai.ui.reader.guide
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.room.Room
+import io.github.frankgrobbelaar.kendai.KendaiSettings
+import io.github.frankgrobbelaar.kendai.MainDispatcherRule
+import io.github.frankgrobbelaar.kendai.MemoryStore
+import io.github.frankgrobbelaar.kendai.ReadingKind
+import io.github.frankgrobbelaar.kendai.books.Guides
+import io.github.frankgrobbelaar.kendai.books.OpenFailure
+import io.github.frankgrobbelaar.kendai.books.SampleGuides
+import io.github.frankgrobbelaar.kendai.books.SectionsFrom
+import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.places.GuidePlace
+import io.github.frankgrobbelaar.kendai.places.Marks
+import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.places.toLocator
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
+import io.github.frankgrobbelaar.kendai.ui.reader.SearchProgress
+import java.io.File
+import kotlin.math.roundToInt
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+// The test scheduler's runCurrent, to let the reader's main thread catch up.
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class GuideViewModelTest {
+    // The reader's coroutines take turns on the test's thread, as they do on a device's main
+    // thread, while the guide is read on other threads.
+    @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
+    @get:Rule val folder = TemporaryFolder()
+
+    private lateinit var database: LibraryDatabase
+    private lateinit var places: Places
+    private lateinit var marks: Marks
+    private val settings = KendaiSettings(MemoryStore())
+    private val guides by lazy { Guides(File(folder.root, "guides")) }
+    private val readers = ViewModelStore()
+    private var opened = 0
+
+    private val starfall = SampleGuides.starfall()
+    private val lines = starfall.lines()
+
+    @Before
+    fun openDatabase() {
+        database =
+            Room.inMemoryDatabaseBuilder(
+                    RuntimeEnvironment.getApplication(),
+                    LibraryDatabase::class.java,
+                )
+                .allowMainThreadQueries()
+                .build()
+        places = Places(database.places())
+        marks = Marks(database.marks())
+    }
+
+    @After
+    fun closeDatabase() {
+        database.close()
+    }
+
+    /** Runs a test whose readers are all left at its end, so they save and close first. */
+    private fun readingTest(body: suspend TestScope.() -> Unit) = runTest {
+        try {
+            body()
+        } finally {
+            readers.clear()
+        }
+    }
+
+    private fun starfallFile() =
+        SampleGuides.write(File(folder.root, "Starfall Tactics walkthrough.txt"), starfall)
+
+    /**
+     * A reader of [file], saving in the test's own scope, which the test waits for, and keeping
+     * what it keeps while Android stops kendai in [savedState].
+     */
+    private fun TestScope.reader(
+        file: File,
+        savedState: SavedStateHandle = SavedStateHandle(),
+    ): GuideViewModel {
+        val factory = viewModelFactory {
+            initializer {
+                GuideViewModel(
+                    book =
+                        ReadBook(fingerprint = "fingerprint", path = file.invariantSeparatorsPath),
+                    guides = guides,
+                    places = places,
+                    marks = marks,
+                    settings = settings,
+                    einkScreen = false,
+                    appScope = this@reader,
+                    savedState = savedState,
+                )
+            }
+        }
+        return ViewModelProvider.create(readers, factory)[
+                "reader ${++opened}", GuideViewModel::class]
+    }
+
+    private suspend fun GuideViewModel.reading() =
+        state.first { it !is GuideUiState.Opening } as GuideUiState.Reading
+
+    private val GuideViewModel.now
+        get() = state.value as GuideUiState.Reading
+
+    @Test
+    fun `a guide opens at its first line, with its sections, keeping the screen on`() =
+        readingTest {
+            val reading = reader(starfallFile()).reading()
+
+            assertEquals("Starfall Tactics walkthrough", reading.title)
+            assertEquals(lines.size, reading.total)
+            assertEquals(GuidePlace(line = 0), reading.start)
+            assertEquals(0..0, reading.shown)
+            assertEquals(SectionsFrom.Codes, reading.sectionsFrom)
+            assertEquals(7, reading.sections.size)
+            assertNull(reading.section)
+            assertEquals(lines.first(), reading.lines.kept(0))
+            assertTrue(reading.screenOn)
+            assertTrue(reading.volumeTurnsPages)
+        }
+
+    @Test
+    fun `the header follows the section and line at the top of the screen`() = readingTest {
+        val reader = reader(starfallFile())
+        reader.reading()
+        val archive = lines.indexOf("[WLK03] CHAPTER 3: THE SUNKEN ARCHIVE")
+
+        reader.onMove(GuidePlace(line = archive + 2), shown = archive + 2..archive + 31)
+
+        assertEquals("WLK03", reader.now.section?.code)
+        assertEquals(archive + 2, reader.now.line)
+        // How far through the guide the screen has read, to its last line.
+        assertEquals(((archive + 32) * 100.0 / lines.size).roundToInt(), reader.now.percent)
+    }
+
+    @Test
+    fun `leaving the guide saves where it was, and it opens there next time`() = readingTest {
+        val file = starfallFile()
+        val reader = reader(file)
+        reader.reading()
+        val place = GuidePlace(line = 120, down = 0.25f)
+
+        reader.onMove(place, shown = 120..150)
+
+        readers.clear()
+        savedSoon { places.of("fingerprint") != null }
+        val again = reader(file).reading()
+        assertEquals(place, again.start)
+        assertEquals(120..120, again.shown)
+    }
+
+    @Test
+    fun `a guide that's got shorter since opens at its last line, not past its end`() =
+        readingTest {
+            places.keep("fingerprint", GuidePlace(line = 5_000).toLocator(lines = 9_000))
+            val letter = SampleGuides.write(File(folder.root, "Letter.txt"), SampleGuides.letter)
+
+            val reading = reader(letter).reading()
+
+            assertEquals(GuidePlace(line = reading.total - 1), reading.start)
+        }
+
+    @Test
+    fun `the line at the top of the screen can be bookmarked, known by its words`() = readingTest {
+        val reader = reader(starfallFile())
+        reader.reading()
+        val archive = lines.indexOf("[WLK03] CHAPTER 3: THE SUNKEN ARCHIVE")
+        reader.onMove(GuidePlace(line = archive), shown = archive..archive + 3)
+
+        reader.bookmark()
+
+        val marked = reader.state.first { (it as? GuideUiState.Reading)?.bookmarks?.size == 1 }
+        val bookmark = (marked as GuideUiState.Reading).bookmarks.single()
+        assertEquals(archive + 1, bookmark.page)
+        assertEquals("The Sunken Archive", bookmark.chapter)
+        assertTrue(bookmark.countsLines)
+        // The rule under the heading isn't words.
+        assertEquals(
+            "[WLK03] CHAPTER 3: THE SUNKEN ARCHIVE From the docks, head north past the " +
+                "lantern posts. The archive door opens",
+            bookmark.excerpt,
+        )
+        assertEquals(listOf(bookmark.id), marked.here)
+    }
+
+    @Test
+    fun `Back goes to where a jump started, until the reader reads on from where it landed`() =
+        readingTest {
+            val reader = reader(starfallFile())
+            reader.reading()
+            val from = GuidePlace(line = 10, down = 0.5f)
+            reader.onMove(from, shown = 10..19)
+
+            // A jump to a line on the screen being read goes nowhere.
+            reader.jumped(GuidePlace(line = 15))
+            assertNull(reader.now.jumps.latest)
+
+            reader.jumped(GuidePlace(line = 150))
+            reader.onMove(GuidePlace(line = 150), shown = 150..159)
+            assertEquals(from, reader.now.jumps.latest?.from)
+            assertEquals(from, reader.back())
+            assertNull(reader.back())
+
+            reader.onMove(from, shown = 10..19)
+            reader.jumped(GuidePlace(line = 150))
+            reader.onMove(GuidePlace(line = 150), shown = 150..159)
+            reader.onMove(GuidePlace(line = 80), shown = 80..89)
+            assertNull(reader.now.jumps.latest)
+        }
+
+    @Test
+    fun `Back still goes back after Android stopped kendai in the background`() = readingTest {
+        val file = starfallFile()
+        val savedState = SavedStateHandle()
+        val reader = reader(file, savedState)
+        reader.reading()
+        val from = GuidePlace(line = 10, down = 0.5f)
+        reader.onMove(from, shown = 10..19)
+        reader.jumped(GuidePlace(line = 150))
+        // Android stops kendai between the main thread's tasks, once the reader has caught up.
+        runCurrent()
+
+        // Only what was kept comes back.
+        val kept = savedState.keys().associateWith { savedState.get<Any>(it) }
+        val again = reader(file, SavedStateHandle(kept))
+        again.reading()
+
+        assertEquals(from, again.back())
+    }
+
+    @Test
+    fun `a search lists each find with its section and line, as it's found`() = readingTest {
+        val reader = reader(starfallFile())
+        reader.reading()
+
+        reader.search.start("tide key")
+
+        val done =
+            reader.state.first {
+                (it as? GuideUiState.Reading)?.search?.progress == SearchProgress.Done
+            } as GuideUiState.Reading
+        val found = done.search.found
+        assertEquals(
+            listOf("The Sunken Archive", "The Sunken Archive", "Glass Marshes", "Items"),
+            found.map { it.chapter },
+        )
+        assertEquals(lines.indexOf(" last. Inside, take the Tide Key from the") + 1, found[0].page)
+        assertEquals(found.size, found.map { it.key }.toSet().size)
+    }
+
+    @Test
+    fun `the screen stays on for guides, and the volume keys turn a screen, as Settings says`() =
+        readingTest {
+            val reader = reader(starfallFile())
+            reader.reading()
+
+            settings.setScreenOn(ReadingKind.Guides, false)
+            settings.setVolumeTurnsPages(false)
+
+            val changed =
+                reader.state.first { it is GuideUiState.Reading && !it.volumeTurnsPages }
+                    as GuideUiState.Reading
+            assertFalse(changed.screenOn)
+        }
+
+    @Test
+    fun `a guide that can't be opened says why`() = readingTest {
+        val binary =
+            File(folder.root, "Binary.txt").apply {
+                writeBytes(byteArrayOf(0x50, 0x4B, 3, 4, 0, 0))
+            }
+
+        assertEquals(
+            GuideUiState.Failed(OpenFailure.Missing, "Gone.txt"),
+            reader(File(folder.root, "Gone.txt")).state.first { it is GuideUiState.Failed },
+        )
+        assertEquals(
+            GuideUiState.Failed(OpenFailure.Damaged, "Binary.txt"),
+            reader(binary).state.first { it is GuideUiState.Failed },
+        )
+    }
+
+    /** Waits for a save the app's scope makes on the database's own threads. */
+    private suspend fun TestScope.savedSoon(saved: suspend () -> Boolean) {
+        repeat(SAVE_TRIES) {
+            if (saved()) return
+            testScheduler.advanceUntilIdle()
+            Thread.sleep(SAVE_PAUSE_MILLIS)
+        }
+        throw AssertionError("It was never saved")
+    }
+
+    private companion object {
+        const val SAVE_TRIES = 100
+        const val SAVE_PAUSE_MILLIS = 10L
+    }
+}
