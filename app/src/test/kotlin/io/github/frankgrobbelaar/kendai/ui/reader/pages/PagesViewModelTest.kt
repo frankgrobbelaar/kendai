@@ -19,8 +19,11 @@ import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import java.io.File
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,9 +37,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
+// The test scheduler's runCurrent, to let the reader's main thread catch up.
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PagesViewModelTest {
-    @get:Rule val main = MainDispatcherRule()
+    // The reader's coroutines take turns on the test's thread, as they do on a device's main
+    // thread. Unconfined, they'd carry on in whichever thread woke them, the database's or the
+    // book's, and what they keep could be kept after the test had looked.
+    @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
     @get:Rule val folder = TemporaryFolder()
 
     private lateinit var database: LibraryDatabase
@@ -223,6 +231,8 @@ class PagesViewModelTest {
         val zoomed = PagePlace(page = 0, zoom = 2f, x = 0.5f, y = 0.25f)
         reader.onMove(zoomed, showing = 0..0)
         reader.jumped(1)
+        // Android stops kendai between the main thread's tasks, once the reader has caught up.
+        runCurrent()
 
         // Only what was kept comes back.
         val kept = savedState.keys().associateWith { savedState.get<Any>(it) }
