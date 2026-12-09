@@ -39,10 +39,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import org.readium.navigator.common.Decoration
-import org.readium.navigator.common.HyperlinkListener
 import org.readium.navigator.common.InputListener
-import org.readium.navigator.common.defaultInputListener
 import org.readium.navigator.web.fixedlayout.FixedWebDecorationLocation
 import org.readium.navigator.web.fixedlayout.FixedWebGoLocation
 import org.readium.navigator.web.fixedlayout.FixedWebRendition
@@ -108,11 +105,9 @@ internal fun FixedReading(
             speech = speech,
             footShown = !barsShown,
             taps = remember { BarsToggle { barsShown = !barsShown } },
-            links = jumps.links,
-            actions = actions.readAloud,
+            jumps = jumps,
+            actions = actions,
             onVoices = { sheet = Sheet.Voices },
-            onBackTo = jumps::back,
-            onStartAgain = { jumps.seek(0.0) },
         )
         FixedBars(
             state = state,
@@ -135,6 +130,7 @@ internal fun FixedReading(
         actions = actions,
         onGo = { item -> goFromSheet(item.href) },
         onBookmark = { bookmark -> goFromSheet(bookmark.locator.href) },
+        onHighlight = { highlight -> goFromSheet(highlight.locator.href) },
         // The words are marked once the jump to their page is under way.
         onFind = { find ->
             if (!goFromSheet(find.at.href, landed = found.goingTo(find.at))) found.clear()
@@ -178,6 +174,9 @@ private class FixedJumps(
     fun seek(progression: Double) {
         actions.locatorAt(progression)?.let { jump(it.href) }
     }
+
+    /** Goes back to the book's first page, as a jump Back undoes. */
+    fun startAgain() = seek(0.0)
 
     /** Back to where the latest jump started, if there's one. */
     fun back() {
@@ -303,8 +302,9 @@ internal fun spreadsOf(sides: List<PageSide?>, rightToLeft: Boolean): List<IntRa
 /**
  * The book's pages on the desk, [twoPages] side by side or not, above what's at their foot, which
  * shows while that's [footShown]: the footer, or the read-aloud bar while the book is read aloud;
- * and the way back after a jump, or to the start of a book that opened at its end. A tap that isn't
- * a page turn or a link goes to [taps]; a link goes to [links].
+ * the way back after a jump, or to the start of a book that opened at its end; and what text
+ * selected on them can be done with. A tap that isn't a page turn, a link or on a highlight goes to
+ * [taps]; a link goes to [links].
  */
 @Composable
 private fun BoxScope.FixedPage(
@@ -314,13 +314,12 @@ private fun BoxScope.FixedPage(
     speech: SpeechState?,
     footShown: Boolean,
     taps: InputListener,
-    links: HyperlinkListener,
-    actions: ReadAloudActions,
+    jumps: FixedJumps,
+    actions: ReaderActions,
     onVoices: () -> Unit,
-    onBackTo: () -> Unit,
-    onStartAgain: () -> Unit,
 ) {
     var barHeight by remember { mutableStateOf(0.dp) }
+    val highlighter = rememberHighlighter(rendition.state.controller, taps)
     // The footer's room stays until the read-aloud bar has said its own, so the pages move once.
     val foot = if (speech != null) maxOf(barHeight, FOOTER_ROOM) else FOOTER_ROOM
     // Laid out again, Readium leaves the pages it has shown where they were, so after one page or
@@ -341,19 +340,21 @@ private fun BoxScope.FixedPage(
                 Modifier.windowInsetsPadding(
                         WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
                     )
-                    .padding(bottom = foot),
+                    .padding(bottom = foot)
+                    .then(highlighter.taps.placing),
             backgroundColor = state.desk,
             windowInsets = WindowInsets(),
-            inputListener =
-                defaultInputListener(rendition.state.controller, fallbackListener = taps),
-            hyperlinkListener = links,
+            inputListener = highlighter.taps,
+            hyperlinkListener = jumps.links,
+            decorationListener = highlighter.taps,
+            textSelectionActionModeCallback = highlighter.selection,
         )
     }
     if (footShown) {
         PageFoot(
             state = state,
             speech = speech,
-            actions = actions,
+            actions = actions.readAloud,
             onVoices = onVoices,
             onReadAloudRoom = { barHeight = it },
         )
@@ -362,9 +363,12 @@ private fun BoxScope.FixedPage(
         offer = backOfferOf(state.jumps.latest?.fromPage, state.startAgain).takeIf { footShown },
         eink = state.eink,
         foot = foot,
-        onBack = onBackTo,
-        onStartAgain = onStartAgain,
+        onBack = jumps::back,
+        onStartAgain = jumps::startAgain,
     )
+    SelectionTools(highlighter, state, actions.highlights) {
+        rendition.state.controller?.selected(highlighter.taps::onScreen)
+    }
 }
 
 /**
@@ -418,9 +422,9 @@ private fun BoxScope.FixedBars(
  * What the reader does around the pages: turns them with the page-turn buttons, and the volume keys
  * unless Settings says not to, except that they set the volume while the book is read aloud, and
  * the keys are the search's while it's [searching]; says where the reader is as they move, unless
- * the book is [leaving]; marks the sentence being read aloud and the words [found] that the reader
- * went to; follows the voice; and hides Android's bars with its own, bringing them back as the book
- * is left.
+ * the book is [leaving]; marks the highlights, the sentence being read aloud and the words [found]
+ * that the reader went to; follows the voice; and hides Android's bars with its own, bringing them
+ * back as the book is left.
  */
 @Composable
 private fun FixedEffects(
@@ -446,8 +450,7 @@ private fun FixedEffects(
     // Once Readium has the book on the page.
     controller?.let {
         ReportMoves(it, state.whereabouts.pages, leaving, onLocation)
-        // The pages keep their own colours, light as a rule, so the mark is the light looks' one.
-        FollowTheVoiceOnPages(it, sentence, found, pageMark(ReadingTheme.Paper, state.eink))
+        FollowTheVoiceOnPages(it, state.highlights, sentence, found, state.eink)
     }
 }
 
@@ -473,19 +476,24 @@ private fun ReportMoves(
 }
 
 /**
- * The pages follow the voice: the [sentence] being read aloud is marked in [style], as are the
- * words [found] that the reader went to, and the book turns to the sentence's page as each one
- * starts.
+ * The pages follow the voice: the [sentence] being read aloud is marked, as are the book's
+ * [highlights] and the words [found] that the reader went to, black in [eink], and the book turns
+ * to the sentence's page as each one starts.
  */
 @Composable
 private fun FollowTheVoiceOnPages(
     controller: FixedWebRenditionController,
+    highlights: List<HighlightRow>,
     sentence: Locator?,
     found: Locator?,
-    style: Decoration.Style,
+    eink: Boolean,
 ) {
-    LaunchedEffect(controller, sentence, found, style) {
-        controller.decorations = marksOn(sentence, found, style) { FixedWebDecorationLocation(it) }
+    LaunchedEffect(controller, highlights, sentence, found, eink) {
+        // The pages keep their own colours, light as a rule, so the marks are the light looks'.
+        controller.decorations =
+            marksOn(highlights, sentence, found, ReadingTheme.Paper, eink) {
+                FixedWebDecorationLocation(it)
+            }
     }
     LaunchedEffect(controller, sentence) {
         // Going to a page that's shown already leaves it be.

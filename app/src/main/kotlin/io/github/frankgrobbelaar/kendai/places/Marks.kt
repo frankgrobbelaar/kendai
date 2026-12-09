@@ -34,6 +34,40 @@ data class BookmarkEntity(
     val madeAt: Long,
 )
 
+/** The colours a highlight can be, as docs/design.md names them. */
+enum class HighlightColour {
+    Seal,
+    Ochre,
+    Sage,
+    Slate,
+}
+
+/**
+ * Words in a book the reader highlighted, with a note if they wrote one. One taken away stays,
+ * marked [removed], so that sync can take it away on the reader's other devices too.
+ */
+@Entity(tableName = "highlights", indices = [Index("fingerprint")])
+data class HighlightEntity(
+    /** Its own, so it stays the same on every device it's synced to. */
+    @PrimaryKey val id: String,
+    val fingerprint: String,
+    /** Readium's locator, as JSON: the chapter, and the words with the text either side. */
+    val locator: String,
+    /**
+     * How far through the whole book the words start, from 0 to 1, to list them in reading order.
+     */
+    val progression: Double,
+    val colour: HighlightColour,
+    val note: String,
+    /** When it was made, in milliseconds since the epoch. */
+    val madeAt: Long,
+    /**
+     * When it last changed: made, recoloured, noted or taken away. Sync keeps the latest change.
+     */
+    val changedAt: Long,
+    val removed: Boolean,
+)
+
 @Dao
 abstract class MarksDao {
     @Query("SELECT * FROM bookmarks WHERE fingerprint = :fingerprint ORDER BY progression, madeAt")
@@ -73,6 +107,65 @@ abstract class MarksDao {
         if (bookmarkList(to).isNotEmpty()) return
         addBookmarks(bookmarkList(from).map { it.copy(id = newId(), fingerprint = to) })
     }
+
+    @Query(
+        "SELECT * FROM highlights WHERE fingerprint = :fingerprint AND NOT removed " +
+            "ORDER BY progression, madeAt"
+    )
+    abstract fun highlights(fingerprint: String): Flow<List<HighlightEntity>>
+
+    /** The book's highlights, those taken away too. */
+    @Query("SELECT * FROM highlights WHERE fingerprint = :fingerprint")
+    abstract suspend fun highlightList(fingerprint: String): List<HighlightEntity>
+
+    @Insert abstract suspend fun addHighlights(highlights: List<HighlightEntity>)
+
+    @Query(
+        "SELECT * FROM highlights " +
+            "WHERE fingerprint = :fingerprint AND locator = :locator AND NOT removed"
+    )
+    abstract suspend fun highlightsAt(fingerprint: String, locator: String): List<HighlightEntity>
+
+    /**
+     * Adds [highlight]; or, if its book has those words highlighted already, gives that highlight
+     * its colour, and its note unless that's blank.
+     */
+    @Transaction
+    open suspend fun addHighlight(highlight: HighlightEntity) {
+        val same = highlightsAt(highlight.fingerprint, highlight.locator).firstOrNull()
+        if (same == null) {
+            addHighlights(listOf(highlight))
+        } else {
+            val note = highlight.note.ifBlank { same.note }
+            changeHighlight(same.id, highlight.colour, note, at = highlight.changedAt)
+        }
+    }
+
+    /** Gives a highlight a colour and a note, unless it's been taken away. */
+    @Query(
+        "UPDATE highlights SET colour = :colour, note = :note, changedAt = :at " +
+            "WHERE id = :id AND NOT removed"
+    )
+    abstract suspend fun changeHighlight(
+        id: String,
+        colour: HighlightColour,
+        note: String,
+        at: Long,
+    )
+
+    @Query("UPDATE highlights SET removed = 1, changedAt = :at WHERE id = :id AND NOT removed")
+    abstract suspend fun removeHighlight(id: String, at: Long)
+
+    /**
+     * Gives the book [to] copies of [from]'s highlights, unless it has had some of its own; those
+     * taken away stay behind.
+     */
+    @Transaction
+    open suspend fun copyHighlights(from: String, to: String, newId: () -> String) {
+        if (highlightList(to).isNotEmpty()) return
+        val kept = highlightList(from).filterNot { it.removed }
+        addHighlights(kept.map { it.copy(id = newId(), fingerprint = to) })
+    }
 }
 
 /** A bookmark, as the reader sees it: where it is, the first words there, and its name. */
@@ -80,8 +173,20 @@ abstract class MarksDao {
 data class Bookmark(val id: String, val locator: Locator, val excerpt: String, val name: String)
 
 /**
+ * A highlight, as the reader sees it: where the words are, which its locator's text holds, their
+ * colour and the reader's note.
+ */
+@Immutable
+data class Highlight(
+    val id: String,
+    val locator: Locator,
+    val colour: HighlightColour,
+    val note: String,
+)
+
+/**
  * The reader's marks in each book, by its fingerprint, so they stay with the book wherever its file
- * is: its bookmarks.
+ * is: its bookmarks and highlights.
  */
 class Marks(
     private val dao: MarksDao,
@@ -127,15 +232,61 @@ class Marks(
 
     suspend fun remove(ids: List<String>) = withContext(io) { dao.removeBookmarks(ids) }
 
+    /** The book's highlights in reading order, as they change. */
+    fun highlights(fingerprint: String): Flow<List<Highlight>> =
+        dao.highlights(fingerprint).map { rows -> rows.mapNotNull { it.toHighlight() } }.flowOn(io)
+
+    /**
+     * Highlights the words at [locator] in the book, in [colour], with [note]. Words highlighted
+     * already take the new colour instead, and the note unless it's blank, so the same words chosen
+     * again aren't highlighted twice.
+     */
+    suspend fun highlight(
+        fingerprint: String,
+        locator: Locator,
+        colour: HighlightColour,
+        note: String = "",
+    ) =
+        withContext(io) {
+            val now = clock()
+            dao.addHighlight(
+                HighlightEntity(
+                    id = newId(),
+                    fingerprint = fingerprint,
+                    locator = locator.toJSON().toString(),
+                    progression = locator.locations.totalProgression ?: 0.0,
+                    colour = colour,
+                    note = note.trim(),
+                    madeAt = now,
+                    changedAt = now,
+                    removed = false,
+                )
+            )
+        }
+
+    /** Gives the highlight [colour] and [note]; a blank note takes its note away. */
+    suspend fun changeHighlight(id: String, colour: HighlightColour, note: String) =
+        withContext(io) { dao.changeHighlight(id, colour, note.trim(), clock()) }
+
+    /** Takes the highlight away, remembering that it was, for sync. */
+    suspend fun removeHighlight(id: String) = withContext(io) { dao.removeHighlight(id, clock()) }
+
     /**
      * Gives the book [to], converted from the book [from], its marks: the converters write a book
      * the same way each time, so they point into the same chapters. A book with marks of its own
      * keeps them.
      */
     suspend fun carryOver(from: String, to: String) =
-        withContext(io) { dao.copyBookmarks(from, to, newId) }
+        withContext(io) {
+            dao.copyBookmarks(from, to, newId)
+            dao.copyHighlights(from, to, newId)
+        }
 }
 
 /** The bookmark this row holds, or null if its place can't be read back. */
 private fun BookmarkEntity.toBookmark(): Bookmark? =
     locatorOf(locator)?.let { Bookmark(id, it, excerpt, name) }
+
+/** The highlight this row holds, or null if its place can't be read back. */
+private fun HighlightEntity.toHighlight(): Highlight? =
+    locatorOf(locator)?.let { Highlight(id, it, colour, note) }

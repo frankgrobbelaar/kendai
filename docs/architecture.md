@@ -283,8 +283,8 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   it as the whole book (`readToTheEnd`), as it does a fixed-layout book's last page; the footer
   says 100% there, and the place is saved so. Starting again is a jump, so Back returns to the
   end, and it isn't offered again until the book is opened again.
-- **After converting:** a converted book that's saved takes its original's place and bookmarks
-  with it, so the new file opens where the old one was left (`Places.carryOver`,
+- **After converting:** a converted book that's saved takes its original's place, bookmarks and
+  highlights with it, so the new file opens where the old one was left (`Places.carryOver`,
   `Marks.carryOver`). A PDF's place is a page, which its EPUB doesn't have, so the EPUB opens as far
   through the book as the top of the screen was (`Locator.startProgression`), and its bookmarks
   are placed the same way.
@@ -296,8 +296,8 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 
 - **Room** holds the books (fingerprint, details, kind, whether there's a cover, and a plain-text
   guide's first lines), their copies (path, the library folder it was found in, size and modified
-  time), the library's folders, each book's place and whether it scrolls, and its bookmarks.
-  Statuses, favourites, hidden books and folders, groups, highlights and edited details join as
+  time), the library's folders, each book's place and whether it scrolls, and its bookmarks and
+  highlights. Statuses, favourites, hidden books and folders, groups and edited details join as
   their iterations land. Each version of the schema is kept in `app/schemas`, so later ones can be
   migrated to.
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
@@ -513,6 +513,54 @@ converted to them, and PDFs. Comics have no text to search.
   touched or cleared. The field has the keys either way, so none turn or scroll the page under it,
   and the page under it is out of a screen reader's reach. A screen reader is told what the search
   found once it's over, rather than each find as it comes.
+
+## Highlights
+
+Words can be highlighted in the books Readium shows: EPUBs, fixed-layout ones too, and the FB2 and
+Kindle books converted to them. A PDF's pages are pictures for now, and comics have no text.
+
+- **Selecting:** a long press on the page selects words, with Android's handles to choose more or
+  fewer. Readium starts an action mode for the selection with kendai's callback
+  (`TextSelection`), which leaves Android's toolbar empty and only says whether there's a
+  selection: the page drops one whose action mode doesn't start. Android doesn't say as the
+  handles move it, so while there's one, kendai asks Readium what's selected four times a second
+  (`SelectionMenu`), and puts the menu away while it moves, as Android's own toolbar does.
+- **Where the words are:** Readium says what's selected and its chapter, with the text either
+  side, which is how it finds the words again, but not how far through the chapter they are. So on
+  a reflowed page kendai asks the chapter's page (`selectionOnScreen`) where the selection is on the
+  screen, and how far through the chapter's text it starts, counting letters but not spaces; a
+  fixed-layout page shows whole, so its highlights go by its page, and the selection's box is the
+  one Readium gives, from the pages' corner (`PageTaps.onScreen`).
+- **The menu** floats above the words, or below them, clear of the handles, where there's no room
+  above, within the screen's safe area (`menuPlace`). Its four colours highlight the words, Note
+  opens the note sheet for them, Look up hands them to the dictionary app the device has, as
+  Android hands selected text to other apps (`ACTION_PROCESS_TEXT`), or says there's none, Copy
+  puts them on the clipboard and Share sends them to the app the reader picks. Each choice puts
+  the selection away. E-ink has no colours, so there the menu has one Highlight.
+- **Kept** in Room by the book's fingerprint, beside the bookmarks (`Marks`): each highlight has an
+  id of its own, Readium's locator, how far through the book it starts (to list them in reading
+  order), its colour and note, and when it was made and last changed. One taken away stays, marked
+  removed, so sync can take it away on the reader's other devices too, the newest change winning.
+  The same words highlighted again take the new colour, and the new note unless it's blank, rather
+  than making a second highlight. The changes are made in the app's scope, one at a time and in
+  order (`Highlighting`), as bookmarks' are.
+- **On the page** they're Readium's decorations, a group of their own beside the sentence read
+  aloud and the words found (`marksOn`): the colour behind the words, multiplied into a light
+  page and screened onto a dark one so the text stays crisp, and underlined in seal if there's a
+  note; underlined in black in e-ink. A fixed-layout book's pages keep their own colours, light as
+  a rule, so their highlights are the light looks'. Readium hands a tap on a decoration to its
+  decoration listener rather than the input listener, so the page's taps (`PageTaps`) pass it on
+  as a tap, which turns the page at its sides and brings the bars elsewhere, or, on a highlight,
+  opens its note. While text is selected, a tap only puts the selection away.
+- **The note sheet** quotes the words, with their chapter and page, and has their colour and the
+  note; Save keeps both and Cancel neither. Opened from the menu, it has the keyboard up, and Save
+  highlights the words; opened from a highlight, it can remove it too. What it's open for is kept
+  while the screen turns and when Android stops kendai in the background (`NotingSaver`).
+- **The Highlights tab** of the contents sheet lists them in reading order, each with its words in
+  its colour, its note, and its chapter and page, reckoned as a search find's are. A tap goes to
+  the words, as to a find; it's a jump, so Back returns. Export, in the sheet's header, saves them
+  as a text file where the reader chooses, through Android's file picker, or shares them: the
+  book's title, then each highlight's chapter and page, its words in quotes and its note.
 
 ## Clean up
 

@@ -114,8 +114,8 @@ fun deviceContainer(application: Application): AppContainer {
             scope = scope,
             folder = File(application.filesDir, "jobs"),
             converter = BookConverter(),
-            // A saved book takes its original's place and bookmarks with it, and the library
-            // finds it.
+            // A saved book takes its original's place, bookmarks and highlights with it, and the
+            // library finds it.
             shelf = { book, file ->
                 val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
                 places.carryOver(from = book.fingerprint, to = fingerprint)

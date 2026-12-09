@@ -16,6 +16,7 @@ import androidx.room.Upsert
 import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.frankgrobbelaar.kendai.places.BookmarkEntity
+import io.github.frankgrobbelaar.kendai.places.HighlightEntity
 import io.github.frankgrobbelaar.kendai.places.LayoutEntity
 import io.github.frankgrobbelaar.kendai.places.MarksDao
 import io.github.frankgrobbelaar.kendai.places.PageLayoutEntity
@@ -121,8 +122,9 @@ abstract class LibraryDao {
             LayoutEntity::class,
             PageLayoutEntity::class,
             BookmarkEntity::class,
+            HighlightEntity::class,
         ],
-    version = 5,
+    version = 6,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
@@ -133,6 +135,8 @@ abstract class LibraryDao {
             AutoMigration(from = 3, to = 4, spec = LibraryDatabase.ReadKindleBooksAgain::class),
             // 5: bookmarks.
             AutoMigration(from = 4, to = 5),
+            // 6: highlights and notes.
+            AutoMigration(from = 5, to = 6),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {

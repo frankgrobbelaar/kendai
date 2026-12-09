@@ -19,6 +19,7 @@ import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.Places
@@ -257,6 +258,48 @@ class ReaderViewModelTest {
     }
 
     @Test
+    fun `highlights are listed in reading order, with their chapter and page`() = readingTest {
+        val book =
+            Samples.epub(
+                File(folder.root, "Moby-Dick.epub"),
+                chapters =
+                    listOf(
+                        "<h1>Loomings</h1><p>Call me Ishmael.</p>",
+                        "<h1>The Carpet-Bag</h1><p>I stuffed a shirt or two into my old bag.</p>",
+                    ),
+            )
+        val reader = reader(book)
+        reader.reading()
+        val shirt = checkNotNull(reader.locatorAt(0.99)).words("a shirt", at = 0.2)
+        val ishmael = checkNotNull(reader.locatorAt(0.0)).words("Ishmael", at = 0.5)
+
+        reader.highlights.add(shirt, HighlightColour.Sage)
+        reader.highlights.add(ishmael, HighlightColour.Seal, "Me")
+
+        val listed =
+            reader.state.first { (it as? ReaderUiState.Reading)?.highlights?.size == 2 }
+                as ReaderUiState.Reading
+        assertEquals(listOf("Ishmael", "a shirt"), listed.highlights.map { it.words })
+        assertEquals(listOf("Me", ""), listed.highlights.map { it.note })
+        assertEquals(listOf(1, 2), listed.highlights.map { it.page })
+        // The second chapter isn't in the book's contents, so it's in the one before.
+        assertEquals(listOf("Loomings", "Loomings"), listed.highlights.map { it.chapter })
+    }
+
+    @Test
+    fun `words about to be noted show where they'll be listed`() = readingTest {
+        val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
+        reader.reading()
+        val words = checkNotNull(reader.locatorAt(0.0)).words("Ishmael", at = 0.5)
+
+        val draft = checkNotNull(reader.highlights.draft(words))
+
+        assertEquals("Ishmael", draft.words)
+        assertEquals(HighlightColour.Seal, draft.colour)
+        assertEquals(1 to "Loomings", draft.page to draft.chapter)
+    }
+
+    @Test
     fun `Back goes to where a jump started, whatever pages it passed`() = readingTest {
         val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
         reader.reading()
@@ -384,6 +427,13 @@ class ReaderViewModelTest {
         Samples.epub(
             File(folder.root, "Moby-Dick.epub"),
             chapters = listOf("<p>Call me Ishmael.</p>", "<p>And I only am escaped.</p>"),
+        )
+
+    /** The [words] in this chapter, [at] their place in it, as a page says they're selected. */
+    private fun Locator.words(words: String, at: Double) =
+        copy(
+            locations = Locator.Locations(progression = at),
+            text = Locator.Text(highlight = words),
         )
 
     /** This place, on page [page] of the book. */

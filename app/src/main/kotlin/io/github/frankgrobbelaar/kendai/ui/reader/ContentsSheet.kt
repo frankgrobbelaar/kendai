@@ -41,9 +41,8 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 
 /**
- * A book's contents, as on the design's reading-tools board: the book and its length, then [tabs]
- * of ways into it, each shown by [content]. Bookmarks and highlights join them with the reading
- * tools.
+ * A book's contents, as on the design's reading-tools board: the book and its length, with what
+ * [action] has for the open tab beside them, then [tabs] of ways into it, each shown by [content].
  */
 @Composable
 internal fun ContentsSheet(
@@ -52,21 +51,28 @@ internal fun ContentsSheet(
     tabs: List<String>,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    action: @Composable (tab: Int) -> Unit = {},
     content: @Composable ColumnScope.(tab: Int) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                text = pluralStringResource(R.plurals.reader_pages, pages, pages),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(
+            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = pluralStringResource(R.plurals.reader_pages, pages, pages),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            action(tab)
         }
         ContentsTabs(tabs, tab, onSelect = { tab = it }, Modifier.padding(top = 14.dp))
         content(tab)

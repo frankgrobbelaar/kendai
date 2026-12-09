@@ -30,6 +30,7 @@ import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.Searched
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.places.Bookmark
+import io.github.frankgrobbelaar.kendai.places.Highlight
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.Places
@@ -49,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -116,6 +118,8 @@ sealed interface ReaderUiState {
         val readAloud: ReadAloudUi? = null,
         /** The reader's bookmarks in the book, in reading order. */
         val bookmarks: ImmutableList<BookmarkRow> = persistentListOf(),
+        /** The reader's highlights in the book, in reading order. */
+        val highlights: ImmutableList<HighlightRow> = persistentListOf(),
         /** The jumps Back can undo. */
         val jumps: Jumps<Locator> = Jumps(),
         /** The search in the book, and what it's found. */
@@ -196,6 +200,17 @@ class ReaderViewModel(
 
     /** The reader's bookmarks in the book, each placed as finely as its chapter allows. */
     val bookmarks = Bookmarking(marks, book.fingerprint, appScope, place = ::placedFinely)
+
+    /** The reader's highlights in the book, each placed as finely as its chapter allows. */
+    val highlights =
+        Highlighting(
+            marks = marks,
+            fingerprint = book.fingerprint,
+            scope = appScope,
+            documents = application.contentResolver,
+            place = ::placedFinely,
+            rowOf = ::rowOf,
+        )
     private val saveScroll =
         LatestSave<Boolean>(appScope) { places.setScroll(book.fingerprint, it) }
     private val savePageLayout =
@@ -298,12 +313,24 @@ class ReaderViewModel(
                     jumps = jumpsKept(savedState[KEPT_JUMPS], ::locatorOf),
                 )
                 .following(choices.defaults)
-        bookmarks.all.collect { bookmarks ->
-            reading { reading ->
-                val rows = bookmarks.mapNotNull {
-                    rowOf(it, opened, resources, reading.contents, bookPages)
+        coroutineScope {
+            launch {
+                bookmarks.all.collect { bookmarks ->
+                    reading { reading ->
+                        val rows = bookmarks.mapNotNull {
+                            rowOf(it, opened, resources, reading.contents, bookPages)
+                        }
+                        reading.copy(bookmarks = rows.toImmutableList())
+                    }
                 }
-                reading.copy(bookmarks = rows.toImmutableList())
+            }
+            highlights.all.collect { highlights ->
+                reading { reading ->
+                    val rows = highlights.mapNotNull {
+                        rowOf(it, opened, reading.contents, bookPages)
+                    }
+                    reading.copy(highlights = rows.toImmutableList())
+                }
             }
         }
     }
@@ -374,6 +401,14 @@ class ReaderViewModel(
         val progression = locator.locations.progression ?: return locator
         val total = bookPages.progressionOf(publication.resourceOf(locator), progression)
         return locator.copy(locations = locator.locations.copy(totalProgression = total))
+    }
+
+    /** [highlight] as the Highlights tab lists it; null until the book is open. */
+    private fun rowOf(highlight: Highlight): HighlightRow? {
+        val reading = state.value as? ReaderUiState.Reading ?: return null
+        val publication = publication ?: return null
+        val bookPages = pages ?: return null
+        return rowOf(highlight, publication, reading.contents, bookPages)
     }
 
     /**
@@ -678,6 +713,29 @@ private fun rowOf(
         excerpt = bookmark.excerpt,
         page = locations.position ?: pageAt(locations.totalProgression ?: 0.0, pages.total),
         chapter = chapterAt(publication.resourceOf(locator), contents),
+    )
+}
+
+/**
+ * [highlight] as the Highlights tab lists it, with its page and its chapter from [contents]. Null
+ * if its words aren't in this book.
+ */
+private fun rowOf(
+    highlight: Highlight,
+    publication: Publication,
+    contents: List<ContentsItem>,
+    pages: Pages,
+): HighlightRow? {
+    val href = highlight.locator.href.removeFragment()
+    val resource = publication.readingOrder.indexOfFirst { it.url().removeFragment() == href }
+    if (resource < 0) return null
+    return HighlightRow(
+        id = highlight.id,
+        locator = highlight.locator,
+        colour = highlight.colour,
+        note = highlight.note,
+        page = pages.pageIn(resource, highlight.locator.locations.progression ?: 0.0),
+        chapter = chapterAt(resource, contents),
     )
 }
 

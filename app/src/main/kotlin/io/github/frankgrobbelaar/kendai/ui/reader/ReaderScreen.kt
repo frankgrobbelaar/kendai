@@ -81,7 +81,6 @@ import org.readium.navigator.common.OverflowController
 import org.readium.navigator.common.TapContext
 import org.readium.navigator.common.TapEvent
 import org.readium.navigator.common.TextAnchor
-import org.readium.navigator.common.defaultInputListener
 import org.readium.navigator.common.moveLeft
 import org.readium.navigator.common.moveRight
 import org.readium.navigator.web.reflowable.ReflowableWebDecorationLocation
@@ -137,6 +136,7 @@ class ReaderActions(
     /** Says what words the page marked at a place starts with, once they've been read off it. */
     val describeBookmark: (Locator, String) -> Unit,
     val bookmarks: BookmarkActions,
+    val highlights: HighlightActions,
     val search: SearchActions,
     /** A jump is about to be made, from where the reader is. */
     val jumping: () -> Unit,
@@ -228,6 +228,7 @@ private fun ReadiumRoute(
                         rename = viewModel.bookmarks::rename,
                         remove = viewModel.bookmarks::remove,
                     ),
+                highlights = viewModel.highlights.actions,
                 search =
                     SearchActions(find = viewModel.search::start, stop = viewModel.search::stop),
                 jumping = viewModel::jumping,
@@ -345,7 +346,7 @@ private fun ReflowedReading(
             footShown = !barsShown,
             taps = remember { BarsToggle { barsShown = !barsShown } },
             links = jumps.links,
-            actions = actions.readAloud,
+            actions = actions,
             onVoices = { sheet = Sheet.Voices },
             onBackTo = jumps::back,
             onStartAgain = { jumps.seek(0.0) },
@@ -368,6 +369,8 @@ private fun ReflowedReading(
         actions = actions,
         onGo = { item -> goFromSheet { goTo(item.href) } },
         onBookmark = { goFromSheet { goTo(ReflowableWebGoLocation(it.locator)) } },
+        // Readium finds the words on their page by their text, as it does the search's.
+        onHighlight = { goFromSheet { goTo(goLocationOf(it.locator)) } },
         // The words are marked on their page, which Readium finds them on by their text, once the
         // jump there is under way.
         onFind = { find ->
@@ -378,11 +381,12 @@ private fun ReflowedReading(
 }
 
 /**
- * Where Readium goes for the words a search [found]. Readium looks for the two letters either side
- * of where its anchor splits their quote, exactly, and tells the same two apart elsewhere by the
- * text around them. Split before the words, as Readium splits a quote, one would be the text's
- * before them, which the search reads with a space where the page may have none, as between
- * paragraphs; split after the words' first letter, both are theirs, as they are on the page.
+ * Where Readium goes for the words a search [found], or a highlight. Readium looks for the two
+ * letters either side of where its anchor splits their quote, exactly, and tells the same two apart
+ * elsewhere by the text around them. Split before the words, as Readium splits a quote, one would
+ * be the text's before them, which the search reads with a space where the page may have none, as
+ * between paragraphs; split after the words' first letter, both are theirs, as they are on the
+ * page.
  */
 private fun goLocationOf(found: Locator): ReflowableWebGoLocation {
     val words = found.text.highlight.orEmpty()
@@ -557,12 +561,13 @@ private fun BoxScope.ReflowedBars(
 }
 
 /**
- * The book's page, with what's at its foot while that's [footShown], and the way back after a jump,
- * or to the start of a book that opened at its end. A tap that isn't a page turn or a link goes to
- * [taps]; a link goes to [links]. While the book is read aloud, the page is above the read-aloud
- * bar. Making room for the bar, or giving it back, lays pages out again, which passes through
- * others on the way back to the reader's; so meanwhile a picture of the page as it was stands in.
- * Scrolling text stays where it is, showing a little less of itself or more.
+ * The book's page, with what's at its foot while that's [footShown], the way back after a jump, or
+ * to the start of a book that opened at its end, and what text selected on it can be done with. A
+ * tap that isn't a page turn, a link or on a highlight goes to [taps]; a link goes to [links].
+ * While the book is read aloud, the page is above the read-aloud bar. Making room for the bar, or
+ * giving it back, lays pages out again, which passes through others on the way back to the
+ * reader's; so meanwhile a picture of the page as it was stands in. Scrolling text stays where it
+ * is, showing a little less of itself or more.
  */
 @Composable
 private fun BoxScope.Page(
@@ -573,7 +578,7 @@ private fun BoxScope.Page(
     footShown: Boolean,
     taps: InputListener,
     links: HyperlinkListener,
-    actions: ReadAloudActions,
+    actions: ReaderActions,
     onVoices: () -> Unit,
     onBackTo: () -> Unit,
     onStartAgain: () -> Unit,
@@ -583,6 +588,7 @@ private fun BoxScope.Page(
     var room by remember { mutableStateOf(0.dp) }
     var picture by remember { mutableStateOf<PagePicture?>(null) }
     val screen = LocalView.current
+    val highlighter = rememberHighlighter(rendition.controller, taps)
     LaunchedEffect(keeper, wanted, state.scrolling) {
         if (wanted == room) return@LaunchedEffect
         val pages = keeper?.takeUnless { state.scrolling }
@@ -602,17 +608,22 @@ private fun BoxScope.Page(
     ReflowableWebRendition(
         state = rendition,
         // A tap or a swipe on the page is the reader's own move.
-        modifier = Modifier.padding(bottom = room).onTouchDown(keeper) { keeper?.letGo() },
+        modifier =
+            Modifier.padding(bottom = room)
+                .onTouchDown(keeper) { keeper?.letGo() }
+                .then(highlighter.taps.placing),
         windowInsets = pageInsets(readingAloud = room > 0.dp, scrolling = state.scrolling),
-        inputListener = defaultInputListener(rendition.controller, fallbackListener = taps),
+        inputListener = highlighter.taps,
         hyperlinkListener = links,
+        decorationListener = highlighter.taps,
+        textSelectionActionModeCallback = highlighter.selection,
     )
     picture?.let { PageAsItWas(it) }
     if (footShown) {
         PageFoot(
             state = state,
             speech = speech,
-            actions = actions,
+            actions = actions.readAloud,
             onVoices = onVoices,
             onReadAloudRoom = { barHeight = it },
         )
@@ -620,16 +631,25 @@ private fun BoxScope.Page(
     BackTo(
         offer = backOfferOf(state.jumps.latest?.fromPage, state.startAgain).takeIf { footShown },
         eink = state.eink,
-        foot =
-            when {
-                room > 0.dp -> room
-                state.scrolling -> 0.dp
-                else -> FOOTER_ROOM
-            },
+        foot = footRoom(readAloud = room, scrolling = state.scrolling),
         onBack = onBackTo,
         onStartAgain = onStartAgain,
     )
+    SelectionTools(highlighter, state, actions.highlights) {
+        rendition.controller?.selected(screen)
+    }
 }
+
+/**
+ * How much of the screen's foot is taken: the read-aloud bar's [readAloud] room while the book is
+ * read aloud, or the footer's while pages turn; scrolling text runs under the footer.
+ */
+private fun footRoom(readAloud: Dp, scrolling: Boolean): Dp =
+    when {
+        readAloud > 0.dp -> readAloud
+        scrolling -> 0.dp
+        else -> FOOTER_ROOM
+    }
 
 /**
  * The way back the [offer] gives, if any: to page N, where the latest jump started, or to the start
@@ -716,8 +736,8 @@ internal fun BoxScope.PageFoot(
 }
 
 /**
- * The sheet that's open over the page, if any: the contents and bookmarks, the search, the
- * appearance or the voices; or why the book can't be read aloud.
+ * The sheet that's open over the page, if any: the contents, bookmarks and highlights, the search,
+ * the appearance or the voices; or why the book can't be read aloud.
  */
 @Composable
 internal fun Sheets(
@@ -726,6 +746,7 @@ internal fun Sheets(
     actions: ReaderActions,
     onGo: (ContentsItem) -> Unit,
     onBookmark: (BookmarkRow) -> Unit,
+    onHighlight: (HighlightRow) -> Unit,
     onFind: (FoundRow<Locator>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -740,31 +761,7 @@ internal fun Sheets(
                 onGo = onFind,
                 onClose = onDismiss,
             )
-        Sheet.Contents ->
-            ContentsSheet(
-                title = state.title,
-                pages = state.whereabouts.pages,
-                tabs =
-                    listOf(
-                        stringResource(R.string.reader_contents),
-                        stringResource(R.string.reader_bookmarks_tab),
-                    ),
-                onDismiss = onDismiss,
-            ) { tab ->
-                if (tab == 0) {
-                    ContentsList(
-                        contents = state.contents,
-                        whereabouts = state.whereabouts,
-                        onGo = onGo,
-                    )
-                } else {
-                    BookmarksList(
-                        bookmarks = state.bookmarks,
-                        actions = actions.bookmarks,
-                        onGo = onBookmark,
-                    )
-                }
-            }
+        Sheet.Contents -> BookContents(state, actions, onGo, onBookmark, onHighlight, onDismiss)
         Sheet.Appearance ->
             (state.rendition as? Rendition.Reflowed)?.let { reflowed ->
                 AppearanceSheet(
@@ -785,6 +782,44 @@ internal fun Sheets(
     }
     (state.readAloud as? ReadAloudUi.CantStart)?.let {
         ReadAloudTroubleSheet(it.why, onDismiss = actions.readAloud.stop)
+    }
+}
+
+/**
+ * The contents sheet, as on the design's reading-tools board: the book's contents, its bookmarks
+ * and its highlights, which go where [onGo], [onBookmark] and [onHighlight] say, and export from
+ * the sheet's header.
+ */
+@Composable
+private fun BookContents(
+    state: ReaderUiState.Reading,
+    actions: ReaderActions,
+    onGo: (ContentsItem) -> Unit,
+    onBookmark: (BookmarkRow) -> Unit,
+    onHighlight: (HighlightRow) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ContentsSheet(
+        title = state.title,
+        pages = state.whereabouts.pages,
+        tabs =
+            listOf(
+                stringResource(R.string.reader_contents),
+                stringResource(R.string.reader_bookmarks_tab),
+                stringResource(R.string.reader_highlights_tab),
+            ),
+        onDismiss = onDismiss,
+        action = { tab ->
+            if (tab == HIGHLIGHTS_TAB) {
+                ExportHighlights(state.title, state.highlights, actions.highlights.save)
+            }
+        },
+    ) { tab ->
+        when (tab) {
+            0 -> ContentsList(state.contents, state.whereabouts, onGo = onGo)
+            HIGHLIGHTS_TAB -> HighlightsList(state.highlights, onGo = onHighlight)
+            else -> BookmarksList(state.bookmarks, actions.bookmarks, onGo = onBookmark)
+        }
     }
 }
 
@@ -847,9 +882,9 @@ internal fun BoxScope.Bars(
 /**
  * What the reader does around the page: turns pages with the page-turn buttons, and the volume keys
  * unless Settings says not to, except that they set the volume while the book is read aloud, and
- * the keys are the search's while it's [searching]; marks the sentence being read aloud and the
- * words [found] that the reader went to; follows the voice; and hides Android's bars with its own,
- * bringing them back as the book is left.
+ * the keys are the search's while it's [searching]; marks the highlights, the sentence being read
+ * aloud and the words [found] that the reader went to; follows the voice; and hides Android's bars
+ * with its own, bringing them back as the book is left.
  */
 @Composable
 private fun ReaderEffects(
@@ -873,10 +908,12 @@ private fun ReaderEffects(
     ImmersiveBars(shown = barsShown || leaving)
     // Until Readium has the book on the page.
     if (controller == null || keeper == null) return
-    val style = pageMark(state.look.theme, state.eink)
-    LaunchedEffect(controller, sentence, found, style) {
+    val theme = state.look.theme
+    LaunchedEffect(controller, state.highlights, sentence, found, theme, state.eink) {
         controller.decorations =
-            marksOn(sentence, found, style) { ReflowableWebDecorationLocation(it) }
+            marksOn(state.highlights, sentence, found, theme, state.eink) {
+                ReflowableWebDecorationLocation(it)
+            }
     }
     // The page follows the voice, turning to each sentence as it starts.
     LaunchedEffect(keeper, sentence) { keeper.follow(sentence) }
@@ -987,6 +1024,9 @@ internal fun onScreen(at: Double, start: Double, end: Double): Boolean {
 
 /** How much of a screen a place can be off its start and still be on it, as pixels round. */
 private const val EDGE_OF_SCREEN = 0.01
+
+/** Which of the contents sheet's tabs lists the highlights. */
+internal const val HIGHLIGHTS_TAB = 2
 
 /** How long the page has to stay put after a move to have got there. */
 private const val STILL_MILLIS = 300L

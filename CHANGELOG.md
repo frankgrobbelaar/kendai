@@ -12,6 +12,14 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - A book that opens at its end offers to start again: "Start again" floats at the foot of the
   page, and Back returns to the end. The last screen of an EPUB, FB2 or Kindle book now counts as
   the whole book read, 100%, as the last page of a PDF, a comic or a fixed-layout book does.
+- Highlights and notes: press and hold on the page to select words, and drag the handles to take
+  in more or fewer. A menu over them highlights them in seal, ochre, sage or slate, writes a note
+  on them, looks them up in the dictionary app you have, copies them or shares them. Tapping a
+  highlight opens its note, where you can write or change the note, pick another colour or remove
+  the highlight. The contents sheet's new Highlights tab lists them in reading order, each with
+  its note, chapter and page; a tap goes there, and Back returns. Export saves them as a text file
+  or shares them. EPUBs have them, fixed-layout ones too, and the FB2 and Kindle books kendai
+  converts; in e-ink they're underlined.
 
 ## 0.8.0 - 2026-12-09
 

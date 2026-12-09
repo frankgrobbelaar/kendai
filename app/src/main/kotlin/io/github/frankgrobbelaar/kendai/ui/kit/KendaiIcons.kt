@@ -140,6 +140,21 @@ object KendaiIcons {
         line("search", "M16 16l4.5 4.5M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0z")
     }
 
+    /** A page with lines on it, for a note. */
+    val Note: ImageVector by lazy {
+        line("note", "M5 4.5h10l4 4v11H5zM15 4.5v4h4M8.5 12.5h7M8.5 16h5")
+    }
+
+    val Copy: ImageVector by lazy { line("copy", "M9 9h10.5v10.5H9zM15 9V4.5H4.5V15H9") }
+
+    /** Up out of a tray: sharing, and exporting. */
+    val Share: ImageVector by lazy {
+        line(
+            "share",
+            "M12 15V4M8 8l4-4 4 4M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13",
+        )
+    }
+
     val Night: ImageVector by lazy {
         line("night", "M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z")
     }

@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.geometry.Rect as ScreenRect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntOffset
@@ -16,6 +17,7 @@ import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import org.readium.r2.shared.publication.Locator
@@ -77,6 +79,37 @@ private suspend fun WebView.away(sentence: Locator, scrolls: Boolean): Int? {
         "$SENTENCE_AWAY(${js(paragraph)}, ${js(text.before)}, ${js(text.highlight)}, $scrolls, " +
             "${shown.first}, ${shown.last})"
     return answer(script)?.toDoubleOrNull()?.roundToInt()
+}
+
+/**
+ * Text selected on a page: its [box] on the screen, in pixels from the window's corner, and how far
+ * through its chapter's text it starts, from 0 to 1.
+ */
+internal class SelectionOnScreen(val box: ScreenRect, val progression: Double)
+
+/**
+ * Where the text selected on the page that shows the chapter at [href], among this view's, is. Null
+ * if no page on the screen shows the chapter, or nothing is selected on it. Readium says where a
+ * selection is too, but as if the text were its usual size, which it isn't once the reader picks
+ * another.
+ */
+internal suspend fun View.selectionOnScreen(href: Url): SelectionOnScreen? {
+    val page = webViewShowing(href) ?: return null
+    val answer = page.answer(SELECTION) ?: return null
+    val numbers = JSONTokener(answer).nextValue() as? JSONArray ?: return null
+    if (numbers.length() != SELECTION_NUMBERS) return null
+    val (left, top, right, bottom, progression) = List(SELECTION_NUMBERS, numbers::getDouble)
+    val (x, y) = IntArray(2).also(page::getLocationInWindow)
+    return SelectionOnScreen(
+        box =
+            ScreenRect(
+                left = x + left.toFloat(),
+                top = y + top.toFloat(),
+                right = x + right.toFloat(),
+                bottom = y + bottom.toFloat(),
+            ),
+        progression = progression,
+    )
 }
 
 /** A picture of the page as it was on the screen, and where it was from the screen's corner. */
@@ -322,6 +355,34 @@ private val SENTENCE_AWAY =
     })
     """
         .trimIndent()
+
+/**
+ * Where the text selected on the page is: its box, left, top, right and bottom, in the screen's
+ * pixels from the page's corner, and how far through the chapter's text it starts, by the letters
+ * before it, counting anything but spaces; or null if nothing is selected. The screen's pixels are
+ * the page's times its pixel ratio.
+ */
+private val SELECTION =
+    """
+    (function () {
+      var selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+      var range = selection.getRangeAt(0);
+      var box = range.getBoundingClientRect();
+      var before = document.createRange();
+      before.setStart(document.body, 0);
+      before.setEnd(range.startContainer, range.startOffset);
+      var letters = before.toString().replace(/\s+/g, "").length;
+      var all = document.body.textContent.replace(/\s+/g, "").length;
+      var ratio = window.devicePixelRatio;
+      return [box.left * ratio, box.top * ratio, box.right * ratio, box.bottom * ratio,
+          all > 0 ? Math.min(letters / all, 1) : 0];
+    })()
+    """
+        .trimIndent()
+
+/** How many numbers [SELECTION] answers with. */
+private const val SELECTION_NUMBERS = 5
 
 /** How long the page has to answer: it may have the whole chapter to look through, but no more. */
 private const val ANSWER_MILLIS = 1_000L
