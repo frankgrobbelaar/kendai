@@ -41,10 +41,11 @@ encrypted. Besides your own servers, kendai only talks to GitHub.
 
 ## Status
 
-Version 0.8.0 reads EPUB, FB2, Kindle books, PDFs and comics from the device, converts FB2, Kindle
+Version 0.9.0 reads EPUB, FB2, Kindle books, PDFs and comics from the device, converts FB2, Kindle
 books and PDFs to EPUB, reads books aloud, and updates itself. Fixed-layout EPUBs, as picture books
 and comics made as EPUBs are, keep their pages as they were made. Every book has bookmarks, Back
-goes back after a jump, and every book with text can be searched. The rest is being built in
+goes back after a jump, and every book with text can be searched. EPUB, FB2 and Kindle books can be
+highlighted, with notes, and words looked up in the phone's dictionary. The rest is being built in
 iterations, tracked in [docs/plan.md](docs/plan.md); the [spec](docs/spec.md), the
 [architecture](docs/architecture.md) and the [design](docs/design.md) are in
 [docs/](docs/README.md). Kendai is shared the way tansu is: not on any store, on purpose, with a

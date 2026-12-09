@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-09
+
+Highlights and notes, reading defaults, and starting a finished book again.
+
 - Reading defaults, in Settings: whether books and PDFs start out turning pages or scrolling (a
   book's own choice, in its Appearance sheet, still comes first), whether the volume keys turn
   pages, and which kinds of book keep the screen on while they're open. The page bar says when the
