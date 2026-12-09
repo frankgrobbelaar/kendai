@@ -73,6 +73,7 @@ private val works =
         Work("Okio", APACHE, "https://github.com/square/okio"),
         Work("jsoup", MIT, "https://jsoup.org/license"),
         Work("commonmark-java", BSD_2, "https://github.com/commonmark/commonmark-java"),
+        Work("autolink-java, in commonmark-java", MIT, "https://github.com/robinst/autolink-java"),
         Work("Guava", APACHE, "https://github.com/google/guava"),
         Work("Timber", APACHE, "https://github.com/JakeWharton/timber"),
         Work("Koi", APACHE, "https://github.com/mcxiaoke/kotlin-koi"),

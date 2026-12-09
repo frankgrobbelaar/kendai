@@ -5,6 +5,7 @@ import org.jsoup.parser.Parser
 /**
  * One of the web's markup languages, as far as a book keeps it: the elements it keeps and the
  * attributes it keeps on any of them, each name as it's written, whatever case a page writes it in.
+ * An element written `old=new` is kept as the other, as an old one is as the one that replaced it.
  * Any other element gives way to what's in it, but one that's dropped goes with what's in it.
  * Nothing kept runs or fetches anything, but for links, pictures and styles, which [BodyCopy] looks
  * at itself.
@@ -16,7 +17,10 @@ internal class Markup(
     attributes: String,
     dropped: String = "",
 ) {
-    private val elements = namesIn(elements).associateBy { it.lowercase() }
+    private val elements =
+        namesIn(elements).associate {
+            it.substringBefore('=').lowercase() to it.substringAfter('=')
+        }
     private val attributes = namesIn(attributes).associateBy { it.lowercase() }
     private val dropped = namesIn("$dropped $EVERYWHERE").mapTo(mutableSetOf()) { it.lowercase() }
 
@@ -33,6 +37,8 @@ internal class Markup(
         /**
          * The elements a document is written in, and the attributes that say how they look,
          * including what a page hides, as a browser keeps it hidden, and older pages' alignment.
+         * Old elements are kept as their new ones: `<center>` as a div, which [BodyCopy] centres,
+         * and `<xmp>`, `<listing>` and `<plaintext>` as `<pre>`.
          */
         val HTML =
             Markup(
@@ -43,7 +49,8 @@ internal class Markup(
                     colgroup data dd del details dfn div dl dt em figcaption figure footer h1 h2 h3
                     h4 h5 h6 header hgroup hr i img ins kbd li main mark menu nav ol p pre q rb rp
                     rt rtc ruby s samp section small span strong sub summary sup table tbody td
-                    tfoot th thead time tr u ul var wbr
+                    tfoot th thead time tr u ul var wbr tt=code strike=s center=div xmp=pre
+                    listing=pre plaintext=pre
                     """,
                 attributes =
                     """
@@ -52,13 +59,16 @@ internal class Markup(
                     """,
             )
 
-        /** Drawings: shapes, text, paint, clipping and filters, but nothing that moves. */
+        /**
+         * Drawings: shapes, text, paint, clipping and filters, but nothing that moves. A link in a
+         * drawing is kept as a group: one that leads nowhere would still take a tap.
+         */
         val SVG =
             Markup(
                 Parser.NamespaceSvg,
                 elements =
                     """
-                    svg g defs symbol use image switch a path rect circle ellipse line polyline
+                    svg g defs symbol use image switch a=g path rect circle ellipse line polyline
                     polygon text tspan textPath linearGradient radialGradient stop pattern clipPath
                     mask marker filter feBlend feColorMatrix feComponentTransfer feComposite
                     feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight

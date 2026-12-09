@@ -172,7 +172,7 @@ The Archivist waits in the archive.
 
         val body = web.chapters.single().body
         assertTrue(body, body.contains("<span>Top words</span>"))
-        assertTrue(body, body.contains("""<span><h1 id="part-two">Part two</h1></span>"""))
+        assertTrue(body, body.contains("""<div><h1 id="part-two">Part two</h1></div>"""))
         assertFalse(body, body.contains("href"))
         assertEquals(listOf("Part two"), web.contents.map { it.title })
     }
@@ -192,7 +192,7 @@ The Archivist waits in the archive.
         assertFalse(body, body.contains("javascript"))
         assertFalse(body, body.contains("animate"))
         assertTrue(body, body.contains("<p><span>One</span> <span>Two</span></p>"))
-        assertTrue(body, body.contains("<a><text>Three</text></a>"))
+        assertTrue(body, body.contains("<g><text>Three</text></g>"))
     }
 
     @Test
@@ -235,7 +235,7 @@ and an equation <math display="block"><mi>x</mi><mo>=</mo><mn>2</mn></math></p><
         val first = web.chapters.first().body
         assertFalse(first, first.contains("<!--"))
         assertTrue(first, first.contains("<p>Words  here</p>"))
-        assertTrue(first, first.startsWith("""<a id="top"></a><br />"""))
+        assertTrue(first, first.startsWith("""<span id="top"></span><br />"""))
     }
 
     @Test
@@ -253,7 +253,10 @@ and an equation <math display="block"><mi>x</mi><mo>=</mo><mn>2</mn></math></p><
         assertEquals("fr", web.details.language)
         assertEquals(listOf("Un", "Deux"), web.chapters.map { it.title })
         val first = web.chapters.first().body
-        assertTrue(first, first.startsWith("""<a id="top"></a><h1 id="un">Un</h1><p>Texte</p>"""))
+        assertTrue(
+            first,
+            first.startsWith("""<span id="top"></span><h1 id="un">Un</h1><p>Texte</p>"""),
+        )
     }
 
     @Test
@@ -277,7 +280,7 @@ and an equation <math display="block"><mi>x</mi><mo>=</mo><mn>2</mn></math></p><
         assertTrue(first, first.contains("""<td colspan="2" align="left">Cell</td>"""))
         assertTrue(first, first.contains("""<p hidden="">Draft</p>"""))
         val second = web.chapters[1].body
-        assertTrue(second, second.contains("""<p><a id="end">The end</a></p>"""))
+        assertTrue(second, second.contains("""<p><span id="end">The end</span></p>"""))
     }
 
     @Test
@@ -404,7 +407,7 @@ Done.
 
         val first = web.chapters[0].body
         assertTrue(first, first.contains("""<a href="chapter-002.xhtml#install">the install</a>"""))
-        assertTrue(first, first.contains("""<a href="chapter-003.xhtml#café">the café</a>"""))
+        assertTrue(first, first.contains("""<a href="chapter-003.xhtml#caf%C3%A9">the café</a>"""))
         assertTrue(first, first.contains("""<a href="chapter-004.xhtml#end">the end</a>"""))
         assertTrue(
             web.chapters[1].body,
@@ -497,18 +500,19 @@ Done.
     }
 
     @Test
-    fun `a page whose headings are inside its layout is one chapter`() {
+    fun `a page's headings in its layout split it, and its navigation stays with the first`() {
         val web =
             DocumentConverter.readHtml(
                 html(
                     """<html><body><nav><a href="#a">One</a></nav><div class="page"><h2 id="a">One</h2><p>x</p>
-<h2>Two</h2><p>y</p></div></body></html>"""
+<h2>Two</h2><p>y</p></div><aside><h2>Elsewhere</h2></aside></body></html>"""
                 )
             )
 
-        assertEquals(1, web.chapters.size)
+        assertEquals(listOf("One", "Two"), web.chapters.map { it.title })
+        assertTrue(web.chapters[0].body, web.chapters[0].body.startsWith("<nav>"))
         assertEquals(
-            listOf("chapter-001.xhtml#a", "chapter-001.xhtml#two"),
+            listOf("chapter-001.xhtml#a", "chapter-002.xhtml", "chapter-002.xhtml#elsewhere"),
             web.contents.map { it.href },
         )
     }
@@ -532,10 +536,18 @@ Done.
             )
 
         assertEquals(listOf("One", "Two"), word.chapters.map { it.title })
-        assertEquals("""<h1 id="one">One</h1><p>x</p>""", word.chapters.first().body)
+        assertEquals(
+            """<div class="WordSection1"><h1 id="one">One</h1><p>x</p></div>""",
+            word.chapters.first().body.trim(),
+        )
         // Word says a page's language on its body.
         assertEquals("EN-ZA", word.details.language)
         assertEquals(listOf("Three", "Four"), typora.chapters.map { it.title })
+        // Typora's themes style what's in its #write.
+        assertEquals(
+            """<div class="typora-export-content"><div id="write"><h2 id="four">Four</h2><p>w</p></div></div>""",
+            typora.chapters[1].body,
+        )
     }
 
     @Test

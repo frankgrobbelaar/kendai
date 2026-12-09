@@ -5,15 +5,17 @@ import org.jsoup.nodes.Element
 
 /**
  * A web page's styles, as far as a book can take them without fetching anything: a picture, a font
- * or another style sheet, from the web or the device. An escape counts as the character it stands
- * for, as `\75 rl(` is `url(` to CSS.
+ * or another style sheet, from the web or the device. Each is checked as it will be read, and
+ * written as it was checked: an escape counts as the character it stands for, as `\75 rl(` is
+ * `url(` to CSS, after the line breaks around it are read as CSS, or XML, reads them.
  */
 internal object DocumentStyles {
     /**
-     * The style sheets in [page]'s `<style>` elements, for the book's: one for print alone, or not
-     * in CSS, or in a template, which a browser never applies, is left out, and one for other media
-     * is kept for them, in `@media`. `@import` rules go, and each `url()` but a `data:` picture's
-     * or a place in the page becomes `none`; a sheet that would still fetch something, as through
+     * The style sheets in [page]'s `<style>` elements, for the book's, as CSS reads them ([read]):
+     * one for print alone, or not in CSS, or in a template, which a browser never applies, is left
+     * out, and one for other media is kept for them, in `@media`. `@import` rules go, and each
+     * `url()` but a place in the page, or a `data:` picture of a kind that only shows itself
+     * ([isRasterData]), becomes `none`; a sheet that would still fetch something, as through
      * escapes, goes whole.
      */
     fun of(page: Document): String =
@@ -23,17 +25,32 @@ internal object DocumentStyles {
             .mapNotNull(::sheetOf)
             .joinToString("\n")
 
+    /**
+     * [value], a style attribute's or a drawing's paint, as the book's XHTML has it read: its line
+     * breaks and tabs as spaces, as XML reads them, and without the characters XML refuses, which
+     * are left out as it's written. Null if it would fetch anything read that way.
+     */
+    fun inAttribute(value: String): String? =
+        value.replace(XML_SPACE, " ").replace(XML_REFUSED, "").takeUnless(::fetches)
+
+    /**
+     * [css] as CSS reads it before anything else: a line break written any way as a line feed, and
+     * NUL and halves of a character, alone, as the replacement character.
+     */
+    private fun read(css: String): String =
+        css.replace(CSS_BREAK, "\n").replace(CSS_REPLACED, REPLACEMENT)
+
     /** Whether [css], a style attribute's or a sheet, would fetch anything. */
-    fun fetches(css: String): Boolean {
+    private fun fetches(css: String): Boolean {
         val read = unescaped(css).lowercase()
         return FETCHING.containsMatchIn(read) || URL.findAll(read).any { !it.isLocal() }
     }
 
     private fun sheetOf(style: Element): String? {
-        val media = style.attr("media").trim()
+        val media = read(style.attr("media")).trim()
         if (!isCss(style.attr("type")) || !isShown(media)) return null
         // HTML's style elements hold their sheets as data, and a drawing's as text.
-        val css = style.data().ifEmpty { style.wholeText() }
+        val css = read(style.data().ifEmpty { style.wholeText() })
         val local = URL.replace(IMPORT.replace(css, "")) { if (it.isLocal()) it.value else "none" }
         val sheet = if (media.isEmpty()) local else "@media $media {\n$local\n}"
         return sheet.takeUnless(::fetches)
@@ -63,16 +80,33 @@ internal object DocumentStyles {
 
     /** The character at [code], or the replacement character, as in CSS, where there's none. */
     private fun characterAt(code: Int): String =
-        if (code == 0 || code > Character.MAX_CODE_POINT || code in SURROGATES) "\uFFFD"
+        if (code == 0 || code > Character.MAX_CODE_POINT || code in SURROGATES) REPLACEMENT
         else String(Character.toChars(code))
 
-    /** Whether this `url()` points at a place in the page, or holds its picture itself. */
+    /**
+     * Whether this `url()` points at a place in the page, or holds its picture itself, of a kind
+     * that only shows itself.
+     */
     private fun MatchResult.isLocal(): Boolean {
         val target = value.substringAfter('(').trimStart().removePrefix("\"").removePrefix("'")
-        return target.startsWith("#") || target.startsWith(DATA_PICTURE, ignoreCase = true)
+        return target.startsWith("#") || isRasterData(target)
     }
 
     private const val HEX = 16
+    private const val REPLACEMENT = "\uFFFD"
+
+    /** What XML reads as a space in an attribute: a line break, written any way, or a tab. */
+    private val XML_SPACE = Regex("""\r\n?|[\t\n]""")
+
+    /** The characters XML refuses: most control characters, two others, and halves alone. */
+    private val XML_REFUSED =
+        Regex("""[\x{0}-\x{8}\x{B}\x{C}\x{E}-\x{1F}\x{FFFE}\x{FFFF}\x{D800}-\x{DFFF}]""")
+
+    /** What CSS reads as a line feed: a line break, written any way, or a form feed. */
+    private val CSS_BREAK = Regex("""\r\n?|\f""")
+
+    /** What CSS reads as the replacement character: NUL, and halves of a character alone. */
+    private val CSS_REPLACED = Regex("""[\x{0}\x{D800}-\x{DFFF}]""")
     private val SURROGATES = Char.MIN_SURROGATE.code..Char.MAX_SURROGATE.code
 
     /** An escape: up to six hex digits and a space after them, or any other character. */

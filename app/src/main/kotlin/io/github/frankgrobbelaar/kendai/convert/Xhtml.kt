@@ -107,7 +107,11 @@ internal object Xhtml {
 
     private const val HEX = 16
     private val CHARACTER_REFERENCE = Regex("&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));")
-    private val SELF_CLOSED = Regex("""<([A-Za-z][\w:.-]*)(\s[^<>]*?)?\s*/>""")
+    /**
+     * An element written empty the XML way, its attributes and the spaces after them taken whole,
+     * as one run, so a tag with a great many spaces in it takes no longer to read than it is long.
+     */
+    private val SELF_CLOSED = Regex("""<([A-Za-z][\w:.-]*)(\s[^<>]*)?/>""")
     private val CLOSED_BREAK = Regex("""<br\b[^<>]*?/?>\s*</br\s*>""", RegexOption.IGNORE_CASE)
     private val EMPTY =
         setOf(

@@ -21,8 +21,21 @@ internal fun extensionOf(type: String): String =
         "image/gif" -> "gif"
         "image/webp" -> "webp"
         "image/bmp" -> "bmp"
+        DRAWING -> "svg"
         else -> "jpg"
     }
+
+/**
+ * Whether [url] is a `data:` URL holding a picture of a kind [pictureTypeOf] tells, which only
+ * shows itself, unlike a drawing, which can fetch others.
+ */
+internal fun isRasterData(url: String): Boolean = RASTER_DATA.containsMatchIn(url)
+
+/** The media type of a drawing: SVG. */
+internal const val DRAWING = "image/svg+xml"
+
+private val RASTER_DATA =
+    Regex("""^data:image/(?:png|jpe?g|gif|webp|bmp)[;,]""", RegexOption.IGNORE_CASE)
 
 private fun ByteArray.startsWith(prefix: ByteArray, at: Int = 0): Boolean =
     size >= at + prefix.size && prefix.indices.all { this[at + it] == prefix[it] }

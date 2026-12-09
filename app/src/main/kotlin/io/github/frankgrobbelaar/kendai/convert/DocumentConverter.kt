@@ -1,55 +1,138 @@
 package io.github.frankgrobbelaar.kendai.convert
 
-import io.github.frankgrobbelaar.kendai.library.BookDetails
+import io.github.frankgrobbelaar.kendai.library.MAX_ENTRY_BYTES
 import io.github.frankgrobbelaar.kendai.library.PlainText
+import io.github.frankgrobbelaar.kendai.library.readUpTo
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
+import org.commonmark.ext.autolink.AutolinkExtension
+import org.commonmark.ext.footnotes.FootnotesExtension
+import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension
 import org.commonmark.ext.gfm.tables.TablesExtension
+import org.commonmark.ext.task.list.items.TaskListItemsExtension
 import org.commonmark.parser.Parser as MarkdownParser
 import org.commonmark.renderer.html.HtmlRenderer
-import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
-import org.jsoup.nodes.Element
-import org.jsoup.nodes.Node
-import org.jsoup.nodes.TextNode
+import org.jsoup.parser.Parser
+import org.jsoup.parser.StreamParser
 
 /**
- * Writes a Markdown or HTML document up as web pages. Markdown becomes HTML through commonmark,
- * with GitHub's tables. HTML is parsed by jsoup as the HTML standard says, as a browser with
+ * Reads a Markdown or HTML document as an HTML page, for [DocumentWriter] to write up as a book.
+ * Markdown becomes HTML through commonmark as GitHub writes it, with its tables, struck words, bare
+ * links, task lists and footnotes, and without the front matter it may start with
+ * ([PlainText.markdownOf]). HTML is parsed by jsoup as the HTML standard says, as a browser with
  * scripts turned off would, and XHTML too, once the elements it writes empty the XML way are
- * written as HTML's. Only what [BodyCopy] keeps of the page's body comes into the book, and only
- * what [DocumentStyles] keeps of its styles, so nothing in it runs or fetches anything. It's split
- * into chapters at its top headings, and its headings, to the third level, make the contents.
+ * written as HTML's.
+ *
+ * A document is read whole, so how much of it there can be is bounded, before each step that would
+ * take more memory than its bound allows: its bytes ([MAX_DOCUMENT_BYTES]), Markdown's nodes
+ * ([MAX_MARKDOWN_NODES]) and the page Markdown makes ([MAX_PAGE_CHARS]), and the elements of the
+ * page ([MAX_ELEMENTS]). A document past one is too big to convert.
  */
 internal object DocumentConverter {
     /**
      * Reads the Markdown document in [file], in the encoding it's in, telling [report] how far it
-     * got, from 0 to 1.
+     * got, from 0 to 1: before it reads the file, once it has, and once it's parsed.
      */
     fun readMarkdown(file: File, report: (Float) -> Unit = {}): WebBook {
-        val bytes = file.readBytes()
-        val page = Jsoup.parse(RENDERER.render(MARKDOWN.parse(PlainText.textOf(bytes))))
+        report(0f)
+        val bytes = bytesOf(file)
+        report(READ)
+        val markdown = PlainText.markdownOf(PlainText.textOf(bytes))
+        val page = pageOf(htmlOf(markdown.body))
         report(PARSED)
-        val title = page.body().selectFirst("h1")?.text()
-        return DocumentWriter(file, bytes, page, title, language = null, report).write()
+        return DocumentWriter(file, identifierOf(bytes), page, markdown.title, null) {
+                report(PARSED + (1 - PARSED) * it)
+            }
+            .write()
     }
 
     /**
      * Reads the HTML page in [file], in the encoding it says it's in, or else the one its bytes
-     * suggest, telling [report] how far it got, from 0 to 1.
+     * suggest, telling [report] how far it got, from 0 to 1: before it reads the file, once it has,
+     * and once it's parsed.
      */
     fun readHtml(file: File, report: (Float) -> Unit = {}): WebBook {
-        val bytes = file.readBytes()
+        report(0f)
+        val bytes = bytesOf(file)
+        report(READ)
         val text = PlainText.htmlTextOf(bytes)
         // XHTML is XML: an empty element written the XML way, such as <a id="top"/>, would hold
         // the rest of the page if it were read as HTML.
         val xhtml = file.extension.equals("xhtml", ignoreCase = true)
-        val page = Jsoup.parse(if (xhtml) Xhtml.asHtml(text) else text)
+        val page = pageOf(if (xhtml) Xhtml.asHtml(text) else text)
         report(PARSED)
-        val title = page.title().ifBlank { page.body().selectFirst("h1")?.text() }
-        return DocumentWriter(file, bytes, page, title, languageOf(page), report).write()
+        return DocumentWriter(file, identifierOf(bytes), page, page.title(), languageOf(page)) {
+                report(PARSED + (1 - PARSED) * it)
+            }
+            .write()
     }
+
+    /** [file]'s bytes, or TooBig if there are more than [MAX_DOCUMENT_BYTES], even as it's read. */
+    private fun bytesOf(file: File): ByteArray {
+        val length = file.length()
+        if (length > MAX_DOCUMENT_BYTES) throw ConvertException(ConvertFailure.TooBig)
+        val bytes = file.inputStream().use { it.readUpTo(MAX_DOCUMENT_BYTES + 1, length) }
+        if (bytes.size > MAX_DOCUMENT_BYTES) throw ConvertException(ConvertFailure.TooBig)
+        return bytes
+    }
+
+    /**
+     * [markdown] as an HTML page, or TooBig if commonmark could make more than [MAX_MARKDOWN_NODES]
+     * nodes of it, which it holds all at once, or if the page would be longer than
+     * [MAX_PAGE_CHARS], as one whose links say again and again where they lead can be.
+     */
+    private fun htmlOf(markdown: String): String {
+        if (nodesAtMost(markdown) > MAX_MARKDOWN_NODES) {
+            throw ConvertException(ConvertFailure.TooBig)
+        }
+        val html = BoundedText(MAX_PAGE_CHARS)
+        try {
+            RENDERER.render(MARKDOWN.parse(markdown), html)
+        } catch (e: BoundedText.Full) {
+            throw ConvertException(ConvertFailure.TooBig, e)
+        }
+        return html.toString()
+    }
+
+    /**
+     * At most how many nodes commonmark makes of [markdown]. Each node but the document and a
+     * table's cells starts at a mark: a line's start, or ASCII punctuation, as `-`, `*`, `[` and
+     * `|` are, each of which starts two at most, as a line starts a paragraph and its words, or a
+     * `-` a list item and its paragraph. A table's rows each have as many cells as its head,
+     * however few they're written with: at most as many as a line of it with a `-` divides, until a
+     * blank line.
+     */
+    private fun nodesAtMost(markdown: String): Long {
+        var marks = 0L
+        var cells = 0L
+        var width = 0L
+        for (line in markdown.lineSequence()) {
+            marks +=
+                1 + line.count { it.code < ASCII && !it.isLetterOrDigit() && !it.isWhitespace() }
+            if (line.all { it == ' ' || it == '\t' }) {
+                width = 0
+            } else {
+                if ('-' in line) width = maxOf(width, line.count { it == '|' } + 1L)
+                cells += width
+            }
+        }
+        return 2 * marks + cells + 2
+    }
+
+    /**
+     * [html] parsed as a browser parses it, or TooBig if it makes more than [MAX_ELEMENTS]
+     * elements, counted as they're parsed, so the parser stops once there are.
+     */
+    private fun pageOf(html: String): Document =
+        StreamParser(Parser.htmlParser()).use { parser ->
+            var count = 0
+            parser.parse(html, "").iterator().forEach {
+                if (++count > MAX_ELEMENTS) throw ConvertException(ConvertFailure.TooBig)
+            }
+            parser.document()
+        }
 
     /** A page's language, as its root says it in HTML or in XML, or else its body, as Word's. */
     private fun languageOf(page: Document): String? {
@@ -58,261 +141,89 @@ internal object DocumentConverter {
             .firstOrNull { it.isNotBlank() }
     }
 
-    private val EXTENSIONS = listOf(TablesExtension.create())
+    /** An id for a document made from its bytes, so the same document keeps one. */
+    private fun identifierOf(bytes: ByteArray): String =
+        "urn:uuid:${UUID.nameUUIDFromBytes(MessageDigest.getInstance("SHA-1").digest(bytes))}"
+
+    private val EXTENSIONS =
+        listOf(
+            TablesExtension.create(),
+            StrikethroughExtension.create(),
+            AutolinkExtension.create(),
+            TaskListItemsExtension.create(),
+            FootnotesExtension.create(),
+        )
     private val MARKDOWN = MarkdownParser.builder().extensions(EXTENSIONS).build()
     private val RENDERER = HtmlRenderer.builder().extensions(EXTENSIONS).build()
+
+    /** How far reading a document has got once it's read, and once it's parsed. */
+    private const val READ = 0.1f
+    private const val PARSED = 0.4f
+
+    private const val ASCII = 0x80
+}
+
+/** Text written up to [most] characters, past which it's [Full]. */
+private class BoundedText(private val most: Int) : Appendable {
+    private val text = StringBuilder()
+
+    override fun append(csq: CharSequence?): Appendable = append(csq, 0, csq?.length ?: NULL)
+
+    override fun append(csq: CharSequence?, start: Int, end: Int): Appendable {
+        if (text.length + end - start > most) throw Full()
+        text.append(csq, start, end)
+        return this
+    }
+
+    override fun append(c: Char): Appendable {
+        if (text.length + 1 > most) throw Full()
+        text.append(c)
+        return this
+    }
+
+    override fun toString(): String = text.toString()
+
+    /**
+     * What writing past the bound throws: not an IOException, which commonmark would wrap in
+     * another, hiding why.
+     */
+    class Full : RuntimeException("More text than a book holds")
+
+    private companion object {
+        /** How long `null` is, as an Appendable writes it. */
+        const val NULL = 4
+    }
 }
 
 /**
- * Writes up a document read as an HTML [page], from [file]'s [bytes], telling [report] how far it
- * got.
+ * The most bytes a document can have: as many as kendai reads of any one file of a book
+ * ([MAX_ENTRY_BYTES]). Like an FB2 book, which is bounded by nothing but the memory Android gives
+ * kendai, 256 MB on most phones, a document is read whole; unlike one, it's in memory as bytes, as
+ * text and as a page at once, and then as chapters. A 16 MB page of prose took 55 MB at most to
+ * read and write up on the JVM, and one written as Word writes them, with 177,000 elements, 123 MB:
+ * half of what there is, as twice as much wouldn't fit.
  */
-private class DocumentWriter(
-    private val file: File,
-    private val bytes: ByteArray,
-    private val page: Document,
-    title: String?,
-    language: String?,
-    private val report: (Float) -> Unit,
-) {
-    private val title = title?.trim().orEmpty().ifEmpty { BookDetails.titleFromName(file.name) }
-    private val language = language?.trim().orEmpty().ifEmpty { UNKNOWN_LANGUAGE }
-
-    fun write(): WebBook {
-        // The page's own styles go into the book's style sheet, after kendai's.
-        val styles = DocumentStyles.of(page)
-        val folder = file.absoluteFile.parentFile ?: File(".")
-        val copy = BodyCopy(folder, file.name) { report(PARSED + (COPIED - PARSED) * it) }
-        val body = copy.of(page.body())
-        report(COPIED)
-        nameHeadings(body)
-        val parts = partsOf(body)
-        val names = parts.indices.map(::chapterName)
-        relink(body, targetsOf(parts, names))
-        val chapters = parts.mapIndexed { i, part ->
-            report(COPIED + (1 - COPIED) * i / parts.size)
-            Chapter(names[i], titleOf(i, part), xhtmlOf(part))
-        }
-        return WebBook(
-            details = WebDetails(title, identifierOf(bytes), language),
-            chapters = chapters,
-            resources = copy.pictures,
-            contents = contentsOf(parts, names),
-            style = DOCUMENT_STYLE + styles,
-        )
-    }
-
-    /**
-     * Gives every heading in [body] without an id one, as GitHub does, so links and the contents
-     * can point at it: its words, and a number after them for the second with the same words and
-     * on, past any id the page has already.
-     */
-    private fun nameHeadings(body: Element) {
-        val taken = body.select("[id]").mapTo(mutableSetOf()) { it.id() }
-        val counts = mutableMapOf<String, Int>()
-        for (heading in body.select(HEADINGS).filter { it.id().isEmpty() }) {
-            val base = slugOf(heading.text()).ifEmpty { "heading" }
-            var count = counts[base] ?: 0
-            var id = if (count == 0) base else "$base-$count"
-            while (id in taken) id = "$base-${++count}"
-            counts[base] = count + 1
-            taken += id
-            heading.id(id)
-        }
-    }
-
-    /**
-     * [body] in chapters, split at its top headings that come more than once, as a document's
-     * sections' do, whether they're the body's own or those of an element that wraps the whole
-     * document, as a Word document's section does. A page whose headings are all inside parts of
-     * its layout is one chapter.
-     */
-    private fun partsOf(body: Element): List<List<Node>> {
-        val whole = listOf(body.childNodes().toList())
-        val nodes = generateSequence(body) { it.loneWrapper() }.last().childNodes()
-        val tag =
-            SPLIT_AT.firstOrNull { tag -> nodes.count { it.isElement(tag) } > 1 } ?: return whole
-        val parts = splitAt(tag, nodes)
-        return if (parts.size > 1) parts else whole
-    }
-
-    /**
-     * [nodes] split at each [tag] heading. A heading with nothing shown before the next, as a
-     * document's title often is, starts the chapter after it, as does whatever shows nothing, such
-     * as an anchor; headings at the very end, with nothing after them, end the last chapter.
-     */
-    private fun splitAt(tag: String, nodes: List<Node>): List<List<Node>> {
-        val parts = mutableListOf<List<Node>>()
-        var held = mutableListOf<Node>()
-        var shows = false
-        for (node in nodes) {
-            if (shows && node.isElement(tag)) {
-                parts += held
-                held = mutableListOf()
-                shows = false
-            }
-            held += node
-            shows = shows || node.showsBesidesHeadings()
-        }
-        if (shows || parts.isEmpty()) parts += held
-        else parts[parts.lastIndex] = parts.last() + held
-        return parts
-    }
-
-    /** Where each id is: its chapter and itself, as a link within the book points at it. */
-    private fun targetsOf(parts: List<List<Node>>, names: List<String>): Map<String, String> =
-        buildMap {
-            parts.forEachIndexed { i, part ->
-                for (node in part.filterIsInstance<Element>()) {
-                    for (target in node.getElementsByAttribute("id")) {
-                        putIfAbsent(target.id(), "${names[i]}#${target.id()}")
-                    }
-                }
-            }
-        }
-
-    /**
-     * Points each link to a place in the document at that place in its chapter, whether the link
-     * gives its id as it is or %-escaped; one to a place there isn't is left as its words.
-     */
-    private fun relink(body: Element, targets: Map<String, String>) {
-        for (link in body.select("a[href^=#]")) {
-            val id = link.attr("href").drop(1)
-            val target = targets[id] ?: targets[percentDecoded(id)]
-            if (target != null) link.attr("href", target)
-            else link.tagName("span").removeAttr("href")
-        }
-    }
-
-    /** A chapter's title: its first heading, else the document's for the first, else its number. */
-    private fun titleOf(index: Int, part: List<Node>): String {
-        val heading = part.filterIsInstance<Element>().firstOrNull { it.isHeading() }
-        return heading?.text()?.trim()?.ifEmpty { null }
-            ?: if (index == 0) title else "${index + 1}"
-    }
-
-    /** [nodes] as XHTML, or as their words if they won't make XML however they're written. */
-    private fun xhtmlOf(nodes: List<Node>): String {
-        val xhtml = Xhtml.withoutRefused(nodes.joinToString("") { it.outerHtml() })
-        return if (Xhtml.isWellFormed(PageParts(KENDAI_STYLES, "", xhtml))) {
-            xhtml
-        } else {
-            "<p>${escape(nodes.joinToString(" ") { it.wordsOf() }.trim())}</p>"
-        }
-    }
-
-    /**
-     * The contents: the document's headings to the third level, each under the one before it of a
-     * higher level; or the document's title, if it has none.
-     */
-    private fun contentsOf(parts: List<List<Node>>, names: List<String>): List<ContentsLine> {
-        val headings = parts.flatMapIndexed { i, part ->
-            val first = part.firstOrNull { it is Element }
-            part
-                .filterIsInstance<Element>()
-                .flatMap { it.select(CONTENTS) }
-                .filter { it.text().isNotBlank() }
-                .map { heading ->
-                    val href = if (heading === first) names[i] else "${names[i]}#${heading.id()}"
-                    Heading(heading.normalName()[1].digitToInt(), heading.text().trim(), href)
-                }
-        }
-        if (headings.isEmpty()) return listOf(ContentsLine(title, names.first()))
-        val top = mutableListOf<Branch>()
-        val open = ArrayDeque<Branch>()
-        for (heading in headings) {
-            while (open.isNotEmpty() && open.last().heading.level >= heading.level) {
-                open.removeLast()
-            }
-            val branch = Branch(heading)
-            (open.lastOrNull()?.under ?: top) += branch
-            open += branch
-        }
-        return top.map { it.line() }
-    }
-}
-
-/** A heading for the contents: how deep it is, its words, and where it is in the book. */
-private class Heading(val level: Int, val title: String, val href: String)
-
-/** A heading with the ones under it, as the contents are being put together. */
-private class Branch(val heading: Heading) {
-    val under = mutableListOf<Branch>()
-
-    fun line(): ContentsLine = ContentsLine(heading.title, heading.href, under.map { it.line() })
-}
-
-/** Whether this is a [tag] element. */
-private fun Node.isElement(tag: String): Boolean = this is Element && normalName() == tag
-
-/** Whether this is a heading, of any level. */
-private fun Node.isHeading(): Boolean = this is Element && normalName() in HEADING_TAGS
+internal const val MAX_DOCUMENT_BYTES = MAX_ENTRY_BYTES
 
 /**
- * Whether this node shows something besides headings: words, or a picture, a drawing, an equation
- * or a table. An empty anchor or a line break shows nothing.
+ * The most elements a document's page can make, more than a 16 MB page written as Word writes one
+ * makes. Each takes 200 to 700 bytes, as it's parsed, copied and written into chapters, so a page
+ * this big can take 175 MB. A page can make far more elements than it has tags, as a browser opens
+ * again in each paragraph each of a dozen styles left open, so they're counted as it's parsed.
  */
-private fun Node.showsBesidesHeadings(): Boolean =
-    when (this) {
-        is TextNode -> !isBlank
-        is Element -> !isHeading() && (hasText() || `is`(SHOWN) || selectFirst(SHOWN) != null)
-        else -> false
-    }
+internal const val MAX_ELEMENTS = 250_000
 
 /**
- * The one element this holds, besides blank text, if it's one that wraps a whole document, as a
- * Word document's section or an exported page's article does.
+ * The most nodes commonmark could make of a Markdown document, as counted before it parses it
+ * (`nodesAtMost`). Commonmark holds them all at once, at up to 90 bytes each on the JVM, 45 MB in
+ * all. The count is four to seven times what a real document makes, so up to 4 MB of prose can be
+ * read, and 1.5 MB of notes thick with links, lists and code.
  */
-private fun Element.loneWrapper(): Element? =
-    (childNodes().singleOrNull { !(it is TextNode && it.isBlank) } as? Element)?.takeIf {
-        it.normalName() in WRAPPERS
-    }
+internal const val MAX_MARKDOWN_NODES = 500_000
 
-/** This node's words, as plain text. */
-private fun Node.wordsOf(): String =
-    when (this) {
-        is Element -> text()
-        is TextNode -> text()
-        else -> ""
-    }
-
-/** A heading's id as GitHub makes it from its words, so links written for GitHub find it. */
-private fun slugOf(words: String): String =
-    words
-        .lowercase()
-        .filter { it.isLetterOrDigit() || it == ' ' || it == '-' || it == '_' }
-        .replace(' ', '-')
-
-/** An id for a document made from its bytes, so the same document keeps one. */
-private fun identifierOf(bytes: ByteArray): String =
-    "urn:uuid:${UUID.nameUUIDFromBytes(MessageDigest.getInstance("SHA-1").digest(bytes))}"
-
-/** How far reading a document has got once it's parsed, and once its body is copied. */
-private const val PARSED = 0.4f
-private const val COPIED = 0.6f
-
-private const val UNKNOWN_LANGUAGE = "und"
-
-private val HEADING_TAGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
-private val HEADINGS = HEADING_TAGS.joinToString(", ")
-
-/** The headings the contents list. */
-private const val CONTENTS = "h1, h2, h3"
-
-/** The headings a document can be split into chapters at, the top level first. */
-private val SPLIT_AT = listOf("h1", "h2", "h3")
-
-/** The elements that can wrap a whole document. */
-private val WRAPPERS = setOf("div", "section", "article", "main")
-
-/** What shows in a chapter without words. */
-private const val SHOWN = "img, svg, math, table"
-
-/** Kendai's few styles for what documents hold and books rarely do: tables and code. */
-private const val DOCUMENT_STYLE =
-    """table { border-collapse: collapse; margin: 1em 0; }
-th, td { border: 1px solid currentColor; padding: 0.25em 0.5em; text-align: start; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-code, pre { font-family: monospace; }
-blockquote { margin: 1em 1.5em; }
-"""
+/**
+ * The longest page Markdown can make: twice as long as the longest document, room enough for the
+ * tags commonmark writes, but not for links whose places are given once and written out again and
+ * again.
+ */
+internal const val MAX_PAGE_CHARS = 2 * MAX_DOCUMENT_BYTES

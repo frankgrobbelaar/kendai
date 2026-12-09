@@ -131,6 +131,24 @@ class BookDetailsTest {
     }
 
     @Test
+    fun `a Markdown document's front matter gives its title, as the book it opens as has`() {
+        val note =
+            Samples.text(
+                file("note.md"),
+                """
+                ---
+                title: "My note"
+                date: 2026-12-09
+                ---
+                # Walkthrough
+                """
+                    .trimIndent(),
+            )
+
+        assertEquals("My note", BookDetails.read(note, BookFormat.Markdown).details.title)
+    }
+
+    @Test
     fun `a Kindle book gives its details and cover from its headers, even locked`() {
         KindleSamples.mobi(file("Tale.mobi"))
         KindleSamples.mobi(file("Locked.azw"), encryption = 2)
