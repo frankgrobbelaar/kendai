@@ -58,6 +58,13 @@ internal class ScrollingPagesState(start: PagePlace, private val scope: Coroutin
         column.spreads.pagesOf(row)
     }
 
+    override fun onScreen(): IntRange? {
+        val column = column ?: return null
+        val rows = list.layoutInfo.visibleItemsInfo.map { it.index }
+        if (rows.isEmpty()) return null
+        return column.spreads.pagesOf(rows.min()).first..column.spreads.pagesOf(rows.max()).last
+    }
+
     /**
      * Lays the pages out as [next] has them, at the same place in the book, as they become part of
      * the screen.

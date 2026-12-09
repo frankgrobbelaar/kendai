@@ -77,20 +77,19 @@ import kotlin.math.roundToInt
 /**
  * Searching the book, over the page, as the design's reading-tools board draws it: the words in a
  * field at the top; how many were found and how far through the book the search has got, with
- * Cancel; and each find in its chapter, amid the words around it. A find goes there; Back returns
- * to the page.
+ * Cancel; and each find in its chapter, amid the words around it, scrolled as [finds] says. A find
+ * goes there; Back returns to the page.
  */
 @Composable
 internal fun <P> SearchPage(
     search: SearchUi<P>,
     actions: SearchActions,
+    finds: LazyListState,
     onGo: (FoundRow<P>) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onClose)
-    // A new search starts at the top of its finds.
-    val finds = rememberSaveable(search.words, saver = LazyListState.Saver) { LazyListState() }
     val title = stringResource(R.string.reader_search)
     Column(
         modifier
@@ -117,6 +116,14 @@ internal fun <P> SearchPage(
         }
     }
 }
+
+/**
+ * Where the list of finds for [words] is scrolled to, which the reader keeps while the search page
+ * is closed, so a find after the one gone to is where it was; a new search starts at the top.
+ */
+@Composable
+internal fun rememberFindsScroll(words: String): LazyListState =
+    rememberSaveable(words, saver = LazyListState.Saver) { LazyListState() }
 
 /**
  * Back to the book, and the field the words are typed in, which looks for them as the keyboard's

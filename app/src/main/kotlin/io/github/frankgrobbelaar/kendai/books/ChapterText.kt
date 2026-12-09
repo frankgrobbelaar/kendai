@@ -1,0 +1,105 @@
+package io.github.frankgrobbelaar.kendai.books
+
+import org.jsoup.nodes.DataNode
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
+import org.jsoup.nodes.TextNode
+import org.jsoup.select.NodeTraversor
+import org.jsoup.select.NodeVisitor
+import org.readium.r2.shared.publication.Locator
+
+/**
+ * A chapter's text, two ways. [raw] is its body's text as the page has it, every line break and
+ * soft hyphen of its file, which is what Readium finds the words to mark and go to in: the body's
+ * `textContent`. [text] is what's searched and shown, as the page reads: each run of spaces and
+ * line breaks is one space, a paragraph or a line break starts after one, and soft hyphens and the
+ * like are gone.
+ */
+internal class ChapterText(
+    val raw: String,
+    val text: String,
+    /** Where each letter of the [text] is in the [raw] text. */
+    private val rawAt: IntArray,
+) {
+    /**
+     * The words at [range] of the [text], which neither start nor end with a space, as the [raw]
+     * text has them, with the raw text either side that Readium tells them from the same words
+     * elsewhere in the chapter by.
+     */
+    fun quoteOf(range: IntRange): Locator.Text {
+        val start = rawAt[range.first]
+        val end = rawAt[range.last] + 1
+        return Locator.Text(
+            before = raw.substring((start - QUOTE_AROUND).coerceAtLeast(0), start),
+            highlight = raw.substring(start, end),
+            after = raw.substring(end, (end + QUOTE_AROUND).coerceAtMost(raw.length)),
+        )
+    }
+
+    companion object {
+        /** The text of a chapter's [body]. */
+        fun of(body: Element): ChapterText =
+            TextReader().also { NodeTraversor.traverse(it, body) }.read()
+    }
+}
+
+/** Reads a chapter's text, a letter at a time, into the two ways [ChapterText] has it. */
+private class TextReader : NodeVisitor {
+    private val raw = StringBuilder()
+    private val text = StringBuilder()
+    private var rawAt = IntArray(ROOM)
+
+    override fun head(node: Node, depth: Int) {
+        when (node) {
+            is TextNode -> add(node.wholeText)
+            // A script or a style in the body is in its text too, though not in what's read.
+            is DataNode -> raw.append(node.wholeData)
+            is Element -> if (node.breaksLine()) space(at = raw.length)
+        }
+    }
+
+    override fun tail(node: Node, depth: Int) {
+        if (node is Element && node.breaksLine()) space(at = raw.length)
+    }
+
+    private fun add(words: String) {
+        for (c in words) {
+            when {
+                c.isWhitespace() -> space(at = raw.length)
+                c !in UNSEEN -> letter(c, at = raw.length)
+            }
+            raw.append(c)
+        }
+    }
+
+    /** A space, at [at] in the raw text, unless the text starts there or has one already. */
+    private fun space(at: Int) {
+        if (text.isNotEmpty() && text.last() != ' ') letter(' ', at)
+    }
+
+    private fun letter(c: Char, at: Int) {
+        if (text.length == rawAt.size) rawAt = rawAt.copyOf(rawAt.size * 2)
+        rawAt[text.length] = at
+        text.append(c)
+    }
+
+    /** What's been read, without a space at the end. */
+    fun read(): ChapterText {
+        val length = if (text.endsWith(' ')) text.length - 1 else text.length
+        return ChapterText(raw.toString(), text.substring(0, length), rawAt.copyOf(length))
+    }
+}
+
+/** Whether this element starts a line of its own, as a paragraph and a line break do. */
+private fun Element.breaksLine(): Boolean = isBlock || normalName() == "br"
+
+/**
+ * What doesn't show, though a page can have it inside a word: soft hyphens and zero-width spaces.
+ */
+private val UNSEEN = setOf(Char(0xAD), Char(0x200B), Char(0x2060), Char(0xFEFF))
+
+/** How much room for the letters' places a chapter's text starts with. */
+private const val ROOM = 4_096
+
+/** How much of the text either side of found words Readium is given to find them by. */
+private const val QUOTE_AROUND = 60

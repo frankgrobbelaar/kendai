@@ -718,12 +718,14 @@ internal fun Sheets(
     onFind: (FoundRow<Locator>) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val finds = rememberFindsScroll(state.search.words)
     when (sheet) {
         Sheet.None -> Unit
         Sheet.Search ->
             SearchPage(
                 search = state.search,
                 actions = actions.search,
+                finds = finds,
                 onGo = onFind,
                 onClose = onDismiss,
             )

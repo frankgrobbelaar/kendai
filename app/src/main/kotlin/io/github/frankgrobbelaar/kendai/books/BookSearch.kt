@@ -2,12 +2,14 @@
 
 package io.github.frankgrobbelaar.kendai.books
 
+import java.io.ByteArrayInputStream
 import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import org.jsoup.Jsoup
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
@@ -15,8 +17,6 @@ import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.util.data.ReadError
 import org.readium.r2.shared.util.data.ReadException
 import org.readium.r2.shared.util.getOrElse
-import org.readium.r2.shared.util.mediatype.MediaType
-import org.readium.r2.shared.util.resource.content.DefaultResourceContentExtractorFactory
 import org.readium.r2.shared.util.use
 
 /**
@@ -42,12 +42,13 @@ data class Searched<out T>(val found: List<T>, val done: Float, val full: Boolea
  * Finds words in a [publication]'s text, a chapter at a time, ignoring case and accents as the
  * book's language does. Readium's own search only answers once it has found something, so a long
  * book with few finds would say nothing for a while; this says how far it's got after each chapter.
+ * It also quotes the words as the page has them, line breaks and soft hyphens and all, where
+ * Readium's quotes its text tidied, which the page then can't find them by.
  */
 class BookSearch(
     private val publication: Publication,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val extractors = DefaultResourceContentExtractorFactory()
     private val locale =
         publication.metadata.languages.firstOrNull()?.let(Locale::forLanguageTag)
             ?: Locale.getDefault()
@@ -77,9 +78,9 @@ class BookSearch(
 
     private suspend fun findIn(chapter: Int, words: String, most: Int): List<Found> {
         val link = publication.readingOrder[chapter]
-        val mediaType = link.mediaType ?: return emptyList()
-        val text = textOf(link, mediaType) ?: return emptyList()
-        return rangesOf(words, text, locale, most).map { range ->
+        val mediaType = link.mediaType?.takeIf { it.isHtml } ?: return emptyList()
+        val text = textOf(link) ?: return emptyList()
+        return rangesOf(words, text.text, locale, most).map { range ->
             Found(
                 chapter = chapter,
                 at = range.first,
@@ -91,29 +92,27 @@ class BookSearch(
                         mediaType = mediaType,
                         title = link.title,
                         locations =
-                            Locator.Locations(progression = range.first.toDouble() / text.length),
-                        text = quoteOf(text, range),
+                            Locator.Locations(
+                                progression = range.first.toDouble() / text.text.length
+                            ),
+                        text = text.quoteOf(range),
                     ),
-                snippet = snippetOf(text, range),
+                snippet = snippetOf(text.text, range),
             )
         }
     }
 
     /**
-     * The text of the chapter at [link]; null if it has none kendai can read, as a picture. Throws
-     * a [ReadException] if the chapter can't be read.
+     * The text of the chapter at [link], a page of HTML, or null if it has none, decoded as the
+     * page says it's encoded. Throws a [ReadException] if the chapter can't be read.
      */
-    private suspend fun textOf(link: Link, mediaType: MediaType): String? {
+    private suspend fun textOf(link: Link): ChapterText? {
         val resource =
             publication.get(link)
                 ?: throw ReadException(ReadError.Decoding("${link.href} isn't in the book"))
-        return resource
-            .use { resource ->
-                extractors.createExtractor(resource, mediaType)?.extractText(resource)?.getOrElse {
-                    throw ReadException(it)
-                }
-            }
-            ?.takeIf { it.isNotEmpty() }
+        val bytes = resource.use { it.read().getOrElse { error -> throw ReadException(error) } }
+        val body = Jsoup.parse(ByteArrayInputStream(bytes), null, "").body()
+        return ChapterText.of(body).takeIf { it.text.isNotEmpty() }
     }
 
     companion object {
@@ -123,19 +122,6 @@ class BookSearch(
          */
         const val MOST_FOUND = 1_000
     }
-}
-
-/**
- * The words at [range] in [text], with the text either side that Readium tells them from the same
- * words elsewhere in the chapter by.
- */
-internal fun quoteOf(text: String, range: IntRange): Locator.Text {
-    val end = range.last + 1
-    return Locator.Text(
-        before = text.substring((range.first - QUOTE_AROUND).coerceAtLeast(0), range.first),
-        highlight = text.substring(range),
-        after = text.substring(end, (end + QUOTE_AROUND).coerceAtMost(text.length)),
-    )
 }
 
 /**
@@ -168,9 +154,6 @@ internal fun snippetOf(text: String, range: IntRange): Snippet {
         }
     return Snippet(before.trimStart(), text.substring(range), after.trimEnd())
 }
-
-/** How much of the text either side of found words Readium is given to find them by. */
-private const val QUOTE_AROUND = 60
 
 /** How far back before found words a list of finds looks for the start of their sentence. */
 private const val SNIPPET_BEFORE = 70

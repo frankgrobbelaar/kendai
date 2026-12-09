@@ -11,6 +11,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   the words marked on the page until you read on, and Back returns. EPUBs, fixed-layout ones too,
   the FB2 and Kindle books kendai converts, and PDFs can be searched. In a PDF, words split across
   two lines with a hyphen are found whole, and a zoomed-in page moves across to show the words.
+- PDFs and comics show two pages side by side in the right order, and turn the right way, when the
+  phone is in a language written right to left, such as Arabic or Hebrew.
 
 ## 0.7.0 - 2026-12-09
 

@@ -138,8 +138,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   as it has when it's left while the book is opening. The place is a locator holding the page,
   the zoom and the spot on the page,
   so a PDF that scrolls opens where it was left, zoomed in on the same corner; a page that's
-  turned is shown whole, so that's the place kept for it. The fit, two pages and right to left
-  are kept for each book. Right to left starts as the comic's `ComicInfo.xml` says (`Manga` of
+  turned is shown whole, so that's the place kept for it. The pages lie left to right whatever
+  language the phone is in; only a book read right to left turns them the other way. The fit, two
+  pages and right to left are kept for each book. Right to left starts as the comic's `ComicInfo.xml` says (`Manga` of
   `YesAndRightToLeft`).
 - **A PDF's outline** is read through PDFium's core (`pdfiumandroid-core`), a line at a time,
   each line visited once and at most 16 deep, so a damaged outline whose lines lead back to each
@@ -448,9 +449,9 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
 Search looks through every book with text: EPUBs, fixed-layout ones too, the FB2 and Kindle books
 converted to them, and PDFs. Comics have no text to search.
 
-- **Looking through a book** (`BookSearch`) reads its chapters in reading order, each as text, as
-  Readium's own search does (its HTML extractor: jsoup's text of the body), and finds the words
-  with ICU's collator in the book's language, ignoring case and accents (`rangesOf`). Readium's
+- **Looking through a book** (`BookSearch`) reads its chapters in reading order, each as the text
+  of its page's body, read with jsoup, and finds the words with ICU's collator in the book's
+  language, ignoring case and accents (`rangesOf`). Readium's
   search service only answers once it has found something, so a long book with few finds would
   sit silent; kendai's answers after every chapter, saying how far through the book it's got, and
   the search page lists the finds as they come. It shows each find and each whole percent, and no
@@ -466,12 +467,17 @@ converted to them, and PDFs. Comics have no text to search.
   draws its words on the page, a box for each line they're on. PDFium does one thing at a time,
   so the search takes turns with the pages being drawn. A page PDFium can't open stops the search
   there, as an unreadable chapter does.
-- **A find** keeps the words with sixty letters of the text either side, which is how Readium finds
-  them on the page. Readium goes to them by the two letters either side of where it splits that
-  quote, which it looks for exactly, telling the same two apart elsewhere by the text around them.
-  It splits a quote before the words, where the search's text has a space between paragraphs that
-  the page may not, so kendai splits it after the words' first letter, and both letters are the
-  words' own. A find's page is reckoned from how far through the chapter's text the words are
+- **A find** quotes the words with sixty letters of the text either side, which is how Readium
+  finds them on the page, in the text of its body (its `textContent`). That text has every line
+  break, run of spaces and soft hyphen in the page's file, and paragraphs run into each other
+  without a space, so a quote of the text as it reads wouldn't be found where a book's lines are
+  wrapped in its file, as many are. So each chapter's text is kept both ways (`ChapterText`): the
+  search looks through it as it reads, a space for each run of spaces and between paragraphs, and
+  soft hyphens gone, and each letter there knows where it is in the page's own text, which the
+  quote is taken from. Readium goes to the words by the two letters either side of where it splits
+  that quote, which it looks for exactly, telling the same two apart elsewhere by the text around
+  them; kendai splits it after the words' first letter, so both letters are the words' own. A
+  find's page is reckoned from how far through the chapter's text the words are
   (`Pages.pageIn`), as Readium's own search does, so a chapter whose pages hold more or less text
   than most, as one with headings or pictures, can list a find a page out; a PDF's is the page it
   was found on, with its chapter from the outline. The list shows each find amid its sentence:
@@ -480,13 +486,16 @@ converted to them, and PDFs. Comics have no text to search.
   it has to be.
 - **The words found** that the reader goes to are marked on the page as the sentence read aloud is
   (`PageMark`), once the jump to them is under way, until the page moves on from where it landed
-  (`FoundMark`). A PDF's are drawn over its page in the same colour, multiplied into the white
-  paper, or underlined in e-ink, until their page has been shown and then isn't. The jump brings
-  them a third of the way down the screen, keeping their page across its middle, as the page
-  being read is, and moves a zoomed-in page across so they're on the screen
-  (`PageColumn.scrollToSee`). Going to them is a jump, so Back returns to where the reader was.
+  (`FoundMark`). The phone turning lays the page out again, so the mark goes then too. A PDF's
+  are drawn over its page in the same colour, multiplied into the white paper, or underlined in
+  e-ink, until their page has come onto the screen and then left it (`PageMover.onScreen`), which
+  a page too short to cross the middle of the screen, as the last can be, does too; they stay as
+  the phone turns, found again in the search. The jump brings them a third of the way down the
+  screen, keeping their page across its middle, as the page being read is, and moves a zoomed-in
+  page across so they're on the screen (`PageColumn.scrollToSee`); a page turned to shows whole,
+  the one being read too. Going to them is a jump, so Back returns to where the reader was.
 - **The search page** lies over the book's, so it keeps the search while it's closed and opened
-  again. A new search opens with the keyboard up; one with finds shows them, until the field is
+  again, and its list where it was scrolled to. A new search opens with the keyboard up; one with finds shows them, until the field is
   touched or cleared. The field has the keys either way, so none turn or scroll the page under it,
   and the page under it is out of a screen reader's reach. A screen reader is told what the search
   found once it's over, rather than each find as it comes.

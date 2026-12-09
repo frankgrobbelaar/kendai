@@ -7,6 +7,7 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -171,13 +172,43 @@ class BookSearchTest {
     }
 
     @Test
-    fun `the words are quoted with the text either side`() {
-        val text = "x".repeat(100) + "lantern" + "y".repeat(100)
+    fun `a chapter's text reads as the page does, and points back at the page's own`() {
+        val body =
+            Jsoup.parse("<body>\n  <p>The white\n   whale.</p><p>Next<br/>line</p></body>").body()
 
-        val quote = quoteOf(text, 100 until 107)
+        val text = ChapterText.of(body)
 
-        assertEquals("x".repeat(60), quote.before)
-        assertEquals("lantern", quote.highlight)
-        assertEquals("y".repeat(60), quote.after)
+        assertEquals("The white whale. Next line", text.text)
+        assertEquals("\n  The white\n   whale.Nextline", text.raw)
+        val quote = text.quoteOf(4..14)
+        assertEquals("white\n   whale", quote.highlight)
+        assertEquals("\n  The ", quote.before)
+        assertEquals(".Nextline", quote.after)
+    }
+
+    @Test
+    fun `a find quotes the words as the page has them, line breaks and all`() = runTest {
+        val book =
+            book(
+                "<p>The white\n      whale swam,\nand a whale${SOFT_HYPHEN}like shadow.</p>" +
+                    "<p>One</p><p>Two</p>"
+            )
+
+        val whale = BookSearch(book).find("white whale").toList().flatMap { it.found }.single()
+        assertEquals("white\n      whale", whale.locator.text.highlight)
+        assertEquals("The ", whale.locator.text.before)
+        assertEquals(
+            Snippet("The ", "white whale", " swam, and a whalelike shadow."),
+            whale.snippet,
+        )
+        val across = BookSearch(book).find("one two").toList().flatMap { it.found }.single()
+        assertEquals("OneTwo", across.locator.text.highlight)
+        val split = BookSearch(book).find("whalelike").toList().flatMap { it.found }.single()
+        assertEquals("whale${SOFT_HYPHEN}like", split.locator.text.highlight)
+        book.close()
+    }
+
+    private companion object {
+        val SOFT_HYPHEN = Char(0xAD)
     }
 }

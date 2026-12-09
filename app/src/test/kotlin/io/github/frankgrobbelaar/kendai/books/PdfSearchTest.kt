@@ -98,6 +98,27 @@ class PdfSearchTest {
         assertEquals(17..20, searched.pageRange(11..14))
     }
 
+    @Test
+    fun `a mark has a box for each line, however PDFium splits it`() {
+        // "Seeds" as PDFium can give it: a box for "S", for "ee", for "d", taller, and for "s";
+        // then
+        // the next line, and a superscript on it.
+        val boxes =
+            listOf(
+                PageBox(0.10f, 0.20f, 0.14f, 0.24f),
+                PageBox(0.14f, 0.21f, 0.20f, 0.24f),
+                PageBox(0.20f, 0.195f, 0.23f, 0.24f),
+                PageBox(0.23f, 0.21f, 0.26f, 0.24f),
+                PageBox(0.10f, 0.26f, 0.30f, 0.30f),
+                PageBox(0.30f, 0.255f, 0.32f, 0.275f),
+            )
+
+        assertEquals(
+            listOf(PageBox(0.10f, 0.195f, 0.26f, 0.24f), PageBox(0.10f, 0.255f, 0.32f, 0.30f)),
+            linesOf(boxes),
+        )
+    }
+
     private companion object {
         const val LINE_END = "\r\n"
 

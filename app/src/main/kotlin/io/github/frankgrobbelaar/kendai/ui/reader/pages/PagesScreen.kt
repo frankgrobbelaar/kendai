@@ -26,20 +26,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,9 +80,11 @@ import io.github.frankgrobbelaar.kendai.ui.reader.directionAndPages
 import io.github.frankgrobbelaar.kendai.ui.reader.isDark
 import io.github.frankgrobbelaar.kendai.ui.reader.pageAt
 import io.github.frankgrobbelaar.kendai.ui.reader.readerColors
+import io.github.frankgrobbelaar.kendai.ui.reader.rememberFindsScroll
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiDark
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiEink
 import kotlin.math.roundToInt
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 
@@ -184,7 +189,7 @@ private fun Reading(
     if (sheet != PagesSheet.Search) PageKeys(arrowsTurnPages = !barsShown, onTurn = mover::turn)
     ImmersiveBars(shown = barsShown || leaving)
     val jumps = rememberPageJumps(mover, actions, canGoBack = state.jumps.latest != null)
-    var found by rememberFoundOnPage(state.shown)
+    var found by rememberFoundOnPage(mover, state.search.found)
     BoxWithConstraints(modifier.fillMaxSize()) {
         val twoPages = state.layout.twoPages ?: (maxWidth > maxHeight)
         Column(Modifier.fillMaxSize()) {
@@ -253,6 +258,7 @@ private fun PagesSheets(
     onFind: (FoundRow<PdfFound>) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val finds = rememberFindsScroll(state.search.words)
     when (sheet) {
         PagesSheet.None -> Unit
         PagesSheet.Contents ->
@@ -266,6 +272,7 @@ private fun PagesSheets(
             SearchPage(
                 search = state.search,
                 actions = actions.search,
+                finds = finds,
                 onGo = onFind,
                 onClose = onDismiss,
             )
@@ -273,22 +280,37 @@ private fun PagesSheets(
 }
 
 /**
- * The words found in a PDF that the reader goes to, marked until their page has been [shown] and
- * then isn't.
+ * The words found in a PDF that the reader goes to, marked until their page has come onto the
+ * screen, as [mover] moves the pages, and then left it. A page too short to be the one across the
+ * middle of the screen, as the last can be, goes the same way. The mark stays as the phone turns,
+ * found again among the search's [finds].
  */
 @Composable
-private fun rememberFoundOnPage(shown: IntRange): MutableState<PdfFound?> {
-    val found = remember { mutableStateOf<PdfFound?>(null) }
-    val showing by rememberUpdatedState(shown)
+private fun rememberFoundOnPage(
+    mover: PageMover,
+    finds: ImmutableList<FoundRow<PdfFound>>,
+): MutableState<PdfFound?> {
+    val found = rememberSaveable(saver = markSaver(finds)) { mutableStateOf<PdfFound?>(null) }
     val words = found.value
-    LaunchedEffect(words) {
+    LaunchedEffect(words, mover) {
         if (words != null) {
-            snapshotFlow { words.page in showing }.dropWhile { !it }.first { !it }
+            snapshotFlow { mover.onScreen()?.contains(words.page) == true }
+                .dropWhile { !it }
+                .first { !it }
             found.value = null
         }
     }
     return found
 }
+
+/** Keeps the words marked by where they are, and finds them again among the search's [finds]. */
+private fun markSaver(finds: List<FoundRow<PdfFound>>) =
+    Saver<MutableState<PdfFound?>, List<Int>>(
+        save = { mark -> mark.value?.let { listOf(it.page, it.at) } },
+        restore = { (page, at) ->
+            mutableStateOf(finds.firstOrNull { it.at.page == page && it.at.at == at }?.at)
+        },
+    )
 
 /** The reader's jumps to a page, counting from 0, which [mover] makes and [actions] keeps. */
 @Stable
@@ -332,33 +354,37 @@ private fun Pages(
     Box(
         modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
     ) {
-        when (mover) {
-            is ScrollingPagesState ->
-                ScrollingPages(
-                    state = mover,
-                    aspects = checkNotNull(state.aspects),
-                    fit = state.fit,
-                    twoPages = twoPages,
-                    pictures = state.pictures,
-                    shadows = !state.look.theme.isDark,
-                    found = found,
-                    onMove = onMove,
-                    onTap = onTap,
-                )
-            is TurningPagesState ->
-                TurningPages(
-                    state = mover,
-                    pages = state.pages,
-                    twoPages = twoPages,
-                    rightToLeft = state.rightToLeft,
-                    aspects = state.aspects,
-                    pictures = state.pictures,
-                    eink = state.eink,
-                    comic = state.kind == PagesKind.Comic,
-                    found = found,
-                    onMove = onMove,
-                    onTap = onTap,
-                )
+        // The pages lie left to right whatever language the phone is in; a book read right to
+        // left lays them out the other way itself.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            when (mover) {
+                is ScrollingPagesState ->
+                    ScrollingPages(
+                        state = mover,
+                        aspects = checkNotNull(state.aspects),
+                        fit = state.fit,
+                        twoPages = twoPages,
+                        pictures = state.pictures,
+                        shadows = !state.look.theme.isDark,
+                        found = found,
+                        onMove = onMove,
+                        onTap = onTap,
+                    )
+                is TurningPagesState ->
+                    TurningPages(
+                        state = mover,
+                        pages = state.pages,
+                        twoPages = twoPages,
+                        rightToLeft = state.rightToLeft,
+                        aspects = state.aspects,
+                        pictures = state.pictures,
+                        eink = state.eink,
+                        comic = state.kind == PagesKind.Comic,
+                        found = found,
+                        onMove = onMove,
+                        onTap = onTap,
+                    )
+            }
         }
     }
 }

@@ -1,6 +1,8 @@
 package io.github.frankgrobbelaar.kendai.books
 
 import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
@@ -8,7 +10,39 @@ import kotlinx.coroutines.flow.flow
  * Where something is drawn on a page, as shares of the page's width and height from its top left
  * corner.
  */
-data class PageBox(val left: Float, val top: Float, val right: Float, val bottom: Float)
+data class PageBox(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    /** Whether [other] is on this box's line: they share at least half the shorter one's height. */
+    fun sharesLineWith(other: PageBox): Boolean =
+        min(bottom, other.bottom) - max(top, other.top) >=
+            min(bottom - top, other.bottom - other.top) / 2
+
+    /** The box around this one and [other]. */
+    fun union(other: PageBox) =
+        PageBox(
+            min(left, other.left),
+            min(top, other.top),
+            max(right, other.right),
+            max(bottom, other.bottom),
+        )
+}
+
+/**
+ * [boxes], where some words are drawn in reading order, as one box for each line they're on. PDFium
+ * gives a box for each run of letters it draws at once, which can be a letter or two, and a mark
+ * drawn box by box shows its seams.
+ */
+internal fun linesOf(boxes: List<PageBox>): List<PageBox> {
+    val lines = mutableListOf<PageBox>()
+    for (box in boxes) {
+        val line = lines.lastOrNull()
+        if (line != null && line.sharesLineWith(box)) {
+            lines[lines.lastIndex] = line.union(box)
+        } else {
+            lines += box
+        }
+    }
+    return lines
+}
 
 /**
  * Words found on a PDF's [page], counting from 0, [at] that many letters into its text as search
@@ -30,7 +64,7 @@ internal interface PdfText {
 
     /**
      * Reads page [index]'s text with [read] while the page is open, away from the main thread; null
-     * once the PDF is closed.
+     * once the PDF is closed. A page PDFium can't open throws an [java.io.IOException].
      */
     suspend fun <T> readText(index: Int, read: (PdfPageText) -> T): T?
 }

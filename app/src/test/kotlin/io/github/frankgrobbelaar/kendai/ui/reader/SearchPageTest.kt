@@ -30,6 +30,7 @@ class SearchPageTest {
                 SearchPage(
                     search = search,
                     actions = actions,
+                    finds = rememberFindsScroll(search.words),
                     onGo = { asked += "go ${it.at}" },
                     onClose = { asked += "close" },
                 )

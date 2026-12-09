@@ -84,9 +84,10 @@ private constructor(
                 // PdfiumAndroidKt doesn't take PDFium's turn for everything that reads text, so
                 // the page takes it for all its reading.
                 PdfiumCoreU.lock.withLockBlocking {
-                    document.getDocument().openPage(index)?.use { page ->
-                        page.openTextPage().use { text -> read(OpenPageText(page, text)) }
-                    } ?: read(NoText)
+                    val page =
+                        document.getDocument().openPage(index)
+                            ?: throw IOException("PDFium couldn't open page ${index + 1}")
+                    page.use { page.openTextPage().use { text -> read(OpenPageText(page, text)) } }
                 }
             }
         }
@@ -172,7 +173,7 @@ private class OpenPageText(private val page: PdfPage, private val textPage: PdfT
                 .toIntArray()
         val drawn = textPage.textPageGetRectsForRanges(wanted).orEmpty().groupBy { it.rangeStart }
         return ranges.indices.map { range ->
-            drawn[wanted[range * 2]].orEmpty().mapNotNull { boxOf(it.rect) }
+            linesOf(drawn[wanted[range * 2]].orEmpty().mapNotNull { boxOf(it.rect) })
         }
     }
 
@@ -191,13 +192,6 @@ private class OpenPageText(private val page: PdfPage, private val textPage: PdfT
             bottom = max(drawn.top, drawn.bottom) / scale,
         )
     }
-}
-
-/** A page PDFium can't open, which has no text. */
-private object NoText : PdfPageText {
-    override val text = ""
-
-    override fun boxesOf(ranges: List<IntRange>): List<List<PageBox>> = ranges.map { emptyList() }
 }
 
 /** How big a page is taken to be to place its letters on it: fine enough to be exact. */

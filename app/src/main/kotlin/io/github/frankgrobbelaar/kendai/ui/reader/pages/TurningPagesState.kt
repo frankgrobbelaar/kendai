@@ -84,7 +84,16 @@ internal class TurningPagesState(start: Int, private val scope: CoroutineScope) 
             pending = page
             return
         }
+        // The spread being read shows whole too, so words found on it are in view.
+        resetZoom()
         scope.launch { pager.scrollToPage(spreads.indexOf(page)) }
+    }
+
+    override fun onScreen(): IntRange? {
+        val spreads = spreads ?: return null
+        val shown = pager.layoutInfo.visiblePagesInfo.map { it.index }
+        if (shown.isEmpty()) return null
+        return spreads.pagesOf(shown.min()).first..spreads.pagesOf(shown.max()).last
     }
 
     /** A page turned to shows whole, so going back to a place goes back to its page. */

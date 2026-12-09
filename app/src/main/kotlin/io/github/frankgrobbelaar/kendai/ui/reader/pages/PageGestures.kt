@@ -40,6 +40,9 @@ internal sealed interface PageMover {
 
     /** Goes back to [place], zoomed and moved across and down it as it was there. */
     fun goTo(place: PagePlace)
+
+    /** The pages on the screen, whole or in part, counting from 0; null until they're laid out. */
+    fun onScreen(): IntRange?
 }
 
 /** What a book's pages do as they're pinched and double-tapped. */
