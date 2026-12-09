@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,7 +54,8 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
 /**
  * The note sheet, while [noting] says what it's open for: words chosen from the selection's menu,
- * highlighted as it's saved, or one of the book's [highlights], tapped on the page.
+ * highlighted as it's saved, or one of the book's [highlights], tapped on the page, chosen from the
+ * selection's menu as the words are in it, or edited from the Highlights tab.
  */
 @Composable
 internal fun NoteSheetFor(
@@ -69,7 +69,7 @@ internal fun NoteSheetFor(
         is Noting.Words ->
             NoteSheet(
                 highlight = highlight,
-                onSave = { colour, note -> actions.add(noting.locator, colour, note) },
+                onSave = { colour, note -> actions.add(noting.selected, colour, note) },
                 onDismiss = onDismiss,
                 typing = true,
             )
@@ -226,18 +226,15 @@ private fun ColourChoice(chosen: HighlightColour, onChoose: (HighlightColour) ->
                         .semantics { contentDescription = name },
                 contentAlignment = Alignment.Center,
             ) {
-                val ring = if (colour == chosen) colors.onSurface else Color.Transparent
-                // A ring clear of the swatch, as the design has the chosen colour.
-                Box(Modifier.size(32.dp).border(2.dp, ring, CircleShape).padding(4.dp)) {
-                    Swatch(colour, Modifier.size(24.dp))
-                }
+                RingedSwatch(colour, ringed = colour == chosen, size = 24.dp)
             }
         }
     }
 }
 
 /**
- * Where the note is written, under "Your note": a few lines high, ringed in seal. [typing] puts the
+ * Where the note is written, under "Your note": a few lines high, ringed in seal. The label is part
+ * of the field, so TalkBack knows the field by it, and reads what's typed in it. [typing] puts the
  * keyboard up at once.
  */
 @Composable
@@ -245,30 +242,29 @@ private fun NoteField(note: TextFieldState, typing: Boolean) {
     val colors = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
     if (typing) LaunchedEffect(focus) { focus.requestFocus() }
-    val label = stringResource(R.string.reader_your_note)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.onSurfaceVariant,
-        )
-        BasicTextField(
-            state = note,
-            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-            cursorBrush = SolidColor(colors.primary),
-            modifier =
-                Modifier.fillMaxWidth()
-                    .heightIn(min = 92.dp)
-                    .focusRequester(focus)
-                    .border(Washi.ruleWidth, colors.primary, WashiCorners.Button)
-                    .semantics { contentDescription = label },
-            decorator = { field ->
-                Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+    BasicTextField(
+        state = note,
+        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        decorator = { field ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.reader_your_note),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                )
+                Box(
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 92.dp)
+                        .border(Washi.ruleWidth, colors.primary, WashiCorners.Button)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
                     field()
                 }
-            },
-        )
-    }
+            }
+        },
+    )
 }

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.Url
 
 /** A place in a book the reader marked, with a name if they gave it one. */
 @Entity(tableName = "bookmarks", indices = [Index("fingerprint")])
@@ -53,6 +54,15 @@ data class HighlightEntity(
     val fingerprint: String,
     /** Readium's locator, as JSON: the chapter, and the words with the text either side. */
     val locator: String,
+    /** The chapter the words are in, as the locator has it, without a fragment. */
+    val chapter: String,
+    /**
+     * Where the words start in their chapter's text, and where they end, after their last letter:
+     * how many letters come before each, counting anything but spaces. Null if that couldn't be
+     * told, as when a fixed-layout page's text can't be read.
+     */
+    val startsAt: Int?,
+    val endsAt: Int?,
     /**
      * How far through the whole book the words start, from 0 to 1, to list them in reading order.
      */
@@ -127,18 +137,51 @@ abstract class MarksDao {
     abstract suspend fun highlightsAt(fingerprint: String, locator: String): List<HighlightEntity>
 
     /**
-     * Adds [highlight]; or, if its book has those words highlighted already, gives that highlight
-     * its colour, and its note unless that's blank.
+     * The book's highlights in [chapter] that take in the letters from [startsAt] to [endsAt]: the
+     * same words, or more around them. The closest fit comes first, then the latest made.
+     */
+    @Query(
+        "SELECT * FROM highlights " +
+            "WHERE fingerprint = :fingerprint AND chapter = :chapter AND NOT removed " +
+            "AND startsAt <= :startsAt AND endsAt >= :endsAt " +
+            "ORDER BY endsAt - startsAt, madeAt DESC"
+    )
+    abstract suspend fun highlightsAround(
+        fingerprint: String,
+        chapter: String,
+        startsAt: Int,
+        endsAt: Int,
+    ): List<HighlightEntity>
+
+    /**
+     * Adds [highlight]; or, if its words are a highlight already, or lie within one, gives that
+     * highlight its colour, and its note unless that's blank.
      */
     @Transaction
     open suspend fun addHighlight(highlight: HighlightEntity) {
-        val same = highlightsAt(highlight.fingerprint, highlight.locator).firstOrNull()
+        val same = highlightAround(highlight)
         if (same == null) {
             addHighlights(listOf(highlight))
         } else {
             val note = highlight.note.ifBlank { same.note }
             changeHighlight(same.id, highlight.colour, note, at = highlight.changedAt)
         }
+    }
+
+    /**
+     * The highlight [highlight]'s words are, or lie within, if its book has one: by their letters;
+     * or, where those aren't known, one at the very same place.
+     */
+    private suspend fun highlightAround(highlight: HighlightEntity): HighlightEntity? {
+        val startsAt = highlight.startsAt
+        val endsAt = highlight.endsAt
+        val around =
+            if (startsAt == null || endsAt == null) {
+                highlightsAt(highlight.fingerprint, highlight.locator)
+            } else {
+                highlightsAround(highlight.fingerprint, highlight.chapter, startsAt, endsAt)
+            }
+        return around.firstOrNull()
     }
 
     /** Gives a highlight a colour and a note, unless it's been taken away. */
@@ -174,7 +217,8 @@ data class Bookmark(val id: String, val locator: Locator, val excerpt: String, v
 
 /**
  * A highlight, as the reader sees it: where the words are, which its locator's text holds, their
- * colour and the reader's note.
+ * colour and the reader's note. [letters] are the letters of the chapter's text they take, counting
+ * anything but spaces, if that's known.
  */
 @Immutable
 data class Highlight(
@@ -182,6 +226,7 @@ data class Highlight(
     val locator: Locator,
     val colour: HighlightColour,
     val note: String,
+    val letters: IntRange? = null,
 )
 
 /**
@@ -237,15 +282,27 @@ class Marks(
         dao.highlights(fingerprint).map { rows -> rows.mapNotNull { it.toHighlight() } }.flowOn(io)
 
     /**
-     * Highlights the words at [locator] in the book, in [colour], with [note]. Words highlighted
-     * already take the new colour instead, and the note unless it's blank, so the same words chosen
-     * again aren't highlighted twice.
+     * The highlight the [letters] of [chapter] in the book are, or lie within, if it has one: the
+     * closest fit, as one highlight can lie within another.
+     */
+    suspend fun highlightAround(fingerprint: String, chapter: Url, letters: IntRange): Highlight? =
+        withContext(io) {
+            dao.highlightsAround(fingerprint, chapter.key, letters.first, letters.last + 1)
+                .firstNotNullOfOrNull { it.toHighlight() }
+        }
+
+    /**
+     * Highlights the words at [locator] in the book, the [letters] of their chapter's text, if
+     * they're known, in [colour], with [note]. Words that are a highlight already, or lie within
+     * one, give it the new colour instead, and the note unless it's blank, so the same words chosen
+     * again aren't highlighted twice. Words that only overlap a highlight are one of their own.
      */
     suspend fun highlight(
         fingerprint: String,
         locator: Locator,
         colour: HighlightColour,
         note: String = "",
+        letters: IntRange? = null,
     ) =
         withContext(io) {
             val now = clock()
@@ -254,6 +311,9 @@ class Marks(
                     id = newId(),
                     fingerprint = fingerprint,
                     locator = locator.toJSON().toString(),
+                    chapter = locator.href.key,
+                    startsAt = letters?.first,
+                    endsAt = letters?.let { it.last + 1 },
                     progression = locator.locations.totalProgression ?: 0.0,
                     colour = colour,
                     note = note.trim(),
@@ -288,5 +348,11 @@ private fun BookmarkEntity.toBookmark(): Bookmark? =
     locatorOf(locator)?.let { Bookmark(id, it, excerpt, name) }
 
 /** The highlight this row holds, or null if its place can't be read back. */
-private fun HighlightEntity.toHighlight(): Highlight? =
-    locatorOf(locator)?.let { Highlight(id, it, colour, note) }
+private fun HighlightEntity.toHighlight(): Highlight? {
+    val letters = if (startsAt != null && endsAt != null) startsAt until endsAt else null
+    return locatorOf(locator)?.let { Highlight(id, it, colour, note, letters) }
+}
+
+/** A chapter, as highlights are kept by: its address in the book, without a fragment. */
+private val Url.key: String
+    get() = removeFragment().toString()

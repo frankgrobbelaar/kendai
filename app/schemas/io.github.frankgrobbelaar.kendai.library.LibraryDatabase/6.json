@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 6,
-    "identityHash": "a551c07f7f51a04ff0255f942b519309",
+    "identityHash": "726be35b5cda5983a6d025581d06e357",
     "entities": [
       {
         "tableName": "books",
@@ -319,7 +319,7 @@
       },
       {
         "tableName": "highlights",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `fingerprint` TEXT NOT NULL, `locator` TEXT NOT NULL, `progression` REAL NOT NULL, `colour` TEXT NOT NULL, `note` TEXT NOT NULL, `madeAt` INTEGER NOT NULL, `changedAt` INTEGER NOT NULL, `removed` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `fingerprint` TEXT NOT NULL, `locator` TEXT NOT NULL, `chapter` TEXT NOT NULL, `startsAt` INTEGER, `endsAt` INTEGER, `progression` REAL NOT NULL, `colour` TEXT NOT NULL, `note` TEXT NOT NULL, `madeAt` INTEGER NOT NULL, `changedAt` INTEGER NOT NULL, `removed` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -338,6 +338,22 @@
             "columnName": "locator",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "chapter",
+            "columnName": "chapter",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startsAt",
+            "columnName": "startsAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endsAt",
+            "columnName": "endsAt",
+            "affinity": "INTEGER"
           },
           {
             "fieldPath": "progression",
@@ -397,7 +413,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a551c07f7f51a04ff0255f942b519309')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '726be35b5cda5983a6d025581d06e357')"
     ]
   }
 }

@@ -1,10 +1,12 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
+import android.content.ClipData
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.res.Resources
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -48,6 +52,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.places.Highlight
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
@@ -58,6 +63,8 @@ import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
 import io.github.frankgrobbelaar.kendai.ui.theme.Literata
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
+import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.CoroutineDispatcher
@@ -92,7 +99,9 @@ data class HighlightRow(
  * The reader's highlights in the book with [fingerprint], for its reader to change, as
  * [Bookmarking] changes bookmarks: each change is made in [scope], the app's, in the order they're
  * asked for. Words are placed by [place] first, as finely as the book allows, and [rowOf] says
- * where a highlight is. Exported highlights are written through [documents].
+ * where a highlight is. [text] is the book's highlights as exported, which are written through
+ * [documents]; and [lettersOf] finds the letters of a fixed-layout page's text that quoted words
+ * take.
  */
 class Highlighting(
     private val marks: Marks,
@@ -101,6 +110,8 @@ class Highlighting(
     private val documents: ContentResolver,
     private val place: (Locator) -> Locator = { it },
     private val rowOf: (Highlight) -> HighlightRow? = { null },
+    private val text: suspend () -> String = { "" },
+    private val lettersOf: suspend (Locator) -> IntRange? = { null },
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val changes = Mutex()
@@ -116,20 +127,32 @@ class Highlighting(
             edit = ::edit,
             remove = ::remove,
             draft = ::draft,
+            around = ::around,
+            lettersOf = lettersOf,
+            export = text,
             save = ::save,
         )
 
     /**
-     * The words at [locator] as they'll be listed once they're highlighted, in seal to begin with;
+     * The [selected] words as they'll be listed once they're highlighted, in seal to begin with;
      * null until the book is open.
      */
-    fun draft(locator: Locator): HighlightRow? =
-        rowOf(Highlight(NEW_HIGHLIGHT, place(locator), HighlightColour.Seal, note = ""))
+    fun draft(selected: Selected): HighlightRow? =
+        rowOf(Highlight(NEW_HIGHLIGHT, place(selected.locator), HighlightColour.Seal, note = ""))
 
-    /** Highlights the words at [locator] in [colour], with [note]. */
-    fun add(locator: Locator, colour: HighlightColour, note: String = "") {
-        val placed = place(locator)
-        change { marks.highlight(fingerprint, placed, colour, note) }
+    /**
+     * The highlight the [selected] words are, or lie within, if there's one; none is known for
+     * words whose letters aren't.
+     */
+    suspend fun around(selected: Selected): Highlight? {
+        val letters = selected.letters ?: return null
+        return marks.highlightAround(fingerprint, selected.locator.href, letters)
+    }
+
+    /** Highlights the [selected] words in [colour], with [note]. */
+    fun add(selected: Selected, colour: HighlightColour, note: String = "") {
+        val placed = place(selected.locator)
+        change { marks.highlight(fingerprint, placed, colour, note, selected.letters) }
     }
 
     /** Gives the highlight [colour] and [note]; a blank note takes its note away. */
@@ -139,19 +162,45 @@ class Highlighting(
 
     fun remove(id: String) = change { marks.removeHighlight(id) }
 
-    /** Writes [text] to the file the reader chose, at [to]; false if it couldn't be written. */
-    suspend fun save(text: String, to: Uri): Boolean =
-        withContext(io) {
-            try {
-                val file = documents.openOutputStream(to, "wt") ?: return@withContext false
-                file.use { it.write(text.toByteArray()) }
-                true
-            } catch (_: IOException) {
-                false
-            } catch (_: SecurityException) {
-                false
-            }
+    /**
+     * Writes the book's highlights, as text, to the file the reader chose, at [to]: one just made
+     * for them, so it's opened with "w", which every app's files allow, as "wt" isn't. False if
+     * they couldn't be written, and then the file is taken away, so nothing half-written is left.
+     */
+    suspend fun save(to: Uri): Boolean {
+        val text = text()
+        return withContext(io) { write(text, to).also { written -> if (!written) takeAway(to) } }
+    }
+
+    /** Writes [text] to the file at [to]; false if it can't be. */
+    private fun write(text: String, to: Uri): Boolean =
+        try {
+            val file = documents.openOutputStream(to, "w")
+            file?.use { it.write(text.toByteArray()) }
+            file != null
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
         }
+
+    /**
+     * Takes away the file at [to], if its app will. If it won't, there's nothing more to be done:
+     * the reader is told the highlights weren't saved either way.
+     */
+    private fun takeAway(to: Uri) {
+        try {
+            DocumentsContract.deleteDocument(documents, to)
+        } catch (_: FileNotFoundException) {
+            // Gone already, or it can't be found to take away.
+        } catch (_: SecurityException) {
+            // It may be written, but not taken away.
+        } catch (_: IllegalArgumentException) {
+            // Not a file its app knows, or no app has it.
+        } catch (_: UnsupportedOperationException) {
+            // Its app doesn't take files away.
+        }
+    }
 
     /** Makes [change] after those asked for before it. */
     private fun change(change: suspend () -> Unit) {
@@ -165,45 +214,72 @@ internal const val NEW_HIGHLIGHT = "new"
 /** What the reader asks of highlights. */
 @Immutable
 class HighlightActions(
-    /** Highlights the words at a place in a colour, with a note. */
-    val add: (Locator, HighlightColour, String) -> Unit,
+    /** Highlights selected words in a colour, with a note. */
+    val add: (Selected, HighlightColour, String) -> Unit,
     /** Gives a highlight, by its id, a colour and a note. */
     val edit: (id: String, colour: HighlightColour, note: String) -> Unit,
     val remove: (id: String) -> Unit,
-    /** The words at a place as they'll be listed once highlighted; null until the book is open. */
-    val draft: (Locator) -> HighlightRow?,
-    /** Writes the highlights, as text, to the file the reader chose; false if it couldn't. */
-    val save: suspend (text: String, to: Uri) -> Boolean,
+    /** Selected words as they'll be listed once highlighted; null until the book is open. */
+    val draft: (Selected) -> HighlightRow?,
+    /** The highlight selected words are, or lie within, if any. */
+    val around: suspend (Selected) -> Highlight?,
+    /**
+     * The letters of a fixed-layout page's text the words a place quotes take, if they're found.
+     */
+    val lettersOf: suspend (Locator) -> IntRange?,
+    /** The book's highlights as text, as they're kept, to save or share. */
+    val export: suspend () -> String,
+    /**
+     * Writes the book's highlights, as text, to the file the reader chose; false if it couldn't.
+     */
+    val save: suspend (to: Uri) -> Boolean,
 )
 
 /** What the note sheet is open for: words about to be highlighted, or a highlight. */
 internal sealed interface Noting {
-    data class Words(val locator: Locator) : Noting
+    data class Words(val selected: Selected) : Noting
 
     data class Highlighted(val id: String) : Noting
 }
 
 /**
  * Keeps what the note sheet is open for while the screen turns or Android stops kendai in the
- * background: the words by their place, a highlight by its id.
+ * background: the words by their place and their letters, a highlight by its id.
  */
 internal val NotingSaver: Saver<Noting?, List<String>> =
     Saver(
         save = { noting ->
             when (noting) {
-                is Noting.Words -> listOf(WORDS, noting.locator.toJSON().toString())
+                is Noting.Words -> {
+                    val letters = noting.selected.letters
+                    listOf(
+                        WORDS,
+                        noting.selected.locator.toJSON().toString(),
+                        letters?.first?.toString().orEmpty(),
+                        letters?.last?.toString().orEmpty(),
+                    )
+                }
                 is Noting.Highlighted -> listOf(HIGHLIGHTED, noting.id)
                 null -> null
             }
         },
-        restore = { (kind, value) ->
-            when (kind) {
-                WORDS -> locatorOf(value)?.let(Noting::Words)
-                HIGHLIGHTED -> Noting.Highlighted(value)
+        restore = { saved ->
+            when (saved.first()) {
+                WORDS -> wordsNoted(saved)
+                HIGHLIGHTED -> Noting.Highlighted(saved[1])
                 else -> null
             }
         },
     )
+
+/** The words the note sheet was open for, as [NotingSaver] kept them. */
+private fun wordsNoted(saved: List<String>): Noting? {
+    val locator = locatorOf(saved[1]) ?: return null
+    val first = saved.getOrNull(2)?.toIntOrNull()
+    val last = saved.getOrNull(3)?.toIntOrNull()
+    val letters = if (first != null && last != null) first..last else null
+    return Noting.Words(Selected(locator, letters))
+}
 
 private const val WORDS = "words"
 private const val HIGHLIGHTED = "highlighted"
@@ -219,21 +295,25 @@ internal fun notedRow(
 ): HighlightRow? =
     when (noting) {
         null -> null
-        is Noting.Words -> actions.draft(noting.locator)
+        is Noting.Words -> actions.draft(noting.selected)
         is Noting.Highlighted -> highlights.firstOrNull { it.id == noting.id }
     }
 
 /**
  * The book's highlights, in reading order, as the contents sheet's Highlights tab shows them, as on
  * the design's reading-tools board: how many, then each with its words in its colour, its note, and
- * its chapter and page. A tap goes there.
+ * its chapter and page. A tap goes there; More has Edit, which opens its note, and Remove. Nothing
+ * shows until they're read, null till then, so a book with some doesn't say it has none meanwhile.
  */
 @Composable
 internal fun HighlightsList(
-    highlights: ImmutableList<HighlightRow>,
+    highlights: ImmutableList<HighlightRow>?,
     onGo: (HighlightRow) -> Unit,
+    onEdit: (HighlightRow) -> Unit,
+    onRemove: (HighlightRow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (highlights == null) return
     if (highlights.isEmpty()) {
         Text(
             text = stringResource(R.string.reader_no_highlights),
@@ -245,11 +325,16 @@ internal fun HighlightsList(
     }
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 8.dp, bottom = 24.dp),
     ) {
         item(key = SUMMARY) { Summary(highlights) }
         items(highlights, key = { it.id }) { highlight ->
-            HighlightItem(highlight, onClick = { onGo(highlight) })
+            HighlightItem(
+                highlight = highlight,
+                onClick = { onGo(highlight) },
+                onEdit = { onEdit(highlight) },
+                onRemove = { onRemove(highlight) },
+            )
         }
     }
 }
@@ -274,23 +359,32 @@ private fun Summary(highlights: List<HighlightRow>) {
     )
 }
 
-/** A highlight: its words in its colour, its note if it has one, and where it is. */
+/**
+ * A highlight: its words in its colour, its note if it has one, and where it is, with what can be
+ * done with it behind More.
+ */
 @Composable
 private fun HighlightItem(
     highlight: HighlightRow,
     onClick: () -> Unit,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .ruleUnder()
-                .clickable(onClick = onClick)
-                .padding(vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    Row(
+        modifier = modifier.fillMaxWidth().ruleUnder().clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        HighlightText(highlight, Modifier.weight(1f).padding(vertical = 14.dp))
+        HighlightMenu(onEdit = onEdit, onRemove = onRemove)
+    }
+}
+
+/** A highlight's words in its colour, its note if it has one, and where it is. */
+@Composable
+private fun HighlightText(highlight: HighlightRow, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = highlighted(highlight.words, highlight.colour),
             style = QUOTE,
@@ -321,6 +415,36 @@ private fun HighlightItem(
     }
 }
 
+/** More, for a highlight: edit it in the note sheet, or remove it. */
+@Composable
+private fun HighlightMenu(onEdit: () -> Unit, onRemove: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(
+                KendaiIcons.More,
+                contentDescription = stringResource(R.string.reader_highlights_more),
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.reader_highlights_edit)) },
+                onClick = {
+                    open = false
+                    onEdit()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.reader_highlights_remove)) },
+                onClick = {
+                    open = false
+                    onRemove()
+                },
+            )
+        }
+    }
+}
+
 /** Where a highlight is: its chapter and page, or its page alone. */
 @Composable
 @ReadOnlyComposable
@@ -345,14 +469,18 @@ internal fun highlighted(words: String, colour: HighlightColour): AnnotatedStrin
 }
 
 /**
- * Export, in the contents sheet's header over the Highlights tab: saves the book's [highlights] as
- * a text file where the reader chooses, through [save], or shares them.
+ * Export, in the contents sheet's header over the Highlights tab, while it's [enabled]: saves the
+ * book's highlights, as [export] has them, as a text file where the reader chooses, through [save],
+ * or shares them. The text is made from the highlights as they're kept, not as the screen has them:
+ * the file chosen may only arrive once Android has stopped kendai and the book is open again,
+ * before the screen has them.
  */
 @Composable
 internal fun ExportHighlights(
     title: String,
-    highlights: ImmutableList<HighlightRow>,
-    save: suspend (text: String, to: Uri) -> Boolean,
+    enabled: Boolean,
+    export: suspend () -> String,
+    save: suspend (to: Uri) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -363,9 +491,9 @@ internal fun ExportHighlights(
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(TEXT)) { file ->
             if (file != null) {
                 scope.launch {
-                    val saved = save(exportText(resources, title, highlights), file)
                     val said =
-                        if (saved) R.string.reader_export_saved else R.string.reader_export_failed
+                        if (save(file)) R.string.reader_export_saved
+                        else R.string.reader_export_failed
                     Toast.makeText(context, said, Toast.LENGTH_LONG).show()
                 }
             }
@@ -374,7 +502,7 @@ internal fun ExportHighlights(
         LinkButton(
             text = stringResource(R.string.reader_export),
             onClick = { open = true },
-            enabled = highlights.isNotEmpty(),
+            enabled = enabled,
             icon = KendaiIcons.Share,
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -389,11 +517,10 @@ internal fun ExportHighlights(
                 text = { Text(stringResource(R.string.reader_export_share)) },
                 onClick = {
                     open = false
-                    shareText(
-                        context,
-                        exportText(resources, title, highlights),
-                        subject = resources.getString(R.string.reader_export_subject, title),
-                    )
+                    scope.launch {
+                        val subject = resources.getString(R.string.reader_export_subject, title)
+                        shareText(context, export(), subject)
+                    }
                 },
             )
         }
@@ -427,11 +554,43 @@ internal fun exportText(resources: Resources, title: String, highlights: List<Hi
         }
     }
 
-/** Shares [text] with the app the reader picks, with a [subject] for those that take one. */
-internal fun shareText(context: Context, text: String, subject: String? = null) {
-    val send = Intent(Intent.ACTION_SEND).setType(TEXT).putExtra(Intent.EXTRA_TEXT, text)
+/**
+ * Shares [text] with the app the reader picks, with a [subject] for those that take one. Android
+ * hands text over whole, and fails on much more than a few hundred kilobytes, so longer text, as of
+ * a book with many highlights, is handed over as a file instead, from kendai's cache, named by its
+ * subject, which the app is let read; or, if the file can't be written, the reader is told so.
+ */
+internal suspend fun shareText(context: Context, text: String, subject: String? = null) {
+    val send = Intent(Intent.ACTION_SEND).setType(TEXT)
+    if (text.length > MOST_SHARED_LETTERS) {
+        val name = subject ?: context.getString(R.string.reader_selection)
+        val shared =
+            try {
+                withContext(Dispatchers.IO) { sharedFile(context, text, name) }
+            } catch (_: IOException) {
+                Toast.makeText(context, R.string.reader_share_failed, Toast.LENGTH_LONG).show()
+                return
+            }
+        send.putExtra(Intent.EXTRA_STREAM, shared).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(null, shared)
+    } else {
+        send.putExtra(Intent.EXTRA_TEXT, text)
+    }
     if (subject != null) send.putExtra(Intent.EXTRA_SUBJECT, subject)
     context.startActivity(Intent.createChooser(send, null))
+}
+
+/**
+ * [text] in a file named [name] in the cache's shared folder, in place of any shared before, as the
+ * FileProvider hands it to other apps. Throws an [IOException] if it can't be written.
+ */
+private fun sharedFile(context: Context, text: String, name: String): Uri {
+    val folder = File(context.cacheDir, SHARED)
+    folder.deleteRecursively()
+    folder.mkdirs()
+    val file = File(folder, name.replace('/', '-').take(MOST_NAME_LETTERS) + ".txt")
+    file.writeText(text)
+    return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 }
 
 /**
@@ -490,5 +649,20 @@ internal val QUOTE = TextStyle(fontFamily = Literata, fontSize = 15.sp, lineHeig
 private const val HALF_LIGHT = 0.5f
 
 private const val TEXT = "text/plain"
+
+/**
+ * The most text shared as text: Android hands an app's intents over in a few hundred kilobytes at
+ * most, two bytes a letter, all told.
+ */
+private const val MOST_SHARED_LETTERS = 50_000
+
+/** The cache's folder for files shared with other apps, which the FileProvider hands them. */
+private const val SHARED = "shared"
+
+/**
+ * The most letters of a shared file's name: a name may have 255 bytes, and a letter takes three at
+ * most.
+ */
+private const val MOST_NAME_LETTERS = 80
 
 private const val SUMMARY = "summary"

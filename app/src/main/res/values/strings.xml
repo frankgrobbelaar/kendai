@@ -194,6 +194,9 @@
     <string name="reader_your_note">Your note</string>
     <string name="reader_highlight_remove">Remove highlight</string>
     <string name="reader_highlights_tab">Highlights</string>
+    <string name="reader_highlights_more">More for this highlight</string>
+    <string name="reader_highlights_edit">Edit</string>
+    <string name="reader_highlights_remove">Remove</string>
     <string name="reader_no_highlights">No highlights yet. Press and hold the text to select words, then choose a colour or a note.</string>
     <plurals name="reader_highlights">
         <item quantity="one">%d highlight</item>
@@ -213,6 +216,7 @@
     <string name="reader_export_note">Note: %s</string>
     <string name="reader_export_saved">Highlights saved</string>
     <string name="reader_export_failed">Kendai couldn\'t save the highlights there. Try another folder.</string>
+    <string name="reader_share_failed">Kendai couldn\'t share that much text. The phone may be full.</string>
     <string name="reader_search">Search</string>
     <string name="reader_search_field">Search the book</string>
     <string name="reader_search_close">Back to the book</string>

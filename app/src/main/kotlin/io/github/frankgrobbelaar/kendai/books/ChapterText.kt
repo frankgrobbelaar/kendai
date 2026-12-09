@@ -36,6 +36,21 @@ internal class ChapterText(
         )
     }
 
+    /**
+     * Where [quote]'s words are in this chapter: the letters of its [raw] text they take, counting
+     * anything but spaces. They're found with the text either side, as the page quoted them, which
+     * tells them from the same words elsewhere. Null if they aren't found.
+     */
+    fun lettersOf(quote: Locator.Text): IntRange? {
+        val words = lettersIn(quote.highlight.orEmpty())
+        if (words.isEmpty()) return null
+        val before = lettersIn(quote.before.orEmpty())
+        val at = lettersIn(raw).indexOf(before + words + lettersIn(quote.after.orEmpty()))
+        if (at < 0) return null
+        val start = at + before.length
+        return start until start + words.length
+    }
+
     companion object {
         /** The text of a chapter's [body]. */
         fun of(body: Element): ChapterText =
@@ -89,6 +104,9 @@ private class TextReader : NodeVisitor {
         return ChapterText(raw.toString(), text.substring(0, length), rawAt.copyOf(length))
     }
 }
+
+/** The letters of [text]: anything but spaces. */
+private fun lettersIn(text: String): String = text.filterNot(Char::isWhitespace)
 
 /** Whether this element starts a line of its own, as a paragraph and a line break do. */
 private fun Element.breaksLine(): Boolean = isBlock || normalName() == "br"

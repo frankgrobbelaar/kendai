@@ -18,6 +18,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
 import org.readium.r2.shared.publication.Locator
@@ -82,34 +83,67 @@ private suspend fun WebView.away(sentence: Locator, scrolls: Boolean): Int? {
 }
 
 /**
- * Text selected on a page: its [box] on the screen, in pixels from the window's corner, and how far
- * through its chapter's text it starts, from 0 to 1.
+ * Where the text selected on a page on the screen among this view's is on the screen, in pixels
+ * from the window's corner; null if none is. Readium says where a selection is too, but as if the
+ * text were its usual size, which it isn't once the reader picks another, and it reads through the
+ * chapter's text to say what's selected, too much to ask a few times a second.
  */
-internal class SelectionOnScreen(val box: ScreenRect, val progression: Double)
+internal suspend fun View.selectionBox(): ScreenRect? {
+    for (page in pagesOnScreen()) {
+        val box = boxOf(page.answer(SELECTION_BOX)) ?: continue
+        val (x, y) = IntArray(2).also(page::getLocationInWindow)
+        return box.translate(x.toFloat(), y.toFloat())
+    }
+    return null
+}
 
 /**
- * Where the text selected on the page that shows the chapter at [href], among this view's, is. Null
- * if no page on the screen shows the chapter, or nothing is selected on it. Readium says where a
- * selection is too, but as if the text were its usual size, which it isn't once the reader picks
- * another.
+ * Where text selected on a page is in its chapter: the [letters] of the chapter's text it takes,
+ * counting anything but spaces, and how far through the text it starts, from 0 to 1.
  */
-internal suspend fun View.selectionOnScreen(href: Url): SelectionOnScreen? {
+internal class InChapter(val letters: IntRange, val progression: Double)
+
+/**
+ * Where the text selected on the page that shows the chapter at [href], among this view's, is in
+ * the chapter. Null if no page on the screen shows the chapter, nothing is selected on it, or it
+ * can't say in time.
+ */
+internal suspend fun View.selectionInChapter(href: Url): InChapter? {
     val page = webViewShowing(href) ?: return null
-    val answer = page.answer(SELECTION) ?: return null
-    val numbers = JSONTokener(answer).nextValue() as? JSONArray ?: return null
-    if (numbers.length() != SELECTION_NUMBERS) return null
-    val (left, top, right, bottom, progression) = List(SELECTION_NUMBERS, numbers::getDouble)
-    val (x, y) = IntArray(2).also(page::getLocationInWindow)
-    return SelectionOnScreen(
-        box =
-            ScreenRect(
-                left = x + left.toFloat(),
-                top = y + top.toFloat(),
-                right = x + right.toFloat(),
-                bottom = y + bottom.toFloat(),
-            ),
-        progression = progression,
-    )
+    return inChapterOf(page.answer(SELECTION_LETTERS, MOST_LETTERS_MILLIS))
+}
+
+/**
+ * The box a page answered for its selection, left, top, right and bottom; null for anything else,
+ * as a book's own script might have the page answer.
+ */
+internal fun boxOf(answer: String?): ScreenRect? {
+    val (left, top, right, bottom) = numbersOf(answer, count = 4) ?: return null
+    if (right < left || bottom < top) return null
+    return ScreenRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+}
+
+/**
+ * Where a page answered its selection is in its chapter, by the letters before its start and its
+ * end and in the whole chapter; null for anything else, as a book's own script might have the page
+ * answer.
+ */
+internal fun inChapterOf(answer: String?): InChapter? {
+    val (start, end, all) = numbersOf(answer, count = 3)?.map(Double::toInt) ?: return null
+    if (start < 0 || end <= start || all < end) return null
+    return InChapter(start until end, progression = start.toDouble() / all)
+}
+
+/** The [count] numbers a page answered, as a JSON array of them; null for any other answer. */
+private fun numbersOf(answer: String?, count: Int): List<Double>? {
+    val array =
+        try {
+            answer?.let { JSONTokener(it).nextValue() } as? JSONArray
+        } catch (_: JSONException) {
+            null
+        }
+    if (array == null || array.length() != count) return null
+    return List(count, array::optDouble).takeIf { numbers -> numbers.all(Double::isFinite) }
 }
 
 /** A picture of the page as it was on the screen, and where it was from the screen's corner. */
@@ -135,8 +169,14 @@ internal suspend fun View.pageDrawn() {
 }
 
 /** The web view among this view's that's on the screen, showing the page. */
-private fun View.pageOnScreen(): WebView? =
-    webViews().firstOrNull { it.isShown && it.getLocalVisibleRect(Rect()) }
+private fun View.pageOnScreen(): WebView? = pagesOnScreen().firstOrNull()
+
+/**
+ * The web views among this view's that are on the screen: one, or two as a page turns from one
+ * chapter to the next.
+ */
+private fun View.pagesOnScreen(): Sequence<WebView> =
+    webViews().filter { it.isShown && it.getLocalVisibleRect(Rect()) }
 
 /**
  * The web view among this view's that shows the chapter at [href]. Readium keeps the chapters
@@ -183,9 +223,9 @@ private suspend fun WebView.drawn() {
     }
 }
 
-/** What the page answers to [script], as JSON; null if it doesn't in time. */
-private suspend fun WebView.answer(script: String): String? =
-    withTimeoutOrNull(ANSWER_MILLIS) {
+/** What the page answers to [script], as JSON; null if it doesn't within [millis]. */
+private suspend fun WebView.answer(script: String, millis: Long = ANSWER_MILLIS): String? =
+    withTimeoutOrNull(millis) {
         suspendCancellableCoroutine { answer -> evaluateJavascript(script) { answer.resume(it) } }
     }
 
@@ -357,32 +397,70 @@ private val SENTENCE_AWAY =
         .trimIndent()
 
 /**
- * Where the text selected on the page is: its box, left, top, right and bottom, in the screen's
- * pixels from the page's corner, and how far through the chapter's text it starts, by the letters
- * before it, counting anything but spaces; or null if nothing is selected. The screen's pixels are
- * the page's times its pixel ratio.
+ * Where the text selected on the page is on the screen: its box, left, top, right and bottom, in
+ * the screen's pixels from the page's corner; or null if nothing is selected. The screen's pixels
+ * are the page's times its pixel ratio.
  */
-private val SELECTION =
+private val SELECTION_BOX =
+    """
+    (function () {
+      var selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+      var box = selection.getRangeAt(0).getBoundingClientRect();
+      var ratio = window.devicePixelRatio;
+      return [box.left * ratio, box.top * ratio, box.right * ratio, box.bottom * ratio];
+    })()
+    """
+        .trimIndent()
+
+/**
+ * Where the text selected on the page is in its chapter: how many letters, counting anything but
+ * spaces, come before its start, before its end, and in the whole of the chapter's body; or null if
+ * nothing is selected. A script or a style in the body has no letters, as for [FIRST_LETTER]. The
+ * text is counted a piece at a time, so a long chapter's isn't copied whole.
+ */
+private val SELECTION_LETTERS =
     """
     (function () {
       var selection = window.getSelection();
       if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
       var range = selection.getRangeAt(0);
-      var box = range.getBoundingClientRect();
-      var before = document.createRange();
-      before.setStart(document.body, 0);
-      before.setEnd(range.startContainer, range.startOffset);
-      var letters = before.toString().replace(/\s+/g, "").length;
-      var all = document.body.textContent.replace(/\s+/g, "").length;
-      var ratio = window.devicePixelRatio;
-      return [box.left * ratio, box.top * ratio, box.right * ratio, box.bottom * ratio,
-          all > 0 ? Math.min(letters / all, 1) : 0];
+      function count(text) { return text.replace(/\s+/g, "").length; }
+      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      var start = -1;
+      var end = -1;
+      var letters = 0;
+      for (var text = walker.nextNode(); text; text = walker.nextNode()) {
+        var parent = text.parentNode.localName;
+        if (parent === "script" || parent === "style") continue;
+        if (end < 0) {
+          if (start < 0) {
+            if (text === range.startContainer) {
+              start = letters + count(text.data.substring(0, range.startOffset));
+            } else if (range.comparePoint(text, 0) >= 0) {
+              start = letters;
+            }
+          }
+          if (text === range.endContainer) {
+            end = letters + count(text.data.substring(0, range.endOffset));
+          } else if (range.comparePoint(text, 0) > 0) {
+            end = letters;
+          }
+        }
+        letters += count(text.data);
+      }
+      if (start < 0) start = letters;
+      if (end < 0) end = letters;
+      return [start, end, letters];
     })()
     """
         .trimIndent()
 
-/** How many numbers [SELECTION] answers with. */
-private const val SELECTION_NUMBERS = 5
-
 /** How long the page has to answer: it may have the whole chapter to look through, but no more. */
 private const val ANSWER_MILLIS = 1_000L
+
+/**
+ * How long the page has to count the letters around the selection: the whole chapter's, which in a
+ * book that's one long chapter takes a moment.
+ */
+private const val MOST_LETTERS_MILLIS = 3_000L

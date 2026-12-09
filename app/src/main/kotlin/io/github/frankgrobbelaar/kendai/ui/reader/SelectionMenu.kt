@@ -8,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import android.view.ActionMode
 import android.view.Menu
 import android.view.MenuItem
@@ -39,12 +40,14 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onPlaced
@@ -54,44 +57,73 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.places.Highlight
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.readium.navigator.web.fixedlayout.FixedWebRenditionController
 import org.readium.navigator.web.reflowable.ReflowableWebRenditionController
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 
 /**
- * Text selected on the page: its [words], where they are in the book, and their [box] on the
- * screen, in pixels from the window's corner.
+ * Text selected on the page: where it is in the book, with its words, which neither start nor end
+ * with a space; the [letters] of its chapter's text it takes, counting anything but spaces, if
+ * that's known; and the [highlight] it is, or lies within, if any.
  */
-internal data class Selected(val words: String, val locator: Locator, val box: Rect)
+data class Selected(
+    val locator: Locator,
+    val letters: IntRange?,
+    val highlight: Highlight? = null,
+) {
+    val words: String
+        get() = locator.text.highlight.orEmpty()
+}
 
 /**
  * Whether text is selected on the page, as Android's action mode for it says. Readium's pages start
  * one as text is selected, and finish it as the selection goes; kendai shows its own menu instead
  * of Android's toolbar, which is left empty. The action mode has to start all the same: the page
- * drops a selection that has none.
+ * drops a selection that has none. When it ends, by its [clock], says how long taps are held.
  */
 @Stable
-internal class TextSelection : ActionMode.Callback {
+internal class TextSelection(private val clock: () -> Long = SystemClock::uptimeMillis) :
+    ActionMode.Callback {
     var selecting by mutableStateOf(false)
         private set
 
-    /** Puts the menu away, as one of its choices was made. */
+    private var endedAt: Long? = null
+
+    /**
+     * Whether a tap on the page only puts the selection away, rather than turning it, bringing the
+     * bars or opening a highlight: while text is selected, and a moment after, as the tap that puts
+     * the selection away can arrive once it's gone.
+     */
+    val holdsTaps: Boolean
+        get() = selecting || endedAt?.let { clock() - it < HOLD_MILLIS } == true
+
+    /**
+     * Puts the menu away, as one of its choices was made or the selection's gone from the screen.
+     */
     fun done() {
         selecting = false
     }
@@ -107,54 +139,77 @@ internal class TextSelection : ActionMode.Callback {
 
     override fun onDestroyActionMode(mode: ActionMode?) {
         selecting = false
+        endedAt = clock()
     }
 }
 
 /**
  * What can be done with text selected on the page, as on the design's reading-tools board: a card
  * floating above the words, or below them where there's no room above, which highlights them in a
- * colour, notes them, looks them up in the device's dictionary, copies or shares them. [find] says
- * what's selected and where; Android doesn't tell the menu as the handles move the selection, so it
- * looks a few times a second, and is put away while the selection moves, as Android's own toolbar
- * is. Each choice puts the selection away by [onDone].
+ * colour, notes them, looks them up in the device's dictionary, copies or shares them. Android
+ * doesn't tell the menu as the handles move the selection, so while kendai's on the screen it asks
+ * where the selection is, by [boxOf], a few times a second, and is put away while the selection
+ * moves, as Android's own toolbar is. What's selected is read by [find] once the menu shows, which
+ * says the colour of the highlight the words are, or lie within; or else as a choice is made. Each
+ * choice puts the selection away by [onDone].
  */
 @Composable
 internal fun SelectionMenu(
     selection: TextSelection,
+    boxOf: suspend () -> Rect?,
     find: suspend () -> Selected?,
     onHighlight: (Selected, HighlightColour) -> Unit,
     onNote: (Selected) -> Unit,
     onDone: () -> Unit,
 ) {
-    var shown by remember { mutableStateOf<Selected?>(null) }
-    val look by rememberUpdatedState(find)
-    LaunchedEffect(selection.selecting) {
-        shown = null
+    var box by remember { mutableStateOf<Rect?>(null) }
+    var found by remember { mutableStateOf<Selected?>(null) }
+    val look by rememberUpdatedState(boxOf)
+    val read by rememberUpdatedState(find)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    LaunchedEffect(selection.selecting, lifecycle) {
+        box = null
         if (!selection.selecting) return@LaunchedEffect
-        var last: Selected? = null
-        while (true) {
-            val now = look()
-            // Shown at once, put away while the selection moves, and back once it stays put.
-            shown = now?.takeIf { last == null || it == last }
-            last = now
-            delay(LOOK_MILLIS)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { follow(look) { box = it } }
+    }
+    LaunchedEffect(box != null) {
+        found = null
+        if (box != null) found = read()
+    }
+    val shown = box ?: return
+    fun choose(choice: suspend (Selected) -> Unit) {
+        val ready = found
+        selection.done()
+        scope.launch {
+            (ready ?: read())?.let { choice(it) }
+            onDone()
         }
     }
-    val selected = shown ?: return
-    val context = LocalContext.current
-    fun choose(choice: () -> Unit) {
-        choice()
-        selection.done()
-        onDone()
-    }
-    NearSelection(selected.box) {
+    NearSelection(shown) {
         SelectionCard(
-            onHighlight = { colour -> choose { onHighlight(selected, colour) } },
-            onNote = { choose { onNote(selected) } },
-            onLookUp = { choose { lookUp(context, selected.words) } },
-            onCopy = { choose { copy(context, selected.words) } },
-            onShare = { choose { shareText(context, selected.words) } },
+            chosen = found?.highlight?.colour,
+            onHighlight = { colour -> choose { onHighlight(it, colour) } },
+            onNote = { choose(onNote) },
+            onLookUp = { choose { lookUp(context, it.words) } },
+            onCopy = { choose { copy(context, it.words) } },
+            onShare = { choose { shareText(context, it.words) } },
         )
+    }
+}
+
+/**
+ * Follows the selection's box, as [boxOf] says it, a few times a second, and [shows] it: at once,
+ * then not while it moves, and again once it stays put.
+ */
+private suspend fun follow(boxOf: suspend () -> Rect?, shows: (Rect?) -> Unit): Nothing {
+    var last: Rect? = null
+    while (true) {
+        val now = boxOf()
+        shows(now?.takeIf { last == null || it == last })
+        last = now
+        delay(LOOK_MILLIS)
     }
 }
 
@@ -225,11 +280,14 @@ internal fun menuPlace(
 }
 
 /**
- * The menu's card: the four colours to highlight in, then Note, Look up, Copy and Share. E-ink has
- * no colours, so there it highlights with one button, in seal, which shows as an underline.
+ * The menu's card: the four colours to highlight in, the [chosen] one ringed, as the colour of the
+ * highlight the words are already; then Note, Look up, Copy and Share. E-ink has no colours, so
+ * there it highlights with one button, in seal, which shows as an underline, or keeps the colour
+ * chosen.
  */
 @Composable
 internal fun SelectionCard(
+    chosen: HighlightColour?,
     onHighlight: (HighlightColour) -> Unit,
     onNote: () -> Unit,
     onLookUp: () -> Unit,
@@ -252,7 +310,7 @@ internal fun SelectionCard(
             if (eink) {
                 Row {
                     MenuAction(null, stringResource(R.string.reader_highlight)) {
-                        onHighlight(HighlightColour.Seal)
+                        onHighlight(chosen ?: HighlightColour.Seal)
                     }
                 }
             } else {
@@ -269,10 +327,13 @@ internal fun SelectionCard(
                             modifier =
                                 Modifier.size(48.dp)
                                     .clickable(role = Role.Button) { onHighlight(colour) }
-                                    .semantics { contentDescription = description },
+                                    .semantics {
+                                        contentDescription = description
+                                        if (chosen != null) selected = colour == chosen
+                                    },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Swatch(colour, Modifier.size(26.dp))
+                            RingedSwatch(colour, ringed = colour == chosen, size = 26.dp)
                         }
                     }
                 }
@@ -315,34 +376,81 @@ internal fun Swatch(colour: HighlightColour, modifier: Modifier = Modifier) {
 }
 
 /**
- * The text selected on a reflowed page: Readium says what it is, and where in the book, while the
- * page that shows its chapter among the [screen]'s says where it is on the screen and how far
- * through the chapter it starts. Null if nothing is selected, or the page can't say.
+ * A [Swatch] of [colour], [size] across, [ringed] clear of it while it's the colour chosen, as the
+ * design has it.
  */
-internal suspend fun ReflowableWebRenditionController.selected(screen: View): Selected? {
-    val selection = currentSelection() ?: return null
-    val onScreen = screen.selectionOnScreen(selection.location.href) ?: return null
-    val locations = Locator.Locations(progression = onScreen.progression)
-    return Selected(
-        words = selection.text,
-        locator = selection.location.toLocator().copy(locations = locations),
-        box = onScreen.box,
-    )
+@Composable
+internal fun RingedSwatch(
+    colour: HighlightColour,
+    ringed: Boolean,
+    size: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val ring = if (ringed) MaterialTheme.colorScheme.onSurface else Color.Transparent
+    Box(modifier.size(size + RING * 2).border(2.dp, ring, CircleShape).padding(RING)) {
+        Swatch(colour, Modifier.size(size))
+    }
 }
 
 /**
- * The text selected on a fixed-layout page: what it is, its page, and where it is on the screen, as
- * Readium says, from the pages' corner, which [onScreen] takes to the window's. Null if nothing is
+ * The text selected on a reflowed page: Readium says what it is, and where in the book, while the
+ * page that shows its chapter among the [screen]'s says the letters of the chapter's text it takes,
+ * and so how far through the chapter it starts. Null if nothing is selected, or the page can't say.
+ * Readium reads through the chapter's text to say, so it's asked once a choice needs it, not as the
+ * selection moves.
+ */
+internal suspend fun ReflowableWebRenditionController.selected(screen: View): Selected? {
+    val selection = withTimeoutOrNull(MOST_SELECTION_MILLIS) { currentSelection() } ?: return null
+    val inChapter = screen.selectionInChapter(selection.location.href) ?: return null
+    val locations = Locator.Locations(progression = inChapter.progression)
+    val locator = selection.location.toLocator().copy(locations = locations).trimmed()
+    return locator?.let { Selected(it, inChapter.letters) }
+}
+
+/**
+ * Where the text selected on a fixed-layout page is on the screen, as Readium says, from the pages'
+ * corner, which [onScreen] takes to the window's; null if nothing is. Readium's pages are in frames
+ * kendai can't look into, so it's asked, which it answers quickly, as a page has little text.
+ */
+internal suspend fun FixedWebRenditionController.selectionBox(onScreen: (DpRect) -> Rect): Rect? =
+    withTimeoutOrNull(MOST_SELECTION_MILLIS) { currentSelection() }?.let { onScreen(it.rect) }
+
+/**
+ * The text selected on a fixed-layout page: what it is and its page, as Readium says; how far down
+ * the page it starts, as the [taps] on it say, to list the page's highlights in order; and the
+ * letters of the page's text it takes, which [lettersOf] finds in the book. Null if nothing is
  * selected.
  */
-internal suspend fun FixedWebRenditionController.selected(onScreen: (DpRect) -> Rect): Selected? {
-    val selection = currentSelection() ?: return null
-    // A page shows whole, so its highlights are listed from its start.
-    val locations = Locator.Locations(progression = 0.0)
-    return Selected(
-        words = selection.text,
-        locator = selection.location.toLocator().copy(locations = locations),
-        box = onScreen(selection.rect),
+internal suspend fun FixedWebRenditionController.selected(
+    taps: PageTaps,
+    lettersOf: suspend (Locator) -> IntRange?,
+): Selected? {
+    val selection = withTimeoutOrNull(MOST_SELECTION_MILLIS) { currentSelection() } ?: return null
+    val locations = Locator.Locations(progression = taps.downThePage(selection.rect))
+    val locator =
+        selection.location.toLocator().copy(locations = locations).trimmed() ?: return null
+    return Selected(locator, lettersOf(locator))
+}
+
+/**
+ * These words as they're kept: Chromium selects them with the spaces and line breaks around them,
+ * which go to the text before and after them, so the page still finds them by their quote. Null if
+ * there are none but spaces.
+ */
+internal fun Locator.trimmed(): Locator? {
+    val words = text.highlight.orEmpty()
+    val start = words.indexOfFirst { !it.isWhitespace() }
+    if (start < 0) return null
+    val end = words.indexOfLast { !it.isWhitespace() } + 1
+    val before = words.substring(0, start)
+    val after = words.substring(end)
+    return copy(
+        text =
+            Locator.Text(
+                before = text.before?.plus(before) ?: before.ifEmpty { null },
+                highlight = words.substring(start, end),
+                after = text.after?.let { after + it } ?: after.ifEmpty { null },
+            )
     )
 }
 
@@ -377,6 +485,21 @@ private fun copy(context: Context, words: String) {
 
 /** How often the menu looks at the selection while there is one. */
 private const val LOOK_MILLIS = 250L
+
+/**
+ * How long Readium may take to say what's selected: it reads through the chapter's text, which in a
+ * book that's one long chapter takes a moment.
+ */
+private const val MOST_SELECTION_MILLIS = 3_000L
+
+/**
+ * How long after text stops being selected a tap only puts it away: the tap that put it away may
+ * reach kendai a moment after.
+ */
+private const val HOLD_MILLIS = 400L
+
+/** How far the ring around the chosen colour is from it. */
+private val RING = 4.dp
 
 /** How far the menu keeps from the screen's edges. */
 private val MENU_MARGIN = 12.dp

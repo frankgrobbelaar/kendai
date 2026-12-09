@@ -304,7 +304,7 @@ internal fun spreadsOf(sides: List<PageSide?>, rightToLeft: Boolean): List<IntRa
  * shows while that's [footShown]: the footer, or the read-aloud bar while the book is read aloud;
  * the way back after a jump, or to the start of a book that opened at its end; and what text
  * selected on them can be done with. A tap that isn't a page turn, a link or on a highlight goes to
- * [taps]; a link goes to [links].
+ * [taps]; a link goes to the [jumps].
  */
 @Composable
 private fun BoxScope.FixedPage(
@@ -319,14 +319,15 @@ private fun BoxScope.FixedPage(
     onVoices: () -> Unit,
 ) {
     var barHeight by remember { mutableStateOf(0.dp) }
-    val highlighter = rememberHighlighter(rendition.state.controller, taps)
+    val controller = rendition.state.controller
+    val highlighter = rememberHighlighter(controller, taps)
     // The footer's room stays until the read-aloud bar has said its own, so the pages move once.
     val foot = if (speech != null) maxOf(barHeight, FOOTER_ROOM) else FOOTER_ROOM
     // Laid out again, Readium leaves the pages it has shown where they were, so after one page or
     // two side by side, or a new direction, those pages would show at the places of others: the
     // pages are shown afresh as Readium lays them out. Until it has the book on the page, it lays
     // them out as asked.
-    val laidOut = rendition.state.controller?.settings
+    val laidOut = controller?.settings
     key(
         laidOut?.readingProgression?.let { it == ReadingProgression.RTL } ?: rendition.rightToLeft,
         laidOut?.spreads ?: twoPages,
@@ -366,9 +367,14 @@ private fun BoxScope.FixedPage(
         onBack = jumps::back,
         onStartAgain = jumps::startAgain,
     )
-    SelectionTools(highlighter, state, actions.highlights) {
-        rendition.state.controller?.selected(highlighter.taps::onScreen)
-    }
+    val pageTaps = highlighter.taps
+    SelectionTools(
+        highlighter = highlighter,
+        state = state,
+        actions = actions.highlights,
+        boxOf = { controller?.selectionBox(pageTaps::onScreen) },
+        find = { controller?.selected(pageTaps, actions.highlights.lettersOf) },
+    )
 }
 
 /**
@@ -450,7 +456,7 @@ private fun FixedEffects(
     // Once Readium has the book on the page.
     controller?.let {
         ReportMoves(it, state.whereabouts.pages, leaving, onLocation)
-        FollowTheVoiceOnPages(it, state.highlights, sentence, found, state.eink)
+        FollowTheVoiceOnPages(it, state.highlights.orEmpty(), sentence, found, state.eink)
     }
 }
 

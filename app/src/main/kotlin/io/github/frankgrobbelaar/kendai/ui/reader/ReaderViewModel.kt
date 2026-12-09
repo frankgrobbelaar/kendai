@@ -28,6 +28,7 @@ import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.Searched
+import io.github.frankgrobbelaar.kendai.books.textOf
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.places.Bookmark
 import io.github.frankgrobbelaar.kendai.places.Highlight
@@ -60,6 +61,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -70,6 +72,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.readium.navigator.web.fixedlayout.FixedWebGoLocation
 import org.readium.navigator.web.fixedlayout.FixedWebRenditionFactory
 import org.readium.navigator.web.fixedlayout.FixedWebRenditionState
@@ -85,6 +88,7 @@ import org.readium.r2.shared.publication.ReadingProgression
 import org.readium.r2.shared.publication.page
 import org.readium.r2.shared.publication.services.positionsByReadingOrder
 import org.readium.r2.shared.util.Url
+import org.readium.r2.shared.util.data.ReadException
 
 /**
  * The reader's screen: opening, a book that couldn't be opened, or a book being read, each in the
@@ -118,8 +122,8 @@ sealed interface ReaderUiState {
         val readAloud: ReadAloudUi? = null,
         /** The reader's bookmarks in the book, in reading order. */
         val bookmarks: ImmutableList<BookmarkRow> = persistentListOf(),
-        /** The reader's highlights in the book, in reading order. */
-        val highlights: ImmutableList<HighlightRow> = persistentListOf(),
+        /** The reader's highlights in the book, in reading order; null until they're read. */
+        val highlights: ImmutableList<HighlightRow>? = null,
         /** The jumps Back can undo. */
         val jumps: Jumps<Locator> = Jumps(),
         /** The search in the book, and what it's found. */
@@ -210,6 +214,8 @@ class ReaderViewModel(
             documents = application.contentResolver,
             place = ::placedFinely,
             rowOf = ::rowOf,
+            text = ::highlightsText,
+            lettersOf = ::lettersOf,
         )
     private val saveScroll =
         LatestSave<Boolean>(appScope) { places.setScroll(book.fingerprint, it) }
@@ -409,6 +415,33 @@ class ReaderViewModel(
         val publication = publication ?: return null
         val bookPages = pages ?: return null
         return rowOf(highlight, publication, reading.contents, bookPages)
+    }
+
+    /**
+     * The book's highlights as text, to save or share, once it's open: as they're kept, rather than
+     * as the screen has them, which may not be yet, as when Android stopped kendai while the reader
+     * chose where to save them, and the book is opening again.
+     */
+    private suspend fun highlightsText(): String {
+        val reading = state.filterIsInstance<ReaderUiState.Reading>().first()
+        val rows = highlights.all.first().mapNotNull(::rowOf)
+        return exportText(application.resources, reading.title, rows)
+    }
+
+    /**
+     * Where the words [locator] quotes are among the letters of their page's text, read from the
+     * book, as a fixed-layout page can't be asked; null if they aren't found there.
+     */
+    private suspend fun lettersOf(locator: Locator): IntRange? {
+        val opened = publication ?: return null
+        val link = opened.linkWithHref(locator.href.removeFragment()) ?: return null
+        return withContext(Dispatchers.IO) {
+            try {
+                opened.textOf(link)?.lettersOf(locator.text)
+            } catch (_: ReadException) {
+                null
+            }
+        }
     }
 
     /**

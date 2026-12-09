@@ -14,6 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.util.data.ReadException
 import org.robolectric.RobolectricTestRunner
@@ -185,6 +186,22 @@ class BookSearchTest {
         assertEquals("\n  The ", quote.before)
         assertEquals(".Nextline", quote.after)
     }
+
+    @Test
+    fun `quoted words are found among a chapter's letters, told apart by the text around them`() {
+        val body =
+            Jsoup.parse("<p>Call me Ishmael. Some years ago</p><p>Call me\n Ishmael, he said.</p>")
+                .body()
+
+        val text = ChapterText.of(body)
+
+        assertEquals(6..12, text.lettersOf(quote("Call me ", "Ishmael", ". Some years")))
+        assertEquals(32..38, text.lettersOf(quote("Call me ", "Ishmael", ", he said.")))
+        assertEquals(null, text.lettersOf(quote("Call me ", "Queequeg", ".")))
+    }
+
+    private fun quote(before: String, words: String, after: String) =
+        Locator.Text(before = before, highlight = words, after = after)
 
     @Test
     fun `a find quotes the words as the page has them, line breaks and all`() = runTest {

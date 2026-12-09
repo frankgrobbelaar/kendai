@@ -1,8 +1,23 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Intent
+import android.database.Cursor
 import android.net.Uri
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -12,21 +27,26 @@ import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
-import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.OutputStream
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.mediatype.MediaType
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -36,6 +56,7 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w360dp-h780dp")
 class HighlightsTest {
     @get:Rule val compose = createComposeRule()
+    @get:Rule val folder = TemporaryFolder()
 
     private val asked = mutableListOf<String>()
     private val application = RuntimeEnvironment.getApplication()
@@ -90,25 +111,47 @@ class HighlightsTest {
 
     @Test
     fun `the Highlights tab counts highlights and notes, and each goes to its words`() {
-        compose.setContent {
-            KendaiTheme {
-                HighlightsList(persistentListOf(november, cannibal), onGo = { asked += it.id })
-            }
-        }
+        compose.setContent { KendaiTheme { Highlights(persistentListOf(november, cannibal)) } }
 
         compose.onNodeWithText("2 highlights · 1 note · in reading order").assertExists()
         compose.onNodeWithText("Chapter 1 · Loomings · page 3").assertExists()
         compose.onNodeWithText(cannibal.note).assertExists()
         compose.onNodeWithText("Page 24").assertExists()
         compose.onNodeWithText(cannibal.words).performClick()
-        assertEquals(listOf("cannibal"), asked)
+        assertEquals(listOf("go cannibal"), asked)
     }
 
     @Test
-    fun `a book without highlights says how to make one`() {
-        compose.setContent { KendaiTheme { HighlightsList(persistentListOf(), onGo = {}) } }
+    fun `each highlight in the tab can be edited or removed, as a bookmark can`() {
+        compose.setContent { KendaiTheme { Highlights(persistentListOf(november, cannibal)) } }
+
+        compose.onAllNodesWithContentDescription("More for this highlight")[1].performClick()
+        compose.onNodeWithText("Edit").performClick()
+        compose.onAllNodesWithContentDescription("More for this highlight")[0].performClick()
+        compose.onNodeWithText("Remove").performClick()
+
+        assertEquals(listOf("edit cannibal", "remove november"), asked)
+    }
+
+    @Test
+    fun `a book without highlights says how to make one, once they've been read`() {
+        var highlights by mutableStateOf<ImmutableList<HighlightRow>?>(null)
+        compose.setContent { KendaiTheme { Highlights(highlights) } }
+        compose.onNodeWithText("No highlights yet", substring = true).assertDoesNotExist()
+
+        highlights = persistentListOf()
 
         compose.onNodeWithText("No highlights yet", substring = true).assertExists()
+    }
+
+    @Composable
+    private fun Highlights(highlights: ImmutableList<HighlightRow>?) {
+        HighlightsList(
+            highlights = highlights,
+            onGo = { asked += "go ${it.id}" },
+            onEdit = { asked += "edit ${it.id}" },
+            onRemove = { asked += "remove ${it.id}" },
+        )
     }
 
     @Test
@@ -133,43 +176,79 @@ class HighlightsTest {
 
     @Test
     fun `Export shares the highlights as text, with the book's title`() {
+        val text = exportText(application.resources, "Moby-Dick", listOf(november))
+
+        val shared = exported(text)
+
+        assertEquals("Highlights from Moby-Dick", shared.getStringExtra(Intent.EXTRA_SUBJECT))
+        assertEquals(text, shared.getStringExtra(Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun `highlights too many to share as text are shared as a file, which the app may read`() {
+        // FileProvider finds a file's folder by the slashes in its path, which Windows hasn't, so
+        // this runs where Android's paths do, as on CI.
+        assumeTrue(File.separatorChar == '/')
+        val text = exportText(application.resources, "Moby-Dick", List(1_000) { cannibal })
+
+        val shared = exported(text)
+
+        val file = checkNotNull(shared.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+        assertEquals("${application.packageName}.files", file.authority)
+        assertEquals(file, shared.clipData?.getItemAt(0)?.uri)
+        assertEquals(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            shared.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        )
+        assertEquals(null, shared.getStringExtra(Intent.EXTRA_TEXT))
+        val read = application.contentResolver.openInputStream(file)?.use { it.reader().readText() }
+        assertEquals(text, read)
+    }
+
+    /** What Export shares, its text being [text], as the app chosen gets it. */
+    private fun exported(text: String): Intent {
         compose.setContent {
             KendaiTheme {
-                ExportHighlights("Moby-Dick", persistentListOf(november), save = { _, _ -> true })
+                ExportHighlights(
+                    "Moby-Dick",
+                    enabled = true,
+                    export = { text },
+                    save = { true },
+                )
             }
         }
 
         compose.onNodeWithText("Export").performClick()
         compose.onNodeWithText("Share").performClick()
 
+        compose.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(application).peekNextStartedActivity() != null
+        }
         val chooser = checkNotNull(shadowOf(application).nextStartedActivity)
-        val shared = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-        assertEquals("Highlights from Moby-Dick", shared?.getStringExtra(Intent.EXTRA_SUBJECT))
-        assertEquals(
-            exportText(application.resources, "Moby-Dick", listOf(november)),
-            shared?.getStringExtra(Intent.EXTRA_TEXT),
-        )
+        return checkNotNull(chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java))
     }
 
     @Test
-    fun `highlights are saved to the file chosen, or say they couldn't be`() = runTest {
-        val file = Uri.parse("content://documents/highlights.txt")
-        val full = Uri.parse("content://documents/full.txt")
-        val written = ByteArrayOutputStream()
-        val resolver = shadowOf(application.contentResolver)
-        resolver.registerOutputStream(file, written)
-        resolver.registerOutputStream(
-            full,
-            object : OutputStream() {
-                override fun write(b: Int) = throw IOException("No room")
-            },
-        )
-        val highlighting = highlighting()
+    fun `highlights are saved as the file's app lets them be, or taken away with what's written`() =
+        runTest {
+            val documents = Robolectric.setupContentProvider(Documents::class.java, DOCUMENTS)
+            documents.folder = folder.root
+            val file = Uri.parse("content://$DOCUMENTS/highlights.txt")
+            val full = Uri.parse("content://$DOCUMENTS/full.txt")
+            shadowOf(application.contentResolver)
+                .registerOutputStream(
+                    full,
+                    object : OutputStream() {
+                        override fun write(b: Int) = throw IOException("No room")
+                    },
+                )
+            val highlighting = highlighting()
 
-        assertEquals(true, highlighting.save("Moby-Dick\n", file))
-        assertEquals("Moby-Dick\n", written.toString(Charsets.UTF_8.name()))
-        assertEquals(false, highlighting.save("Moby-Dick\n", full))
-    }
+            assertEquals(true, highlighting.save(file))
+            assertEquals("Moby-Dick\n", File(folder.root, "highlights.txt").readText())
+            assertEquals(false, highlighting.save(full))
+            assertEquals(listOf(full), documents.deleted)
+        }
 
     private fun TestScope.highlighting() =
         Highlighting(
@@ -177,6 +256,7 @@ class HighlightsTest {
             fingerprint = "fingerprint",
             scope = this,
             documents = application.contentResolver,
+            text = { "Moby-Dick\n" },
             io = StandardTestDispatcher(testScheduler),
         )
 
@@ -196,7 +276,7 @@ class HighlightsTest {
         compose.onNodeWithText(november.words).assertExists()
         compose.onNodeWithText("Chapter 1 · Loomings · page 3").assertExists()
         compose.onNodeWithContentDescription("Sage").performClick()
-        compose.onNodeWithContentDescription("Your note").performTextInput("A grey mood.")
+        compose.onNodeWithText("Your note").performTextInput("A grey mood.")
         compose.onNodeWithText("Save").performClick()
 
         assertEquals(HighlightColour.Sage to "A grey mood.", saved)
@@ -224,6 +304,20 @@ class HighlightsTest {
     }
 
     @Test
+    fun `the note's field is known by its label, and reads as what's typed in it`() {
+        compose.setContent {
+            KendaiTheme { NoteForm(highlight = november, onSave = { _, _ -> }, onCancel = {}) }
+        }
+
+        compose.onNodeWithText("Your note").performTextInput("A grey mood.")
+
+        compose
+            .onNode(hasSetTextAction())
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+            .assert(hasText("A grey mood."))
+    }
+
+    @Test
     fun `e-ink has no colours to choose for a note`() {
         compose.setContent {
             KendaiTheme(eink = true) {
@@ -235,3 +329,54 @@ class HighlightsTest {
         compose.onNodeWithContentDescription("Sage").assertDoesNotExist()
     }
 }
+
+/**
+ * A documents app as some are: it opens a file to write with "w", never "wt", and takes a file away
+ * when asked to delete it, as Android asks it to, by its URI.
+ */
+internal class Documents : ContentProvider() {
+    lateinit var folder: File
+    val deleted = mutableListOf<Uri>()
+
+    override fun onCreate() = true
+
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        if (mode != "w") throw FileNotFoundException("Files open to write with w, not $mode")
+        val file = File(folder, checkNotNull(uri.lastPathSegment))
+        return ParcelFileDescriptor.open(
+            file,
+            ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE,
+        )
+    }
+
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+        // DocumentsContract.deleteDocument's method, and where it puts the file's URI.
+        if (method == "android:deleteDocument") {
+            deleted += checkNotNull(extras?.getParcelable("uri", Uri::class.java))
+        }
+        return null
+    }
+
+    override fun query(
+        uri: Uri,
+        projection: Array<out String>?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+        sortOrder: String?,
+    ): Cursor? = null
+
+    override fun getType(uri: Uri): String? = null
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+
+    override fun update(
+        uri: Uri,
+        values: ContentValues?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+    ) = 0
+}
+
+private const val DOCUMENTS = "io.github.frankgrobbelaar.kendai.test.documents"

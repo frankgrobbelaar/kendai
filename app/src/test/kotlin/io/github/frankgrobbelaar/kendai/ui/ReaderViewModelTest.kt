@@ -24,10 +24,13 @@ import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
+import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderUiState
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderViewModel
 import io.github.frankgrobbelaar.kendai.ui.reader.Rendition
+import io.github.frankgrobbelaar.kendai.ui.reader.Selected
+import io.github.frankgrobbelaar.kendai.ui.reader.exportText
 import io.github.frankgrobbelaar.kendai.ui.reader.page
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -273,18 +276,59 @@ class ReaderViewModelTest {
         val shirt = checkNotNull(reader.locatorAt(0.99)).words("a shirt", at = 0.2)
         val ishmael = checkNotNull(reader.locatorAt(0.0)).words("Ishmael", at = 0.5)
 
-        reader.highlights.add(shirt, HighlightColour.Sage)
-        reader.highlights.add(ishmael, HighlightColour.Seal, "Me")
+        reader.highlights.add(Selected(shirt, letters = null), HighlightColour.Sage)
+        reader.highlights.add(Selected(ishmael, letters = null), HighlightColour.Seal, "Me")
 
         val listed =
-            reader.state.first { (it as? ReaderUiState.Reading)?.highlights?.size == 2 }
-                as ReaderUiState.Reading
-        assertEquals(listOf("Ishmael", "a shirt"), listed.highlights.map { it.words })
-        assertEquals(listOf("Me", ""), listed.highlights.map { it.note })
-        assertEquals(listOf(1, 2), listed.highlights.map { it.page })
+            checkNotNull(
+                (reader.state.first { (it as? ReaderUiState.Reading)?.highlights?.size == 2 }
+                        as ReaderUiState.Reading)
+                    .highlights
+            )
+        assertEquals(listOf("Ishmael", "a shirt"), listed.map { it.words })
+        assertEquals(listOf("Me", ""), listed.map { it.note })
+        assertEquals(listOf(1, 2), listed.map { it.page })
         // The second chapter isn't in the book's contents, so it's in the one before.
-        assertEquals(listOf("Loomings", "Loomings"), listed.highlights.map { it.chapter })
+        assertEquals(listOf("Loomings", "Loomings"), listed.map { it.chapter })
     }
+
+    @Test
+    fun `highlights are exported as they're kept, whether or not the screen has them yet`() =
+        readingTest {
+            val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
+            val title = reader.reading().title
+            val ishmael = checkNotNull(reader.locatorAt(0.0)).words("Ishmael", at = 0.5)
+            marks.highlight("fingerprint", ishmael, HighlightColour.Sage, "Me")
+
+            val exported = reader.highlights.actions.export()
+
+            val row = HighlightRow("any", ishmael, HighlightColour.Sage, "Me", 1, "Loomings")
+            val resources = RuntimeEnvironment.getApplication().resources
+            assertEquals(exportText(resources, title, listOf(row)), exported)
+        }
+
+    @Test
+    fun `words on a fixed-layout page are found among its letters, as the page can't be asked`() =
+        readingTest {
+            val book =
+                Samples.epub(
+                    File(folder.root, "Haruko.epub"),
+                    fixed = true,
+                    chapters = listOf("<p>Call me Ishmael. Some years ago</p>"),
+                )
+            val reader = reader(book)
+            reader.reading()
+            val page = checkNotNull(reader.locatorAt(0.0))
+            val quote = Locator.Text(before = "Call me ", highlight = "Ishmael", after = ". Some")
+
+            assertEquals(6..12, reader.highlights.actions.lettersOf(page.copy(text = quote)))
+            assertEquals(
+                null,
+                reader.highlights.actions.lettersOf(
+                    page.copy(text = Locator.Text(highlight = "Queequeg"))
+                ),
+            )
+        }
 
     @Test
     fun `words about to be noted show where they'll be listed`() = readingTest {
@@ -292,7 +336,7 @@ class ReaderViewModelTest {
         reader.reading()
         val words = checkNotNull(reader.locatorAt(0.0)).words("Ishmael", at = 0.5)
 
-        val draft = checkNotNull(reader.highlights.draft(words))
+        val draft = checkNotNull(reader.highlights.draft(Selected(words, letters = null)))
 
         assertEquals("Ishmael", draft.words)
         assertEquals(HighlightColour.Seal, draft.colour)

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Files kendai hands other apps: a downloaded update, for Android's installer
-     (updates/Updates.kt). -->
+     (updates/Updates.kt), and text too long to share as text, as a book's highlights
+     (ui/reader/Highlights.kt). -->
 <paths>
     <cache-path name="update" path="update/" />
+    <cache-path name="shared" path="shared/" />
 </paths>

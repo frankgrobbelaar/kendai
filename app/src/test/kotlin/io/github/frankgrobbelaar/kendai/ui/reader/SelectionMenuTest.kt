@@ -1,7 +1,15 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -9,11 +17,21 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.frankgrobbelaar.kendai.places.Highlight
+import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.Url
+import org.readium.r2.shared.util.mediatype.MediaType
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -74,9 +92,149 @@ class SelectionMenuTest {
         assertEquals(listOf("highlight Seal"), asked)
     }
 
+    @Test
+    fun `words in a highlight show its colour as chosen, which e-ink keeps`() {
+        compose.setContent { KendaiTheme { Card(chosen = HighlightColour.Sage) } }
+
+        compose.onNodeWithContentDescription("Highlight in sage").assertIsSelected()
+        compose
+            .onNodeWithContentDescription("Highlight in ochre")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
+    }
+
+    @Test
+    fun `e-ink keeps the colour of the highlight the words are in`() {
+        compose.setContent { KendaiTheme(eink = true) { Card(chosen = HighlightColour.Sage) } }
+
+        compose.onNodeWithText("Highlight").performClick()
+
+        assertEquals(listOf("highlight Sage"), asked)
+    }
+
+    @Test
+    fun `the menu shows at once, and reads what's selected once, however often it looks`() {
+        var looked = 0
+        var read = 0
+        showMenu(
+            boxOf = {
+                looked++
+                box
+            },
+            find = {
+                read++
+                Selected(ishmael, letters = 6..12, highlight = inSage)
+            },
+        )
+
+        compose.runOnIdle { selection.onCreateActionMode(null, null) }
+        // A frame to start looking, one to look, one to show what it saw, and one to show what's
+        // selected is in a highlight.
+        repeat(4) { nextFrame() }
+
+        compose.onNodeWithText("Copy").assertExists()
+        compose.onNodeWithContentDescription("Highlight in sage").assertIsSelected()
+        assertEquals(1, looked)
+        passTime(2_000)
+        assertEquals(1, read)
+        assertTrue("It looked $looked times", looked >= 5)
+    }
+
+    @Test
+    fun `the menu stops looking while kendai is away from the screen`() {
+        var looked = 0
+        showMenu(
+            boxOf = {
+                looked++
+                box
+            },
+            find = { Selected(ishmael, letters = 6..12) },
+        )
+        compose.runOnIdle { selection.onCreateActionMode(null, null) }
+        passTime(1_000)
+        assertTrue("It looked $looked times", looked > 0)
+
+        compose.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.STARTED }
+        val away = looked
+        passTime(2_000)
+        assertEquals(away, looked)
+
+        compose.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.RESUMED }
+        passTime(1_000)
+        assertTrue("It looked $looked times", looked > away)
+    }
+
+    @Test
+    fun `selected words are kept without the spaces either side, which go to the text around`() {
+        val selected =
+            ishmael.copy(
+                text = Locator.Text(before = "Call me", highlight = " Ishmael.\n ", after = "Some")
+            )
+
+        assertEquals(
+            Locator.Text(before = "Call me ", highlight = "Ishmael.", after = "\n Some"),
+            selected.trimmed()?.text,
+        )
+        assertEquals(null, ishmael.copy(text = Locator.Text(highlight = " \n")).trimmed())
+    }
+
+    private val selection = TextSelection()
+
+    /** The screen kendai's on, which it can leave. */
+    private val screen =
+        object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this)
+        }
+
+    /** Where the words are on the screen, in pixels from its corner. */
+    private val box = Rect(left = 100f, top = 400f, right = 300f, bottom = 440f)
+
+    private val ishmael =
+        Locator(
+            href = checkNotNull(Url("OEBPS/ch1.xhtml")),
+            mediaType = MediaType.XHTML,
+            text = Locator.Text(before = "Call me ", highlight = "Ishmael", after = "."),
+        )
+
+    private val inSage = Highlight("mark-1", ishmael, HighlightColour.Sage, note = "")
+
+    /** Moves the menu's clock on a frame, and lets what that starts run. */
+    private fun nextFrame() {
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+    }
+
+    /** Moves the menu's clock on [millis], a frame at a time. */
+    private fun passTime(millis: Long) {
+        val until = compose.mainClock.currentTime + millis
+        while (compose.mainClock.currentTime < until) nextFrame()
+    }
+
+    /** The menu over a page, on the [screen], its clock moved on by hand. */
+    private fun showMenu(boxOf: suspend () -> Rect?, find: suspend () -> Selected?) {
+        screen.lifecycle.currentState = Lifecycle.State.RESUMED
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides screen) {
+                KendaiTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        SelectionMenu(
+                            selection = selection,
+                            boxOf = boxOf,
+                            find = find,
+                            onHighlight = { _, colour -> asked += "highlight $colour" },
+                            onNote = { asked += "note" },
+                            onDone = { asked += "done" },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     @Composable
-    private fun Card() {
+    private fun Card(chosen: HighlightColour? = null) {
         SelectionCard(
+            chosen = chosen,
             onHighlight = { asked += "highlight $it" },
             onNote = { asked += "note" },
             onLookUp = { asked += "look up" },

@@ -147,15 +147,120 @@ class MarksTest {
     fun `words highlighted again take the new colour, and keep their note unless given one`() =
         runTest {
             val ishmael = words(1, "Ishmael", 0.01)
-            marks.highlight("fingerprint", ishmael, HighlightColour.Seal, "Me")
+            marks.highlight("fingerprint", ishmael, HighlightColour.Seal, "Me", letters = 6..12)
 
-            marks.highlight("fingerprint", ishmael, HighlightColour.Ochre)
+            // Selected again, Readium quotes less of the text before them, and the page says
+            // they're a little further on.
+            val again =
+                words(1, "Ishmael", 0.0101)
+                    .copy(text = Locator.Text(before = "me ", highlight = "Ishmael"))
+            marks.highlight("fingerprint", again, HighlightColour.Ochre, letters = 6..12)
             assertEquals(
-                listOf(Highlight("mark-1", ishmael, HighlightColour.Ochre, "Me")),
+                listOf(Highlight("mark-1", ishmael, HighlightColour.Ochre, "Me", 6..12)),
                 marks.highlights("fingerprint").first(),
             )
-            marks.highlight("fingerprint", ishmael, HighlightColour.Ochre, "Him")
+            marks.highlight("fingerprint", again, HighlightColour.Ochre, "Him", letters = 6..12)
             assertEquals("Him", marks.highlights("fingerprint").first().single().note)
+        }
+
+    @Test
+    fun `words within a highlight are that highlight`() = runTest {
+        val sentence = words(1, "Call me Ishmael.", 0.01)
+        marks.highlight("fingerprint", sentence, HighlightColour.Seal, "Me", letters = 0..13)
+
+        marks.highlight(
+            "fingerprint",
+            words(1, "Ishmael", 0.012),
+            HighlightColour.Sage,
+            letters = 6..12,
+        )
+
+        assertEquals(
+            listOf(Highlight("mark-1", sentence, HighlightColour.Sage, "Me", 0..13)),
+            marks.highlights("fingerprint").first(),
+        )
+    }
+
+    @Test
+    fun `words overlapping a highlight, taking one in, or in another chapter, are their own`() =
+        runTest {
+            marks.highlight(
+                "fingerprint",
+                words(1, "Call me Ishmael", 0.01),
+                HighlightColour.Seal,
+                letters = 0..12,
+            )
+
+            marks.highlight(
+                "fingerprint",
+                words(1, "Ishmael. Some", 0.012),
+                HighlightColour.Sage,
+                letters = 6..17,
+            )
+            marks.highlight(
+                "fingerprint",
+                words(1, "Call me Ishmael. Some", 0.01),
+                HighlightColour.Slate,
+                letters = 0..17,
+            )
+            marks.highlight(
+                "fingerprint",
+                words(2, "Call me Ishmael", 0.5),
+                HighlightColour.Ochre,
+                letters = 0..12,
+            )
+
+            assertEquals(
+                HighlightColour.entries.toSet(),
+                marks.highlights("fingerprint").first().map { it.colour }.toSet(),
+            )
+        }
+
+    @Test
+    fun `the highlight around words is the one that fits them closest`() = runTest {
+        val chapter = checkNotNull(Url("OEBPS/ch1.xhtml"))
+        // Words in a highlight are that highlight, so the one taking in others comes after them.
+        marks.highlight(
+            "fingerprint",
+            words(1, "Ishmael", 0.012),
+            HighlightColour.Sage,
+            letters = 6..12,
+        )
+        marks.highlight(
+            "fingerprint",
+            words(1, "Some years", 0.02),
+            HighlightColour.Slate,
+            letters = 14..22,
+        )
+        marks.highlight(
+            "fingerprint",
+            words(1, "Call me Ishmael. Some years ago", 0.01),
+            HighlightColour.Seal,
+            letters = 0..25,
+        )
+        marks.removeHighlight("mark-2")
+
+        assertEquals("mark-1", marks.highlightAround("fingerprint", chapter, 8..10)?.id)
+        assertEquals("mark-1", marks.highlightAround("fingerprint", chapter, 6..12)?.id)
+        assertEquals("mark-3", marks.highlightAround("fingerprint", chapter, 15..20)?.id)
+        assertEquals("mark-3", marks.highlightAround("fingerprint", chapter, 6..17)?.id)
+        assertEquals(null, marks.highlightAround("fingerprint", chapter, 20..30))
+        assertEquals(null, marks.highlightAround("another", chapter, 8..10))
+    }
+
+    @Test
+    fun `words whose letters aren't known are the same highlight only at the very same place`() =
+        runTest {
+            val ishmael = words(1, "Ishmael", 0.01)
+            marks.highlight("fingerprint", ishmael, HighlightColour.Seal)
+
+            marks.highlight("fingerprint", ishmael, HighlightColour.Ochre)
+            marks.highlight("fingerprint", words(1, "Ishmael", 0.02), HighlightColour.Sage)
+
+            assertEquals(
+                listOf(HighlightColour.Ochre, HighlightColour.Sage),
+                marks.highlights("fingerprint").first().map { it.colour },
+            )
         }
 
     @Test
@@ -225,6 +330,9 @@ class MarksTest {
                         id = "broken",
                         fingerprint = "fingerprint",
                         locator = "{not json",
+                        chapter = "OEBPS/ch1.xhtml",
+                        startsAt = null,
+                        endsAt = null,
                         progression = 0.0,
                         colour = HighlightColour.Seal,
                         note = "",

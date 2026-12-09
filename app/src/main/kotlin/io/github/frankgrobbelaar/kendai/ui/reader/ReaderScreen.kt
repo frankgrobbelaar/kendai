@@ -635,7 +635,7 @@ private fun BoxScope.Page(
         onBack = onBackTo,
         onStartAgain = onStartAgain,
     )
-    SelectionTools(highlighter, state, actions.highlights) {
+    SelectionTools(highlighter, state, actions.highlights, boxOf = { screen.selectionBox() }) {
         rendition.controller?.selected(screen)
     }
 }
@@ -788,7 +788,7 @@ internal fun Sheets(
 /**
  * The contents sheet, as on the design's reading-tools board: the book's contents, its bookmarks
  * and its highlights, which go where [onGo], [onBookmark] and [onHighlight] say, and export from
- * the sheet's header.
+ * the sheet's header. A highlight's Edit opens its note sheet over this one.
  */
 @Composable
 private fun BookContents(
@@ -799,6 +799,8 @@ private fun BookContents(
     onHighlight: (HighlightRow) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // The id of the highlight whose note is open, from its Edit.
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     ContentsSheet(
         title = state.title,
         pages = state.whereabouts.pages,
@@ -811,16 +813,33 @@ private fun BookContents(
         onDismiss = onDismiss,
         action = { tab ->
             if (tab == HIGHLIGHTS_TAB) {
-                ExportHighlights(state.title, state.highlights, actions.highlights.save)
+                ExportHighlights(
+                    title = state.title,
+                    enabled = !state.highlights.isNullOrEmpty(),
+                    export = actions.highlights.export,
+                    save = actions.highlights.save,
+                )
             }
         },
     ) { tab ->
         when (tab) {
             0 -> ContentsList(state.contents, state.whereabouts, onGo = onGo)
-            HIGHLIGHTS_TAB -> HighlightsList(state.highlights, onGo = onHighlight)
+            HIGHLIGHTS_TAB ->
+                HighlightsList(
+                    highlights = state.highlights,
+                    onGo = onHighlight,
+                    onEdit = { editing = it.id },
+                    onRemove = { actions.highlights.remove(it.id) },
+                )
             else -> BookmarksList(state.bookmarks, actions.bookmarks, onGo = onBookmark)
         }
     }
+    NoteSheetFor(
+        noting = editing?.let(Noting::Highlighted),
+        highlights = state.highlights.orEmpty(),
+        actions = actions.highlights,
+        onDismiss = { editing = null },
+    )
 }
 
 /**
@@ -909,9 +928,10 @@ private fun ReaderEffects(
     // Until Readium has the book on the page.
     if (controller == null || keeper == null) return
     val theme = state.look.theme
-    LaunchedEffect(controller, state.highlights, sentence, found, theme, state.eink) {
+    val highlights = state.highlights.orEmpty()
+    LaunchedEffect(controller, highlights, sentence, found, theme, state.eink) {
         controller.decorations =
-            marksOn(state.highlights, sentence, found, theme, state.eink) {
+            marksOn(highlights, sentence, found, theme, state.eink) {
                 ReflowableWebDecorationLocation(it)
             }
     }

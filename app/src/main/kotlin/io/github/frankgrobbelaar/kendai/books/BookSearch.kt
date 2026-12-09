@@ -79,7 +79,7 @@ class BookSearch(
     private suspend fun findIn(chapter: Int, words: String, most: Int): List<Found> {
         val link = publication.readingOrder[chapter]
         val mediaType = link.mediaType?.takeIf { it.isHtml } ?: return emptyList()
-        val text = textOf(link) ?: return emptyList()
+        val text = publication.textOf(link) ?: return emptyList()
         return rangesOf(words, text.text, locale, most).map { range ->
             Found(
                 chapter = chapter,
@@ -100,19 +100,6 @@ class BookSearch(
                 snippet = snippetOf(text.text, range),
             )
         }
-    }
-
-    /**
-     * The text of the chapter at [link], a page of HTML, or null if it has none, decoded as the
-     * page says it's encoded. Throws a [ReadException] if the chapter can't be read.
-     */
-    private suspend fun textOf(link: Link): ChapterText? {
-        val resource =
-            publication.get(link)
-                ?: throw ReadException(ReadError.Decoding("${link.href} isn't in the book"))
-        val bytes = resource.use { it.read().getOrElse { error -> throw ReadException(error) } }
-        val body = Jsoup.parse(ByteArrayInputStream(bytes), null, "").body()
-        return ChapterText.of(body).takeIf { it.text.isNotEmpty() }
     }
 
     companion object {
@@ -168,3 +155,15 @@ private const val ELLIPSIS = "…"
  * space; or, in Chinese and Japanese, their own full stops, which need no space.
  */
 private val SENTENCE_END = Regex("""[.!?][”’"')\]]*\s|[。！？][」』”’）)]*""")
+
+/**
+ * The text of the chapter at [link], a page of HTML, or null if it has none, decoded as the page
+ * says it's encoded. Throws a [ReadException] if the chapter can't be read.
+ */
+internal suspend fun Publication.textOf(link: Link): ChapterText? {
+    val resource =
+        get(link) ?: throw ReadException(ReadError.Decoding("${link.href} isn't in the book"))
+    val bytes = resource.use { it.read().getOrElse { error -> throw ReadException(error) } }
+    val body = Jsoup.parse(ByteArrayInputStream(bytes), null, "").body()
+    return ChapterText.of(body).takeIf { it.text.isNotEmpty() }
+}
