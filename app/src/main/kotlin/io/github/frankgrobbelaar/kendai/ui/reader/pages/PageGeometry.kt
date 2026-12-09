@@ -146,9 +146,41 @@ internal class PageColumn(
         return PagePlace(page = spreads.pagesOf(at.row).first, zoom = zoom, x = x, y = y)
     }
 
-    /** The row across the middle of the screen at this scroll: the one being read. */
-    fun rowInMiddle(scroll: Scroll, zoom: Float): Int =
-        rowAt((positionOf(scroll, zoom) + height / 2 - top).coerceAtLeast(0f), zoom).row
+    /**
+     * The row being read at this scroll: the first at the top of the book, and the last at its end,
+     * once the first is out of sight, as short rows such as slides' never reach the middle of the
+     * screen there; elsewhere, the one across the middle of the screen.
+     */
+    fun rowBeingRead(scroll: Scroll, zoom: Float): Int {
+        val position = positionOf(scroll, zoom)
+        return when {
+            position <= 0f -> 0
+            scroll.row > 0 && endShows(scroll, zoom) -> rows - 1
+            else -> rowAt((position + height / 2 - top).coerceAtLeast(0f), zoom).row
+        }
+    }
+
+    /**
+     * The height [row] is laid out at [zoom], in whole pixels, with the gap below it but the last
+     * one's: the scroll's end is reckoned from these.
+     */
+    fun laidOutHeight(row: Int, zoom: Float): Int =
+        (heights[row] * zoom).roundToInt() + if (row == rows - 1) 0 else gapAt(zoom).roundToInt()
+
+    /**
+     * Whether the end of the rows and the room below them are on the screen at this scroll, as at
+     * the furthest it goes. It's reckoned from the rows as they're laid out, in whole pixels, as
+     * the list scrolls by them, and from the scroll rather than the list's own say, which lags a
+     * frame behind a scroll that's asked for.
+     */
+    private fun endShows(scroll: Scroll, zoom: Float): Boolean {
+        var below = top - scroll.offset + bottom
+        for (row in scroll.row until rows) {
+            below += laidOutHeight(row, zoom)
+            if (below > height + END_SLACK) return false
+        }
+        return true
+    }
 
     /**
      * The scroll and pan after zooming in or out from [from] to [to] about the point ([focusX],
@@ -185,6 +217,9 @@ internal class PageColumn(
         return Scroll(row, (position - starts[row] * zoom).roundToInt().coerceAtLeast(0))
     }
 }
+
+/** The pixels the room kept above and below the rows can be out by, rounded as it's laid out. */
+private const val END_SLACK = 2
 
 /** How far down the screen words gone to are brought, as a share of the screen. */
 private const val SEEN_AT = 1 / 3f

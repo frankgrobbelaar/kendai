@@ -129,15 +129,13 @@ private fun PageRow(
     shadows: Boolean,
     found: PdfFound?,
 ) {
-    val last = row == column.rows - 1
     Box(
         Modifier.layout { measurable, _ ->
             val zoom = state.zoom
             val width = (column.width * zoom).roundToInt()
             val rowHeight = (column.rowHeight(row) * zoom).roundToInt()
-            val height = rowHeight + if (last) 0 else column.gapAt(zoom).roundToInt()
             val placeable = measurable.measure(Constraints.fixed(width, rowHeight))
-            layout(width, height) { placeable.place(0, 0) }
+            layout(width, column.laidOutHeight(row, zoom)) { placeable.place(0, 0) }
         }
     ) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {

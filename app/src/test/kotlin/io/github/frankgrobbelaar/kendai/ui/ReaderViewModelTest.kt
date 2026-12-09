@@ -382,6 +382,22 @@ class ReaderViewModelTest {
         }
 
     @Test
+    fun `the last screen counts as the last page, with nothing left of its chapter`() =
+        readingTest {
+            val reader = reader(twoChapters())
+            reader.reading()
+            val total = reading(reader).whereabouts.pages
+            // A last screen starting on the first page, as a short book's can.
+            val last = checkNotNull(reader.locatorAt(0.0)).onPage(1).at(1.0)
+
+            reader.onLocation(last)
+
+            assertTrue(total > 1)
+            assertEquals(total, reading(reader).whereabouts.page)
+            assertEquals(0, reading(reader).whereabouts.minutesLeft)
+        }
+
+    @Test
     fun `a book read to its end while it's open doesn't offer to start again`() = readingTest {
         val reader = reader(twoChapters())
         reader.reading()

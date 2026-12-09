@@ -22,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,6 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -142,7 +144,7 @@ private fun LayoutTile(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     Box(modifier) {
         Row(
             modifier =
@@ -179,22 +181,39 @@ private fun LayoutTile(
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.reader_pages_layout)) },
-                onClick = {
-                    open = false
-                    onScroll(false)
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.reader_scrolling)) },
-                onClick = {
-                    open = false
-                    onScroll(true)
-                },
-            )
+            for (scrolls in listOf(false, true)) {
+                LayoutChoice(
+                    scroll = scrolls,
+                    chosen = scrolls == scroll,
+                    onClick = {
+                        open = false
+                        onScroll(scrolls)
+                    },
+                )
+            }
         }
     }
+}
+
+/** Pages or scrolling in a tile's menu, ticked if it's the one [chosen]. */
+@Composable
+private fun LayoutChoice(scroll: Boolean, chosen: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                stringResource(
+                    if (scroll) R.string.reader_scrolling else R.string.reader_pages_layout
+                )
+            )
+        },
+        onClick = onClick,
+        trailingIcon = {
+            if (chosen) {
+                Icon(KendaiIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        },
+        modifier = Modifier.semantics { selected = chosen },
+    )
 }
 
 /** A switch for each kind of book, to keep the screen on while one is open. */
@@ -214,6 +233,7 @@ private fun ScreenOnSheet(
                 Text(
                     text = stringResource(R.string.defaults_screen_on),
                     style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() },
                 )
                 Text(
                     text = stringResource(R.string.defaults_screen_on_body),

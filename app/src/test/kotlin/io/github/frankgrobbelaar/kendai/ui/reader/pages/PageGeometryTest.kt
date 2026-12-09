@@ -77,6 +77,29 @@ class PageGeometryTest {
     }
 
     @Test
+    fun `a slide deck's last slide is the one read at its end, though it never reaches the middle`() {
+        // Slides 551 pixels tall, 561 with the gap: the rows end 3,386 pixels down, with the room
+        // above and below, so the furthest scroll has the third row 244 pixels above the screen.
+        val slides = column(List(6) { SLIDE })
+        val end = Scroll(row = 2, offset = 264)
+
+        assertEquals(5, slides.rowBeingRead(end, zoom = 1f))
+        // A little short of the end, the row across the middle is read.
+        assertEquals(4, slides.rowBeingRead(Scroll(row = 2, offset = 200), zoom = 1f))
+    }
+
+    @Test
+    fun `a book is read from its first page at the top, even when it fits on the screen`() {
+        val slides = column(List(6) { SLIDE })
+        val two = column(List(2) { SLIDE })
+
+        assertEquals(0, slides.rowBeingRead(Scroll(row = 0, offset = 0), zoom = 1f))
+        assertEquals(0, two.rowBeingRead(Scroll(row = 0, offset = 0), zoom = 1f))
+        // Moved on, the row across the middle of the screen is read.
+        assertEquals(1, slides.rowBeingRead(Scroll(row = 0, offset = 100), zoom = 1f))
+    }
+
+    @Test
     fun `zooming keeps what's under the fingers where it was`() {
         val column = column(List(6) { 0.7f })
         val before = Scroll(row = 2, offset = 300)
@@ -178,5 +201,10 @@ class PageGeometryTest {
     private fun PageColumn.under(scroll: Scroll, zoom: Float, focusY: Float): Float {
         val start = (0 until scroll.row).sumOf { (rowHeight(it) + gapAt(1f)).toDouble() }
         return ((start * zoom + scroll.offset + focusY - top) / zoom).toFloat()
+    }
+
+    private companion object {
+        /** A slide's width over its height. */
+        const val SLIDE = 16 / 9f
     }
 }

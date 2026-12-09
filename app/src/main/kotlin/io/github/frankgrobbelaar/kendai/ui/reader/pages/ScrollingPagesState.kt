@@ -48,10 +48,14 @@ internal class ScrollingPagesState(start: PagePlace, private val scope: Coroutin
                 panX,
             )
 
-    /** The pages across the middle of the screen, being read: one, or two side by side. */
+    /**
+     * The pages being read, one or two side by side: those across the middle of the screen, or the
+     * last at the end of the book, so they count as read, and a book left there offers to start
+     * again.
+     */
     fun showing(): IntRange? = column?.let { column ->
         val row =
-            column.rowInMiddle(
+            column.rowBeingRead(
                 Scroll(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset),
                 zoom,
             )

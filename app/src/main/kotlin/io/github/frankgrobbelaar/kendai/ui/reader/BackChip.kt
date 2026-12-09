@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,7 +96,8 @@ private fun Chip(icon: ImageVector, text: String, eink: Boolean, onClick: () -> 
     val colors = MaterialTheme.colorScheme
     Row(
         modifier =
-            Modifier.height(44.dp)
+            Modifier.minimumInteractiveComponentSize()
+                .height(44.dp)
                 .shadow(if (eink) 0.dp else 6.dp, WashiCorners.Chip)
                 .clip(WashiCorners.Chip)
                 .background(colors.background)

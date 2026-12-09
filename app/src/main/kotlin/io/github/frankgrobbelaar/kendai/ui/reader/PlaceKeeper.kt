@@ -16,6 +16,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -86,12 +88,29 @@ internal class PlaceKeeper(
     /** Bringing the sentence being read aloud onto the screen. */
     private var following: Job? = null
 
+    /** Says each time the page has settled back at the reader's place after a new look. */
+    private val settled = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     /**
      * Reports where the reader moves to, unless the book is [leaving]; the book's last screen
-     * counts as read to its end, as a fixed-layout book's last page does.
+     * counts as read to its end, as a fixed-layout book's last page does. Laid out again, the
+     * reader's screen can become the last, or stop being it, so their place is said again once the
+     * page has settled back at it after a new look.
      */
-    suspend fun reportMoves(leaving: () -> Boolean, report: (Locator) -> Unit) {
-        snapshotFlow { controller.location to controller.canMoveForward }
+    suspend fun reportMoves(leaving: () -> Boolean, report: (Locator) -> Unit) = coroutineScope {
+        launch {
+            settled.collect {
+                if (!leaving()) {
+                    report(place.toLocator().readToTheEnd(last = !controller.canMoveForward))
+                }
+            }
+        }
+        // Readium doesn't say when there comes to be a screen to move on to, or stops being one,
+        // so it's asked again each time the page is laid out.
+        snapshotFlow {
+            controller.viewport
+            controller.location to controller.canMoveForward
+        }
             .collect { (location, more) ->
                 if (settling?.isActive != true && !leaving()) {
                     place = location
@@ -167,6 +186,7 @@ internal class PlaceKeeper(
                 // costs nothing if the sentence is on the page, while going to the place would
                 // hide it.
                 sentence?.let { controller.show(it, screen) }
+                settled.tryEmit(Unit)
             } finally {
                 back.complete(Unit)
             }

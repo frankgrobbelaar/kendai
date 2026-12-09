@@ -22,7 +22,7 @@ class ScreenOnTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun `the screen stays on while a book that keeps it on is open, and not after`() {
+    fun `KeepScreenOn keeps the screen on while it's shown, and not after`() {
         var open by mutableStateOf(true)
         lateinit var screen: View
         compose.setContent {

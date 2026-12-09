@@ -419,7 +419,10 @@ class ReaderViewModel(
         val bookPages = pages ?: return
         val publication = publication ?: return
         latest.value = location
-        val page = location.locations.position ?: 1
+        // The last screen is read to the end, so it counts as the book's last page.
+        val page =
+            if ((location.locations.totalProgression ?: 0.0) >= 1.0) bookPages.total
+            else location.locations.position ?: 1
         val opening = !located
         located = true
         reading { reading ->

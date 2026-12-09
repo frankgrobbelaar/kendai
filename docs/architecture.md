@@ -280,9 +280,15 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   The end is the last screen of a reflowed book (Readium can't move on from it), the last page of a
   fixed-layout one, or, in the page reader, the last page shown without the first. Readium counts
   a reflowed book's last screen as far through the book as the screen's start, so kendai counts
-  it as the whole book (`readToTheEnd`), as it does a fixed-layout book's last page; the footer
-  says 100% there, and the place is saved so. Starting again is a jump, so Back returns to the
-  end, and it isn't offered again until the book is opened again.
+  it as the whole book (`readToTheEnd`) and its last page, as it does a fixed-layout book's last
+  page; the footer says so, 100%, and the place is saved so. Readium doesn't say when a screen
+  becomes the last, or stops being it, as the page is laid out again, so kendai asks again each
+  time it is, and says the reader's place again once a new look has settled back at it. A PDF
+  scrolling down the screen reads the row across its middle, except at the top, where it reads
+  the first, and scrolled as far as it goes with the first out of sight, where it reads the last,
+  as a short last page, such as a slide's, never reaches the middle (`PageColumn.rowBeingRead`).
+  Starting again is a jump, so Back returns to the end, and it isn't offered again until the book
+  is opened again.
 - **After converting:** a converted book that's saved takes its original's place, bookmarks and
   highlights with it, so the new file opens where the old one was left (`Places.carryOver`,
   `Marks.carryOver`). A PDF's place is a page, which its EPUB doesn't have, so the EPUB opens as far
