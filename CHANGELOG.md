@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-09
+
+Bookmarks, and Back after a jump.
+
 - Bookmarks: the ribbon in the bar over the page marks the page you're on, and is filled in while
   the page has one; tapping it again takes the bookmark away. The contents sheet's new Bookmarks
   tab lists them in reading order, each with the first words on its page, its chapter and page; a
