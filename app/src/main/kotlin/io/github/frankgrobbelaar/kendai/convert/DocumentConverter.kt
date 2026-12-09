@@ -2,194 +2,185 @@ package io.github.frankgrobbelaar.kendai.convert
 
 import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.library.PlainText
-import io.github.frankgrobbelaar.kendai.library.readUpTo
-import java.io.ByteArrayInputStream
 import java.io.File
-import java.net.URI
-import java.net.URISyntaxException
 import java.security.MessageDigest
 import java.util.UUID
 import org.commonmark.ext.gfm.tables.TablesExtension
 import org.commonmark.parser.Parser as MarkdownParser
 import org.commonmark.renderer.html.HtmlRenderer
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Attribute
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
-import org.jsoup.nodes.Entities
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
-import org.jsoup.parser.ParseSettings
-import org.jsoup.parser.Parser
 
 /**
  * Writes a Markdown or HTML document up as web pages. Markdown becomes HTML through commonmark,
- * with GitHub's tables. Either is then tidied with jsoup, so nothing in it runs and its pictures
- * come from its own folder, and split into chapters at its top headings. Its headings, to the third
- * level, make the contents.
+ * with GitHub's tables. HTML is parsed by jsoup as the HTML standard says, as a browser with
+ * scripts turned off would, and XHTML too, once the elements it writes empty the XML way are
+ * written as HTML's. Only what [BodyCopy] keeps of the page's body comes into the book, and only
+ * what [DocumentStyles] keeps of its styles, so nothing in it runs or fetches anything. It's split
+ * into chapters at its top headings, and its headings, to the third level, make the contents.
  */
 internal object DocumentConverter {
-    /** Reads the Markdown document in [file], in the encoding it's in. */
-    fun readMarkdown(file: File): WebBook {
+    /**
+     * Reads the Markdown document in [file], in the encoding it's in, telling [report] how far it
+     * got, from 0 to 1.
+     */
+    fun readMarkdown(file: File, report: (Float) -> Unit = {}): WebBook {
         val bytes = file.readBytes()
-        val html = RENDERER.render(MARKDOWN.parse(PlainText.textOf(bytes)))
-        val page = Jsoup.parse(html, "", htmlParser())
+        val page = Jsoup.parse(RENDERER.render(MARKDOWN.parse(PlainText.textOf(bytes))))
+        report(PARSED)
         val title = page.body().selectFirst("h1")?.text()
-        return DocumentWriter(file, bytes, page, title, language = null).write()
+        return DocumentWriter(file, bytes, page, title, language = null, report).write()
     }
 
-    /** Reads the HTML page in [file], in the encoding it says it's in, or else UTF-8. */
-    fun readHtml(file: File): WebBook {
+    /**
+     * Reads the HTML page in [file], in the encoding it says it's in, or else the one its bytes
+     * suggest, telling [report] how far it got, from 0 to 1.
+     */
+    fun readHtml(file: File, report: (Float) -> Unit = {}): WebBook {
         val bytes = file.readBytes()
-        val page = Jsoup.parse(ByteArrayInputStream(bytes), null, "", htmlParser())
+        val text = PlainText.htmlTextOf(bytes)
+        // XHTML is XML: an empty element written the XML way, such as <a id="top"/>, would hold
+        // the rest of the page if it were read as HTML.
+        val xhtml = file.extension.equals("xhtml", ignoreCase = true)
+        val page = Jsoup.parse(if (xhtml) Xhtml.asHtml(text) else text)
+        report(PARSED)
         val title = page.title().ifBlank { page.body().selectFirst("h1")?.text() }
-        val language = page.selectFirst("html")?.attr("lang")
-        return DocumentWriter(file, bytes, page, title, language).write()
+        return DocumentWriter(file, bytes, page, title, languageOf(page), report).write()
     }
 
-    /** HTML read as a browser reads it, keeping attributes' case, as SVG's `viewBox` needs. */
-    private fun htmlParser(): Parser = Parser.htmlParser().settings(ParseSettings(false, true))
+    /** A page's language, as its root says it in HTML or in XML, or else its body, as Word's. */
+    private fun languageOf(page: Document): String? {
+        val root = page.selectFirst("html")
+        return listOfNotNull(root?.attr("lang"), root?.attr("xml:lang"), page.body().attr("lang"))
+            .firstOrNull { it.isNotBlank() }
+    }
 
     private val EXTENSIONS = listOf(TablesExtension.create())
     private val MARKDOWN = MarkdownParser.builder().extensions(EXTENSIONS).build()
     private val RENDERER = HtmlRenderer.builder().extensions(EXTENSIONS).build()
 }
 
-/** Writes up a document read as an HTML [page], from [file]'s [bytes]. */
+/**
+ * Writes up a document read as an HTML [page], from [file]'s [bytes], telling [report] how far it
+ * got.
+ */
 private class DocumentWriter(
     private val file: File,
     private val bytes: ByteArray,
     private val page: Document,
     title: String?,
     language: String?,
+    private val report: (Float) -> Unit,
 ) {
     private val title = title?.trim().orEmpty().ifEmpty { BookDetails.titleFromName(file.name) }
     private val language = language?.trim().orEmpty().ifEmpty { UNKNOWN_LANGUAGE }
-    private val body = page.body()
-    private val pictures = DocumentPictures(file.absoluteFile.parentFile ?: File("."))
 
     fun write(): WebBook {
         // The page's own styles go into the book's style sheet, after kendai's.
-        val styles = page.select("style").joinToString("\n") { it.data() }
-        tidy()
-        nameHeadings()
-        val parts = partsOf(body.childNodes().toList())
+        val styles = DocumentStyles.of(page)
+        val folder = file.absoluteFile.parentFile ?: File(".")
+        val copy = BodyCopy(folder, file.name) { report(PARSED + (COPIED - PARSED) * it) }
+        val body = copy.of(page.body())
+        report(COPIED)
+        nameHeadings(body)
+        val parts = partsOf(body)
         val names = parts.indices.map(::chapterName)
-        relink(chapterOfTargets(parts, names))
-        page
-            .outputSettings()
-            .syntax(Document.OutputSettings.Syntax.xml)
-            .escapeMode(Entities.EscapeMode.xhtml)
-            .charset(Charsets.UTF_8)
-            .prettyPrint(false)
+        relink(body, targetsOf(parts, names))
         val chapters = parts.mapIndexed { i, part ->
+            report(COPIED + (1 - COPIED) * i / parts.size)
             Chapter(names[i], titleOf(i, part), xhtmlOf(part))
         }
         return WebBook(
             details = WebDetails(title, identifierOf(bytes), language),
             chapters = chapters,
-            resources = pictures.packed,
+            resources = copy.pictures,
             contents = contentsOf(parts, names),
             style = DOCUMENT_STYLE + styles,
         )
     }
 
     /**
-     * Takes away what would run, or fetch something, or can't come into the book, keeping the words
-     * of what's around them: a form's, a video's.
+     * Gives every heading in [body] without an id one, as GitHub does, so links and the contents
+     * can point at it: its words, and a number after them for the second with the same words and
+     * on, past any id the page has already.
      */
-    private fun tidy() {
-        body.select(TAKEN_AWAY).remove()
-        body.select(UNWRAPPED).unwrap()
-        for (element in body.allElements) {
-            element
-                .attributes()
-                .filter { it.isUnsafe() }
-                .map { it.key }
-                .forEach(element::removeAttr)
-        }
-        for (img in body.select("img")) show(img)
-    }
-
-    /** Shows [img]'s picture from the book, or its words if it's a picture kendai can't pack. */
-    private fun show(img: Element) {
-        val src = img.attr("src").trim()
-        if (src.startsWith("data:image/", ignoreCase = true)) return
-        val name = pictures.nameOf(src)
-        if (name != null) img.attr("src", name) else img.replaceWith(TextNode(img.attr("alt")))
-    }
-
-    /** Gives every heading without an id one, as GitHub does, so links and the contents can. */
-    private fun nameHeadings() {
+    private fun nameHeadings(body: Element) {
         val taken = body.select("[id]").mapTo(mutableSetOf()) { it.id() }
-        for (heading in body.select(HEADINGS)) {
-            if (heading.id().isNotEmpty()) continue
+        val counts = mutableMapOf<String, Int>()
+        for (heading in body.select(HEADINGS).filter { it.id().isEmpty() }) {
             val base = slugOf(heading.text()).ifEmpty { "heading" }
-            var id = base
-            var more = 0
-            while (id in taken) id = "$base-${++more}"
+            var count = counts[base] ?: 0
+            var id = if (count == 0) base else "$base-$count"
+            while (id in taken) id = "$base-${++count}"
+            counts[base] = count + 1
             taken += id
             heading.id(id)
         }
     }
 
     /**
-     * The page's [nodes] in chapters, split at the top headings that come more than once, as a
-     * document's sections' do; a heading on its own, as a document's title often is, starts the
-     * chapter after it. A page whose headings are all inside other elements, as a web page's often
-     * are, is one chapter.
+     * [body] in chapters, split at its top headings that come more than once, as a document's
+     * sections' do, whether they're the body's own or those of an element that wraps the whole
+     * document, as a Word document's section does. A page whose headings are all inside parts of
+     * its layout is one chapter.
      */
-    private fun partsOf(nodes: List<Node>): List<List<Node>> {
+    private fun partsOf(body: Element): List<List<Node>> {
+        val whole = listOf(body.childNodes().toList())
+        val nodes = generateSequence(body) { it.loneWrapper() }.last().childNodes()
         val tag =
-            SPLIT_AT.firstOrNull { tag -> nodes.count { it.isElement(tag) } > 1 }
-                ?: return listOf(nodes)
-        val split = mutableListOf(mutableListOf<Node>())
-        for (node in nodes) {
-            if (node.isElement(tag)) split += mutableListOf<Node>()
-            split.last() += node
-        }
-        val parts = mutableListOf<List<Node>>()
-        var held = emptyList<Node>()
-        for (part in split) {
-            held = held + part
-            if (!held.isOnlyHeadings()) {
-                parts += held
-                held = emptyList()
-            }
-        }
-        // Headings at the very end, with nothing after them, end the last chapter.
-        if (parts.isEmpty()) parts += held else parts[parts.lastIndex] = parts.last() + held
-        return parts
-    }
-
-    /** Where each id, and each old-style anchor's name, is: the chapter it's in. */
-    private fun chapterOfTargets(
-        parts: List<List<Node>>,
-        names: List<String>,
-    ): Map<String, String> = buildMap {
-        parts.forEachIndexed { i, part ->
-            for (node in part.filterIsInstance<Element>()) {
-                for (target in node.select("[id], a[name]")) {
-                    putIfAbsent(target.id().ifEmpty { target.attr("name") }, names[i])
-                }
-            }
-        }
+            SPLIT_AT.firstOrNull { tag -> nodes.count { it.isElement(tag) } > 1 } ?: return whole
+        val parts = splitAt(tag, nodes)
+        return if (parts.size > 1) parts else whole
     }
 
     /**
-     * Points each link within the page at the chapter its target is in. One to the web or an email
-     * address stays as it is; any other would lead out of the book, and is left as its words.
+     * [nodes] split at each [tag] heading. A heading with nothing shown before the next, as a
+     * document's title often is, starts the chapter after it, as does whatever shows nothing, such
+     * as an anchor; headings at the very end, with nothing after them, end the last chapter.
      */
-    private fun relink(chapterOf: Map<String, String>) {
-        for (link in body.select("a[href], area[href]")) {
-            val href = link.attr("href").trim()
-            val target =
-                when {
-                    href.startsWith("#") -> chapterOf[href.drop(1)]?.let { it + href }
-                    OUTSIDE.containsMatchIn(href) -> href
-                    else -> null
+    private fun splitAt(tag: String, nodes: List<Node>): List<List<Node>> {
+        val parts = mutableListOf<List<Node>>()
+        var held = mutableListOf<Node>()
+        var shows = false
+        for (node in nodes) {
+            if (shows && node.isElement(tag)) {
+                parts += held
+                held = mutableListOf()
+                shows = false
+            }
+            held += node
+            shows = shows || node.showsBesidesHeadings()
+        }
+        if (shows || parts.isEmpty()) parts += held
+        else parts[parts.lastIndex] = parts.last() + held
+        return parts
+    }
+
+    /** Where each id is: its chapter and itself, as a link within the book points at it. */
+    private fun targetsOf(parts: List<List<Node>>, names: List<String>): Map<String, String> =
+        buildMap {
+            parts.forEachIndexed { i, part ->
+                for (node in part.filterIsInstance<Element>()) {
+                    for (target in node.getElementsByAttribute("id")) {
+                        putIfAbsent(target.id(), "${names[i]}#${target.id()}")
+                    }
                 }
-            if (target != null) link.attr("href", target) else link.unwrap()
+            }
+        }
+
+    /**
+     * Points each link to a place in the document at that place in its chapter, whether the link
+     * gives its id as it is or %-escaped; one to a place there isn't is left as its words.
+     */
+    private fun relink(body: Element, targets: Map<String, String>) {
+        for (link in body.select("a[href^=#]")) {
+            val id = link.attr("href").drop(1)
+            val target = targets[id] ?: targets[percentDecoded(id)]
+            if (target != null) link.attr("href", target)
+            else link.tagName("span").removeAttr("href")
         }
     }
 
@@ -251,58 +242,31 @@ private class Branch(val heading: Heading) {
     fun line(): ContentsLine = ContentsLine(heading.title, heading.href, under.map { it.line() })
 }
 
-/**
- * The pictures a document shows from its own [folder], or a folder in it, packed into the book as
- * they're met. A document's pictures from anywhere else, as on the web, can't come into the book.
- */
-private class DocumentPictures(folder: File) {
-    private val root = folder.canonicalFile
-    private val names = mutableMapOf<File, String?>()
-    val packed = mutableListOf<Resource>()
-
-    /** The name in the book of the picture at [src], or null if it can't come into the book. */
-    fun nameOf(src: String): String? {
-        val picture = fileOf(src) ?: return null
-        return names.getOrPut(picture) { pack(picture) }
-    }
-
-    private fun fileOf(src: String): File? {
-        val path = pathOf(src) ?: return null
-        val file = File(root, path).canonicalFile
-        return file.takeIf { it.isFile && it.path.startsWith(root.path + File.separator) }
-    }
-
-    /** Packs [picture], if it is one, telling what it is from its first bytes. */
-    private fun pack(picture: File): String? {
-        val type = picture.inputStream().use { pictureTypeOf(it.readUpTo(SNIFFED)) } ?: return null
-        val name = "images/picture-${packed.size + 1}.${extensionOf(type)}"
-        packed += Resource(name, type) { picture.readBytes() }
-        return name
-    }
-
-    /** The path [src] says, within the document's folder, or null if it's somewhere else. */
-    private fun pathOf(src: String): String? {
-        if (src.isEmpty() || src.startsWith("/") || SCHEME.containsMatchIn(src)) return null
-        val bare = src.substringBefore('#').substringBefore('?')
-        return try {
-            URI(bare).path
-        } catch (_: URISyntaxException) {
-            // A path written as it is, spaces and all, as Markdown's often are.
-            bare
-        }
-    }
-}
-
 /** Whether this is a [tag] element. */
 private fun Node.isElement(tag: String): Boolean = this is Element && normalName() == tag
 
 /** Whether this is a heading, of any level. */
 private fun Node.isHeading(): Boolean = this is Element && normalName() in HEADING_TAGS
 
-/** Whether these nodes are only headings and the spaces between them. */
-private fun List<Node>.isOnlyHeadings(): Boolean = all {
-    it.isHeading() || (it is TextNode && it.isBlank)
-}
+/**
+ * Whether this node shows something besides headings: words, or a picture, a drawing, an equation
+ * or a table. An empty anchor or a line break shows nothing.
+ */
+private fun Node.showsBesidesHeadings(): Boolean =
+    when (this) {
+        is TextNode -> !isBlank
+        is Element -> !isHeading() && (hasText() || `is`(SHOWN) || selectFirst(SHOWN) != null)
+        else -> false
+    }
+
+/**
+ * The one element this holds, besides blank text, if it's one that wraps a whole document, as a
+ * Word document's section or an exported page's article does.
+ */
+private fun Element.loneWrapper(): Element? =
+    (childNodes().singleOrNull { !(it is TextNode && it.isBlank) } as? Element)?.takeIf {
+        it.normalName() in WRAPPERS
+    }
 
 /** This node's words, as plain text. */
 private fun Node.wordsOf(): String =
@@ -311,16 +275,6 @@ private fun Node.wordsOf(): String =
         is TextNode -> text()
         else -> ""
     }
-
-/**
- * An attribute that runs something or fetches something: an event's, or a `javascript:` one other
- * than a link's, whose words are kept as the link is taken away.
- */
-private fun Attribute.isUnsafe(): Boolean =
-    key.startsWith("on", ignoreCase = true) ||
-        key.lowercase() in DROPPED_ATTRIBUTES ||
-        (!key.equals("href", ignoreCase = true) &&
-            value.trim().startsWith("javascript:", ignoreCase = true))
 
 /** A heading's id as GitHub makes it from its words, so links written for GitHub find it. */
 private fun slugOf(words: String): String =
@@ -333,10 +287,11 @@ private fun slugOf(words: String): String =
 private fun identifierOf(bytes: ByteArray): String =
     "urn:uuid:${UUID.nameUUIDFromBytes(MessageDigest.getInstance("SHA-1").digest(bytes))}"
 
-private const val UNKNOWN_LANGUAGE = "und"
+/** How far reading a document has got once it's parsed, and once its body is copied. */
+private const val PARSED = 0.4f
+private const val COPIED = 0.6f
 
-/** How much of a file is read to tell what kind of picture it is. */
-private const val SNIFFED = 16
+private const val UNKNOWN_LANGUAGE = "und"
 
 private val HEADING_TAGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
 private val HEADINGS = HEADING_TAGS.joinToString(", ")
@@ -347,17 +302,11 @@ private const val CONTENTS = "h1, h2, h3"
 /** The headings a document can be split into chapters at, the top level first. */
 private val SPLIT_AT = listOf("h1", "h2", "h3")
 
-/** What runs, or fetches something, or can't be shown from the book: gone, with what's in it. */
-private const val TAKEN_AWAY =
-    "script, noscript, style, template, iframe, frame, frameset, object, embed, applet, base, " +
-        "link, meta, source, track, input, button, select, textarea, canvas"
+/** The elements that can wrap a whole document. */
+private val WRAPPERS = setOf("div", "section", "article", "main")
 
-/** What can't work in the book, though what's in it can still be read. */
-private const val UNWRAPPED = "form, audio, video, picture"
-
-private val DROPPED_ATTRIBUTES = setOf("srcset", "formaction", "action", "background")
-private val OUTSIDE = Regex("^(https?|mailto):", RegexOption.IGNORE_CASE)
-private val SCHEME = Regex("^[a-z][a-z0-9+.-]*:", RegexOption.IGNORE_CASE)
+/** What shows in a chapter without words. */
+private const val SHOWN = "img, svg, math, table"
 
 /** Kendai's few styles for what documents hold and books rarely do: tables and code. */
 private const val DOCUMENT_STYLE =

@@ -104,13 +104,14 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
     // nobody foresaw is a damaged book, not a reason for kendai to stop.
     @Suppress("TooGenericExceptionCaught")
     private fun write(source: File, format: BookFormat, to: File, report: (Float) -> Unit) {
+        val reading = { done: Float -> report(done * READING) }
         val failure =
             try {
                 when (format) {
-                    BookFormat.Fb2 ->
-                        pack(Fb2Converter.read(source) { report(it * READING) }, to, report)
-                    BookFormat.Markdown -> pack(DocumentConverter.readMarkdown(source), to, report)
-                    BookFormat.Html -> pack(DocumentConverter.readHtml(source), to, report)
+                    BookFormat.Fb2 -> pack(Fb2Converter.read(source, reading), to, report)
+                    BookFormat.Markdown ->
+                        pack(DocumentConverter.readMarkdown(source, reading), to, report)
+                    BookFormat.Html -> pack(DocumentConverter.readHtml(source, reading), to, report)
                     BookFormat.Pdf -> PdfConverter.write(source, to, report)
                     else -> KindleConverter.write(source, to, report)
                 }

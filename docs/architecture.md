@@ -117,17 +117,49 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     password says so.
   - Tables, equations and a figure's labels come out as pieces of text, and text set vertically, as
     Japanese often is, isn't read.
-- **Markdown** becomes HTML through commonmark, with GitHub's tables, and an **HTML** page is read
-  as a browser reads it, in the encoding it says it's in (`DocumentConverter`). A Markdown file
-  that isn't UTF-8 is read as Windows-1252, as older ones written on Windows are. Either is then
-  tidied with jsoup. Nothing that runs or fetches stays: scripts, frames, forms' fields, `on…`
-  attributes and `javascript:` links. A link out of the book is left as its words, and a picture
-  comes into the book only from the document's own folder or one in it, as a path could point
-  anywhere on the device; one on the web leaves its words. The document is split into chapters at
-  its top headings that come more than once, when they're the page's own rather than inside its
-  layout, so the bars can name the chapter; a heading on its own, as a title is, starts the chapter
-  after it. Its headings to the third level make the contents, with the ids GitHub gives them, so
-  links written for GitHub land, and an HTML page's own styles follow kendai's in the style sheet.
+- **Markdown** becomes HTML through commonmark, with GitHub's tables, and **HTML** is parsed by
+  jsoup as the HTML standard says, as a browser with scripts turned off would
+  (`DocumentConverter`). XHTML is too, once the elements it writes empty the XML way, as `<title/>`,
+  are written as HTML's (`Xhtml.asHtml`, as for Kindle books). The language is the root's `lang` or
+  `xml:lang`, else the body's, where Word puts it.
+  - An HTML page is read in the encoding its byte order mark, `<meta>` tag or XML declaration says,
+    Latin-1 and ASCII taken as Windows-1252, as browsers take them. One that doesn't say, and
+    Markdown, is read as UTF-8 if it is, or if nearly all of it is, so a stray byte shows as one
+    replacement character rather than garbling every accent; else as Windows-1252, as older files
+    written on Windows are.
+  - Only what can't run or fetch anything comes into the book. The page's body is copied element by
+    element (`BodyCopy`), keeping only kendai's own lists of elements and their attributes
+    (`Markup`): HTML's for text, lists, tables, figures and the like, SVG's shapes, text, paint and
+    filters, and MathML's, with attributes named as XHTML spells them. Any other element, including
+    one whose name has a namespace prefix, gives way to what's in it, so a form's words, an object's
+    fallback and what a page shows without scripts stay; scripts, styles, templates, frames,
+    embeds, form fields, image maps, SVG's animations and foreign objects, and MathML's annotations
+    go with what's in them. Comments go. SVG and MathML, and HTML inside them, say their namespace,
+    so XHTML draws them.
+  - A link to the web or an email address stays one, though kendai doesn't follow it (see
+    [Books stay offline](#books-stay-offline)). One to a place in the document, by its id, escaped
+    or not, or through the document's own name, points at that place in its chapter; any other
+    becomes a span with its id and words. In a drawing, only a part that points at another part, as
+    a gradient can, keeps its link. A link is read as a browser's URL parser reads it, without the
+    spaces and control characters around it or the tabs and line breaks in it, so `javascript:`
+    can't hide behind them.
+  - A picture comes into the book only from the document's own folder or one in it, found by its
+    real path, as a path could point anywhere on the device, and only if it's 16 MB or less. A
+    `data:` picture stays; any other, as one on the web or one that can't be found, leaves its
+    words.
+  - The page's style sheets follow kendai's in the book's (`DocumentStyles`), but not one for print
+    alone, one in another language or one in a template; one for other media is kept for them, in
+    `@media`. `@import` rules go, and each `url()` but a `data:` picture's or a place in the page
+    becomes `none`. A sheet or a style attribute that would still fetch something, with CSS's
+    escapes read, as `\75 rl(` is `url(`, goes whole.
+  - The document is split into chapters at its top headings that come more than once, when they're
+    the page's own, or those of an element that wraps the whole page, as Word's section does,
+    rather than inside its layout, so the bars can name the chapter. A heading with nothing shown
+    before the next, as a title is, starts the chapter after it, and so does what shows nothing, as
+    an anchor does. Its headings to the third level make the contents, with the ids GitHub gives
+    them, so links written for GitHub land.
+  - Reading a document tells how far it's got as it parses, copies and writes up its chapters, so a
+    long one shows its progress and stops as soon as it's cancelled.
 - **The page reader** shows a book of fixed pages, a PDF's or a comic's pictures, behind one
   interface (`PagedBook`): its pages counted from 0, each drawn to the size it's shown at, whole or
   only its part on the screen. A PDF scrolls down the screen in a lazy column of rows, one page or

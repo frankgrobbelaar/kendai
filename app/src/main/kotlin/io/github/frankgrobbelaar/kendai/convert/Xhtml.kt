@@ -46,6 +46,10 @@ internal object Xhtml {
             false
         } catch (_: IOException) {
             false
+        } catch (_: RuntimeException) {
+            // What Android's parser throws for an attribute's namespace prefix nobody declared,
+            // such as Word's v:shapes.
+            false
         }
     }
 

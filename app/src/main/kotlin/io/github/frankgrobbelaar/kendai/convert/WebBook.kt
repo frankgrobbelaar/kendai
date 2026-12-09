@@ -209,9 +209,12 @@ ${spine(book)}</spine>
         }
     }
 
-    /** What EPUB asks a chapter to say about itself: whether it draws SVG. */
+    /** What EPUB asks a chapter to say about itself: whether it holds MathML, or draws SVG. */
     private val Chapter.properties: String?
-        get() = if ("<svg" in body) "svg" else null
+        get() =
+            listOfNotNull("mathml".takeIf { "<math" in body }, "svg".takeIf { "<svg" in body })
+                .joinToString(" ")
+                .ifEmpty { null }
 
     private fun StringBuilder.item(
         id: String,
