@@ -167,9 +167,11 @@ private class LineScanner(private val mostLines: Int) {
 }
 
 /**
- * Bytes read as UTF-8 as they come: each letter beyond ASCII a lead byte that says how many
- * continuation bytes follow, and then that many. A byte that doesn't fit, or a letter cut short, is
- * a stray byte, which shows as a mark.
+ * Bytes read as UTF-8 as they come, as Android's decoder reads them: each letter beyond ASCII a
+ * lead byte that says how many continuation bytes follow, and then that many, the first of them in
+ * the range its lead allows. A byte that doesn't fit is a stray byte, which shows as a mark, as
+ * does each byte of a letter spelled the long way, as half of a pair for UTF-16, or past the last
+ * of Unicode's; a letter cut short shows as one.
  */
 private class Utf8Count {
     /** How many letters beyond ASCII were read. */
@@ -182,15 +184,21 @@ private class Utf8Count {
 
     private var expected = 0
 
+    // The range the letter's next byte is in.
+    private var lowest = CONTINUATION
+    private var highest = LAST_CONTINUATION
+
     /** Byte [byte] of the text: how many letters beyond ASCII, marks among them, it ends. */
     fun feed(byte: Int): Int {
         if (expected == 0) return start(byte)
-        if (!isContinuation(byte)) {
-            // The letter was cut short, and this byte starts afresh.
+        if (byte !in lowest..highest) {
+            // The letter was cut short, or can't be one, and this byte starts afresh.
             expected = 0
             stray++
             return 1 + start(byte)
         }
+        lowest = CONTINUATION
+        highest = LAST_CONTINUATION
         expected--
         val ended = expected == 0
         if (ended) read++
@@ -198,13 +206,26 @@ private class Utf8Count {
     }
 
     private fun start(byte: Int): Int {
+        lowest = CONTINUATION
+        highest = LAST_CONTINUATION
         when (byte) {
             in 0 until CONTINUATION -> expected = 0
             // A continuation byte can't lead, and C0 and C1 would spell ASCII's letters the long
             // way, which UTF-8 doesn't allow.
             in TWO_BYTES + 2 until THREE_BYTES -> expected = 1
-            in THREE_BYTES until FOUR_BYTES -> expected = 2
-            in FOUR_BYTES..LAST_LEAD -> expected = THREE_CONTINUATIONS
+            in THREE_BYTES until FOUR_BYTES -> {
+                expected = 2
+                // Nor does it allow E0 to spell the long way the letters two bytes can, nor ED
+                // halves of UTF-16's pairs.
+                if (byte == THREE_BYTES) lowest = AFTER_E0
+                if (byte == SURROGATES) highest = AFTER_ED
+            }
+            in FOUR_BYTES..LAST_LEAD -> {
+                expected = THREE_CONTINUATIONS
+                // Nor F0 to spell the letters three bytes can, nor F4 to go past Unicode's last.
+                if (byte == FOUR_BYTES) lowest = AFTER_F0
+                if (byte == LAST_LEAD) highest = AFTER_F4
+            }
             else -> {
                 stray++
                 return 1
@@ -269,7 +290,7 @@ private const val FIRST_LINES = 1024
 private const val TEXT_CHECK = 8 * 1024
 
 /** The byte-order marks, as ISO-8859-1 reads their bytes. */
-private const val UTF8_BOM = "\u00EF\u00BB\u00BF"
+internal const val UTF8_BOM = "\u00EF\u00BB\u00BF"
 private const val UTF16_LE_BOM = "\u00FF\u00FE"
 private const val UTF16_BE_BOM = "\u00FE\u00FF"
 private const val BYTE = 0xFF
@@ -285,5 +306,19 @@ private const val THREE_BYTES = 0xE0
 private const val FOUR_BYTES = 0xF0
 private const val LAST_LEAD = 0xF4
 private const val THREE_CONTINUATIONS = 3
+
+/**
+ * The most bytes a line takes in its file: those of a line split between letters, as long as
+ * [LONGEST_LINE] and the rest of a letter, and a line break of two.
+ */
+internal const val LONGEST_LINE_BYTES = LONGEST_LINE + THREE_CONTINUATIONS + 2
 private const val CONTINUATION_MASK = 0xC0
 private const val CONTINUATION = 0x80
+private const val LAST_CONTINUATION = 0xBF
+
+// The lead byte of halves of UTF-16's pairs, and the ranges of the bytes after some leads.
+private const val SURROGATES = 0xED
+private const val AFTER_E0 = 0xA0
+private const val AFTER_ED = 0x9F
+private const val AFTER_F0 = 0x90
+private const val AFTER_F4 = 0x8F

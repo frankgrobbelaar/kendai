@@ -117,7 +117,8 @@ internal constructor(
         /**
          * The index [write] wrote of a guide that's [length] bytes long and was [modified] then.
          * Throws an [IOException] if it isn't one, is from an older kendai, is of the guide before
-         * it changed, or is damaged: it says no more follows than the bytes left in [input] can.
+         * it changed, or is damaged, or forged: it says no more follows than the bytes left in
+         * [input] can, nor lines longer than a guide's are split into.
          */
         fun read(input: DataInputStream, length: Long, modified: Long): GuideIndex {
             if (input.readInt() != MAGIC || input.readInt() != VERSION) {
@@ -129,8 +130,15 @@ internal constructor(
             val encoding = input.readOneOf(GuideEncoding.entries)
             // A file has at most a line for each of its bytes, and one more.
             val starts = input.readInts(most = length + 2)
-            // Every guide has a line, if an empty one, and where it ends, all within the file.
-            intact(starts.size >= 2 && starts.isInOrder(0, length, equal = true))
+            // Every guide has a line, if an empty one, after its byte-order mark, if it has one,
+            // and where it ends, all within the file.
+            intact(
+                starts.size >= 2 &&
+                    starts[0] <= UTF8_BOM.length &&
+                    starts.isInOrder(0, length, equal = true)
+            )
+            // Nor is any line longer than they're split into, so none takes more to read.
+            intact((1 until starts.size).all { starts[it] - starts[it - 1] <= LONGEST_LINE_BYTES })
             val lines = starts.size - 1
             val columns = input.readInt()
             intact(columns in NARROWEST..WIDEST)

@@ -75,15 +75,19 @@ sealed interface GuideUiState {
     data class Opening(
         /** The guide's title, for the bar over it while it opens. */
         val title: String = "",
-        /** How far it's been read through, from 0 to 1, the first time it's opened. */
-        val done: Float = 0f,
+        /**
+         * How far it's been read through, from 0 to 1, the first time it's opened; null until it
+         * says, and if its index is kept.
+         */
+        val done: Float? = null,
         override val look: ReadingLook = ReadingLook(),
         override val eink: Boolean = false,
     ) : GuideUiState
 
     data class Failed(
         val why: OpenFailure,
-        val name: String,
+        /** The guide's title, for the bar over it, and to say which guide it is. */
+        val title: String,
         override val look: ReadingLook = ReadingLook(),
         override val eink: Boolean = false,
     ) : GuideUiState
@@ -237,7 +241,14 @@ class GuideViewModel(
             return
         }
         if (opening is Opening.Failed) {
-            mutableState.update { GuideUiState.Failed(opening.why, book.name, it.look, it.eink) }
+            mutableState.update {
+                GuideUiState.Failed(
+                    opening.why,
+                    BookDetails.titleFromName(book.name),
+                    it.look,
+                    it.eink,
+                )
+            }
             return
         }
         val guide = (opening as Opening.Ready).book

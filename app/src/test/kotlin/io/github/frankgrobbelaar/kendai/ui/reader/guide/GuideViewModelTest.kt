@@ -352,15 +352,15 @@ class GuideViewModelTest {
             val reader = reader(hugeFile())
 
             assertEquals("Huge walkthrough", (reader.state.value as GuideUiState.Opening).title)
-            val opening = reader.state.first { it !is GuideUiState.Opening || it.done > 0f }
-            assertTrue((opening as GuideUiState.Opening).done < 1f)
+            val opening = reader.state.first { it !is GuideUiState.Opening || (it.done ?: 0f) > 0f }
+            assertTrue(checkNotNull((opening as GuideUiState.Opening).done) < 1f)
         }
 
     @Test
     fun `leaving a guide while it's first read through stops the reading, which keeps nothing`() =
         readingTest {
             val reader = reader(hugeFile())
-            reader.state.first { it !is GuideUiState.Opening || it.done > 0f }
+            reader.state.first { it !is GuideUiState.Opening || (it.done ?: 0f) > 0f }
             val reading = reader.viewModelScope.coroutineContext.job
 
             readers.clear()
@@ -406,21 +406,32 @@ class GuideViewModelTest {
         }
 
     @Test
-    fun `a guide that can't be opened says why`() = readingTest {
+    fun `a guide that can't be opened says why, under its title`() = readingTest {
         val binary =
             File(folder.root, "Binary.txt").apply {
                 writeBytes(byteArrayOf(0x50, 0x4B, 3, 4, 0, 0))
             }
 
         assertEquals(
-            GuideUiState.Failed(OpenFailure.Missing, "Gone.txt"),
+            GuideUiState.Failed(OpenFailure.Missing, "Gone"),
             reader(File(folder.root, "Gone.txt")).state.first { it is GuideUiState.Failed },
         )
         assertEquals(
-            GuideUiState.Failed(OpenFailure.Damaged, "Binary.txt"),
+            GuideUiState.Failed(OpenFailure.Damaged, "Binary"),
             reader(binary).state.first { it is GuideUiState.Failed },
         )
     }
+
+    @Test
+    fun `a guide whose index can't be kept, as with no room left for it, opens all the same`() =
+        readingTest {
+            // Where indexes are kept can't be written to.
+            File(folder.root, "guides").writeText("Not a folder")
+
+            val reading = reader(starfallFile()).reading()
+
+            assertEquals(lines.size, reading.total)
+        }
 
     /** Waits for a save the app's scope makes on the database's own threads. */
     private suspend fun TestScope.savedSoon(saved: suspend () -> Boolean) {

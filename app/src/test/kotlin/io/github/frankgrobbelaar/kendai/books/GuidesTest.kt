@@ -109,6 +109,48 @@ class GuidesTest {
     }
 
     @Test
+    fun `a kept index that makes the whole guide one line is deleted, and the guide read again`() =
+        runTest {
+            val file = write("Starfall.txt", SampleGuides.starfall())
+            val lines = open(file).use { it.index.lines }
+            val kept = File(cache, "starfall.index")
+            val forged =
+                GuideIndex(
+                    length = file.length(),
+                    modified = file.lastModified(),
+                    encoding = GuideEncoding.Utf8,
+                    starts = intArrayOf(0, file.length().toInt()),
+                    columns = 80,
+                    sections = emptyList(),
+                    sectionsFrom = SectionsFrom.None,
+                    headings = IntArray(0),
+                )
+            fun forge() = DataOutputStream(kept.outputStream()).use(forged::write)
+
+            forge()
+            // Read through again, it's too long for a kendai of little memory, which keeps nothing.
+            assertEquals(
+                Opening.Failed(OpenFailure.TooBig),
+                Guides(cache, mostLines = 10).open(file.path, "starfall"),
+            )
+            assertFalse(kept.exists())
+            forge()
+            open(file).use { assertEquals(lines, it.index.lines) }
+        }
+
+    @Test
+    fun `a guide of long lines says how far it has read all the way through`() = runTest {
+        val file = write("Long lines.txt", List(1_000) { "hay ".repeat(1_000) }.joinToString("\n"))
+        val done = mutableListOf<Float>()
+
+        guides.open(file.path, "long lines", onProgress = done::add).let {
+            (it as Opening.Ready).book.close()
+        }
+
+        assertTrue(done.last() > 0.75f)
+    }
+
+    @Test
     fun `only the indexes of the guides read last are kept`() = runTest {
         repeat(22) { n ->
             now += 1_000
@@ -204,6 +246,7 @@ class GuidesTest {
             DataInputStream(ByteArrayInputStream(bytes)).use {
                 GuideIndex.read(it, length, modified)
             }
+        fun readLongest(bytes: ByteArray, length: Long) = read(bytes, length).lines
         fun index(starts: IntArray, sections: List<GuideSection> = emptyList(), length: Long = 12) =
             GuideIndex(
                 length = length,
@@ -225,6 +268,22 @@ class GuidesTest {
         assertThrows(IOException::class.java) { read(bytesOf(index(intArrayOf(0, 4, 40)))) }
         assertThrows(IOException::class.java) {
             read(bytesOf(index(intArrayOf(0, 4, 12), listOf(GuideSection(5, null, "Late")))))
+        }
+        // A byte-order mark is three bytes at most, and no line is longer than kendai splits them.
+        val longest = LONGEST_LINE + 5
+        assertThrows(IOException::class.java) { read(bytesOf(index(intArrayOf(4, 8, 12)))) }
+        assertEquals(
+            1,
+            readLongest(
+                bytesOf(index(intArrayOf(3, 3 + longest), length = 3L + longest)),
+                3L + longest,
+            ),
+        )
+        assertThrows(IOException::class.java) {
+            readLongest(
+                bytesOf(index(intArrayOf(0, longest + 1), length = longest + 1L)),
+                longest + 1L,
+            )
         }
         // An index of the guide as it was, before it changed, isn't read at all.
         assertThrows(IOException::class.java) { read(good, length = 13) }

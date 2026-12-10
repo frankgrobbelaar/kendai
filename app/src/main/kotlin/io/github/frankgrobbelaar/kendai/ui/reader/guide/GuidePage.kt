@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -20,11 +21,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
@@ -40,8 +43,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.books.GuideIndex
@@ -58,8 +63,8 @@ import kotlinx.collections.immutable.ImmutableList
 /**
  * How a guide is set on the screen: in [style], its rows of text [rowHeight] pixels tall, starting
  * [margin] in from the left of a block [width] pixels wide, so its usual lines sit in the middle; a
- * longer one runs on to the right before it wraps. Zoomed in, the block is wider than the [screen],
- * and pans across it.
+ * longer one runs on to the right before it wraps, [perRow] columns to a row. Zoomed in, the block
+ * is wider than the [screen], and pans across it.
  */
 @Immutable
 internal class GuideLayout(
@@ -71,6 +76,7 @@ internal class GuideLayout(
     /** How wide each of the guide's columns is, in pixels. */
     val column: Float,
     val width: Int,
+    val perRow: Int,
     val screen: Int,
     /** The type's size, in pixels, as it's set. */
     val size: Float,
@@ -82,6 +88,19 @@ internal class GuideLayout(
     /** How far the block pans: how much wider than the screen it is, in pixels. */
     val reach: Float
         get() = (width - screen).coerceAtLeast(0).toFloat()
+
+    /**
+     * The row of its line the letter at [column] of it is on, as near as can be told before the
+     * line is set: it wraps between words, which can take it a little further down.
+     */
+    fun rowOf(column: Int): Int = column / perRow
+
+    /**
+     * How far across the guide, in its columns, to pan to bring the letter at [column] of its line
+     * [fromLeft] pixels across the screen, as near as [rowOf] can tell where it is in its row.
+     */
+    fun acrossTo(column: Int, fromLeft: Float): Float =
+        (start + column % perRow * this.column - fromLeft) / this.column
 }
 
 /**
@@ -109,13 +128,15 @@ internal fun rememberGuideLayout(columns: Int, width: Dp, zoomed: Float?): Guide
             // The guide's columns and one more, in the middle of the room.
             val start =
                 GUTTER.toPx() + ((screen - GUTTER.toPx() * 2 - line - column) / 2).coerceAtLeast(0f)
+            val block = maxOf(screen.roundToInt(), line + GUTTER.roundToPx() * 2)
             GuideLayout(
                 style = style,
                 rowHeight = rowHeight,
                 margin = start.toDp(),
                 start = start,
                 column = column,
-                width = maxOf(screen.roundToInt(), line + GUTTER.roundToPx() * 2),
+                width = block,
+                perRow = ((block - start - GUTTER.toPx()) / column).toInt().coerceAtLeast(1),
                 screen = screen.roundToInt(),
                 size = size,
                 fitted = fitted,
@@ -144,11 +165,15 @@ private fun Density.fittedSize(measurer: TextMeasurer, columns: Int, room: Float
     return size
 }
 
-/** A guide's type, [size] pixels large, in rows all as tall as each other. */
+/**
+ * A guide's type, [size] pixels large, in rows all as tall as each other, each set left to right
+ * unless its letters run the other way.
+ */
 private fun Density.guideStyle(size: Float): TextStyle =
     WashiText.Guide.copy(
         fontSize = size.toSp(),
         lineHeight = (size * SPACING).toSp(),
+        textDirection = TextDirection.ContentOrLtr,
         // Every row as tall as the others, the first and last of a line too, so turning a screen
         // can count in rows.
         lineHeightStyle =
@@ -217,38 +242,46 @@ internal fun GuidePage(
     val density = LocalDensity.current
     val pinch =
         remember(scroll, zoom, density) {
-            Pinchable { factor, focus ->
-                scroll.keepAt(focus.y)
-                zoom.zoomBy(factor, focus.x, density)
+            object : Pinchable {
+                override fun zoomBy(factor: Float, focus: Offset) {
+                    // The line under the fingers stays there as the rows change height, if they do.
+                    if (zoom.zoomBy(factor, focus.x, density)) scroll.keepAt(focus.y)
+                }
+
+                override fun pinchEnded() = zoom.pinchEnded(density)
             }
         }
-    Box(
-        modifier
-            .clipToBounds()
-            .pinchToZoom(pinch)
-            // E-ink pans a screen at a time instead, as a swipe does, as sliding smears.
-            .scrollable(
-                zoom.panning,
-                Orientation.Horizontal,
-                enabled = !eink && layout.reach > 0f,
-                reverseDirection = true,
-            )
-    ) {
-        // E-ink turns a screen at a time instead of scrolling.
-        LazyColumn(
-            state = scroll.list,
-            modifier = Modifier.panned(zoom, layout.width),
-            userScrollEnabled = !eink,
-        ) {
-            items(count = lines.count, key = { it }) { line ->
-                GuideLine(
-                    line = line,
-                    lines = lines,
-                    layout = layout,
-                    found = found?.takeIf { line in it.line..it.endLine },
-                    onLink = onLink,
-                    actions = actions,
+    // A guide is set left to right, as it was drawn, whatever the language: its tables and
+    // pictures keep their columns.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            modifier
+                .clipToBounds()
+                .pinchToZoom(pinch)
+                // E-ink pans a screen at a time instead, as a swipe does, as sliding smears.
+                .scrollable(
+                    zoom.panning,
+                    Orientation.Horizontal,
+                    enabled = !eink && layout.reach > 0f,
+                    reverseDirection = true,
                 )
+        ) {
+            // E-ink turns a screen at a time instead of scrolling.
+            LazyColumn(
+                state = scroll.list,
+                modifier = Modifier.panned(zoom, layout.width),
+                userScrollEnabled = !eink,
+            ) {
+                items(count = lines.count, key = { it }) { line ->
+                    GuideLine(
+                        line = line,
+                        lines = lines,
+                        layout = layout,
+                        found = found?.takeIf { line in it.line..it.endLine },
+                        onLink = onLink,
+                        actions = actions,
+                    )
+                }
             }
         }
     }

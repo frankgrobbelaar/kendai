@@ -49,6 +49,9 @@ internal sealed interface PageMover {
 internal fun interface Pinchable {
     /** Zooms in by [factor], or out for less than 1, keeping what's under [focus] there. */
     fun zoomBy(factor: Float, focus: Offset)
+
+    /** The fingers are lifted, and the pinch is over. */
+    fun pinchEnded() = Unit
 }
 
 /** What a book's pages do as they're pinched and double-tapped. */
@@ -58,21 +61,27 @@ internal interface Zoomable : Pinchable {
 }
 
 /**
- * Pinching zooms [pages]. It looks at touches before what's under them does, and takes them as soon
- * as two fingers are down, so the pages don't scroll or turn under the pinch.
+ * Pinching zooms [pages], and says when it's over. It looks at touches before what's under them
+ * does, and takes them as soon as two fingers are down, so the pages don't scroll or turn under the
+ * pinch.
  */
 internal fun Modifier.pinchToZoom(pages: Pinchable): Modifier =
     pointerInput(pages) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var pinched = false
             do {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 if (event.changes.count { it.pressed } >= 2) {
                     val factor = event.calculateZoom()
-                    if (factor != 1f) pages.zoomBy(factor, event.calculateCentroid())
+                    if (factor != 1f) {
+                        pages.zoomBy(factor, event.calculateCentroid())
+                        pinched = true
+                    }
                     event.changes.forEach { if (it.positionChanged()) it.consume() }
                 }
             } while (event.changes.any { it.pressed })
+            if (pinched) pages.pinchEnded()
         }
     }
 

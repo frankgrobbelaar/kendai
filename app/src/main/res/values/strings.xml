@@ -266,6 +266,15 @@
     <string name="reader_hide_bar">Hide the page bar</string>
     <string name="reader_guide_reading">Reading the guide through… %d%%</string>
     <string name="reader_guide_reading_once">Only this once: the next time, it opens at once.</string>
+    <string name="reader_guide_opening">Opening the guide…</string>
+    <string name="reader_guide_missing_title">This guide isn\'t where it was</string>
+    <string name="reader_guide_missing_body">Kendai couldn\'t find %s. It may have been moved or deleted; the library looks again when you pull it down.</string>
+    <string name="reader_guide_not_yet_title">Kendai can\'t open this guide yet</string>
+    <string name="reader_guide_not_yet_body">%s is saved as UTF-16, which kendai doesn\'t read yet. Saved again as UTF-8, it opens.</string>
+    <string name="reader_guide_damaged_title">Kendai can\'t read this guide</string>
+    <string name="reader_guide_damaged_body">%s isn\'t plain text, or is damaged. Another app may be able to open it.</string>
+    <string name="reader_guide_too_big_title">This guide is too big to open</string>
+    <string name="reader_guide_too_big_body">%s has more lines than kendai can keep track of on this device.</string>
 
     <string name="read_aloud">Read aloud</string>
     <string name="read_aloud_play">Play</string>

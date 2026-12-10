@@ -70,41 +70,24 @@ class GuideSearch(
     /** The words at [range] of the [window]'s text. */
     private fun foundAt(window: LineWindow, range: IntRange): GuideFound {
         val line = window.lineAt(range.first)
-        val column = range.first - window.startOf(line)
         val endLine = window.lineAt(range.last)
-        val endColumn = range.last - window.startOf(endLine) + 1
-        // The line, and the next if there's one, as the snippet shows them.
-        val text = window.text.substring(window.startOf(line), window.startOf(line + 2) - 1)
-        val shown = window.startOf(line + 1) - 1 - window.startOf(line)
-        // Words that run on past the next line are shown as far as it goes.
-        val wordsEnd =
-            when (endLine) {
-                line -> endColumn
-                line + 1 -> shown + 1 + endColumn
-                else -> text.length
-            }.coerceAtMost(text.length)
         val first = window.first + line
         return GuideFound(
             line = first,
-            column = column,
+            column = range.first - window.startOf(line),
             endLine = window.first + endLine,
-            endColumn = endColumn,
+            endColumn = range.last - window.startOf(endLine) + 1,
             section = guide.index.sectionAt(first),
-            snippet =
-                Snippet(
-                    before = text.substring(0, column),
-                    words = text.substring(column, wordsEnd),
-                    after = text.substring(wordsEnd),
-                ),
+            snippet = window.snippetOf(line, range),
         )
     }
 }
 
 /**
  * The lines of a guide being searched, read in order with [reader] and decoded as [encoding] says:
- * a block of them, and a few after it, for words that run on from the block's last line into the
- * next block's first lines. They're one [text], each line followed by a line break, so no text is
- * made of each line.
+ * a block of them, some dozens of kilobytes however long they are, and a few after it, for words
+ * that run on from the block's last line into the next block's first lines. They're one [text],
+ * each line followed by a line break, so no text is made of each line.
  */
 private class LineWindow(
     private val reader: LineReader,
@@ -131,18 +114,60 @@ private class LineWindow(
         return if (found >= 0) found else -found - 2
     }
 
-    /** Reads up to the end of the next block, and a few lines after it; where the block ends. */
+    /**
+     * Reads up to the end of the next block, of [LETTERS] letters or so, and [BLOCK] lines at most,
+     * and a few lines after it; where the block ends. The lines read after the block before are
+     * this one's first.
+     */
     fun next(): Int {
-        val end = minOf(count, first + BLOCK)
+        while (first + held < count && hasRoom()) readLine()
+        val end = first + held
         val ahead = minOf(count, end + RUN_ON)
-        while (first + held < ahead) {
-            starts[held++] = text.length
-            val read = reader.read()
-            text.appendShown(reader.bytes, 0, read, encoding)
-            text.appendLine()
-        }
+        while (first + held < ahead) readLine()
         starts[held] = text.length
         return end
+    }
+
+    /** Whether the block takes another line: a first one, and then while it's short of both. */
+    private fun hasRoom(): Boolean = held == 0 || held < BLOCK && text.length < LETTERS
+
+    private fun readLine() {
+        starts[held++] = text.length
+        val length = reader.read()
+        text.appendShown(reader.bytes, 0, length, encoding)
+        text.appendLine()
+    }
+
+    /**
+     * The words at [range] of the [text], which start on line [line] of the lines, as a find shows
+     * them: on their line, and the next if there's one, each cut to [SHOWN] letters about them,
+     * with "…" where it's cut. Words that run on past the next line are shown as far as it goes.
+     */
+    fun snippetOf(line: Int, range: IntRange): Snippet {
+        val shown = StringBuilder()
+        var wordsFrom = 0
+        var wordsTo = -1
+        for (at in line..minOf(line + 1, held - 1)) {
+            if (at > line) shown.append('\n')
+            val start = starts[at]
+            val end = starts[at + 1] - 1
+            // The words' line from half the letters shown before them, and the next from its start,
+            // as far as the words go on it.
+            val middle = if (at == line) range.first - SHOWN / 2 else start
+            val from = middle.coerceIn(start, maxOf(start, end - SHOWN))
+            val to = maxOf(minOf(end, from + SHOWN), minOf(end, range.last + 1))
+            if (from > start) shown.append(CUT)
+            if (at == line) wordsFrom = shown.length + range.first - from
+            shown.append(text, from, to)
+            if (range.last + 1 in from..to) wordsTo = shown.length - (to - range.last - 1)
+            if (to < end) shown.append(CUT)
+        }
+        if (wordsTo < 0) wordsTo = shown.length
+        return Snippet(
+            before = shown.substring(0, wordsFrom),
+            words = shown.substring(wordsFrom, wordsTo),
+            after = shown.substring(wordsTo),
+        )
     }
 
     /** Forgets the lines before line [end], where the next block starts. */
@@ -156,10 +181,18 @@ private class LineWindow(
     }
 
     private companion object {
-        /** How many lines are searched at once: a few dozen kilobytes of a guide. */
+        /**
+         * How many lines are searched at once, at most, and how many letters of them: a few dozen
+         * kilobytes of a guide, a thousand lines of a usual one but fewer that are long.
+         */
         const val BLOCK = 1_000
+        const val LETTERS = 64 * 1024
 
         /** How many lines words can run on into. */
         const val RUN_ON = 4
+
+        /** How many letters of each line a find shows, about the words, and where it's cut. */
+        const val SHOWN = 500
+        const val CUT = "…"
     }
 }

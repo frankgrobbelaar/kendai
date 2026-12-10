@@ -249,20 +249,31 @@ private class CodeSection(val section: GuideSection, val agree: Boolean)
 private class CodeFinder {
     private val codes = HashMap<String, CodePlaces>()
 
+    // One matcher for every line, as a line can be full of codes.
+    private val matcher = SECTION_CODE.toPattern().matcher("")
+
     fun see(line: Seen) {
         if (!line.line.has('[')) return
         val text = line.text
-        var title: String? = null
-        for (found in SECTION_CODE.findAll(text)) {
-            val places = placesOf(found.groupValues[1]) ?: continue
-            val alone = isAlone(text, found.range)
-            if (places.keeps(alone)) {
-                val said = if (alone) title ?: titleOf(line).also { title = it } else ""
-                places.kept +=
-                    CodePlace(line.index, alone, alone && (line.caps || line.ruled), said)
-            }
-            places.count++
+        val found = matcher.reset(text)
+        var first = true
+        var more = found.find()
+        while (more) {
+            val code = text.substring(found.start(1), found.end(1))
+            val range = found.start() until found.end()
+            more = found.find()
+            placesOf(code)?.let { add(line, it, isAlone(text, range, first, last = !more)) }
+            first = false
         }
+    }
+
+    /** The next of a code's [places], on [line], where it's [alone], or not. */
+    private fun add(line: Seen, places: CodePlaces, alone: Boolean) {
+        if (places.keeps(alone)) {
+            val title = if (alone) titleOf(line) else ""
+            places.kept += CodePlace(line.index, alone, alone && (line.caps || line.ruled), title)
+        }
+        places.count++
     }
 
     /** The places of [code], unless it's one more than are kept. */
@@ -523,16 +534,19 @@ private fun keyOf(text: String): String {
 }
 
 /**
- * Whether the code at [range] is alone on its line: at its start, but for rules or numbers, and
- * followed by a title rather than the rest of a sentence, as "[WLK03], with Find" is; or at its
- * end, but for rules.
+ * Whether the code at [range] of [text] is alone on its line: at its start, but for rules or
+ * numbers, and followed by a title rather than the rest of a sentence, as "[WLK03], with Find" is;
+ * or at its end, but for rules. Only the [first] code on a line can be at its start, and only the
+ * [last] at its end, so the rest of the line is looked through only for those, and a line full of
+ * codes takes no longer than any other.
  */
-private fun isAlone(text: String, range: IntRange): Boolean {
+private fun isAlone(text: String, range: IntRange, first: Boolean, last: Boolean): Boolean {
     val next = text.getOrNull(range.last + 1)
     val starts =
-        ALONE_BEFORE.matches(text.substring(0, range.first)) &&
-            (next == null || next.isWhitespace() || next in DECORATION || next == '.')
-    return starts || ALONE_AFTER.matches(text.substring(range.last + 1))
+        first &&
+            (next == null || next.isWhitespace() || next in DECORATION || next == '.') &&
+            ALONE_BEFORE.matches(text.substring(0, range.first))
+    return starts || last && ALONE_AFTER.matches(text.substring(range.last + 1))
 }
 
 /**

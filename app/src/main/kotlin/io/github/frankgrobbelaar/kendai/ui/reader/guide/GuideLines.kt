@@ -24,7 +24,11 @@ class GuideLines internal constructor(private val guide: Guide) {
     val count: Int
         get() = guide.index.lines
 
-    private val kept = LruCache<Int, List<String>>(KEPT_BLOCKS)
+    private val kept =
+        object : LruCache<Int, List<String>>(KEPT_LETTERS) {
+            // A block of long lines takes as much room as many blocks of short ones.
+            override fun sizeOf(key: Int, value: List<String>): Int = value.sumOf { it.length + 1 }
+        }
     private val reading = Mutex()
 
     /** Line [line], counting from 0, if it's been read and is still kept. */
@@ -66,8 +70,12 @@ class GuideLines internal constructor(private val guide: Guide) {
         /** How many lines are read at once: a few screens' worth, some kilobytes. */
         const val BLOCK = 256
 
-        /** How many blocks are kept: a few thousand lines around the place being read. */
-        const val KEPT_BLOCKS = 16
+        /**
+         * How many letters of the blocks are kept, each line counting one more: a few megabytes,
+         * tens of thousands of a usual guide's lines around the place being read, or a few blocks
+         * of long ones.
+         */
+        const val KEPT_LETTERS = 2 * 1024 * 1024
 
         /** How near the end of a block the next one is read ahead of time. */
         const val AHEAD = 96
@@ -75,13 +83,7 @@ class GuideLines internal constructor(private val guide: Guide) {
 }
 
 /**
- * Whether [line] says something in words: two letters or digits at least, as a rule across the page
+ * Whether [line] says something in words: a letter or a digit at least, as a rule across the page
  * or a picture drawn in symbols doesn't.
  */
-internal fun hasWords(line: String): Boolean {
-    var found = 0
-    for (letter in line) {
-        if (letter.isLetterOrDigit() && ++found == 2) return true
-    }
-    return false
-}
+internal fun hasWords(line: String): Boolean = line.any(Char::isLetterOrDigit)

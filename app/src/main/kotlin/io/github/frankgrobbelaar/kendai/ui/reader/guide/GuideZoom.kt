@@ -15,17 +15,28 @@ import androidx.compose.ui.unit.sp
 /**
  * How far a guide is zoomed in, and how far across it the screen is. A guide fits the screen's
  * width until it's pinched; zoomed in, its lines don't wrap to the screen, and the guide pans
- * sideways as one block, so its tables and pictures drawn in symbols stay as they were drawn.
+ * sideways as one block, so its tables and pictures drawn in symbols stay as they were drawn. It
+ * opens [across] that many of its columns.
  */
 @Stable
-internal class GuideZoom(size: Float?, pan: Float = 0f) {
+internal class GuideZoom(size: Float?, across: Float = 0f) {
     /** The size of type the reader zoomed to, in sp; null while the guide fits the width. */
     var size by mutableStateOf(size)
         private set
 
     /** How far across the guide the screen's left edge is, in pixels. */
-    var pan by mutableFloatStateOf(pan)
+    var pan by mutableFloatStateOf(0f)
         private set
+
+    /** How far across the guide to pan to once it's set, in its columns, until it is. */
+    private var goingAcross: Float? = across
+
+    /**
+     * How far across the guide the screen's left edge is, in its columns, which is the same however
+     * large the type's set.
+     */
+    val across: Float
+        get() = layout?.let { pan.coerceIn(0f, it.reach) / it.column } ?: goingAcross ?: 0f
 
     /**
      * The guide as it's set now, which zooming and panning start from, once it's set. Set at a new
@@ -34,10 +45,19 @@ internal class GuideZoom(size: Float?, pan: Float = 0f) {
     var layout: GuideLayout? = null
         set(value) {
             field = value
+            val going = goingAcross
             val kept = anchor
-            if (value != null && kept != null && value.size != kept.size) {
-                pan = (value.start + kept.column * value.column - kept.x).coerceIn(0f, value.reach)
-                anchor = null
+            when {
+                value == null -> Unit
+                going != null -> panTo(going)
+                kept != null && value.size != kept.size -> {
+                    pan =
+                        (value.start + kept.column * value.column - kept.x).coerceIn(
+                            0f,
+                            value.reach,
+                        )
+                    anchor = null
+                }
             }
         }
 
@@ -49,18 +69,41 @@ internal class GuideZoom(size: Float?, pan: Float = 0f) {
 
     /**
      * Zooms in by [factor], or out for less than 1, from the size that fits the width up to the
-     * largest, keeping what's [focus] pixels across the screen where it is. A pinch zooms many
-     * times before the guide is set again, each from the size the one before asked for.
+     * largest, keeping what's [focus] pixels across the screen where it is; whether that changed
+     * the size. A pinch zooms many times before the guide is set again, each from the size the one
+     * before asked for, however little each changes it, and only once it's over does a size about
+     * the one that fits fit again ([pinchEnded]).
      */
-    fun zoomBy(factor: Float, focus: Float, density: Density) {
-        val layout = layout ?: return
+    fun zoomBy(factor: Float, focus: Float, density: Density): Boolean {
+        val layout = layout ?: return false
         val from =
             size?.let { with(density) { it.sp.toPx() } }?.coerceIn(layout.fitted, layout.largest)
-        val to = ((from ?: layout.fitted) * factor).coerceIn(layout.fitted, layout.largest)
-        if (to == (from ?: layout.fitted)) return
-        anchor =
-            Anchor(column = (pan + focus - layout.start) / layout.column, x = focus, layout.size)
-        size = if (to <= layout.fitted * FITS) null else with(density) { to.toSp().value }
+                ?: layout.fitted
+        val to = (from * factor).coerceIn(layout.fitted, layout.largest)
+        if (to == from) return false
+        val shown = pan.coerceIn(0f, layout.reach)
+        anchor = Anchor(column = (shown + focus - layout.start) / layout.column, focus, layout.size)
+        size = with(density) { to.toSp().value }
+        return true
+    }
+
+    /** A pinch is over: zoomed in no more than a hair, the guide fits the width again. */
+    fun pinchEnded(density: Density) {
+        val layout = layout ?: return
+        val zoomed = size?.let { with(density) { it.sp.toPx() } } ?: return
+        if (zoomed <= layout.fitted * FITS) size = null
+    }
+
+    /** Pans to [across] the guide's columns, no further than the guide reaches past the screen. */
+    fun panTo(across: Float) {
+        anchor = null
+        val layout = layout
+        if (layout == null) {
+            goingAcross = across
+        } else {
+            goingAcross = null
+            pan = (across * layout.column).coerceIn(0f, layout.reach)
+        }
     }
 
     /** Pans by [by] pixels, no further than the guide reaches past the screen; says how far. */
@@ -92,8 +135,8 @@ internal class GuideZoom(size: Float?, pan: Float = 0f) {
         /** Keeps the zoom as the phone turns, and while Android stops kendai in the background. */
         val saver =
             listSaver<GuideZoom, Float>(
-                save = { listOf(it.size ?: 0f, it.pan) },
-                restore = { (size, pan) -> GuideZoom(size.takeIf { it > 0f }, pan) },
+                save = { listOf(it.size ?: 0f, it.across) },
+                restore = { (size, across) -> GuideZoom(size.takeIf { it > 0f }, across) },
             )
 
         /** As near to the size that fits as this counts as fitting. */
@@ -102,7 +145,10 @@ internal class GuideZoom(size: Float?, pan: Float = 0f) {
     }
 }
 
-/** A guide's zoom, at [size] in sp as it opens, or fitting the width if that's null. */
+/**
+ * A guide's zoom, at [size] in sp as it opens, or fitting the width if that's null, and [across]
+ * that many of its columns.
+ */
 @Composable
-internal fun rememberGuideZoom(size: Float?): GuideZoom =
-    rememberSaveable(saver = GuideZoom.saver) { GuideZoom(size) }
+internal fun rememberGuideZoom(size: Float?, across: Float): GuideZoom =
+    rememberSaveable(saver = GuideZoom.saver) { GuideZoom(size, across) }

@@ -106,7 +106,8 @@ class Guides(
         try {
             keeping.withLock { keep(index, kept) }
         } catch (e: IOException) {
-            // The guide opens all the same, and is read through again the next time.
+            // The guide opens all the same, as when there's no room left to keep its index, and is
+            // read through again the next time.
             Log.w(TAG, "Couldn't keep ${file.name}'s index", e)
         }
         return index
@@ -119,7 +120,9 @@ class Guides(
                 GuideIndex.read(it, file.length(), file.lastModified())
             }
         } catch (_: IOException) {
-            // Damaged, from an older kendai, or of the guide before it changed: it's made again.
+            // Damaged, from an older kendai, or of the guide before it changed: it's let go, and
+            // made again.
+            kept.delete()
             null
         }
     }
@@ -158,7 +161,7 @@ class Guides(
         /**
          * How many bytes of the memory kendai can have there are for each line of a guide: its
          * start takes 4 bytes of the index, so the index takes a sixteenth of the memory at most,
-         * and three sixteenths for the moment it grows. That's over 4 million lines in 256 MB,
+         * and about two sixteenths for the moment it grows. That's over 4 million lines in 256 MB,
          * where a long guide has a few hundred thousand.
          */
         const val MEMORY_PER_LINE = 64
@@ -186,12 +189,18 @@ internal fun indexed(
                 onRead(SCAN_SHARE * read / length.coerceAtLeast(1))
             }
         }
-    val lines = scan.starts.size - 1
+    val starts = scan.starts
+    val lines = starts.size - 1
     val finder = SectionFinder(lines, scan.encoding)
-    LineReader(file, scan.starts::get, lines).use { reader ->
+    LineReader(file, starts::get, lines).use { reader ->
+        var nextLine = PROGRESS_LINES
+        var nextByte = PROGRESS_BYTES
         for (line in 0 until lines) {
-            if (line > 0 && line % PROGRESS_LINES == 0) {
-                onRead(SCAN_SHARE + (1 - SCAN_SHARE) * line / lines)
+            val at = starts[line]
+            if (line >= nextLine || at >= nextByte) {
+                onRead(SCAN_SHARE + (1 - SCAN_SHARE) * at / length.coerceAtLeast(1))
+                nextLine = line + PROGRESS_LINES
+                nextByte = at + PROGRESS_BYTES
             }
             val read = reader.read()
             finder.add(reader.bytes, read)
@@ -216,8 +225,12 @@ internal fun indexed(
  */
 private const val SCAN_SHARE = 0.3f
 
-/** How many lines are read for its sections between saying how far it's got. */
+/**
+ * How many lines are read for its sections, or how many bytes of them, as long lines take longer,
+ * between saying how far it's got, which can stop it.
+ */
 private const val PROGRESS_LINES = 4_096
+private const val PROGRESS_BYTES = 1024 * 1024
 
 /**
  * A guide open for reading: its text [file], and its [index]. Its lines are read from the file as

@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import com.sun.management.ThreadMXBean
+import java.lang.management.ManagementFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -209,13 +211,29 @@ class GuideSectionsTest {
 
     @Test(timeout = 5_000)
     fun `contents with long runs of spaces in them are read in good time`() {
-        val wide = "ab" + " ".repeat(LONGEST_LINE - 6) + "cd"
+        // Each ends in a digit, so a page number is looked for after the gap, but isn't there.
+        val wide = "ab" + " ".repeat(LONGEST_LINE - 6) + "c1"
         val text = buildString {
             appendLine("Contents")
-            repeat(100) { appendLine(wide) }
+            repeat(200) { appendLine(wide) }
         }
 
         assertEquals(SectionsFrom.None, sectionsOf(text).from)
+    }
+
+    @Test
+    fun `lines full of codes take no more to read through than their codes do`() {
+        val line = "[ab]".repeat(1_000).toByteArray()
+        val lines = MEGABYTE / line.size
+        val finder = SectionFinder(lines, GuideEncoding.Utf8)
+        val threads = ManagementFactory.getThreadMXBean() as ThreadMXBean
+        val before = threads.currentThreadAllocatedBytes
+
+        repeat(lines) { finder.add(line, line.size) }
+        finder.finish()
+
+        val allocated = threads.currentThreadAllocatedBytes - before
+        assertTrue("$allocated bytes", allocated < MEGABYTE * MOST_PER_BYTE)
     }
 
     @Test
@@ -260,5 +278,12 @@ class GuideSectionsTest {
         assertEquals(23..29, links.single().range)
         assertEquals("ITM01", links.single().section.code)
         assertTrue(index.linksIn("No codes here").isEmpty())
+    }
+
+    private companion object {
+        const val MEGABYTE = 1024 * 1024
+
+        /** The most bytes reading a guide through allocates for each of its bytes. */
+        const val MOST_PER_BYTE = 100
     }
 }

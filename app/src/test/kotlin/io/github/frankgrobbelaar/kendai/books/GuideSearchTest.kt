@@ -52,6 +52,33 @@ class GuideSearchTest {
     }
 
     @Test
+    fun `a search through long lines says how far it's got as it goes`() = runTest {
+        val hay = "hay ".repeat(1_000)
+        guideOf(List(400) { hay }.joinToString(NEW_LINE) + NEW_LINE + "needle").use { guide ->
+            val searched = guide.search("needle")
+
+            assertTrue(searched.size >= 10)
+            assertEquals(1, searched.sumOf { it.found.size })
+        }
+    }
+
+    @Test
+    fun `a find in a long line shows some five hundred letters around it, and of the next line`() =
+        runTest {
+            val hay = "hay ".repeat(1_000)
+            val text = "hay ".repeat(500) + "needle " + "hay ".repeat(498) + NEW_LINE + hay
+            guideOf(text).use { guide ->
+                val snippet = guide.search("needle").flatMap { it.found }.single().snippet
+                val (found, next) = (snippet.before + snippet.words + snippet.after).split(NEW_LINE)
+
+                assertEquals("needle", snippet.words)
+                assertTrue(snippet.before.startsWith("…"))
+                assertTrue(found.endsWith("…") && found.length in SHOWN)
+                assertTrue(next.endsWith("…") && next.length in SHOWN)
+            }
+        }
+
+    @Test
     fun `words are found across lines, as if the lines ran on`() = runTest {
         val text = SampleGuides.starfall()
         val lines = text.lines()
@@ -116,5 +143,12 @@ class GuideSearchTest {
 
             assertEquals(listOf("Café"), found.map { it.snippet.words })
         }
+    }
+
+    private companion object {
+        const val NEW_LINE = "\n"
+
+        /** About how many letters of a long line a find shows. */
+        val SHOWN = 400..600
     }
 }

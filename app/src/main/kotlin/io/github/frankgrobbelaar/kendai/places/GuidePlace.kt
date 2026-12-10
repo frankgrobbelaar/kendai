@@ -6,10 +6,16 @@ import org.readium.r2.shared.util.mediatype.MediaType
 
 /**
  * Where a plain-text guide was left: the line at the top of the screen, counting from 0, how far
- * [down] it the screen's top edge is, in rows of text, as a line that wraps has more than one, and
- * the [size] of type, in sp, the reader zoomed the guide to; null while it fits the screen.
+ * [down] it the screen's top edge is, in rows of text, as a line that wraps has more than one, the
+ * [size] of type, in sp, the reader zoomed the guide to, null while it fits the screen, and how far
+ * [across] the guide the screen's left edge is, in its columns, as it pans while it's zoomed in.
  */
-data class GuidePlace(val line: Int, val down: Float = 0f, val size: Float? = null)
+data class GuidePlace(
+    val line: Int,
+    val down: Float = 0f,
+    val size: Float? = null,
+    val across: Float = 0f,
+)
 
 /**
  * The place as Readium's locator, in a guide of [lines] lines, saying it's [through] that share of
@@ -25,7 +31,11 @@ fun GuidePlace.toLocator(lines: Int, through: Double = (line + 1.0) / lines.coer
                 position = line + 1,
                 totalProgression = through.coerceIn(0.0, 1.0),
                 otherLocations =
-                    listOfNotNull(DOWN to down.toDouble(), size?.let { SIZE to it.toDouble() })
+                    listOfNotNull(
+                            DOWN to down.toDouble(),
+                            size?.let { SIZE to it.toDouble() },
+                            across.takeIf { it > 0f }?.let { ACROSS to it.toDouble() },
+                        )
                         .toMap(),
             ),
     )
@@ -43,6 +53,7 @@ fun Locator.toGuidePlace(): GuidePlace? {
         line = (line - 1).coerceAtLeast(0),
         down = number(DOWN)?.coerceAtLeast(0f) ?: 0f,
         size = number(SIZE)?.takeIf { it > 0f },
+        across = number(ACROSS)?.coerceAtLeast(0f) ?: 0f,
     )
 }
 
@@ -50,3 +61,4 @@ private val GUIDE = checkNotNull(Url("guide"))
 private const val LINE = "line="
 private const val DOWN = "down"
 private const val SIZE = "size"
+private const val ACROSS = "across"

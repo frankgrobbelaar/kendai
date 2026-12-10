@@ -15,6 +15,8 @@ class GuideScanTest {
     private fun LineScan.lines(bytes: ByteArray): List<String> =
         (0 until starts.size - 1).map { lineOf(bytes, starts[it], starts[it + 1], encoding) }
 
+    private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+
     private fun linesOf(text: String): List<String> {
         val bytes = text.toByteArray()
         return scan(bytes).lines(bytes)
@@ -98,6 +100,31 @@ class GuideScanTest {
     }
 
     @Test
+    fun `bytes that don't spell a letter count as the marks they show, and against UTF-8`() {
+        // Spelled the long way, half of a pair for UTF-16, and past the last of Unicode's letters:
+        // Android shows each of their bytes as a mark, as their second bytes can't follow their
+        // first.
+        val notLetters =
+            listOf(
+                bytes(0xE0, 0x80, 0x80),
+                bytes(0xED, 0xA0, 0x80),
+                bytes(0xF0, 0x80, 0x80, 0x80),
+                bytes(0xF4, 0x90, 0x80, 0x80),
+            )
+        for (notLetter in notLetters) {
+            val line = List(MARKED) { notLetter }.reduce(ByteArray::plus)
+            // Lines of them, said to be UTF-8, so the guide is as wide as UTF-8 shows them.
+            val guide = UTF8_BOM + List(3) { line }.reduce { all, next -> all + 0x0A + next }
+
+            assertEquals(MARKED * notLetter.size, scan(guide).columns)
+        }
+        val marked =
+            "é".repeat(MARKED * 10).toByteArray() +
+                List(MARKED) { notLetters[0] }.reduce(ByteArray::plus)
+        assertEquals(GuideEncoding.Windows1252, scan(marked).encoding)
+    }
+
+    @Test
     fun `UTF-16 isn't read yet, and a file with nul bytes isn't text`() {
         val utf16 = "Guide".toByteArray(Charsets.UTF_16LE)
 
@@ -168,5 +195,12 @@ class GuideScanTest {
         assertEquals(30, scan(accented).columns)
         assertEquals(30, scan(stray.reduce { all, line -> all + 0x0A + line }).columns)
         assertEquals(29, scan(tabbed).columns)
+    }
+
+    private companion object {
+        /** How many letters, or what aren't, a line of a test has. */
+        const val MARKED = 20
+
+        val UTF8_BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
     }
 }
