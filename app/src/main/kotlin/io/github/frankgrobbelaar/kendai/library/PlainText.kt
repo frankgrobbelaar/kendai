@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.library
 
-import java.io.File
+import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.files.bytesAt
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
@@ -9,8 +10,8 @@ import java.nio.charset.CodingErrorAction
 /** What plain text, Markdown and HTML say about themselves, from their first few kilobytes. */
 internal object PlainText {
     /** A guide's first lines, as its cover shows them: a dozen, cut to the cover's width. */
-    fun excerptOf(file: File): String =
-        headOf(file)
+    fun excerptOf(source: Source): String =
+        headOf(source)
             .lineSequence()
             .map { it.trimEnd() }
             .filter { it.isNotBlank() }
@@ -130,8 +131,8 @@ internal object PlainText {
     private fun ByteArray.startsWith(mark: ByteArray): Boolean =
         size >= mark.size && mark.indices.all { this[it] == mark[it] }
 
-    private fun headOf(file: File): String =
-        file.inputStream().use { it.readUpTo(HEAD_BYTES) }.toString(Charsets.UTF_8)
+    private fun headOf(source: Source): String =
+        source.bytesAt(0, HEAD_BYTES).toString(Charsets.UTF_8)
 
     /** The byte order marks text can start with, and the encodings they say. */
     private val MARKS =

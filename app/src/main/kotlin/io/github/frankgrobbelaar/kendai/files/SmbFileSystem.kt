@@ -17,6 +17,7 @@ import com.hierynomus.smbj.common.SMBRuntimeException
 import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.session.Session as SmbSession
 import com.hierynomus.smbj.share.DiskShare
+import com.hierynomus.smbj.share.File as SmbFile
 import com.hierynomus.smbj.share.NamedPipe
 import com.hierynomus.smbj.share.PipeShare
 import io.github.frankgrobbelaar.kendai.servers.Secrets
@@ -37,7 +38,7 @@ interface ListsShares {
 
 /**
  * An SMB share (SMB 2 or 3) through smbj, with one connection kept open and reused. Ported from
- * tansu, which reads and writes through it too; kendai only lists, for now.
+ * tansu, which writes through it too; kendai only lists and reads.
  */
 class SmbFileSystem(
     private val server: Server,
@@ -63,6 +64,20 @@ class SmbFileSystem(
                 .list(smbPath(path))
                 .filter { it.fileName != "." && it.fileName != ".." }
                 .map { entryOf(path, it) }
+        }
+
+    override suspend fun open(path: String): Source =
+        onShare(path) { share ->
+            val file =
+                share.openFile(
+                    smbPath(path),
+                    EnumSet.of(AccessMask.GENERIC_READ),
+                    null,
+                    SMB2ShareAccess.ALL,
+                    SMB2CreateDisposition.FILE_OPEN,
+                    null,
+                )
+            SmbSource(file)
         }
 
     /**
@@ -258,3 +273,25 @@ private inline fun quietly(block: () -> Unit) {
         // The server answered the goodbye with an error: still gone.
     }
 }
+
+/**
+ * A file on the share, read where it's asked, on the connection it was opened on. smbj's failures
+ * become I/O ones, as a source promises.
+ */
+private class SmbSource(private val file: SmbFile) : Source {
+    override val size: Long = smbIo { file.fileInformation.standardInformation.endOfFile }
+
+    override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int = smbIo {
+        file.read(into, position, at, length)
+    }
+
+    override fun close() = smbIo { file.close() }
+}
+
+/** Runs smbj [block], turning its runtime failures into I/O ones. */
+private inline fun <T> smbIo(block: () -> T): T =
+    try {
+        block()
+    } catch (e: SMBRuntimeException) {
+        throw IOException(e)
+    }

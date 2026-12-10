@@ -15,11 +15,14 @@ import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.parentOf
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Finding
 import io.github.frankgrobbelaar.kendai.library.Library
+import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.servers.Servers
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,6 +69,10 @@ data class LibraryUiState(
     val chosen: List<BookItem> = emptyList(),
     /** What the chosen books can be converted into, and which of them can. */
     val conversions: List<Conversion> = emptyList(),
+    /** Whether Home offers to add a server: there's none yet, and the offer wasn't turned down. */
+    val offerServer: Boolean = false,
+    /** A server just added, with the books found on it so far, or null. */
+    val added: ServerAdded? = null,
 ) {
     /** The books the view shows, which Select all chooses. */
     val books: List<BookItem>
@@ -75,6 +82,9 @@ data class LibraryUiState(
                 LibraryView.Folders -> shelf?.books.orEmpty()
             }
 }
+
+/** The server called [name], just added, with the [books] found on it so far. */
+@Immutable data class ServerAdded(val name: String, val books: Int)
 
 /** Converting those of the chosen [books] that can become [into], all [from] one format or not. */
 @Immutable
@@ -86,9 +96,12 @@ class LibraryViewModel(
     private val settings: KendaiSettings,
     private val storageAccess: StorageAccess,
     private val jobs: Jobs,
+    servers: Servers,
     private val saved: SavedStateHandle,
     compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
+    private val serverList =
+        servers.all.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private val view = saved.getStateFlow(VIEW, LibraryView.Home.name).map(LibraryView::valueOf)
     private val folder = saved.getStateFlow<String?>(FOLDER, null)
     private val access = MutableStateFlow(storageAccess.granted())
@@ -98,11 +111,27 @@ class LibraryViewModel(
     private val roots = library.folders.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val recent =
-        library.recentlyAdded
-            .map { books ->
-                books.map { itemOf(it, library::coverOf, where = folderNameOf(it.path)) }
+        combine(library.recentlyAdded, serverList) { books, servers ->
+                books.map { itemOf(it, library::coverOf, where = placeOf(it.path, servers)) }
             }
             .flowOn(compute)
+
+    // A server just added, which the library says how it's going with until it's seen.
+    private val added =
+        saved.getStateFlow<String?>(ADDED, null).flatMapLatest { id ->
+            if (id == null) {
+                flowOf(null)
+            } else {
+                combine(serverList, library.countOn(id)) { servers, books ->
+                    servers.find { it.id == id }?.let { ServerAdded(it.name, books) }
+                }
+            }
+        }
+
+    private val offerServer =
+        combine(serverList, settings.choices) { servers, choices ->
+            servers.isEmpty() && !choices.serverOfferDeclined
+        }
 
     // Worked out only while the folder view is showing, as it goes through every book.
     private val shelf = view.flatMapLatest { view ->
@@ -146,6 +175,9 @@ class LibraryViewModel(
                 )
             }
             .combine(selection) { state, selection -> state.choosing(selection, jobs::targetOf) }
+            .combine(combine(offerServer, added, ::Pair)) { state, (offer, added) ->
+                state.copy(offerServer = offer, added = added)
+            }
             .flowOn(compute)
             .stateIn(
                 viewModelScope,
@@ -167,6 +199,22 @@ class LibraryViewModel(
     fun open(folder: String?) {
         clearSelection()
         saved[FOLDER] = folder
+        // A server's folder is looked through when it's opened, now and then.
+        folder?.let(::serverIdOf)?.let(library::freshen)
+    }
+
+    /** Says how the server with [serverId], just added, is going, until it's seen. */
+    fun announce(serverId: String) {
+        saved[ADDED] = serverId
+    }
+
+    fun dismissAdded() {
+        saved[ADDED] = null
+    }
+
+    /** Stops Home offering to add a server. */
+    fun declineServerOffer() {
+        viewModelScope.launch { settings.declineServerOffer() }
     }
 
     /**
@@ -214,8 +262,10 @@ class LibraryViewModel(
     /** Looks for books again, as a pull on the list asks. */
     fun refresh() {
         refreshing.value = true
+        // A pull looks through the servers too, unlike a look when kendai opens.
+        val servers = roots.value.mapNotNull(::serverIdOf).toSet()
         viewModelScope.launch {
-            library.lookSoon().await()
+            library.lookSoon(servers).await()
             refreshing.value = false
         }
     }
@@ -239,6 +289,7 @@ class LibraryViewModel(
         private const val VIEW = "view"
         private const val FOLDER = "folder"
         private const val SELECTION = "selection"
+        private const val ADDED = "added"
         private const val STOP_AFTER_MILLIS = 5_000L
 
         val Factory = viewModelFactory {
@@ -249,6 +300,7 @@ class LibraryViewModel(
                     settings = container.settings,
                     storageAccess = container.storageAccess,
                     jobs = container.jobs,
+                    servers = container.servers,
                     saved = createSavedStateHandle(),
                 )
             }
@@ -266,8 +318,10 @@ internal fun LibraryUiState.choosing(
 ): LibraryUiState {
     if (selection.isEmpty()) return this
     val chosen = books.filter { it.path in selection }
+    // A book on a server isn't converted where it is: that's left for later.
     val conversions =
         chosen
+            .filter { serverIdOf(it.path) == null }
             .groupBy { targetOf(it.format) }
             .mapNotNull { (into, books) ->
                 into?.let {
@@ -279,4 +333,10 @@ internal fun LibraryUiState.choosing(
         chosen = chosen,
         conversions = conversions,
     )
+}
+
+/** Where the book at [path] is, as a list says: its folder's name, or the name of its server. */
+internal fun placeOf(path: String, servers: List<Server>): String {
+    val serverId = serverIdOf(path) ?: return folderNameOf(path)
+    return servers.find { it.id == serverId }?.name.orEmpty()
 }

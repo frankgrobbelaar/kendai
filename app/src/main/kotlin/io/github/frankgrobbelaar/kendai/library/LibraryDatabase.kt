@@ -92,6 +92,10 @@ abstract class LibraryDao {
 
     @Query("SELECT fingerprint FROM books") abstract suspend fun fingerprints(): List<String>
 
+    /** How many copies there are whose paths start with [prefix], as they change. */
+    @Query("SELECT COUNT(*) FROM copies WHERE substr(path, 1, length(:prefix)) = :prefix")
+    abstract fun countUnder(prefix: String): Flow<Int>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addBook(book: BookEntity)
 
     @Upsert abstract suspend fun putCopy(copy: CopyEntity)

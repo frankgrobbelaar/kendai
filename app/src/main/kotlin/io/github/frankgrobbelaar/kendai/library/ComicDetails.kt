@@ -7,11 +7,10 @@ import io.github.frankgrobbelaar.kendai.books.comicPagesOf
 import io.github.frankgrobbelaar.kendai.books.comicTitleOf
 import io.github.frankgrobbelaar.kendai.books.isComicInfo
 import io.github.frankgrobbelaar.kendai.books.isComicPage
+import io.github.frankgrobbelaar.kendai.files.Source
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 import java.util.zip.ZipException
-import java.util.zip.ZipFile
 
 /**
  * A comic's details, from its `ComicInfo.xml` if it has one, and its first page as the cover,
@@ -19,40 +18,38 @@ import java.util.zip.ZipFile
  * only be read front to back, are gone through once.
  */
 internal object ComicDetails {
-    fun read(file: File, fallback: Details): Found =
-        when (Container.of(file)) {
+    fun read(source: Source, fallback: Details): Found =
+        when (Container.of(source)) {
             Container.Zip ->
                 try {
-                    fromZip(file, fallback)
+                    Zip.of(source).use { fromZip(it, fallback) }
                 } catch (_: IllegalArgumentException) {
                     // Names that aren't UTF-8, from an old ZIP made on Windows: libarchive reads
                     // them.
-                    fromArchive(file, fallback)
+                    fromArchive(source, fallback)
                 } catch (_: ZipException) {
                     // Names Android refuses, such as "../page.jpg": libarchive reads them too.
-                    fromArchive(file, fallback)
+                    fromArchive(source, fallback)
                 }
             Container.Rar,
             Container.SevenZip,
-            Container.Tar -> fromArchive(file, fallback)
+            Container.Tar -> fromArchive(source, fallback)
             Container.Pdf,
             null -> Found(fallback)
         }
 
-    private fun fromZip(file: File, fallback: Details): Found =
-        ZipFile(file).use { zip ->
-            val files = zip.entries().asSequence().filter { !it.isDirectory }.toList()
-            val info = files.find { isComicInfo(it.name) }?.let { zip.bytesOf(it) }
-            val cover = comicPagesOf(files.map { it.name }).firstOrNull()?.let(zip::getEntry)
-            Found(detailsOf(info, fallback), cover?.let(zip::coverOf))
-        }
+    private fun fromZip(zip: Zip, fallback: Details): Found {
+        val info = zip.names.find(::isComicInfo)?.let(zip::bytesOf)
+        val cover = comicPagesOf(zip.names).firstOrNull()?.let(zip::coverOf)
+        return Found(detailsOf(info, fallback), cover)
+    }
 
     /** Goes through the archive once, keeping the first page in page order, wherever it is. */
-    private fun fromArchive(file: File, fallback: Details): Found {
+    private fun fromArchive(source: Source, fallback: Details): Found {
         var first: String? = null
         var cover: ByteArray? = null
         var info: ByteArray? = null
-        Libarchive.Reader(file).use { reader ->
+        Libarchive.Reader.of(source).use { reader ->
             while (reader.next()) {
                 if (!reader.isFile) continue
                 val name = reader.name
@@ -76,7 +73,7 @@ internal object ComicDetails {
 
     /**
      * The current entry as a cover, or null if it's too big to keep, whatever its header claims, or
-     * can't be read. A comic without its cover keeps the rest of its details, as [coverOf] has it.
+     * can't be read. A comic without its cover keeps the rest of its details, as a ZIP's does.
      */
     private fun Libarchive.Reader.cover(): ByteArray? =
         try {

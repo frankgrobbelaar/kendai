@@ -1,0 +1,117 @@
+package io.github.frankgrobbelaar.kendai.files
+
+import java.io.EOFException
+import java.io.File
+import java.io.IOException
+import kotlin.random.Random
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ReadAheadTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private val bytes = Random(8).nextBytes(3 * MB)
+
+    @Test
+    fun `a file on the device reads whole, as a stream, and fails past its end`() {
+        val file = File(folder.root, "book").apply { writeBytes(bytes) }
+        FileSource(file).use { source ->
+            assertEquals(bytes.size.toLong(), source.size)
+            assertArrayEquals(bytes.copyOfRange(100, 200), source.bytesAt(100, 100))
+            assertArrayEquals(
+                bytes.copyOfRange(bytes.size - 10, bytes.size),
+                source.bytesAt(bytes.size - 10L, 100),
+            )
+            val stream = source.inputStream(start = 1000)
+            assertEquals(10L, stream.skip(10))
+            assertEquals(bytes[1010].toInt() and 0xFF, stream.read())
+            assertThrows(EOFException::class.java) {
+                source.readFully(bytes.size - 10L, ByteArray(20))
+            }
+        }
+    }
+
+    @Test
+    fun `what's held isn't asked for again, and what's next is asked for ahead`() {
+        val server = CountingSource(bytes)
+        val ahead = ReadAhead(server)
+
+        assertArrayEquals(bytes.copyOfRange(0, 100), ahead.bytesAt(0, 100))
+        assertArrayEquals(bytes.copyOfRange(5000, 9000), ahead.bytesAt(5000, 4000))
+        assertEquals(1, server.reads)
+        assertEquals(64L * KB, server.read)
+
+        // Reading on from there asks for twice as much, then twice as much again.
+        val asked = mutableListOf(server.read)
+        ahead.bytesAt(64L * KB, 10)
+        asked += server.read
+        ahead.bytesAt(192L * KB, 10)
+        asked += server.read
+        assertEquals(listOf(64L * KB, 192L * KB, 448L * KB), asked)
+        assertEquals(server.read, ahead.asked)
+    }
+
+    @Test
+    fun `a read that's too big to keep is read straight through, once`() {
+        val server = CountingSource(bytes)
+        val ahead = ReadAhead(server)
+
+        assertArrayEquals(bytes.copyOfRange(10, 20 + 2 * MB), ahead.bytesAt(10, 2 * MB + 10))
+        assertEquals(2L * MB + 10, server.read)
+    }
+
+    @Test
+    fun `past its limit, a read fails rather than download the book`() {
+        val ahead = ReadAhead(CountingSource(bytes), limitBytes = 256L * KB)
+
+        ahead.bytesAt(0, 100)
+        val failure = assertThrows(IOException::class.java) { ahead.bytesAt(MB.toLong(), 300 * KB) }
+        assertTrue(failure.message.orEmpty().contains("without downloading"))
+    }
+
+    @Test
+    fun `a server that stops answering is noted, and closing twice closes its file once`() {
+        val server = CountingSource(bytes)
+        val ahead = ReadAhead(server)
+        server.failing = true
+
+        assertThrows(IOException::class.java) { ahead.bytesAt(0, 10) }
+        assertTrue(ahead.failure != null)
+        ahead.close()
+        ahead.close()
+        assertEquals(1, server.closes)
+    }
+
+    @Test
+    fun `reading from what's held never waits on the server, which is asked between tries`() {
+        var inside = false
+        val server = CountingSource(bytes, refusing = { inside })
+        val ahead = ReadAhead(server)
+        val places = listOf(0L, MB.toLong(), 2L * MB, 100L)
+        var tries = 0
+
+        val read = ahead.fromHeld { held ->
+            tries++
+            inside = true
+            try {
+                places.map { held.bytesAt(it, 10).toList() }
+            } finally {
+                inside = false
+            }
+        }
+
+        assertEquals(places.map { bytes.copyOfRange(it.toInt(), it.toInt() + 10).toList() }, read)
+        // Each try misses the next place it hadn't read, until it misses none.
+        assertEquals(4, tries)
+    }
+
+    private companion object {
+        const val KB = 1024
+        const val MB = 1024 * KB
+    }
+}

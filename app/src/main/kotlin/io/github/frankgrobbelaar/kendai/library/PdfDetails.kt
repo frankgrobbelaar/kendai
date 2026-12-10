@@ -6,11 +6,17 @@ import android.os.ParcelFileDescriptor
 import androidx.core.graphics.createBitmap
 import io.github.frankgrobbelaar.kendai.books.Container
 import io.github.frankgrobbelaar.kendai.books.pdfTitleOf
+import io.github.frankgrobbelaar.kendai.files.FileSource
+import io.github.frankgrobbelaar.kendai.files.ReadAhead
+import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.files.readFully
 import io.legere.pdfiumandroid.PdfDocument
 import io.legere.pdfiumandroid.PdfPage
 import io.legere.pdfiumandroid.PdfiumCore
+import io.legere.pdfiumandroid.api.PdfiumSource
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import kotlin.math.roundToInt
 
 /**
@@ -18,19 +24,52 @@ import kotlin.math.roundToInt
  * only name the file it was made from, and its first page as the cover.
  */
 internal object PdfDetails {
-    fun read(file: File, fallback: Details): Found {
+    fun read(source: Source, fallback: Details): Found {
         // PDFium is only asked about what really is a PDF.
-        if (Container.of(file) != Container.Pdf) return Found(fallback)
-        return open(file).use { pdf ->
-            val meta = pdf.getDocumentMeta()
-            val details =
-                fallback.copy(
-                    title = pdfTitleOf(meta.title) ?: fallback.title,
-                    author = meta.author?.trim().orEmpty(),
-                )
-            Found(details, coverOf(pdf))
+        if (Container.of(source) != Container.Pdf) return Found(fallback)
+        return when (source) {
+            is FileSource -> open(source.file).use { detailsOf(it, fallback) }
+            // PDFium holds a lock the reader needs while it reads, so a PDF on a server is read
+            // from memory only, never waiting on the network: its start and end, where most of
+            // what PDFium wants is, first, then whatever else it turns out to need.
+            is ReadAhead -> {
+                source.fetch(0, ENDS)
+                source.fetch((source.size - ENDS).coerceAtLeast(0), ENDS)
+                source.fromHeld { held -> open(held).use { detailsOf(it, fallback) } }
+            }
+            else -> open(source).use { detailsOf(it, fallback) }
         }
     }
+
+    private fun detailsOf(pdf: PdfDocument, fallback: Details): Found {
+        val meta = pdf.getDocumentMeta()
+        val details =
+            fallback.copy(
+                title = pdfTitleOf(meta.title) ?: fallback.title,
+                author = meta.author?.trim().orEmpty(),
+            )
+        return Found(details, coverOf(pdf))
+    }
+
+    /** Opens the PDF [source] reads; a read that fails is no bytes, as PDFium has it. */
+    private fun open(source: Source): PdfDocument =
+        PdfiumCore()
+            .newDocument(
+                object : PdfiumSource {
+                    override val length: Long = source.size
+
+                    override fun read(position: Long, buffer: ByteArray, size: Int): Int =
+                        try {
+                            source.readFully(position, buffer, 0, size)
+                            size
+                        } catch (_: IOException) {
+                            0
+                        }
+
+                    // The source belongs to whoever opened it.
+                    override fun close() = Unit
+                }
+            )
 
     /** Opens [file]; the document then owns the descriptor, and closes it. */
     private fun open(file: File): PdfDocument {
@@ -49,6 +88,9 @@ internal object PdfDetails {
         pdf.openPage(0)?.use { page -> pdfPageJpeg(page, WIDTH) }
 
     private const val WIDTH = 480
+
+    /** How much of a server PDF's start and end is read before PDFium opens it. */
+    private const val ENDS = 1024 * 1024
 }
 
 /** [page] drawn [width] wide, as a JPEG. */

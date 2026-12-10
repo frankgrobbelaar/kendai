@@ -1,6 +1,8 @@
 package io.github.frankgrobbelaar.kendai.books
 
-import io.github.frankgrobbelaar.kendai.library.readUpTo
+import io.github.frankgrobbelaar.kendai.files.FileSource
+import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.files.bytesAt
 import java.io.File
 
 /**
@@ -16,8 +18,11 @@ internal enum class Container {
 
     companion object {
         /** What [file] is, or null if it's none of these. */
-        fun of(file: File): Container? {
-            val head = file.inputStream().use { it.readUpTo(HEAD) }
+        fun of(file: File): Container? = FileSource(file).use(::of)
+
+        /** What the file [source] reads is, or null if it's none of these. */
+        fun of(source: Source): Container? {
+            val head = source.bytesAt(0, HEAD)
             return when {
                 head.startsWith(ZIP) -> Zip
                 head.startsWith(RAR) -> Rar

@@ -1,14 +1,14 @@
 package io.github.frankgrobbelaar.kendai.library
 
-import java.io.File
+import io.github.frankgrobbelaar.kendai.files.Source
 
 /**
  * A Kindle book's details and cover, from the headers in its first record: the EXTH records hold
  * the title, the author and which picture is the cover. A book locked with DRM still says these.
  */
 internal object KindleDetails {
-    fun read(file: File, fallback: Details): Found =
-        KindleFile.open(file).use { kindle ->
+    fun read(source: Source, fallback: Details): Found =
+        KindleFile.open(source).use { kindle ->
             val headers = kindle.first
             val title =
                 headers.exth.text(Exth.UPDATED_TITLE)

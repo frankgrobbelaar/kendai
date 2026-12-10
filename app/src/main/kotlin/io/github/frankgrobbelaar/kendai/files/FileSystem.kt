@@ -25,6 +25,9 @@ data class Entry(
 interface FileSystem {
     /** What's in the folder at [path]. */
     suspend fun list(path: String): List<Entry>
+
+    /** Opens the file at [path], to read from anywhere in it. The caller closes it. */
+    suspend fun open(path: String): Source
 }
 
 /** What went wrong reaching a file or folder, in terms the UI can put into words. */

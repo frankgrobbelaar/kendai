@@ -653,7 +653,22 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   look runs at a time; asking during one queues one more, so a folder added meanwhile is never
   missed. A file whose size and modified time haven't changed isn't read again, a gone one is
   dropped, and a folder that can't be read, such as an SD card taken out, keeps what was found in
-  it. Server folders will be listed when they're opened and on pulling down.
+  it. Folders on a server are looked through when the list is pulled down, when one is opened in
+  the folder view (at most every five minutes) and once a new server's folders are chosen; the look
+  when kendai opens walks only the device, and leaves every server's books as they were. A server
+  that can't be reached keeps its books, and its other folders aren't tried in the same look.
+- **Books on a server** are read where they are, through `Source`, a file read from anywhere in it:
+  a `FileSource` on the device, and a server's file through `ReadAhead`, which keeps what's read in
+  16 KB pages and reads ahead, more each time reads run on, so a book's details take a few requests.
+  A fingerprint reads its five samples, an EPUB or CBZ its directory, package and cover (with
+  Readium's ZIP reader, not Android's), a RAR, 7z or tar goes through libarchive's callbacks, and a
+  Kindle book its headers. Past 16 MB asked of the server, reading stops and the book is named
+  after its file. A server that stopped answering part-way leaves the book to be read next time.
+- **PDFs on a server:** PDFium serves one call at a time across kendai, so a server PDF's details
+  never wait on the network inside it: its first and last megabyte are read first, then PDFium
+  reads only from memory, and what it missed is read before it tries again (`ReadAhead.fromHeld`).
+  While the page reader has a PDF open (`OpenPdfs`), the look leaves server PDFs alone, and looks
+  at their servers again once it's closed.
 - **Details and covers** are read once per fingerprint: the EPUB package, FB2's description and
   binary cover, a comic's `ComicInfo.xml` and first page in page order (in one pass through a RAR,
   7z or tar), a PDF's title and author and its first page, drawn by PDFium, a Markdown document's
@@ -666,7 +681,13 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to
-  it.
+  it. A new server's folders are chosen in kendai's own chooser (`ChooseFoldersScreen`): the
+  folders where you are, each counted as it's listed, and, when the folder holds books itself, a
+  first row to choose it with everything in it.
+- **Locations:** a path on the device is kept as it is, and one on a server as
+  `server:<id>/path/on/it`, the server's top folder being `server:<id>`. `Locations` is the file
+  system over both: it sends a path to the device or to the server's own file system, connected on
+  first use and let go when the server is changed or removed.
 
 ## Screens and navigation
 
@@ -703,8 +724,8 @@ the middle of the guide, each line offers to show or hide the page bar.
 ## Files
 
 The file-system interface and its backends come from tansu, with their timeouts, reconnects and
-errors the UI can explain. The SMB backend (smbj) and the SFTP backend (sshj) so far only list a
-folder; reading a file comes with a server's books in the library. Each keeps one connection,
+errors the UI can explain. The SMB backend (smbj) and the SFTP backend (sshj) list a folder and open
+a file to read from anywhere in it (sshj reading ahead for longer reads). Each keeps one connection,
 opened on first use: one that fails at once is tried again for ten seconds, a little later each
 time, and a call that finds it dropped is tried once more on a new one (`Reconnecting`). Connecting
 has 20 seconds and each answer 30, for a server waking up or reached through Tailscale. Every change to a real file (delete, rename, move, copy, or Clean up
@@ -1318,5 +1339,8 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
   looks local: a private or link-local address, a name ending in `.local`, `.lan`, `.home` or
   `.internal`, or a bare name (`LocalNetwork`). Tailscale's addresses and `.ts.net` names don't
   need it.
-- **Removing one:** its edit screen asks once, then forgets the server and its secret. Nothing on
-  the server changes.
+- **Removing one:** its edit screen asks once, saying how many library folders and books leave the
+  library with it, then takes them out and forgets the server and its secret. Places, bookmarks and
+  highlights stay. Nothing on the server changes.
+- **Changing one:** a new host, port or sign-in keeps its folders. A new share takes them out of the
+  library, as they're in the old one, so Connect asks first.

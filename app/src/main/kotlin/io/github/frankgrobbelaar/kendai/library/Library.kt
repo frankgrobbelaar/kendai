@@ -1,8 +1,13 @@
 package io.github.frankgrobbelaar.kendai.library
 
+import io.github.frankgrobbelaar.kendai.books.OpenPdfs
 import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.ReadAhead
+import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
+import io.github.frankgrobbelaar.kendai.files.serverLocation
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -15,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -22,20 +28,24 @@ import kotlinx.coroutines.withContext
 data class Finding(val found: Int, val new: Int)
 
 /**
- * The library: the folders it holds, the books found in them, and looking for them. Each book is
- * read once, by its fingerprint; a file that hasn't changed isn't read again.
+ * The library: the folders it holds, on the device and on servers, the books found in them, and
+ * looking for them. Each book is read once, by its fingerprint; a file that hasn't changed isn't
+ * read again. A server's file is read a part at a time, never downloaded whole.
  */
 class Library(
     private val dao: LibraryDao,
+    /** The device's files and the servers', by location. */
     private val files: FileSystem,
     private val covers: Covers,
     /** Where looks run: the app's, since a look outlives any one screen. */
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     /** The top of the device's storage, whose Android folder holds apps' data, not books. */
     private val storageRoot: String,
+    /** The PDFs open in the reader, which a server's PDFs wait for. */
+    private val openPdfs: OpenPdfs = OpenPdfs(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
-) {
+) : ServerLibrary {
     val folders: Flow<List<String>> = dao.folders()
 
     val recentlyAdded: Flow<List<ShelvedBook>> = dao.recentlyAdded(RECENT)
@@ -48,22 +58,36 @@ class Library(
     val finding: StateFlow<Finding?> = looking.asStateFlow()
 
     // Asking while a look is under way queues one more, however often it's asked: it may have
-    // started before a folder was added.
+    // started before a folder was added. It looks at every server any of the asks named.
     private val asked = Channel<Unit>(Channel.CONFLATED)
     private val waiting = mutableListOf<CompletableDeferred<Unit>>()
+    private val serversAsked = mutableSetOf<String>()
+
+    /** When a look at each server last finished. */
+    private val looked = mutableMapOf<String, Long>()
 
     init {
         scope.launch {
             while (true) {
                 asked.receive()
-                val answered = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
-                look()
+                val (answered, servers) =
+                    synchronized(waiting) {
+                        (waiting.toList() to serversAsked.toSet()).also {
+                            waiting.clear()
+                            serversAsked.clear()
+                        }
+                    }
+                look(servers)
+                synchronized(waiting) { servers.forEach { looked[it] = clock() } }
                 answered.forEach { it.complete(Unit) }
             }
         }
     }
 
     fun coverOf(fingerprint: String): File = covers.fileOf(fingerprint)
+
+    /** How many of the library's books are on the server with [serverId], as they're found. */
+    fun countOn(serverId: String): Flow<Int> = dao.countUnder(serverLocation(serverId, "/") + "/")
 
     /**
      * Adds [paths] to the library's folders. One inside a folder the library holds already is left
@@ -89,47 +113,103 @@ class Library(
         lookSoon()
     }
 
+    /** How many of the library's folders are on the server with [serverId]. */
+    suspend fun foldersOn(serverId: String): Int =
+        withContext(io) { dao.folderList().count { serverIdOf(it) == serverId } }
+
+    override suspend fun heldOn(serverId: String) =
+        ServerLibrary.Held(folders = foldersOn(serverId), books = countOn(serverId).first())
+
     /**
-     * Looks through every folder for books without waiting: new files are read, changed ones read
-     * again, and ones that have gone are dropped. Completes when a look that started after this
-     * call has finished.
+     * Takes every folder on the server with [serverId] out of the library, as when the server is
+     * removed. Its books' places, bookmarks and highlights stay, should they turn up again.
      */
-    fun lookSoon(): Deferred<Unit> {
+    override suspend fun removeServer(serverId: String) {
+        withContext(io) {
+            dao.folderList().filter { serverIdOf(it) == serverId }.forEach { dao.removeFolder(it) }
+        }
+        lookSoon()
+    }
+
+    /**
+     * Looks through the device's folders, and those on the [servers] with these ids, for books
+     * without waiting: new files are read, changed ones read again, and ones that have gone are
+     * dropped. Folders on other servers keep what was found in them. Completes when a look that
+     * started after this call has finished.
+     */
+    fun lookSoon(servers: Set<String> = emptySet()): Deferred<Unit> {
         val answer = CompletableDeferred<Unit>()
-        synchronized(waiting) { waiting += answer }
+        synchronized(waiting) {
+            waiting += answer
+            serversAsked += servers
+        }
         asked.trySend(Unit)
         return answer
     }
 
-    private suspend fun look() =
-        withContext(io) {
-            val known = dao.copies().associateBy { it.path }
-            val look = Look(known, dao.fingerprints().toMutableSet())
-            looking.value = Finding(0, 0)
-            try {
-                val folders = dao.folderList()
-                for (folder in folders) walk(folder, folder, look)
-                // A folder that couldn't be read keeps what was found in it before.
-                val gone =
-                    known.values.filter { copy ->
-                        copy.path !in look.seen &&
-                            (copy.folder !in folders ||
-                                look.unread.none { copy.path.startsWith(it) })
-                    }
-                // In batches, within the most values SQLite takes in one statement.
-                gone.map { it.path }.chunked(BATCH).forEach { dao.removeCopies(it) }
-            } finally {
-                looking.value = null
+    /**
+     * Looks through the server with [serverId] soon, as when one of its folders is opened, unless a
+     * look at it finished in the last five minutes.
+     */
+    fun freshen(serverId: String) {
+        val last = synchronized(waiting) { looked[serverId] }
+        if (last == null || clock() - last >= FRESH_MILLIS) lookSoon(setOf(serverId))
+    }
+
+    private suspend fun look(servers: Set<String>) {
+        val look = withContext(io) { lookThrough(servers) }
+        // The servers whose PDFs waited for the reader are looked at again once it's let them go.
+        if (look.waitingForPdfs.isNotEmpty()) {
+            scope.launch {
+                openPdfs.count.first { it == 0 }
+                lookSoon(look.waitingForPdfs)
             }
         }
+    }
+
+    private suspend fun lookThrough(servers: Set<String>): Look {
+        val known = dao.copies().associateBy { it.path }
+        val look = Look(known, dao.fingerprints().toMutableSet())
+        looking.value = Finding(0, 0)
+        try {
+            val folders = dao.folderList()
+            for (folder in folders) {
+                val server = serverIdOf(folder)
+                if (server == null || server in servers) {
+                    walk(folder, folder, look)
+                } else {
+                    // Not looked at this time, so it keeps what it held.
+                    look.unread += "$folder/"
+                }
+            }
+            // A folder that couldn't be read keeps what was found in it before.
+            val gone =
+                known.values.filter { copy ->
+                    copy.path !in look.seen &&
+                        (copy.folder !in folders || look.unread.none { copy.path.startsWith(it) })
+                }
+            // In batches, within the most values SQLite takes in one statement.
+            gone.map { it.path }.chunked(BATCH).forEach { dao.removeCopies(it) }
+        } finally {
+            looking.value = null
+        }
+        return look
+    }
 
     private suspend fun walk(path: String, folder: String, look: Look) {
+        val server = serverIdOf(path)
+        if (server in look.outOfReach) {
+            look.unread += "$path/"
+            return
+        }
         val entries =
             try {
                 files.list(path)
-            } catch (_: FileSystemException) {
-                // Out of reach for now, such as an SD card taken out: keep what it held.
+            } catch (e: FileSystemException) {
+                // Out of reach for now, such as an SD card taken out or a server switched off:
+                // keep what it held. A server that can't be reached isn't asked again this time.
                 look.unread += "$path/"
+                if (server != null && !e.isAboutTheFolder) look.outOfReach += server
                 return
             }
         for (entry in entries) {
@@ -156,21 +236,43 @@ class Library(
 
     /** Reads a new or changed file: its fingerprint, and the book's details if it's a new book. */
     private suspend fun read(entry: Entry, format: BookFormat, folder: String, look: Look) {
-        val file = File(entry.path)
-        try {
-            val fingerprint = Fingerprint.of(file)
-            if (fingerprint !in look.fingerprints) {
-                val found = BookDetails.read(file, format)
-                val hasCover = found.cover?.let { covers.keep(fingerprint, it) } == true
-                dao.addBook(bookOf(fingerprint, found.details, format, entry.size, hasCover))
-                look.fingerprints += fingerprint
-                look.new++
-            }
-            dao.putCopy(CopyEntity(entry.path, fingerprint, folder, entry.size, entry.modified))
-        } catch (_: IOException) {
-            // Gone or locked since it was listed. It's read again next time, and until then it
-            // keeps what was known of it.
+        val server = serverIdOf(entry.path)
+        if (server != null && format == BookFormat.Pdf && openPdfs.count.value > 0) {
+            // PDFium's lock is the reader's while a PDF is open, so this one waits for it to close.
+            look.waitingForPdfs += server
+            return
         }
+        try {
+            val opened = files.open(entry.path)
+            val source = if (server == null) opened else ReadAhead(opened)
+            source.use {
+                val fingerprint = Fingerprint.of(it)
+                if (fingerprint !in look.fingerprints) {
+                    val found = BookDetails.read(it, entry.name, format)
+                    checkWholeRead(it)
+                    val hasCover = found.cover?.let { cover -> covers.keep(fingerprint, cover) }
+                    dao.addBook(
+                        bookOf(fingerprint, found.details, format, entry.size, hasCover == true)
+                    )
+                    look.fingerprints += fingerprint
+                    look.new++
+                }
+                dao.putCopy(CopyEntity(entry.path, fingerprint, folder, entry.size, entry.modified))
+            }
+        } catch (_: IOException) {
+            // Gone or locked since it was listed, or a server that stopped answering. It's read
+            // again next time, and until then it keeps what was known of it.
+        } catch (_: FileSystemException) {
+            // Couldn't be opened: the same.
+        }
+    }
+
+    /**
+     * Fails if the server stopped answering while [source] was read: the details read without it
+     * would be the file's name alone, kept for good, so the book is read again another time.
+     */
+    private fun checkWholeRead(source: Source) {
+        (source as? ReadAhead)?.failure?.let { throw it }
     }
 
     private fun bookOf(
@@ -199,10 +301,24 @@ class Library(
         val seen = mutableSetOf<String>()
         val unread = mutableSetOf<String>()
         var new = 0
+
+        /** Servers that couldn't be reached, whose other folders aren't tried this time. */
+        val outOfReach = mutableSetOf<String>()
+
+        /** Servers with PDFs left to read once the reader has closed every PDF. */
+        val waitingForPdfs = mutableSetOf<String>()
     }
 
     private companion object {
         const val RECENT = 20
         const val BATCH = 500
+        const val FRESH_MILLIS = 5 * 60_000L
     }
 }
+
+/** Whether this is about a folder, rather than its server being out of reach. */
+private val FileSystemException.isAboutTheFolder: Boolean
+    get() =
+        this is FileSystemException.NotFound ||
+            this is FileSystemException.AccessDenied ||
+            this is FileSystemException.Unreadable

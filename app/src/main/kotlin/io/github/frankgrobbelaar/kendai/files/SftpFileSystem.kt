@@ -17,6 +17,7 @@ import net.schmizz.sshj.common.Buffer
 import net.schmizz.sshj.common.KeyType
 import net.schmizz.sshj.common.SSHRuntimeException
 import net.schmizz.sshj.sftp.FileMode
+import net.schmizz.sshj.sftp.RemoteFile
 import net.schmizz.sshj.sftp.RemoteResourceInfo
 import net.schmizz.sshj.sftp.Response
 import net.schmizz.sshj.sftp.SFTPClient
@@ -29,7 +30,7 @@ import net.schmizz.sshj.userauth.password.PasswordUtils
 /**
  * An SFTP server through sshj, with one SSH connection kept open and reused. The server's key must
  * match the one trusted when it was added; a server never seen before is refused until its key is
- * trusted. Ported from tansu, which reads and writes through it too; kendai only lists, for now.
+ * trusted. Ported from tansu, which writes through it too; kendai only lists and reads.
  */
 class SftpFileSystem(
     private val server: Server,
@@ -52,6 +53,11 @@ class SftpFileSystem(
             sessions.use { session ->
                 mapErrors(path) { session.sftp.ls(path).map { entryOf(it, session.sftp) } }
             }
+        }
+
+    override suspend fun open(path: String): Source =
+        withContext(io) {
+            sessions.use { session -> mapErrors(path) { SftpSource(session.sftp.open(path)) } }
         }
 
     override fun close() = sessions.close()
@@ -206,4 +212,33 @@ fun hostKeyOf(key: PublicKey): HostKey {
             KeyType.fromKey(key).toString().removePrefix("ssh-").substringBefore('-').uppercase(),
         fingerprint = "SHA256:" + Base64.getEncoder().withoutPadding().encodeToString(digest),
     )
+}
+
+/** A file on the server, read where it's asked, on the connection it was opened on. */
+private class SftpSource(private val file: RemoteFile) : Source {
+    override val size: Long = file.length()
+
+    override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
+        if (length <= PACKET_BYTES) return file.read(position, into, at, length)
+        // A long read asks for all its packets at once, rather than one round trip after another.
+        return file
+            .ReadAheadRemoteFileInputStream(UNCONFIRMED_READS, position, length.toLong())
+            .use { input ->
+                var done = 0
+                while (done < length) {
+                    val read = input.read(into, at + done, length - done)
+                    if (read < 0) break
+                    done += read
+                }
+                if (done == 0) -1 else done
+            }
+    }
+
+    override fun close() = file.close()
+
+    private companion object {
+        /** What sshj asks for in one request. */
+        const val PACKET_BYTES = 32 * 1024
+        const val UNCONFIRMED_READS = 16
+    }
 }

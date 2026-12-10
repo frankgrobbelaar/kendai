@@ -1,9 +1,11 @@
 package io.github.frankgrobbelaar.kendai.library
 
+import io.github.frankgrobbelaar.kendai.files.FileSource
+import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.files.readFully
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
-import java.io.RandomAccessFile
 import java.nio.charset.Charset
 
 /**
@@ -15,7 +17,7 @@ import java.nio.charset.Charset
  */
 internal class KindleFile
 private constructor(
-    private val file: RandomAccessFile,
+    private val source: Source,
     /** Where each record starts, and where the file ends. */
     private val offsets: LongArray,
 ) : Closeable {
@@ -39,10 +41,7 @@ private constructor(
         val length = (offsets[index + 1] - offsets[index]).coerceAtMost(size.toLong())
         if (length > MAX_RECORD) throw IOException("Record $index is too big to be real")
         val bytes = ByteArray(length.toInt())
-        synchronized(file) {
-            file.seek(offsets[index])
-            file.readFully(bytes)
-        }
+        source.readFully(offsets[index], bytes)
         return bytes
     }
 
@@ -59,7 +58,7 @@ private constructor(
         return if (owns) own else first.firstResource?.takeIf { it < recordCount }
     }
 
-    override fun close() = file.close()
+    override fun close() = source.close()
 
     private fun headersAt(index: Int): KindleHeaders = KindleHeaders.read(record(index), index)
 
@@ -81,15 +80,20 @@ private constructor(
          * Opens [source], throwing an IOException if it isn't a Kindle book or its headers are
          * damaged.
          */
-        fun open(source: File): KindleFile {
-            val file = RandomAccessFile(source, "r")
+        fun open(source: File): KindleFile = open(FileSource(source))
+
+        /**
+         * Opens the book [source] reads, which it then owns, throwing an IOException if it isn't a
+         * Kindle book or its headers are damaged.
+         */
+        fun open(source: Source): KindleFile {
             var opened: KindleFile? = null
             try {
-                opened = KindleFile(file, offsetsOf(file))
+                opened = KindleFile(source, offsetsOf(source))
                 return opened
             } finally {
-                // Whatever stopped it opening, the file is closed again.
-                if (opened == null) file.close()
+                // Whatever stopped it opening, the source is closed again.
+                if (opened == null) source.close()
             }
         }
 
@@ -103,14 +107,14 @@ private constructor(
             return read == start.size && start.contentEquals(DRMION)
         }
 
-        private fun offsetsOf(file: RandomAccessFile): LongArray {
-            val count = databaseHeaderOf(file).u16(RECORD_COUNT_AT)
+        private fun offsetsOf(source: Source): LongArray {
+            val count = databaseHeaderOf(source).u16(RECORD_COUNT_AT)
             if (count == 0) throw IOException("A Kindle book without records")
             val list = ByteArray(count * RECORD_ENTRY)
-            file.readFully(list)
+            source.readFully(DATABASE_HEADER.toLong(), list)
             val offsets =
                 LongArray(count + 1) { i ->
-                    if (i == count) file.length() else list.u32(i * RECORD_ENTRY)
+                    if (i == count) source.size else list.u32(i * RECORD_ENTRY)
                 }
             if ((1..count).any { offsets[it] < offsets[it - 1] }) {
                 throw IOException("A Kindle book's records are out of order")
@@ -119,11 +123,10 @@ private constructor(
         }
 
         /** The Palm database's header, which names a Kindle book's type and counts its records. */
-        private fun databaseHeaderOf(file: RandomAccessFile): ByteArray {
-            if (file.length() < DATABASE_HEADER) throw IOException("Too short to be a Kindle book")
+        private fun databaseHeaderOf(source: Source): ByteArray {
+            if (source.size < DATABASE_HEADER) throw IOException("Too short to be a Kindle book")
             val header = ByteArray(DATABASE_HEADER)
-            file.seek(0)
-            file.readFully(header)
+            source.readFully(0, header)
             if (String(header, TYPE_AT, TYPE.length, Charsets.ISO_8859_1) != TYPE) {
                 throw IOException("Not a Kindle book")
             }

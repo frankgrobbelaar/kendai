@@ -1,0 +1,255 @@
+package io.github.frankgrobbelaar.kendai.ui.folders
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
+import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
+import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.TickBox
+import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
+
+@Composable
+fun ChooseFoldersRoute(
+    serverId: String,
+    onFinish: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ChooseFoldersViewModel =
+        viewModel(key = serverId, factory = ChooseFoldersViewModel.factory(serverId)),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val finish by rememberUpdatedState(onFinish)
+    LaunchedEffect(state.added) { if (state.added) finish() }
+    val back = { if (!viewModel.up()) onBack() }
+    BackHandler(onBack = back)
+    ChooseFoldersScreen(
+        state = state,
+        actions =
+            ChooseFoldersActions(
+                onOpen = viewModel::open,
+                onToggle = viewModel::toggle,
+                onAdd = viewModel::add,
+                onRetry = viewModel::retry,
+                onBack = back,
+            ),
+        modifier = modifier,
+    )
+}
+
+/** What can be done while choosing folders. */
+class ChooseFoldersActions(
+    val onOpen: (String) -> Unit,
+    val onToggle: (String) -> Unit,
+    val onAdd: () -> Unit,
+    val onRetry: () -> Unit,
+    val onBack: () -> Unit,
+)
+
+/**
+ * Choosing a new server's folders, as on the design's board: where you are, the folders there with
+ * the books each holds, ticked to join the library, and the books in the folder itself, if any.
+ */
+@Composable
+fun ChooseFoldersScreen(
+    state: ChooseFoldersUiState,
+    actions: ChooseFoldersActions,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize()) {
+        KendaiTopBar(
+            title = stringResource(R.string.choose_server_title, state.server),
+            onBack = actions.onBack,
+        )
+        Column(
+            Modifier.weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp)
+        ) {
+            Where(state)
+            Text(
+                text = stringResource(R.string.choose_server_intro),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
+            )
+            when {
+                state.failed ->
+                    EmptyState(
+                        icon = KendaiIcons.Nas,
+                        title = stringResource(R.string.choose_server_failed_title),
+                        body = stringResource(R.string.choose_server_failed_body, state.server),
+                        action = {
+                            LinkButton(
+                                text = stringResource(R.string.choose_server_retry),
+                                onClick = actions.onRetry,
+                            )
+                        },
+                    )
+                state.folders == null ->
+                    Text(
+                        text = stringResource(R.string.choose_server_listing),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                else -> Choices(state, actions)
+            }
+            Text(
+                text = stringResource(R.string.choose_server_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
+            )
+        }
+        val count = state.chosen.size
+        InkButton(
+            text = pluralStringResource(R.plurals.choose_add, count, count),
+            onClick = actions.onAdd,
+            enabled = count > 0,
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+        )
+    }
+}
+
+/** Where you are on the server, the folder open in bold, and how many folders it holds. */
+@Composable
+private fun Where(state: ChooseFoldersUiState, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text =
+                buildAnnotatedString {
+                    state.crumbs.dropLast(1).forEach { append("$it › ") }
+                    withStyle(SpanStyle(color = colors.onSurface, fontWeight = FontWeight.Bold)) {
+                        append(state.crumbs.lastOrNull().orEmpty())
+                    }
+                },
+            fontSize = 13.sp,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        val folders = state.folders
+        if (folders != null) {
+            Text(
+                text = pluralStringResource(R.plurals.folder_count, folders.size, folders.size),
+                fontSize = 13.sp,
+                color = colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** The folder open, if it holds books itself, then the folders in it. */
+@Composable
+private fun Choices(
+    state: ChooseFoldersUiState,
+    actions: ChooseFoldersActions,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        state.here?.let { here ->
+            val name = stringResource(R.string.choose_books_in, here.name)
+            Choice(name, here, state, actions, opens = false)
+        }
+        state.folders.orEmpty().forEach { folder ->
+            Choice(folder.name, folder, state, actions, opens = folder.holdsBooks)
+        }
+    }
+}
+
+/**
+ * A folder that can be chosen with its tick and, if it [opens], opened with a tap. One without
+ * books has neither. A folder in one that's chosen is chosen with it, and can't be put back on its
+ * own.
+ */
+@Composable
+private fun Choice(
+    name: String,
+    choice: FolderChoice,
+    state: ChooseFoldersUiState,
+    actions: ChooseFoldersActions,
+    opens: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val count = choice.count
+    val detail =
+        if (count == null) stringResource(R.string.choose_counting) else bookCountLabel(count)
+    val open = stringResource(R.string.choose_open, name)
+    val ticked = state.ticked(choice.location)
+    val fixed = state.chosenAround(choice.location)
+    FolderRow(
+        name = name,
+        detail = detail,
+        modifier =
+            if (opens) {
+                modifier.clickable(onClickLabel = open, role = Role.Button) {
+                    actions.onOpen(choice.location)
+                }
+            } else {
+                modifier
+            },
+    ) {
+        if (count != null && count.books > 0) {
+            val choose = stringResource(R.string.choose_tick, name)
+            Box(
+                Modifier.minimumInteractiveComponentSize()
+                    .toggleable(
+                        value = ticked,
+                        enabled = !fixed,
+                        role = Role.Checkbox,
+                        onValueChange = { actions.onToggle(choice.location) },
+                    )
+                    .semantics { contentDescription = choose },
+                contentAlignment = Alignment.Center,
+            ) {
+                TickBox(ticked)
+            }
+        }
+        if (opens) {
+            Icon(
+                KendaiIcons.Chevron,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}

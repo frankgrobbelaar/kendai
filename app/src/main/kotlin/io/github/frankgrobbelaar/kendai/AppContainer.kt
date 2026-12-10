@@ -11,10 +11,12 @@ import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
+import io.github.frankgrobbelaar.kendai.books.OpenPdfs
 import io.github.frankgrobbelaar.kendai.convert.BookConverter
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.DeviceStorageAccess
 import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.files.SftpFileSystem
 import io.github.frankgrobbelaar.kendai.files.SmbFileSystem
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
@@ -87,6 +89,10 @@ class AppContainer(
     val jobs: Jobs,
     /** Reading a book aloud, one at a time. */
     val readAloud: ReadAloud,
+    /** The PDFs open in the page reader, which the library's look at a server's PDFs waits for. */
+    val openPdfs: OpenPdfs,
+    /** The device's files and every server's, by location. */
+    val locations: FileSystem,
     /** The SMB and SFTP servers added, with their passwords and keys. */
     val servers: Servers,
     /** Checks a server's details work before it's saved. */
@@ -122,30 +128,27 @@ fun deviceContainer(application: Application): AppContainer {
     val version = BuildConfig.VERSION_NAME
     val places = Places(database.places())
     val marks = Marks(database.marks())
+    val secrets = StoredSecrets(store("secrets"))
+    val servers = Servers(ServerStore(store("servers")), secrets)
+    val locations =
+        Locations(
+            device = files,
+            serverOf = servers::find,
+            connect = { fileSystemFor(it, secrets) },
+        )
+    // A server changed or removed is let go of, rather than kept connected with what it was.
+    scope.launch { servers.all.collect { locations.keepOnly(it) } }
+    val openPdfs = OpenPdfs()
     val library =
         Library(
             dao = database.library(),
-            files = files,
+            files = locations,
             covers = Covers(File(application.filesDir, "covers")),
             scope = scope,
             storageRoot = root,
+            openPdfs = openPdfs,
         )
-    val jobs =
-        Jobs(
-            scope = scope,
-            folder = File(application.filesDir, "jobs"),
-            converter = BookConverter(),
-            // A saved book takes its original's place, bookmarks and highlights with it, and the
-            // library finds it.
-            shelf = { book, file ->
-                val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
-                places.carryOver(from = book.fingerprint, to = fingerprint)
-                marks.carryOver(from = book.fingerprint, to = fingerprint)
-                library.lookSoon()
-            },
-            onBusy = { JobService.start(application) },
-            onGone = { JobService.clearEnding(application, it) },
-        )
+    val jobs = jobsFor(application, scope, places, marks, library)
     return AppContainer(
         scope = scope,
         settings = settings,
@@ -162,11 +165,37 @@ fun deviceContainer(application: Application): AppContainer {
         webViews = OfflineWebViews(),
         jobs = jobs,
         readAloud = ReadAloud(application, settings, scope),
-        servers = Servers(ServerStore(store("servers")), StoredSecrets(store("secrets"))),
+        openPdfs = openPdfs,
+        locations = locations,
+        servers = servers,
         serverCheck = LiveServerCheck(::fileSystemFor),
         serverShares = LiveServerShares(::fileSystemFor),
     )
 }
+
+/** Converting books, one job at a time, in the foreground service while there's one to do. */
+private fun jobsFor(
+    application: Application,
+    scope: CoroutineScope,
+    places: Places,
+    marks: Marks,
+    library: Library,
+) =
+    Jobs(
+        scope = scope,
+        folder = File(application.filesDir, "jobs"),
+        converter = BookConverter(),
+        // A saved book takes its original's place, bookmarks and highlights with it, and the
+        // library finds it.
+        shelf = { book, file ->
+            val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
+            places.carryOver(from = book.fingerprint, to = fingerprint)
+            marks.carryOver(from = book.fingerprint, to = fingerprint)
+            library.lookSoon()
+        },
+        onBusy = { JobService.start(application) },
+        onGone = { JobService.clearEnding(application, it) },
+    )
 
 /** [server]'s files, signing in with what [secrets] keeps for it. */
 private fun fileSystemFor(server: Server, secrets: Secrets): FileSystem =

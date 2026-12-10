@@ -5,21 +5,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import io.github.frankgrobbelaar.kendai.TestKendaiApplication
+import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -93,6 +102,9 @@ class KendaiAppTest {
         compose.onNode(hasText("Password") and hasSetTextAction()).performTextInput("test-1")
         compose.onNodeWithText("Connect").performClick()
 
+        // A new server goes on to choosing its folders; Back from there is Settings.
+        compose.waitForText("Choose folders on nas")
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForText("E-ink mode")
         compose.onNodeWithText("nas").performScrollTo().performClick()
         compose.onNodeWithText("SMB server").assertExists()
@@ -100,6 +112,51 @@ class KendaiAppTest {
 
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("E-ink mode").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
+    fun `Home offers a server, whose folders are chosen, then says how its books are coming in`() {
+        val app = RuntimeEnvironment.getApplication() as TestKendaiApplication
+        val book = Samples.epub(File(app.root, "staging/Moby-Dick.epub"))
+        app.serverFiles.put("/Books/Moby-Dick.epub", book.readBytes())
+        runBlocking { app.container.library.addFolders(listOf("${app.root}/Books")) }
+        compose.setContent { KendaiTheme { KendaiApp() } }
+
+        compose.waitForText(
+            "Read books from your NAS or another computer, at home or over Tailscale."
+        )
+        compose.onNode(hasText("Add a server") and hasClickAction()).performClick()
+        compose.onNodeWithText("SMB").performClick()
+        for ((label, text) in listOf("Host" to "nas", "Share" to "Media", "Username" to "sam")) {
+            compose.onNode(hasText(label) and hasSetTextAction()).performTextInput(text)
+        }
+        compose.onNode(hasText("Password") and hasSetTextAction()).performTextInput("test-1")
+        compose.onNodeWithText("Connect").performClick()
+
+        compose.waitForText("1 book")
+        compose.onNodeWithContentDescription("Choose Books").performClick()
+        compose.onNodeWithText("Add 1 folder").performClick()
+
+        compose.waitForText("nas added: 1 book so far")
+        compose.onNodeWithText("View").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("nas added: 1 book so far").fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
+    fun `Not now puts Home's offer of a server away for good`() {
+        val app = RuntimeEnvironment.getApplication() as TestKendaiApplication
+        runBlocking { app.container.library.addFolders(listOf("${app.root}/Books")) }
+        compose.setContent { KendaiTheme { KendaiApp() } }
+
+        compose.waitForText("Not now")
+        compose.onNodeWithText("Not now").performClick()
+
+        compose.waitUntil { compose.onAllNodesWithText("Not now").fetchSemanticsNodes().isEmpty() }
+        assertTrue(runBlocking { app.container.settings.choices.first().serverOfferDeclined })
     }
 
     @Test

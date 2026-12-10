@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.frankgrobbelaar.kendai.appContainer
 import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.ui.folders.ChooseFoldersRoute
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobsRoute
 import io.github.frankgrobbelaar.kendai.ui.jobs.jobsToSeeTo
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationBar
@@ -85,6 +87,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ServerFormPage(val kind: Server.Kind, val serverId: String? = null) : NavKey
 
+/** Choosing the folders on the server with [serverId], just added, that join the library. */
+@Serializable data class ChooseServerFolders(val serverId: String) : NavKey
+
 /**
  * Kendai's three places: Library, Jobs and Settings, each keeping its own history. Phones get a bar
  * along the bottom; tablets and wide windows, such as one side of a split screen on a tablet, get a
@@ -100,16 +105,10 @@ fun KendaiApp(modifier: Modifier = Modifier) {
             settings = rememberNavBackStack(SettingsHome),
         )
     val history = histories.of(place)
+    // A server just added, which the library says how it's going with once it's shown.
+    val addedServer = rememberSaveable { mutableStateOf<String?>(null) }
     val entries =
-        rememberEntries(
-            place,
-            histories,
-            onChooseFolders = {
-                place = Place.Settings
-                histories.settings.retainAll(listOf(SettingsHome))
-                histories.settings.add(LibraryFolders)
-            },
-        )
+        rememberEntries(place, histories, crossingsOf(histories, { place = it }, addedServer))
     val eink = Washi.eink
     val container = appContainer()
     // A new version is marked on Settings until it's installed.
@@ -217,6 +216,40 @@ private fun ShowRequestedJobs(onShow: () -> Unit) {
     LaunchedEffect(request) { if (request != null) show() }
 }
 
+/** The ways from a screen in one place to another place. */
+private class Crossings(
+    val onChooseFolders: () -> Unit,
+    val onAddServer: () -> Unit,
+    /** The server with this id was added, with folders for the library to look through. */
+    val onServerAdded: (String) -> Unit,
+    val addedServer: () -> String?,
+    val onAnnounce: () -> Unit,
+)
+
+/** The ways between places, going to a place with [goTo], and keeping the server just [added]. */
+private fun crossingsOf(histories: Histories, goTo: (Place) -> Unit, added: MutableState<String?>) =
+    Crossings(
+        onChooseFolders = {
+            goTo(Place.Settings)
+            histories.settings.retainAll(listOf(SettingsHome))
+            histories.settings.add(LibraryFolders)
+        },
+        onAddServer = {
+            goTo(Place.Settings)
+            histories.settings.retainAll(listOf(SettingsHome))
+            histories.settings.add(AddServerPage)
+        },
+        onServerAdded = { serverId ->
+            goTo(Place.Library)
+            histories.settings.retainAll(listOf(SettingsHome))
+            histories.library.retainAll(listOf(LibraryHome))
+            added.value = serverId
+        },
+        // Read where it's shown, as the screens are made once and don't see it change.
+        addedServer = { added.value },
+        onAnnounce = { added.value = null },
+    )
+
 /** Each place's history of screens. */
 private class Histories(
     val library: NavBackStack<NavKey>,
@@ -240,7 +273,7 @@ private class Histories(
 private fun rememberEntries(
     place: Place,
     histories: Histories,
-    onChooseFolders: () -> Unit,
+    crossings: Crossings,
 ): List<NavEntry<NavKey>> {
     val decorators: List<NavEntryDecorator<NavKey>> =
         listOf(
@@ -251,19 +284,19 @@ private fun rememberEntries(
         rememberDecoratedNavEntries(
             histories.library,
             decorators,
-            screensFor(Place.Library, histories.library, onChooseFolders),
+            screensFor(Place.Library, histories.library, crossings),
         )
     val jobs =
         rememberDecoratedNavEntries(
             histories.jobs,
             decorators,
-            screensFor(Place.Jobs, histories.jobs, onChooseFolders),
+            screensFor(Place.Jobs, histories.jobs, crossings),
         )
     val settings =
         rememberDecoratedNavEntries(
             histories.settings,
             decorators,
-            screensFor(Place.Settings, histories.settings, onChooseFolders),
+            screensFor(Place.Settings, histories.settings, crossings),
         )
     return when (place) {
         Place.Library -> library
@@ -273,16 +306,19 @@ private fun rememberEntries(
 }
 
 /** What each key shows in [place]. What's opened from a place goes on top of its [history]. */
-private fun screensFor(place: Place, history: NavBackStack<NavKey>, onChooseFolders: () -> Unit) =
+private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: Crossings) =
     entryProvider {
         // Each place keeps its own state for a screen, should two places ever open the same one.
         val keyIn: (NavKey) -> Any = { "${place.name}/$it" }
         entry<LibraryHome>(keyIn) {
             LibraryRoute(
-                onChooseFolders = onChooseFolders,
+                onChooseFolders = crossings.onChooseFolders,
                 onOpenBook = {
                     history.open(ReadBook(it.fingerprint, it.path, it.title), from = LibraryHome)
                 },
+                onAddServer = crossings.onAddServer,
+                addedServer = crossings.addedServer(),
+                onAnnounce = crossings.onAnnounce,
             )
         }
         entry<ReadBook>(keyIn) { book ->
@@ -312,6 +348,15 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, onChooseFold
                 serverId = page.serverId,
                 // Saved or removed: back to Settings, which lists the servers.
                 onDone = { history.backTo(SettingsHome) },
+                // A new server goes on to choosing its folders, over Settings.
+                onChooseFolders = { history.chooseFoldersOn(it) },
+                onBack = { history.leave(page) },
+            )
+        }
+        entry<ChooseServerFolders>(keyIn) { page ->
+            ChooseFoldersRoute(
+                serverId = page.serverId,
+                onFinish = { crossings.onServerAdded(page.serverId) },
                 onBack = { history.leave(page) },
             )
         }
@@ -338,6 +383,12 @@ private fun NavBackStack<NavKey>.open(key: NavKey, from: NavKey) {
  */
 private fun NavBackStack<NavKey>.leave(key: NavKey) {
     if (lastOrNull() == key) removeLastOrNull()
+}
+
+/** On to choosing the folders on the server with [serverId], just added, over Settings. */
+private fun NavBackStack<NavKey>.chooseFoldersOn(serverId: String) {
+    backTo(SettingsHome)
+    add(ChooseServerFolders(serverId))
 }
 
 /** Back to [key]'s screen, leaving every screen opened over it. */

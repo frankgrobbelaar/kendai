@@ -1,0 +1,175 @@
+package io.github.frankgrobbelaar.kendai.files
+
+import java.io.IOException
+
+/**
+ * A server's file read through memory, for a book's details. What's read is kept, a page at a time,
+ * so the many small reads the details take become a few requests. A miss reads ahead: 64 KB, then
+ * twice as much each time reads run on from the last, up to 1 MB. The most recent [keptBytes] are
+ * kept. Past [limitBytes] asked of the server in all, reads fail: a book that would need more is
+ * read once it's downloaded.
+ */
+class ReadAhead(
+    private val source: Source,
+    private val limitBytes: Long = LIMIT_BYTES,
+    keptBytes: Int = KEPT_BYTES,
+) : Source {
+    override val size: Long = source.size
+
+    /** How many bytes have been asked of the server so far. */
+    var asked = 0L
+        private set
+
+    /**
+     * Why the server last failed to answer, if it has: what's read since isn't to be trusted as the
+     * whole book, so it's read again another time.
+     */
+    var failure: IOException? = null
+        private set
+
+    private var closed = false
+
+    private val keptPages = keptBytes / PAGE
+    private val pages =
+        object : LinkedHashMap<Long, ByteArray>(INITIAL_PAGES, LOAD, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>) =
+                size > keptPages
+        }
+    private var ahead = FIRST_PAGES
+    private var lastEnd = -1L
+
+    @Synchronized
+    override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
+        if (position >= size) return -1
+        val count = minOf(length.toLong(), size - position).toInt()
+        // What's too big to keep is read straight through, rather than through pages it'd push out.
+        if (count > keptPages / 2 * PAGE) {
+            ask(count) { source.readFully(position, into, at, count) }
+            return count
+        }
+        var done = 0
+        while (done < count) {
+            val here = position + done
+            val page = pages[here / PAGE] ?: fetchFrom(here / PAGE, position + count)
+            val from = (here % PAGE).toInt()
+            val part = minOf(count - done, page.size - from)
+            page.copyInto(into, at + done, from, from + part)
+            done += part
+        }
+        return count
+    }
+
+    /** Reads the [length] bytes at [position] from the server now, unless they're held already. */
+    @Synchronized
+    fun fetch(position: Long, length: Int) {
+        val end = minOf(position + length, size)
+        var page = position / PAGE
+        while (page * PAGE < end) {
+            if (page !in pages) fetchFrom(page, end)
+            page++
+        }
+    }
+
+    /**
+     * [read] from what's held only: a read of anything else fails at once, without waiting on the
+     * network. What it missed is read from the server, and [read] tries again, until it misses
+     * nothing. PDFium reads this way, as it holds a lock the reader needs for as long as it reads.
+     */
+    fun <T> fromHeld(read: (Source) -> T): T {
+        repeat(ROUNDS) {
+            val held = Held(this)
+            try {
+                val value = read(held)
+                if (held.missed.isEmpty()) return value
+            } catch (e: IOException) {
+                if (held.missed.isEmpty()) throw e
+            }
+            held.missed.forEach { (position, length) -> fetch(position, length) }
+        }
+        throw IOException("Read in too many places to read without downloading it")
+    }
+
+    /** Closes the server's file, once however often it's asked, as a reader may close it too. */
+    @Synchronized
+    override fun close() {
+        if (closed) return
+        closed = true
+        source.close()
+    }
+
+    /** Whether the [length] bytes at [position] are all held; if so, they're copied to [into]. */
+    @Synchronized
+    private fun readHeld(position: Long, into: ByteArray, at: Int, length: Int): Boolean {
+        val first = position / PAGE
+        val last = (position + length - 1) / PAGE
+        if ((first..last).any { it !in pages }) return false
+        read(position, into, at, length)
+        return true
+    }
+
+    /**
+     * Reads pages from [first] on: at least up to [until], and at least [ahead] of them, stopping
+     * at one held already or the end of the file. Returns the first.
+     */
+    private fun fetchFrom(first: Long, until: Long): ByteArray {
+        val start = first * PAGE
+        // Reads that carry on from the last read ahead further each time.
+        ahead = if (start == lastEnd) minOf(ahead * 2, MOST_PAGES) else FIRST_PAGES
+        var end = maxOf(until, start + ahead.toLong() * PAGE).coerceAtMost(size)
+        var page = first + 1
+        while (page * PAGE < end) {
+            if (page in pages) end = page * PAGE
+            page++
+        }
+        val length = (end - start).toInt()
+        val bytes = ByteArray(length)
+        ask(length) { source.readFully(start, bytes) }
+        lastEnd = end
+        val read =
+            (0 until length step PAGE).map { bytes.copyOfRange(it, minOf(it + PAGE, length)) }
+        read.forEachIndexed { index, page -> pages[first + index] = page }
+        return read.first()
+    }
+
+    /** Asks the server for [length] bytes with [read], within the limit, noting a failure. */
+    private inline fun ask(length: Int, read: () -> Unit) {
+        if (asked + length > limitBytes) {
+            throw IOException("More than $limitBytes bytes to read without downloading it")
+        }
+        try {
+            read()
+        } catch (e: IOException) {
+            failure = e
+            throw e
+        }
+        asked += length
+    }
+
+    /** The source over what's held, noting each read it couldn't make. */
+    private class Held(private val ahead: ReadAhead) : Source {
+        val missed = mutableListOf<Pair<Long, Int>>()
+
+        override val size: Long = ahead.size
+
+        override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
+            if (position >= size) return -1
+            val count = minOf(length.toLong(), size - position).toInt()
+            if (ahead.readHeld(position, into, at, count)) return count
+            missed += position to count
+            throw IOException("Not read from the server yet")
+        }
+
+        override fun close() = Unit
+    }
+
+    private companion object {
+        const val PAGE = 16 * 1024
+        const val FIRST_PAGES = 4
+        const val MOST_PAGES = 64
+        const val KEPT_BYTES = 4 * 1024 * 1024
+        const val LIMIT_BYTES = 16L * 1024 * 1024
+        const val ROUNDS = 12
+        const val INITIAL_PAGES = 64
+        const val LOAD = 0.75f
+    }
+}

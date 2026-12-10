@@ -17,6 +17,7 @@ import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
+import io.github.frankgrobbelaar.kendai.books.OpenPdfs
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import io.github.frankgrobbelaar.kendai.books.PagedBook
@@ -304,6 +305,8 @@ class PagesViewModel(
     /** Where the jumps are kept while Android stops kendai in the background. */
     private val savedState: SavedStateHandle,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
+    /** Told while a PDF is open, which a server's PDFs wait for, as PDFium serves one at a time. */
+    private val openPdfs: OpenPdfs = OpenPdfs(),
 ) : ViewModel() {
     private val format = BookFormat.of(book.name)
     private val kind = if (format == BookFormat.Pdf) PagesKind.Pdf else PagesKind.Comic
@@ -408,6 +411,7 @@ class PagesViewModel(
         }
 
     init {
+        if (kind == PagesKind.Pdf) openPdfs.opened()
         // The look follows Settings and the EPUB reader's Appearance sheet.
         viewModelScope.launch {
             settings.choices.collect { now ->
@@ -917,6 +921,7 @@ class PagesViewModel(
         )
 
     override fun onCleared() {
+        if (kind == PagesKind.Pdf) openPdfs.closed()
         val place = latest.value
         val pagedBook = opened
         // Read-aloud reads the PDF, so it stops before the PDF is closed.
@@ -954,6 +959,7 @@ class PagesViewModel(
                     appScope = container.scope,
                     readAloud = container.readAloud,
                     savedState = createSavedStateHandle(),
+                    openPdfs = container.openPdfs,
                 )
             }
         }

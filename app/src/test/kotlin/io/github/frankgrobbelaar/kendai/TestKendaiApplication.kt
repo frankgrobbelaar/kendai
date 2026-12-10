@@ -4,8 +4,11 @@ import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
+import io.github.frankgrobbelaar.kendai.books.OpenPdfs
 import io.github.frankgrobbelaar.kendai.convert.BookConverter
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
@@ -38,6 +41,9 @@ class TestKendaiApplication : KendaiApplication() {
         Files.createTempDirectory("kendai-device").invariantSeparatorsPathString
     }
 
+    /** The files on every server added, in memory: none is ever really reached in tests. */
+    val serverFiles = FakeServer()
+
     override val container: AppContainer by lazy {
         val database =
             Room.inMemoryDatabaseBuilder(this, LibraryDatabase::class.java)
@@ -45,6 +51,14 @@ class TestKendaiApplication : KendaiApplication() {
                 .build()
         val scope = CoroutineScope(SupervisorJob())
         val settings = KendaiSettings(MemoryStore())
+        val servers =
+            Servers(ServerStore(MemoryStore()), StoredSecrets(MemoryStore(), ReversingCipher()))
+        val locations =
+            Locations(
+                device = DeviceFileSystem(),
+                serverOf = servers::find,
+                connect = { serverFiles },
+            )
         AppContainer(
             scope = scope,
             settings = settings,
@@ -53,7 +67,7 @@ class TestKendaiApplication : KendaiApplication() {
             library =
                 Library(
                     dao = database.library(),
-                    files = DeviceFileSystem(),
+                    files = locations,
                     covers = Covers(File(root, ".covers")),
                     scope = scope,
                     storageRoot = root,
@@ -76,11 +90,9 @@ class TestKendaiApplication : KendaiApplication() {
                     shelf = { _, _ -> },
                 ),
             readAloud = ReadAloud(this, settings, scope),
-            servers =
-                Servers(
-                    ServerStore(MemoryStore()),
-                    StoredSecrets(MemoryStore(), ReversingCipher()),
-                ),
+            openPdfs = OpenPdfs(),
+            locations = locations,
+            servers = servers,
             // No server is ever reached in tests: every one works, and has no other shares.
             serverCheck = ServerCheck { _, _ -> },
             serverShares = ServerShares { _, _ -> emptyList() },

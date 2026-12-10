@@ -1,0 +1,164 @@
+package io.github.frankgrobbelaar.kendai.library
+
+import androidx.room.Room
+import io.github.frankgrobbelaar.kendai.books.OpenPdfs
+import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.Locations
+import io.github.frankgrobbelaar.kendai.servers.Server
+import java.io.File
+import kotlin.io.path.invariantSeparatorsPathString
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+/** The library's folders on a server, looked through over the network. */
+@RunWith(RobolectricTestRunner::class)
+class ServerLibraryTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private lateinit var database: LibraryDatabase
+    private val nas = FakeServer()
+    private val openPdfs = OpenPdfs()
+    private val server =
+        Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
+
+    @Before
+    fun openDatabase() {
+        database =
+            Room.inMemoryDatabaseBuilder(
+                    RuntimeEnvironment.getApplication(),
+                    LibraryDatabase::class.java,
+                )
+                .allowMainThreadQueries()
+                .build()
+    }
+
+    @After
+    fun closeDatabase() {
+        database.close()
+    }
+
+    private fun TestScope.library() =
+        Library(
+            dao = database.library(),
+            files =
+                Locations(
+                    device = DeviceFileSystem(),
+                    serverOf = { id -> server.takeIf { it.id == id } },
+                    connect = { nas },
+                ),
+            covers = Covers(File(folder.root, ".covers")),
+            scope = backgroundScope,
+            storageRoot = folder.root.toPath().invariantSeparatorsPathString,
+            openPdfs = openPdfs,
+        )
+
+    private fun book(path: String, title: String = "Moby-Dick", modified: Long = 1L) {
+        val file = Samples.epub(File(folder.newFolder(), "book.epub"), title = title)
+        nas.put(path, file.readBytes(), modified)
+    }
+
+    private suspend fun Library.shelvedPaths() = shelved.first().map { it.path }.toSet()
+
+    private suspend fun Library.titles() = shelved.first().map { it.book.title }.toSet()
+
+    @Test
+    fun `a server's folders are looked through when asked, and keep their books otherwise`() =
+        runTest {
+            book("/Books/Moby-Dick.epub")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+
+            library.lookSoon().await()
+            assertEquals(emptySet<String>(), library.shelvedPaths())
+
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(setOf("server:nas/Books/Moby-Dick.epub"), library.shelvedPaths())
+            assertEquals(setOf("Moby-Dick"), library.titles())
+            assertEquals(1, library.countOn("nas").first())
+
+            nas.delete("/Books/Moby-Dick.epub")
+            library.lookSoon().await()
+            assertEquals(setOf("server:nas/Books/Moby-Dick.epub"), library.shelvedPaths())
+
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(emptySet<String>(), library.shelvedPaths())
+        }
+
+    @Test
+    fun `a book that hasn't changed on a server isn't read again, and one that has is`() = runTest {
+        book("/Books/Moby-Dick.epub")
+        val library = library()
+        library.addFolders(listOf("server:nas"))
+        library.lookSoon(setOf("nas")).await()
+        val read = nas.read
+
+        library.lookSoon(setOf("nas")).await()
+        assertEquals(read, nas.read)
+
+        book("/Books/Moby-Dick.epub", title = "The Whale", modified = 2L)
+        library.lookSoon(setOf("nas")).await()
+        assertEquals(setOf("The Whale"), library.titles())
+        assertTrue(nas.opened.all { it.second.closes > 0 })
+    }
+
+    @Test
+    fun `a server out of reach keeps its books, and isn't tried again in the same look`() =
+        runTest {
+            book("/Books/Moby-Dick.epub")
+            book("/Comics/Nemo.epub", title = "Little Nemo")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books", "server:nas/Comics"))
+            library.lookSoon(setOf("nas")).await()
+
+            nas.reachable = false
+            nas.listed.clear()
+            library.lookSoon(setOf("nas")).await()
+
+            assertEquals(setOf("Moby-Dick", "Little Nemo"), library.titles())
+            assertEquals(1, nas.listed.size)
+        }
+
+    @Test
+    fun `a server's PDF waits until the reader has no PDF open, then joins the library`() =
+        runTest {
+            nas.put("/Books/Atlas.pdf", "Not really a PDF".toByteArray())
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            openPdfs.opened()
+
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(emptySet<String>(), library.shelvedPaths())
+            assertEquals(emptyList<Any>(), nas.opened)
+
+            openPdfs.closed()
+            library.shelved.first { it.isNotEmpty() }
+            assertEquals(setOf("Atlas"), library.titles())
+        }
+
+    @Test
+    fun `removing a server takes its folders and books out of the library`() = runTest {
+        book("/Books/Moby-Dick.epub")
+        val library = library()
+        library.addFolders(listOf("server:nas/Books", "${folder.root.path}/Books"))
+        library.lookSoon(setOf("nas")).await()
+        assertEquals(1, library.foldersOn("nas"))
+
+        library.removeServer("nas")
+
+        assertEquals(0, library.foldersOn("nas"))
+        assertEquals(emptySet<String>(), library.shelvedPaths())
+        assertEquals(1, library.folders.first().size)
+    }
+}

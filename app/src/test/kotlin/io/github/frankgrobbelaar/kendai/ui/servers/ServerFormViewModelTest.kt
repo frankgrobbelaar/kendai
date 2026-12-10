@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.HostKey
+import io.github.frankgrobbelaar.kendai.library.ServerLibrary
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
 import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -51,7 +52,9 @@ class ServerFormViewModelTest {
         kind: Server.Kind,
         serverId: String? = null,
         saved: SavedStateHandle = SavedStateHandle(),
-    ) = ServerFormViewModel(kind, serverId, servers, check, shares, saved)
+    ) = ServerFormViewModel(kind, serverId, servers, check, shares, saved, library)
+
+    private val library = FakeServerLibrary()
 
     private fun ServerFormViewModel.fillSmb() {
         edit { it.copy(name = "NAS", host = "nas", share = "Media", username = "sam") }
@@ -69,6 +72,8 @@ class ServerFormViewModelTest {
 
         assertTrue(form.state.value.done)
         val saved = servers.all.first().single()
+        // A new server goes on to choosing its folders.
+        assertEquals(saved.id, form.state.value.added)
         assertEquals(listOf("nas", "Media", "sam"), listOf(saved.host, saved.share, saved.username))
         assertEquals(445, saved.port)
         assertEquals("test-password", servers.secret(saved.id).password)
@@ -231,6 +236,33 @@ class ServerFormViewModelTest {
         form.connect()
         assertEquals("", checked.last().first.hostKey)
         assertEquals("seedbox", checked.last().first.id)
+        assertNull(form.state.value.added)
+    }
+
+    @Test
+    fun `a new share asks first, as it takes the server's folders out of the library`() = runTest {
+        val nas = Server(id = "nas", name = "NAS", kind = Server.Kind.Smb, host = "nas", port = 445)
+        servers.save(
+            nas.copy(share = "Media", username = "sam"),
+            Secret(password = "test-password"),
+        )
+        library.held = ServerLibrary.Held(folders = 2, books = 186)
+        val form = form(Server.Kind.Smb, serverId = "nas")
+
+        // A new host keeps them.
+        form.edit { it.copy(host = "nas.tailnet") }
+        form.connect()
+        assertEquals(emptyList<String>(), library.removed)
+
+        form.edit { it.copy(share = "Books") }
+        form.connect()
+        assertEquals(ServerFormUiState.Step.ShareChange(from = "Media"), form.state.value.step)
+        assertEquals(1, checked.size)
+
+        form.changeShare()
+        assertEquals("Books", checked.last().first.share)
+        assertEquals(listOf("nas"), library.removed)
+        assertEquals("Books", servers.find("nas")?.share)
     }
 
     @Test
@@ -241,6 +273,7 @@ class ServerFormViewModelTest {
         form.remove()
 
         assertTrue(form.state.value.done)
+        assertEquals(listOf("seedbox"), library.removed)
         assertTrue(servers.all.first().isEmpty())
         assertEquals(Secret(), servers.secret("seedbox"))
     }
@@ -356,6 +389,7 @@ class ServerFormViewModelTest {
                 stubborn,
                 shares,
                 SavedStateHandle(),
+                library,
             )
         form.edit { it.copy(host = "typo-host", username = "sam") }
 

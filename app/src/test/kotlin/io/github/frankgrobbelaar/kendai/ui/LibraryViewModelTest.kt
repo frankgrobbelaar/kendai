@@ -15,6 +15,10 @@ import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
+import io.github.frankgrobbelaar.kendai.servers.ServerStore
+import io.github.frankgrobbelaar.kendai.servers.Servers
+import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.ui.library.Conversion
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryView
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
@@ -101,6 +105,11 @@ class LibraryViewModelTest {
                 settings = KendaiSettings(MemoryStore()),
                 storageAccess = { granted },
                 jobs = jobs,
+                servers =
+                    Servers(
+                        ServerStore(MemoryStore()),
+                        StoredSecrets(MemoryStore(), ReversingCipher()),
+                    ),
                 saved = SavedStateHandle(),
                 // On the test's scheduler, so none of its queries outlives the test's database.
                 compute = StandardTestDispatcher(testScheduler),

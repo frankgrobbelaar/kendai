@@ -230,6 +230,8 @@ class LibraryTest {
             return inner.list(path)
         }
 
+        override suspend fun open(path: String) = inner.open(path)
+
         /** Starts a look with [start] and returns once it's held at its first listing. */
         suspend fun <T> holding(start: () -> T): T {
             hold = CompletableDeferred()

@@ -1,5 +1,8 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import android.system.OsConstants
+import io.github.frankgrobbelaar.kendai.files.FileSource
+import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.library.readUpTo
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -19,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.libarchive.Archive
 import me.zhanghai.android.libarchive.ArchiveEntry
+import me.zhanghai.android.libarchive.ArchiveException
 
 /** Opens a comic's archive, whatever its name says it is: ZIPs are often called CBR. */
 internal object ComicArchives {
@@ -273,7 +277,12 @@ internal object Libarchive {
      * An archive open for reading, one entry after another. Not safe to share between threads: its
      * owner takes turns with it.
      */
-    class Reader(file: File) : AutoCloseable {
+    class Reader private constructor(private val feed: Feed?) : AutoCloseable {
+        /** Opens [file] on the device. */
+        constructor(file: File) : this(feed = null) {
+            open { Archive.readOpenFileName(it, file.path.toByteArray(), BLOCK_SIZE) }
+        }
+
         private val archive = Archive.readNew()
         private var entry = 0L
 
@@ -282,12 +291,16 @@ internal object Libarchive {
             private set
 
         init {
+            if (feed != null) open(feed::attach)
+        }
+
+        private fun open(opening: (Long) -> Unit) {
             var opened = false
             try {
                 Archive.setCharset(archive, UTF_8)
                 Archive.readSupportFilterAll(archive)
                 Archive.readSupportFormatAll(archive)
-                Archive.readOpenFileName(archive, file.path.toByteArray(), BLOCK_SIZE)
+                opening(archive)
                 opened = true
             } finally {
                 if (!opened) Archive.free(archive)
@@ -332,10 +345,73 @@ internal object Libarchive {
 
         override fun close() = Archive.free(archive)
 
+        companion object {
+            private val UTF_8 = "UTF-8".toByteArray()
+            private const val BLOCK_SIZE = 64L * 1024
+            private const val CHUNK = 64 * 1024
+
+            /**
+             * Opens the archive [source] reads: a file on the device by its name, as libarchive
+             * reads fastest, and any other through callbacks, seeking past what isn't asked for.
+             */
+            fun of(source: Source): Reader =
+                if (source is FileSource) Reader(source.file) else Reader(Feed(source))
+        }
+    }
+
+    /** [source] fed to libarchive a block at a time, from wherever it seeks or skips to. */
+    private class Feed(private val source: Source) :
+        Archive.ReadCallback<Source>, Archive.SeekCallback<Source>, Archive.SkipCallback<Source> {
+        private val bytes = ByteArray(BLOCK)
+        private val block = ByteBuffer.allocateDirect(BLOCK)
+        private var position = 0L
+
+        fun attach(archive: Long) {
+            Archive.readSetReadCallback(archive, this)
+            Archive.readSetSeekCallback(archive, this)
+            Archive.readSetSkipCallback(archive, this)
+            Archive.readSetCallbackData(archive, source)
+            Archive.readOpen1(archive)
+        }
+
+        override fun onRead(archive: Long, data: Source): ByteBuffer {
+            val read = failing { source.read(position, bytes, 0, BLOCK) }
+            block.clear()
+            if (read > 0) {
+                block.put(bytes, 0, read)
+                position += read
+            }
+            block.flip()
+            return block
+        }
+
+        override fun onSeek(archive: Long, data: Source, offset: Long, whence: Int): Long {
+            position =
+                when (whence) {
+                    OsConstants.SEEK_SET -> offset
+                    OsConstants.SEEK_CUR -> position + offset
+                    OsConstants.SEEK_END -> source.size + offset
+                    else -> throw ArchiveException(Archive.ERRNO_FATAL, "No such seek: $whence")
+                }
+            return position
+        }
+
+        override fun onSkip(archive: Long, data: Source, request: Long): Long {
+            val skipped = request.coerceIn(0, (source.size - position).coerceAtLeast(0))
+            position += skipped
+            return skipped
+        }
+
+        /** Runs [read], saying a failure as libarchive's, which it passes on as the reader's. */
+        private inline fun <T> failing(read: () -> T): T =
+            try {
+                read()
+            } catch (e: IOException) {
+                throw ArchiveException(Archive.ERRNO_FATAL, "Couldn't read the archive", e)
+            }
+
         private companion object {
-            val UTF_8 = "UTF-8".toByteArray()
-            const val BLOCK_SIZE = 64L * 1024
-            const val CHUNK = 64 * 1024
+            const val BLOCK = 64 * 1024
         }
     }
 }

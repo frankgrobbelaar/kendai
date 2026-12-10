@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.HostKey
+import io.github.frankgrobbelaar.kendai.library.ServerLibrary
 import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.SecretLost
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -54,6 +55,10 @@ data class ServerFormUiState(
     val failure: Failure? = null,
     /** The server is saved, or removed: the form can close. */
     val done: Boolean = false,
+    /** The new server just saved, whose folders are chosen next; null for one edited. */
+    val added: String? = null,
+    /** What the library holds on the server being edited, which goes if it's removed. */
+    val held: ServerLibrary.Held = ServerLibrary.Held(folders = 0, books = 0),
     /**
      * Counts the changes to the form's text made other than by typing: a server loaded to edit, or
      * a share picked. The fields show the draft afresh after each.
@@ -81,6 +86,12 @@ data class ServerFormUiState(
         data object Filling : Step
 
         data object Connecting : Step
+
+        /**
+         * The share is changing [from] the one the server's library folders are in, which takes
+         * them out of the library: sure?
+         */
+        data class ShareChange(val from: String) : Step
 
         /**
          * The server at [host] and [port] sent [key]; [replaces] is the key trusted before, if any.
@@ -131,6 +142,7 @@ class ServerFormViewModel(
     private val check: ServerCheck,
     private val shares: ServerShares,
     private val savedState: SavedStateHandle,
+    private val library: ServerLibrary,
 ) : ViewModel() {
 
     private val id: String =
@@ -150,6 +162,12 @@ class ServerFormViewModel(
     /** The host key the user trusts, and the host and port it belongs to. */
     private var pinned: Pinned? = null
     private var connecting: Job? = null
+
+    /** The server as saved, when it's being edited. */
+    private var saved: Server? = null
+
+    /** Whether taking the server's folders out of the library, for a new share, was agreed to. */
+    private var shareChangeAgreed = false
 
     init {
         if (serverId != null) viewModelScope.launch { load(serverId) }
@@ -179,11 +197,20 @@ class ServerFormViewModel(
         edit { it.copy(keyName = name) }
     }
 
-    /** Checks the details work, then saves the server. */
+    /**
+     * Checks the details work, then saves the server. A new share takes the server's folders out of
+     * the library, as they're in the old one, so that's agreed to first.
+     */
     fun connect() {
         val form = _state.value
         val server = serverOf(form)
         val secret = secretOf(form)
+        val before = saved
+        val newShare = before != null && changesShare(before, server, form.held)
+        if (newShare && !shareChangeAgreed) {
+            _state.update { it.copy(step = ServerFormUiState.Step.ShareChange(before.share)) }
+            return
+        }
         connecting?.cancel()
         connecting = viewModelScope.launch {
             _state.update { it.copy(step = ServerFormUiState.Step.Connecting, failure = null) }
@@ -191,8 +218,9 @@ class ServerFormViewModel(
                 check.check(server, secret)
                 // A check can't be stopped part-way: one that was cancelled may still finish.
                 ensureActive()
+                if (newShare) library.removeServer(server.id)
                 servers.save(server, secret)
-                _state.update { it.copy(done = true) }
+                _state.update { it.copy(done = true, added = if (it.editing) null else server.id) }
             } catch (e: FileSystemException) {
                 val found =
                     if (e is FileSystemException.ShareMissing) sharesOn(server, secret)
@@ -211,6 +239,13 @@ class ServerFormViewModel(
         _state.update { it.copy(revision = it.revision + 1) }
     }
 
+    /** Agrees to the server's folders leaving the library for its new share, and connects. */
+    fun changeShare() {
+        shareChangeAgreed = true
+        _state.update { it.copy(step = ServerFormUiState.Step.Filling) }
+        connect()
+    }
+
     /** Trusts the key the server sent, then connects again with it pinned. */
     fun trust() {
         val trust = _state.value.step as? ServerFormUiState.Step.Trust ?: return
@@ -225,11 +260,15 @@ class ServerFormViewModel(
         _state.update { it.copy(step = ServerFormUiState.Step.Filling) }
     }
 
-    /** Forgets the server being edited, and its secret. Nothing on the server changes. */
+    /**
+     * Forgets the server being edited, and its secret, and takes its folders out of the library.
+     * Nothing on the server changes.
+     */
     fun remove() {
         val serverId = serverId ?: return
         connecting?.cancel()
         viewModelScope.launch {
+            library.removeServer(serverId)
             servers.remove(serverId)
             _state.update { it.copy(done = true) }
         }
@@ -237,6 +276,8 @@ class ServerFormViewModel(
 
     private suspend fun load(serverId: String) {
         val server = servers.find(serverId) ?: return
+        saved = server
+        val held = library.heldOn(serverId)
         // A secret the device can no longer open: the login is simply entered again.
         val secret =
             try {
@@ -253,9 +294,16 @@ class ServerFormViewModel(
                 passphrase = secret.passphrase,
                 hasKey = secret.privateKey.isNotEmpty(),
                 revision = it.revision + 1,
+                held = held,
             )
         }
     }
+
+    /** Whether [server] is on another share than [before], one with library folders. */
+    private fun changesShare(before: Server, server: Server, held: ServerLibrary.Held) =
+        server.kind == Server.Kind.Smb &&
+            held.folders > 0 &&
+            !server.share.equals(before.share, ignoreCase = true)
 
     private fun serverOf(form: ServerFormUiState): Server {
         val draft = form.draft
@@ -313,6 +361,7 @@ class ServerFormViewModel(
                         check = container.serverCheck,
                         shares = container.serverShares,
                         savedState = createSavedStateHandle(),
+                        library = container.library,
                     )
                 }
             }

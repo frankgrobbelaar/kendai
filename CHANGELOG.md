@@ -12,7 +12,14 @@ What changed in each version of kendai, newest first, in plain words. A release 
   server's key to check, and if the key ever changes, it stops and says so. Passwords and keys are
   encrypted on the phone and never leave it. A server can be changed, or removed, which changes
   nothing on the server. On Android 17, kendai asks to use the home network when a server there is
-  added. Its folders join the library in a coming version.
+  added.
+- A server's books in the library: a new server goes on to choosing its folders, a level at a time,
+  each with the books it holds, and the books coming in show on Home as they're found. Home offers
+  to add a server until there's one. Kendai reads only what a book's details need, its fingerprint,
+  package and cover, never the whole file, and looks through a server's folders when the list is
+  pulled down, keeping their books while the server's out of reach. Removing a server, or changing
+  its share, takes its folders out of the library, after saying so. Opening a server's book comes
+  next.
 
 ## 0.14.0 - 2026-12-13
 

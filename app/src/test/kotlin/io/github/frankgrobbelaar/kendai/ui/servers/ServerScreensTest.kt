@@ -56,6 +56,7 @@ class ServerScreensTest {
                 check = ServerCheck { server, _ -> answer(server) },
                 shares = ServerShares { _, _ -> found },
                 savedState = SavedStateHandle(),
+                library = FakeServerLibrary(),
             )
         compose.setContent {
             KendaiTheme {
@@ -63,6 +64,7 @@ class ServerScreensTest {
                     kind = kind,
                     serverId = serverId,
                     onDone = { done = true },
+                    onChooseFolders = { done = true },
                     onBack = {},
                     viewModel = viewModel,
                 )

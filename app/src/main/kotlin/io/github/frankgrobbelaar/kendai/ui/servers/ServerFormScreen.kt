@@ -56,6 +56,7 @@ fun ServerFormRoute(
     kind: Server.Kind,
     serverId: String?,
     onDone: () -> Unit,
+    onChooseFolders: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ServerFormViewModel =
@@ -76,7 +77,11 @@ fun ServerFormRoute(
         }
 
     val done by rememberUpdatedState(onDone)
-    LaunchedEffect(state.done) { if (state.done) done() }
+    val chooseFolders by rememberUpdatedState(onChooseFolders)
+    // A new server goes on to choosing its folders; one edited or removed is done.
+    LaunchedEffect(state.done) {
+        if (state.done) state.added?.let(chooseFolders) ?: done()
+    }
 
     ServerFormScreen(
         state = state,
@@ -90,6 +95,7 @@ fun ServerFormRoute(
                 onConnect = { localNetwork.ask(viewModel::connect) },
                 onCancel = viewModel::cancel,
                 onTrust = viewModel::trust,
+                onChangeShare = viewModel::changeShare,
                 onUseShare = viewModel::useShare,
                 onRemove = viewModel::remove,
                 onBack = onBack,
@@ -109,6 +115,7 @@ class ServerFormActions(
     val onConnect: () -> Unit,
     val onCancel: () -> Unit,
     val onTrust: () -> Unit,
+    val onChangeShare: () -> Unit,
     val onUseShare: (String) -> Unit,
     val onRemove: () -> Unit,
     val onBack: () -> Unit,
@@ -162,18 +169,11 @@ fun ServerFormScreen(
         }
         ConnectBar(state = state, actions = actions, localNetworkBlocked = localNetworkBlocked)
     }
-    val trust = state.step as? ServerFormUiState.Step.Trust
-    if (trust != null) {
-        TrustDialog(
-            name = name,
-            trust = trust,
-            onTrust = actions.onTrust,
-            onCancel = actions.onCancel,
-        )
-    }
+    StepDialog(state.step, name, actions)
     if (removing) {
         RemoveDialog(
             name = name,
+            held = state.held,
             onRemove = {
                 removing = false
                 actions.onRemove()
@@ -417,5 +417,28 @@ private fun SignInChoice(
             selected = if (signIn == Server.SignIn.Key) 1 else 0,
             onSelect = { onSignIn(choices[it]) },
         )
+    }
+}
+
+/** What the step under way asks: whether to trust the server's key, or to change its share. */
+@Composable
+private fun StepDialog(step: ServerFormUiState.Step, name: String, actions: ServerFormActions) {
+    when (step) {
+        is ServerFormUiState.Step.Trust ->
+            TrustDialog(
+                name = name,
+                trust = step,
+                onTrust = actions.onTrust,
+                onCancel = actions.onCancel,
+            )
+        is ServerFormUiState.Step.ShareChange ->
+            ShareChangeDialog(
+                name = name,
+                share = step.from,
+                onChange = actions.onChangeShare,
+                onCancel = actions.onCancel,
+            )
+        ServerFormUiState.Step.Filling,
+        ServerFormUiState.Step.Connecting -> Unit
     }
 }

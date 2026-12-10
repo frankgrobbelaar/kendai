@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.files
 
+import java.io.File
 import java.io.IOException
 import java.nio.file.AccessDeniedException
 import java.nio.file.DirectoryIteratorException
@@ -32,6 +33,9 @@ class DeviceFileSystem(private val io: CoroutineDispatcher = Dispatchers.IO) : F
                 }
             }
         }
+
+    override suspend fun open(path: String): Source =
+        withContext(io) { mapErrors(path) { FileSource(File(path)) } }
 
     /** The entry for [path]; null for one that's gone, as a file deleted mid-listing is. */
     private fun entryOf(path: Path): Entry? =

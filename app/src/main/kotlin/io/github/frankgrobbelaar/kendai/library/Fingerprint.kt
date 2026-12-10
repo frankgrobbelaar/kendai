@@ -1,7 +1,9 @@
 package io.github.frankgrobbelaar.kendai.library
 
+import io.github.frankgrobbelaar.kendai.files.FileSource
+import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.files.readFully
 import java.io.File
-import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 
@@ -15,18 +17,18 @@ object Fingerprint {
     private const val SAMPLES = 5
     private const val LENGTH = 32
 
-    fun of(file: File): String {
+    fun of(file: File): String = FileSource(file).use(::of)
+
+    /** The fingerprint of the file [source] reads: five reads at most, wherever the file is. */
+    fun of(source: Source): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        RandomAccessFile(file, "r").use { data ->
-            val size = data.length()
-            digest.update(ByteBuffer.allocate(Long.SIZE_BYTES).putLong(size).array())
-            val buffer = ByteArray(SAMPLE)
-            for (offset in offsetsOf(size)) {
-                val length = minOf(SAMPLE.toLong(), size - offset).toInt()
-                data.seek(offset)
-                data.readFully(buffer, 0, length)
-                digest.update(buffer, 0, length)
-            }
+        val size = source.size
+        digest.update(ByteBuffer.allocate(Long.SIZE_BYTES).putLong(size).array())
+        val buffer = ByteArray(SAMPLE)
+        for (offset in offsetsOf(size)) {
+            val length = minOf(SAMPLE.toLong(), size - offset).toInt()
+            source.readFully(offset, buffer, 0, length)
+            digest.update(buffer, 0, length)
         }
         return digest.digest().joinToString("") { "%02x".format(it) }.take(LENGTH)
     }

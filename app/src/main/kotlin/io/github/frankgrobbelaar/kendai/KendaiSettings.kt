@@ -129,6 +129,8 @@ data class Choices(
     val checkUpdates: Boolean = true,
     /** When kendai last asked GitHub, in milliseconds since the epoch; 0 if never. */
     val lastUpdateCheck: Long = 0,
+    /** Whether Home's card offering to add a server was turned down with Not now. */
+    val serverOfferDeclined: Boolean = false,
 )
 
 /** Kendai's own choices, kept on the device. */
@@ -155,6 +157,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
                     defaults = defaultsOf(prefs),
                     readAloud = readAloudOf(prefs),
                     checkUpdates = prefs[CHECK_UPDATES] ?: true,
+                    serverOfferDeclined = prefs[SERVER_OFFER_DECLINED] ?: false,
                     lastUpdateCheck = prefs[LAST_UPDATE_CHECK] ?: 0,
                 )
             }
@@ -263,6 +266,11 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { it[CHECK_UPDATES] = on }
     }
 
+    /** Stops Home offering to add a server. */
+    suspend fun declineServerOffer() {
+        store.edit { it[SERVER_OFFER_DECLINED] = true }
+    }
+
     suspend fun updateChecked(at: Long) {
         store.edit { it[LAST_UPDATE_CHECK] = at }
     }
@@ -338,6 +346,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         /** Each language's voice is kept under this and the language's code. */
         const val VOICE = "read_aloud_voice_"
         val CHECK_UPDATES = booleanPreferencesKey("check_updates")
+        val SERVER_OFFER_DECLINED = booleanPreferencesKey("server_offer_declined")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val OFFER = stringPreferencesKey("update_offer")
 

@@ -1,0 +1,57 @@
+package io.github.frankgrobbelaar.kendai.files
+
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** A server's files for tests, held in memory: folders, and files with their bytes. */
+class FakeServer(private val host: String = "nas") : FileSystem {
+    private val files = ConcurrentHashMap<String, Pair<ByteArray, Long>>()
+    private val folders = ConcurrentHashMap.newKeySet<String>().apply { add("/") }
+
+    /** Whether it answers; one that doesn't is out of reach. */
+    @Volatile var reachable = true
+
+    /** The folders it's been asked to list so far, in order, whether it answered or not. */
+    val listed = CopyOnWriteArrayList<String>()
+
+    /** The files opened so far, each as it was read. */
+    val opened = CopyOnWriteArrayList<Pair<String, CountingSource>>()
+
+    /** How many bytes have been read from its files. */
+    val read: Long
+        get() = opened.sumOf { it.second.read }
+
+    /** Puts a file at [path], changed at [modified], with the folders it's in. */
+    fun put(path: String, bytes: ByteArray, modified: Long = 1L) {
+        files[path] = bytes to modified
+        folder(parentOf(path))
+    }
+
+    /** Makes the folder at [path], with those it's in. */
+    fun folder(path: String) {
+        var folder = path.ifEmpty { "/" }
+        while (folders.add(folder)) folder = parentOf(folder).ifEmpty { "/" }
+    }
+
+    fun delete(path: String) {
+        files -= path
+    }
+
+    override suspend fun list(path: String): List<Entry> {
+        listed += path
+        if (!reachable) throw FileSystemException.Unreachable(host)
+        if (path !in folders) throw FileSystemException.NotFound(path)
+        val inside = { entry: String -> entry != path && parentOf(entry).ifEmpty { "/" } == path }
+        return folders.filter(inside).sorted().map { Entry(nameOf(it), it, true, 0, 0) } +
+            files.keys.filter(inside).sorted().map {
+                val (bytes, modified) = files.getValue(it)
+                Entry(nameOf(it), it, false, bytes.size.toLong(), modified)
+            }
+    }
+
+    override suspend fun open(path: String): Source {
+        if (!reachable) throw FileSystemException.Unreachable(host)
+        val (bytes, _) = files[path] ?: throw FileSystemException.NotFound(path)
+        return CountingSource(bytes).also { opened += path to it }
+    }
+}

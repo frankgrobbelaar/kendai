@@ -1,0 +1,13 @@
+package io.github.frankgrobbelaar.kendai.library
+
+/** What the library holds on a server, as the server's form says when it's changed or removed. */
+interface ServerLibrary {
+    /** How much of the library is on the server with [serverId]. */
+    suspend fun heldOn(serverId: String): Held
+
+    /** Takes the folders on the server with [serverId], and their books, out of the library. */
+    suspend fun removeServer(serverId: String)
+
+    /** The library's [folders] on a server, and the [books] found in them. */
+    data class Held(val folders: Int, val books: Int)
+}

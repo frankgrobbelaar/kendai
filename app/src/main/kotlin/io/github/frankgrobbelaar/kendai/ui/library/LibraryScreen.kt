@@ -6,10 +6,13 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -38,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -48,11 +53,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,16 +81,29 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
+import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
+import kotlinx.coroutines.delay
 
 @Composable
 fun LibraryRoute(
     onChooseFolders: () -> Unit,
     onOpenBook: (BookItem) -> Unit,
+    onAddServer: () -> Unit,
     modifier: Modifier = Modifier,
+    /** A server just added, whose books the library says it's finding, until it has. */
+    addedServer: String? = null,
+    onAnnounce: () -> Unit = {},
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val announced by rememberUpdatedState(onAnnounce)
+    LaunchedEffect(addedServer) {
+        if (addedServer != null) {
+            viewModel.announce(addedServer)
+            announced()
+        }
+    }
     // Android's settings are another app: look again whenever kendai comes back.
     LifecycleResumeEffect(viewModel) {
         viewModel.recheckAccess()
@@ -110,6 +131,12 @@ fun LibraryRoute(
         onToggle = viewModel::toggle,
         onSelectAll = viewModel::selectAll,
         onClearSelection = viewModel::clearSelection,
+        servers =
+            ServerActions(
+                onAdd = onAddServer,
+                onDecline = viewModel::declineServerOffer,
+                onDismissAdded = viewModel::dismissAdded,
+            ),
         onConvert = { into ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val notify = Manifest.permission.POST_NOTIFICATIONS
@@ -145,38 +172,43 @@ fun LibraryScreen(
     onClearSelection: () -> Unit,
     onConvert: (BookFormat) -> Unit,
     modifier: Modifier = Modifier,
+    servers: ServerActions = ServerActions({}, {}, {}),
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
     var acting by rememberSaveable { mutableStateOf(false) }
     val choosing = state.selected.isNotEmpty()
     // The actions are for the books chosen: once none are, they're closed for good.
     LaunchedEffect(choosing) { if (!choosing) acting = false }
-    Column(modifier.fillMaxSize()) {
-        if (choosing) {
-            val count = state.selected.size
-            KendaiTopBar(
-                title = pluralStringResource(R.plurals.selected_count, count, count),
-                onBack = onClearSelection,
-                backIcon = KendaiIcons.Close,
-                backDescription = stringResource(R.string.selection_close),
-            ) {
-                MoreButton(onClick = { acting = true })
-            }
-            SelectionLine(state, onSelectAll)
-        } else {
-            KendaiTopBar(title = stringResource(R.string.nav_library)) {
-                if (state.view == LibraryView.Folders) MoreButton(onClick = { sorting = true })
-            }
-            ViewChips(state.view, onView)
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Top(
+                state = state,
+                onView = onView,
+                onSelectAll = onSelectAll,
+                onClearSelection = onClearSelection,
+                onMore = { if (choosing) acting = true else sorting = true },
+            )
+            Shelves(
+                state = state,
+                taps = BookTaps(onOpen = onOpenBook, onToggle = onToggle),
+                onRefresh = onRefresh,
+                onOpenFolder = onOpenFolder,
+                onAllowAccess = onAllowAccess,
+                onChooseFolders = onChooseFolders,
+                servers = servers,
+            )
         }
-        Shelves(
-            state = state,
-            taps = BookTaps(onOpen = onOpenBook, onToggle = onToggle),
-            onRefresh = onRefresh,
-            onOpenFolder = onOpenFolder,
-            onAllowAccess = onAllowAccess,
-            onChooseFolders = onChooseFolders,
-        )
+        state.added?.let { added ->
+            AddedSnackbar(
+                added = added,
+                onView = {
+                    servers.onDismissAdded()
+                    onView(LibraryView.Folders)
+                },
+                onDismiss = servers.onDismissAdded,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
     if (sorting) {
         SortSheet(
@@ -199,6 +231,39 @@ fun LibraryScreen(
     }
 }
 
+/**
+ * The library's top: its bar and the view chips; or, while books are being chosen, how many, and
+ * Select all. More opens the actions for the books chosen, or the folder view's sort.
+ */
+@Composable
+private fun Top(
+    state: LibraryUiState,
+    onView: (LibraryView) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+    onMore: () -> Unit,
+) {
+    Column {
+        if (state.selected.isNotEmpty()) {
+            val count = state.selected.size
+            KendaiTopBar(
+                title = pluralStringResource(R.plurals.selected_count, count, count),
+                onBack = onClearSelection,
+                backIcon = KendaiIcons.Close,
+                backDescription = stringResource(R.string.selection_close),
+            ) {
+                MoreButton(onClick = onMore)
+            }
+            SelectionLine(state, onSelectAll)
+        } else {
+            KendaiTopBar(title = stringResource(R.string.nav_library)) {
+                if (state.view == LibraryView.Folders) MoreButton(onClick = onMore)
+            }
+            ViewChips(state.view, onView)
+        }
+    }
+}
+
 /** The library's books; or, when there are none to show yet, why, and what to do about it. */
 @Composable
 private fun Shelves(
@@ -208,6 +273,7 @@ private fun Shelves(
     onOpenFolder: (String?) -> Unit,
     onAllowAccess: () -> Unit,
     onChooseFolders: () -> Unit,
+    servers: ServerActions,
 ) {
     when {
         !state.access ->
@@ -229,7 +295,7 @@ private fun Shelves(
                     onClick = onChooseFolders,
                 )
             }
-        else -> Views(state, taps, onRefresh, onOpenFolder)
+        else -> Views(state, taps, onRefresh, onOpenFolder, servers)
     }
 }
 
@@ -327,6 +393,7 @@ private fun Views(
     taps: BookTaps,
     onRefresh: () -> Unit,
     onOpenFolder: (String?) -> Unit,
+    servers: ServerActions,
     modifier: Modifier = Modifier,
 ) {
     val saved = rememberSaveableStateHolder()
@@ -336,7 +403,7 @@ private fun Views(
         modifier = modifier.fillMaxSize(),
     ) {
         when (state.view) {
-            LibraryView.Home -> saved.SaveableStateProvider("home") { Home(state, taps) }
+            LibraryView.Home -> saved.SaveableStateProvider("home") { Home(state, taps, servers) }
             // Each folder too, so going back up returns to where you were.
             LibraryView.Folders ->
                 saved.SaveableStateProvider("folders/${state.shelf?.folder}") {
@@ -347,7 +414,12 @@ private fun Views(
 }
 
 @Composable
-private fun Home(state: LibraryUiState, taps: BookTaps, modifier: Modifier = Modifier) {
+private fun Home(
+    state: LibraryUiState,
+    taps: BookTaps,
+    servers: ServerActions,
+    modifier: Modifier = Modifier,
+) {
     val recent = state.recent ?: return
     val finding = state.finding
     val select = stringResource(R.string.select)
@@ -355,6 +427,7 @@ private fun Home(state: LibraryUiState, taps: BookTaps, modifier: Modifier = Mod
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 16.dp),
     ) {
+        if (state.offerServer) item(key = "server-offer") { ServerOffer(servers) }
         when {
             recent.isNotEmpty() -> {
                 item(key = "recent") { Section(stringResource(R.string.library_recent)) }
@@ -389,6 +462,111 @@ private fun Home(state: LibraryUiState, taps: BookTaps, modifier: Modifier = Mod
         }
     }
 }
+
+/** What can be done about servers from the library: add one, or not now, and the one added. */
+class ServerActions(
+    val onAdd: () -> Unit,
+    val onDecline: () -> Unit,
+    val onDismissAdded: () -> Unit,
+)
+
+/**
+ * Home's offer to add a server, until there's one or it's turned down, as on the design's board.
+ */
+@Composable
+private fun ServerOffer(servers: ServerActions, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier
+            .padding(top = 8.dp, bottom = 8.dp)
+            .fillMaxWidth()
+            .background(colors.surfaceContainer, WashiCorners.Tile)
+            .border(Washi.ruleWidth, colors.outlineVariant, WashiCorners.Tile)
+            .padding(start = 16.dp, top = 16.dp, end = 10.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier.size(40.dp).background(colors.primaryContainer, WashiCorners.Tile),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    KendaiIcons.Nas,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Text(
+                text = stringResource(R.string.server_offer_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontSize = 18.sp,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+        Text(
+            text = stringResource(R.string.server_offer_body),
+            style = MaterialTheme.typography.bodyMedium,
+            fontSize = 14.sp,
+            color = colors.onSurfaceVariant,
+        )
+        Row(Modifier.align(Alignment.End)) {
+            LinkButton(
+                text = stringResource(R.string.server_offer_not_now),
+                onClick = servers.onDecline,
+                color = colors.onSurfaceVariant,
+            )
+            LinkButton(text = stringResource(R.string.server_offer_title), onClick = servers.onAdd)
+        }
+    }
+}
+
+/**
+ * Says a server was added and how many of its books are found so far, as on the design's board. It
+ * stays while books are still being found, and goes a while after the last, or when it's seen.
+ */
+@Composable
+private fun AddedSnackbar(
+    added: ServerAdded,
+    onView: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(added.books) {
+        delay(ADDED_MILLIS)
+        dismiss()
+    }
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .padding(12.dp)
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .background(colors.inverseSurface, WashiCorners.Tile)
+            .padding(start = 16.dp, top = 6.dp, end = 6.dp, bottom = 6.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text =
+                pluralStringResource(R.plurals.server_added, added.books, added.name, added.books),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.inverseOnSurface,
+            modifier = Modifier.weight(1f),
+        )
+        LinkButton(
+            text = stringResource(R.string.server_added_view),
+            onClick = onView,
+            color = colors.inversePrimary,
+        )
+    }
+}
+
+private const val ADDED_MILLIS = 10_000L
 
 /** A section's title, in Literata. */
 @Composable

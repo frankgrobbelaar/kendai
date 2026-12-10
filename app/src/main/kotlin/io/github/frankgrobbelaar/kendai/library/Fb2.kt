@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.library
 
-import java.io.File
+import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.files.inputStream
 import java.util.Base64
 import org.xmlpull.v1.XmlPullParser
 
@@ -9,8 +10,8 @@ import org.xmlpull.v1.XmlPullParser
  * cover's picture last, as a Base64 binary.
  */
 internal object Fb2 {
-    fun read(file: File, fallback: Details): Found =
-        file.inputStream().buffered().use { input ->
+    fun read(source: Source, fallback: Details): Found =
+        source.inputStream().buffered().use { input ->
             val parser = bookXmlParser(forgiving = true).apply { setInput(input, null) }
             val book = Book()
             while (parser.next() != XmlPullParser.END_DOCUMENT && book.cover == null) {

@@ -1,37 +1,123 @@
 package io.github.frankgrobbelaar.kendai.library
 
+import io.github.frankgrobbelaar.kendai.files.FileSource
+import io.github.frankgrobbelaar.kendai.files.Source
+import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
-import java.util.zip.ZipEntry
+import java.nio.ByteBuffer
 import java.util.zip.ZipFile
+import org.readium.r2.shared.util.zip.compress.archivers.zip.ZipFile as StreamingZipFile
+import org.readium.r2.shared.util.zip.jvm.SeekableByteChannel
 
 /** The most of one entry kendai reads into memory: a cover or a package document, never more. */
 internal const val MAX_ENTRY_BYTES = 16 * 1024 * 1024
 
-/** The entry called [name] as text, or null if there's none. */
-internal fun ZipFile.textOf(name: String): String? = bytesOf(name)?.toString(Charsets.UTF_8)
+/** A ZIP's files, as EPUBs and CBZ comics hold theirs. */
+internal interface Zip : Closeable {
+    /** The names of the files in it, without its folders. */
+    val names: List<String>
 
-/** The entry called [name], or null if there's none. */
-internal fun ZipFile.bytesOf(name: String): ByteArray? = getEntry(name)?.let(::bytesOf)
+    /**
+     * The file called [name], or null if there's none. One bigger than [MAX_ENTRY_BYTES] fails,
+     * whatever its header claims.
+     */
+    fun bytesOf(name: String): ByteArray?
 
-/** [entry]'s bytes, refusing one bigger than [MAX_ENTRY_BYTES], whatever its header claims. */
-internal fun ZipFile.bytesOf(entry: ZipEntry): ByteArray =
-    getInputStream(entry).use { input ->
-        val bytes = input.readUpTo(MAX_ENTRY_BYTES + 1, expected = entry.size)
-        if (bytes.size > MAX_ENTRY_BYTES) throw IOException("${entry.name} is too big to read")
-        bytes
+    companion object {
+        /**
+         * The ZIP [source] reads: one on the device through Android's own reader; one on a server
+         * through Readium's, which reads the directory at its end and then only the files asked
+         * for.
+         */
+        fun of(source: Source): Zip =
+            if (source is FileSource) DeviceZip(ZipFile(source.file)) else StreamedZip(source)
     }
+}
+
+/** The file called [name] as text, or null if there's none. */
+internal fun Zip.textOf(name: String): String? = bytesOf(name)?.toString(Charsets.UTF_8)
 
 /**
- * [entry]'s bytes as a cover, or null if it's too big to keep or can't be read. A book without its
- * cover keeps the rest of its details.
+ * The file called [name] as a cover, or null if there's none, or it's too big to keep or can't be
+ * read. A book without its cover keeps the rest of its details.
  */
-internal fun ZipFile.coverOf(entry: ZipEntry): ByteArray? =
+internal fun Zip.coverOf(name: String): ByteArray? =
     try {
-        bytesOf(entry)
+        bytesOf(name)
     } catch (_: IOException) {
         null
     }
+
+/** An entry's bytes from [input], refusing more than [MAX_ENTRY_BYTES] of them. */
+private fun entryOf(name: String, input: InputStream, expected: Long): ByteArray = input.use {
+    val bytes = it.readUpTo(MAX_ENTRY_BYTES + 1, expected)
+    if (bytes.size > MAX_ENTRY_BYTES) throw IOException("$name is too big to read")
+    bytes
+}
+
+private class DeviceZip(private val zip: ZipFile) : Zip {
+    override val names: List<String> =
+        zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toList()
+
+    override fun bytesOf(name: String): ByteArray? =
+        zip.getEntry(name)?.let { entryOf(name, zip.getInputStream(it), it.size) }
+
+    override fun close() = zip.close()
+}
+
+private class StreamedZip(source: Source) : Zip {
+    private val zip =
+        StreamingZipFile(
+            SourceChannel(source),
+            "book",
+            "UTF8",
+            /* useUnicodeExtraFields = */ true,
+            /* ignoreLocalFileHeader = */ true,
+        )
+
+    override val names: List<String> =
+        zip.entries.asSequence().filterNot { it.isDirectory }.map { it.name }.toList()
+
+    override fun bytesOf(name: String): ByteArray? =
+        zip.getEntry(name)?.let { entryOf(name, zip.getInputStream(it), it.size) }
+
+    override fun close() = zip.close()
+}
+
+/** [source] as the channel Readium's ZIP reader reads through: read only, from anywhere. */
+private class SourceChannel(private val source: Source) : SeekableByteChannel {
+    private var position = 0L
+
+    override fun read(into: ByteBuffer): Int {
+        val wanted = into.remaining()
+        if (wanted == 0) return 0
+        val bytes = ByteArray(wanted)
+        val read = source.read(position, bytes, 0, wanted)
+        if (read <= 0) return -1
+        into.put(bytes, 0, read)
+        position += read
+        return read
+    }
+
+    override fun position(): Long = position
+
+    override fun position(newPosition: Long): SeekableByteChannel = apply {
+        position = newPosition
+    }
+
+    override fun size(): Long = source.size
+
+    override fun write(from: ByteBuffer): Int = throw IOException("A book is only read")
+
+    override fun truncate(size: Long): SeekableByteChannel =
+        throw IOException("A book is only read")
+
+    override fun isOpen(): Boolean = true
+
+    // The source belongs to whoever opened it.
+    override fun close() = Unit
+}
 
 /**
  * Up to [limit] bytes from the stream, fewer if it ends first. The bytes are kept in room that

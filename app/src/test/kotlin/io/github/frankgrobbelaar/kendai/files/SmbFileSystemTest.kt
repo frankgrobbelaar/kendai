@@ -4,8 +4,10 @@ import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.Secrets
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.util.UUID
+import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import org.junit.AfterClass
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -67,6 +69,21 @@ class SmbFileSystemTest {
     }
 
     @Test
+    fun `opens a file to read from anywhere in it, a little or a lot at a time`() {
+        smb().use { files ->
+            runBlocking { files.open("/Books/big.bin") }
+                .use { source ->
+                    assertEquals(BIG.toLong(), source.size)
+                    assertArrayEquals(BIG_BYTES.copyOfRange(7, 107), source.bytesAt(7, 100))
+                    assertArrayEquals(
+                        BIG_BYTES.copyOfRange(1000, BIG),
+                        source.bytesAt(1000, BIG - 1000),
+                    )
+                }
+        }
+    }
+
+    @Test
     fun `a wrong password is turned down`() {
         smb(typed = "not-$password").use { files ->
             refusal<FileSystemException.AuthFailed>(files)
@@ -107,6 +124,8 @@ class SmbFileSystemTest {
         private const val SMB_PORT = 445
         private val password = UUID.randomUUID().toString()
         private lateinit var samba: GenericContainer<*>
+        private const val BIG = 300 * 1024
+        private val BIG_BYTES = Random(3).nextBytes(BIG)
 
         @BeforeClass
         @JvmStatic
@@ -121,6 +140,7 @@ class SmbFileSystemTest {
                     .withCommand("-u", "sam;$password", "-s", "Media;/media;yes;no;no;sam", "-p")
                     .withCopyToContainer(Transferable.of("hello"), "/media/hello.txt")
                     .withCopyToContainer(Transferable.of("a book"), "/media/Books/a.epub")
+                    .withCopyToContainer(Transferable.of(BIG_BYTES), "/media/Books/big.bin")
                     .waitingFor(Wait.forListeningPort())
             samba.start()
         }

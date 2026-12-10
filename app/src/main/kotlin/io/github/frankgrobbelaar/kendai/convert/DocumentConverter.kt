@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.convert
 
+import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.files.bytesAt
 import io.github.frankgrobbelaar.kendai.library.MAX_ENTRY_BYTES
 import io.github.frankgrobbelaar.kendai.library.PlainText
 import io.github.frankgrobbelaar.kendai.library.readUpTo
@@ -71,7 +73,9 @@ internal object DocumentConverter {
         val bytes = bytesOf(file)
         report(READ)
         val page =
-            pageOf(htmlIn(file, bytes) { report(READ) }) { report(READ + (PARSED - READ) * it) }
+            pageOf(htmlIn(file.name, bytes) { report(READ) }) {
+                report(READ + (PARSED - READ) * it)
+            }
         report(PARSED)
         return DocumentWriter(file, identifierOf(bytes), page, page.title(), languageOf(page)) {
                 report(PARSED + (1 - PARSED) * it)
@@ -80,22 +84,22 @@ internal object DocumentConverter {
     }
 
     /**
-     * The title of the Markdown document in [file], as its book has it ([titleOf]): read the same
-     * way, from as much of it as the library reads ([startOf]), up to its last whole line if it
-     * goes on. Front matter still open there is read to its end, from the whole file, as the book
-     * reads it, so a `---` that never closes is a rule to both. Only the start of what follows is
-     * made into a page, where a title is: [TITLE_NODES] of Markdown's nodes, [TITLE_PAGE_CHARS] of
-     * HTML and [TITLE_ELEMENTS] elements at most, so the many items or links of a few hundred
-     * kilobytes can't take the memory a book's page can. Throws a ConvertException if the file is
-     * too big to read whole when it has to be.
+     * The title of the Markdown document [source] reads, on the device or on a server, as its book
+     * has it ([titleOf]): read the same way, from as much of it as the library reads ([startOf]),
+     * up to its last whole line if it goes on. Front matter still open there is read to its end,
+     * from the whole file, as the book reads it, so a `---` that never closes is a rule to both.
+     * Only the start of what follows is made into a page, where a title is: [TITLE_NODES] of
+     * Markdown's nodes, [TITLE_PAGE_CHARS] of HTML and [TITLE_ELEMENTS] elements at most, so the
+     * many items or links of a few hundred kilobytes can't take the memory a book's page can.
+     * Throws a ConvertException if the file is too big to read whole when it has to be.
      */
-    fun markdownTitleOf(file: File): String? {
-        val start = startOf(file)
+    fun markdownTitleOf(source: Source): String? {
+        val start = startOf(source)
         val begun = PlainText.textOf(start.bytes)
         val text =
             when {
                 start.whole -> begun
-                PlainText.opensFrontMatter(wholeLinesOf(begun)) -> PlainText.textOf(bytesOf(file))
+                PlainText.opensFrontMatter(wholeLinesOf(begun)) -> PlainText.textOf(bytesOf(source))
                 else -> wholeLinesOf(begun)
             }
         val markdown = PlainText.markdownOf(text)
@@ -104,22 +108,22 @@ internal object DocumentConverter {
     }
 
     /**
-     * The title of the HTML page in [file], as its book has it ([titleOf]): read the same way, from
-     * as much of it as the library reads ([startOf]), as far as its first [TITLE_ELEMENTS]
-     * elements, where a title is.
+     * The title of the HTML page [source] reads, called [name], as its book has it ([titleOf]):
+     * read the same way, from as much of it as the library reads ([startOf]), as far as its first
+     * [TITLE_ELEMENTS] elements, where a title is.
      */
-    fun htmlTitleOf(file: File): String? {
-        val page = pageStartOf(htmlIn(file, startOf(file).bytes), TITLE_ELEMENTS)
+    fun htmlTitleOf(source: Source, name: String): String? {
+        val page = pageStartOf(htmlIn(name, startOf(source).bytes), TITLE_ELEMENTS)
         return titleOf(page.title(), page)
     }
 
     /**
-     * As much of [file] as the library reads for its title: all of it, if it's no more than
+     * As much of [source] as the library reads for its title: all of it, if it's no more than
      * [TITLE_BYTES], so it's read in the encoding its book is; or else as many whole characters of
      * UTF-8 as that holds.
      */
-    private fun startOf(file: File): Start {
-        val bytes = file.inputStream().use { it.readUpTo(TITLE_BYTES + 1) }
+    private fun startOf(source: Source): Start {
+        val bytes = source.bytesAt(0, TITLE_BYTES + 1)
         if (bytes.size <= TITLE_BYTES) return Start(bytes, whole = true)
         var end = TITLE_BYTES
         // A byte that goes on a character of UTF-8 started before it.
@@ -142,16 +146,28 @@ internal object DocumentConverter {
     private class Start(val bytes: ByteArray, val whole: Boolean)
 
     /**
-     * The HTML page [bytes], from [file], hold, as an HTML parser has to see it: in the encoding it
-     * says it's in, or else the one its bytes suggest, and XHTML written as HTML, telling [tick] as
-     * that goes on.
+     * The HTML page [bytes], from the file called [name], hold, as an HTML parser has to see it: in
+     * the encoding it says it's in, or else the one its bytes suggest, and XHTML written as HTML,
+     * telling [tick] as that goes on.
      */
-    private fun htmlIn(file: File, bytes: ByteArray, tick: () -> Unit = {}): String {
+    private fun htmlIn(name: String, bytes: ByteArray, tick: () -> Unit = {}): String {
         val text = PlainText.htmlTextOf(bytes)
         // XHTML is XML: an empty element written the XML way, such as <a id="top"/>, would hold
         // the rest of the page if it were read as HTML.
-        return if (file.extension.equals("xhtml", ignoreCase = true)) Xhtml.asHtml(text, tick)
-        else text
+        return if (name.substringAfterLast('.', "").equals("xhtml", ignoreCase = true)) {
+            Xhtml.asHtml(text, tick)
+        } else {
+            text
+        }
+    }
+
+    /**
+     * The bytes [source] reads, for a title whose front matter goes on past the start, or TooBig if
+     * there are more than [MAX_DOCUMENT_BYTES].
+     */
+    private fun bytesOf(source: Source): ByteArray {
+        if (source.size > MAX_DOCUMENT_BYTES) throw ConvertException(ConvertFailure.TooBig)
+        return source.bytesAt(0, source.size.toInt())
     }
 
     /** [file]'s bytes, or TooBig if there are more than [MAX_DOCUMENT_BYTES], even as it's read. */

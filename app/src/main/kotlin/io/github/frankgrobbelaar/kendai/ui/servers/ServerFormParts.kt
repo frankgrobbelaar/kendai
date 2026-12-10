@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.library.ServerLibrary
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
@@ -334,9 +336,32 @@ private fun HostKeyBox(fingerprint: String, label: String, modifier: Modifier = 
     }
 }
 
-/** Removing a server asks once, saying what goes and what stays. */
+/**
+ * Removing a server asks once, saying what goes: kendai's way in, and the library's folders on it
+ * with their books; and what stays: the server's files, and places, bookmarks and highlights.
+ */
 @Composable
-internal fun RemoveDialog(name: String, onRemove: () -> Unit, onCancel: () -> Unit) {
+internal fun RemoveDialog(
+    name: String,
+    held: ServerLibrary.Held,
+    onRemove: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val books = pluralStringResource(R.plurals.count_books, held.books, held.books)
+    val body =
+        listOfNotNull(
+                stringResource(R.string.remove_server_body, name),
+                if (held.folders == 0) null
+                else
+                    pluralStringResource(
+                        R.plurals.remove_server_folders,
+                        held.folders,
+                        held.folders,
+                        books,
+                    ),
+                if (held.folders == 0) null else stringResource(R.string.remove_server_keeps),
+            )
+            .joinToString(" ")
     KendaiDialog(
         title = stringResource(R.string.remove_server_title, name),
         onDismiss = onCancel,
@@ -345,8 +370,28 @@ internal fun RemoveDialog(name: String, onRemove: () -> Unit, onCancel: () -> Un
             SealButton(text = stringResource(R.string.remove_server), onClick = onRemove)
         },
     ) {
+        Text(text = body, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** A new share takes the server's folders out of the library, so it's asked about first. */
+@Composable
+internal fun ShareChangeDialog(
+    name: String,
+    share: String,
+    onChange: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    KendaiDialog(
+        title = stringResource(R.string.share_change_title),
+        onDismiss = onCancel,
+        buttons = {
+            LinkButton(text = stringResource(R.string.cancel), onClick = onCancel)
+            SealButton(text = stringResource(R.string.share_change_confirm), onClick = onChange)
+        },
+    ) {
         Text(
-            text = stringResource(R.string.remove_server_body, name),
+            text = stringResource(R.string.share_change_body, name, share),
             style = MaterialTheme.typography.bodyMedium,
         )
     }

@@ -8,6 +8,7 @@ import java.io.File
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.util.UUID
+import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import net.schmizz.sshj.common.Buffer
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyEncryptionContext
@@ -19,6 +20,7 @@ import org.apache.sshd.server.auth.password.PasswordAuthenticator
 import org.apache.sshd.server.auth.pubkey.PublickeyAuthenticator
 import org.apache.sshd.sftp.server.SftpSubsystemFactory
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -93,11 +95,30 @@ class SftpFileSystemTest {
             OneSecret(secret),
         )
 
-    /** Lists [path], expecting [T] to be thrown. */
+    /** Lists [path], or does [what] with it, expecting [T] to be thrown. */
     private inline fun <reified T : FileSystemException> refusal(
         files: SftpFileSystem,
         path: String = "/",
-    ): T = assertThrows(T::class.java) { runBlocking { files.list(path) } }
+        crossinline what: suspend SftpFileSystem.(String) -> Unit = { list(it) },
+    ): T = assertThrows(T::class.java) { runBlocking { files.what(path) } }
+
+    @Test
+    fun `opens a file to read from anywhere in it, a little or a lot at a time`() {
+        val bytes = Random(3).nextBytes(BIG)
+        File(folder.root, "Books/big.bin").writeBytes(bytes)
+        sftp().use { files ->
+            runBlocking { files.open("/Books/big.bin") }
+                .use { source ->
+                    assertEquals(BIG.toLong(), source.size)
+                    assertArrayEquals(bytes.copyOfRange(7, 107), source.bytesAt(7, 100))
+                    assertArrayEquals(
+                        bytes.copyOfRange(1000, BIG),
+                        source.bytesAt(1000, BIG - 1000),
+                    )
+                }
+            refusal<FileSystemException.NotFound>(files, "/Books/gone.epub") { open(it) }
+        }
+    }
 
     @Test
     fun `lists a folder once the server's key is the one trusted`() {
@@ -180,6 +201,7 @@ class SftpFileSystemTest {
     }
 
     private companion object {
+        const val BIG = 300 * 1024
         val RFC_8032_KEY =
             "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
                 .chunked(2)

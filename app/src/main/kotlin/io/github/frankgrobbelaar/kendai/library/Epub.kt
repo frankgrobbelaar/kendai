@@ -1,28 +1,23 @@
 package io.github.frankgrobbelaar.kendai.library
 
-import java.io.File
 import java.io.StringReader
 import java.net.URLDecoder
-import java.util.zip.ZipFile
 import org.xmlpull.v1.XmlPullParser
 
 /** An EPUB's details and cover, from its package document (the OPF). */
 internal object Epub {
-    fun read(file: File, fallback: Details): Found =
-        ZipFile(file).use { zip ->
-            val opfPath = zip.textOf(CONTAINER)?.let(::rootfileOf) ?: return@use Found(fallback)
-            val opf = parse(zip.textOf(opfPath) ?: return@use Found(fallback))
-            val details =
-                Details(
-                    title = opf.title.ifBlank { fallback.title },
-                    author = opf.creator,
-                    series = opf.series,
-                    seriesIndex = opf.seriesIndex,
-                )
-            val cover =
-                opf.coverHref()?.let { zip.getEntry(resolve(opfPath, it)) }?.let(zip::coverOf)
-            Found(details, cover)
-        }
+    fun read(zip: Zip, fallback: Details): Found {
+        val opfPath = zip.textOf(CONTAINER)?.let(::rootfileOf) ?: return Found(fallback)
+        val opf = parse(zip.textOf(opfPath) ?: return Found(fallback))
+        val details =
+            Details(
+                title = opf.title.ifBlank { fallback.title },
+                author = opf.creator,
+                series = opf.series,
+                seriesIndex = opf.seriesIndex,
+            )
+        return Found(details, opf.coverHref()?.let { zip.coverOf(resolve(opfPath, it)) })
+    }
 
     /** The package document's path, from `META-INF/container.xml`. */
     private fun rootfileOf(container: String): String? {
