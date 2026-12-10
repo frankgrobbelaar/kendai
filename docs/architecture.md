@@ -218,28 +218,34 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   is let go.
 - **Reading a guide through** happens the first time it's opened, and takes a moment if it's long:
   the reader shows the guide's title and the way back, after a moment says it's opening, and once
-  the reading through says how far it's got, says that, and that it's only this once; a guide whose
-  index is kept just opens. Leaving stops it, and keeps nothing: it checks it's still wanted each
-  time it says how far it's got, every 4,096 lines or megabyte of the guide, whichever comes first,
-  so a guide of long lines stops as soon. Only making the `Guide` once it's read carries on
-  regardless, so what it opens is closed. Each guide is read on its own; only keeping an index, and
-  dropping the oldest, takes turns. Its lines are read as bytes, and made into text only where they
-  could be a heading or a contents line. The index takes 4 bytes a line, so a guide can have a line
-  for every 64 bytes of the memory kendai can have (`linesFor`): that keeps the index to a sixteenth
-  of it, about two sixteenths for the moment it grows, over 4 million lines in 256 MB, where a long
-  guide has a few hundred thousand. A guide with more lines, or of 2 GB or more, says it's too big.
+  the reading through says how far it's got, says that, and that it's only this once, if its index
+  can be kept, as far as can be told before (`canKeep`: there's a folder for it, and the last index
+  read through was kept, as one isn't once there's no room left); a guide whose index is kept just
+  opens. Leaving stops it, and keeps nothing: it checks it's still wanted each time it says how far
+  it's got, every 4,096 lines or megabyte of the guide, whichever comes first, so a guide of long
+  lines stops as soon. Only making the `Guide` once it's read carries on regardless, so what it
+  opens is closed. Each guide is read on its own; only keeping an index, and dropping the oldest,
+  takes turns. Its lines are read as bytes, and made into text only where they could be a heading or
+  a contents line. The index takes 4 bytes a line, so a guide can have a line for every 64 bytes of
+  the memory kendai can have (`linesFor`): that keeps the index to a sixteenth of it, about two
+  sixteenths for the moment it grows, over 4 million lines in 256 MB, where a long guide has a few
+  hundred thousand. A guide with more lines, or of 2 GB or more, says it's too big, and that a guide
+  has to be under 2 GB, with no more lines than the device's memory allows.
 - **The guide reader** (`ui/reader/guide`) reads its lines from the file as they come onto the
   screen, 256 at a time, keeping the last few megabytes of such blocks, counted in letters, so a
   block of long lines takes the room of many short ones (`GuideLines`): of a long guide, only where
-  each line starts is ever all in memory. The lines are a lazy list, keyed by number, in IBM Plex
-  Mono sized in pixels so the working width fills the screen whatever the phone's font size, up to
-  15 sp, as large as the design's tablet board sets it; a longer line wraps. It's sized again as the
-  window changes, as in split screen. Every row of text is as tall as the others, so a screen turned
-  with a tap at the side or a key brings the first row that isn't all on the screen to the top, and
-  one turned back the top row to the foot (`GuideScroll`). While the list stays where it was put,
-  the place is the one it was put at, so pixels rounding don't drift it as the window keeps changing
-  size, as while split screen's divider is dragged. In e-ink the list doesn't scroll: taps, swipes
-  and keys turn a screen at once.
+  each line starts is ever all in memory. There's always room for three blocks as long as the
+  longest read, so the block read ahead never lets go of the one on the screen, nor does a block too
+  long for the room let go of itself, as in a guide with no line breaks, split every 4 KB, or one of
+  lines of tabs; a bookmark made where the lines have been let go reads them again for its words.
+  The lines are a lazy list, keyed by number, in IBM Plex Mono sized in pixels so the working width
+  fills the screen whatever the phone's font size, up to 15 sp, as large as the design's tablet
+  board sets it; a longer line wraps. It's sized again as the window changes, as in split screen.
+  Every row of text is as tall as the others, so a screen turned with a tap at the side or a key
+  brings the first row that isn't all on the screen to the top, and one turned back the top row to
+  the foot (`GuideScroll`). While the list stays where it was put, the place is the one it was put
+  at, so pixels rounding don't drift it as the window keeps changing size, as while split screen's
+  divider is dragged. In e-ink the list doesn't scroll: taps, swipes and keys turn a screen at once.
 - **Zooming a guide** (`GuideZoom`): a pinch zooms in from the size that fits the width up to 20 sp,
   and the size is kept with the guide's place. Zoomed in, the lines don't wrap, and the guide pans
   sideways as one block. That's because a guide's maps and tables are drawn in symbols over many
@@ -250,10 +256,15 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   spread since it started, however slowly, and only once it's over does a size within 1% of the one
   that fits fit again; a pinch that doesn't change the size leaves the place as the screen has it.
   How far across the guide is panned is kept with its place, in columns, so it's the same at any
-  size, and the guide opens panned as it was left. The guide, and its panning, are set left to right
-  whatever the app's language, so its tables keep their columns in a right-to-left one; a line in a
-  right-to-left script still runs that way (`TextDirection.ContentOrLtr`), and the bars and sheets
-  follow the app.
+  size, and the guide opens panned as it was left: it's panned there each time it's set, until the
+  reader pans or zooms, so a first layout before the window's edges are known doesn't cut it short,
+  and the place says no more than the guide pans, as the window widens too. The guide, and its
+  panning, are set left to right whatever the app's language, so its tables keep their columns in a
+  right-to-left one; a line in a right-to-left script still runs that way
+  (`TextDirection.ContentOrLtr`), each line on its own, so one that starts with a Hebrew or Arabic
+  letter runs right to left in a guide that's otherwise left to right. The bars and sheets follow
+  the app, but what they quote from the guide runs as the guide does: a find's lines as on the page,
+  and sections' titles and bookmarks' words as their letters run (`TextDirection.Content`).
 - **A guide's sections** (`SectionFinder`) come from the codes in its contents, as "[WLK03]",
   where each code heads its section further on, as long as at least half of the codes' titles
   there agree with the contents' (one has the other's words, or there's no title), so a log or
@@ -347,11 +358,12 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   where the page is a moment after it gets there, and it counts as there however it ends, even if
   Readium never gets there. A PDF's jumps keep where on the page they left, zoomed in, so Back goes
   back to it. The guide reader's jumps are to a section, a code linked in the text, a search result,
-  a bookmark or along the page bar: "Back to WLK03 · line 1,482". Reading on is counted in lines
-  rather than pages: five screens of lines, as many as the screen showed when the jump was made,
-  so the phone turning or the window being split after it doesn't change how far that is. The
-  jumps are kept in the view model's saved state, so Back still works after Android stops kendai
-  in the background.
+  a bookmark or along the page bar: "Back to WLK03 · line 1,482". One to the line at the top of the
+  screen goes nowhere unless it goes a row down it or a column across, as a find in a long line can,
+  and then Back goes back. Reading on is counted in lines rather than pages: five screens of lines,
+  as many as the screen showed when the jump was made, so the phone turning or the window being
+  split after it doesn't change how far that is. The jumps are kept in the view model's saved state,
+  so Back still works after Android stops kendai in the background.
 - **A finished book** offers to start again: if the first place the reader reports as a book opens
   is its end, "Start again" shows where "Back to page N" would, until the reader is anywhere else.
   The end is the last screen of a reflowed book (Readium can't move on from it), the last page of a
@@ -579,14 +591,16 @@ converted to them, PDFs and text guides. Comics have no text to search.
   for each block, straight from their bytes unless they're more than ASCII. It says how far through
   the guide it's got, as a book's search does. Each find says its section and line and shows its
   line and the next in the guide's font, wrapping as on the design's search board, each cut to some
-  five hundred letters around the words, with "…" where it's cut. A tap brings the row of the line
-  the words are on a third of the way down the screen, reckoned from how far into the line they are
-  and how many letters a row holds, so words deep in a line that wraps onto many rows come onto it
-  too; wrapping between words can leave them a row or so lower for every dozen. Zoomed in, the guide
-  pans to bring the words a third of the way across, as far as it pans. The words are marked until
-  their line has come onto the screen and left it. A jump to a section, a link or a bookmark pans
-  back to the guide's left edge, one along the page bar stays as far across as it was, and Back pans
-  back to where the jump started.
+  five hundred letters around the words, with "…" where it's cut, between whole letters, never
+  between the halves of an emoji. A tap brings the row of the line the words are on a third of the
+  way down the screen and, zoomed in, the words a third of the way across, as far as the guide pans:
+  at first as reckoned from how far into the line they are and how many letters a row holds, worked
+  out in whole pixels, and once the line is set, from where it really put them (`Landing`), as
+  wrapping between words leaves them a row or so lower for every dozen, and further left in their
+  row. A line not read yet is a row tall until it is, so the jump starts at its first row. The words
+  are marked until their line has come onto the screen and left it. A jump to a section, a link or a
+  bookmark pans back to the guide's left edge, one along the page bar stays as far across as it was,
+  and Back pans back to where the jump started.
 - **A find** quotes the words with sixty letters of the text either side, which is how Readium
   finds them on the page, in the text of its body (its `textContent`). That text has every line
   break, run of spaces and soft hyphen in the page's file, and paragraphs run into each other

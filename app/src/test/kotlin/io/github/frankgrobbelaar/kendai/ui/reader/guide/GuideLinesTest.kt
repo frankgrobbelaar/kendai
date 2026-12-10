@@ -2,10 +2,12 @@ package io.github.frankgrobbelaar.kendai.ui.reader.guide
 
 import io.github.frankgrobbelaar.kendai.books.Guide
 import io.github.frankgrobbelaar.kendai.books.Guides
+import io.github.frankgrobbelaar.kendai.books.LONGEST_LINE
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.SampleGuides
 import java.io.File
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -46,6 +48,37 @@ class GuideLinesTest {
         }
 
     @Test
+    fun `in a guide with no line breaks, the block on the screen stays as the next is read ahead`() =
+        runTest {
+            // Its lines are as long as they can be: it's split every few kilobytes.
+            guideOf("Unbroken", listOf("x".repeat(UNBROKEN))).use { guide ->
+                val lines = GuideLines(guide)
+                assertEquals(UNBROKEN / LONGEST_LINE, lines.count)
+
+                lines.line(READ_AHEAD_AT)
+                lines.readAround(READ_AHEAD_AT)
+
+                // The next line on the screen is there, as is the block read ahead of it.
+                assertNotNull(lines.kept(READ_AHEAD_AT + 1))
+                assertNotNull(lines.kept(READ_AHEAD_AT + BLOCK))
+            }
+        }
+
+    @Test
+    fun `a block too long for the room kept for the others, as of lines of tabs, is still kept`() =
+        runTest {
+            guideOf("Tabs", List(BLOCK) { TAB.repeat(TABS) }).use { guide ->
+                val lines = GuideLines(guide)
+
+                lines.line(0)
+
+                // Each tab is as wide as eight spaces.
+                assertEquals(TABS * TAB_WIDTH, lines.kept(0)?.length)
+                assertEquals(TABS * TAB_WIDTH, lines.kept(BLOCK - 1)?.length)
+            }
+        }
+
+    @Test
     fun `a line says something if it has a letter or a digit, unlike a picture drawn in symbols`() {
         assertTrue(hasWords("A"))
         assertTrue(hasWords("  1."))
@@ -60,5 +93,17 @@ class GuideLinesTest {
         /** How many blocks of long lines, and of short ones, are read. */
         const val LONG_BLOCKS = 10
         const val SHORT_BLOCKS = 20
+
+        /**
+         * How long a guide with no line breaks is, and a line near enough the end of its block to
+         * read the next ahead.
+         */
+        const val UNBROKEN = 3 * 1024 * 1024
+        const val READ_AHEAD_AT = 416
+
+        /** A line of so many tabs, each as wide as eight spaces. */
+        const val TAB = "\t"
+        const val TABS = 1_100
+        const val TAB_WIDTH = 8
     }
 }

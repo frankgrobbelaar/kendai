@@ -28,7 +28,11 @@ internal class GuideZoom(size: Float?, across: Float = 0f) {
     var pan by mutableFloatStateOf(0f)
         private set
 
-    /** How far across the guide to pan to once it's set, in its columns, until it is. */
+    /**
+     * How far across the guide to be, in its columns, until the reader pans or zooms: each time the
+     * guide is set, as before the window's edges are known and again once they are, it's panned
+     * there, as far as it goes.
+     */
     private var goingAcross: Float? = across
 
     /**
@@ -38,18 +42,22 @@ internal class GuideZoom(size: Float?, across: Float = 0f) {
     val across: Float
         get() = layout?.let { pan.coerceIn(0f, it.reach) / it.column } ?: goingAcross ?: 0f
 
+    /** The guide as it's set, kept so what reads how far across it is hears of it changing. */
+    private var laidOut by mutableStateOf<GuideLayout?>(null)
+
     /**
      * The guide as it's set now, which zooming and panning start from, once it's set. Set at a new
      * size, it's panned to keep the column a pinch zooms on under the fingers.
      */
-    var layout: GuideLayout? = null
+    var layout: GuideLayout?
+        get() = laidOut
         set(value) {
-            field = value
+            laidOut = value
             val going = goingAcross
             val kept = anchor
             when {
                 value == null -> Unit
-                going != null -> panTo(going)
+                going != null -> pan = (going * value.column).coerceIn(0f, value.reach)
                 kept != null && value.size != kept.size -> {
                     pan =
                         (value.start + kept.column * value.column - kept.x).coerceIn(
@@ -76,6 +84,7 @@ internal class GuideZoom(size: Float?, across: Float = 0f) {
      */
     fun zoomBy(factor: Float, focus: Float, density: Density): Boolean {
         val layout = layout ?: return false
+        goingAcross = null
         val from =
             size?.let { with(density) { it.sp.toPx() } }?.coerceIn(layout.fitted, layout.largest)
                 ?: layout.fitted
@@ -94,20 +103,19 @@ internal class GuideZoom(size: Float?, across: Float = 0f) {
         if (zoomed <= layout.fitted * FITS) size = null
     }
 
-    /** Pans to [across] the guide's columns, no further than the guide reaches past the screen. */
+    /**
+     * Pans to [across] the guide's columns, no further than the guide reaches past the screen, and
+     * stays there as it's set again, until the reader pans or zooms.
+     */
     fun panTo(across: Float) {
         anchor = null
-        val layout = layout
-        if (layout == null) {
-            goingAcross = across
-        } else {
-            goingAcross = null
-            pan = (across * layout.column).coerceIn(0f, layout.reach)
-        }
+        goingAcross = across
+        layout?.let { pan = (across * it.column).coerceIn(0f, it.reach) }
     }
 
     /** Pans by [by] pixels, no further than the guide reaches past the screen; says how far. */
     fun panBy(by: Float): Float {
+        goingAcross = null
         val reach = layout?.reach ?: 0f
         val from = pan.coerceAtMost(reach)
         pan = (from + by).coerceIn(0f, reach)

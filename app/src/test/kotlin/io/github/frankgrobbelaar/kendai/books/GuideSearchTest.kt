@@ -79,6 +79,36 @@ class GuideSearchTest {
         }
 
     @Test
+    fun `a long line's find is shown cut between whole letters, emoji and all`() = runTest {
+        // Each face is two of Java's chars, the cut falling between them unless it's moved.
+        val faces = "😀".repeat(400)
+        guideOf(faces + " needle " + faces + NEW_LINE + faces).use { guide ->
+            val snippet = guide.search("needle").flatMap { it.found }.single().snippet
+
+            assertEquals("needle", snippet.words)
+            assertTrue(isWhole(snippet.before) && isWhole(snippet.after))
+            assertTrue(snippet.before.startsWith("…😀") && snippet.after.endsWith("😀…"))
+        }
+    }
+
+    @Test
+    fun `two finds on one line are each listed, each with its own words marked`() = runTest {
+        guideOf("A needle, and another needle." + NEW_LINE + "The end.").use { guide ->
+            val found = guide.search("needle").flatMap { it.found }
+
+            assertEquals(listOf(0, 0), found.map { it.line })
+            assertEquals(listOf(2, 22), found.map { it.column })
+            assertEquals(
+                listOf(
+                    Snippet("A ", "needle", ", and another needle.\nThe end."),
+                    Snippet("A needle, and another ", "needle", ".\nThe end."),
+                ),
+                found.map { it.snippet },
+            )
+        }
+    }
+
+    @Test
     fun `words are found across lines, as if the lines ran on`() = runTest {
         val text = SampleGuides.starfall()
         val lines = text.lines()
@@ -144,6 +174,10 @@ class GuideSearchTest {
             assertEquals(listOf("Café"), found.map { it.snippet.words })
         }
     }
+
+    /** Whether [text] has no half of a letter outside Unicode's first plane without the other. */
+    private fun isWhole(text: String): Boolean =
+        text.codePoints().noneMatch { it in Char.MIN_SURROGATE.code..Char.MAX_SURROGATE.code }
 
     private companion object {
         const val NEW_LINE = "\n"

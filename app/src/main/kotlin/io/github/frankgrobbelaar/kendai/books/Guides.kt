@@ -40,17 +40,26 @@ class Guides(
     private val keeping = Mutex()
 
     /**
+     * Whether the index read through last was kept: once one isn't, as when there's no room left,
+     * the next isn't said to be kept until one is.
+     */
+    @Volatile private var keptLast = true
+
+    /**
      * Opens the guide at [path], known by its [fingerprint]. The first time, it's read through,
-     * which [onProgress] hears how far, from 0 to 1, and which stops if the caller is cancelled.
+     * which stops if the caller is cancelled: [onReading] hears it starts, and whether its index
+     * can be kept, so it's only this once, and [onProgress] how far it's got, from 0 to 1.
      */
     suspend fun open(
         path: String,
         fingerprint: String,
+        onReading: (keeps: Boolean) -> Unit = {},
         onProgress: (done: Float) -> Unit = {},
     ): Opening<Guide> {
         val file = File(path)
+        val indexing = withContext(io) { indexing(file, fingerprint, onReading, onProgress) }
         val index =
-            when (val indexing = withContext(io) { indexing(file, fingerprint, onProgress) }) {
+            when (indexing) {
                 is Opening.Failed -> return indexing
                 is Opening.Ready -> indexing.book
             }
@@ -69,6 +78,7 @@ class Guides(
     private suspend fun indexing(
         file: File,
         fingerprint: String,
+        onReading: (Boolean) -> Unit,
         onProgress: (Float) -> Unit,
     ): Opening<GuideIndex> =
         when {
@@ -77,7 +87,7 @@ class Guides(
             file.length() >= Int.MAX_VALUE -> Opening.Failed(OpenFailure.TooBig)
             else ->
                 try {
-                    Opening.Ready(indexOf(file, fingerprint, onProgress))
+                    Opening.Ready(indexOf(file, fingerprint, onReading, onProgress))
                 } catch (e: NotAGuide) {
                     Opening.Failed(e.why)
                 } catch (_: IOException) {
@@ -90,6 +100,7 @@ class Guides(
     private suspend fun indexOf(
         file: File,
         fingerprint: String,
+        onReading: (Boolean) -> Unit,
         onProgress: (Float) -> Unit,
     ): GuideIndex {
         val kept = File(folder, "$fingerprint$INDEX")
@@ -97,21 +108,33 @@ class Guides(
             kept.setLastModified(clock())
             return it
         }
+        onReading(canKeep())
         val reading = currentCoroutineContext()
         val index =
             indexed(file, mostLines) { done ->
                 reading.ensureActive()
                 onProgress(done)
             }
-        try {
-            keeping.withLock { keep(index, kept) }
-        } catch (e: IOException) {
-            // The guide opens all the same, as when there's no room left to keep its index, and is
-            // read through again the next time.
-            Log.w(TAG, "Couldn't keep ${file.name}'s index", e)
-        }
+        keptLast =
+            try {
+                keeping.withLock { keep(index, kept) }
+                true
+            } catch (e: IOException) {
+                // The guide opens all the same, as when there's no room left to keep its index,
+                // and is read through again the next time.
+                Log.w(TAG, "Couldn't keep ${file.name}'s index", e)
+                false
+            }
         return index
     }
+
+    /**
+     * Whether an index read through now can be kept, as far as can be told before: there's a folder
+     * to keep it in, and the last one read through was kept, as one isn't once there's no room
+     * left.
+     */
+    private fun canKeep(): Boolean =
+        keptLast && (folder.isDirectory || folder.mkdirs()) && folder.canWrite()
 
     private fun keptIndex(kept: File, file: File): GuideIndex? {
         if (!kept.isFile) return null

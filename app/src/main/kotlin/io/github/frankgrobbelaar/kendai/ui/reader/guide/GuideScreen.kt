@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -171,7 +172,7 @@ private fun Reading(
     var found by rememberFoundWords(scroll)
     val searching = sheet == GuideSheet.Search
     GuideEffects(state, scroll, zoom, barShown, leaving, searching, actions)
-    val jumps = rememberGuideJumps(scroll, zoom, actions, canGoBack = state.jumps.latest != null)
+    val jumps = rememberGuideJumps(scroll, zoom, state, actions)
     val onTap =
         remember(scroll) {
             { turn: PageTurn? -> if (turn == null) barShown = !barShown else scroll.turn(turn) }
@@ -189,9 +190,11 @@ private fun Reading(
                 scroll = scroll,
                 zoom = zoom,
                 found = found,
+                landing = jumps.landing,
                 short = short,
                 footShown = barShown || !short,
                 onLink = onLink,
+                onLanding = jumps::landed,
                 onTap = onTap,
                 barActions = barActions,
                 onBackTo = jumps::back,
@@ -319,8 +322,8 @@ private fun GuideEffects(
 
 /**
  * The guide's lines, fitted to the width or as [zoom] has them, with the way back after a jump over
- * them, and TalkBack's [barActions] on each. The bottom of the window is kept clear unless the
- * [footShown] does that.
+ * them, and TalkBack's [barActions] on each; words [landing] on a line go to [onLanding] once it's
+ * set. The bottom of the window is kept clear unless the [footShown] does that.
  */
 @Composable
 private fun GuideText(
@@ -328,9 +331,11 @@ private fun GuideText(
     scroll: GuideScroll,
     zoom: GuideZoom,
     found: FoundWords?,
+    landing: Landing?,
     short: Boolean,
     footShown: Boolean,
     onLink: (GuideSection) -> Unit,
+    onLanding: (Landing, TextLayoutResult) -> Unit,
     onTap: (PageTurn?) -> Unit,
     barActions: ImmutableList<CustomAccessibilityAction>,
     onBackTo: () -> Unit,
@@ -357,7 +362,9 @@ private fun GuideText(
                 layout = layout,
                 eink = state.eink,
                 found = found,
+                landing = landing,
                 onLink = onLink,
+                onLanding = onLanding,
                 actions = barActions,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -379,7 +386,8 @@ private fun GuideText(
 /**
  * A guide opening: the bar over it, with its title and the way back, which stops it opening. After
  * a moment it says it's opening; the first time, a guide is read through, which takes a while if
- * it's long, and once that says how far it's got, so does the guide, which it does only this once.
+ * it's long, and once that says how far it's got, so does the guide, and, if what it finds can be
+ * kept, that it does only this once.
  */
 @Composable
 private fun GuideOpening(
@@ -422,12 +430,14 @@ private fun GuideOpening(
                         track = colors.outlineVariant,
                         fill = colors.primary,
                     )
-                    Text(
-                        stringResource(R.string.reader_guide_reading_once),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                    if (state.keeping) {
+                        Text(
+                            stringResource(R.string.reader_guide_reading_once),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }
@@ -670,18 +680,27 @@ private fun rememberFoundWords(scroll: GuideScroll): MutableState<FoundWords?> {
     return found
 }
 
-/** The reader's jumps to a place, which [scroll] and [zoom] make and [actions] keeps. */
+/**
+ * The reader's jumps to a place, which [scroll] and [zoom] make and [actions] keeps, in a guide of
+ * [lines].
+ */
 @Stable
 private class GuideJumps(
     private val scroll: GuideScroll,
     private val zoom: GuideZoom,
+    private val lines: GuideLines,
     private val actions: GuideActions,
 ) {
+    /** Words found that the latest jump is bringing onto the screen, until their line is set. */
+    var landing by mutableStateOf<Landing?>(null)
+        private set
+
     /**
      * Jumps to [place], bringing it [fromTop] pixels down the screen, and panning as far across as
      * it says: to the guide's left edge for a section, a link to one, or a bookmark.
      */
     fun jumpTo(place: GuidePlace, fromTop: Int = 0) {
+        landing = null
         actions.jumped(place)
         scroll.goTo(place, fromTop)
         zoom.panTo(place.across)
@@ -690,41 +709,68 @@ private class GuideJumps(
     /**
      * Jumps to words found at [column] of line [line]: the row of the line they're on comes a third
      * of the way down the screen, under the rows before it, however many those take, and the words
-     * a third of the way across it, as far as the guide pans.
+     * a third of the way across it, as far as the guide pans. Until the line is set, where they are
+     * is reckoned from how many letters a row holds, which wrapping between words can leave a row
+     * or so short for every dozen; once it's set, they land where it put them ([landed]).
      */
     fun jumpToWords(line: Int, column: Int) {
         val layout = zoom.layout
-        val place =
-            if (layout == null) {
-                GuidePlace(line)
-            } else {
-                GuidePlace(
-                    line,
-                    down = layout.rowOf(column).toFloat(),
-                    across = layout.acrossTo(column, fromLeft = layout.screen / FIND_AT.toFloat()),
-                )
-            }
-        jumpTo(place, fromTop = scroll.height / FIND_AT)
+        val fromTop = scroll.height / FIND_AT
+        if (layout == null) {
+            jumpTo(GuidePlace(line), fromTop)
+            return
+        }
+        val fromLeft = layout.screen / FIND_AT.toFloat()
+        // A line not read yet is a row tall until it is, and the list goes no further down it.
+        val row = if (lines.kept(line) != null) layout.rowOf(column) else 0
+        jumpTo(
+            GuidePlace(line, down = row.toFloat(), across = layout.acrossTo(column, fromLeft)),
+            fromTop,
+        )
+        landing = Landing(line, column, fromTop, fromLeft)
+    }
+
+    /**
+     * The line words are [landing] on is [set]: the row they're really on comes where it was to,
+     * and they come as far across, as far as the guide pans.
+     */
+    fun landed(landing: Landing, set: TextLayoutResult) {
+        if (landing != this.landing) return
+        this.landing = null
+        val layout = zoom.layout ?: return
+        val at = landing.column.coerceIn(0, set.layoutInput.text.length)
+        val row = set.getLineForOffset(at)
+        val left = layout.start + set.getHorizontalPosition(at, usePrimaryDirection = true)
+        scroll.goTo(
+            GuidePlace(landing.line, down = set.getLineTop(row) / layout.rowHeight),
+            landing.fromTop,
+        )
+        zoom.panTo((left - landing.fromLeft) / layout.column)
     }
 
     /** Back to the place the latest jump started, if there's one, as far across as it was. */
     fun back() {
         val from = actions.back() ?: return
+        landing = null
         scroll.goTo(from)
         zoom.panTo(from.across)
     }
 }
 
-/** The reader's jumps, through [scroll] and [zoom]; Back undoes the latest while [canGoBack]. */
+/**
+ * The reader's jumps in the guide being read, as [state] has it, through [scroll] and [zoom]; Back
+ * undoes the latest while there's one.
+ */
 @Composable
 private fun rememberGuideJumps(
     scroll: GuideScroll,
     zoom: GuideZoom,
+    state: GuideUiState.Reading,
     actions: GuideActions,
-    canGoBack: Boolean,
 ): GuideJumps {
-    val jumps = remember(scroll, zoom, actions) { GuideJumps(scroll, zoom, actions) }
-    BackHandler(enabled = canGoBack, onBack = jumps::back)
+    val lines = state.lines
+    val jumps = remember(scroll, zoom, lines, actions) { GuideJumps(scroll, zoom, lines, actions) }
+    BackHandler(enabled = state.jumps.latest != null, onBack = jumps::back)
     return jumps
 }
 

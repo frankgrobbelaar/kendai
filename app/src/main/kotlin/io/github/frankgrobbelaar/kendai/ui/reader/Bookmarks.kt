@@ -42,6 +42,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -333,8 +334,17 @@ private fun Renaming(
     }
 }
 
-/** The first words on a bookmark's page, in the book's own face, as the highlights are. */
-private val EXCERPT = TextStyle(fontFamily = Literata, fontSize = 15.sp, lineHeight = 22.sp)
+/**
+ * The first words on a bookmark's page, in the book's own face, as the highlights are, running the
+ * way they do in the book, whichever way the app does.
+ */
+private val EXCERPT =
+    TextStyle(
+        fontFamily = Literata,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+        textDirection = TextDirection.Content,
+    )
 
 /**
  * The first words on a page, as many as fit in [most] letters, ending at a word, with an ellipsis

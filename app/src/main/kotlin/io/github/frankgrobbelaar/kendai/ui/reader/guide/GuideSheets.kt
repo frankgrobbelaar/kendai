@@ -46,6 +46,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -268,7 +269,9 @@ private fun SectionRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 text = section.title,
-                style = MaterialTheme.typography.bodyMedium,
+                // In its own words' direction, whichever way the app runs.
+                style =
+                    MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                 fontWeight = if (here) FontWeight.Bold else null,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -294,7 +297,8 @@ private fun SectionRow(
 /**
  * A find in the guide, as on the design's search board: its section's code and title, and its line,
  * over the line it's on and the next as the guide has them, in its own fixed-width letters, with
- * the words found marked. Lines too long for the screen wrap, so they're shown whole.
+ * the words found marked. Lines too long for the screen wrap, each cut to some five hundred letters
+ * about the words. The guide's words run their own way, as on the page, whichever way the app does.
  */
 @Composable
 internal fun GuideFoundItem(
@@ -322,7 +326,8 @@ internal fun GuideFoundItem(
                         }
                         append(section?.title.orEmpty())
                     },
-                style = MaterialTheme.typography.bodySmall,
+                style =
+                    MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -365,5 +370,14 @@ private fun matching(
 private val CODE = TextStyle(fontFamily = PlexMono, fontSize = 13.sp)
 private val CODE_IN_TITLE = SpanStyle(fontFamily = PlexMono, fontWeight = FontWeight.SemiBold)
 
-/** A find's lines, in the guide's own fixed-width letters, as on the design's search board. */
-private val SNIPPET = TextStyle(fontFamily = PlexMono, fontSize = 11.5.sp, lineHeight = 17.8.sp)
+/**
+ * A find's lines, in the guide's own fixed-width letters, as on the design's search board, set left
+ * to right as the guide is unless their letters run the other way.
+ */
+private val SNIPPET =
+    TextStyle(
+        fontFamily = PlexMono,
+        fontSize = 11.5.sp,
+        lineHeight = 17.8.sp,
+        textDirection = TextDirection.ContentOrLtr,
+    )

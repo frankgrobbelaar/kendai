@@ -7,6 +7,7 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import kotlin.random.Random
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -295,9 +296,82 @@ class GuidesTest {
         assertThrows(IOException::class.java) { read(counted, length = huge) }
     }
 
+    @Test
+    fun `the index of any guide, however its lines are written, is read back as it was made`() {
+        val random = Random(FUZZ_SEED)
+        repeat(FUZZ_GUIDES) { turn ->
+            val file = File(folder.root, "Fuzz $turn.txt").apply { writeBytes(fuzzGuide(random)) }
+            val made = indexed(file)
+            val bytes =
+                ByteArrayOutputStream().also { DataOutputStream(it).use(made::write) }.toByteArray()
+
+            val read =
+                DataInputStream(ByteArrayInputStream(bytes)).use {
+                    GuideIndex.read(it, file.length(), file.lastModified())
+                }
+
+            assertEquals(made.lines, read.lines)
+            assertTrue((0..made.lines).all { made.startOf(it) == read.startOf(it) })
+            assertEquals(made.encoding, read.encoding)
+            assertEquals(made.columns, read.columns)
+            assertEquals(made.sections, read.sections)
+            assertEquals(made.sectionsFrom, read.sectionsFrom)
+            assertTrue((0 until made.lines).all { made.isHeading(it) == read.isHeading(it) })
+        }
+    }
+
+    /**
+     * A guide of [random] lines, of the kinds guides have, long and short, in UTF-8 or not, each
+     * ended as Unix, Windows or the old Mac end them, or run on into the next.
+     */
+    private fun fuzzGuide(random: Random): ByteArray {
+        val guide = ByteArrayOutputStream()
+        if (random.nextInt(BOM_ONE_IN) == 0) guide.write(UTF8_BOM_BYTES)
+        // A letter first, so it's never taken for UTF-16.
+        guide.write('A'.code)
+        repeat(random.nextInt(FUZZ_LINES)) {
+            guide.write(fuzzLine(random))
+            guide.write(ENDINGS.random(random).toByteArray())
+        }
+        return guide.toByteArray()
+    }
+
+    private fun fuzzLine(random: Random): ByteArray =
+        when (random.nextInt(FUZZ_KINDS)) {
+            0 -> ByteArray(0)
+            1 -> "=".repeat(random.nextInt(1, WIDEST)).toByteArray()
+            2 -> "[WLK${random.nextInt(10, 100)}] CHAPTER ${random.nextInt(10)}".toByteArray()
+            3 -> "THE SUNKEN ARCHIVE".toByteArray()
+            4 -> ("\t".repeat(random.nextInt(1, 20)) + "Turn left.").toByteArray()
+            // Windows-1252's letters, or bytes that aren't UTF-8.
+            5 -> ByteArray(random.nextInt(1, WIDEST)) { random.nextInt(0x80, 0x100).toByte() }
+            // Letters of two, three and four bytes, past where a line is split.
+            6 -> "Café 😀 ü".repeat(random.nextInt(1, LONGEST_LINE / 4)).toByteArray()
+            else ->
+                ByteArray(random.nextInt(1, LONGEST_LINE * 3)) {
+                    FUZZ_BYTES[random.nextInt(FUZZ_BYTES.size)]
+                }
+        }
+
     private companion object {
         /** A guide long enough to take a while to read through. */
         const val LONG_TURNS = 16_000
+
+        /** How many guides are made up, of up to how many lines, of how many kinds. */
+        const val FUZZ_SEED = 1_337
+        const val FUZZ_GUIDES = 100
+        const val FUZZ_LINES = 60
+        const val FUZZ_KINDS = 8
+
+        /** One in so many made-up guides starts with UTF-8's byte-order mark. */
+        const val BOM_ONE_IN = 4
+        val UTF8_BOM_BYTES = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+
+        val ENDINGS = listOf("\n", "\r\n", "\r", "")
+
+        /** Any byte but a nul, which says a file isn't text, and line breaks. */
+        val FUZZ_BYTES =
+            (1..0xFF).filter { it != '\n'.code && it != '\r'.code }.map(Int::toByte).toByteArray()
 
         /**
          * Where an index says how many line starts follow: after its mark, version, length, time

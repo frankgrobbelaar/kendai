@@ -89,6 +89,15 @@ class JumpsTest {
     }
 
     @Test
+    fun `a jump elsewhere on the page it started from is kept, as a find down a long line is`() {
+        val elsewhere =
+            Jumps<String>().jumping("line 10", fromPage = 10).arrived(page = 10, elsewhere = true)
+
+        assertEquals("line 10", elsewhere.latest?.from)
+        assertEquals(10, elsewhere.latest?.landedOn)
+    }
+
+    @Test
     fun `Back before a jump gets there leaves nothing to go back to, and the next jump counts`() {
         val back =
             Jumps<String>()

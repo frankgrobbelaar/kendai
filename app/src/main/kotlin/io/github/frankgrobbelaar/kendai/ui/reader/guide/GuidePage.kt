@@ -14,11 +14,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -35,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -59,6 +64,8 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiText
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 /**
  * How a guide is set on the screen: in [style], its rows of text [rowHeight] pixels tall, starting
@@ -97,10 +104,13 @@ internal class GuideLayout(
 
     /**
      * How far across the guide, in its columns, to pan to bring the letter at [column] of its line
-     * [fromLeft] pixels across the screen, as near as [rowOf] can tell where it is in its row.
+     * [fromLeft] pixels across the screen, as near as [rowOf] can tell where it is in its row, as
+     * far as the guide pans.
      */
-    fun acrossTo(column: Int, fromLeft: Float): Float =
-        (start + column % perRow * this.column - fromLeft) / this.column
+    fun acrossTo(column: Int, fromLeft: Float): Float {
+        val across = (start + column % perRow * this.column - fromLeft) / this.column
+        return across.coerceIn(0f, reach / this.column)
+    }
 }
 
 /**
@@ -129,14 +139,17 @@ internal fun rememberGuideLayout(columns: Int, width: Dp, zoomed: Float?): Guide
             val start =
                 GUTTER.toPx() + ((screen - GUTTER.toPx() * 2 - line - column) / 2).coerceAtLeast(0f)
             val block = maxOf(screen.roundToInt(), line + GUTTER.roundToPx() * 2)
+            val margin = start.toDp()
             GuideLayout(
                 style = style,
                 rowHeight = rowHeight,
-                margin = start.toDp(),
+                margin = margin,
                 start = start,
                 column = column,
                 width = block,
-                perRow = ((block - start - GUTTER.toPx()) / column).toInt().coerceAtLeast(1),
+                // The room the lines have, between the margin and the gutter, as they're padded.
+                perRow =
+                    lettersPerRow(block - margin.roundToPx() - GUTTER.roundToPx(), columns, line),
                 screen = screen.roundToInt(),
                 size = size,
                 fitted = fitted,
@@ -145,6 +158,14 @@ internal fun rememberGuideLayout(columns: Int, width: Dp, zoomed: Float?): Guide
         }
     }
 }
+
+/**
+ * How many of a guide's letters a row [room] pixels wide holds, [columns] of them taking [line]
+ * pixels: counted in whole numbers, as a column's width in decimals can round up a hair, and a row
+ * as wide as the columns would seem to hold one less.
+ */
+internal fun lettersPerRow(room: Int, columns: Int, line: Int): Int =
+    (room.toLong() * columns / line.coerceAtLeast(1)).toInt().coerceAtLeast(1)
 
 /**
  * The largest size of type, in pixels, up to the design's, at which the guide's [columns] fit in
@@ -216,11 +237,19 @@ internal data class FoundWords(
 }
 
 /**
+ * Words found that a jump is bringing onto the screen, at [column] of line [line], counting from 0,
+ * to come [fromTop] pixels down the screen and [fromLeft] across it, once the line is set and where
+ * they are in it can be told.
+ */
+@Immutable
+internal data class Landing(val line: Int, val column: Int, val fromTop: Int, val fromLeft: Float)
+
+/**
  * A guide's lines, as [scroll] scrolls them and [zoom] zooms and pans them, set as [layout] says.
  * Each is read from the guide as it comes onto the screen. A section's code in the text is a link
- * to it, which goes to [onLink]; [found] words are marked. TalkBack reads the lines with words in
- * them, and offers [actions] on each, and passes over the rest, rules and pictures drawn in
- * symbols.
+ * to it, which goes to [onLink]; [found] words are marked. Once the line words are [landing] on is
+ * set, [onLanding] hears how. TalkBack reads the lines with words in them, and offers [actions] on
+ * each, and passes over the rest, rules and pictures drawn in symbols.
  */
 @Composable
 internal fun GuidePage(
@@ -230,7 +259,9 @@ internal fun GuidePage(
     layout: GuideLayout,
     eink: Boolean,
     found: FoundWords?,
+    landing: Landing?,
     onLink: (GuideSection) -> Unit,
+    onLanding: (Landing, TextLayoutResult) -> Unit,
     actions: ImmutableList<CustomAccessibilityAction>,
     modifier: Modifier = Modifier,
 ) {
@@ -278,7 +309,9 @@ internal fun GuidePage(
                         lines = lines,
                         layout = layout,
                         found = found?.takeIf { line in it.line..it.endLine },
+                        landing = landing?.takeIf { it.line == line },
                         onLink = onLink,
+                        onLanding = onLanding,
                         actions = actions,
                     )
                 }
@@ -300,6 +333,7 @@ private fun Modifier.panned(zoom: GuideZoom, width: Int): Modifier = layout { li
 /**
  * Line [line] of the guide: a section's first in the seal, other headings in bold, and the codes of
  * sections in the rest as links. TalkBack reads it, offering [actions], if it has words in it.
+ * Words [landing] on it hear, through [onLanding], how it's set once it's set with its text.
  */
 @Composable
 private fun GuideLine(
@@ -307,7 +341,9 @@ private fun GuideLine(
     lines: GuideLines,
     layout: GuideLayout,
     found: FoundWords?,
+    landing: Landing?,
     onLink: (GuideSection) -> Unit,
+    onLanding: (Landing, TextLayoutResult) -> Unit,
     actions: ImmutableList<CustomAccessibilityAction>,
     modifier: Modifier = Modifier,
 ) {
@@ -323,9 +359,22 @@ private fun GuideLine(
             shownLine(line, text.orEmpty(), lines.index, found, seal, mark, onLink)
         }
     val read = text?.let(::hasWords) == true
+    // How the line was last set, for words found in it to land where wrapping put them.
+    var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
+    if (landing != null && text != null) {
+        LaunchedEffect(landing, shown, onLanding) {
+            val set = snapshotFlow {
+                laidOut?.takeIf { it.layoutInput.text.text == shown.text }
+            }
+                .filterNotNull()
+                .first()
+            onLanding(landing, set)
+        }
+    }
     Text(
         shown,
         style = layout.style,
+        onTextLayout = { laidOut = it },
         modifier =
             modifier
                 .padding(start = layout.margin, end = GUTTER)

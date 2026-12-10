@@ -141,7 +141,9 @@ private class LineWindow(
     /**
      * The words at [range] of the [text], which start on line [line] of the lines, as a find shows
      * them: on their line, and the next if there's one, each cut to [SHOWN] letters about them,
-     * with "…" where it's cut. Words that run on past the next line are shown as far as it goes.
+     * with "…" where it's cut, between letters, never between the halves of one beyond Unicode's
+     * first plane, as an emoji is. Words that run on past the next line are shown as far as it
+     * goes.
      */
     fun snippetOf(line: Int, range: IntRange): Snippet {
         val shown = StringBuilder()
@@ -154,8 +156,10 @@ private class LineWindow(
             // The words' line from half the letters shown before them, and the next from its start,
             // as far as the words go on it.
             val middle = if (at == line) range.first - SHOWN / 2 else start
-            val from = middle.coerceIn(start, maxOf(start, end - SHOWN))
-            val to = maxOf(minOf(end, from + SHOWN), minOf(end, range.last + 1))
+            var from = middle.coerceIn(start, maxOf(start, end - SHOWN))
+            if (from > start && text[from].isLowSurrogate()) from++
+            var to = maxOf(minOf(end, from + SHOWN), minOf(end, range.last + 1))
+            if (to < end && text[to - 1].isHighSurrogate()) to--
             if (from > start) shown.append(CUT)
             if (at == line) wordsFrom = shown.length + range.first - from
             shown.append(text, from, to)

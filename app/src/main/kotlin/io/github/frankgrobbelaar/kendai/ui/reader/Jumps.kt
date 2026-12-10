@@ -22,8 +22,8 @@ data class Jump<out P>(
  * The reader's jumps that Back can undo, the latest last: to a line of the contents, a link, a
  * bookmark or anywhere along the page bar. Reading on a few pages from where the latest one landed
  * forgets them all, as the reader has moved on, and a jump that lands on the page it started from
- * is forgotten too. While a jump or a Back is on its way, the pages it passes don't count as
- * reading on.
+ * is forgotten too, unless it went elsewhere on it. While a jump or a Back is on its way, the pages
+ * it passes don't count as reading on.
  */
 @Immutable
 data class Jumps<P>(
@@ -56,15 +56,16 @@ data class Jumps<P>(
     /**
      * A jump or a Back got to [page]. Once nothing else is on its way, the latest jump landed
      * there, unless it had already; or, if that's the page it started from, it didn't go anywhere,
-     * and there's nothing to go back to.
+     * and there's nothing to go back to, unless it went [elsewhere] on it, as a guide's jump to a
+     * find further down a long line, or across it, does.
      */
-    fun arrived(page: Int): Jumps<P> {
+    fun arrived(page: Int, elsewhere: Boolean = false): Jumps<P> {
         val left = (underWay - 1).coerceAtLeast(0)
         val jump = latest
         if (left > 0 || jump == null || jump.landedOn != null) return copy(underWay = left)
         val last = made.lastIndex
         return Jumps(
-            if (page == jump.fromPage) made.removingAt(last)
+            if (page == jump.fromPage && !elsewhere) made.removingAt(last)
             else made.replacingAt(last, jump.copy(landedOn = page)),
             underWay = 0,
         )

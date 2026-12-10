@@ -274,7 +274,7 @@
     <string name="reader_guide_damaged_title">Kendai can\'t read this guide</string>
     <string name="reader_guide_damaged_body">%s isn\'t plain text, or is damaged. Another app may be able to open it.</string>
     <string name="reader_guide_too_big_title">This guide is too big to open</string>
-    <string name="reader_guide_too_big_body">%s has more lines than kendai can keep track of on this device.</string>
+    <string name="reader_guide_too_big_body">%s is too big for kendai to keep track of on this device: a guide has to be under 2 GB, with no more lines than this device\'s memory allows.</string>
 
     <string name="read_aloud">Read aloud</string>
     <string name="read_aloud_play">Play</string>

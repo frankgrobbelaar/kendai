@@ -44,6 +44,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.Searching
 import io.github.frankgrobbelaar.kendai.ui.reader.excerptOf
 import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
 import io.github.frankgrobbelaar.kendai.ui.reader.keptJumps
+import kotlin.math.abs
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -80,6 +81,11 @@ sealed interface GuideUiState {
          * says, and if its index is kept.
          */
         val done: Float? = null,
+        /**
+         * Whether what it's read through for can be kept, so it's read through only this once, as
+         * far as can be told before.
+         */
+        val keeping: Boolean = true,
         override val look: ReadingLook = ReadingLook(),
         override val eink: Boolean = false,
     ) : GuideUiState
@@ -229,13 +235,21 @@ class GuideViewModel(
         }
     }
 
+    /** Changes the state while the guide is opening, as [change] says, and not once it's open. */
+    private fun whileOpening(change: (GuideUiState.Opening) -> GuideUiState.Opening) {
+        mutableState.update { if (it is GuideUiState.Opening) change(it) else it }
+    }
+
     private suspend fun open() {
         // The first time, the guide is read through, which stops if the reader is left meanwhile;
         // once it's read, it's opened in full all the same, so it can be closed again.
         val opening =
-            guides.open(book.path, book.fingerprint) { done ->
-                mutableState.update { if (it is GuideUiState.Opening) it.copy(done = done) else it }
-            }
+            guides.open(
+                book.path,
+                book.fingerprint,
+                onReading = { keeps -> whileOpening { it.copy(keeping = keeps) } },
+                onProgress = { done -> whileOpening { it.copy(done = done) } },
+            )
         if (!currentCoroutineContext().isActive) {
             (opening as? Opening.Ready)?.book?.close()
             return
@@ -304,26 +318,30 @@ class GuideViewModel(
 
     /**
      * Marks the line at the top of the screen, known by the first words on the screen, leaving out
-     * rules and pictures drawn in symbols.
+     * rules and pictures drawn in symbols; those let go of since are read again.
      */
     fun bookmark() {
         val reading = mutableState.value as? GuideUiState.Reading ?: return
-        val words =
-            reading.shown.mapNotNull(reading.lines::kept).filter(::hasWords).joinToString(" ")
-        bookmarks.add(GuidePlace(reading.line).toLocator(reading.total), excerptOf(words))
+        val locator = GuidePlace(reading.line).toLocator(reading.total)
+        viewModelScope.launch {
+            val words = reading.shown.map { reading.lines.line(it) }.filter(::hasWords)
+            bookmarks.add(locator, excerptOf(words.joinToString(" ")))
+        }
     }
 
     /**
      * The reader jumped from the place being read to [to]: the screen shows it at once. A guide's
      * jumps count in lines, and Back is there until the reader reads on five screens of lines, as
      * long as the screens were as the jump was made: the phone turning, or the bar hiding, doesn't
-     * forget it.
+     * forget it. A jump to the line at the top goes nowhere, unless it goes a row down it or a
+     * column across, as a find in a long line can.
      */
     fun jumped(to: GuidePlace) {
         reading {
             val from = latest.value?.place ?: it.start
             val readOn = Jumps.READ_ON_PAGES * it.shown.count()
-            it.copy(jumps = it.jumps.jumping(from, it.line, readOn).arrived(to.line))
+            val elsewhere = abs(to.down - from.down) >= 1f || abs(to.across - from.across) >= 1f
+            it.copy(jumps = it.jumps.jumping(from, it.line, readOn).arrived(to.line, elsewhere))
         }
     }
 

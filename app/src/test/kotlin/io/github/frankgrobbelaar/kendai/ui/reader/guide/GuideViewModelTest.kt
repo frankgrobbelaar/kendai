@@ -22,6 +22,7 @@ import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchProgress
+import io.github.frankgrobbelaar.kendai.ui.reader.excerptOf
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -96,7 +97,10 @@ class GuideViewModelTest {
 
     /** A guide of over 32,000 lines. */
     private fun longFile() =
-        SampleGuides.write(File(folder.root, "Long walkthrough.txt"), SampleGuides.starfall(16_000))
+        SampleGuides.write(
+            File(folder.root, "Long walkthrough.txt"),
+            SampleGuides.starfall(LONG_TURNS),
+        )
 
     /** A guide of 200,000 lines, which takes a while to read through. */
     private fun hugeFile() =
@@ -234,6 +238,44 @@ class GuideViewModelTest {
     }
 
     @Test
+    fun `a line bookmarked where its lines have been let go is still known by its words`() =
+        readingTest {
+            val reader = reader(longFile())
+            reader.reading()
+            // Far from the lines read as the guide opened, so they aren't kept.
+            val long = SampleGuides.starfall(LONG_TURNS).lines()
+            val far = (FAR_LINE until long.size).first { hasWords(long[it]) }
+            reader.onMove(GuidePlace(line = far), shown = far..far + 3)
+
+            reader.bookmark()
+
+            val marked = reader.state.first { (it as? GuideUiState.Reading)?.bookmarks?.size == 1 }
+            assertEquals(
+                excerptOf(long.subList(far, far + 4).filter(::hasWords).joinToString(" ")),
+                (marked as GuideUiState.Reading).bookmarks.single().excerpt,
+            )
+        }
+
+    @Test
+    fun `a find on the line at the top can be gone back from, as it goes down or across that line`() =
+        readingTest {
+            val reader = reader(starfallFile())
+            reader.reading()
+            val from = GuidePlace(line = 10, size = 20f)
+            reader.onMove(from, shown = 10..19)
+
+            // Across the line, zoomed in.
+            reader.jumped(GuidePlace(line = 10, across = 30f))
+            assertEquals(from, reader.now.jumps.latest?.from)
+            assertEquals(from, reader.back())
+
+            // Down a line that wraps onto many rows.
+            reader.onMove(from, shown = 10..19)
+            reader.jumped(GuidePlace(line = 10, down = 12f))
+            assertEquals(from, reader.now.jumps.latest?.from)
+        }
+
+    @Test
     fun `Back goes to where a jump started, until the reader reads on from where it landed`() =
         readingTest {
             val reader = reader(starfallFile())
@@ -354,7 +396,46 @@ class GuideViewModelTest {
             assertEquals("Huge walkthrough", (reader.state.value as GuideUiState.Opening).title)
             val opening = reader.state.first { it !is GuideUiState.Opening || (it.done ?: 0f) > 0f }
             assertTrue(checkNotNull((opening as GuideUiState.Opening).done) < 1f)
+            // What it reads is kept, so it's only this once.
+            assertTrue(opening.keeping)
         }
+
+    @Test
+    fun `a guide whose index can't be kept isn't said to be read through only this once`() =
+        readingTest {
+            // Where indexes are kept can't be written to.
+            File(folder.root, "guides").writeText("Not a folder")
+            val reader = reader(hugeFile())
+
+            val opening = reader.state.first { it !is GuideUiState.Opening || it.done != null }
+
+            assertFalse((opening as GuideUiState.Opening).keeping)
+        }
+
+    @Test
+    fun `once an index can't be kept, none is said to be read through only this once until one is`() =
+        readingTest {
+            val starfall = starfallFile()
+            val huge = hugeFile()
+            // Where an index is written first is taken, as it can't be with no room left.
+            val taken = File(folder.root, "guides/fingerprint.index.part").apply { mkdirs() }
+            File(taken, "in the way").writeText("")
+            reader(starfall).reading()
+
+            assertFalse(keepingOf(huge))
+
+            taken.deleteRecursively()
+            reader(starfall).reading()
+            assertTrue(keepingOf(huge))
+        }
+
+    /** Whether [file] is said to be read through only this once as it is, once it's open. */
+    private suspend fun TestScope.keepingOf(file: File): Boolean {
+        val reader = reader(file)
+        val opening = reader.state.first { it !is GuideUiState.Opening || it.done != null }
+        reader.reading()
+        return (opening as GuideUiState.Opening).keeping
+    }
 
     @Test
     fun `leaving a guide while it's first read through stops the reading, which keeps nothing`() =
@@ -446,5 +527,9 @@ class GuideViewModelTest {
     private companion object {
         const val SAVE_TRIES = 100
         const val SAVE_PAUSE_MILLIS = 10L
+
+        /** How many times [longFile] goes round Starfall, and a line far into it. */
+        const val LONG_TURNS = 16_000
+        const val FAR_LINE = 1_000
     }
 }
