@@ -419,6 +419,8 @@
     <string name="fail_unreadable">%1$s couldn\'t list that folder. Try again.</string>
     <string name="fail_local_network">Android is keeping kendai off your home network, so it can\'t reach %1$s. Tap Connect to allow it, in kendai\'s settings if Android doesn\'t ask.</string>
     <string name="fail_not_a_key">Kendai can\'t use that file as a private key.</string>
+    <string name="fail_key_unreadable">Kendai couldn\'t read that file. Try picking it again.</string>
+    <string name="fail_key_too_big">That file is too big to be a private key.</string>
     <string name="fail_security_key">Kendai can\'t use a key that needs a security key plugged in. Use an Ed25519, ECDSA or RSA key instead.</string>
     <string name="fail_guest">%1$s doesn\'t let guests in. Sign in with a username and password.</string>
     <string name="fail_incompatible">Kendai and %1$s have no way of connecting in common. Updating SSH on the server may help.</string>

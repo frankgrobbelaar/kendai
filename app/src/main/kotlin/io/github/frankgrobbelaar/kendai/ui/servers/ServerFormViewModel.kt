@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 
 /** What the form holds apart from secrets, which never leave memory. */
@@ -42,7 +43,8 @@ data class ServerDraft(
     val folder: String = "",
     val username: String = "",
     val signIn: Server.SignIn = Server.SignIn.Password,
-    val keyName: String = "",
+    /** The key file's name. Not kept across Android closing kendai, as the key itself isn't. */
+    @Transient val keyName: String = "",
 )
 
 data class ServerFormUiState(
@@ -73,6 +75,10 @@ data class ServerFormUiState(
     /** The SMB share's name, as the Share field gives it. */
     val shareName: String
         get() = shareNames(draft).firstOrNull().orEmpty()
+
+    /** Never the password or passphrase, should the form ever be printed. */
+    override fun toString() =
+        "ServerFormUiState(kind=$kind, editing=$editing, draft=$draft, step=$step, failure=$failure)"
 
     val canConnect: Boolean
         get() =
@@ -131,6 +137,12 @@ data class ServerFormUiState(
         data object Unreadable : Failure
 
         data object NotAKey : Failure
+
+        /** The key file couldn't be read. */
+        data object KeyUnreadable : Failure
+
+        /** The key file is too big to be a key. */
+        data object KeyTooBig : Failure
 
         /** The key signs only with a security key plugged in, which kendai can't use. */
         data object SecurityKey : Failure
@@ -220,15 +232,21 @@ class ServerFormViewModel(
         _state.update { it.copy(passphrase = passphrase, failure = null) }
     }
 
-    /** Takes the private key read from [name], if it is one. */
-    fun useKey(name: String, text: String) {
-        if (!looksLikePrivateKey(text)) {
-            _state.update { it.copy(failure = ServerFormUiState.Failure.NotAKey) }
+    /** Takes the private key in [file], if it could be read and is one. */
+    fun useKey(file: KeyFile) {
+        if (file is KeyFile.Read && looksLikePrivateKey(file.text)) {
+            privateKey = file.text
+            _state.update { it.copy(hasKey = true, failure = null) }
+            edit { it.copy(keyName = file.name) }
             return
         }
-        privateKey = text
-        _state.update { it.copy(hasKey = true, failure = null) }
-        edit { it.copy(keyName = name) }
+        val failure =
+            when (file) {
+                KeyFile.TooBig -> ServerFormUiState.Failure.KeyTooBig
+                KeyFile.Unreadable -> ServerFormUiState.Failure.KeyUnreadable
+                is KeyFile.Read -> ServerFormUiState.Failure.NotAKey
+            }
+        _state.update { it.copy(failure = failure) }
     }
 
     /**
@@ -338,7 +356,8 @@ class ServerFormViewModel(
         server.trustedKey?.let { pinned = Pinned(it, server.host, server.port) }
         _state.update {
             it.copy(
-                draft = restored ?: draftOf(server),
+                // The key comes from what's saved, so its name does too.
+                draft = restored?.copy(keyName = server.keyName) ?: draftOf(server),
                 password = secret.password,
                 passphrase = secret.passphrase,
                 hasKey = secret.privateKey.isNotEmpty(),

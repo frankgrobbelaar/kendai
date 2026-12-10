@@ -19,6 +19,7 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -34,7 +35,11 @@ class ServerFormViewModelTest {
     @get:Rule val main = MainDispatcherRule()
 
     private val servers =
-        Servers(ServerStore(MemoryStore()), StoredSecrets(MemoryStore(), ReversingCipher()))
+        Servers(
+            ServerStore(MemoryStore()),
+            // Sealed at once, so a save the form starts is done when it says.
+            StoredSecrets(MemoryStore(), ReversingCipher(), io = Dispatchers.Unconfined),
+        )
     private val checked = mutableListOf<Pair<Server, Secret>>()
     private var answer: (Server) -> Unit = {}
     private val check = ServerCheck { server, secret ->
@@ -354,13 +359,61 @@ class ServerFormViewModelTest {
         val form = form(Server.Kind.Sftp)
         form.edit { it.copy(signIn = Server.SignIn.Key) }
 
-        form.useKey("photo.jpg", "not a key")
+        form.useKey(KeyFile.Read("photo.jpg", "not a key"))
         assertEquals(ServerFormUiState.Failure.NotAKey, form.state.value.failure)
         assertFalse(form.state.value.hasKey)
 
-        form.useKey("id_ed25519", "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n")
+        form.useKey(KeyFile.Read("id_ed25519", "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n"))
         assertTrue(form.state.value.hasKey)
         assertEquals("id_ed25519", form.state.value.draft.keyName)
+    }
+
+    @Test
+    fun `a key file that can't be read, or is too big to be a key, is said to be so`() {
+        val form = form(Server.Kind.Sftp)
+        form.edit { it.copy(signIn = Server.SignIn.Key) }
+
+        form.useKey(KeyFile.Unreadable)
+        assertEquals(ServerFormUiState.Failure.KeyUnreadable, form.state.value.failure)
+
+        form.useKey(KeyFile.TooBig)
+        assertEquals(ServerFormUiState.Failure.KeyTooBig, form.state.value.failure)
+        assertFalse(form.state.value.hasKey)
+    }
+
+    @Test
+    fun `a key picked before Android closed kendai goes with its name, not under the old key`() =
+        runTest {
+            val oldKey = "-----BEGIN OPENSSH PRIVATE KEY-----\nOLD\n"
+            val keyed = sftpServer().copy(signIn = Server.SignIn.Key, keyName = "id_old")
+            servers.save(keyed, Secret(privateKey = oldKey))
+            val saved = SavedStateHandle()
+            val before = form(Server.Kind.Sftp, serverId = "seedbox", saved = saved)
+            before.useKey(KeyFile.Read("id_new", "-----BEGIN OPENSSH PRIVATE KEY-----\nNEW\n"))
+
+            val after = form(Server.Kind.Sftp, serverId = "seedbox", saved = saved)
+            assertEquals("id_old", after.state.value.draft.keyName)
+            after.connect()
+
+            assertEquals("id_old", servers.find("seedbox")?.keyName)
+            assertEquals(oldKey, servers.secret("seedbox").privateKey)
+        }
+
+    @Test
+    fun `the form is never printed with its password or passphrase`() {
+        val state =
+            ServerFormUiState(
+                kind = Server.Kind.Sftp,
+                editing = false,
+                draft = ServerDraft(host = "seedbox"),
+                password = "test-password",
+                passphrase = "test-passphrase",
+            )
+
+        val printed = state.toString()
+
+        assertTrue("seedbox" in printed)
+        assertFalse("test-password" in printed || "test-passphrase" in printed)
     }
 
     @Test

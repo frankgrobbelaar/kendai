@@ -1342,9 +1342,14 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
   only then saves it. Nothing is saved from a check that fails, or one given up on.
 - **What's kept:** `Servers` keeps each server in the `servers` DataStore, in the order it was
   added, and its password, or private key and passphrase, in the `secrets` DataStore, sealed with
-  AES-GCM under the `kendai-secrets` Keystore key (`StoredSecrets`, `KeystoreCipher`). A secret
-  that can no longer be opened, as after the Keystore lost its key, is a login to enter again. The
-  form keeps what's typed across Android closing kendai, never a password.
+  AES-GCM under the `kendai-secrets` Keystore key (`StoredSecrets`, `KeystoreCipher`), off the main
+  thread. A secret that can no longer be opened, as after the Keystore lost its key, is a login to
+  enter again. A saved server that can't be read, as from a kendai that kept them otherwise, is
+  left out and logged rather than taking the rest with it, and goes for good when another is
+  saved. Removing a server forgets its secret first, so one left behind asks to sign in again. The
+  form keeps what's typed across Android closing kendai, never a password, nor a key file picked,
+  and so nor its name. A key file that can't be read, or is too big to be a key (over 64 KiB), is
+  said to be so.
 - **SFTP keys:** a server never seen before is refused with the key it sent, which the form shows
   to trust; once trusted, it's pinned with its kind (`Server.trustedKey`), and any other key stops
   the connection until the user decides, shown beside the trusted one. Kendai asks the server for

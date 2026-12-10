@@ -24,10 +24,13 @@ class Servers(private val store: ServerStore, private val secrets: Secrets) {
         store.save(server)
     }
 
-    /** Forgets the server and its secret. */
+    /**
+     * Forgets the server and its secret, the secret first: should kendai be closed in between,
+     * what's left is a server to sign in to again, not a secret kept for nothing.
+     */
     suspend fun remove(serverId: String) {
-        store.remove(serverId)
         secrets.forget(serverId)
+        store.remove(serverId)
     }
 }
 

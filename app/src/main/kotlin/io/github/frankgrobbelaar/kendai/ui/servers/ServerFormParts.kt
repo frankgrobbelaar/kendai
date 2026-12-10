@@ -232,6 +232,8 @@ private fun failureText(
         ServerFormUiState.Failure.GuestRefused -> stringResource(R.string.fail_guest, host)
         ServerFormUiState.Failure.BadKey,
         ServerFormUiState.Failure.NotAKey,
+        ServerFormUiState.Failure.KeyUnreadable,
+        ServerFormUiState.Failure.KeyTooBig,
         ServerFormUiState.Failure.SecurityKey -> keyFailureText(failure)
         is ServerFormUiState.Failure.ShareMissing,
         ServerFormUiState.Failure.ShareUnavailable -> shareFailureText(failure, state)
@@ -273,11 +275,16 @@ private fun ServerFormUiState.keptOffHomeNetwork(blocked: Boolean) =
         (failure == ServerFormUiState.Failure.Unreachable ||
             failure == ServerFormUiState.Failure.Refused)
 
-/** Why the private key won't do: not a key, one that can't be opened, or one on a security key. */
+/**
+ * Why the private key won't do: a file that can't be read or is too big to be one, not a key, one
+ * that can't be opened, or one on a security key.
+ */
 @Composable
 private fun keyFailureText(failure: ServerFormUiState.Failure): String =
     stringResource(
         when (failure) {
+            ServerFormUiState.Failure.KeyUnreadable -> R.string.fail_key_unreadable
+            ServerFormUiState.Failure.KeyTooBig -> R.string.fail_key_too_big
             ServerFormUiState.Failure.NotAKey -> R.string.fail_not_a_key
             ServerFormUiState.Failure.SecurityKey -> R.string.fail_security_key
             else -> R.string.fail_bad_key

@@ -9,26 +9,38 @@ import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** A private key file picked on the device: its name, to show, and what it says. */
-class KeyFile(val name: String, val text: String)
+/** A private key file picked on the device, as far as it could be read. */
+sealed interface KeyFile {
+    /** The file's [name], to show, and what it says. */
+    data class Read(val name: String, val text: String) : KeyFile
 
-/** Reads the key file at [uri], or nothing if it can't be read or is too big to be a key. */
-suspend fun readKeyFile(context: Context, uri: Uri): KeyFile? =
+    /** Android couldn't read the file. */
+    data object Unreadable : KeyFile
+
+    /** The file is too big to be a key, so it isn't read whole. */
+    data object TooBig : KeyFile
+}
+
+/** Reads the key file at [uri]: its name and what it says, unless it can't be or is too big. */
+suspend fun readKeyFile(context: Context, uri: Uri): KeyFile =
     withContext(Dispatchers.IO) {
-        val resolver = context.contentResolver
-        val name =
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                if (it.moveToFirst()) it.getString(0) else null
-            } ?: uri.lastPathSegment.orEmpty()
         try {
+            val resolver = context.contentResolver
+            val name =
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                } ?: uri.lastPathSegment.orEmpty()
             resolver.openInputStream(uri)?.use { input ->
                 val bytes = input.readAtMost(MAX_KEY_BYTES + 1)
-                if (bytes.size > MAX_KEY_BYTES) null else KeyFile(name, bytes.decodeToString())
-            }
+                if (bytes.size > MAX_KEY_BYTES) KeyFile.TooBig
+                else KeyFile.Read(name, bytes.decodeToString())
+            } ?: KeyFile.Unreadable
         } catch (_: IOException) {
-            null
-        } catch (_: SecurityException) {
-            null
+            KeyFile.Unreadable
+        } catch (_: RuntimeException) {
+            // The app the file is from failed, in whatever way one can, a file it no longer shares
+            // among them: there's no reading it.
+            KeyFile.Unreadable
         }
     }
 

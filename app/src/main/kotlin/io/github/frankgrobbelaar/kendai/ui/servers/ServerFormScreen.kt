@@ -70,8 +70,7 @@ fun ServerFormRoute(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 scope.launch {
-                    val key = readKeyFile(context, uri)
-                    viewModel.useKey(key?.name.orEmpty(), key?.text.orEmpty())
+                    viewModel.useKey(readKeyFile(context, uri))
                 }
             }
         }

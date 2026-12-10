@@ -30,6 +30,7 @@ import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -46,7 +47,11 @@ class ServerScreensTest {
     @get:Rule val compose = createComposeRule()
 
     private val servers =
-        Servers(ServerStore(MemoryStore()), StoredSecrets(MemoryStore(), ReversingCipher()))
+        Servers(
+            ServerStore(MemoryStore()),
+            // Sealed at once, so a save the form starts is done when it says.
+            StoredSecrets(MemoryStore(), ReversingCipher(), io = Dispatchers.Unconfined),
+        )
     private var answer: (Server) -> Unit = {}
     private var found: List<String> = emptyList()
     private var done = false

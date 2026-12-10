@@ -13,7 +13,10 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /** Each server's password or key, kept encrypted on the device. */
@@ -35,26 +38,33 @@ interface SecretCipher {
     fun open(sealed: ByteArray): ByteArray
 }
 
-/** [Secrets] in a DataStore of their own, each sealed by [cipher]. */
+/**
+ * [Secrets] in a DataStore of their own, each sealed by [cipher] on [io]: the Keystore's work is
+ * slow enough to keep off the main thread, where the server form asks from.
+ */
 class StoredSecrets(
     private val store: DataStore<Preferences>,
     private val cipher: SecretCipher = KeystoreCipher(),
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : Secrets {
 
     override suspend fun read(serverId: String): Secret {
         val sealed = store.data.first()[keyFor(serverId)] ?: return Secret()
-        return try {
-            val plain = cipher.open(Base64.getDecoder().decode(sealed))
-            json.decodeFromString(plain.decodeToString())
-        } catch (e: GeneralSecurityException) {
-            throw SecretLost(e)
-        } catch (e: IllegalArgumentException) {
-            throw SecretLost(e)
+        return withContext(io) {
+            try {
+                val plain = cipher.open(Base64.getDecoder().decode(sealed))
+                json.decodeFromString<Secret>(plain.decodeToString())
+            } catch (e: GeneralSecurityException) {
+                throw SecretLost(e)
+            } catch (e: IllegalArgumentException) {
+                throw SecretLost(e)
+            }
         }
     }
 
     override suspend fun write(serverId: String, secret: Secret) {
-        val sealed = cipher.seal(json.encodeToString(secret).encodeToByteArray())
+        val sealed =
+            withContext(io) { cipher.seal(json.encodeToString(secret).encodeToByteArray()) }
         store.edit { it[keyFor(serverId)] = Base64.getEncoder().encodeToString(sealed) }
     }
 
@@ -78,6 +88,10 @@ class KeystoreCipher(private val alias: String = "kendai-secrets") : SecretCiphe
     }
 
     override fun open(sealed: ByteArray): ByteArray {
+        // Too short to hold even its IV, it wasn't sealed here, or has been cut short since.
+        if (sealed.size < IV_BYTES) {
+            throw GeneralSecurityException("${sealed.size} bytes can't be a sealed secret")
+        }
         val iv = sealed.copyOfRange(0, IV_BYTES)
         val cipher =
             Cipher.getInstance(TRANSFORMATION).apply {
@@ -86,7 +100,10 @@ class KeystoreCipher(private val alias: String = "kendai-secrets") : SecretCiphe
         return cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)
     }
 
-    private fun key(): SecretKey {
+    /** The key, made the first time it's needed: by one caller at a time, so only once. */
+    private fun key(): SecretKey = synchronized(making) { keyOrNew() }
+
+    private fun keyOrNew(): SecretKey {
         val keys = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (keys.getKey(alias, null) as? SecretKey)?.let {
             return it
@@ -111,5 +128,8 @@ class KeystoreCipher(private val alias: String = "kendai-secrets") : SecretCiphe
         const val IV_BYTES = 12
         const val TAG_BITS = 128
         const val KEY_BITS = 256
+
+        /** Held while the key is fetched or made, whichever instance asks. */
+        val making = Any()
     }
 }
