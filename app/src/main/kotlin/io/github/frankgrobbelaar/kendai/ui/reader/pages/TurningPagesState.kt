@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
@@ -20,6 +21,7 @@ import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -99,7 +101,8 @@ internal class TurningPagesState(start: Int, private val scope: CoroutineScope) 
     /** A page turned to shows whole, so going back to a place goes back to its page. */
     override fun goTo(place: PagePlace) = goTo(place.page)
 
-    override fun follow(page: Int, lines: List<PageBox>) {
+    override suspend fun follow(page: Int, lines: List<PageBox>) {
+        snapshotFlow { pager.isScrollInProgress }.first { !it }
         val shown = spreads?.indexOf(page) == pager.currentPage
         if (!shown) goTo(page)
     }

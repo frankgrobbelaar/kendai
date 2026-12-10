@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -200,6 +201,33 @@ class PageGeometryTest {
         // At twice the size, they're 1,000 to 1,196 across.
         assertFalse(column.shows(page = 3, words, Scroll(row = 3, offset = 1400), 2f, panX = 0f))
         assertTrue(column.shows(page = 3, words, Scroll(row = 3, offset = 1400), 2f, panX = 500f))
+    }
+
+    @Test
+    fun `a sentence is followed by its first line and as many after it as fit under where it goes`() {
+        // Pages 980 wide and 1,400 tall, on a screen 1,000 by 2,000, two thirds of which is under
+        // where words gone to are brought.
+        val column = column(List(6) { 0.7f })
+        // A sentence from the foot of a page's first column on to the top of its second.
+        val lines =
+            listOf(
+                PageBox(left = 0.1f, top = 0.8f, right = 0.45f, bottom = 0.82f),
+                PageBox(left = 0.1f, top = 0.83f, right = 0.3f, bottom = 0.85f),
+                PageBox(left = 0.55f, top = 0.1f, right = 0.9f, bottom = 0.12f),
+            )
+        val across =
+            listOf(
+                PageBox(left = 0.1f, top = 0.5f, right = 0.45f, bottom = 0.52f),
+                PageBox(left = 0.55f, top = 0.1f, right = 0.9f, bottom = 0.12f),
+            )
+
+        // All of it is 1,050 tall, which fits.
+        assertEquals(PageBox(0.1f, 0.1f, 0.9f, 0.85f), column.toFollow(page = 3, lines, zoom = 1f))
+        // At twice the size it's 2,100 tall, so it's followed where it starts.
+        assertEquals(PageBox(0.1f, 0.8f, 0.45f, 0.85f), column.toFollow(page = 3, lines, zoom = 2f))
+        // At twice the size the two columns are 1,568 across, wider than the screen.
+        assertEquals(across.first(), column.toFollow(page = 3, across, zoom = 2f))
+        assertNull(column.toFollow(page = 3, emptyList(), zoom = 1f))
     }
 
     private fun column(aspects: List<Float>, fit: Fit = Fit.Width, two: Boolean = false) =

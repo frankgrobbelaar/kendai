@@ -12,7 +12,8 @@ class SpokenPageTest {
 
     /**
      * What of [page] is marked for the [sentence] of [spoken], a page's text read aloud: the
-     * sentence's letters and what's between them, as PDFium has them.
+     * sentence's letters and what's between them, as PDFium has them, and its punctuation around
+     * them.
      */
     private fun marked(spoken: String, sentence: String, page: String, after: Int = 0): String? {
         val at = spoken.indexOf(sentence, after)
@@ -25,11 +26,11 @@ class SpokenPageTest {
         val page = page("It was the best of", "times. It was the", "worst of times.")
 
         assertEquals(
-            "It was the best of\r\ntimes",
+            "It was the best of\r\ntimes.",
             marked(spoken, "It was the best of times.", page),
         )
         assertEquals(
-            "It was the\r\nworst of times",
+            "It was the\r\nworst of times.",
             marked(spoken, "It was the worst of times.", page),
         )
     }
@@ -41,18 +42,21 @@ class SpokenPageTest {
         val soft = page("The first floor of the gar\u0002", "den house.")
 
         assertEquals(
-            "The ﬁrst ﬂoor of the gar-\r\nden house",
+            "The ﬁrst ﬂoor of the gar-\r\nden house.",
             marked(spoken, spoken, page),
         )
-        assertEquals("The first floor of the gar\u0002\r\nden house", marked(spoken, spoken, soft))
+        assertEquals(
+            "The first floor of the gar\u0002\r\nden house.",
+            marked(spoken, spoken, soft),
+        )
     }
 
     @Test
     fun `whatever their case and accents`() {
         val spoken = "Café society."
-        val page = page("CAFE\u0301 SOCIETY.")
+        val page = page("CAFÉ SOCIETY.")
 
-        assertEquals("CAFE\u0301 SOCIETY", marked(spoken, spoken, page))
+        assertEquals("CAFÉ SOCIETY.", marked(spoken, spoken, page))
     }
 
     @Test
@@ -84,7 +88,28 @@ class SpokenPageTest {
         val spoken = "Chapter One\nThe night was dark."
         val page = page("T", "Chapter One", "he night was dark.")
 
-        assertEquals("he night was dark", marked(spoken, "The night was dark.", page))
+        assertEquals("he night was dark.", marked(spoken, "The night was dark.", page))
+    }
+
+    @Test
+    fun `a sentence is marked from its opening quote through its closing punctuation`() {
+        val spoken = "“Will you come?” she asked. “Yes.” The sage grew tall."
+        val page = page("“Will you come?” she", "asked. “Yes.” The sage grew tall.")
+
+        assertEquals("“Yes.”", marked(spoken, "“Yes.”", page))
+        assertEquals("The sage grew tall.", marked(spoken, "The sage grew tall.", page))
+        assertEquals(
+            "“Will you come?” she\r\nasked.",
+            marked(spoken, "“Will you come?” she asked.", page),
+        )
+    }
+
+    @Test
+    fun `punctuation the page doesn't have next to the sentence isn't marked`() {
+        // PDFium can read a full stop drawn apart from its word on a line of its own.
+        val page = page("“The end", ".")
+
+        assertEquals("“The end", marked("“The end.”", "“The end.”", page))
     }
 
     @Test
@@ -104,21 +129,38 @@ class SpokenPageTest {
     }
 
     @Test
-    fun `a sentence is found in the paragraph its locator names, after the text before it`() {
-        val spoken = SpokenPage(listOf("Yes. Yes.", "Yes. No. Yes."))
+    fun `a page is read a sentence at a time, each on a line of its own`() {
+        val spoken = SpokenPage(listOf(listOf("One.", "Two."), listOf("Three.")))
 
-        assertEquals(10 until 14, spoken.rangeOf(1, before = "", highlight = "Yes."))
-        assertEquals(19 until 23, spoken.rangeOf(1, before = "Yes. No. ", highlight = "Yes."))
-        assertEquals(5 until 9, spoken.rangeOf(0, before = "Yes. ", highlight = "Yes."))
+        assertEquals(listOf("One.", "Two.", "Three."), spoken.sentences)
+        assertEquals("One.\nTwo.\nThree.", spoken.text)
     }
 
     @Test
-    fun `without its paragraph, a sentence is found where it first comes on the page`() {
-        val spoken = SpokenPage(listOf("One. Two.", "Two. Three."))
+    fun `a sentence is found in the one its locator names, after the text before it there`() {
+        // Readium can read what kendai takes for one sentence as two.
+        val spoken = SpokenPage(listOf(listOf("Yes.", "Yes."), listOf("Yes. No. Yes.")))
 
-        assertEquals("One. Two.\nTwo. Three.", spoken.text)
+        assertEquals(5 until 9, spoken.rangeOf(1, before = "", highlight = "Yes."))
+        assertEquals(19 until 23, spoken.rangeOf(2, before = "Yes. No. ", highlight = "Yes."))
+        assertEquals(10 until 14, spoken.rangeOf(2, before = "Elsewhere. ", highlight = "Yes."))
+    }
+
+    @Test
+    fun `without its sentence, a sentence is found where it first comes on the page`() {
+        val spoken = SpokenPage(listOf(listOf("One.", "Two."), listOf("Two.", "Three.")))
+
         assertEquals(5 until 9, spoken.rangeOf(null, before = "", highlight = "Two."))
         assertEquals(5 until 9, spoken.rangeOf(7, before = "", highlight = "Two."))
         assertNull(spoken.rangeOf(1, before = "", highlight = "Four."))
+    }
+
+    @Test
+    fun `a paragraph is read from its first sentence`() {
+        val spoken = SpokenPage(listOf(listOf("One.", "Two."), listOf("Three.", "Four.")))
+
+        assertEquals(0, spoken.paragraphStartAt(spoken.text.indexOf("Two.")))
+        assertEquals(2, spoken.paragraphStartAt(spoken.text.indexOf("Three.")))
+        assertEquals(2, spoken.paragraphStartAt(spoken.text.indexOf("Four.") + 2))
     }
 }

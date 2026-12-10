@@ -137,11 +137,6 @@ internal object Xhtml {
         }
     }
 
-    private fun isAllowedInXml(code: Int): Boolean =
-        Character.isValidCodePoint(code) &&
-            code !in Char.MIN_SURROGATE.code..Char.MAX_SURROGATE.code &&
-            (code > Char.MAX_VALUE.code || code.toChar().isAllowedInXml())
-
     /**
      * [markup] written as an HTML parser has to see it to read it as XML meant: an empty element
      * written the XML way, such as `<a id="x"/>`, opened and closed, as HTML would take everything

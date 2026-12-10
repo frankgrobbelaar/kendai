@@ -11,12 +11,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -143,13 +145,15 @@ internal class ScrollingPagesState(start: PagePlace, private val scope: Coroutin
     }
 
     /**
-     * Scrolls to the sentence in [lines] on [page], unless all of it is on the screen, bringing its
-     * top a third of the way down; or to the top of the page, if it isn't on the screen at all,
-     * when where the sentence is on it isn't known.
+     * Scrolls to the sentence in [lines] on [page], unless as much of it as fits on the screen
+     * ([PageColumn.toFollow]) is on it, bringing its top a third of the way down; or to the top of
+     * the page, if it isn't on the screen at all, when where the sentence is on it isn't known. A
+     * scroll or fling the reader made finishes first.
      */
-    override fun follow(page: Int, lines: List<PageBox>) {
+    override suspend fun follow(page: Int, lines: List<PageBox>) {
+        snapshotFlow { list.isScrollInProgress }.first { !it }
         val column = column ?: return goTo(page)
-        val sentence = lines.reduceOrNull(PageBox::union)
+        val sentence = column.toFollow(page, lines, zoom)
         val scroll = Scroll(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
         val seen =
             if (sentence == null) onScreen()?.contains(page) == true

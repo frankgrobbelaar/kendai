@@ -9,18 +9,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import io.github.frankgrobbelaar.kendai.ReadingLook
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import io.github.frankgrobbelaar.kendai.books.PagedBook
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.PagePlace
+import io.github.frankgrobbelaar.kendai.speech.PdfSentence
 import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
@@ -33,6 +36,7 @@ import java.util.Locale
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -89,9 +93,74 @@ class PagesScreenTest {
         showBars()
         compose.onNodeWithContentDescription("Read aloud").performClick()
         reading = reading.copy(readAloud = ReadAloudUi.Starting)
+        showBars()
         compose.onNodeWithContentDescription("Read aloud").performClick()
 
         assertEquals(listOf("start", "stop"), readAloud)
+    }
+
+    @Test
+    fun `starting to read aloud hides the bars, which stay as they are as the screen is made anew`() {
+        val restoration = StateRestorationTester(compose)
+        var reading by mutableStateOf(pdf())
+        restoration.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+
+        showBars()
+        compose.onNodeWithContentDescription("Read aloud").performClick()
+        compose.onNodeWithContentDescription("Contents").assertDoesNotExist()
+
+        reading = reading.copy(readAloud = ReadAloudUi.On(speech))
+        showBars()
+        // As when the phone turns.
+        restoration.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithContentDescription("Contents").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the pages follow each of the voice's moves once, and not again as the screen is made anew`() {
+        val restoration = StateRestorationTester(compose)
+        var reading by mutableStateOf(pdf(ReadAloudUi.On(speech)))
+        restoration.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+
+        reading = reading.copy(voice = VoiceAt(PdfSentence(2, 0, emptyList()), move = 1))
+        compose.waitForIdle()
+        assertEquals(2, moves.last().page)
+
+        // The reader turns back a page while the voice reads on.
+        compose.onRoot().performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertEquals(1, moves.last().page)
+        // As when the phone turns.
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        assertEquals(1, moves.last().page)
+
+        // The voice moves on twice while kendai is out of sight, and the pages go where it is.
+        reading = reading.copy(voice = VoiceAt(PdfSentence(0, 3, emptyList()), move = 3))
+        compose.waitForIdle()
+        assertEquals(0, moves.last().page)
+    }
+
+    @Test
+    fun `while a PDF is read aloud, the volume keys set its volume, and its sentence is marked`() {
+        val voice = VoiceAt(PdfSentence(page = 0, index = 0, boxes = emptyList()), move = 1)
+        val reading = pdf().copy(voice = voice)
+        val aloud = pdf(ReadAloudUi.On(speech)).copy(voice = voice)
+
+        assertTrue(reading.volumeKeysTurnPages)
+        assertFalse(reading.copy(volumeTurnsPages = false).volumeKeysTurnPages)
+        assertFalse(aloud.volumeKeysTurnPages)
+        assertNull(reading.marked)
+        assertEquals(voice.sentence, aloud.marked)
     }
 
     @Test
@@ -172,15 +241,18 @@ class PagesScreenTest {
     /** What the read-aloud controls were asked to do. */
     private val readAloud = mutableListOf<String>()
 
+    /** Where the pages said they were, in order. */
+    private val moves = mutableListOf<PagePlace>()
+
     private val actions =
         PagesActions(
-            onMove = { _, _ -> },
+            onMove = { place, _ -> moves += place },
             setFit = {},
             setTwoPages = {},
             setRightToLeft = {},
             bookmark = {},
             bookmarks = BookmarkActions(rename = { _, _ -> }, remove = {}),
-            jumped = {},
+            jumped = { _, _ -> },
             back = { null },
             search = SearchActions(find = {}, stop = {}),
             readAloud =

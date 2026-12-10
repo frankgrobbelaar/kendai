@@ -6,31 +6,68 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * A PDF page's text as it's read aloud: its [paragraphs] one after another, each on a line of its
- * own, as Readium's speech reader reads them.
+ * A PDF page's text as it's read aloud: its [paragraphs]' sentences one after another, each on a
+ * line of its own, as Readium's speech reader reads them, a sentence at a time.
  */
-internal class SpokenPage(private val paragraphs: List<String>) {
-    val text: String = paragraphs.joinToString("\n")
+internal class SpokenPage(paragraphs: List<List<String>>) {
+    /** The page's sentences, in reading order. */
+    val sentences: List<String> = paragraphs.flatten()
+
+    val text: String = sentences.joinToString("\n")
+
+    /** Where each sentence starts in the [text]. */
+    private val starts = IntArray(sentences.size)
+
+    /** The first sentence of each sentence's paragraph. */
+    private val paragraphStarts = IntArray(sentences.size)
+
+    init {
+        var sentence = 0
+        var at = 0
+        for (paragraph in paragraphs) {
+            val first = sentence
+            for (words in paragraph) {
+                starts[sentence] = at
+                paragraphStarts[sentence] = first
+                at += words.length + 1
+                sentence++
+            }
+        }
+    }
+
+    /** Where [sentence], counting from 0, is in the [text]. */
+    fun rangeOfSentence(sentence: Int): IntRange =
+        starts[sentence] until starts[sentence] + sentences[sentence].length
 
     /**
-     * Where [highlight], a sentence read aloud, is in the [text]: in the [paragraph] its locator
-     * names, counting from 0, after what the locator says comes [before] it there; or where it
-     * first comes on the page, if not. Null if it isn't on the page.
+     * Where [highlight], a sentence read aloud, is in the [text]: in the [sentence] its locator
+     * names, counting from 0, after what the locator says comes [before] it there, as the speech
+     * reader can split what kendai takes for one sentence in two; or where it first comes on the
+     * page, if not. Null if it isn't on the page.
      */
-    fun rangeOf(paragraph: Int?, before: String, highlight: String): IntRange? {
+    fun rangeOf(sentence: Int?, before: String, highlight: String): IntRange? {
         if (highlight.isEmpty()) return null
         val start =
-            paragraph?.let { inParagraph(it, before, highlight) }
+            sentence?.let { inSentence(it, before, highlight) }
                 ?: text.indexOf(highlight).takeIf { it >= 0 }
         return start?.let { it until it + highlight.length }
     }
 
-    private fun inParagraph(paragraph: Int, before: String, highlight: String): Int? {
-        val words = paragraphs.getOrNull(paragraph) ?: return null
+    /** The sentence that [index] of the [text] is in, counting from 0. */
+    fun sentenceAt(index: Int): Int {
+        val found = starts.binarySearch(index)
+        return (if (found >= 0) found else -found - 2).coerceIn(0, sentences.lastIndex)
+    }
+
+    /** The first sentence of the paragraph that [index] of the [text] is in. */
+    fun paragraphStartAt(index: Int): Int = paragraphStarts[sentenceAt(index)]
+
+    private fun inSentence(sentence: Int, before: String, highlight: String): Int? {
+        val words = sentences.getOrNull(sentence) ?: return null
         val at =
             words.indexOf(before + highlight).takeIf { it >= 0 }?.plus(before.length)
                 ?: words.indexOf(highlight).takeIf { it >= 0 }
-        return at?.plus(paragraphs.take(paragraph).sumOf { it.length + 1 })
+        return at?.plus(starts[sentence])
     }
 }
 
@@ -45,8 +82,10 @@ internal class SpokenPage(private val paragraphs: List<String>) {
  *
  * Where the sentence's letters are on the page more than once, as a short sentence's or a heading
  * that's a running head too can be, it's the place with the most letters alike around it; of places
- * as alike, the one as far through the page as the sentence is through what's read of it. Null if
- * they aren't on the page, or the sentence has no letters or digits.
+ * as alike, the one as far through the page as the sentence is through what's read of it. Its
+ * punctuation is drawn too, as its quotes and closing full stop are, where the page has the same
+ * next to its letters, so the mark runs through its end as a book's does. Null if they aren't on
+ * the page, or the sentence has no letters or digits.
  */
 internal fun drawnRange(spoken: String, sentence: IntRange, page: String): IntRange? {
     val said = Letters.of(spoken)
@@ -56,8 +95,28 @@ internal fun drawnRange(spoken: String, sentence: IntRange, page: String): IntRa
     val drawn = Letters.of(page)
     // A drop cap PDFium reads apart from its paragraph is a letter or two elsewhere on the page.
     return (from..min(to, from + MOST_LEFT_OUT)).firstNotNullOfOrNull { start ->
-        drawn.bestPlaceOf(said, start..to)
+        drawn.bestPlaceOf(said, start..to)?.let { letters ->
+            val lead = spoken.substring(sentence.first, said.startOf(start))
+            val tail = spoken.substring(said.endOf(to), sentence.last + 1)
+            val before = lead.commonSuffixWith(page.substring(0, letters.first)).length
+            val after = tail.commonPrefixWith(page.substring(letters.last + 1)).length
+            letters.first - before..letters.last + after
+        }
     }
+}
+
+/**
+ * Where words found on a PDF page are in its text as it's read aloud: the part of [spoken] that
+ * holds the letters of [found], a range of [page], the page's text as PDFium reads it, matched as
+ * [drawnRange] matches a sentence the other way. Null if they aren't read aloud, as words in a
+ * running head aren't.
+ */
+internal fun saidRange(page: String, found: IntRange, spoken: String): IntRange? {
+    val drawn = Letters.of(page)
+    val from = drawn.firstFrom(found.first)
+    val to = drawn.lastUpTo(found.last)
+    if (from < 0 || from > to) return null
+    return Letters.of(spoken).bestPlaceOf(drawn, from..to)
 }
 
 /**
@@ -71,6 +130,12 @@ private class Letters(private val source: String, val text: String, private val 
 
     /** The last letter at or before [index] of the source; -1 if there's none. */
     fun lastUpTo(index: Int): Int = at.indexOfLast { it <= index }
+
+    /** Where in the source the character holding [letter] starts. */
+    fun startOf(letter: Int): Int = at[letter]
+
+    /** Where in the source the character holding [letter] ends: just after it. */
+    fun endOf(letter: Int): Int = at[letter] + Character.charCount(source.codePointAt(at[letter]))
 
     /**
      * Where in the source the [wanted] letters of [said] are: of the places they are, the one with

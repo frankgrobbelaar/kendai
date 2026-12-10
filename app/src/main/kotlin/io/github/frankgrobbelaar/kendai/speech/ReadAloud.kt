@@ -60,12 +60,16 @@ class ReadAloud(
      * Reads [publication] aloud from [page], in the voice chosen for its language and at the speed
      * chosen; or says why it can't. Whatever was being read aloud before stops.
      */
-    suspend fun start(publication: Publication, page: PageInView?): ReadAloudTrouble? {
+    suspend fun start(publication: Publication, page: PageInView?): ReadAloudTrouble? =
+        startAt(publication, page?.let { startOf(publication, it) })
+
+    /** Reads [publication] aloud [from] there, or its start, as [start] reads from a page. */
+    suspend fun startAt(publication: Publication, from: Locator?): ReadAloudTrouble? {
         val voices = Voices.open(application) ?: return ReadAloudTrouble.NoEngine
         stop()
         var trouble: ReadAloudTrouble? = ReadAloudTrouble.NoEngine
         try {
-            trouble = read(publication, page, voices)
+            trouble = read(publication, from, voices)
         } finally {
             // The voices are the speech's to close once it reads.
             if (trouble != null) voices.close()
@@ -81,10 +85,10 @@ class ReadAloud(
         speech.close()
     }
 
-    /** Reads [publication] aloud from [page] in one of [voices]; or says why it can't. */
+    /** Reads [publication] aloud [from] there in one of [voices]; or says why it can't. */
     private suspend fun read(
         publication: Publication,
-        page: PageInView?,
+        from: Locator?,
         voices: Voices,
     ): ReadAloudTrouble? {
         val language = readingLanguage(publication.metadata.language)
@@ -94,7 +98,6 @@ class ReadAloud(
             choices.firstOrNull { it.id == chosen.voices[language.language] }
                 ?: voices.default(choices)
                 ?: return ReadAloudTrouble.NoVoice(language)
-        val from = page?.let { startOf(publication, it) }
         return navigatorFor(publication, from, preferencesOf(voice, chosen.speed))
             .fold(
                 onSuccess = { navigator ->

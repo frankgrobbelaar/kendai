@@ -4,12 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import io.github.frankgrobbelaar.kendai.convert.PdfLine
 import java.io.IOException
+import java.util.Collections
 
 /**
  * A PDF of text, as PDFium would read it, for tests that can't run PDFium: each page's [pages]
  * lines, measured in points from its top left corner, with a carriage return and a new line after
  * each in the page's text. Where a range of the text is drawn says which letters it was: a box from
- * its first to its last. A page in [broken] can't be opened. Its pages have no pictures.
+ * its first to its last. A page in [broken] can't be opened. Its pages have no pictures. Each page
+ * whose text is read is kept in [reads], and waits for [beforeRead] first.
  */
 internal class FakePdf(
     private val pages: List<List<PdfLine>>,
@@ -18,6 +20,12 @@ internal class FakePdf(
 ) : PagedBook, PdfText {
     var closed = false
         private set
+
+    /** The pages whose text was read, in the order they were, from whichever thread read them. */
+    val reads: MutableList<Int> = Collections.synchronizedList(mutableListOf())
+
+    /** What reading a page's text waits for, as PDFium can keep a page waiting. */
+    var beforeRead: suspend (index: Int) -> Unit = {}
 
     override val pageCount = pages.size
     override val aspects: List<Float> = List(pages.size) { A4 }
@@ -29,6 +37,8 @@ internal class FakePdf(
 
     override suspend fun <T> readText(index: Int, read: (PdfPageText) -> T): T? {
         if (closed) return null
+        reads += index
+        beforeRead(index)
         if (index in broken) throw IOException("PDFium couldn't open page ${index + 1}")
         val page = pages[index]
         return read(

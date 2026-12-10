@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
@@ -54,7 +55,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingTheme
-import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
@@ -213,15 +213,13 @@ private fun Reading(
             { turn: PageTurn? -> if (turn == null) barsShown = !barsShown else mover.turn(turn) }
         }
     val readingAloud = state.readAloud is ReadAloudUi.On
-    // Once the PDF is read aloud, the pages show with the read-aloud bar under them.
-    LaunchedEffect(readingAloud) { if (readingAloud) barsShown = false }
     var barHeight by remember { mutableStateOf(0.dp) }
     // The footer's room stays until the read-aloud bar has said its own, so the pages move once.
     val foot = if (readingAloud) maxOf(barHeight, FOOTER_ROOM) else FOOTER_ROOM
     PagesEffects(state, mover, barsShown, leaving, searching = sheet == PagesSheet.Search)
     val jumps = rememberPageJumps(mover, actions, canGoBack = state.jumps.latest != null)
     var found by rememberFoundOnPage(mover, state.search.found)
-    val marks = PageMarks(found, state.sentence)
+    val marks = PageMarks(found, state.marked)
     BoxWithConstraints(modifier.fillMaxSize()) {
         val twoPages = state.layout.twoPages ?: (maxWidth > maxHeight)
         Column(Modifier.fillMaxSize()) {
@@ -248,22 +246,26 @@ private fun Reading(
             onBack = onBack,
             onSheet = { sheet = it },
             onSeek = { progression -> jumps.jumpTo(pageAt(progression, state.pages) - 1) },
+            // The pages show with the read-aloud bar under them, as it starts.
+            onReadAloud = {
+                barsShown = false
+                actions.readAloud.start(null)
+            },
         )
     }
-    fun goFromSheet(page: Int, words: PageBox? = null) {
+    // A search's find is marked on its page.
+    fun goFromSheet(page: Int, find: PdfFound? = null) {
         sheet = PagesSheet.None
         barsShown = false
-        jumps.jumpTo(page, words)
+        find?.let { found = it }
+        jumps.jumpTo(page, find)
     }
     PagesSheets(
         sheet = sheet,
         state = state,
         actions = actions,
         onGo = ::goFromSheet,
-        onFind = { find ->
-            found = find.at
-            goFromSheet(find.at.page, find.at.boxes.firstOrNull())
-        },
+        onFind = { goFromSheet(it.at.page, it.at) },
         onDismiss = { sheet = PagesSheet.None },
     )
 }
@@ -284,7 +286,9 @@ private fun rememberPageMover(state: PagesUiState.Reading): PageMover {
  * unless Settings says not to, except that they set the volume while the PDF is read aloud, and the
  * keys are the search's while it covers the pages; hides Android's bars with its own, bringing them
  * back as the book is left; keeps the screen on if Settings says to; and follows the voice, going
- * to each sentence read aloud as it starts.
+ * to each sentence it moves to as it starts. Each move is followed once, kept as the screen is made
+ * anew, so the pages don't go back to the sentence after the reader has moved on, as when the phone
+ * turns; and a move made while kendai was out of sight is followed as it comes back.
  */
 @Composable
 private fun PagesEffects(
@@ -298,14 +302,19 @@ private fun PagesEffects(
     if (!searching) {
         PageKeys(
             arrowsTurnPages = !barsShown,
-            volumeTurnsPages = state.volumeTurnsPages && state.readAloud !is ReadAloudUi.On,
+            volumeTurnsPages = state.volumeKeysTurnPages,
             onTurn = mover::turn,
         )
     }
     ImmersiveBars(shown = barsShown || leaving)
     if (state.screenOn) KeepScreenOn()
-    LaunchedEffect(mover, state.sentence) {
-        state.sentence?.let { mover.follow(it.page, it.boxes) }
+    var followed by rememberSaveable { mutableIntStateOf(0) }
+    val voice = state.voice
+    LaunchedEffect(mover, voice) {
+        if (voice != null && voice.move != followed) {
+            mover.follow(voice.sentence.page, voice.sentence.boxes)
+            followed = voice.move
+        }
     }
 }
 
@@ -442,10 +451,12 @@ private fun markSaver(finds: List<FoundRow<PdfFound>>) =
 /** The reader's jumps to a page, counting from 0, which [mover] makes and [actions] keeps. */
 @Stable
 private class PageJumps(private val mover: PageMover, private val actions: PagesActions) {
-    /** Jumps to [page], with the [words] found on it in view, if they're given. */
-    fun jumpTo(page: Int, words: PageBox? = null) {
-        actions.jumped(page)
-        mover.goTo(page, words)
+    /**
+     * Jumps to [page], with the words a search [found] on it in view, if it was a search's find.
+     */
+    fun jumpTo(page: Int, found: PdfFound? = null) {
+        actions.jumped(page, found)
+        mover.goTo(page, found?.boxes?.firstOrNull())
     }
 
     /** Back to the place the latest jump started, if there's one. */
@@ -518,7 +529,7 @@ private fun Pages(
 
 /**
  * The bars over and under the pages, while they're [shown]: fading in, or at once in e-ink. A PDF's
- * starts reading aloud, as a book's does.
+ * starts reading aloud, as a book's does, with [onReadAloud].
  */
 @Composable
 private fun BoxScope.Bars(
@@ -530,6 +541,7 @@ private fun BoxScope.Bars(
     onBack: () -> Unit,
     onSheet: (PagesSheet) -> Unit,
     onSeek: (Double) -> Unit,
+    onReadAloud: () -> Unit,
 ) {
     val enter = if (state.eink) EnterTransition.None else fadeIn()
     val exit = if (state.eink) ExitTransition.None else fadeOut()
@@ -552,9 +564,7 @@ private fun BoxScope.Bars(
                     on =
                         state.readAloud is ReadAloudUi.Starting ||
                             state.readAloud is ReadAloudUi.On,
-                    onToggle = { on ->
-                        if (on) actions.readAloud.start(null) else actions.readAloud.stop()
-                    },
+                    onToggle = { on -> if (on) onReadAloud() else actions.readAloud.stop() },
                 )
                 // A page turned whole fits the screen, as in e-ink.
                 if (state.scrolling) {

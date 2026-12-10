@@ -407,5 +407,14 @@ internal fun escape(text: String): String =
 internal fun Char.isAllowedInXml(): Boolean =
     if (this < ' ') this == '\t' || this == '\n' || this == '\r' else this !in NOT_CHARACTERS
 
+/**
+ * Whether XML holds the character [code]: one of Unicode's, not half of a letter outside its first
+ * plane on its own, and not one XML refuses.
+ */
+internal fun isAllowedInXml(code: Int): Boolean =
+    Character.isValidCodePoint(code) &&
+        code !in Char.MIN_SURROGATE.code..Char.MAX_SURROGATE.code &&
+        (code > Char.MAX_VALUE.code || code.toChar().isAllowedInXml())
+
 /** The two code points Unicode keeps for "not a character". */
 private const val NOT_CHARACTERS = "\uFFFE\uFFFF"

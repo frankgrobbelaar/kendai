@@ -5,9 +5,12 @@ package io.github.frankgrobbelaar.kendai.speech
 import io.github.frankgrobbelaar.kendai.books.FakePdf
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.SHORT
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.line
+import io.github.frankgrobbelaar.kendai.books.PdfSearch
 import io.github.frankgrobbelaar.kendai.convert.PdfLine
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,12 +30,14 @@ import org.robolectric.RobolectricTestRunner
 class SpokenPdfTest {
     private fun pdfOf(vararg pages: List<PdfLine>) = FakePdf(pages.toList())
 
+    /** A page of one short paragraph. */
+    private val text = listOf(line("Some text.", 0, right = SHORT))
+
     /**
-     * The sentences Readium's speech reader reads in [spoken], from the top of page [from], as it
-     * reads them: the content of the PDF's publication, split into sentences.
+     * The sentences Readium's speech reader reads in [spoken], from [start], or the PDF's start for
+     * null, as it reads them: the content of the PDF's publication, split into sentences.
      */
-    private suspend fun sentencesOf(spoken: SpokenPdf, from: Int = 0): List<Locator> {
-        val start = startOf(spoken.publication, spoken.pageInView(from))
+    private suspend fun sentencesFrom(spoken: SpokenPdf, start: Locator?): List<Locator> {
         val content = checkNotNull(spoken.publication.content(start)).iterator()
         val sentences = TextContentTokenizer(language = null, unit = TextUnit.Sentence)
         return buildList {
@@ -44,19 +49,29 @@ class SpokenPdfTest {
         }
     }
 
+    /** The sentences read in [spoken] from the top of page [from], if there's any to read. */
+    private suspend fun sentencesOf(spoken: SpokenPdf, from: Int = 0): List<Locator> =
+        spoken.startAt(from)?.let { sentencesFrom(spoken, spoken.readFrom(it)) }.orEmpty()
+
     /** What's read aloud of [spoken], from the top of page [from]. */
     private suspend fun said(spoken: SpokenPdf, from: Int = 0): List<String?> =
         sentencesOf(spoken, from).map { it.text.highlight }
+
+    /** What's read aloud of [spoken] from [start], or the PDF's start for null. */
+    private suspend fun saidFrom(spoken: SpokenPdf, start: Locator?): List<String?> =
+        sentencesFrom(spoken, start).map { it.text.highlight }
 
     /**
      * The page of [pdf] that [sentence] is on, and the text of it that's marked, which the fake PDF
      * says by where it's drawn.
      */
-    private suspend fun SpokenPdf.marked(pdf: FakePdf, sentence: Locator): Pair<Int, String?> {
-        val found = checkNotNull(sentenceOn(sentence))
-        val text = pdf.textOf(found.page)
-        return found.page to
-            found.boxes.singleOrNull()?.let { text.substring(it.left.toInt()..it.right.toInt()) }
+    private suspend fun SpokenPdf.marked(pdf: FakePdf, sentence: Locator): Pair<Int, String?> =
+        pdf.marked(checkNotNull(sentenceOn(sentence)))
+
+    private fun FakePdf.marked(sentence: PdfSentence): Pair<Int, String?> {
+        val text = textOf(sentence.page)
+        return sentence.page to
+            sentence.boxes.singleOrNull()?.let { text.substring(it.left.toInt()..it.right.toInt()) }
     }
 
     @Test
@@ -71,14 +86,14 @@ class SpokenPdfTest {
     }
 
     @Test
-    fun `a page is XHTML with a paragraph for each of the page's, escaped twice`() {
+    fun `a page is XHTML with a paragraph for each of its sentences, escaped twice`() {
         assertEquals(
             """<?xml version="1.0" encoding="utf-8"?>""" +
                 """<html xmlns="http://www.w3.org/1999/xhtml"><head><title></title></head><body>""" +
-                """<p id="p0">Fish &amp;amp; chips</p>""" +
-                """<p id="p1">&amp;lt;for &amp;quot;two&amp;quot;&amp;gt;</p>""" +
+                """<p id="t2s0">Fish &amp;amp; chips</p>""" +
+                """<p id="t2s1">&amp;lt;for &amp;quot;two&amp;quot;&amp;gt;</p>""" +
                 "</body></html>",
-            pageXhtml(listOf("Fish & chips", "<for \"two\">")),
+            pageXhtml(listOf("Fish & chips", "<for \"two\">"), turn = 2),
         )
     }
 
@@ -102,6 +117,19 @@ class SpokenPdfTest {
     }
 
     @Test
+    fun `a broken letter is left out of what's read, and a whole one kept`() = runTest {
+        // Half of a letter outside Unicode's first plane, without its other half, then a whole
+        // one, mathematical bold A.
+        val spoken =
+            SpokenPdf(
+                pdfOf(listOf(line("A broken \uD835 letter, and a whole 𝐀 one.", 0))),
+                "A PDF",
+            )
+
+        assertEquals(listOf("A broken letter, and a whole 𝐀 one."), said(spoken))
+    }
+
+    @Test
     fun `a page without text, a picture's or a blank one, is passed over`() = runTest {
         val spoken =
             SpokenPdf(
@@ -117,38 +145,150 @@ class SpokenPdfTest {
         val fromTheSecond = sentencesOf(spoken, from = 1)
         assertEquals(listOf("The third page."), fromTheSecond.map { it.text.highlight })
         assertEquals(2, spoken.sentenceOn(fromTheSecond.single())?.page)
+        assertEquals(2, spoken.startAt(1)?.page)
     }
 
     @Test
     fun `a PDF without text has nothing to read`() = runTest {
         val spoken = SpokenPdf(pdfOf(emptyList(), emptyList()), "A PDF")
 
-        assertEquals(emptyList<String>(), said(spoken))
+        assertNull(spoken.startAt(0))
+        assertEquals(emptyList<String>(), saidFrom(spoken, null))
     }
 
     @Test
-    fun `reading starts at the top of the page`() = runTest {
-        val spoken =
-            SpokenPdf(
-                pdfOf(
-                    listOf(line("The first page.", 0, right = SHORT)),
-                    listOf(
-                        line("The second page.", 0, right = SHORT),
-                        line("Its end.", 1, right = SHORT),
-                    ),
+    fun `reading starts at the first of the next 20 pages with text, or not at all`() = runTest {
+        val none = emptyList<PdfLine>()
+        // A page of text, then 19 pages without, then text again: the 20th page from the second.
+        val spoken = SpokenPdf(pdfOf(text, *Array(19) { none }, text), "A PDF")
+        // A page of text, then 20 pages without, then text again: the 21st.
+        val gap = SpokenPdf(pdfOf(text, *Array(20) { none }, text), "A PDF")
+
+        assertEquals(20, spoken.startAt(1)?.page)
+        assertNull(gap.startAt(1))
+    }
+
+    @Test
+    fun `reading starts at the top of the page, and says the sentence it reads first`() = runTest {
+        val pdf =
+            pdfOf(
+                listOf(line("The first page.", 0, right = SHORT)),
+                listOf(
+                    line("The second page.", 0, right = SHORT),
+                    line("Its end.", 1, right = SHORT),
                 ),
-                "A PDF",
             )
+        val spoken = SpokenPdf(pdf, "A PDF")
 
-        val start = startOf(spoken.publication, spoken.pageInView(1))
+        val start = checkNotNull(spoken.startAt(1))
+        val locator = spoken.readFrom(start)
 
-        assertEquals("page-2.xhtml", start?.href?.toString())
-        assertEquals("#p0", start?.locations?.cssSelector)
+        assertEquals("page-2.xhtml", locator.href.toString())
+        assertEquals("#t0s0", locator.locations.cssSelector)
+        assertEquals(0, start.index)
+        assertEquals(1 to "The second page.", pdf.marked(start))
         assertEquals(listOf("The second page.", "Its end."), said(spoken, from = 1))
     }
 
     @Test
-    fun `each sentence is marked on its page, across its lines`() = runTest {
+    fun `reading can start at any of a page's sentences, as Back does`() = runTest {
+        val pdf = pdfOf(listOf(line("It was the best of times. It was the worst of times.", 0)))
+        val spoken = SpokenPdf(pdf, "A PDF")
+
+        val start = checkNotNull(spoken.startAt(0, sentence = 1))
+        val locator = spoken.readFrom(start)
+        val sentences = sentencesFrom(spoken, locator)
+
+        assertEquals("#t0s1", locator.locations.cssSelector)
+        assertEquals(0 to "It was the worst of times.", pdf.marked(start))
+        assertEquals(listOf("It was the worst of times."), sentences.map { it.text.highlight })
+        assertEquals(1, spoken.sentenceOn(sentences.single())?.index)
+    }
+
+    @Test
+    fun `a search's find is read from the start of the paragraph that holds it`() = runTest {
+        val pdf =
+            pdfOf(
+                listOf(
+                    line("The garden was quiet in the morning, and nobody came to the gate", 0),
+                    line("all day. Nobody came.", 1, right = SHORT),
+                    line("Then a painter arrived with his easel. He set it up by the", 2),
+                    line("gate. He painted the lilies.", 3, right = SHORT),
+                )
+            )
+        val spoken = SpokenPdf(pdf, "A PDF")
+        val found = PdfSearch(pdf).find("lilies").toList().flatMap { it.found }.single()
+
+        val start = checkNotNull(spoken.startAt(found))
+
+        assertEquals(2, start.index)
+        assertEquals(
+            listOf(
+                "Then a painter arrived with his easel.",
+                "He set it up by the gate.",
+                "He painted the lilies.",
+            ),
+            saidFrom(spoken, spoken.readFrom(start)),
+        )
+    }
+
+    @Test
+    fun `once reading stops, the pages read as empty at once, so starting gives up`() = runTest {
+        val pdf =
+            pdfOf(
+                listOf(line("The first page.", 0, right = SHORT)),
+                listOf(line("The second page.", 0, right = SHORT)),
+            )
+        val spoken = SpokenPdf(pdf, "A PDF")
+
+        spoken.stopReading()
+
+        assertEquals(emptyList<String>(), saidFrom(spoken, null))
+        assertEquals(emptyList<Int>(), pdf.reads)
+        spoken.readFrom(checkNotNull(spoken.startAt(0)))
+        assertEquals(listOf("The first page.", "The second page."), saidFrom(spoken, null))
+    }
+
+    @Test
+    fun `a sentence read before reading starts again or jumps isn't found`() = runTest {
+        val spoken = SpokenPdf(pdfOf(text), "A PDF")
+        val before = sentencesOf(spoken).single()
+
+        spoken.newTurn()
+
+        assertNull(spoken.sentenceOn(before))
+        // What the speech reader reads from then on is.
+        assertEquals(0, spoken.sentenceOn(sentencesOf(spoken).single())?.page)
+    }
+
+    @Test
+    fun `a sentence being found as reading jumps isn't found`() = runTest {
+        val pdf = pdfOf(text)
+        val spoken = SpokenPdf(pdf, "A PDF")
+        val sentence = sentencesOf(spoken).single()
+        // Reading jumps while the page is read to find where the sentence is drawn.
+        pdf.beforeRead = { spoken.newTurn() }
+
+        assertNull(spoken.sentenceOn(sentence))
+    }
+
+    @Test
+    fun `looking back from where it starts, the speech reader reads 20 pages at most`() = runTest {
+        val pdf = pdfOf(text, *Array(29) { emptyList<PdfLine>() }, text)
+        val spoken = SpokenPdf(pdf, "A PDF")
+        val start = checkNotNull(spoken.startAt(30))
+
+        val locator = spoken.readFrom(start)
+        pdf.reads.clear()
+        val content = checkNotNull(spoken.publication.content(locator)).iterator()
+
+        // The text on the first page is too far back to be found.
+        assertFalse(content.hasPrevious())
+        assertEquals(10, pdf.reads.min())
+    }
+
+    @Test
+    fun `each sentence is marked on its page, across its lines, through its full stop`() = runTest {
         val pdf =
             pdfOf(
                 listOf(
@@ -166,10 +306,10 @@ class SpokenPdfTest {
 
         assertEquals(
             listOf(
-                0 to "It was the best of times",
-                0 to "It was the worst\r\nof times",
-                0 to "It was the age of wisdom",
-                1 to "The ﬁrst ﬂoor of the gar-\r\nden house was empty",
+                0 to "It was the best of times.",
+                0 to "It was the worst\r\nof times.",
+                0 to "It was the age of wisdom.",
+                1 to "The ﬁrst ﬂoor of the gar-\r\nden house was empty.",
             ),
             marked,
         )
@@ -194,10 +334,10 @@ class SpokenPdfTest {
 
         val (first, second) = sentencesOf(spoken).filter { it.text.highlight == yes }
 
-        assertEquals(0 to "Yes", spoken.marked(pdf, first))
-        assertEquals(text.indexOf("Yes"), spoken.sentenceOn(first)?.boxes?.single()?.left?.toInt())
+        assertEquals(0 to yes, spoken.marked(pdf, first))
+        assertEquals(text.indexOf(yes), spoken.sentenceOn(first)?.boxes?.single()?.left?.toInt())
         assertEquals(
-            text.lastIndexOf("Yes"),
+            text.lastIndexOf(yes),
             spoken.sentenceOn(second)?.boxes?.single()?.left?.toInt(),
         )
     }
@@ -218,7 +358,7 @@ class SpokenPdfTest {
             listOf(
                 0 to
                     "The first page ends in the middle of a\r\nsentence, which carries on over the",
-                1 to "page, and on to its end",
+                1 to "page, and on to its end.",
             ),
             sentencesOf(spoken).map { spoken.marked(pdf, it) },
         )
@@ -258,7 +398,7 @@ class SpokenPdfTest {
         val sentences = sentencesOf(spoken)
 
         assertEquals(listOf("The first page."), sentences.map { it.text.highlight })
-        assertEquals(0 to "The first page", spoken.marked(pdf, sentences.single()))
+        assertEquals(0 to "The first page.", spoken.marked(pdf, sentences.single()))
     }
 
     @Test

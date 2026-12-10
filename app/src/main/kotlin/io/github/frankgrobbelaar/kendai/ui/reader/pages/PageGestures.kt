@@ -43,9 +43,10 @@ internal sealed interface PageMover {
 
     /**
      * Follows the voice to a sentence read aloud on [page], drawn in [lines]: pages that scroll
-     * scroll to it unless it's on the screen, and pages turned turn to it unless it's shown.
+     * scroll to it unless it's on the screen, and pages turned turn to it unless it's shown. A
+     * scroll or a turn the reader is making finishes first, as following would stop it.
      */
-    fun follow(page: Int, lines: List<PageBox>)
+    suspend fun follow(page: Int, lines: List<PageBox>)
 
     /** The pages on the screen, whole or in part, counting from 0; null until they're laid out. */
     fun onScreen(): IntRange?

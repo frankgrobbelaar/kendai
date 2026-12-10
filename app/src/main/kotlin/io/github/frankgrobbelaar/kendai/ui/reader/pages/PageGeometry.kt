@@ -122,6 +122,27 @@ internal class PageColumn(
         return Zoomed(Scroll(row, offset.roundToInt()), panToSee(page, words, zoom, panX))
     }
 
+    /**
+     * What to keep on the screen of a sentence on [page] at [zoom], drawn in [lines] in reading
+     * order: its first line, and as many of those after it as fit on the screen with it, below
+     * where words gone to are brought. A sentence that runs on into the next column is followed
+     * where it starts, rather than over the page between. Null without lines.
+     */
+    fun toFollow(page: Int, lines: List<PageBox>, zoom: Float): PageBox? {
+        val tall = heights[spreads.indexOf(page)] * zoom
+        val wide = pageWidths[page] * zoom
+        var seen = lines.firstOrNull() ?: return null
+        for (line in lines.drop(1)) {
+            val more = seen.union(line)
+            val fits =
+                (more.bottom - more.top) * tall <= height * (1 - SEEN_AT) &&
+                    (more.right - more.left) * wide <= width
+            if (!fits) break
+            seen = more
+        }
+        return seen
+    }
+
     /** Whether all of [words] on [page] is on the screen at this scroll, zoom and pan. */
     fun shows(page: Int, words: PageBox, scroll: Scroll, zoom: Float, panX: Float): Boolean {
         val row = spreads.indexOf(page)
