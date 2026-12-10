@@ -272,13 +272,15 @@ private fun Reading(
 
 /**
  * What moves the pages: scrolling them down the screen, or turning them, as [state] has them. A
- * layout made anew, as when e-ink mode is turned on, starts where the reader is.
+ * layout made anew, as when e-ink mode is turned on, starts where the reader is; pages made anew
+ * for another opening of the book, once Android stopped kendai in the background, start where it
+ * opened.
  */
 @Composable
 private fun rememberPageMover(state: PagesUiState.Reading): PageMover {
     val start = if (state.page == state.start.page) state.start else PagePlace(state.page)
-    return if (state.scrolling) rememberScrollingPagesState(start)
-    else rememberTurningPagesState(start.page)
+    return if (state.scrolling) rememberScrollingPagesState(start, state.opened)
+    else rememberTurningPagesState(start.page, state.opened)
 }
 
 /**

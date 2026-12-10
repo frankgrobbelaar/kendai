@@ -26,11 +26,15 @@ import kotlinx.coroutines.launch
 
 /**
  * Pages turned one spread at a time, as comics are, and PDFs in e-ink: which spread is shown, and
- * how far it's zoomed into where. Only the spread being read zooms; turning shows the next whole.
+ * how far it's zoomed into where, for the book's opening they're made in ([opened]). Only the
+ * spread being read zooms; turning shows the next whole.
  */
 @Stable
-internal class TurningPagesState(start: Int, private val scope: CoroutineScope) :
-    PageMover, Zoomable {
+internal class TurningPagesState(
+    start: Int,
+    private val opened: Long,
+    private val scope: CoroutineScope,
+) : PageMover, Zoomable {
     private var spreads: Spreads? = null
     val pager = PagerState(currentPage = 0) { spreads?.count ?: 0 }
 
@@ -46,6 +50,11 @@ internal class TurningPagesState(start: Int, private val scope: CoroutineScope) 
     /** How far the zoomed spread is moved, which keeps it covering its box. */
     var offset by mutableStateOf(Offset.Zero)
         private set
+
+    override var pinching by mutableStateOf(false)
+
+    /** Whether the reader is dragging the zoomed spread across ([dragToPan]). */
+    var panning by mutableStateOf(false)
 
     /** The size of a spread on the screen. */
     var box = IntSize.Zero
@@ -102,7 +111,7 @@ internal class TurningPagesState(start: Int, private val scope: CoroutineScope) 
     override fun goTo(place: PagePlace) = goTo(place.page)
 
     override suspend fun follow(page: Int, lines: List<PageBox>) {
-        snapshotFlow { pager.isScrollInProgress }.first { !it }
+        snapshotFlow { pager.isScrollInProgress || pinching || panning }.first { !it }
         val shown = spreads?.indexOf(page) == pager.currentPage
         if (!shown) goTo(page)
     }
@@ -148,11 +157,17 @@ internal class TurningPagesState(start: Int, private val scope: CoroutineScope) 
         )
 
     companion object {
-        /** Keeps the page across a new activity, as when the phone turns. */
-        fun saver(scope: CoroutineScope) =
-            Saver<TurningPagesState, Int>(
-                save = { it.page() },
-                restore = { TurningPagesState(it, scope) },
+        /**
+         * Keeps the page across a new activity, as when the phone turns. The pages made anew for
+         * another opening of the book, [opened] once Android stopped kendai in the background, go
+         * to its [start] instead, where the voice can have read on to meanwhile.
+         */
+        fun saver(start: Int, opened: Long, scope: CoroutineScope) =
+            Saver<TurningPagesState, List<Any>>(
+                save = { state -> state.page()?.let { listOf(state.opened, it) } },
+                restore = { (kept, page) ->
+                    TurningPagesState(if (kept == opened) page as Int else start, opened, scope)
+                },
             )
 
         private const val ZOOMED = 1.01f
@@ -164,9 +179,9 @@ internal class TurningPagesState(start: Int, private val scope: CoroutineScope) 
 }
 
 @Composable
-internal fun rememberTurningPagesState(start: Int): TurningPagesState {
+internal fun rememberTurningPagesState(start: Int, opened: Long): TurningPagesState {
     val scope = rememberCoroutineScope()
-    return rememberSaveable(saver = TurningPagesState.saver(scope)) {
-        TurningPagesState(start, scope)
+    return rememberSaveable(saver = TurningPagesState.saver(start, opened, scope)) {
+        TurningPagesState(start, opened, scope)
     }
 }

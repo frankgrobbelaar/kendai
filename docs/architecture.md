@@ -784,17 +784,18 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   smaller, so neither a picture of the page nor `PlaceKeeper` is needed. A page the reader turns
   to while listening is a look too: the book goes back to the voice at the next sentence.
 - **PDFs** are read by the same speech reader, from a publication made in memory of the PDF's text
-  (`SpokenPdf`): an XHTML page for each of the PDF's, holding its sentences, each made as the
-  speech reader comes to it. Converting the whole PDF into an EPUB, as the library does, would take
-  as long as that before the first word, and only a page made of its own text says which page each
-  sentence is on. The paragraphs are the converter's (`PdfParagraphs`), from the lines it reads
-  (`pdfLinesOf`), found with three pages either side, as a running head is told by coming back and
-  the text by its size, except that one running over a page is split where the page ends, so each
-  sentence is on one page; the eight pages read lately are kept. Each paragraph is split into
-  sentences as the speech reader splits them (Readium's `DefaultTextContentTokenizer`), and each
-  sentence is a paragraph of the page's XHTML, as the speech reader only starts at a paragraph: so
-  it can start at any sentence, and kendai knows the sentence it reads first, which Readium doesn't
-  say after a jump. Half of a letter outside Unicode's first plane on its own, as a broken glyph's
+  (`SpokenPdf`): the PDF's pages in parts of XHTML, a hundred at most, each holding the sentences of
+  as few pages as that takes, and made as the speech reader comes to it. Converting the whole PDF
+  into an EPUB, as the library does, would take as long as that before the first word, and only
+  parts made of its own text say which page each sentence is on. The paragraphs are the
+  converter's (`PdfParagraphs`), from the lines it reads (`pdfLinesOf`), found with three pages
+  either side, as a running head is told by coming back and the text by its size, except that one
+  running over a page is split where the page ends, so each sentence is on one page; the pages of
+  the two parts read lately are kept, and 20 more. Each paragraph is split into sentences as the
+  speech reader splits them (Readium's `DefaultTextContentTokenizer`), and each sentence is a
+  paragraph of its part's XHTML, whose id names its page and its place there, as the speech reader
+  only starts at a paragraph: so it can start at any sentence, and kendai knows the sentence it
+  reads first, which Readium doesn't say after a jump. Half of a letter outside Unicode's first plane on its own, as a broken glyph's
   can be, is left out, as Readium would read it as a question mark, which ends a sentence. Readium
   unescapes the text it reads once more than XML does, so the pages' ampersands are escaped twice. A
   PDF doesn't say its language, so it's read in the phone's. The notification names it but shows
@@ -811,8 +812,10 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   - **Pages without text.** The speech reader looks for text a page at a time, each read through
     PDFium, and before it starts it reads back to the sentence before where it starts, so a scan's
     hundreds of pages would each be read before the first word, or before it gave up. Pages more
-    than 20 before where it starts read as empty, and once reading stops every page does, so a
-    speech reader still starting, which isn't cancelled part-way, gives up at once.
+    than 20 before where it starts read as empty, and so do those after 20 in a row without text as
+    it reads on: it stops there, and says there's nothing to read aloud, as a start does
+    (`SpokenPdf.gaveUp`). Once reading stops every page reads as empty, so a speech reader still
+    starting, which isn't cancelled part-way, gives up at once.
   - **Marking and following.** Each sentence's locator names its page and sentence, where it's
     found after the text that comes before it, and then in PDFium's text of the page by its letters
     and digits alone (`drawnRange`), as that's what's alike between the two: read aloud, words
@@ -821,24 +824,32 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
     as a short sentence's can be, it's the place with the most letters alike around it. It's marked
     as a search's words are, where PDFium draws it, a box for each line it's on, through its
     punctuation, as its quotes and closing full stop, where the page has the same beside its
-    letters. The voice's moves, to each sentence it reads on to while it plays, or that the reader
-    skips to, are counted (`VoiceAt`), and the pages follow each once: scrolling, they bring the
-    sentence's first line a third of the way down the screen, with as many of its lines after it
-    as fit (`PageColumn.toFollow`), so a sentence that runs on into the next column is followed
-    where it starts, unless that's on the screen already (`PageColumn.shows`); turned, they turn to
-    its page unless it's shown. A scroll or turn the reader is making finishes first. The screen
-    keeps the last move it followed as it's made anew, so turning the phone doesn't take the pages
-    back to it; a move made while kendai was out of sight is followed as it comes back, and the
-    place follows the voice's page too, so it's kept. Once reading ends, the last sentence is no
-    longer marked but its page is the one shown. A jump is no move, as the pages go there with it:
-    the mark goes at once and comes on the first sentence there. Readium can say the sentence it
-    read on to before a jump even after the jump is made, so each start and jump is a turn, and
-    each sentence's id says the turn its page was read in: one from an earlier turn isn't found,
-    nor one still being found as a turn starts.
-  - **Its cost.** Readium works out each sentence's place, and each word's as it's spoken, by going
-    through the PDF's pages from the first, and so does kendai for each sentence's page, so the
-    work grows with how far into the PDF the voice is: thousands of steps a word in a PDF of
-    thousands of pages. That's left as it is, as it's still little next to saying the word.
+    letters. The voice's moves, to each sentence it reads on to while it plays, or that it's skipped
+    to, from the reader, the notification, the lock screen or a headset (`SpeechState.skips`), are
+    counted (`VoiceAt`), and the pages follow each once: scrolling, they bring the sentence's first
+    line a third of the way down the screen, with as many of its lines after it as fit
+    (`PageColumn.toFollow`), so a sentence that runs on into the next column is followed where it
+    starts, unless that's on the screen already (`PageColumn.shows`); turned, they turn to its page
+    unless it's shown. A move the reader is making finishes first: a drag, a fling, a pinch, or a
+    turn sliding. The screen keeps the last move it followed as it's made anew, so turning the phone
+    doesn't take the pages back to it; a move made while kendai was out of sight is followed as it
+    comes back. The place follows the voice's page too, zoomed in as the reader had it, so it's
+    kept even if Android stops kendai in the background meanwhile: pages made anew for another
+    opening of the book go where it opened (`PagesUiState.Reading.opened`), not back to where they
+    were. Once reading ends, the last sentence is no longer marked but its page is the one shown. A
+    jump is no move, as the pages go there with it: the mark goes at once and comes on the first
+    sentence there. Readium can say the sentence it read on to, or was skipped to, before a jump
+    even after the jump is made, so each start and jump is a turn, and each sentence's id says the
+    turn the speech reader was started or sent in, whenever its part is read: one from an earlier
+    turn isn't found, nor one still being found as a turn starts. A page's text, and its letters,
+    are kept for the few pages marked lately, so PDFium is only asked where each sentence is drawn.
+  - **Its cost.** For each word it says, Readium works out where it is on the main thread, going
+    through the publication's parts from the first to the word's: read a page to a part, a word on
+    page 5,000 took 2.2 ms of the main thread on the emulator, against 15 µs on page 1. So a PDF is
+    read in a hundred parts at most, and a word takes a hundred steps at most, wherever it is: on a
+    computer, 40 µs at the end of 5,000 pages, against 2 ms read a page to a part. kendai finds a
+    sentence's part from its page at once. A long PDF's parts are long, though: in a PDF of
+    thousands of pages, reading starts or jumps once the 50 or so pages of its part are read.
   - **The rest of the page reader.** The read-aloud bar takes the footer's place under the pages,
     which keep room for it, and the bars go as reading starts. A page PDFium can't open has nothing
     on it to read.

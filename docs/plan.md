@@ -179,5 +179,5 @@ EPUB to AZW3 stays on hold, as above.
   speech reader can say the sentence it read on to after the jump is made. A PDF tells that one
   apart by the turn in each sentence's id, which a book's own pages don't have. Polish.
 - **A PDF read aloud gives up after 20 pages without text,** as a scan's or a long run of
-  photographs, saying there's no text from the page to the end, which there may be further on.
-  Polish: a message of its own.
+  photographs, where it starts or as it reads on, saying there's no text from the page to the
+  end, which there may be further on. Polish: a message of its own.

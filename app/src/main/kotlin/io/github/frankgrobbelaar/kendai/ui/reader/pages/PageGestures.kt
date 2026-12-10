@@ -43,8 +43,9 @@ internal sealed interface PageMover {
 
     /**
      * Follows the voice to a sentence read aloud on [page], drawn in [lines]: pages that scroll
-     * scroll to it unless it's on the screen, and pages turned turn to it unless it's shown. A
-     * scroll or a turn the reader is making finishes first, as following would stop it.
+     * scroll to it unless it's on the screen, and pages turned turn to it unless it's shown. A move
+     * the reader is making finishes first, as following would take the pages from under their
+     * fingers: a drag, a fling, a pinch, or a turn sliding.
      */
     suspend fun follow(page: Int, lines: List<PageBox>)
 
@@ -63,6 +64,9 @@ internal fun interface Pinchable {
 
 /** What a book's pages do as they're pinched and double-tapped. */
 internal interface Zoomable : Pinchable {
+    /** Whether the reader is pinching the pages, from the second finger down until all are up. */
+    var pinching: Boolean
+
     /** Zooms in on [focus] for a double tap, or back out if it's zoomed in already. */
     fun toggleZoom(focus: Offset)
 }
@@ -70,24 +74,30 @@ internal interface Zoomable : Pinchable {
 /**
  * Pinching zooms [pages], and says when it's over. It looks at touches before what's under them
  * does, and takes them as soon as two fingers are down, so the pages don't scroll or turn under the
- * pinch.
+ * pinch, and says while a book's pages are pinched ([Zoomable.pinching]).
  */
 internal fun Modifier.pinchToZoom(pages: Pinchable): Modifier =
     pointerInput(pages) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val book = pages as? Zoomable
             var pinched = false
-            do {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.changes.count { it.pressed } >= 2) {
-                    val factor = event.calculateZoom()
-                    if (factor != 1f) {
-                        pages.zoomBy(factor, event.calculateCentroid())
-                        pinched = true
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.changes.count { it.pressed } >= 2) {
+                        book?.pinching = true
+                        val factor = event.calculateZoom()
+                        if (factor != 1f) {
+                            pages.zoomBy(factor, event.calculateCentroid())
+                            pinched = true
+                        }
+                        event.changes.forEach { if (it.positionChanged()) it.consume() }
                     }
-                    event.changes.forEach { if (it.positionChanged()) it.consume() }
-                }
-            } while (event.changes.any { it.pressed })
+                } while (event.changes.any { it.pressed })
+            } finally {
+                book?.pinching = false
+            }
             if (pinched) pages.pinchEnded()
         }
     }
@@ -136,35 +146,35 @@ internal fun Modifier.pageTaps(
     }
 
 /**
- * Drags pan a zoomed-in page: with [canPan] saying whether it can go the way a drag first heads,
- * and [panBy] moving it. A drag the page can't take, as at its edge, is left to what's under it, so
- * the pager turns the page instead.
+ * Drags pan the zoomed-in spread of [pages]: if it can go the way a drag first heads
+ * ([TurningPagesState.canPan]), it's moved, and [TurningPagesState.panning] while it is. A drag the
+ * spread can't take, as at its edge, is left to what's under it, so the pager turns the page
+ * instead.
  */
-internal fun Modifier.dragToPan(
-    key: Any,
-    canPan: (Offset) -> Boolean,
-    panBy: (Offset) -> Unit,
-): Modifier =
-    pointerInput(key) {
+internal fun Modifier.dragToPan(pages: TurningPagesState): Modifier =
+    pointerInput(pages) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             // How far the finger has moved and not panned yet: until the drag's past the touch
             // slop, all of it, and after that, since the last move.
             var travelled = Offset.Zero
-            var panning = false
-            var change = awaitOnlyFinger(down.id)
-            while (change != null) {
-                travelled += change.positionChange()
-                if (!panning && travelled.getDistance() >= viewConfiguration.touchSlop) {
-                    if (!canPan(travelled)) return@awaitEachGesture
-                    panning = true
+            try {
+                var change = awaitOnlyFinger(down.id)
+                while (change != null) {
+                    travelled += change.positionChange()
+                    if (!pages.panning && travelled.getDistance() >= viewConfiguration.touchSlop) {
+                        if (!pages.canPan(travelled)) return@awaitEachGesture
+                        pages.panning = true
+                    }
+                    if (pages.panning) {
+                        pages.panBy(travelled)
+                        travelled = Offset.Zero
+                        change.consume()
+                    }
+                    change = awaitOnlyFinger(down.id)
                 }
-                if (panning) {
-                    panBy(travelled)
-                    travelled = Offset.Zero
-                    change.consume()
-                }
-                change = awaitOnlyFinger(down.id)
+            } finally {
+                pages.panning = false
             }
         }
     }

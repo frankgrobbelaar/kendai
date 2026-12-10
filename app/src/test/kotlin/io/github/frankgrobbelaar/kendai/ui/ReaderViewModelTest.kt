@@ -24,6 +24,7 @@ import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.savedSoon
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
@@ -663,16 +664,6 @@ class ReaderViewModelTest {
     private fun Locator.at(progression: Double) =
         copy(locations = locations.copy(totalProgression = progression))
 
-    /** Waits for a save the app's scope makes on the database's own threads. */
-    private suspend fun TestScope.savedSoon(saved: suspend () -> Boolean) {
-        repeat(SAVE_TRIES) {
-            if (saved()) return
-            testScheduler.advanceUntilIdle()
-            Thread.sleep(SAVE_PAUSE_MILLIS)
-        }
-        throw AssertionError("It was never saved")
-    }
-
     @Test
     fun `a book that can't be opened says why, by the library's title, naming its file`() =
         readingTest {
@@ -753,9 +744,6 @@ class ReaderViewModelTest {
         const val LOCAL_HEADER = 30
         const val EXTRAS_LENGTH = 28
         const val BYTE = 0xFF
-
-        const val SAVE_TRIES = 100
-        const val SAVE_PAUSE_MILLIS = 10L
 
         /** Less than the moment a move waits before it's saved. */
         const val BEFORE_SAVE_MILLIS = 500L

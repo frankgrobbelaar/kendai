@@ -72,13 +72,13 @@ internal class SpokenPage(paragraphs: List<List<String>>) {
 }
 
 /**
- * Where on a PDF page a sentence read aloud is drawn: the part of [page], the page's text as PDFium
- * reads it, that holds the letters of [sentence], a range of [spoken], the page's text as it's read
- * aloud. The two are matched by their letters and digits alone, as that's what's alike between
- * them: read aloud, words broken across lines are whole, ligatures are spelled out, running heads
- * and page numbers are left out, and a drop cap is at the start of its paragraph. Search's matching
- * isn't used, as it compares text as it's typed, its spaces and punctuation too, which differ
- * between the two.
+ * Where on a PDF page a sentence read aloud is drawn: the part of [page], the letters of the page's
+ * text as PDFium reads it, that holds the letters of [sentence], a range of [spoken], the letters
+ * of the page's text as it's read aloud. The two are matched by their letters and digits alone, as
+ * that's what's alike between them: read aloud, words broken across lines are whole, ligatures are
+ * spelled out, running heads and page numbers are left out, and a drop cap is at the start of its
+ * paragraph. Search's matching isn't used, as it compares text as it's typed, its spaces and
+ * punctuation too, which differ between the two.
  *
  * Where the sentence's letters are on the page more than once, as a short sentence's or a heading
  * that's a running head too can be, it's the place with the most letters alike around it; of places
@@ -87,36 +87,33 @@ internal class SpokenPage(paragraphs: List<List<String>>) {
  * next to its letters, so the mark runs through its end as a book's does. Null if they aren't on
  * the page, or the sentence has no letters or digits.
  */
-internal fun drawnRange(spoken: String, sentence: IntRange, page: String): IntRange? {
-    val said = Letters.of(spoken)
-    val from = said.firstFrom(sentence.first)
-    val to = said.lastUpTo(sentence.last)
+internal fun drawnRange(spoken: Letters, sentence: IntRange, page: Letters): IntRange? {
+    val from = spoken.firstFrom(sentence.first)
+    val to = spoken.lastUpTo(sentence.last)
     if (from < 0 || from > to) return null
-    val drawn = Letters.of(page)
     // A drop cap PDFium reads apart from its paragraph is a letter or two elsewhere on the page.
     return (from..min(to, from + MOST_LEFT_OUT)).firstNotNullOfOrNull { start ->
-        drawn.bestPlaceOf(said, start..to)?.let { letters ->
-            val lead = spoken.substring(sentence.first, said.startOf(start))
-            val tail = spoken.substring(said.endOf(to), sentence.last + 1)
-            val before = lead.commonSuffixWith(page.substring(0, letters.first)).length
-            val after = tail.commonPrefixWith(page.substring(letters.last + 1)).length
+        page.bestPlaceOf(spoken, start..to)?.let { letters ->
+            val lead = spoken.source.substring(sentence.first, spoken.startOf(start))
+            val tail = spoken.source.substring(spoken.endOf(to), sentence.last + 1)
+            val before = lead.commonSuffixWith(page.source.substring(0, letters.first)).length
+            val after = tail.commonPrefixWith(page.source.substring(letters.last + 1)).length
             letters.first - before..letters.last + after
         }
     }
 }
 
 /**
- * Where words found on a PDF page are in its text as it's read aloud: the part of [spoken] that
- * holds the letters of [found], a range of [page], the page's text as PDFium reads it, matched as
- * [drawnRange] matches a sentence the other way. Null if they aren't read aloud, as words in a
- * running head aren't.
+ * Where words found on a PDF page are in its text as it's read aloud: the part of [spoken], the
+ * letters of the page's text as it's read aloud, that holds the letters of [found], a range of
+ * [page], the letters of the page's text as PDFium reads it, matched as [drawnRange] matches a
+ * sentence the other way. Null if they aren't read aloud, as words in a running head aren't.
  */
-internal fun saidRange(page: String, found: IntRange, spoken: String): IntRange? {
-    val drawn = Letters.of(page)
-    val from = drawn.firstFrom(found.first)
-    val to = drawn.lastUpTo(found.last)
+internal fun saidRange(page: Letters, found: IntRange, spoken: Letters): IntRange? {
+    val from = page.firstFrom(found.first)
+    val to = page.lastUpTo(found.last)
     if (from < 0 || from > to) return null
-    return Letters.of(spoken).bestPlaceOf(drawn, from..to)
+    return spoken.bestPlaceOf(page, from..to)
 }
 
 /**
@@ -124,7 +121,7 @@ internal fun saidRange(page: String, found: IntRange, spoken: String): IntRange?
  * other letters made of several spelled out, as Unicode's compatibility decomposition spells them.
  * Each one knows where it is in the [source] text.
  */
-private class Letters(private val source: String, val text: String, private val at: IntArray) {
+internal class Letters(val source: String, val text: String, private val at: IntArray) {
     /** The first letter at or after [index] of the source; -1 if there's none. */
     fun firstFrom(index: Int): Int = at.indexOfFirst { it >= index }
 

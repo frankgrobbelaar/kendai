@@ -79,7 +79,7 @@ internal fun TurningPages(
                 .clipToBounds()
                 .onSizeChanged { state.box = it }
                 .pinchToZoom(state)
-                .dragToPan(state, state::canPan, state::panBy)
+                .dragToPan(state)
                 .pageTaps(state, onTap, swipe),
         reverseLayout = rightToLeft,
         beyondViewportPageCount = 1,

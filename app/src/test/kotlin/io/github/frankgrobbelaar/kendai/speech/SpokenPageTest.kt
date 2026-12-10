@@ -17,7 +17,8 @@ class SpokenPageTest {
      */
     private fun marked(spoken: String, sentence: String, page: String, after: Int = 0): String? {
         val at = spoken.indexOf(sentence, after)
-        return drawnRange(spoken, at until at + sentence.length, page)?.let(page::substring)
+        return drawnRange(Letters.of(spoken), at until at + sentence.length, Letters.of(page))
+            ?.let(page::substring)
     }
 
     @Test
@@ -66,7 +67,7 @@ class SpokenPageTest {
         val page = page(*lines.toTypedArray())
         val second = spoken.lastIndexOf("Yes")
 
-        val range = drawnRange(spoken, second until second + 3, page)
+        val range = drawnRange(Letters.of(spoken), second until second + 3, Letters.of(page))
 
         assertEquals(page.lastIndexOf("Yes") until page.lastIndexOf("Yes") + 3, range)
     }
@@ -77,7 +78,7 @@ class SpokenPageTest {
         val spoken = "Chapter One\nIt was a dark night."
         val page = page("Chapter One 12", "Chapter One", "It was a dark night.")
 
-        val range = drawnRange(spoken, 0 until "Chapter One".length, page)
+        val range = drawnRange(Letters.of(spoken), 0 until "Chapter One".length, Letters.of(page))
 
         val heading = page.indexOf("Chapter One", 1)
         assertEquals(heading until heading + "Chapter One".length, range)

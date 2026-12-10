@@ -27,6 +27,8 @@ import org.readium.r2.shared.publication.Manifest
 import org.readium.r2.shared.publication.Metadata
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.html.cssSelector
+import org.readium.r2.shared.publication.services.content.Content
+import org.readium.r2.shared.publication.services.content.ContentService
 import org.readium.r2.shared.publication.services.content.DefaultContentService
 import org.readium.r2.shared.publication.services.content.iterators.HtmlResourceContentIterator
 import org.readium.r2.shared.util.Try
@@ -46,54 +48,64 @@ import org.readium.r2.shared.util.tokenizer.TextUnit
 data class PdfSentence(val page: Int, val index: Int, val boxes: List<PageBox>)
 
 /**
- * A PDF as read-aloud reads it: a [publication] whose reading order is the PDF's pages, each an
- * XHTML page of its sentences ([pageXhtml]), made only once it's read. Readium's speech reader then
- * reads the PDF as it reads a book, saying where each sentence is, so kendai's read-aloud reads it
- * as it reads a book ([ReadAloud]): its voices, its controls and its notification, where [title]
- * names it. Made in memory, a page at a time, the publication is the simplest way there: an EPUB
- * made of the whole PDF, as the library converts one, would take as long as that before the first
- * word, and only a page made from that page's text says which page each sentence is on.
+ * A PDF as read-aloud reads it: a [publication] whose reading order is the PDF's pages, in parts of
+ * XHTML holding their sentences ([partXhtml]), each made only once it's read. Readium's speech
+ * reader then reads the PDF as it reads a book, saying where each sentence is, so kendai's
+ * read-aloud reads it as it reads a book ([ReadAloud]): its voices, its controls and its
+ * notification, where [title] names it. Made in memory, a part at a time, the publication is the
+ * simplest way there: an EPUB made of the whole PDF, as the library converts one, would take as
+ * long as that before the first word, and only pages made from the PDF's own text say which page
+ * each sentence is on.
  *
- * Each sentence is a paragraph of the page's XHTML, as Readium's speech reader starts only at a
- * paragraph: so it can start at any sentence, as Back does, and the reader knows the sentence it
- * reads first, which it doesn't say it reads. Each start and each jump is a turn ([newTurn]), and a
- * sentence's id says the turn its page was read in: the speech reader can say where it read on to
- * after it was sent somewhere else, so a sentence from an earlier turn isn't found ([sentenceOn]).
+ * For each word it says, the speech reader finds the part it's in by going through the parts from
+ * the first, on the main thread. So there are [MOST_PARTS] at most, of as few pages as that takes:
+ * each word costs as little at the end of a long PDF as at its start, and a part is read whole only
+ * where a long PDF's parts are long, as reading starts or jumps there.
+ *
+ * Each sentence is a paragraph of its part, as Readium's speech reader starts only at a paragraph,
+ * whose id says its page and its place there: so reading can start at any sentence, as Back does,
+ * and the reader knows the sentence it reads first, which the speech reader doesn't say it reads.
+ * Each start and each jump is a turn ([newTurn]), from which the speech reader reads the pages
+ * afresh, every sentence's id saying that turn: the speech reader can say where it read on to after
+ * it was sent somewhere else, so a sentence from an earlier turn isn't found ([sentenceOn]).
  *
  * A PDF can have long runs of pages without text, as a scan or a book's photographs do, and the
  * speech reader reads page after page looking for text, each through PDFium, even back from where
  * it starts, before it reads a word. So reading starts only within [MOST_EMPTY_PAGES] pages of
- * where it's asked to; the speech reader looks back as far as that at most; and once reading stops,
- * every page is empty at once, so a speech reader still starting gives up straight away.
+ * where it's asked to; the speech reader looks back as far as that at most, and reads on as far as
+ * that past the last page with text before it gives up ([gaveUp]); and once reading stops, every
+ * page is empty at once, so a speech reader still starting gives up straight away.
  */
 internal class SpokenPdf(private val pdf: PdfText, title: String) {
-    private val spokenPages = SpokenPages(pdf)
-    private val pages: List<Url> = List(pdf.pageCount) { checkNotNull(Url("page-${it + 1}.xhtml")) }
+    /** How many of the PDF's pages each part holds. */
+    private val partSize = maxOf(1, (pdf.pageCount + MOST_PARTS - 1) / MOST_PARTS)
+
+    private val parts: List<Url> =
+        List((pdf.pageCount + partSize - 1) / partSize) {
+            checkNotNull(Url("part-${it + 1}.xhtml"))
+        }
+
+    /** A part's pages, and those of the one after it, which is made as the first ends. */
+    private val spokenPages = SpokenPages(pdf, kept = 2 * partSize + MOST_EMPTY_PAGES)
 
     /** Whether reading stopped: every page is empty then. */
     @Volatile private var stopped = false
 
-    /** The first page the speech reader reads: those before it are empty. */
-    @Volatile private var firstRead = 0
-
-    /** How many times reading started or jumped, which each page read since says ([newTurn]). */
+    /** How many times reading started, jumped or stopped ([newTurn]). */
     @Volatile private var turn = 0
+
+    /** The last turn in which reading gave up looking for text ([gaveUp]). */
+    @Volatile private var gaveUpIn = NO_TURN
 
     val publication =
         Publication(
             manifest =
                 Manifest(
                     metadata = Metadata(localizedTitle = LocalizedString(title)),
-                    readingOrder = pages.map { Link(it, mediaType = MediaType.XHTML) },
+                    readingOrder = parts.map { Link(it, mediaType = MediaType.XHTML) },
                 ),
-            container = Pages(),
-            servicesBuilder =
-                Publication.ServicesBuilder(
-                    content =
-                        DefaultContentService.createFactory(
-                            listOf(HtmlResourceContentIterator.Factory())
-                        )
-                ),
+            container = Parts(from = null),
+            servicesBuilder = Publication.ServicesBuilder(content = { Starts(it) }),
         )
 
     /**
@@ -106,11 +118,7 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
             val spoken = spokenPages.on(page)
             val first = if (page == index) sentence else 0
             if (first in spoken.sentences.indices) {
-                return PdfSentence(
-                    page,
-                    first,
-                    boxesOf(page, spoken, spoken.rangeOfSentence(first)),
-                )
+                return PdfSentence(page, first, boxesOf(page, spoken.rangeOfSentence(first)))
             }
         }
         return null
@@ -123,9 +131,12 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
     suspend fun startAt(found: PdfFound): PdfSentence? {
         val spoken = spokenPages.on(found.page)
         val said =
-            readPage(pdf, found.page) { text ->
-                val words = found.at until found.at + found.snippet.words.length
-                saidRange(text.text, searchTextOf(text.text).pageRange(words), spoken.text)
+            spokenPages.lettersOn(found.page)?.let { letters ->
+                withContext(Dispatchers.Default) {
+                    val words = found.at until found.at + found.snippet.words.length
+                    val drawn = searchTextOf(letters.drawn.source).pageRange(words)
+                    saidRange(letters.drawn, drawn, letters.said)
+                }
             }
         return startAt(found.page, said?.let { spoken.paragraphStartAt(it.first) } ?: 0)
     }
@@ -144,21 +155,33 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
      * without text, a page at a time, before it starts.
      */
     fun readFrom(sentence: PdfSentence): Locator {
-        firstRead = sentence.page - MOST_EMPTY_PAGES
         stopped = false
         return Locator(
-            href = pages[sentence.page],
+            href = parts[partOf(sentence.page)],
             mediaType = MediaType.XHTML,
             locations =
                 Locator.Locations(
-                    otherLocations = mapOf(CSS_SELECTOR to "#${idOf(turn, sentence.index)}")
+                    otherLocations =
+                        mapOf(
+                            CSS_SELECTOR to "#${SentenceId(turn, sentence.page, sentence.index).id}"
+                        )
                 ),
         )
     }
 
-    /** Reading stopped: every page is empty, so a speech reader still starting gives up at once. */
+    /**
+     * Whether reading, since it last started or jumped, gave up looking for text after
+     * [MOST_EMPTY_PAGES] pages in a row without any, so it ends before them.
+     */
+    fun gaveUp(): Boolean = gaveUpIn == turn
+
+    /**
+     * Reading stopped: every page is empty, so a speech reader still starting gives up at once, and
+     * nothing read before is found.
+     */
     fun stopReading() {
         stopped = true
+        newTurn()
     }
 
     /**
@@ -167,43 +190,99 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
      * turn than the one reading is in once it's found.
      */
     suspend fun sentenceOn(sentence: Locator): PdfSentence? {
-        val page = pages.indexOf(sentence.href.removeFragment()).takeIf { it >= 0 } ?: return null
-        val id = sentence.locations.cssSelector?.let(SENTENCE_ID::matchEntire) ?: return null
-        val (readIn, index) = id.destructured.toList().map(String::toInt)
-        val spoken = spokenPages.on(page)
+        val id = SentenceId.of(sentence) ?: return null
+        if (id.page !in 0 until pdf.pageCount) return null
+        if (parts[partOf(id.page)] != sentence.href.removeFragment()) return null
+        val spoken = spokenPages.on(id.page)
         val said =
             sentence.text.highlight?.let { highlight ->
-                spoken.rangeOf(index, sentence.text.before.orEmpty(), highlight)
+                spoken.rangeOf(id.index, sentence.text.before.orEmpty(), highlight)
             }
         val found =
             PdfSentence(
-                page = page,
-                index = said?.let { spoken.sentenceAt(it.first) } ?: index,
-                boxes = said?.let { boxesOf(page, spoken, it) }.orEmpty(),
+                page = id.page,
+                index = said?.let { spoken.sentenceAt(it.first) } ?: id.index,
+                boxes = said?.let { boxesOf(id.page, it) }.orEmpty(),
             )
         // Looked at last, as reading can start again or jump while the page is read.
-        return found.takeIf { readIn == turn }
+        return found.takeIf { id.turn == turn }
     }
 
-    /** Where [said], a range of [spoken], page [index]'s text read aloud, is drawn on the page. */
-    private suspend fun boxesOf(index: Int, spoken: SpokenPage, said: IntRange): List<PageBox> =
-        readPage(pdf, index) { text ->
-                drawnRange(spoken.text, said, text.text)?.let { text.boxesOf(listOf(it)).single() }
-            }
-            .orEmpty()
+    /**
+     * Where [said], a range of page [index]'s text read aloud, is drawn on the page: found in the
+     * page's text before the page is opened in PDFium, so only finding the boxes keeps it waiting.
+     */
+    private suspend fun boxesOf(index: Int, said: IntRange): List<PageBox> {
+        val letters = spokenPages.lettersOn(index) ?: return emptyList()
+        val drawn =
+            withContext(Dispatchers.Default) { drawnRange(letters.said, said, letters.drawn) }
+                ?: return emptyList()
+        return readPage(pdf, index) { it.boxesOf(listOf(drawn)).single() }.orEmpty()
+    }
 
-    /** The PDF's pages as Readium reads them: each made as it's read. */
-    private inner class Pages : Container<Resource> {
-        override val entries: Set<Url> = pages.toSet()
+    /** The part page [index] is in, counting from 0. */
+    private fun partOf(index: Int): Int = index / partSize
+
+    /**
+     * Readium's content of the publication from where the speech reader starts, or is sent: the
+     * pages read for it afresh ([Parts]), in the turn it started in.
+     */
+    private inner class Starts(private val context: Publication.Service.Context) : ContentService {
+        override fun content(start: Locator?): Content =
+            DefaultContentService(
+                    manifest = context.manifest,
+                    container = Parts(start?.let(SentenceId::of)),
+                    services = context.services,
+                    resourceContentIteratorFactories =
+                        listOf(HtmlResourceContentIterator.Factory()),
+                )
+                .content(start)
+    }
+
+    /**
+     * The PDF's parts as Readium's speech reader reads them [from] the sentence it starts at, each
+     * made as it's read, its sentences saying the turn that start was made in, whenever they're
+     * read. Pages more than [MOST_EMPTY_PAGES] before the start are empty, and so are those after
+     * as many in a row without text: the speech reader gives up there, as it does at the end.
+     */
+    private inner class Parts(from: SentenceId?) : Container<Resource> {
+        private val readIn = from?.turn ?: NO_TURN
+        private val firstRead = (from?.page ?: 0) - MOST_EMPTY_PAGES
+
+        /** The last page read that has text, which reading goes on from. */
+        @Volatile private var lastText = from?.page ?: 0
+
+        override val entries: Set<Url> = parts.toSet()
 
         override fun get(url: Url): Resource? {
-            val page = pages.indexOf(url).takeIf { it >= 0 } ?: return null
-            return StringResource {
-                val readIn = turn
-                val read = !stopped && page >= firstRead
-                val sentences = if (read) spokenPages.on(page).sentences else emptyList()
-                Try.success(pageXhtml(sentences, readIn))
+            val part = parts.indexOf(url).takeIf { it >= 0 } ?: return null
+            return StringResource { Try.success(partXhtml(sentencesOf(part), readIn)) }
+        }
+
+        /** The sentences of [part]'s pages, of each page read that has any. */
+        private suspend fun sentencesOf(part: Int): Map<Int, List<String>> = buildMap {
+            val pages =
+                maxOf(part * partSize, firstRead) until minOf(pdf.pageCount, (part + 1) * partSize)
+            for (page in pages) {
+                if (stopped || givesUpAt(page)) break
+                val sentences = spokenPages.on(page).sentences
+                if (sentences.isNotEmpty()) {
+                    put(page, sentences)
+                    lastText = maxOf(lastText, page)
+                }
             }
+        }
+
+        /**
+         * Whether reading gives up at [page], as many pages on from the last with text as it looks
+         * through, which it says if it's still the turn this start was made in.
+         */
+        private fun givesUpAt(page: Int): Boolean {
+            val givesUp = page > lastText + MOST_EMPTY_PAGES
+            // A speech reader sent elsewhere since, or the publication's own pages, can't say
+            // reading gave up.
+            if (givesUp && readIn == turn) gaveUpIn = readIn
+            return givesUp
         }
 
         // The PDF is the reader's to close.
@@ -212,35 +291,59 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
 
     companion object {
         /**
-         * The most pages read-aloud looks through for text, from where it starts: a book's
-         * photographs take 8 or 16 pages, with a blank page or two around them, and a scanned PDF
-         * has none in any of them.
+         * The most pages read-aloud looks through for text, from where it starts, or from the last
+         * page with text as it reads on: a book's photographs take 8 or 16 pages, with a blank page
+         * or two around them, and a scanned PDF has none in any of them.
          */
         const val MOST_EMPTY_PAGES = 20
+
+        /** The most parts a PDF is read in. */
+        const val MOST_PARTS = 100
+
+        /** The turn of a sentence read from where reading didn't start, which is never found. */
+        private const val NO_TURN = -1
     }
 }
 
 /**
- * A PDF page's [sentences] as the XHTML Readium's speech reader reads, the page read in [turn]:
- * each a paragraph whose id says the turn and its place on the page ([idOf]), so a sentence's
- * locator says which one it is. Readium unescapes the text it reads once more than an XML parser
- * does, so ampersands are escaped twice, and it reads the text as it is.
+ * The XHTML Readium's speech reader reads for a part of a PDF read in [turn]: the sentences of each
+ * of its [pages], by page, each a paragraph whose id says the turn, the page and its place there
+ * ([SentenceId]), so a sentence's locator says which one it is. Readium unescapes the text it reads
+ * once more than an XML parser does, so ampersands are escaped twice, and it reads the text as it
+ * is.
  */
-internal fun pageXhtml(sentences: List<String>, turn: Int): String = buildString {
+internal fun partXhtml(pages: Map<Int, List<String>>, turn: Int): String = buildString {
     append("""<?xml version="1.0" encoding="utf-8"?>""")
     append("""<html xmlns="http://www.w3.org/1999/xhtml"><head><title></title></head><body>""")
-    sentences.forEachIndexed { i, text ->
-        append("""<p id="${idOf(turn, i)}">""")
-        append(escape(text).replace("&", "&amp;")).append("</p>")
+    for ((page, sentences) in pages) {
+        sentences.forEachIndexed { index, text ->
+            append("""<p id="${SentenceId(turn, page, index).id}">""")
+            append(escape(text).replace("&", "&amp;")).append("</p>")
+        }
     }
     append("</body></html>")
 }
 
-/** The id of [sentence] of a page read in [turn], both counting from 0: "t2s0", for one. */
-private fun idOf(turn: Int, sentence: Int) = "t${turn}s$sentence"
+/**
+ * A sentence as its paragraph's id names it: the [turn] its page was read in, the [page] and its
+ * [index] there, counting from 0.
+ */
+private data class SentenceId(val turn: Int, val page: Int, val index: Int) {
+    /** "t2p14s0", for the first sentence of the 15th page, read in the second turn. */
+    val id: String
+        get() = "t${turn}p${page}s$index"
 
-/** A sentence's id as a CSS selector names it: its turn, then its place on its page ([idOf]). */
-private val SENTENCE_ID = Regex("#t(\\d+)s(\\d+)")
+    companion object {
+        private val ID = Regex("""#t(\d+)p(\d+)s(\d+)""")
+
+        /** The sentence [locator]'s CSS selector names, if it names one of a PDF's. */
+        fun of(locator: Locator): SentenceId? {
+            val found = locator.locations.cssSelector?.let(ID::matchEntire) ?: return null
+            val (turn, page, index) = found.destructured
+            return SentenceId(turn.toInt(), page.toInt(), index.toInt())
+        }
+    }
+}
 
 /**
  * A PDF's pages as read-aloud reads them ([SpokenPage]): their paragraphs and headings as the PDF
@@ -248,17 +351,34 @@ private val SENTENCE_ID = Regex("#t(\\d+)s(\\d+)")
  * ends, so each sentence read is on one page, and each split into sentences as Readium's speech
  * reader splits them. A page's are found with the pages around it, as a running head or foot is
  * told by coming back page after page, and the text's size and spacing by most of its lines. A page
- * without text, as a scan, a picture or a blank page is, has none. They're kept for the pages read
- * lately, as a page is read again to start reading at it, and to find each sentence on it.
+ * without text, as a scan, a picture or a blank page is, has none. They're kept for the [kept]
+ * pages read lately, as a page is read again to start reading at it, and to find each sentence on
+ * it, and a page's letters ([lettersOn]) for the few marked lately.
  */
-internal class SpokenPages(private val pdf: PdfText) {
+internal class SpokenPages(private val pdf: PdfText, kept: Int) {
     private val turns = Mutex()
     private val lines = LruCache<Int, List<PdfLine>>(KEPT_LINES)
-    private val pages = LruCache<Int, SpokenPage>(KEPT_PAGES)
+    private val pages = LruCache<Int, SpokenPage>(kept)
+    private val letters = LruCache<Int, PageLetters>(KEPT_LETTERS)
 
     /** Page [index]'s sentences, in reading order. */
     suspend fun on(index: Int): SpokenPage = turns.withLock {
         pages[index] ?: find(index).also { pages.put(index, it) }
+    }
+
+    /**
+     * Page [index]'s text, as it's read aloud and as PDFium reads it, in letters, to find where a
+     * sentence read aloud is drawn on it; null once the PDF is closed, or if PDFium can't open the
+     * page.
+     */
+    suspend fun lettersOn(index: Int): PageLetters? =
+        letters[index] ?: readLetters(index)?.also { letters.put(index, it) }
+
+    /** Page [index]'s letters ([lettersOn]), read anew. */
+    private suspend fun readLetters(index: Int): PageLetters? {
+        val said = on(index).text
+        val drawn = readPage(pdf, index) { it.text } ?: return null
+        return withContext(Dispatchers.Default) { PageLetters(Letters.of(said), Letters.of(drawn)) }
     }
 
     private suspend fun find(index: Int): SpokenPage {
@@ -293,7 +413,7 @@ internal class SpokenPages(private val pdf: PdfText) {
         /** How many pages each side of a page its paragraphs are found with. */
         const val AROUND = 3
         const val KEPT_LINES = 2 * AROUND + 10
-        const val KEPT_PAGES = 8
+        const val KEPT_LETTERS = 4
 
         /**
          * The pages page [index] is read with: [AROUND] each side of it, or as many as there are,
@@ -325,6 +445,9 @@ internal class SpokenPages(private val pdf: PdfText) {
         val UNSEEN = intArrayOf(0x200B, 0xAD)
     }
 }
+
+/** A PDF page's text in letters ([Letters]): as it's [said] aloud, and as PDFium has it [drawn]. */
+internal class PageLetters(val said: Letters, val drawn: Letters)
 
 /**
  * Reads page [index] of [pdf] with [read]; null once the PDF is closed, or if PDFium can't open the

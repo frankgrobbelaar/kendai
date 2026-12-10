@@ -1,6 +1,5 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
-import androidx.compose.foundation.gestures.rememberScrollable2DState
 import androidx.compose.foundation.gestures.scrollable2D
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +20,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -58,16 +56,12 @@ internal fun ScrollingPages(
     val density = LocalDensity.current
     val cutout = WindowInsets.displayCutout.getTop(density)
     val move by rememberUpdatedState(onMove)
-    // One drag both scrolls and pans, so a zoomed-in page can be moved any way at once.
-    val drag = rememberScrollable2DState { delta ->
-        Offset(-state.panBy(-delta.x), -state.list.dispatchRawDelta(-delta.y))
-    }
     BoxWithConstraints(
         modifier
             .fillMaxSize()
             .clipToBounds()
             .pinchToZoom(state)
-            .scrollable2D(drag)
+            .scrollable2D(state.drag)
             .pageTaps(state, onTap)
     ) {
         val width = constraints.maxWidth.toFloat()

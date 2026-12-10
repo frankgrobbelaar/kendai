@@ -44,6 +44,12 @@ data class SpeechState(
     val language: Locale,
     /** Whether the voice stopped because the speech engine failed; playing again tries again. */
     val failed: Boolean,
+    /**
+     * How many times the voice was skipped a sentence back or on, from the reader, the
+     * notification, the lock screen or a headset: a sentence it's skipped to is followed even while
+     * it's paused.
+     */
+    val skips: Int,
 )
 
 /**
@@ -69,6 +75,7 @@ internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val tuning = MutableStateFlow(Tuning(voice, speed))
     private val minutesLeft = MutableStateFlow<Int?>(null)
+    private val skips = MutableStateFlow(0)
     private val choices = MutableStateFlow(voices.reading(language))
     private var sleeping: Job? = null
 
@@ -84,12 +91,13 @@ internal constructor(
     val player: Player = SentencePlayer(navigator.asMedia3Player(), ::previous, ::next)
 
     val state: StateFlow<SpeechState> =
-        combine(navigator.playback, navigator.location, tuning, minutesLeft, choices) {
-                playback,
-                location,
+        combine(
+                navigator.playback,
+                navigator.location,
                 tuning,
-                minutes,
-                choices ->
+                combine(minutesLeft, skips, ::Pair),
+                choices,
+            ) { playback, location, tuning, (minutes, skipped), choices ->
                 SpeechState(
                     playing = playback.isPlaying,
                     sentence = location.utteranceLocator,
@@ -99,6 +107,7 @@ internal constructor(
                     voices = choices,
                     language = language,
                     failed = playback.state is TtsNavigator.State.Failure,
+                    skips = skipped,
                 )
             }
             .stateIn(scope, SharingStarted.Eagerly, now())
@@ -121,6 +130,7 @@ internal constructor(
             voices = choices.value,
             language = language,
             failed = false,
+            skips = skips.value,
         )
 
     fun playOrPause() {
@@ -135,10 +145,12 @@ internal constructor(
     }
 
     fun previous() {
+        skips.update { it + 1 }
         navigator.skipToPreviousUtterance()
     }
 
     fun next() {
+        skips.update { it + 1 }
         navigator.skipToNextUtterance()
     }
 

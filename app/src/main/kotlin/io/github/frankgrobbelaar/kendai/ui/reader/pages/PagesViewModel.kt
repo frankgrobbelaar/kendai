@@ -56,6 +56,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.Searching
 import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
 import io.github.frankgrobbelaar.kendai.ui.reader.keptJumps
 import kotlin.math.roundToInt
+import kotlin.random.Random
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -73,6 +74,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -128,6 +130,12 @@ sealed interface PagesUiState {
         val outline: ImmutableList<OutlineEntry>,
         /** Where the book opened. */
         val start: PagePlace,
+        /**
+         * This opening of the book, which differs once Android stopped kendai in the background and
+         * it opened again: the pages, made anew, go to [start] then, where the voice can have read
+         * on to meanwhile, not back to where they were.
+         */
+        val opened: Long,
         /** The pages on the screen, counting from 0: one, or two side by side. */
         val shown: IntRange,
         val layout: PageLayout,
@@ -304,13 +312,19 @@ class PagesViewModel(
     private var voiceMoves: Int = savedState[VOICE_MOVES] ?: 0
 
     /**
-     * The sentence the voice moved to last, since it started: said again, as the first is by
-     * Readium once the voice has started there, it's no move.
+     * The sentence the voice moved to last, since it started or jumped: said again, as the first is
+     * by Readium once the voice has started there, it's no move.
      */
     private var movedTo: PdfSentence? = null
 
-    /** Whether the reader skipped a sentence, which the pages follow even while it's paused. */
-    private var skipping = false
+    /**
+     * How many skips the voice had made as it read the last sentence heard: a sentence it's skipped
+     * to is followed even while it's paused.
+     */
+    private var skipsSeen = 0
+
+    /** This opening of the book, for the screen to tell from the one before Android stopped it. */
+    private val thisOpening = Random.nextLong()
 
     /** The sentence the voice was reading where each jump started, for Back to read on from. */
     private val readBefore = mutableMapOf<PagePlace, PdfSentence>()
@@ -351,39 +365,55 @@ class PagesViewModel(
                 .collect { readAloud -> reading { it.copy(readAloud = readAloud) } }
         }
         viewModelScope.launch { followTheVoice() }
+        viewModelScope.launch {
+            // Reading aloud on into a long run of pages without text ends there, as starting does.
+            speaking
+                .map { it != null }
+                .distinctUntilChanged()
+                .collect { reading ->
+                    if (!reading && spoken?.gaveUp() == true) {
+                        readAloudTrouble.value =
+                            ReadAloudUi.CantStart(ReadAloudTrouble.NothingToRead)
+                    }
+                }
+        }
     }
 
     /**
      * Finds each sentence Readium's speech reader says it reads on its page, for the pages to mark,
-     * and to follow while it plays, or as the reader skips to it. Once the voice starts again or
-     * jumps, Readium doesn't say the first sentence it reads, which the reader finds itself, and it
-     * can still say one it read before, even after the jump is made; one from before isn't found
-     * ([SpokenPdf.sentenceOn]).
+     * and to follow while it plays, or as it's skipped to, from wherever it's skipped. Once the
+     * voice starts again or jumps, Readium doesn't say the first sentence it reads, which the
+     * reader finds itself, and it can still say one it read, or was skipped to, before: one from
+     * before isn't found ([SpokenPdf.sentenceOn]). The last is found even once reading ends, so the
+     * pages show where it ended.
      */
     private suspend fun followTheVoice() {
         speaking
-            .distinctUntilChangedBy { it?.sentence }
+            .filterNotNull()
+            .distinctUntilChangedBy { it.sentence }
             .collectLatest { speech ->
-                if (speech == null) return@collectLatest
                 val sentence = spoken?.sentenceOn(speech.sentence) ?: return@collectLatest
-                heard(sentence, follow = speech.playing || skipping)
+                heard(sentence, follow = speech.playing || speech.skips != skipsSeen)
+                skipsSeen = speech.skips
             }
     }
 
     /**
      * The voice reads [sentence]: the pages mark it, and as a move to it, unless it's the last
      * move's, [follow] it. The pages follow the voice only while kendai is on the screen, so the
-     * place follows a move's page too, to be kept when the PDF is listened to out of sight; a place
-     * on that page already, as the pages have it, stays as it is.
+     * place follows a move's page too, zoomed in as it was, to be kept when the PDF is listened to
+     * out of sight; a place on that page already, as the pages have it, stays as it is.
      */
     private fun heard(sentence: PdfSentence, follow: Boolean) {
-        skipping = false
         val last = movedTo
         if (follow && (last?.page != sentence.page || last.index != sentence.index)) {
             movedTo = sentence
             voiceMoves++
             savedState[VOICE_MOVES] = voiceMoves
-            if (latest.value?.page != sentence.page) latest.value = PagePlace(sentence.page)
+            val place = latest.value
+            if (place?.page != sentence.page) {
+                latest.value = place?.copy(page = sentence.page, y = 0f) ?: PagePlace(sentence.page)
+            }
         }
         val voice = VoiceAt(sentence, voiceMoves)
         reading { it.copy(voice = voice) }
@@ -421,6 +451,7 @@ class PagesViewModel(
                     aspects = pagedBook.aspects?.toImmutableList(),
                     outline = pagedBook.outline.toImmutableList(),
                     start = start,
+                    opened = thisOpening,
                     shown = start.page..start.page,
                     layout = places.pageLayoutOf(book.fingerprint),
                     bookRightToLeft = pagedBook.rightToLeft ?: false,
@@ -533,6 +564,7 @@ class PagesViewModel(
         voiceJump?.cancel()
         pdf.newTurn()
         movedTo = null
+        skipsSeen = 0
         readAloudTrouble.value = ReadAloudUi.Starting
         startingToRead = viewModelScope.launch {
             val start = pdf.from()
@@ -571,6 +603,8 @@ class PagesViewModel(
         speech.hold()
         voiceJump?.cancel()
         pdf.newTurn()
+        movedTo = null
+        skipsSeen = speech.state.value.skips
         reading { it.copy(voice = null) }
         voiceJump = viewModelScope.launch {
             val start = pdf.to()
@@ -589,12 +623,10 @@ class PagesViewModel(
     }
 
     fun previousSentence() {
-        skipping = true
         speech()?.previous()
     }
 
     fun nextSentence() {
-        skipping = true
         speech()?.next()
     }
 

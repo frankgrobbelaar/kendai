@@ -6,9 +6,11 @@ import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import io.github.frankgrobbelaar.kendai.ReadingLook
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
@@ -34,6 +37,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import java.util.Locale
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -151,6 +155,141 @@ class PagesScreenTest {
     }
 
     @Test
+    fun `scrolling pages follow the voice once the reader has let go of them`() {
+        var reading by mutableStateOf(scrollingPdf(ReadAloudUi.On(speech)))
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+        compose.waitForIdle()
+
+        // The voice moves on while the reader drags the pages, and they follow it once let go.
+        compose.onRoot().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -DRAG))
+        }
+        reading = reading.copy(voice = VoiceAt(PdfSentence(5, 0, emptyList()), move = 1))
+        compose.waitForIdle()
+        assertEquals(0, moves.last().page)
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(5, moves.last().page)
+
+        // The same while they're pinched.
+        compose.onRoot().performTouchInput {
+            down(0, center - Offset(PINCH, 0f))
+            down(1, center + Offset(PINCH, 0f))
+            moveBy(1, Offset(PINCH, 0f))
+        }
+        reading = reading.copy(voice = VoiceAt(PdfSentence(8, 0, emptyList()), move = 2))
+        compose.waitForIdle()
+        assertTrue(moves.last().page < 8)
+        compose.onRoot().performTouchInput {
+            up(1)
+            up(0)
+        }
+        compose.waitForIdle()
+        assertEquals(8, moves.last().page)
+    }
+
+    @Test
+    fun `turned pages follow the voice once the reader has let go of them`() {
+        var reading by mutableStateOf(pdf(ReadAloudUi.On(speech)))
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+        compose.waitForIdle()
+
+        // The voice moves on while the reader pinches the page, which turns to it once let go.
+        compose.onRoot().performTouchInput {
+            down(0, center - Offset(PINCH, 0f))
+            down(1, center + Offset(PINCH, 0f))
+            moveBy(1, Offset(PINCH, 0f))
+        }
+        reading = reading.copy(voice = VoiceAt(PdfSentence(1, 0, emptyList()), move = 1))
+        compose.waitForIdle()
+        assertEquals(0, moves.last().page)
+        compose.onRoot().performTouchInput {
+            up(1)
+            up(0)
+        }
+        compose.waitForIdle()
+        assertEquals(1, moves.last().page)
+
+        // The same while it's zoomed in and dragged across.
+        compose.onRoot().performTouchInput { doubleClick(center) }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -DRAG))
+        }
+        reading = reading.copy(voice = VoiceAt(PdfSentence(2, 0, emptyList()), move = 2))
+        compose.waitForIdle()
+        assertEquals(1, moves.last().page)
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(2, moves.last().page)
+    }
+
+    @Test
+    fun `turned pages made anew after Android stopped kendai go where the book opened again`() {
+        val restoration = StateRestorationTester(compose)
+        var reading by mutableStateOf(pdf())
+        restoration.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(1, moves.last().page)
+
+        // The pages stay where they were as the phone turns.
+        moves.clear()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        assertEquals(listOf(1), moves.map { it.page }.distinct())
+
+        // Android stops kendai in the background while the voice reads on, and opens the book
+        // where it was kept as kendai comes back.
+        reading = reading.copy(opened = 2, start = PagePlace(page = 2), shown = 2..2)
+        moves.clear()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        assertEquals(listOf(2), moves.map { it.page }.distinct())
+    }
+
+    @Test
+    fun `scrolling pages made anew after Android stopped kendai go where the book opened again`() {
+        val restoration = StateRestorationTester(compose)
+        var reading by mutableStateOf(scrollingPdf())
+        restoration.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+        // A tap at the right side scrolls most of a screen down.
+        compose.onRoot().performTouchInput { click(Offset(width * RIGHT_SIDE, centerY)) }
+        compose.waitForIdle()
+        assertEquals(1, moves.last().page)
+
+        moves.clear()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        assertEquals(listOf(1), moves.map { it.page }.distinct())
+
+        reading = reading.copy(opened = 2, start = PagePlace(page = 6, zoom = 2f), shown = 6..6)
+        moves.clear()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        assertEquals(listOf(6), moves.map { it.page }.distinct())
+        assertEquals(2f, moves.last().zoom)
+    }
+
+    @Test
     fun `while a PDF is read aloud, the volume keys set its volume, and its sentence is marked`() {
         val voice = VoiceAt(PdfSentence(page = 0, index = 0, boxes = emptyList()), move = 1)
         val reading = pdf().copy(voice = voice)
@@ -221,6 +360,16 @@ class PagesScreenTest {
     private fun pdf(readAloud: ReadAloudUi? = null) =
         comic().copy(kind = PagesKind.Pdf, readAloud = readAloud)
 
+    /** A PDF of ten pages scrolling down the screen. */
+    private fun scrollingPdf(readAloud: ReadAloudUi? = null) =
+        pdf(readAloud)
+            .copy(
+                pages = SCROLLING_PAGES,
+                aspects =
+                    List(SCROLLING_PAGES) { PAGE_WIDTH / PAGE_HEIGHT.toFloat() }.toImmutableList(),
+                scroll = true,
+            )
+
     private fun comic(screenOn: Boolean = false) =
         PagesUiState.Reading(
             title = "Nemo",
@@ -229,6 +378,7 @@ class PagesScreenTest {
             aspects = null,
             outline = persistentListOf(),
             start = PagePlace(page = 0),
+            opened = 1,
             shown = 0..0,
             layout = PageLayout(),
             bookRightToLeft = false,
@@ -279,13 +429,14 @@ class PagesScreenTest {
     private val speech =
         SpeechState(
             playing = true,
-            sentence = Locator(checkNotNull(Url("page-1.xhtml")), MediaType.XHTML),
+            sentence = Locator(checkNotNull(Url("part-1.xhtml")), MediaType.XHTML),
             voice = voice,
             speed = 1.0,
             minutesLeft = null,
             voices = listOf(voice),
             language = Locale.US,
             failed = false,
+            skips = 0,
         )
 
     /** A comic of three plain pages. */
@@ -311,5 +462,14 @@ class PagesScreenTest {
 
         /** Longer than a double tap takes. */
         const val DOUBLE_TAP_MILLIS = 500L
+
+        const val SCROLLING_PAGES = 10
+
+        /** How far the reader drags the pages, and spreads two fingers to pinch them, in pixels. */
+        const val DRAG = 120f
+        const val PINCH = 50f
+
+        /** Where across the screen a tap turns the page on. */
+        const val RIGHT_SIDE = 0.9f
     }
 }

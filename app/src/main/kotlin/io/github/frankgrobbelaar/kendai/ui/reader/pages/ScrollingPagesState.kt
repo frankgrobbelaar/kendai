@@ -1,12 +1,14 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
 import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.Scrollable2DState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,15 +25,26 @@ import kotlinx.coroutines.launch
 
 /**
  * A PDF's pages scrolling down the screen, zoomed and panned: where they are, kept across a new
- * layout, as when the phone turns, or the fit or the number of pages side by side changes.
+ * layout, as when the phone turns, or the fit or the number of pages side by side changes, for the
+ * book's opening they're made in ([opened]).
  */
 @Stable
-internal class ScrollingPagesState(start: PagePlace, private val scope: CoroutineScope) :
-    PageMover, Zoomable {
+internal class ScrollingPagesState(
+    start: PagePlace,
+    private val opened: Long,
+    private val scope: CoroutineScope,
+) : PageMover, Zoomable {
     val list = LazyListState()
+
+    /** One drag both scrolls and pans, so a zoomed-in page can be moved any way at once. */
+    val drag = Scrollable2DState { delta ->
+        Offset(-panBy(-delta.x), -list.dispatchRawDelta(-delta.y))
+    }
 
     override var zoom by mutableFloatStateOf(1f)
         private set
+
+    override var pinching by mutableStateOf(false)
 
     var panX by mutableFloatStateOf(0f)
         private set
@@ -148,10 +161,11 @@ internal class ScrollingPagesState(start: PagePlace, private val scope: Coroutin
      * Scrolls to the sentence in [lines] on [page], unless as much of it as fits on the screen
      * ([PageColumn.toFollow]) is on it, bringing its top a third of the way down; or to the top of
      * the page, if it isn't on the screen at all, when where the sentence is on it isn't known. A
-     * scroll or fling the reader made finishes first.
+     * drag, fling or pinch the reader is making, or a turn's scroll, finishes first.
      */
     override suspend fun follow(page: Int, lines: List<PageBox>) {
-        snapshotFlow { list.isScrollInProgress }.first { !it }
+        snapshotFlow { drag.isScrollInProgress || list.isScrollInProgress || pinching }
+            .first { !it }
         val column = column ?: return goTo(page)
         val sentence = column.toFollow(page, lines, zoom)
         val scroll = Scroll(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
@@ -162,21 +176,25 @@ internal class ScrollingPagesState(start: PagePlace, private val scope: Coroutin
     }
 
     companion object {
-        /** Keeps the place across a new activity, as when the phone turns. */
-        fun saver(scope: CoroutineScope) =
-            Saver<ScrollingPagesState, List<Float>>(
+        /**
+         * Keeps the place across a new activity, as when the phone turns. The pages made anew for
+         * another opening of the book, [opened] once Android stopped kendai in the background, go
+         * to its [start] instead, where the voice can have read on to meanwhile.
+         */
+        fun saver(start: PagePlace, opened: Long, scope: CoroutineScope) =
+            Saver<ScrollingPagesState, List<Any>>(
                 save = { state ->
-                    state.place()?.let { listOf(it.page.toFloat(), it.zoom, it.x, it.y) }
+                    state.place()?.let { listOf(state.opened, it.page, it.zoom, it.x, it.y) }
                 },
                 restore = { saved ->
                     val place =
                         PagePlace(
-                            page = saved[0].toInt(),
-                            zoom = saved[1],
-                            x = saved[2],
-                            y = saved[3],
+                            page = saved[1] as Int,
+                            zoom = saved[2] as Float,
+                            x = saved[3] as Float,
+                            y = saved[4] as Float,
                         )
-                    ScrollingPagesState(place, scope)
+                    ScrollingPagesState(if (saved[0] == opened) place else start, opened, scope)
                 },
             )
 
@@ -188,9 +206,9 @@ internal class ScrollingPagesState(start: PagePlace, private val scope: Coroutin
 }
 
 @Composable
-internal fun rememberScrollingPagesState(start: PagePlace): ScrollingPagesState {
+internal fun rememberScrollingPagesState(start: PagePlace, opened: Long): ScrollingPagesState {
     val scope = rememberCoroutineScope()
-    return rememberSaveable(saver = ScrollingPagesState.saver(scope)) {
-        ScrollingPagesState(start, scope)
+    return rememberSaveable(saver = ScrollingPagesState.saver(start, opened, scope)) {
+        ScrollingPagesState(start, opened, scope)
     }
 }

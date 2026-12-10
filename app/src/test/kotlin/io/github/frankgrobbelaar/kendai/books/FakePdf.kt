@@ -11,7 +11,8 @@ import java.util.Collections
  * lines, measured in points from its top left corner, with a carriage return and a new line after
  * each in the page's text. Where a range of the text is drawn says which letters it was: a box from
  * its first to its last. A page in [broken] can't be opened. Its pages have no pictures. Each page
- * whose text is read is kept in [reads], and waits for [beforeRead] first.
+ * whose text is read is kept in [reads], and waits for [beforeRead] first; each whose text as
+ * PDFium reads it is asked for, in [texts].
  */
 internal class FakePdf(
     private val pages: List<List<PdfLine>>,
@@ -23,6 +24,9 @@ internal class FakePdf(
 
     /** The pages whose text was read, in the order they were, from whichever thread read them. */
     val reads: MutableList<Int> = Collections.synchronizedList(mutableListOf())
+
+    /** The pages whose text as PDFium reads it was asked for, each time it was. */
+    val texts: MutableList<Int> = Collections.synchronizedList(mutableListOf())
 
     /** What reading a page's text waits for, as PDFium can keep a page waiting. */
     var beforeRead: suspend (index: Int) -> Unit = {}
@@ -43,7 +47,9 @@ internal class FakePdf(
         val page = pages[index]
         return read(
             object : PdfPageText {
-                override val text = textOf(index)
+                override val text: String
+                    get() = textOf(index).also { texts += index }
+
                 override val lines = page
 
                 override fun boxesOf(ranges: List<IntRange>) = ranges.map {
