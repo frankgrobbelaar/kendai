@@ -740,7 +740,11 @@ errors the UI can explain. The SMB backend (smbj) and the SFTP backend (sshj) li
 a file to read from anywhere in it (sshj reading ahead for longer reads). Each keeps one connection,
 opened on first use: one that fails at once is tried again for ten seconds, a little later each
 time, and a call that finds it dropped is tried once more on a new one (`Reconnecting`). Connecting
-has 20 seconds and each answer 30, for a server waking up or reached through Tailscale. Every change to a real file (delete, rename, move, copy, or Clean up
+has 20 seconds and each answer 30, for a server waking up or reached through Tailscale. Only the
+network's failures are tried again. A login turned down, or let in only as a guest as Samba lets in
+a name it doesn't know, a damaged private key or one kept on a security key, a guest turned away by
+a server that signs every connection, and a server with no way of connecting in common are each
+said at once. The server's form says what anything nobody foresaw was, rather than closing kendai. Every change to a real file (delete, rename, move, copy, or Clean up
 replacing a book) goes through it. A replacement is written to a hidden file first and renamed over
 the original only once it's whole.
 

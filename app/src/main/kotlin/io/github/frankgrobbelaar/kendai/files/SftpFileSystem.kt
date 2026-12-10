@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.files
 
+import com.hierynomus.sshj.userauth.fido.SecurityKeyPrivateKey
 import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.Secrets
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -14,6 +15,7 @@ import kotlinx.coroutines.withContext
 import net.schmizz.sshj.DefaultConfig
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.common.Buffer
+import net.schmizz.sshj.common.DisconnectReason
 import net.schmizz.sshj.common.KeyType
 import net.schmizz.sshj.common.SSHRuntimeException
 import net.schmizz.sshj.sftp.FileMode
@@ -22,6 +24,7 @@ import net.schmizz.sshj.sftp.RemoteResourceInfo
 import net.schmizz.sshj.sftp.Response
 import net.schmizz.sshj.sftp.SFTPClient
 import net.schmizz.sshj.sftp.SFTPException
+import net.schmizz.sshj.transport.TransportException
 import net.schmizz.sshj.transport.verification.HostKeyVerifier
 import net.schmizz.sshj.userauth.UserAuthException
 import net.schmizz.sshj.userauth.keyprovider.KeyProvider
@@ -116,13 +119,12 @@ class SftpFileSystem(
             secret.passphrase
                 .takeIf { it.isNotEmpty() }
                 ?.let { PasswordUtils.createOneOff(it.toCharArray()) }
-        return try {
+        val key = readingKey {
             client.loadKeys(secret.privateKey, null, passphrase).also { it.private }
-        } catch (e: IOException) {
-            throw FileSystemException.BadKey(e)
-        } catch (e: SSHRuntimeException) {
-            throw FileSystemException.BadKey(e)
         }
+        // A key kept on a security key signs only with it plugged in, which kendai can't ask for.
+        if (key.private is SecurityKeyPrivateKey) throw FileSystemException.SecurityKeyNeeded()
+        return key
     }
 
     /** Turns sshj's and the network's failures into the ones the UI explains. */
@@ -143,6 +145,9 @@ class SftpFileSystem(
                     FileSystemException.Unreachable(server.host, e)
                 else -> FileSystemException.Unreadable(path, e)
             }
+        } catch (e: TransportException) {
+            throw if (noneInCommon(e)) FileSystemException.Incompatible(server.host, e)
+            else FileSystemException.Unreachable(server.host, e)
         } catch (e: IOException) {
             throw FileSystemException.Unreachable(server.host, e)
         } catch (e: SSHRuntimeException) {
@@ -168,6 +173,27 @@ class SftpFileSystem(
         const val MILLIS_PER_SECOND = 1000L
     }
 }
+
+/** What [read] gives of a private key file, any way it fails meaning the key can't be read. */
+private inline fun <T> readingKey(read: () -> T): T =
+    try {
+        read()
+    } catch (e: IOException) {
+        throw FileSystemException.BadKey(e)
+    } catch (expected: RuntimeException) {
+        // sshj's readers trip over a damaged file in all sorts of ways, from a number that isn't
+        // one to a cipher they don't know: whichever, the key can't be read.
+        throw FileSystemException.BadKey(expected)
+    }
+
+/**
+ * Whether [e] is kendai and the server finding no way of connecting in common: no key exchange,
+ * cipher or the like that both take. Whichever side sees it first says so.
+ */
+private fun noneInCommon(e: TransportException): Boolean =
+    e.disconnectReason == DisconnectReason.KEY_EXCHANGE_FAILED ||
+        // sshj's words when its list and the server's have nothing in common.
+        e.message.orEmpty().startsWith("Unable to reach a settlement")
 
 /** Ends what's left of a connection; one that's already gone is ended enough. */
 private inline fun quietly(block: () -> Unit) {

@@ -21,6 +21,7 @@ import io.github.frankgrobbelaar.kendai.servers.Servers
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.UUID
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -126,6 +127,18 @@ data class ServerFormUiState(
         data object Unreadable : Failure
 
         data object NotAKey : Failure
+
+        /** The key signs only with a security key plugged in, which kendai can't use. */
+        data object SecurityKey : Failure
+
+        /** The server doesn't let guests in. */
+        data object GuestRefused : Failure
+
+        /** Kendai and the server have no way of connecting in common. */
+        data object Incompatible : Failure
+
+        /** Something nobody foresaw went wrong: [detail] says what, for whoever looks into it. */
+        data class Unexpected(val detail: String) : Failure
     }
 }
 
@@ -171,6 +184,20 @@ class ServerFormViewModel(
 
     /** Whether kendai may use the home network, as Android said when Connect was last tapped. */
     private var homeNetwork = true
+
+    /**
+     * A check that fails in a way nobody foresaw, a library's bug say, goes back to the fields,
+     * saying what it was, rather than closing kendai.
+     */
+    private val unforeseen = CoroutineExceptionHandler { _, e ->
+        val what = listOfNotNull(e.javaClass.simpleName, e.message).joinToString(": ")
+        _state.update {
+            it.copy(
+                step = ServerFormUiState.Step.Filling,
+                failure = ServerFormUiState.Failure.Unexpected(what),
+            )
+        }
+    }
 
     init {
         if (serverId != null) viewModelScope.launch { load(serverId) }
@@ -227,23 +254,26 @@ class ServerFormViewModel(
             return
         }
         connecting?.cancel()
-        connecting = viewModelScope.launch {
-            _state.update { it.copy(step = ServerFormUiState.Step.Connecting, failure = null) }
-            try {
-                check.check(server, secret)
-                // A check can't be stopped part-way: one that was cancelled may still finish.
-                ensureActive()
-                if (newShare) library.removeServer(server.id)
-                servers.save(server, secret)
-                _state.update { it.copy(done = true, added = if (it.editing) null else server.id) }
-            } catch (e: FileSystemException) {
-                val found =
-                    if (e is FileSystemException.ShareMissing) sharesOn(server, secret)
-                    else emptyList()
-                ensureActive()
-                _state.update { it.withRefusal(e, server, found) }
+        connecting =
+            viewModelScope.launch(unforeseen) {
+                _state.update { it.copy(step = ServerFormUiState.Step.Connecting, failure = null) }
+                try {
+                    check.check(server, secret)
+                    // A check can't be stopped part-way: one that was cancelled may still finish.
+                    ensureActive()
+                    if (newShare) library.removeServer(server.id)
+                    servers.save(server, secret)
+                    _state.update {
+                        it.copy(done = true, added = if (it.editing) null else server.id)
+                    }
+                } catch (e: FileSystemException) {
+                    val found =
+                        if (e is FileSystemException.ShareMissing) sharesOn(server, secret)
+                        else emptyList()
+                    ensureActive()
+                    _state.update { it.withRefusal(e, server, found) }
+                }
             }
-        }
     }
 
     /** Puts [share], one the server has, in the Share field, keeping any folders typed after it. */
@@ -474,6 +504,14 @@ private fun shareFailure(share: String, shares: List<String>): ServerFormUiState
         ServerFormUiState.Failure.ShareMissing(shares)
     }
 
+/** What the user is told of a server out of reach, by [why] the network says it was. */
+private fun failureOf(why: FileSystemException.Unreachable.Why): ServerFormUiState.Failure =
+    when (why) {
+        FileSystemException.Unreachable.Why.NoAnswer -> ServerFormUiState.Failure.Unreachable
+        FileSystemException.Unreachable.Why.UnknownName -> ServerFormUiState.Failure.UnknownName
+        FileSystemException.Unreachable.Why.Refused -> ServerFormUiState.Failure.Refused
+    }
+
 /** The form after [e] turned [server] down; a missing share comes with the server's [shares]. */
 private fun ServerFormUiState.withRefusal(
     e: FileSystemException,
@@ -489,18 +527,7 @@ private fun ServerFormUiState.withRefusal(
                 step =
                     ServerFormUiState.Step.Trust(e.presented, e.trusted, server.host, server.port)
             )
-        is FileSystemException.Unreachable ->
-            filling.copy(
-                failure =
-                    when (e.why) {
-                        FileSystemException.Unreachable.Why.NoAnswer ->
-                            ServerFormUiState.Failure.Unreachable
-                        FileSystemException.Unreachable.Why.UnknownName ->
-                            ServerFormUiState.Failure.UnknownName
-                        FileSystemException.Unreachable.Why.Refused ->
-                            ServerFormUiState.Failure.Refused
-                    }
-            )
+        is FileSystemException.Unreachable -> filling.copy(failure = failureOf(e.why))
         is FileSystemException.AuthFailed ->
             filling.copy(failure = ServerFormUiState.Failure.LoginRefused)
         is FileSystemException.BadKey -> filling.copy(failure = ServerFormUiState.Failure.BadKey)
@@ -512,5 +539,11 @@ private fun ServerFormUiState.withRefusal(
             filling.copy(failure = ServerFormUiState.Failure.FolderMissing)
         is FileSystemException.Unreadable ->
             filling.copy(failure = ServerFormUiState.Failure.Unreadable)
+        is FileSystemException.SecurityKeyNeeded ->
+            filling.copy(failure = ServerFormUiState.Failure.SecurityKey)
+        is FileSystemException.GuestRefused ->
+            filling.copy(failure = ServerFormUiState.Failure.GuestRefused)
+        is FileSystemException.Incompatible ->
+            filling.copy(failure = ServerFormUiState.Failure.Incompatible)
     }
 }

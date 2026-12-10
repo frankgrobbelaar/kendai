@@ -7,10 +7,12 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.KeyPair
 import java.security.KeyPairGenerator
+import java.util.Base64
 import java.util.UUID
 import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import net.schmizz.sshj.common.Buffer
+import org.apache.sshd.common.compression.BuiltinCompressions
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyEncryptionContext
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory
@@ -54,22 +56,24 @@ class SftpFileSystemTest {
     fun startServer() {
         File(folder.root, "notes.txt").writeText("hello")
         File(folder.root, "Books").mkdir()
-        sshd =
-            SshServer.setUpDefaultServer().apply {
-                host = "127.0.0.1"
-                port = 0
-                keyPairProvider = KeyPairProvider.wrap(hostKeys)
-                passwordAuthenticator = PasswordAuthenticator { user, typed, _ ->
-                    user == "sam" && typed == password
-                }
-                publickeyAuthenticator = PublickeyAuthenticator { user, key, _ ->
-                    user == "sam" && hostKeyOf(key) == hostKeyOf(clientKeys.public)
-                }
-                subsystemFactories = listOf(SftpSubsystemFactory())
-                fileSystemFactory = VirtualFileSystemFactory(folder.root.toPath())
-                start()
-            }
+        sshd = server().apply { start() }
     }
+
+    /** The test's SSH server, not started. */
+    private fun server(): SshServer =
+        SshServer.setUpDefaultServer().apply {
+            host = "127.0.0.1"
+            port = 0
+            keyPairProvider = KeyPairProvider.wrap(hostKeys)
+            passwordAuthenticator = PasswordAuthenticator { user, typed, _ ->
+                user == "sam" && typed == password
+            }
+            publickeyAuthenticator = PublickeyAuthenticator { user, key, _ ->
+                user == "sam" && hostKeyOf(key) == hostKeyOf(clientKeys.public)
+            }
+            subsystemFactories = listOf(SftpSubsystemFactory())
+            fileSystemFactory = VirtualFileSystemFactory(folder.root.toPath())
+        }
 
     @After
     fun stopServer() {
@@ -190,6 +194,58 @@ class SftpFileSystemTest {
     }
 
     @Test
+    fun `a key file damaged in any way can't be read`() {
+        val passphrase = UUID.randomUUID().toString()
+        val locked = privateKeyText(clientKeys, passphrase)
+        val damaged =
+            listOf(
+                // A PuTTY key whose version isn't a number.
+                """
+                PuTTY-User-Key-File-x: ecdsa-sha2-nistp256
+                Encryption: none
+                Comment: test
+                """
+                    .trimIndent(),
+                // A PuTTY key cut short after its first lines.
+                """
+                PuTTY-User-Key-File-2: ecdsa-sha2-nistp256
+                Encryption: none
+                Comment: test
+                """
+                    .trimIndent(),
+                // OpenSSH keys locked in ways sshj doesn't know.
+                rewritten(locked, from = "bcrypt", to = "scrypt"),
+                rewritten(locked, from = "aes256-ctr", to = "aes256-xyz"),
+            )
+        for (key in damaged) {
+            val secret = Secret(privateKey = key, passphrase = passphrase)
+            sftp(secret = secret, signIn = Server.SignIn.Key).use { files ->
+                refusal<FileSystemException.BadKey>(files)
+            }
+        }
+    }
+
+    @Test
+    fun `a key that signs only with a security key is one kendai can't use`() {
+        sftp(secret = Secret(privateKey = securityKeyText()), signIn = Server.SignIn.Key).use {
+            refusal<FileSystemException.SecurityKeyNeeded>(it)
+        }
+    }
+
+    @Test
+    fun `a server with no way of connecting in common says so, rather than out of reach`() {
+        sshd.stop(true)
+        // sshj doesn't compress, so it has nothing in common with a server that only will.
+        sshd =
+            server().apply {
+                compressionFactories = listOf(BuiltinCompressions.zlib)
+                start()
+            }
+
+        sftp().use { refusal<FileSystemException.Incompatible>(it) }
+    }
+
+    @Test
     fun `fingerprints read the way ssh-keygen prints them`() {
         // The public key of RFC 8032's first Ed25519 test vector, as SSH sends one.
         val key = Buffer.PlainBuffer().putString("ssh-ed25519").putBytes(RFC_8032_KEY).compactData
@@ -213,6 +269,61 @@ class SftpFileSystemTest {
 
         fun ecKeys(): KeyPair =
             KeyPairGenerator.getInstance("EC").apply { initialize(256) }.genKeyPair()
+
+        /** [key], an OpenSSH private key file, with [from] in it changed to [to], as long. */
+        fun rewritten(key: String, from: String, to: String): String {
+            val lines = key.lines().filter { it.isNotBlank() }
+            val body = Base64.getMimeDecoder().decode(lines.drop(1).dropLast(1).joinToString(""))
+            val text = String(body, Charsets.ISO_8859_1)
+            check(from in text && from.length == to.length)
+            val changed = text.replace(from, to).toByteArray(Charsets.ISO_8859_1)
+            return keyFile(changed)
+        }
+
+        /** An OpenSSH private key file holding [body]. */
+        fun keyFile(body: ByteArray): String =
+            (listOf("-----BEGIN OPENSSH PRIVATE KEY-----") +
+                    Base64.getEncoder().encodeToString(body).chunked(KEY_LINE) +
+                    "-----END OPENSSH PRIVATE KEY-----")
+                .joinToString("\n", postfix = "\n")
+
+        /**
+         * An Ed25519 key kept on a security key, as `ssh-keygen -t ed25519-sk` writes one: the file
+         * holds only a handle, and the key itself never leaves the security key.
+         */
+        fun securityKeyText(): String {
+            val type = "sk-ssh-ed25519@openssh.com"
+            val public =
+                Buffer.PlainBuffer().putString(type).putBytes(RFC_8032_KEY).putString("ssh:")
+            val private =
+                Buffer.PlainBuffer()
+                    .putUInt32(CHECK)
+                    .putUInt32(CHECK)
+                    .putString(type)
+                    .putBytes(RFC_8032_KEY)
+                    .putString("ssh:")
+                    .putByte(1)
+                    .putBytes(Random(8).nextBytes(KEY_HANDLE))
+                    .putString("")
+                    .putString("test")
+            var pad = 1
+            while (private.available() % PAD_TO != 0) private.putByte((pad++).toByte())
+            val file =
+                Buffer.PlainBuffer()
+                    .putRawBytes("openssh-key-v1\u0000".toByteArray(Charsets.US_ASCII))
+                    .putString("none")
+                    .putString("none")
+                    .putString("")
+                    .putUInt32(1L)
+                    .putBytes(public.compactData)
+                    .putBytes(private.compactData)
+            return keyFile(file.compactData)
+        }
+
+        const val KEY_LINE = 70
+        const val CHECK = 0x5eed_5eedL
+        const val KEY_HANDLE = 64
+        const val PAD_TO = 8
 
         /** [keys] as an OpenSSH private key file says them, locked with [passphrase] if given. */
         fun privateKeyText(keys: KeyPair, passphrase: String? = null): String {

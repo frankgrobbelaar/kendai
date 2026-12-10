@@ -7,8 +7,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 - Servers, in Settings: add an SMB share or an SFTP server, at home or, through the Tailscale app,
   from anywhere. Kendai checks the details work before it saves them, and says what went wrong if
-  they don't: a name it can't find, a login turned down, or a share that isn't there, with the
-  shares the server has to pick from. The first time it connects to an SFTP server, it shows the
+  they don't: a name it can't find, a login turned down, a key it can't use, a server that won't
+  take guests or has no way of connecting in common, or a share that isn't there, with the shares
+  the server has to pick from. The first time it connects to an SFTP server, it shows the
   server's key to check, and if the key ever changes, it stops and says so. Passwords and keys are
   encrypted on the phone and never leave it. A server can be changed, or removed, which changes
   nothing on the server. On Android 17, kendai asks to use the home network when a server there is
