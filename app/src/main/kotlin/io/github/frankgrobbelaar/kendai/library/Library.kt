@@ -117,8 +117,14 @@ class Library(
     suspend fun foldersOn(serverId: String): Int =
         withContext(io) { dao.folderList().count { serverIdOf(it) == serverId } }
 
-    override suspend fun heldOn(serverId: String) =
-        ServerLibrary.Held(folders = foldersOn(serverId), books = countOn(serverId).first())
+    override suspend fun heldOn(serverId: String): ServerLibrary.Held {
+        val onServer = serverLocation(serverId, "/") + "/"
+        return ServerLibrary.Held(
+            folders = foldersOn(serverId),
+            books = dao.booksUnder(onServer),
+            leaving = dao.booksOnlyUnder(onServer),
+        )
+    }
 
     /**
      * Takes every folder on the server with [serverId] out of the library, as when the server is

@@ -161,4 +161,24 @@ class ServerLibraryTest {
         assertEquals(emptySet<String>(), library.shelvedPaths())
         assertEquals(1, library.folders.first().size)
     }
+
+    @Test
+    fun `a server's books are counted once, and those also on the device don't leave with it`() =
+        runTest {
+            val moby = Samples.epub(File(folder.newFolder(), "book.epub")).readBytes()
+            val emma =
+                Samples.epub(File(folder.newFolder(), "book.epub"), title = "Emma").readBytes()
+            nas.put("/Books/Moby-Dick.epub", moby, 1L)
+            nas.put("/Books/Old/Moby-Dick.epub", moby, 1L)
+            nas.put("/Books/Emma.epub", emma, 1L)
+            File(folder.newFolder("Books"), "Emma.epub").writeBytes(emma)
+            val library = library()
+            library.addFolders(listOf("server:nas/Books", "${folder.root.path}/Books"))
+            library.lookSoon(setOf("nas")).await()
+
+            assertEquals(
+                ServerLibrary.Held(folders = 1, books = 2, leaving = 1),
+                library.heldOn("nas"),
+            )
+        }
 }

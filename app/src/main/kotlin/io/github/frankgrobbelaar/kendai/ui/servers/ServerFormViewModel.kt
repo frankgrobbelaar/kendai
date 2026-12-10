@@ -58,7 +58,7 @@ data class ServerFormUiState(
     /** The new server just saved, whose folders are chosen next; null for one edited. */
     val added: String? = null,
     /** What the library holds on the server being edited, which goes if it's removed. */
-    val held: ServerLibrary.Held = ServerLibrary.Held(folders = 0, books = 0),
+    val held: ServerLibrary.Held = ServerLibrary.Held(folders = 0, books = 0, leaving = 0),
     /**
      * Counts the changes to the form's text made other than by typing: a server loaded to edit, or
      * a share picked. The fields show the draft afresh after each.

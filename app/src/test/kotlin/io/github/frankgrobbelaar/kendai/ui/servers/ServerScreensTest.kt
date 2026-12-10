@@ -1,5 +1,8 @@
 package io.github.frankgrobbelaar.kendai.ui.servers
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -17,6 +20,7 @@ import androidx.lifecycle.SavedStateHandle
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.HostKey
+import io.github.frankgrobbelaar.kendai.library.ServerLibrary
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
 import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -205,5 +209,32 @@ class ServerScreensTest {
 
         assertTrue(done)
         assertTrue(saved().isEmpty())
+    }
+
+    @Test
+    fun `removing a server says how many books leave with it, or that none do`() {
+        var held by mutableStateOf(ServerLibrary.Held(folders = 3, books = 5, leaving = 3))
+        compose.setContent {
+            KendaiTheme { RemoveDialog(name = "NAS", held = held, onRemove = {}, onCancel = {}) }
+        }
+        val forgets = "Kendai forgets NAS and how to sign in to it. Nothing on the server changes."
+
+        compose
+            .onNodeWithText(
+                "$forgets Its 3 library folders leave the library, with 3 books. Places, " +
+                    "bookmarks and highlights in its books stay, should they come back."
+            )
+            .assertExists()
+
+        held = ServerLibrary.Held(folders = 1, books = 2, leaving = 0)
+        compose
+            .onNodeWithText(
+                "$forgets Its library folder leaves the library. Its books stay, as each is in " +
+                    "another library folder too."
+            )
+            .assertExists()
+
+        held = ServerLibrary.Held(folders = 2, books = 0, leaving = 0)
+        compose.onNodeWithText("$forgets Its 2 library folders leave the library.").assertExists()
     }
 }

@@ -264,7 +264,7 @@ class ServerFormViewModelTest {
             nas.copy(share = "Media", username = "sam"),
             Secret(password = "test-password"),
         )
-        library.held = ServerLibrary.Held(folders = 2, books = 186)
+        library.held = ServerLibrary.Held(folders = 2, books = 186, leaving = 186)
         val form = form(Server.Kind.Smb, serverId = "nas")
 
         // A new host keeps them.

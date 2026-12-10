@@ -438,6 +438,14 @@
         <item quantity="one">Its library folder leaves the library, with %2$s.</item>
         <item quantity="other">Its %1$d library folders leave the library, with %2$s.</item>
     </plurals>
+    <plurals name="remove_server_only_folders">
+        <item quantity="one">Its library folder leaves the library.</item>
+        <item quantity="other">Its %1$d library folders leave the library.</item>
+    </plurals>
+    <plurals name="remove_server_books_stay">
+        <item quantity="one">Its book stays, as it\'s in another library folder too.</item>
+        <item quantity="other">Its books stay, as each is in another library folder too.</item>
+    </plurals>
     <string name="remove_server_keeps">Places, bookmarks and highlights in its books stay, should they come back.</string>
     <string name="share_change_title">Change the share?</string>
     <string name="share_change_body">Kendai\'s library folders on %1$s are in the share %2$s, so changing it takes them and their books out of the library. Nothing on the server changes.</string>

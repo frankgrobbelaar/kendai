@@ -1354,7 +1354,8 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
 - **Passwords on screen:** a hidden password reaches accessibility services as dots, one a
   character, as from Android's own password fields; shown with its eye button, it's the password.
 - **Removing one:** its edit screen asks once, saying how many library folders and books leave the
-  library with it, then takes them out and forgets the server and its secret. Places, bookmarks and
-  highlights stay. Nothing on the server changes.
+  library with it, then takes them out and forgets the server and its secret. Each book counts once,
+  and one also in another library folder stays, so it isn't counted; when none leave, it says so.
+  Places, bookmarks and highlights stay. Nothing on the server changes.
 - **Changing one:** a new host, port or sign-in keeps its folders. A new share takes them out of the
   library, as they're in the old one, so Connect asks first.

@@ -8,6 +8,9 @@ interface ServerLibrary {
     /** Takes the folders on the server with [serverId], and their books, out of the library. */
     suspend fun removeServer(serverId: String)
 
-    /** The library's [folders] on a server, and the [books] found in them. */
-    data class Held(val folders: Int, val books: Int)
+    /**
+     * The library's [folders] on a server, the [books] found in them, and how many of those are
+     * [leaving] with them: the ones with no file anywhere else in the library.
+     */
+    data class Held(val folders: Int, val books: Int, val leaving: Int)
 }

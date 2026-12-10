@@ -347,21 +347,7 @@ internal fun RemoveDialog(
     onRemove: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    val books = pluralStringResource(R.plurals.count_books, held.books, held.books)
-    val body =
-        listOfNotNull(
-                stringResource(R.string.remove_server_body, name),
-                if (held.folders == 0) null
-                else
-                    pluralStringResource(
-                        R.plurals.remove_server_folders,
-                        held.folders,
-                        held.folders,
-                        books,
-                    ),
-                if (held.folders == 0) null else stringResource(R.string.remove_server_keeps),
-            )
-            .joinToString(" ")
+    val body = listOf(stringResource(R.string.remove_server_body, name)) + whatLeaves(held)
     KendaiDialog(
         title = stringResource(R.string.remove_server_title, name),
         onDismiss = onCancel,
@@ -370,7 +356,31 @@ internal fun RemoveDialog(
             SealButton(text = stringResource(R.string.remove_server), onClick = onRemove)
         },
     ) {
-        Text(text = body, style = MaterialTheme.typography.bodyMedium)
+        Text(text = body.joinToString(" "), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/**
+ * What leaves the library with a server: its folders, and their books that aren't anywhere else in
+ * the library. A book in another library folder too stays.
+ */
+@Composable
+private fun whatLeaves(held: ServerLibrary.Held): List<String> {
+    val folders = held.folders
+    val books = pluralStringResource(R.plurals.count_books, held.leaving, held.leaving)
+    return when {
+        folders == 0 -> emptyList()
+        held.leaving > 0 ->
+            listOf(
+                pluralStringResource(R.plurals.remove_server_folders, folders, folders, books),
+                stringResource(R.string.remove_server_keeps),
+            )
+        else ->
+            listOfNotNull(
+                pluralStringResource(R.plurals.remove_server_only_folders, folders, folders),
+                if (held.books == 0) null
+                else pluralStringResource(R.plurals.remove_server_books_stay, held.books),
+            )
     }
 }
 

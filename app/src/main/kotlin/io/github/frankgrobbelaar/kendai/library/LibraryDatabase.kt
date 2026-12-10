@@ -96,6 +96,21 @@ abstract class LibraryDao {
     @Query("SELECT COUNT(*) FROM copies WHERE substr(path, 1, length(:prefix)) = :prefix")
     abstract fun countUnder(prefix: String): Flow<Int>
 
+    /** How many books have a file whose path starts with [prefix]. */
+    @Query(
+        "SELECT COUNT(DISTINCT fingerprint) FROM copies " +
+            "WHERE substr(path, 1, length(:prefix)) = :prefix"
+    )
+    abstract suspend fun booksUnder(prefix: String): Int
+
+    /** How many books have files only where paths start with [prefix], and none anywhere else. */
+    @Query(
+        "SELECT COUNT(DISTINCT fingerprint) FROM copies " +
+            "WHERE substr(path, 1, length(:prefix)) = :prefix AND fingerprint NOT IN " +
+            "(SELECT fingerprint FROM copies WHERE substr(path, 1, length(:prefix)) != :prefix)"
+    )
+    abstract suspend fun booksOnlyUnder(prefix: String): Int
+
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addBook(book: BookEntity)
 
     @Upsert abstract suspend fun putCopy(copy: CopyEntity)

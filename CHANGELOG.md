@@ -20,6 +20,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   pulled down, keeping their books while the server's out of reach. Folders has a tab for each
   server, named after it, beside the device's, and Settings › Library folders a section for each.
   Removing a server, or changing its share, takes its folders out of the library, after saying so.
+  Removing one says how many books leave with them; a book that's also in another library folder
+  stays.
   Opening a server's book comes next.
 
 ## 0.14.0 - 2026-12-13
