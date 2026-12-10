@@ -1346,9 +1346,12 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
   that can no longer be opened, as after the Keystore lost its key, is a login to enter again. The
   form keeps what's typed across Android closing kendai, never a password.
 - **SFTP keys:** a server never seen before is refused with the key it sent, which the form shows
-  to trust; once trusted, it's pinned, and any other key stops the connection until the user
-  decides. Changing the host or port forgets the pinned key. Android's own BouncyCastle is
-  replaced by the whole one when kendai starts, for SSH's key exchanges.
+  to trust; once trusted, it's pinned with its kind (`Server.trustedKey`), and any other key stops
+  the connection until the user decides, shown beside the trusted one. Kendai asks the server for
+  the trusted kind first, as OpenSSH does for a host it knows, so a server that adds a newer kind
+  of key, as an upgrade or `ssh-keygen -A` can, still sends the one trusted. Changing the host or
+  port forgets the pinned key. Android's own BouncyCastle is replaced by the whole one when kendai
+  starts, for SSH's key exchanges.
 - **SMB shares:** a share that isn't there is answered with the shares the server has, asked for
   over its `srvsvc` pipe (`Srvsvc`), to pick from. A share the server has but won't open says so.
 - **The home network:** on Android 17, Connect asks for local network access first when the host

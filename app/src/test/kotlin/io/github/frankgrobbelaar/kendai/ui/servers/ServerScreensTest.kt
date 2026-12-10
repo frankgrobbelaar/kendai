@@ -163,9 +163,9 @@ class ServerScreensTest {
 
     @Test
     fun `a server seen for the first time shows its key to trust before it's saved`() {
-        val key = HostKey("ED25519", "SHA256:Qm4rT0vXb8LkP2nE7sWd9yHc3JfA6uZiR1gToM5qNeU")
+        val key = HostKey("ssh-ed25519", "SHA256:Qm4rT0vXb8LkP2nE7sWd9yHc3JfA6uZiR1gToM5qNeU")
         answer = { server ->
-            if (server.hostKey != key.fingerprint) throw FileSystemException.HostKeyUnknown(key)
+            if (server.trustedKey != key) throw FileSystemException.HostKeyUnknown(key)
         }
         form(Server.Kind.Sftp)
 
@@ -184,7 +184,38 @@ class ServerScreensTest {
         compose.waitForIdle()
 
         assertTrue(done)
-        assertEquals(key.fingerprint, saved().single().hostKey)
+        assertEquals(key, saved().single().trustedKey)
+    }
+
+    @Test
+    fun `a key that changed is shown beside the one trusted, each with its kind`() {
+        val trusted = HostKey("ssh-rsa", "SHA256:trusted-when-it-was-added")
+        val sent = HostKey("ecdsa-sha2-nistp256", "SHA256:sent-this-time")
+        val seedbox =
+            Server(
+                "seedbox",
+                "Seedbox",
+                Server.Kind.Sftp,
+                "seedbox",
+                22,
+                username = "sam",
+                trustedKey = trusted,
+            )
+        runBlocking { servers.save(seedbox, Secret(password = "test-password")) }
+        answer = { server ->
+            server.trustedKey
+                ?.takeIf { it != sent }
+                ?.let { throw FileSystemException.HostKeyChanged(it, sent) }
+        }
+        form(Server.Kind.Sftp, serverId = "seedbox")
+
+        compose.onNodeWithText("Save").performClick()
+
+        compose.onNodeWithText("Seedbox's key has changed").assertExists()
+        compose.onNodeWithText("TRUSTED RSA KEY").assertExists()
+        compose.onNodeWithText(trusted.fingerprint).assertExists()
+        compose.onNodeWithText("ECDSA KEY IT SENT NOW").assertExists()
+        compose.onNodeWithText(sent.fingerprint).assertExists()
     }
 
     @Test

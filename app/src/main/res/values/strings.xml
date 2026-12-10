@@ -430,8 +430,8 @@
     <string name="trust">Trust and connect</string>
     <string name="key_changed_title">%1$s\'s key has changed</string>
     <string name="key_changed_body">That happens when a server is reinstalled, or when something is pretending to be it. Kendai won\'t connect until you decide.</string>
-    <string name="key_trusted">Trusted key</string>
-    <string name="key_sent_now">Key it sent now</string>
+    <string name="key_trusted">Trusted %1$s key</string>
+    <string name="key_sent_now">%1$s key it sent now</string>
     <string name="keep_blocked">Keep it blocked</string>
     <string name="trust_new_key">Trust the new key</string>
     <string name="remove_server">Remove</string>

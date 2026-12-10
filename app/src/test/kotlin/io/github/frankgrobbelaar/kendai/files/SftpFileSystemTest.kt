@@ -81,7 +81,7 @@ class SftpFileSystemTest {
     }
 
     private fun sftp(
-        pinned: String = hostKey.fingerprint,
+        pinned: HostKey? = hostKey,
         secret: Secret = Secret(password = password),
         signIn: Server.SignIn = Server.SignIn.Password,
     ) =
@@ -94,7 +94,7 @@ class SftpFileSystemTest {
                 port = sshd.port,
                 username = "sam",
                 signIn = signIn,
-                hostKey = pinned,
+                trustedKey = pinned,
             ),
             OneSecret(secret),
         )
@@ -138,7 +138,7 @@ class SftpFileSystemTest {
 
     @Test
     fun `a server seen for the first time is refused, showing its key`() {
-        sftp(pinned = "").use { files ->
+        sftp(pinned = null).use { files ->
             val refused = refusal<FileSystemException.HostKeyUnknown>(files)
 
             assertEquals(hostKey, refused.key)
@@ -148,11 +148,29 @@ class SftpFileSystemTest {
 
     @Test
     fun `a key other than the trusted one blocks the connection`() {
-        sftp(pinned = "SHA256:somethingElse").use { files ->
+        val trusted = HostKey(hostKey.algorithm, "SHA256:somethingElse")
+        sftp(pinned = trusted).use { files ->
             val refused = refusal<FileSystemException.HostKeyChanged>(files)
 
-            assertEquals("SHA256:somethingElse", refused.trusted)
+            assertEquals(trusted, refused.trusted)
             assertEquals(hostKey, refused.presented)
+        }
+    }
+
+    @Test
+    fun `a server that adds a newer kind of key is still known by the one trusted`() {
+        // An RSA key trusted, then an ECDSA one added beside it, as an upgrade or ssh-keygen -A
+        // does: sshj would rather have ECDSA, but asked for the kind trusted, it isn't refused.
+        val rsaKeys = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.genKeyPair()
+        sshd.stop(true)
+        sshd =
+            server().apply {
+                keyPairProvider = KeyPairProvider.wrap(rsaKeys, hostKeys)
+                start()
+            }
+
+        sftp(pinned = hostKeyOf(rsaKeys.public)).use { files ->
+            assertTrue(runBlocking { files.list("/") }.any { it.name == "notes.txt" })
         }
     }
 
@@ -251,7 +269,7 @@ class SftpFileSystemTest {
         val key = Buffer.PlainBuffer().putString("ssh-ed25519").putBytes(RFC_8032_KEY).compactData
 
         assertEquals(
-            HostKey("ED25519", RFC_8032_FINGERPRINT),
+            HostKey("ssh-ed25519", RFC_8032_FINGERPRINT),
             hostKeyOf(Buffer.PlainBuffer(key).readPublicKey()),
         )
     }

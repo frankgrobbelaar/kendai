@@ -217,9 +217,9 @@ class ServerFormViewModelTest {
 
     @Test
     fun `the first SFTP connection asks to trust the server's key, then pins it`() = runTest {
-        val key = HostKey("ED25519", "SHA256:abc")
+        val key = HostKey("ssh-ed25519", "SHA256:abc")
         answer = { server ->
-            if (server.hostKey != key.fingerprint) throw FileSystemException.HostKeyUnknown(key)
+            if (server.trustedKey != key) throw FileSystemException.HostKeyUnknown(key)
         }
         val form = form(Server.Kind.Sftp)
         form.edit { it.copy(host = "seedbox", username = "sam") }
@@ -227,42 +227,42 @@ class ServerFormViewModelTest {
 
         form.connect()
         assertEquals(
-            ServerFormUiState.Step.Trust(key, replaces = "", host = "seedbox", port = 22),
+            ServerFormUiState.Step.Trust(key, replaces = null, host = "seedbox", port = 22),
             form.state.value.step,
         )
         assertTrue(servers.all.first().isEmpty())
 
         form.trust()
         assertTrue(form.state.value.done)
-        assertEquals("SHA256:abc", servers.all.first().single().hostKey)
+        assertEquals(key, servers.all.first().single().trustedKey)
     }
 
     @Test
     fun `a key that changed is shown with the one trusted before`() = runTest {
-        val seedbox = sftpServer(hostKey = "SHA256:old")
-        servers.save(seedbox, Secret(password = "test-password"))
-        val sent = HostKey("ED25519", "SHA256:new")
+        val old = HostKey("ssh-rsa", "SHA256:old")
+        servers.save(sftpServer(trustedKey = old), Secret(password = "test-password"))
+        val sent = HostKey("ecdsa-sha2-nistp256", "SHA256:new")
         answer = { server ->
-            if (server.hostKey != sent.fingerprint) {
-                throw FileSystemException.HostKeyChanged(server.hostKey, sent)
-            }
+            server.trustedKey
+                ?.takeIf { it != sent }
+                ?.let { throw FileSystemException.HostKeyChanged(it, sent) }
         }
         val form = form(Server.Kind.Sftp, serverId = "seedbox")
 
         form.connect()
 
         assertEquals(
-            ServerFormUiState.Step.Trust(sent, replaces = "SHA256:old", "seedbox", 22),
+            ServerFormUiState.Step.Trust(sent, replaces = old, "seedbox", 22),
             form.state.value.step,
         )
         form.cancel()
         assertEquals(ServerFormUiState.Step.Filling, form.state.value.step)
-        assertEquals("SHA256:old", servers.find("seedbox")?.hostKey)
+        assertEquals(old, servers.find("seedbox")?.trustedKey)
     }
 
     @Test
     fun `editing keeps the server's id and key, unless its address changes`() = runTest {
-        val seedbox = sftpServer(hostKey = "SHA256:abc")
+        val seedbox = sftpServer(trustedKey = HostKey("ssh-ed25519", "SHA256:abc"))
         servers.save(seedbox, Secret(password = "test-password"))
         val form = form(Server.Kind.Sftp, serverId = "seedbox")
         assertTrue(form.state.value.editing)
@@ -274,7 +274,7 @@ class ServerFormViewModelTest {
 
         form.edit { it.copy(host = "seedbox.tailnet") }
         form.connect()
-        assertEquals("", checked.last().first.hostKey)
+        assertNull(checked.last().first.trustedKey)
         assertEquals("seedbox", checked.last().first.id)
         assertNull(form.state.value.added)
     }
@@ -436,7 +436,7 @@ class ServerFormViewModelTest {
         val stubborn = ServerCheck { _, _ ->
             withContext(NonCancellable) {
                 gate.await()
-                throw FileSystemException.HostKeyUnknown(HostKey("ED25519", "SHA256:typo"))
+                throw FileSystemException.HostKeyUnknown(HostKey("ssh-ed25519", "SHA256:typo"))
             }
         }
         val form =
@@ -458,7 +458,7 @@ class ServerFormViewModelTest {
         assertEquals(ServerFormUiState.Step.Filling, form.state.value.step)
     }
 
-    private fun sftpServer(hostKey: String = "") =
+    private fun sftpServer(trustedKey: HostKey? = null) =
         Server(
             "seedbox",
             "Seedbox",
@@ -466,6 +466,6 @@ class ServerFormViewModelTest {
             "seedbox",
             22,
             username = "sam",
-            hostKey = hostKey,
+            trustedKey = trustedKey,
         )
 }

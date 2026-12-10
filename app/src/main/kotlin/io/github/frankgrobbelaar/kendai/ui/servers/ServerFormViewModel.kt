@@ -97,8 +97,12 @@ data class ServerFormUiState(
         /**
          * The server at [host] and [port] sent [key]; [replaces] is the key trusted before, if any.
          */
-        data class Trust(val key: HostKey, val replaces: String, val host: String, val port: Int) :
-            Step
+        data class Trust(
+            val key: HostKey,
+            val replaces: HostKey?,
+            val host: String,
+            val port: Int,
+        ) : Step
     }
 
     sealed interface Failure {
@@ -294,7 +298,7 @@ class ServerFormViewModel(
     /** Trusts the key the server sent, then connects again with it pinned. */
     fun trust() {
         val trust = _state.value.step as? ServerFormUiState.Step.Trust ?: return
-        pinned = Pinned(trust.key.fingerprint, trust.host, trust.port)
+        pinned = Pinned(trust.key, trust.host, trust.port)
         _state.update { it.copy(step = ServerFormUiState.Step.Filling) }
         connect()
     }
@@ -331,7 +335,7 @@ class ServerFormViewModel(
                 Secret()
             }
         privateKey = secret.privateKey
-        if (server.hostKey.isNotEmpty()) pinned = Pinned(server.hostKey, server.host, server.port)
+        server.trustedKey?.let { pinned = Pinned(it, server.host, server.port) }
         _state.update {
             it.copy(
                 draft = restored ?: draftOf(server),
@@ -369,7 +373,7 @@ class ServerFormViewModel(
             username = if (signIn == Server.SignIn.Guest) "" else draft.username.trim(),
             signIn = signIn,
             keyName = if (signIn == Server.SignIn.Key) draft.keyName else "",
-            hostKey = pinned?.takeIf { it.host == host && it.port == port }?.fingerprint ?: "",
+            trustedKey = pinned?.takeIf { it.host == host && it.port == port }?.key,
         )
     }
 
@@ -388,7 +392,7 @@ class ServerFormViewModel(
             Server.SignIn.Guest -> Secret()
         }
 
-    private data class Pinned(val fingerprint: String, val host: String, val port: Int)
+    private data class Pinned(val key: HostKey, val host: String, val port: Int)
 
     companion object {
         private const val ID = "id"
@@ -521,7 +525,7 @@ private fun ServerFormUiState.withRefusal(
     val filling = copy(step = ServerFormUiState.Step.Filling)
     return when (e) {
         is FileSystemException.HostKeyUnknown ->
-            copy(step = ServerFormUiState.Step.Trust(e.key, "", server.host, server.port))
+            copy(step = ServerFormUiState.Step.Trust(e.key, null, server.host, server.port))
         is FileSystemException.HostKeyChanged ->
             copy(
                 step =

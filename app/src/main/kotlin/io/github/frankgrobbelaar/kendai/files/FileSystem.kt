@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.servers.Secrets
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.net.ConnectException
 import java.net.UnknownHostException
+import kotlinx.serialization.Serializable
 
 /** A file or folder, as a file system lists it. */
 data class Entry(
@@ -87,12 +88,20 @@ sealed class FileSystemException(message: String, cause: Throwable? = null) :
     class HostKeyUnknown(val key: HostKey) : FileSystemException("New key ${key.fingerprint}")
 
     /** An SFTP server presented a different key from the one trusted when it was added. */
-    class HostKeyChanged(val trusted: String, val presented: HostKey) :
-        FileSystemException("Key changed from $trusted to ${presented.fingerprint}")
+    class HostKeyChanged(val trusted: HostKey, val presented: HostKey) :
+        FileSystemException("Key changed from ${trusted.fingerprint} to ${presented.fingerprint}")
 }
 
-/** A server's identity key, as its fingerprint is shown and trusted. */
-data class HostKey(val type: String, val fingerprint: String)
+/**
+ * A server's identity key: its [algorithm] as SSH names it, `ssh-ed25519` say, and the fingerprint
+ * it's shown and trusted by.
+ */
+@Serializable
+data class HostKey(val algorithm: String, val fingerprint: String) {
+    /** The kind of key as people say it: `ssh-ed25519` is ED25519, `ecdsa-sha2-nistp256` ECDSA. */
+    val type: String
+        get() = algorithm.removePrefix("ssh-").substringBefore('-').uppercase()
+}
 
 /** How long a server has to take a connection: one reached through Tailscale may be waking up. */
 internal const val CONNECT_TIMEOUT_MILLIS = 20_000

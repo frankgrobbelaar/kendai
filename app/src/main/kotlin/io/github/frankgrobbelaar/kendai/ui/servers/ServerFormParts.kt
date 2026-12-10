@@ -299,7 +299,7 @@ internal fun TrustDialog(
     onTrust: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    val changed = trust.replaces.isNotEmpty()
+    val changed = trust.replaces != null
     KendaiDialog(
         title =
             stringResource(if (changed) R.string.key_changed_title else R.string.trust_title, name),
@@ -322,12 +322,16 @@ internal fun TrustDialog(
                 else stringResource(R.string.trust_body, name),
             style = MaterialTheme.typography.bodyMedium,
         )
-        if (changed) HostKeyBox(trust.replaces, label = stringResource(R.string.key_trusted))
+        trust.replaces?.let {
+            HostKeyBox(it.fingerprint, label = stringResource(R.string.key_trusted, it.type))
+        }
         HostKeyBox(
             trust.key.fingerprint,
             label =
-                if (changed) stringResource(R.string.key_sent_now)
-                else stringResource(R.string.trust_key_type, trust.key.type),
+                stringResource(
+                    if (changed) R.string.key_sent_now else R.string.trust_key_type,
+                    trust.key.type,
+                ),
         )
         if (!changed) {
             Text(

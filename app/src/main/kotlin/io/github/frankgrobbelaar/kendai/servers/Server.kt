@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.servers
 
+import io.github.frankgrobbelaar.kendai.files.HostKey
 import kotlinx.serialization.Serializable
 
 /** An SMB share or SFTP server the user added. Its password or key lives apart, in [Secrets]. */
@@ -18,8 +19,8 @@ data class Server(
     val signIn: SignIn = SignIn.Password,
     /** The private key file's name, to show which one is in use. */
     val keyName: String = "",
-    /** The SFTP host key fingerprint trusted when the server was added. */
-    val hostKey: String = "",
+    /** The SFTP server's key, trusted when the server was added; none until it is. */
+    val trustedKey: HostKey? = null,
 ) {
     /** The top folder kendai sees on this server. */
     val root: String
