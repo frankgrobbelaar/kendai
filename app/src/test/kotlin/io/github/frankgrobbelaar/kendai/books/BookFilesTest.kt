@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.books
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,14 +56,38 @@ class BookFilesTest {
         assertTrue(failure is CancellationException)
     }
 
+    @Test
+    fun `a file that can't be read while the book is open is told, and not once it's closed`() =
+        runTest {
+            val told = mutableListOf<Url>()
+            val files = BookFiles(OneFile(spoilt = true) { PAGE }) { told += it }
+            val missing = checkNotNull(Url("missing.xhtml"))
+
+            val read = checkNotNull(files[page]).read()
+            val length = checkNotNull(files[page]).length()
+            val gone = files[missing]
+            files.close()
+            files[page]
+
+            assertTrue(read.isFailure)
+            assertTrue(length.isFailure)
+            assertNull(gone)
+            assertEquals(listOf(page, page, missing), told)
+        }
+
     /** Closes [files] in the middle of a read, which then ends with [failure]. */
     private fun closing(files: BookFiles, failure: Exception): Nothing {
         files.close()
         throw failure
     }
 
-    /** A book of one file, text.xhtml, whose reads give what [answer] does. */
-    private class OneFile(private val answer: () -> ByteArray) : Container<Resource> {
+    /**
+     * A book of one file, text.xhtml, whose reads give what [answer] does, unless it's [spoilt].
+     */
+    private class OneFile(
+        private val spoilt: Boolean = false,
+        private val answer: () -> ByteArray,
+    ) : Container<Resource> {
         override val sourceUrl: AbsoluteUrl? = null
 
         override val entries: Set<Url> = setOfNotNull(Url("text.xhtml"))
@@ -78,10 +103,10 @@ class BookFilesTest {
                 Try.success(Resource.Properties())
 
             override suspend fun length(): Try<Long, ReadError> =
-                Try.success(answer().size.toLong())
+                if (spoilt) Try.failure(SPOILT) else Try.success(answer().size.toLong())
 
             override suspend fun read(range: LongRange?): Try<ByteArray, ReadError> =
-                Try.success(answer())
+                if (spoilt) Try.failure(SPOILT) else Try.success(answer())
 
             override fun close() = Unit
         }
@@ -89,5 +114,6 @@ class BookFilesTest {
 
     private companion object {
         val PAGE = "<html><body><p>Call me Ishmael.</p></body></html>".toByteArray()
+        val SPOILT = ReadError.Decoding("Spoilt")
     }
 }

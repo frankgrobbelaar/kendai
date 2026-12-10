@@ -43,6 +43,10 @@ object BookDetails {
         } catch (e: RuntimeException) {
             Log.w(TAG, "Couldn't read the details of ${file.name}", e)
             Found(fallback)
+        } catch (e: OutOfMemoryError) {
+            // What reading them took is let go of as this returns, as a conversion's is.
+            Log.w(TAG, "Not enough memory to read the details of ${file.name}", e)
+            Found(fallback)
         }
     }
 

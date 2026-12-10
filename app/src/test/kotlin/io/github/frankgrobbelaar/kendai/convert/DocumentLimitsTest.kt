@@ -1,10 +1,20 @@
 package io.github.frankgrobbelaar.kendai.convert
 
+import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.MAX_ENTRY_BYTES
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.within
 import java.io.File
+import java.lang.management.ManagementFactory
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -84,7 +94,10 @@ class DocumentLimitsTest {
 
         assertEquals("und", odd.details.language)
         assertEquals("", odd.chapters.single().bodyAttributes)
-        assertEquals("<p>x</p>", odd.chapters.single().body)
+        // As Java writes a language, with an underscore, which a browser reads as a hyphen.
+        assertEquals("""<p lang="en-GB">x</p>""", odd.chapters.single().body)
+        val java = DocumentConverter.readHtml(html("""<html lang="en_US"><body>x</body></html>"""))
+        assertEquals("en-US", java.details.language)
         assertEquals("zh-Hant-TW", good.details.language)
         assertEquals("""dir="rtl" lang="en-GB"""", good.chapters.single().bodyAttributes)
         assertEquals("""<p dir="ltr" lang="de-CH-1996">x</p>""", good.chapters.single().body)
@@ -108,6 +121,69 @@ class DocumentLimitsTest {
     }
 
     @Test
+    fun `a big drawing and a big style sheet say how far they've got often, so Cancel holds`() {
+        val guide = folder.newFolder()
+        File(guide, "map.svg").writeText(bigDrawing())
+        val documents =
+            listOf(Samples.text(File(guide, "Guide.md"), "![Map](map.svg)"), html(bigSheetPage()))
+        for (document in documents) {
+            val told = mutableListOf<Long>()
+
+            runBlocking {
+                BookConverter().convert(document, BookFormat.Epub, File(folder.root, "Out.epub")) {
+                    told += workTime()
+                }
+            }
+
+            val gaps = told.zipWithNext { before, after -> (after - before) / NANOS_PER_MILLI }
+            assertTrue("${document.name}: $gaps", gaps.max() < MOST_MILLIS_BETWEEN_REPORTS)
+        }
+    }
+
+    @Test
+    fun `Cancel stops a big drawing's conversion soon, as it's read and as it's packed`() {
+        val guide = folder.newFolder()
+        File(guide, "map.svg").writeText(bigDrawing())
+        val document = Samples.text(File(guide, "Guide.md"), "![Map](map.svg)")
+        // Once the page is parsed, its drawing is read as it's copied; and then it's packed.
+        for (stopAt in listOf(PARSED, PACKING)) {
+            val to = File(folder.root, "Guide.epub")
+
+            val work = workAfterCancel(document, to, stopAt) / NANOS_PER_MILLI
+
+            assertTrue("$stopAt: $work ms", work < MOST_MILLIS_BETWEEN_REPORTS)
+            assertFalse(to.exists())
+        }
+    }
+
+    /**
+     * How much work converting [document] into [to] does once Cancel is asked as it gets to
+     * [stopAt], in its thread's own time ([workTime]).
+     */
+    private fun workAfterCancel(document: File, to: File, stopAt: Float): Long =
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { converting ->
+            runBlocking {
+                val reached = CompletableDeferred<Unit>()
+                val asked = CountDownLatch(1)
+                var cancelledAt = 0L
+                val conversion = launch {
+                    BookConverter(converting).convert(document, BookFormat.Epub, to) {
+                        // It waits there for Cancel, so only what it does after Cancel counts.
+                        if (it >= stopAt && reached.complete(Unit)) {
+                            asked.await()
+                            cancelledAt = workTime()
+                        }
+                    }
+                }
+                reached.await()
+                conversion.cancel()
+                asked.countDown()
+                conversion.join()
+                withContext(converting) { workTime() } - cancelledAt
+            }
+        }
+
+    @Test
     fun `a drawing with more elements than a drawing can have leaves its words`() {
         val svg = "<svg>" + "<rect/>".repeat(MAX_DRAWING_ELEMENTS) + "</svg>"
 
@@ -127,4 +203,36 @@ class DocumentLimitsTest {
         assertTrue(web.resources.isEmpty())
         assertTrue(web.chapters.single().body, web.chapters.single().body.contains("Map"))
     }
+
+    /** A drawing of 12 MB, a map's 20,000 paths. */
+    private fun bigDrawing(): String {
+        val d = "M0 0 " + (1..85).joinToString(" ") { "L$it ${it * 2}" }
+        return """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">""" +
+            """<path d="$d" fill="#336699"/>""".repeat(20_000) +
+            "</svg>"
+    }
+
+    /** A page with a 9 MB style sheet. */
+    private fun bigSheetPage(): String {
+        val sheet = (1..200_000).joinToString("\n") { ".c$it { color: #123456; fill: url(#g) }" }
+        return "<html><head><style>$sheet</style></head><body><p>x</p></body></html>"
+    }
 }
+
+/**
+ * The most work between reports of how far a conversion has got, past which Cancel waits too long
+ * for one: a second, as a phone is slower, for what takes a few hundredths of that here.
+ */
+private const val MOST_MILLIS_BETWEEN_REPORTS = 1000L
+
+/**
+ * How much work the thread it's called on has done, in nanoseconds of its own time: a machine busy
+ * with other work, or the JVM collecting garbage, doesn't make it look slower.
+ */
+private fun workTime(): Long = ManagementFactory.getThreadMXBean().currentThreadCpuTime
+
+private const val NANOS_PER_MILLI = 1_000_000L
+
+/** How far a conversion has got once its page is parsed, and once it starts packing the book. */
+private const val PARSED = 0.35f
+private const val PACKING = 0.9f

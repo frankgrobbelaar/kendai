@@ -96,11 +96,39 @@ internal object Xhtml {
     }
 
     /**
-     * [markup] without the characters XML refuses, written as they are or as references, such as a
-     * form feed: a reader shows nothing of a page that holds one.
+     * The style sheets in [xml], each as a reader's parser reads it, or null if [xml] isn't
+     * well-formed XML; telling [tick] as it reads it, as [isXml] does.
      */
-    fun withoutRefused(markup: String): String =
-        CHARACTER_REFERENCE.replace(markup.filter { it.isAllowedInXml() }) { match ->
+    fun sheetsIn(xml: String, tick: () -> Unit = {}): List<String>? {
+        val parser = bookXmlParser().apply { setInput(StringReader(xml)) }
+        val sheets = mutableListOf<String>()
+        var sheet: StringBuilder? = null
+        var read = 0
+        while (true) {
+            when (nextIn(parser)) {
+                null -> return null
+                XmlPullParser.END_DOCUMENT -> return sheets
+                XmlPullParser.START_TAG -> if (parser.name == "style") sheet = StringBuilder()
+                XmlPullParser.TEXT -> sheet?.append(parser.text)
+                XmlPullParser.END_TAG ->
+                    if (parser.name == "style" && sheet != null) {
+                        sheets += sheet.toString()
+                        sheet = null
+                    }
+            }
+            if (++read % TICK_EVERY == 0) tick()
+        }
+    }
+
+    /**
+     * [markup] without the characters XML refuses, written as they are or as references, such as a
+     * form feed: a reader shows nothing of a page that holds one. Tells [tick] as it reads a big
+     * one.
+     */
+    fun withoutRefused(markup: String, tick: () -> Unit = {}): String =
+        CHARACTER_REFERENCE.replace(
+            TickingText(TickingText(markup, tick).filter { it.isAllowedInXml() }, tick)
+        ) { match ->
             val (hex, decimal) = match.destructured
             val code = if (hex.isEmpty()) decimal.toIntOrNull() else hex.toIntOrNull(HEX)
             if (code != null && isAllowedInXml(code)) match.value else ""
@@ -115,15 +143,18 @@ internal object Xhtml {
      * [markup] written as an HTML parser has to see it to read it as XML meant: an empty element
      * written the XML way, such as `<a id="x"/>`, opened and closed, as HTML would take everything
      * after it to be inside it; `<br></br>` one line break, not two; and CDATA as the words it
-     * holds ([withCdataAsText]). The elements HTML knows to be empty stay as they are.
+     * holds ([withCdataAsText]). The elements HTML knows to be empty stay as they are. Tells [tick]
+     * as it reads a big one.
      */
-    fun asHtml(markup: String): String =
-        SELF_CLOSED.replace(withCdataAsText(markup)) { match ->
+    fun asHtml(markup: String, tick: () -> Unit = {}): String {
+        val opened =
+            SELF_CLOSED.replace(TickingText(withCdataAsText(markup), tick)) { match ->
                 val name = match.groupValues[1]
                 if (name.lowercase() in EMPTY) match.value
                 else "<$name${match.groupValues[2]}></$name>"
             }
-            .replace(CLOSED_BREAK, "<br/>")
+        return CLOSED_BREAK.replace(TickingText(opened, tick), "<br/>")
+    }
 
     /**
      * [markup] with each CDATA section in it written as the words it holds, as XML reads one, where

@@ -19,6 +19,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.isRestricted
+import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.asset.ContainerAsset
 import org.readium.r2.shared.util.getOrElse
@@ -87,15 +88,20 @@ class BookOpener(
      * first conversion can take a while, telling [progress] how far it's got, from 0 to 1, and
      * stops with a CancellationException once whatever asked stops waiting. The book itself is
      * opened in full even then, so it can be closed again: whatever asked closes it if it no longer
-     * wants it.
+     * wants it. While it's open, each file in it that it doesn't have, or can't read, is told to
+     * [failed] ([BookFiles]).
      */
-    suspend fun open(path: String, progress: (Float) -> Unit = {}): Opening<Publication> {
+    suspend fun open(
+        path: String,
+        failed: (Url) -> Unit = {},
+        progress: (Float) -> Unit = {},
+    ): Opening<Publication> {
         val epub =
             when (val readable = withContext(io) { epubOf(File(path), progress) }) {
                 is Readable.Failed -> return Opening.Failed(readable.why)
                 is Readable.Ready -> readable.epub
             }
-        return withContext(NonCancellable) { withContext(io) { openWithReadium(epub) } }
+        return withContext(NonCancellable) { withContext(io) { openWithReadium(epub, failed) } }
     }
 
     /**
@@ -164,9 +170,10 @@ class BookOpener(
     /**
      * Opens a file in a format Readium reads. If it can't, the file isn't what its name says, or is
      * damaged; if it's locked with DRM, Readium only reads it as far as its contents. The file is
-     * closed again unless it opens, even when the opening is cancelled.
+     * closed again unless it opens, even when the opening is cancelled. Its files that it doesn't
+     * have, or can't read, are told to [failed].
      */
-    private suspend fun openWithReadium(file: File): Opening<Publication> {
+    private suspend fun openWithReadium(file: File, failed: (Url) -> Unit): Opening<Publication> {
         val retrieved =
             assets.retrieve(file).getOrElse {
                 return Opening.Failed(OpenFailure.Damaged)
@@ -176,7 +183,7 @@ class BookOpener(
         val asset =
             if (retrieved is ContainerAsset) {
                 val files = TransformingContainer(retrieved.container, ::withLinkColours)
-                ContainerAsset(retrieved.format, BookFiles(files))
+                ContainerAsset(retrieved.format, BookFiles(files, failed))
             } else {
                 retrieved
             }

@@ -272,27 +272,22 @@ fun ReaderScreen(
 ) {
     BarIcons(darkPage = !state.eink && state.look.theme.isDark)
     ReaderTheme(readerColors(state.look.theme, state.eink)) {
-        Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // The book's title and the way back show at once, over the page Readium is making ready,
+        // until it's on the screen.
+        val opening =
             when (state) {
-                is ReaderUiState.Opening -> Unit
-                is ReaderUiState.Failed -> Failed(state.why, state.name, onBack)
-                is ReaderUiState.Reading -> Reading(state, actions, leaving, onBack)
+                is ReaderUiState.Opening -> state.title
+                is ReaderUiState.Reading -> state.title.takeUnless { state.onPage }
+                is ReaderUiState.Failed -> null
             }
-            // The book's title and the way back show at once, over the page Readium is making
-            // ready, until it's on the screen.
-            val opening =
+        val progress = (state as? ReaderUiState.Opening)?.progress
+        Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            OpeningOver(opening, progress, state.eink, onBack) {
                 when (state) {
-                    is ReaderUiState.Opening -> state.title
-                    is ReaderUiState.Reading -> state.title.takeUnless { state.onPage }
-                    is ReaderUiState.Failed -> null
+                    is ReaderUiState.Opening -> Unit
+                    is ReaderUiState.Failed -> Failed(state.why, state.name, onBack)
+                    is ReaderUiState.Reading -> Reading(state, actions, leaving, onBack)
                 }
-            if (opening != null) {
-                OpeningBook(
-                    opening,
-                    (state as? ReaderUiState.Opening)?.progress,
-                    state.eink,
-                    onBack,
-                )
             }
         }
     }

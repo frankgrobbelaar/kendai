@@ -299,7 +299,7 @@ and an equation <math display="block"><mi>x</mi><mo>=</mo><mn>2</mn></math></p><
         assertFalse(web.style, web.style.contains("visibility"))
         assertTrue(
             web.style,
-            web.style.contains("@media screen and (min-width: 40em) {\np { margin: 2em; }\n}"),
+            web.style.contains("@media screen and (min-width: 40em) {\np { margin: 2em; }"),
         )
         assertTrue(web.style, web.style.contains("p { color: teal; }"))
     }

@@ -46,6 +46,76 @@ class DocumentSafetyTest {
     private fun withSheet(sheet: String): String =
         everythingIn("<html><head><style>$sheet</style></head><body><p>x</p></body></html>")
 
+    /** The book a page with each of the style sheets [sheets] makes. */
+    private fun withSheets(vararg sheets: String): WebBook =
+        DocumentConverter.readHtml(
+            html(
+                "<html><head>${sheets.joinToString("") { "<style>$it</style>" }}</head>" +
+                    "<body><p>x</p></body></html>"
+            )
+        )
+
+    /** The drawing packed from [svg], as map.svg beside a document that shows it. */
+    private fun drawingFrom(svg: String): String {
+        val guide = folder.newFolder()
+        File(guide, "map.svg").writeText(svg)
+        val web =
+            DocumentConverter.readMarkdown(Samples.text(File(guide, "Guide.md"), "![](map.svg)"))
+        return entryOf(web, "OEBPS/images/picture-1.svg")
+    }
+
+    @Test
+    fun `sheets are kept apart, so pieces that pass alone can't join into a fetch`() {
+        val pieces =
+            listOf(
+                """\75""" to "rl(https://evil.example/joined.png)",
+                """\69""" to """mage-set("https://evil.example/joined.png" 1x)""",
+                """\73""" to """rc("https://evil.example/joined.png")""",
+            )
+        for ((start, rest) in pieces) {
+            val web = withSheets("p { background-image: $start", "$rest }")
+
+            assertFalse(web.style, fetchesAsCss(web.style))
+            // Both pieces are kept: neither fetches on its own.
+            assertTrue(web.style, web.style.contains(rest))
+        }
+    }
+
+    @Test
+    fun `a sheet's unclosed comment or block ends with it, so the next sheet is its own`() {
+        val web =
+            withSheets("p { color: blue", "h1 { color: red }", "/* a note", "h2 { color: green }")
+
+        val css = web.style
+        assertEquals(css, 0 to false, whereIn(css, css.indexOf("h1 { color: red }")))
+        assertEquals(css, 0 to false, whereIn(css, css.indexOf("h2 { color: green }")))
+    }
+
+    @Test
+    fun `a control character XML refuses can't join a drawing's sheet into a fetch`() {
+        val drawing =
+            drawingFrom(
+                "<svg><style>rect { fill: u${Char(1)}rl(https://evil.example/control.png) }</style>" +
+                    """<rect width="1" height="1"/></svg>"""
+            )
+
+        assertFalse(drawing, fetchesAsCss(drawing))
+        assertTrue(drawing, drawing.contains("<rect"))
+    }
+
+    @Test
+    fun `a drawing's sheets are kept apart, so pieces that pass alone can't join into a fetch`() {
+        val drawing =
+            drawingFrom(
+                """<svg><style>rect { fill: \75</style>""" +
+                    "<style>rl(https://evil.example/joined.png) }</style>" +
+                    """<rect width="1" height="1"/></svg>"""
+            )
+
+        assertFalse(drawing, fetchesAsCss(drawing))
+        assertTrue(drawing, drawing.contains("<rect"))
+    }
+
     @Test
     fun `a url( in a string or a comment can't hide a fetch after it`() {
         val sheets =
@@ -309,6 +379,40 @@ class DocumentSafetyTest {
 
 /** The character CSS reads as any other, and Kotlin and Java read as a space. */
 private const val VERTICAL_TAB = 0x0B
+
+/** Whether [css], with its escapes read as CSS reads them, fetches something from the web. */
+private fun fetchesAsCss(css: String): Boolean {
+    val read =
+        CSS_ESCAPE.replace(css) { escape ->
+                val (hex, other) = escape.destructured
+                if (hex.isEmpty()) other else String(Character.toChars(hex.toInt(HEX)))
+            }
+            .lowercase()
+    return listOf("url(https", "image-set(", "src(").any { it in read }
+}
+
+/** How deep in blocks [css] is at [index], as CSS reads it, and whether that's in a comment. */
+private fun whereIn(css: String, index: Int): Pair<Int, Boolean> {
+    check(index >= 0) { "Not in the sheet" }
+    var depth = 0
+    var at = 0
+    while (at < index) {
+        if (css.startsWith("/*", at)) {
+            val end = css.indexOf("*/", at + 2)
+            if (end < 0 || end >= index) return depth to true
+            at = end + 2
+        } else {
+            if (css[at] == '{') depth++
+            if (css[at] == '}') depth--
+            at++
+        }
+    }
+    return depth to false
+}
+
+/** An escape in CSS: up to six hex digits and a space after them, or any other character. */
+private val CSS_ESCAPE = Regex("""\\(?:([0-9a-fA-F]{1,6})[ \t\n\r\f]?|([^\n\r\f0-9a-fA-F]))""")
+private const val HEX = 16
 
 /** How far a conversion has got when it starts packing the book it's written up. */
 private const val PACKING = 0.9f

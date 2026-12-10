@@ -1,10 +1,13 @@
 package io.github.frankgrobbelaar.kendai.convert
 
+import com.sun.management.ThreadMXBean
 import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.File
+import java.lang.management.ManagementFactory
 import java.nio.charset.Charset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -27,6 +30,71 @@ class DocumentTitlesTest {
             else DocumentConverter.readHtml(file)
         assertEquals("The book", title, book.details.title)
         assertEquals("The library", title, BookDetails.read(file, format).details.title)
+    }
+
+    /** Says the library calls [file] what its book does. */
+    private fun assertSameTitle(file: File) {
+        val book = DocumentConverter.readMarkdown(file)
+        val format = checkNotNull(BookFormat.of(file.name))
+        assertEquals(book.details.title, BookDetails.read(file, format).details.title)
+    }
+
+    @Test
+    fun `a saved page written on one line has the same title in the library as in the book`() {
+        val page =
+            "<!DOCTYPE html>\n<html><head><title>Saved page</title></head><body>" +
+                "<p>Words of the page.</p>".repeat(1_000) +
+                "</body></html>"
+
+        assertCalled("Saved page", file("Saved.html", page.toByteArray()))
+    }
+
+    @Test
+    fun `a document that isn't UTF-8 past its start has the same title in the library as in the book`() {
+        val windows = Charset.forName("windows-1252")
+        val start = "# Café guide\n\n" + "Words.\n".repeat(3_000)
+        val rest = "Crème brûlée, à la française.\n".repeat(20)
+
+        assertSameTitle(file("Cafe.md", start.toByteArray() + rest.toByteArray(windows)))
+    }
+
+    @Test
+    fun `front matter longer than the library reads still gives the title its key says`() {
+        val notes = (1..20_000).joinToString("\n") { "  - note $it, written at some length" }
+        val markdown =
+            listOf(
+                    "---",
+                    "title: Long front",
+                    "# A comment",
+                    "notes:",
+                    notes,
+                    "---",
+                    "",
+                    "# Heading",
+                )
+                .joinToString("\n", postfix = "\n")
+
+        assertCalled("Long front", file("Front.md", markdown.toByteArray()))
+    }
+
+    @Test
+    fun `the library reads a title in memory in step with the file, however much its links say`() {
+        val uses = "\n\n" + "[a] ".repeat(2_000)
+        val quotes = "\"".repeat(8_000)
+        val documents =
+            listOf(
+                "# Links\n\n[a]: <https://example.com/${"&".repeat(8_000)}>$uses",
+                "# Links\n\n[a]: <https://example.com/> '$quotes'$uses",
+            )
+        // Classes are loaded, and Robolectric's made, on the first read.
+        BookDetails.read(file("First.md", "# First".toByteArray()), BookFormat.Markdown)
+
+        for (markdown in documents) {
+            val file = file("Links.md", markdown.toByteArray())
+            val allocated = allocatedBy { BookDetails.read(file, BookFormat.Markdown) }
+
+            assertTrue("$allocated bytes", allocated < MOST_BYTES_FOR_A_TITLE)
+        }
     }
 
     @Test
@@ -87,3 +155,14 @@ class DocumentTitlesTest {
         )
     }
 }
+
+/** How many bytes [work] takes from the heap on this thread, as it goes. */
+private fun allocatedBy(work: () -> Unit): Long {
+    val threads = ManagementFactory.getThreadMXBean() as ThreadMXBean
+    val before = threads.currentThreadAllocatedBytes
+    work()
+    return threads.currentThreadAllocatedBytes - before
+}
+
+/** The most memory the library takes to read the title of a document of a few kilobytes. */
+private const val MOST_BYTES_FOR_A_TITLE = 32L * 1024 * 1024

@@ -1,6 +1,14 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -32,7 +40,12 @@ class OpeningBookTest {
         compose.onNodeWithText("Starfall").assertExists()
         compose.onNodeWithText("Getting ready…").assertDoesNotExist()
         compose.mainClock.advanceTimeBy(GETTING_READY_MILLIS)
-        compose.onNodeWithText("Getting ready…").assertExists()
+        // Said by a screen reader as it comes, without cutting in.
+        compose
+            .onNodeWithText("Getting ready…")
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+            )
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.4f, 0f..1f))).assertExists()
         compose.onNodeWithContentDescription("Back").performClick()
         assertEquals(1, back)
@@ -50,6 +63,27 @@ class OpeningBookTest {
         compose.mainClock.advanceTimeBy(GETTING_READY_MILLIS)
 
         compose.onNodeWithText("Getting ready…").assertExists()
+        compose
+            .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun `the page under a book that's opening is hidden from screen readers until it's open`() {
+        var opening by mutableStateOf<String?>("Starfall")
+        compose.setContent {
+            KendaiTheme {
+                OpeningOver(opening, progress = null, eink = false, onBack = {}) {
+                    Text("Call me Ishmael.")
+                }
+            }
+        }
+
+        compose.onNodeWithText("Starfall").assertExists()
+        compose.onNodeWithText("Call me Ishmael.").assertDoesNotExist()
+        opening = null
+        compose.onNodeWithText("Starfall").assertDoesNotExist()
+        compose.onNodeWithText("Call me Ishmael.").assertExists()
     }
 
     private companion object {

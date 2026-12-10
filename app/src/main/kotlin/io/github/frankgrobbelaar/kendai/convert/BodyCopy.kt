@@ -21,32 +21,42 @@ import org.jsoup.parser.Tag
  * keeps, so nothing in it runs or fetches anything. An element it doesn't keep gives way to what's
  * in it, as a form, a video or one whose name has a namespace prefix does, leaving its id on an
  * empty span for links to find, unless it's one that goes with what's in it, as a script or a frame
- * does; but a checkbox, as a task list has, shows as ☐ or ☑. Comments go, as do the attributes it
- * doesn't keep, styles that would fetch something ([DocumentStyles.inAttribute]), and a direction
- * or a language a browser wouldn't read as one ([directionOf], [languageTagOf]).
+ * does; but a checkbox, as a task list has, shows as a box ([taskBox]). Comments go, as do the
+ * attributes it doesn't keep, styles that would fetch something ([DocumentStyles.inAttribute]), and
+ * a direction or a language a browser wouldn't read as one ([directionOf], [languageTagOf]).
  *
  * A link stays one if it leads to the web, an email address or a place in the document, which is
  * pointed at its chapter later. Any other, and an anchor that leads nowhere, becomes a span, or a
  * div if it holds blocks ([deadLinkName]), keeping its id and what's in it: Readium takes a tap on
- * any `<a>` for a link's, so it wouldn't turn the page. A picture comes from the document's own
- * folder, packed into the book, or is a `data:` one of a kind that only shows itself
- * ([isRasterData]); any other leaves its words. SVG and MathML, and HTML inside them, say which
- * language they're in, so XHTML draws them.
+ * any `<a>` for a link's, so it wouldn't turn the page. A footnote's link back points up
+ * ([backLink]). A picture comes from the document's own folder, packed into the book, or is a
+ * `data:` one of a kind that only shows itself ([isRasterData]); any other leaves its words. SVG
+ * and MathML, and HTML inside them, say which language they're in, so XHTML draws them.
  */
 internal class BodyCopy(
-    folder: File,
+    /**
+     * The document's folder, where the pictures it shows are; null for a drawing's copy, which
+     * shows none from files, so a drawing can't show itself, or a picture that's never packed.
+     */
+    folder: File?,
     /** The document's file's name, which a link to a place in the document may give. */
     private val fileName: String,
     /** Told how far the copy has got, from 0 to 1. */
     private val progress: (Float) -> Unit,
 ) {
-    private val found = DocumentPictures(folder)
+    private val found = folder?.let { DocumentPictures(it, ::tick) }
     private var elements = 1
     private var copied = 0
 
+    /** How many characters of attributes have been checked since the copy last told how far. */
+    private var checked = 0
+
     /** The pictures the copy shows, packed into the book as they were met. */
     val pictures: List<Resource>
-        get() = found.packed
+        get() = found?.packed.orEmpty()
+
+    /** Tells again how far the copy has got, as a long step, such as a drawing's, goes on. */
+    private fun tick() = progress(copied.toFloat() / elements)
 
     /** A copy of [body], in a page of its own, written as XHTML. */
     fun of(body: Element): Element {
@@ -68,11 +78,9 @@ internal class BodyCopy(
             // aren't copied: XML refuses comments HTML allows, such as one holding "--". An <xmp>
             // holds data too, but shows it: its markup, as it's written.
             when (node) {
-                is TextNode -> into.appendChild(TextNode(asText(node.wholeText)))
+                is TextNode -> into.appendChild(TextNode(node.wholeText))
                 is DataNode ->
-                    if (from.normalName() == "xmp") {
-                        into.appendChild(TextNode(asText(node.wholeData)))
-                    }
+                    if (from.normalName() == "xmp") into.appendChild(TextNode(node.wholeData))
                 is Element -> copy(node, into)
             }
         }
@@ -93,15 +101,25 @@ internal class BodyCopy(
         }
     }
 
-    /** What a dropped [element] leaves: nothing, but a checkbox, which shows as ☐ or ☑. */
+    /** What a dropped [element] leaves: nothing, but a checkbox, which shows as a box. */
     private fun dropped(element: Element, markup: Markup, into: Element) {
         val checkbox =
             markup === Markup.HTML &&
                 element.normalName() == "input" &&
                 element.attr("type").trim().equals("checkbox", ignoreCase = true)
-        if (checkbox) {
-            into.appendChild(TextNode(asText(if (element.hasAttr("checked")) "☑" else "☐")))
-        }
+        if (checkbox) taskBox(done = element.hasAttr("checked"), into)
+    }
+
+    /**
+     * A task's box, ticked if it's [done], at the end of [into]: drawn by kendai's style in the
+     * page's colour, so every reader shows the same, rather than as a character a font can draw as
+     * an emoji; and said in words, rather than as the name of a character.
+     */
+    private fun taskBox(done: Boolean, into: Element) {
+        val box = start("span", Markup.HTML, into).attributes()
+        box.put("class", if (done) "$TASK $TASK_DONE" else TASK)
+        box.put("role", "img")
+        box.put("aria-label", if (done) "Done" else "Not done")
     }
 
     /** What's in [element], which gives way to it, after its id, on an empty span, if it's HTML. */
@@ -163,13 +181,19 @@ internal class BodyCopy(
      */
     private fun attributes(from: Element, markup: Markup, to: Element) {
         for (attribute in from.attributes()) {
+            // A drawing's paths can be long: checking a thousand elements' could take a while.
+            checked += attribute.value.length
+            if (checked >= TICK_CHARS) {
+                checked = 0
+                tick()
+            }
             val name = markup.attribute(attribute.key) ?: continue
             val value =
                 when {
                     name == "dir" -> directionOf(attribute.value)
                     name == "lang" -> languageTagOf(attribute.value)
                     name == "style" || markup === Markup.SVG ->
-                        DocumentStyles.inAttribute(attribute.value)
+                        DocumentStyles.inAttribute(attribute.value, ::tick)
                     else -> attribute.value
                 }
             if (value != null) to.attributes().put(name, value)
@@ -191,7 +215,29 @@ internal class BodyCopy(
         val anchor = a.attr("name")
         if (copy.id().isEmpty() && anchor.isNotBlank()) copy.attributes().put("id", anchor)
         copyChildren(a, copy)
+        if (a.isBackLink()) backLink(a, copy)
     }
+
+    /**
+     * A footnote's [copy] of its link [back] to where it's cited, its ↩ an ↑, which no font draws
+     * as an emoji, as Android's do the ↩, keeping the words [back] says it in, if it does.
+     */
+    private fun backLink(back: Element, copy: Element) {
+        val label = back.attr("aria-label").trim()
+        if (label.isNotEmpty()) copy.attributes().put("aria-label", label)
+        for (text in copy.allElements.flatMap { it.textNodes() }) {
+            text.text(RETURN.replace(text.wholeText, UP))
+        }
+    }
+
+    /**
+     * Whether this link leads from a footnote back to where it's cited, as commonmark, GitHub,
+     * Pandoc, kramdown and others mark one.
+     */
+    private fun Element.isBackLink(): Boolean =
+        hasAttr("data-footnote-backref") ||
+            attr("role").trim().equals("doc-backlink", ignoreCase = true) ||
+            classNames().any { it in BACK_LINKS }
 
     /**
      * Where a link to [url] leads in the book: to the web or an email address, as it is; to a place
@@ -213,7 +259,7 @@ internal class BodyCopy(
      */
     private fun picture(img: Element, into: Element) {
         val src = urlOf(img.attr("src"))
-        val shown = if (isRasterData(src)) src else found.nameOf(src)
+        val shown = if (isRasterData(src)) src else found?.nameOf(src)
         if (shown == null) {
             into.appendChild(TextNode(img.attr("alt")))
         } else {
@@ -246,19 +292,30 @@ internal class BodyCopy(
 
         /** The parts of a drawing that are words, as their tags read in lower case. */
         val WORDS = setOf("text", "tspan", "textpath")
+
+        /** The classes of a footnote's link back, as tools that write footnotes give it. */
+        val BACK_LINKS = setOf("footnote-backref", "footnote-back", "reversefootnote")
+
+        /** A ↩, which Android's fonts draw as an emoji, as it is or asked for as text or emoji. */
+        val RETURN = Regex("""↩[\x{FE0E}\x{FE0F}]?""")
+        const val UP = "↑"
     }
 }
 
 /**
  * The pictures a document shows from its own [folder], or a folder in it, packed into the book as
- * they're met: those of a kind [pictureTypeOf] tells as they are, and SVG drawings as [drawingOf]
- * copies them. A document's pictures from anywhere else, as on the web, can't come into the book.
- * Each is read again as the book is packed, so they needn't all be in memory at once.
+ * they're met: those of a kind [pictureTypeOf] tells as they are, read again as the book is packed,
+ * so they needn't all be in memory at once; and SVG drawings as [drawingOf] copies them, once, kept
+ * until then, up to [MAX_KEPT_DRAWING_BYTES] of them. A document's pictures from anywhere else, as
+ * on the web, can't come into the book. Reading a drawing tells [tick] as it goes.
  */
-private class DocumentPictures(private val folder: File) {
+private class DocumentPictures(folder: File, private val tick: () -> Unit) {
     private val root = folder.canonicalFile
     private val names = mutableMapOf<File, String?>()
     val packed = mutableListOf<Resource>()
+
+    /** How many bytes the drawings kept for packing come to. */
+    private var kept = 0L
 
     /** The name in the book of the picture at [src], or null if it can't come into the book. */
     fun nameOf(src: String): String? {
@@ -281,50 +338,43 @@ private class DocumentPictures(private val folder: File) {
         }
     }
 
-    /** Packs [picture], if it is one, telling what it is from its first bytes. */
+    /**
+     * Packs [picture], if it's one a book shows, telling what it is from its first bytes, and its
+     * name in the book; or null if it's none, or too big, or can't be read.
+     */
     private fun pack(picture: File): String? {
-        val type = typeOf(picture) ?: return null
-        val name = "images/picture-${packed.size + 1}.${extensionOf(type)}"
-        packed += Resource(name, type) { bytesOf(picture, type) }
-        return name
+        val resource =
+            try {
+                resourceOf(picture)
+            } catch (_: IOException) {
+                null
+            }
+        return resource?.let { (type, read) ->
+            "images/picture-${packed.size + 1}.${extensionOf(type)}"
+                .also {
+                    packed += Resource(it, type, read)
+                }
+        }
     }
 
-    /**
-     * What kind of picture [picture] is, or null if it's none a book shows, or too big to read, or
-     * can't be read: one [pictureTypeOf] tells, or an SVG file with a drawing a book can take.
-     */
-    private fun typeOf(picture: File): String? =
-        try {
-            picture
-                .takeIf { it.length() <= MAX_ENTRY_BYTES }
-                ?.inputStream()
-                ?.use { it.readUpTo(HEAD) }
-                ?.let { head ->
-                    pictureTypeOf(head)
-                        ?: DRAWING.takeIf {
-                            picture.extension.equals("svg", ignoreCase = true) &&
-                                drawingIn(picture) != null
-                        }
+    /** What kind of picture [picture] is, and how its bytes are read as it's packed. */
+    private fun resourceOf(picture: File): Pair<String, () -> ByteArray>? {
+        if (picture.length() > MAX_ENTRY_BYTES) return null
+        val head = picture.inputStream().use { it.readUpTo(HEAD) }
+        val type = pictureTypeOf(head)
+        if (type != null) {
+            return type to
+                {
+                    bytesIn(picture) ?: throw IOException("${picture.name} is too big now")
                 }
-        } catch (_: IOException) {
-            null
         }
-
-    /**
-     * [picture]'s bytes as they're packed, a drawing's as [drawingOf] copies it. Throws an
-     * IOException if it's grown past what a book holds since it was found, or can't be read, or no
-     * longer draws anything a book can take.
-     */
-    private fun bytesOf(picture: File, type: String): ByteArray =
-        if (type == DRAWING) {
-            drawingIn(picture) ?: throw IOException("${picture.name} draws nothing a book takes")
-        } else {
-            bytesIn(picture) ?: throw IOException("${picture.name} is too big now")
-        }
-
-    /** The drawing in the SVG file [picture], as [drawingOf] copies it, if a book can take it. */
-    private fun drawingIn(picture: File): ByteArray? =
-        bytesIn(picture)?.let { drawingOf(PlainText.htmlTextOf(it), folder) }
+        if (!picture.extension.equals("svg", ignoreCase = true)) return null
+        val drawing =
+            bytesIn(picture)?.let { drawingOf(PlainText.htmlTextOf(it), tick) } ?: return null
+        if (kept + drawing.size > MAX_KEPT_DRAWING_BYTES) return null
+        kept += drawing.size
+        return DRAWING to { drawing }
+    }
 
     /** [picture]'s bytes, or null if there are more than a book's file can hold. */
     private fun bytesIn(picture: File): ByteArray? =
@@ -354,34 +404,45 @@ private class DocumentPictures(private val folder: File) {
 /**
  * The drawing an SVG file's [text] holds, as a book can take it: parsed as a page is, but with no
  * more than [MAX_DRAWING_ELEMENTS] elements, and copied through the same allow-list as a page's
- * drawings, from [folder], with the file's own styles, as far as [DocumentStyles] keeps them; then
- * written as UTF-8, if it's no bigger than a book's file can be, and XML a reader's parser reads,
- * as a page has to be. Null if it holds none, or is too big, or wouldn't be XML.
+ * drawings, with the file's own styles, as far as [DocumentStyles] keeps them, but no pictures from
+ * files; then written as [writtenDrawing] writes it. Null if it holds none, or can't be written.
+ * Tells [tick] as it goes, every step of the way, so Cancel holds even for a big one.
  */
-private fun drawingOf(text: String, folder: File): ByteArray? {
+private fun drawingOf(text: String, tick: () -> Unit): ByteArray? {
     val file =
         try {
-            DocumentConverter.pageOf(text, most = MAX_DRAWING_ELEMENTS)
+            DocumentConverter.pageOf(text, most = MAX_DRAWING_ELEMENTS) { tick() }
         } catch (_: ConvertException) {
             return null
         }
-    val styles = DocumentStyles.of(file)
+    val styles = DocumentStyles.of(file, tick = tick)
     // The drawing alone is copied, as a page's body is, so nothing else in the file comes with it.
     val svg = file.body().selectFirst("svg") ?: return null
-    val copy = BodyCopy(folder, "") {}.of(Element("div").appendChild(svg))
+    val copy = BodyCopy(null, "") { tick() }.of(Element("div").appendChild(svg))
     if (styles.isNotEmpty()) {
         val style =
             Element(Tag.valueOf("style", Markup.SVG.namespace, ParseSettings.preserveCase), "")
         copy.child(0).prependChild(style.appendChild(TextNode(styles)))
     }
-    val written = BoundedText(MAX_ENTRY_BYTES)
+    return writtenDrawing(copy, tick)
+}
+
+/**
+ * The drawing [copy] holds, written as UTF-8, if it's no bigger than a book's file can be, and XML
+ * a reader's parser reads, as a page has to be, whose sheets, as that parser reads them, fetch
+ * nothing; else null. Tells [tick] as it goes.
+ */
+private fun writtenDrawing(copy: Element, tick: () -> Unit): ByteArray? {
+    val written = BoundedText(MAX_ENTRY_BYTES, tick)
     try {
         copy.html(written)
     } catch (_: BoundedText.Full) {
         return null
     }
-    val drawing = Xhtml.withoutRefused(written.toString())
-    return drawing.toByteArray().takeIf { it.size <= MAX_ENTRY_BYTES && Xhtml.isXml(drawing) }
+    val drawing = Xhtml.withoutRefused(written.toString(), tick)
+    // Its sheets are checked as they're written, as joined sheets could make what neither had.
+    val safe = Xhtml.sheetsIn(drawing, tick)?.none { DocumentStyles.fetches(it, tick) } == true
+    return if (safe) drawing.toByteArray().takeIf { it.size <= MAX_ENTRY_BYTES } else null
 }
 
 /**
@@ -409,36 +470,33 @@ internal fun directionOf(dir: String): String? = DIRECTIONS.firstOrNull {
 
 /**
  * [lang] if it's written as a language tag, as `en`, `en-GB` or `zh-Hant-TW` are, of at most the 35
- * characters BCP 47 asks readers to take, or else null.
+ * characters BCP 47 asks readers to take, or else null. One written with underscores, as Java
+ * writes `en_GB`, is read with hyphens, as Readium has read them.
  */
 internal fun languageTagOf(lang: String): String? =
-    lang.trim().takeIf { it.length <= MAX_LANGUAGE_TAG && LANGUAGE_TAG.matches(it) }
-
-/**
- * [text] with each ☐, ☑ and ↩ in it drawn as text, in the page's colour, rather than as an emoji,
- * as Android draws them: each followed by the mark that asks for that, unless it says already how
- * it's drawn.
- */
-private fun asText(text: String): String {
-    if (text.none { it in EMOJI_LIKE }) return text
-    return buildString(text.length + 1) {
-        for ((i, character) in text.withIndex()) {
-            append(character)
-            val next = text.getOrNull(i + 1)
-            if (character in EMOJI_LIKE && next != AS_TEXT && next != AS_EMOJI) append(AS_TEXT)
-        }
+    lang.trim().replace('_', '-').takeIf {
+        it.length <= MAX_LANGUAGE_TAG && LANGUAGE_TAG.matches(it)
     }
-}
 
 /**
- * The most elements an SVG file's drawing can have, which is read whole, once as it's found and
- * again as it's packed, while the document's chapters are in memory: a tenth of a page's
- * ([MAX_ELEMENTS]), which takes 17 MB or so at most. Maps and charts have a few thousand.
+ * The most elements an SVG file's drawing can have, which is read whole as it's found, while the
+ * document's page is in memory: a tenth of a page's ([MAX_ELEMENTS]), which takes 17 MB or so at
+ * most. Maps and charts have a few thousand.
  */
 internal const val MAX_DRAWING_ELEMENTS = 25_000
 
+/**
+ * The most bytes a document's drawings, kept from when they're read until the book is packed, can
+ * come to; a drawing past them leaves its words. Two of the biggest a book's file can hold.
+ */
+internal const val MAX_KEPT_DRAWING_BYTES = 2L * MAX_ENTRY_BYTES
+
 /** The class of an old page's centred block, which kendai's style centres. */
 internal const val CENTRED = "kendai-centre"
+
+/** The classes of a task's box, which kendai's style draws, and of a done task's, ticked. */
+internal const val TASK = "kendai-task"
+internal const val TASK_DONE = "kendai-task-done"
 
 private val OUTSIDE = Regex("^(https?|mailto):", RegexOption.IGNORE_CASE)
 private val SCHEME = Regex("^[a-z][a-z0-9+.-]*:", RegexOption.IGNORE_CASE)
@@ -449,10 +507,3 @@ private const val MAX_LANGUAGE_TAG = 35
 
 /** A language tag's shape: a language, then subtags, as for a script, a region or a variant. */
 private val LANGUAGE_TAG = Regex("[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*")
-
-/** The characters Android draws as emoji unless asked not to. */
-private const val EMOJI_LIKE = "☐☑↩"
-
-/** What asks for the character before it to be drawn as text, or as an emoji. */
-private val AS_TEXT = Char(0xFE0E)
-private val AS_EMOJI = Char(0xFE0F)

@@ -22,10 +22,12 @@ internal object PlainText {
      * generators and notes apps write it: YAML between `---` lines, the second of which can be
      * `...`, or TOML between `+++` lines. Front matter starts with a key, or ends at once, and each
      * of its lines reads as its language's ([FrontMatter]), so a document that starts with a rule
-     * keeps it, and what follows. Its title is a `title` on a line of its own, plain or quoted.
+     * keeps it, and what follows. Its title is a `title` on a line of its own, plain or quoted. If
+     * the document [goesOn] past [text], as when only its start is read, front matter that isn't
+     * closed in it may be later, so it counts, with nothing after it yet.
      */
-    fun markdownOf(text: String): Markdown {
-        val found = FrontMatter.YAML.at(text) ?: FrontMatter.TOML.at(text)
+    fun markdownOf(text: String, goesOn: Boolean = false): Markdown {
+        val found = FrontMatter.YAML.at(text, goesOn) ?: FrontMatter.TOML.at(text, goesOn)
         if (found == null) return Markdown(null, text)
         val (lines, end) = found
         val title = TITLE_KEY.find(lines)?.groupValues?.get(1)?.let(::scalarOf)
@@ -244,15 +246,17 @@ private class FrontMatter(
 ) {
     /**
      * The front matter of this language [text] starts with, as its lines, and where what follows it
-     * starts; or null if it doesn't start with any.
+     * starts; or null if it doesn't start with any. If the document [goesOn] past [text], front
+     * matter still open at its end counts, to its end.
      */
-    fun at(text: String): Pair<String, Int>? {
+    fun at(text: String, goesOn: Boolean = false): Pair<String, Int>? {
         val (opening, start) = lineAt(text, 0) ?: return null
         if (opening.trimEnd(' ', '\t') != fence) return null
         val lines = StringBuilder()
         var at = start
         while (true) {
-            val (line, next) = lineAt(text, at) ?: return null
+            val (line, next) =
+                lineAt(text, at) ?: return if (goesOn) lines.toString() to text.length else null
             if (line.trimEnd(' ', '\t') in close) return lines.toString() to next
             val reads = if (lines.isEmpty()) first else other
             if (!reads.matches(line)) return null

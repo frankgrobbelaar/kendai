@@ -88,7 +88,10 @@ internal const val KENDAI_STYLES = """<link rel="stylesheet" type="text/css" hre
 
 /** Packs a [WebBook] as an EPUB 3, with an EPUB 2 table of contents for older readers. */
 internal object EpubPacker {
-    /** Packs [book] into [to], telling [progress] how far it got, from 0 to 1, after each file. */
+    /**
+     * Packs [book] into [to], telling [progress] how far it got, from 0 to 1, after each file, and
+     * again as a big one is packed.
+     */
     fun pack(
         book: WebBook,
         to: File,
@@ -106,23 +109,25 @@ internal object EpubPacker {
     ) {
         val files = (book.chapters.size + book.resources.size).coerceAtLeast(1)
         var packed = 0
+        // Told again as a big file is packed, a step at a time, so Cancel holds.
+        val again = { progress(packed.toFloat() / files) }
         val next = {
             packed++
-            progress(packed.toFloat() / files)
+            again()
         }
         ZipOutputStream(to).use { zip ->
             // The mimetype comes first and uncompressed, so a reader can tell what the file is.
             zip.stored(MIMETYPE, "application/epub+zip".toByteArray())
-            zip.deflated("META-INF/container.xml", CONTAINER)
-            zip.deflated("$ROOT/content.opf", packageDocument(book, modified))
-            zip.deflated("$ROOT/nav.xhtml", navigation(book))
-            zip.deflated("$ROOT/toc.ncx", ncx(book))
-            zip.deflated("$ROOT/style.css", STYLE + book.style)
+            zip.deflated("META-INF/container.xml", CONTAINER, again)
+            zip.deflated("$ROOT/content.opf", packageDocument(book, modified), again)
+            zip.deflated("$ROOT/nav.xhtml", navigation(book), again)
+            zip.deflated("$ROOT/toc.ncx", ncx(book), again)
+            zip.deflated("$ROOT/style.css", STYLE + book.style, again)
             if (book.cover != null && book.coverPage) {
-                zip.deflated("$ROOT/$COVER_PAGE", coverPage(book.cover, book.details))
+                zip.deflated("$ROOT/$COVER_PAGE", coverPage(book.cover, book.details), again)
             }
             for (chapter in book.chapters) {
-                zip.deflated("$ROOT/${chapter.name}", page(chapter, book.details))
+                zip.deflated("$ROOT/${chapter.name}", page(chapter, book.details), again)
                 next()
             }
             for (resource in book.resources) {
@@ -133,7 +138,7 @@ internal object EpubPacker {
                 ) {
                     zip.stored("$ROOT/${resource.name}", bytes)
                 } else {
-                    zip.deflated("$ROOT/${resource.name}", bytes)
+                    zip.deflated("$ROOT/${resource.name}", bytes, again)
                 }
                 next()
             }
@@ -297,13 +302,17 @@ ${chapter.body}
 """
     }
 
-    private fun ZipOutputStream.deflated(name: String, text: String) {
-        deflated(name, text.toByteArray())
+    private fun ZipOutputStream.deflated(name: String, text: String, tick: () -> Unit) {
+        deflated(name, text.toByteArray(), tick)
     }
 
-    private fun ZipOutputStream.deflated(name: String, bytes: ByteArray) {
+    /** Packs [bytes] as [name], compressed a [CHUNK] at a time, telling [tick] after each. */
+    private fun ZipOutputStream.deflated(name: String, bytes: ByteArray, tick: () -> Unit) {
         putNextEntry(ZipEntry(name))
-        write(bytes)
+        for (start in bytes.indices step CHUNK) {
+            write(bytes, start, minOf(CHUNK, bytes.size - start))
+            tick()
+        }
         closeEntry()
     }
 
@@ -323,6 +332,9 @@ ${chapter.body}
     /** 3 for 3.0, and 2.5 as it is. */
     private fun number(value: Double): String =
         if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
+
+    /** How much of a file is compressed between reports of how far packing has got. */
+    private const val CHUNK = 1024 * 1024
 
     private const val MIMETYPE = "mimetype"
     private const val ROOT = "OEBPS"

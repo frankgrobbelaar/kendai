@@ -90,6 +90,7 @@ import org.readium.r2.shared.publication.page
 import org.readium.r2.shared.publication.services.positionsByReadingOrder
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.data.ReadException
+import org.readium.r2.shared.util.use
 
 /**
  * The reader's screen: opening, a book that couldn't be opened, or a book being read, each in the
@@ -102,7 +103,10 @@ sealed interface ReaderUiState {
     /** The book opening, shown by its [title] until it's on the page. */
     data class Opening(
         val title: String = "",
-        /** How far converting it has got, from 0 to 1, to a hundredth, if it's being converted. */
+        /**
+         * How far converting it has got, from 0 to 1, if it's being converted: to a hundredth, or
+         * to a tenth in e-ink mode, so the screen redraws less.
+         */
         val progress: Float? = null,
         override val look: ReadingLook = ReadingLook(),
         override val eink: Boolean = false,
@@ -202,13 +206,19 @@ class ReaderViewModel(
     /** Where the jumps are kept while Android stops kendai in the background. */
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
-    private val mutableState =
-        MutableStateFlow<ReaderUiState>(
-            ReaderUiState.Opening(title = book.title.ifBlank { book.name })
-        )
+    /**
+     * The book's title, as the library has it, shown as it opens and once it's open, so it doesn't
+     * change under the reader's eyes, as the title the book gives itself could.
+     */
+    private val title = book.title.ifBlank { book.name }
+
+    private val mutableState = MutableStateFlow<ReaderUiState>(ReaderUiState.Opening(title))
     val state: StateFlow<ReaderUiState> = mutableState.asStateFlow()
 
     private var publication: Publication? = null
+
+    /** The book's files Readium couldn't find or read, as [BookOpener] tells them. */
+    private val unreadable = MutableStateFlow<Set<Url>>(emptySet())
 
     /** The reader's bookmarks in the book, each placed as finely as its chapter allows. */
     val bookmarks = Bookmarking(marks, book.fingerprint, appScope, place = ::placedFinely)
@@ -291,7 +301,7 @@ class ReaderViewModel(
 
     private suspend fun open() {
         // Converting the book stops if the reader is left; a book that opens meanwhile is closed.
-        val opening = opener.open(book.path, ::converting)
+        val opening = opener.open(book.path, failed = ::unreadableAt, progress = ::converting)
         if (!currentCoroutineContext().isActive) {
             (opening as? Opening.Ready)?.book?.close()
             return
@@ -302,12 +312,15 @@ class ReaderViewModel(
         val bookPages = Pages(opened.positionsByReadingOrder())
         val resources = opened.readingOrder.map { it.url().removeFragment() }
         val place = places.of(book.fingerprint)?.let { bookPages.placeOf(it, resources) }
+        val start = place?.href?.removeFragment() ?: resources.firstOrNull()
         val choices = settings.choices.first()
         val eink = choices.einkMode.isOn(einkScreen)
         val reflowable = ReflowableWebRenditionFactory(application, opened, ReaderConfiguration)
         val fixed = FixedWebRenditionFactory(application, opened, FixedConfiguration)
         val rendition =
             when {
+                // The page the book opens at never shows if it can't be read.
+                start != null && !canStart(opened, start) -> null
                 reflowable != null -> reflowed(reflowable, place, choices, eink)
                 fixed != null -> fixed(fixed, place, opened)
                 else -> return fail(OpenFailure.NotYet)
@@ -317,7 +330,7 @@ class ReaderViewModel(
         webViews.ready()
         mutableState.value =
             ReaderUiState.Reading(
-                    title = opened.metadata.title?.takeIf { it.isNotBlank() } ?: book.name,
+                    title = title,
                     rendition = rendition,
                     contents = contentsOf(opened.tableOfContents, opened.readingOrder, bookPages),
                     whereabouts = Whereabouts(pages = bookPages.total),
@@ -327,6 +340,32 @@ class ReaderViewModel(
                     jumps = jumpsKept(savedState[KEPT_JUMPS], ::locatorOf),
                 )
                 .following(choices.defaults)
+        if (start != null) viewModelScope.launch { failOnceUnreadable(start) }
+        listMarks(opened, resources, bookPages)
+    }
+
+    /** Keeps [url] as a file of the book that Readium couldn't find or read. */
+    private fun unreadableAt(url: Url) = unreadable.update { it + url.removeFragment() }
+
+    /**
+     * Whether the start of the page at [url] can be read from [opened]. Readium's reader says
+     * nothing of a page it couldn't load, so a book that opens at one would be getting ready for
+     * ever.
+     */
+    private suspend fun canStart(opened: Publication, url: Url): Boolean =
+        withContext(Dispatchers.IO) { opened.get(url)?.use { it.read(0L..0L).isSuccess } == true }
+
+    /**
+     * Fails the book as damaged if its page at [start] can't be read past its start, as Readium's
+     * reader loads it, before the reader has said where it is ([canStart]).
+     */
+    private suspend fun failOnceUnreadable(start: Url) {
+        unreadable.first { files -> files.any { it.isEquivalent(start) } }
+        if (!located) fail(OpenFailure.Damaged)
+    }
+
+    /** Lists the reader's bookmarks and highlights in [opened] as they change, while it's open. */
+    private suspend fun listMarks(opened: Publication, resources: List<Url>, bookPages: Pages) =
         coroutineScope {
             launch {
                 bookmarks.all.collect { bookmarks ->
@@ -347,7 +386,6 @@ class ReaderViewModel(
                 }
             }
         }
-    }
 
     /**
      * The book's text reflowed in the look [choices] give, at [place], in pages or scrolling as
@@ -399,10 +437,20 @@ class ReaderViewModel(
             }
     }
 
-    /** Shows how far converting the book has got, to a hundredth, while it opens. */
+    /** Shows how far converting the book has got while it opens ([shownOf]). */
     private fun converting(done: Float) {
-        val shown = floor(done * HUNDREDTHS) / HUNDREDTHS
-        mutableState.update { if (it is ReaderUiState.Opening) it.copy(progress = shown) else it }
+        mutableState.update {
+            if (it is ReaderUiState.Opening) it.copy(progress = shownOf(done, it.eink)) else it
+        }
+    }
+
+    /**
+     * How far [done] a book opening shows it's got: to a hundredth, or to a tenth in [eink] mode,
+     * where the line showing it redraws the screen each time it moves.
+     */
+    private fun shownOf(done: Float, eink: Boolean): Float {
+        val steps = if (eink) TENTHS else HUNDREDTHS
+        return floor(done * steps) / steps
     }
 
     private fun fail(why: OpenFailure) {
@@ -670,7 +718,8 @@ class ReaderViewModel(
     private fun ReaderUiState.withChoices(choices: Choices, eink: Boolean): ReaderUiState {
         val look = choices.reading
         return when (this) {
-            is ReaderUiState.Opening -> copy(look = look, eink = eink)
+            is ReaderUiState.Opening ->
+                copy(look = look, eink = eink, progress = progress?.let { shownOf(it, eink) })
             is ReaderUiState.Failed -> copy(look = look, eink = eink)
             is ReaderUiState.Reading -> {
                 val shown =
@@ -802,5 +851,9 @@ private fun foundRowOf(found: Found, contents: List<ContentsItem>, pages: Pages)
 /** The key the jumps Back can undo are kept under. */
 private const val KEPT_JUMPS = "jumps"
 
-/** How finely the reader shows how far converting a book has got: to a hundredth. */
+/**
+ * How finely the reader shows how far converting a book has got: to a hundredth, or a tenth in
+ * e-ink mode.
+ */
 private const val HUNDREDTHS = 100f
+private const val TENTHS = 10f

@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -47,9 +52,30 @@ import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
 import kotlinx.coroutines.delay
 
 /**
+ * The book's [page], and, while it's [opening], the book's title, over it ([OpeningBook]), with how
+ * far it's got: the page Readium is making ready is hidden from screen readers too until then, so
+ * they read only what shows. It's the same page throughout, so nothing on it is made again as the
+ * title lifts.
+ */
+@Composable
+internal fun OpeningOver(
+    opening: String?,
+    progress: Float?,
+    eink: Boolean,
+    onBack: () -> Unit,
+    page: @Composable () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        val hidden = if (opening != null) Modifier.clearAndSetSemantics {} else Modifier
+        Box(Modifier.fillMaxSize().then(hidden)) { page() }
+        if (opening != null) OpeningBook(opening, progress, eink, onBack)
+    }
+}
+
+/**
  * A book opening: its [title] and the way back at once, and, if it's still opening a moment later,
- * that it's getting ready, with how far converting it has got, if it's being converted. It covers
- * the page being made ready under it, taps and all.
+ * that it's getting ready, said by a screen reader as it comes, with how far converting it has got,
+ * if it's being converted. It covers the page being made ready under it, taps and all.
  */
 @Composable
 internal fun OpeningBook(
@@ -88,6 +114,7 @@ internal fun OpeningBook(
                     text = stringResource(R.string.reader_getting_ready),
                     color = colors.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 if (progress != null) {
                     ProgressLine(

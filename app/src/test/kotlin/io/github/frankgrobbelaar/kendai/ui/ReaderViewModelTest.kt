@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
+import io.github.frankgrobbelaar.kendai.EinkMode
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
@@ -33,9 +34,15 @@ import io.github.frankgrobbelaar.kendai.ui.reader.Selected
 import io.github.frankgrobbelaar.kendai.ui.reader.exportText
 import io.github.frankgrobbelaar.kendai.ui.reader.page
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import kotlin.math.abs
+import kotlin.math.round
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -149,7 +156,6 @@ class ReaderViewModelTest {
 
         val reading = reader.reading()
 
-        assertEquals("Moby-Dick", reading.title)
         val reflowed = reading.rendition as Rendition.Reflowed
         assertEquals(false, reflowed.scroll)
         assertEquals(ReadingTheme.Paper, reading.look.theme)
@@ -157,20 +163,58 @@ class ReaderViewModelTest {
     }
 
     @Test
-    fun `while a book opens, the reader shows it by the title the library gave it`() = readingTest {
-        val book = Samples.epub(File(folder.root, "Moby-Dick.epub"))
+    fun `the reader shows a book by the title the library gave it, opening and open`() =
+        readingTest {
+            val book = Samples.epub(File(folder.root, "Moby-Dick.epub"))
 
-        val titled = reader(book, title = "Moby-Dick; or, The Whale")
-        val untitled = reader(book)
+            val titled = reader(book, title = "Moby-Dick; or, The Whale")
+            val untitled = reader(book)
 
-        assertEquals(
-            "Moby-Dick; or, The Whale",
-            (titled.state.value as ReaderUiState.Opening).title,
-        )
-        assertEquals("Moby-Dick.epub", (untitled.state.value as ReaderUiState.Opening).title)
-        titled.reading()
-        untitled.reading()
-    }
+            assertEquals(
+                "Moby-Dick; or, The Whale",
+                (titled.state.value as ReaderUiState.Opening).title,
+            )
+            assertEquals("Moby-Dick.epub", (untitled.state.value as ReaderUiState.Opening).title)
+            // The same once it's open, whatever the book itself says.
+            assertEquals("Moby-Dick; or, The Whale", titled.reading().title)
+            assertEquals("Moby-Dick.epub", untitled.reading().title)
+        }
+
+    @Test
+    fun `a book whose first page can't be read says it's damaged, rather than getting ready`() =
+        readingTest {
+            val spoilt = spoilt(Samples.epub(File(folder.root, "Spoilt.epub")))
+            val missing = withoutFirstChapter(Samples.epub(File(folder.root, "Missing.epub")))
+
+            for (book in listOf(spoilt, missing)) {
+                assertEquals(
+                    ReaderUiState.Failed(OpenFailure.Damaged, book.name),
+                    reader(book).state.first { it !is ReaderUiState.Opening },
+                )
+            }
+        }
+
+    @Test
+    fun `in e-ink mode, how far a conversion has got goes up in tenths, so it redraws less`() =
+        readingTest {
+            settings.setEinkMode(EinkMode.On)
+            val notes = (1..20_000).joinToString("\n\n") { "Paragraph $it." }
+            val reader = reader(Samples.text(File(folder.root, "Notes.md"), notes))
+            val shown = mutableListOf<Float>()
+            backgroundScope.launch {
+                reader.state.collect { state ->
+                    (state as? ReaderUiState.Opening)?.takeIf { it.eink }?.progress?.let(shown::add)
+                }
+            }
+
+            reader.reading()
+
+            assertTrue(shown.isNotEmpty())
+            assertTrue(
+                shown.toString(),
+                shown.all { abs(it * TENTHS - round(it * TENTHS)) < 1e-3f },
+            )
+        }
 
     @Test
     fun `a fixed-layout EPUB opens in its pages, as the book says it's read`() = readingTest {
@@ -551,7 +595,64 @@ class ReaderViewModelTest {
         )
     }
 
+    /** [epub] with its first chapter's bytes spoilt where they're kept, so it can't be read. */
+    private fun spoilt(epub: File): File {
+        val bytes = epub.readBytes()
+        val name = FIRST_CHAPTER.toByteArray()
+        // The chapter's local header: its signature, 26 bytes about it, its name, a field of
+        // extras, then its deflated bytes.
+        val header =
+            (0..bytes.size - LOCAL_HEADER - name.size).first { at ->
+                bytes.copyOfRange(at, at + LOCAL_SIGNATURE.size).contentEquals(LOCAL_SIGNATURE) &&
+                    bytes
+                        .copyOfRange(at + LOCAL_HEADER, at + LOCAL_HEADER + name.size)
+                        .contentEquals(name)
+            }
+        val extras =
+            (bytes[header + EXTRAS_LENGTH].toInt() and BYTE) or
+                ((bytes[header + EXTRAS_LENGTH + 1].toInt() and BYTE) shl Byte.SIZE_BITS)
+        val data = header + LOCAL_HEADER + name.size + extras
+        // A first block of a kind deflated data doesn't have.
+        bytes.fill(BYTE.toByte(), data, data + LOCAL_SIGNATURE.size)
+        epub.writeBytes(bytes)
+        return epub
+    }
+
+    /** [epub] without its first chapter, which its contents still list. */
+    private fun withoutFirstChapter(epub: File): File {
+        val kept =
+            ZipFile(epub).use { zip ->
+                zip.entries()
+                    .toList()
+                    .filter { it.name != FIRST_CHAPTER }
+                    .map { it.name to zip.getInputStream(it).readBytes() }
+            }
+        ZipOutputStream(epub.outputStream()).use { zip ->
+            for ((name, bytes) in kept) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return epub
+    }
+
     private companion object {
+        /** In tenths. */
+        const val TENTHS = 10f
+
+        /** Where a sample EPUB keeps its first chapter. */
+        const val FIRST_CHAPTER = "OEBPS/text.xhtml"
+
+        /**
+         * A ZIP file's local header: how it starts, how long it is, and where it says how long its
+         * extras are.
+         */
+        val LOCAL_SIGNATURE = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
+        const val LOCAL_HEADER = 30
+        const val EXTRAS_LENGTH = 28
+        const val BYTE = 0xFF
+
         const val SAVE_TRIES = 100
         const val SAVE_PAUSE_MILLIS = 10L
 

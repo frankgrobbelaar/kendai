@@ -42,8 +42,9 @@ internal class DocumentWriter(
     private var wrapped = 0
 
     fun write(): WebBook {
-        // The page's own styles go into the book's style sheet, after kendai's.
-        val styles = DocumentStyles.of(page)
+        // The page's own styles go into the book's style sheet, after kendai's, checked as they're
+        // written there.
+        val style = DocumentStyles.of(page, before = DOCUMENT_STYLE, tick = ::tick)
         val folder = file.absoluteFile.parentFile ?: File(".")
         val copy = BodyCopy(folder, file.name) { told(COPIED * it) }
         val body = copy.of(page.body())
@@ -73,7 +74,7 @@ internal class DocumentWriter(
             chapters = chapters,
             resources = copy.pictures,
             contents = contentsOf(parts, inParts, names, title),
-            style = DOCUMENT_STYLE + styles,
+            style = style,
         )
     }
 
@@ -177,7 +178,9 @@ internal class DocumentWriter(
      */
     private fun xhtmlOf(part: List<Leaf>, body: Element, attributes: String): String {
         fill(body, part)
-        val xhtml = Xhtml.withoutRefused(body.html())
+        // Written and read as it goes, a big chapter's every few thousand characters.
+        val written = BoundedText(Int.MAX_VALUE, ::tick).also { body.html(it) }
+        val xhtml = Xhtml.withoutRefused(written.toString(), ::tick)
         return if (Xhtml.isWellFormed(PageParts(KENDAI_STYLES, attributes, xhtml), ::tick)) xhtml
         else "<p>${escape(body.text().trim())}</p>"
     }
@@ -648,8 +651,8 @@ private const val IN_FRAGMENT =
     """ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+,;=:@/?"""
 
 /**
- * Kendai's few styles for what documents hold and books rarely do: tables and code, and an old
- * page's centred blocks.
+ * Kendai's few styles for what documents hold and books rarely do: tables and code, an old page's
+ * centred blocks, and a task's box, a tick drawn in it if it's done, each a line the page's colour.
  */
 private const val DOCUMENT_STYLE =
     """table { border-collapse: collapse; margin: 1em 0; }
@@ -658,4 +661,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 code, pre { font-family: monospace; }
 blockquote { margin: 1em 1.5em; }
 .$CENTRED { text-align: center; }
+.$TASK {
+  display: inline-block; position: relative; box-sizing: border-box; vertical-align: -0.1em;
+  width: 0.85em; height: 0.85em; border: 0.09em solid currentColor; border-radius: 0.15em;
+}
+.$TASK_DONE::after {
+  content: ""; position: absolute; left: 0.2em; top: 0.03em; width: 0.2em; height: 0.4em;
+  border: solid currentColor; border-width: 0 0.09em 0.09em 0; transform: rotate(45deg);
+}
 """

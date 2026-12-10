@@ -405,7 +405,7 @@ class DocumentShapesTest {
                     - [ ] Pack
                     - [x] Book
 
-                    A claim.[^1]
+                    A claim.[^1] Packed ☑, and back ↩.
 
                     [^1]: The source.
                     """
@@ -422,10 +422,25 @@ class DocumentShapesTest {
                     """<a href="http://www.example.org">www.example.org</a>."""
             ),
         )
-        // Each drawn as text, in the page's colour, rather than as an emoji.
-        val asText = Char(0xFE0E)
-        assertTrue(body, body.contains("<li>☐$asText Pack</li>"))
-        assertTrue(body, body.contains("<li>☑$asText Book</li>"))
+        // Boxes drawn in the page's colour, which every reader shows the same, and say in words.
+        assertTrue(
+            body,
+            body.contains(
+                """<li><span class="kendai-task" role="img" aria-label="Not done"></span> Pack</li>"""
+            ),
+        )
+        assertTrue(
+            body,
+            body.contains(
+                """<li><span class="kendai-task kendai-task-done" role="img" """ +
+                    """aria-label="Done"></span> Book</li>"""
+            ),
+        )
+        assertTrue(web.style, web.style.contains(".kendai-task {"))
+        assertTrue(web.style, web.style.contains(".kendai-task-done::after {"))
+        // An author's own characters are as they wrote them.
+        assertTrue(body, body.contains("Packed ☑, and back ↩."))
+        assertFalse(body, body.contains(Char(0xFE0E)))
         assertTrue(
             body,
             body.contains(
@@ -433,12 +448,35 @@ class DocumentShapesTest {
             ),
         )
         assertTrue(body, body.contains("""<li id="fn-1">"""))
+        // An arrow no font draws as an emoji, saying where it leads in words.
         assertTrue(
             body,
             body.contains(
-                """<a href="chapter-001.xhtml#fnref-1" class="footnote-backref">↩$asText</a>"""
+                """<a href="chapter-001.xhtml#fnref-1" class="footnote-backref" """ +
+                    """aria-label="Back to reference 1">↑</a>"""
             ),
         )
+    }
+
+    @Test
+    fun `footnotes' links back are arrows no font draws as an emoji, however they're written`() {
+        val web =
+            DocumentConverter.readHtml(
+                html(
+                    """<html><body><p>Words<a href="#fn1" id="ref1">1</a>.</p>""" +
+                        """<p id="fn1">A note. <a href="#ref1" class="footnote-back" """ +
+                        """role="doc-backlink">↩︎</a> """ +
+                        """<a href="#ref1" class="reversefootnote">↩</a> """ +
+                        """<a href="#ref1">↩</a></p></body></html>"""
+                )
+            )
+
+        val body = web.chapters.single().body
+        val back = """<a href="chapter-001.xhtml#ref1""""
+        assertTrue(body, body.contains("""$back class="footnote-back">↑</a>"""))
+        assertTrue(body, body.contains("""$back class="reversefootnote">↑</a>"""))
+        // A link that's no footnote's way back is as its author wrote it.
+        assertTrue(body, body.contains("""$back>↩</a>"""))
     }
 
     @Test
