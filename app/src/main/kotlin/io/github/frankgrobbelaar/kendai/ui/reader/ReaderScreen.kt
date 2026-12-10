@@ -281,11 +281,13 @@ fun ReaderScreen(
                 is ReaderUiState.Failed -> null
             }
         val progress = (state as? ReaderUiState.Opening)?.progress
+        // Once the book's open, Readium is making its page ready.
+        val makingPage = state is ReaderUiState.Reading
         Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            OpeningOver(opening, progress, state.eink, onBack) {
+            OpeningOver(opening, progress, makingPage, state.eink, onBack) {
                 when (state) {
                     is ReaderUiState.Opening -> Unit
-                    is ReaderUiState.Failed -> Failed(state.why, state.name, onBack)
+                    is ReaderUiState.Failed -> Failed(state.why, state.title, state.name, onBack)
                     is ReaderUiState.Reading -> Reading(state, actions, leaving, onBack)
                 }
             }

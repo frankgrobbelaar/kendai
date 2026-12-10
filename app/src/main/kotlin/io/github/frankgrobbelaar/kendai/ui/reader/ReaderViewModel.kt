@@ -112,8 +112,10 @@ sealed interface ReaderUiState {
         override val eink: Boolean = false,
     ) : ReaderUiState
 
+    /** The book couldn't be opened: why, by its [title] in the library, naming its file, [name]. */
     data class Failed(
         val why: OpenFailure,
+        val title: String,
         val name: String,
         override val look: ReadingLook = ReadingLook(),
         override val eink: Boolean = false,
@@ -456,7 +458,7 @@ class ReaderViewModel(
     private fun fail(why: OpenFailure) {
         publication?.close()
         publication = null
-        mutableState.update { ReaderUiState.Failed(why, book.name, it.look, it.eink) }
+        mutableState.update { ReaderUiState.Failed(why, title, book.name, it.look, it.eink) }
     }
 
     /**

@@ -422,22 +422,25 @@ class DocumentShapesTest {
                     """<a href="http://www.example.org">www.example.org</a>."""
             ),
         )
-        // Boxes drawn in the page's colour, which every reader shows the same, and say in words.
+        // Boxes drawn in the page's colour, which every reader shows the same, and say in words,
+        // in place of their items' bullets.
         assertTrue(
             body,
             body.contains(
-                """<li><span class="kendai-task" role="img" aria-label="Not done"></span> Pack</li>"""
+                """<li class="kendai-task-item">""" +
+                    """<span class="kendai-task" role="img" aria-label="Not done"></span> Pack</li>"""
             ),
         )
         assertTrue(
             body,
             body.contains(
-                """<li><span class="kendai-task kendai-task-done" role="img" """ +
-                    """aria-label="Done"></span> Book</li>"""
+                """<li class="kendai-task-item"><span class="kendai-task kendai-task-done" """ +
+                    """role="img" aria-label="Done"></span> Book</li>"""
             ),
         )
         assertTrue(web.style, web.style.contains(".kendai-task {"))
         assertTrue(web.style, web.style.contains(".kendai-task-done::after {"))
+        assertTrue(web.style, web.style.contains(".kendai-task-item { list-style-type: none; }"))
         // An author's own characters are as they wrote them.
         assertTrue(body, body.contains("Packed ☑, and back ↩."))
         assertFalse(body, body.contains(Char(0xFE0E)))
@@ -455,6 +458,59 @@ class DocumentShapesTest {
                 """<a href="chapter-001.xhtml#fnref-1" class="footnote-backref" """ +
                     """aria-label="Back to reference 1">↑</a>"""
             ),
+        )
+    }
+
+    @Test
+    fun `a task list's items show their boxes rather than bullets, however the list is written`() {
+        val loose =
+            DocumentConverter.readMarkdown(
+                markdown(
+                    """
+                    - [ ] Water the sage
+
+                    - [x] Feed the cat
+
+                    - Rest
+                    """
+                        .trimIndent()
+                )
+            )
+        val written =
+            DocumentConverter.readHtml(
+                html(
+                    """<html><body><ul class="contains-task-list">""" +
+                        """<li class="task-list-item"><input type="checkbox" disabled> GitHub's</li>""" +
+                        """<li><label><input type="checkbox" checked>Pandoc's</label></li>""" +
+                        """<li> <p><input type="checkbox"> In a paragraph</p></li>""" +
+                        """<li>Not <input type="checkbox"> first</li>""" +
+                        """<li><p>Nested</p><ul><li><input type="checkbox"> inside</li></ul></li>""" +
+                        """</ul></body></html>"""
+                )
+            )
+
+        val box = """<span class="kendai-task" role="img" aria-label="Not done"></span>"""
+        val done =
+            """<span class="kendai-task kendai-task-done" role="img" aria-label="Done"></span>"""
+        val paragraphs = loose.chapters.single().body
+        val items = Regex("""<li class="kendai-task-item">""").findAll(paragraphs).count()
+        assertEquals(paragraphs, 2, items)
+        // Beside its words, as GitHub has it, not on a line of its own above them.
+        assertTrue(paragraphs, paragraphs.contains("<p>$box Water the sage</p>"))
+        // An item without a box keeps its bullet.
+        assertTrue(paragraphs, Regex("""<li>\s*<p>Rest</p>""").containsMatchIn(paragraphs))
+        val body = written.chapters.single().body
+        assertTrue(
+            body,
+            body.contains("""<li class="task-list-item kendai-task-item">$box GitHub's"""),
+        )
+        assertTrue(body, body.contains("""<li class="kendai-task-item">${done}Pandoc's</li>"""))
+        assertTrue(body, body.contains("""<li class="kendai-task-item"> <p>$box In a paragraph"""))
+        assertTrue(body, body.contains("""<li>Not $box first</li>"""))
+        // The item a box starts is the one it's in, not the one around that.
+        assertTrue(
+            body,
+            body.contains("""<li><p>Nested</p><ul><li class="kendai-task-item">$box inside</li>"""),
         )
     }
 

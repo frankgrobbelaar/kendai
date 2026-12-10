@@ -10,14 +10,19 @@ What changed in each version of kendai, newest first, in plain words. A release 
   exported from Word, Notion, pandoc, Sphinx, Obsidian and Typora too, and keeps its tables, code,
   drawings, equations, right-to-left text and the pictures from its own folder, SVG ones too; a
   right-to-left page turns its pages right to left. Markdown has GitHub's struck words, bare links,
-  task lists, their boxes drawn in the page's colour on every phone, and footnotes, and the title in
-  its front matter names the book. Nothing that would run, or fetch something from the web or the
+  task lists, their boxes drawn in the page's colour on every phone in place of bullets, and
+  footnotes, and the title in its front matter names the book. Links are in the seal's colour on
+  the light pages too. Nothing that would run, or fetch something from the web or the
   device, comes into the book, and a document of more than 16 MB is too big to open.
 - A book shows its title and Back as soon as you open it, and keeps that title once it's open. If
   it takes more than a moment, it says it's getting ready, which TalkBack reads out, and the first
   time a document, FB2 or Kindle book opens, how far converting it has got, in tenths on e-ink; Back
-  stops it. A book whose first page is damaged says so, rather than getting ready for ever. Books
-  with hundreds of chapters open sooner.
+  stops it. A book whose first page is damaged says so, rather than getting ready for ever, and if
+  a page takes far longer than it should, the reader says the book may be damaged, with Back, and
+  keeps waiting in case it opens. Books whose chapters have no head, which showed a blank page,
+  open. A book that can't be opened keeps its title from the library. Books with hundreds of
+  chapters open sooner.
+- On e-ink, progress lines are outlined, so they show how far they've got rather than a black bar.
 
 ## 0.10.0 - 2026-12-13
 

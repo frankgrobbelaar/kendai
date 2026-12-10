@@ -110,9 +110,6 @@ EPUB to AZW3 stays on hold, as above.
   has no text; a drop cap drawn as a picture loses its letter, and one that's a word of its own,
   as "I" is, runs into the next word, as PDFs don't say there's a space. Polish, if real books
   need it.
-- **A chapter without a `<head>`** shows a blank page, or Chrome's "Webpage not available":
-  Readium adds its styles there and gives up on a page that has none. Such a book is invalid and
-  rare; kendai could add the missing head as it serves the page, with polish.
 - **A comic's double pages** are shown as one picture, as big as fits. Splitting a double page
   into its halves, or giving it a spread of its own, can come with polish.
 - **PDF links and text selection** aren't followed or offered yet: pages are pictures for now.

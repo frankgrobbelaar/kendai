@@ -137,6 +137,8 @@
     <string name="reader_pages_layout">Pages</string>
     <string name="reader_scrolling">Scrolling</string>
     <string name="reader_getting_ready">Getting ready…</string>
+    <string name="reader_taking_long">This is taking longer than it should</string>
+    <string name="reader_taking_long_body">The book may be damaged. Go back, or keep waiting in case it opens.</string>
     <string name="reader_missing_title">This book isn\'t where it was</string>
     <string name="reader_missing_body">Kendai couldn\'t find %s. It may have been moved or deleted; the library looks again when you pull it down.</string>
     <string name="reader_not_yet_title">Kendai can\'t open this yet</string>

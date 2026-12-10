@@ -44,7 +44,8 @@ least 4.5:1 contrast against its background in both modes.
 `#D9DEE7`, each with a darker edge so they're told apart by more than hue.
 
 **E-ink** uses only black `#000000` and white `#FFFFFF`: 2 px black rules, no greys, no shadows
-and no colour, even on colour e-ink.
+and no colour, even on colour e-ink. A progress line is a thin black outline, filled black as far
+as it's got.
 
 ### Type
 

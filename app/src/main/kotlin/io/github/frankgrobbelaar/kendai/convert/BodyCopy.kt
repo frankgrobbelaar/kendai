@@ -12,6 +12,7 @@ import org.jsoup.nodes.DataNode
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Entities
+import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import org.jsoup.parser.ParseSettings
 import org.jsoup.parser.Tag
@@ -113,14 +114,40 @@ internal class BodyCopy(
     /**
      * A task's box, ticked if it's [done], at the end of [into]: drawn by kendai's style in the
      * page's colour, so every reader shows the same, rather than as a character a font can draw as
-     * an emoji; and said in words, rather than as the name of a character.
+     * an emoji; and said in words, rather than as the name of a character. A box that starts its
+     * list item shows in place of the item's bullet, as GitHub has it.
      */
     private fun taskBox(done: Boolean, into: Element) {
+        itemStartedAt(into)?.addClass(TASK_ITEM)
         val box = start("span", Markup.HTML, into).attributes()
         box.put("class", if (done) "$TASK $TASK_DONE" else TASK)
         box.put("role", "img")
         box.put("aria-label", if (done) "Done" else "Not done")
     }
+
+    /**
+     * The list item that what comes next at the end of [into] starts, if nothing that shows comes
+     * before it there. What's been copied so far is all there is before it.
+     */
+    private fun itemStartedAt(into: Element): Element? {
+        if (into.childNodes().any(::shows)) return null
+        val item = into.closest("li") ?: return null
+        val between = generateSequence(into) { it.parent() }.takeWhile { it !== item }
+        return item.takeIf {
+            between.none {
+                generateSequence(it.previousSibling(), Node::previousSibling).any(::shows)
+            }
+        }
+    }
+
+    /** Whether [node] shows: not if it's blank, or an empty span, as an id is kept on. */
+    private fun shows(node: Node): Boolean =
+        when (node) {
+            is TextNode -> !node.isBlank
+            is Element ->
+                node.normalName() != "span" || node.childNodeSize() > 0 || node.hasClass(TASK)
+            else -> false
+        }
 
     /** What's in [element], which gives way to it, after its id, on an empty span, if it's HTML. */
     private fun givesWay(element: Element, markup: Markup, into: Element) {
@@ -494,9 +521,13 @@ internal const val MAX_KEPT_DRAWING_BYTES = 2L * MAX_ENTRY_BYTES
 /** The class of an old page's centred block, which kendai's style centres. */
 internal const val CENTRED = "kendai-centre"
 
-/** The classes of a task's box, which kendai's style draws, and of a done task's, ticked. */
+/**
+ * The classes of a task's box, which kendai's style draws, of a done task's, ticked, and of a list
+ * item that starts with one, which shows it in place of a bullet.
+ */
 internal const val TASK = "kendai-task"
 internal const val TASK_DONE = "kendai-task-done"
+internal const val TASK_ITEM = "kendai-task-item"
 
 private val OUTSIDE = Regex("^(https?|mailto):", RegexOption.IGNORE_CASE)
 private val SCHEME = Regex("^[a-z][a-z0-9+.-]*:", RegexOption.IGNORE_CASE)

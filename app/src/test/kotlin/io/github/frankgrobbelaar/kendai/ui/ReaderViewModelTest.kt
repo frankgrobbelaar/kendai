@@ -188,7 +188,7 @@ class ReaderViewModelTest {
 
             for (book in listOf(spoilt, missing)) {
                 assertEquals(
-                    ReaderUiState.Failed(OpenFailure.Damaged, book.name),
+                    ReaderUiState.Failed(OpenFailure.Damaged, book.name, book.name),
                     reader(book).state.first { it !is ReaderUiState.Opening },
                 )
             }
@@ -581,19 +581,20 @@ class ReaderViewModelTest {
     }
 
     @Test
-    fun `a book that can't be opened says why`() = readingTest {
-        val missing = reader(File(folder.root, "Gone.epub"))
-        val notes = reader(Samples.text(File(folder.root, "Notes.docx"), "Starfall Tactics"))
+    fun `a book that can't be opened says why, by the library's title, naming its file`() =
+        readingTest {
+            val missing = reader(File(folder.root, "Gone.epub"), title = "Gone with the Wind")
+            val notes = reader(Samples.text(File(folder.root, "Notes.docx"), "Starfall Tactics"))
 
-        assertEquals(
-            ReaderUiState.Failed(OpenFailure.Missing, "Gone.epub"),
-            missing.state.first { it is ReaderUiState.Failed },
-        )
-        assertEquals(
-            ReaderUiState.Failed(OpenFailure.NotYet, "Notes.docx"),
-            notes.state.first { it is ReaderUiState.Failed },
-        )
-    }
+            assertEquals(
+                ReaderUiState.Failed(OpenFailure.Missing, "Gone with the Wind", "Gone.epub"),
+                missing.state.first { it is ReaderUiState.Failed },
+            )
+            assertEquals(
+                ReaderUiState.Failed(OpenFailure.NotYet, "Notes.docx", "Notes.docx"),
+                notes.state.first { it is ReaderUiState.Failed },
+            )
+        }
 
     /** [epub] with its first chapter's bytes spoilt where they're kept, so it can't be read. */
     private fun spoilt(epub: File): File {

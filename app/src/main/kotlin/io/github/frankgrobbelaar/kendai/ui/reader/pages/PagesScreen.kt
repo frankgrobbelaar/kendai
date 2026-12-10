@@ -157,7 +157,7 @@ fun PagesScreen(
             is PagesUiState.Opening -> Box(modifier.fillMaxSize().background(deskOf(state)))
             is PagesUiState.Failed ->
                 Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    Failed(state.why, state.name, onBack)
+                    Failed(state.why, state.title, state.name, onBack)
                 }
             is PagesUiState.Reading ->
                 Reading(state, actions, leaving, onBack, modifier.background(deskOf(state)))

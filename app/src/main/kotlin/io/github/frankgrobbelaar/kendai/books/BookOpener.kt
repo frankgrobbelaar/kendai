@@ -178,11 +178,11 @@ class BookOpener(
             assets.retrieve(file).getOrElse {
                 return Opening.Failed(OpenFailure.Damaged)
             }
-        // A book's files, such as an EPUB's, stay safe to ask for once it's closed, and its links
-        // keep their colour.
+        // A book's files, such as an EPUB's, stay safe to ask for once it's closed, and its
+        // chapters are served as Readium needs them.
         val asset =
             if (retrieved is ContainerAsset) {
-                val files = TransformingContainer(retrieved.container, ::withLinkColours)
+                val files = TransformingContainer(retrieved.container, ::asServed)
                 ContainerAsset(retrieved.format, BookFiles(files, failed))
             } else {
                 retrieved

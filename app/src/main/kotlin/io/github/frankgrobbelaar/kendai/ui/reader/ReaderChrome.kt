@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -49,6 +50,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
+import io.github.frankgrobbelaar.kendai.ui.kit.RuleButton
 import kotlinx.coroutines.delay
 
 /**
@@ -61,6 +63,7 @@ import kotlinx.coroutines.delay
 internal fun OpeningOver(
     opening: String?,
     progress: Float?,
+    makingPage: Boolean,
     eink: Boolean,
     onBack: () -> Unit,
     page: @Composable () -> Unit,
@@ -68,19 +71,22 @@ internal fun OpeningOver(
     Box(Modifier.fillMaxSize()) {
         val hidden = if (opening != null) Modifier.clearAndSetSemantics {} else Modifier
         Box(Modifier.fillMaxSize().then(hidden)) { page() }
-        if (opening != null) OpeningBook(opening, progress, eink, onBack)
+        if (opening != null) OpeningBook(opening, progress, makingPage, eink, onBack)
     }
 }
 
 /**
  * A book opening: its [title] and the way back at once, and, if it's still opening a moment later,
  * that it's getting ready, said by a screen reader as it comes, with how far converting it has got,
- * if it's being converted. It covers the page being made ready under it, taps and all.
+ * if it's being converted. It covers the page being made ready under it, taps and all. If Readium
+ * is still [makingPage] long after it started, it says the book may be damaged, with Back, and goes
+ * on waiting: Readium says nothing of a page it can't show.
  */
 @Composable
 internal fun OpeningBook(
     title: String,
     progress: Float?,
+    makingPage: Boolean,
     eink: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -89,6 +95,13 @@ internal fun OpeningBook(
     LaunchedEffect(Unit) {
         delay(GETTING_READY_AFTER_MILLIS)
         waited = true
+    }
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(makingPage) {
+        if (makingPage) {
+            delay(LATE_AFTER_MILLIS)
+            late = true
+        }
     }
     val colors = MaterialTheme.colorScheme
     Column(
@@ -105,26 +118,66 @@ internal fun OpeningBook(
             // A fade smears on e-ink.
             enter = if (eink) EnterTransition.None else fadeIn(tween(FADE_MILLIS)),
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            GettingReady(late, progress, onBack, Modifier.fillMaxSize())
+        }
+    }
+}
+
+/**
+ * That a book is getting ready, said by a screen reader as it comes, with how far converting it has
+ * got, if it's being converted ([progress]); or, if it's [late], that it's taking longer than it
+ * should and may be damaged, said again, with Back.
+ */
+@Composable
+private fun GettingReady(
+    late: Boolean,
+    progress: Float?,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            modifier =
+                Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        if (late) R.string.reader_taking_long else R.string.reader_getting_ready
+                    ),
+                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+            )
+            if (late) {
                 Text(
-                    text = stringResource(R.string.reader_getting_ready),
+                    text = stringResource(R.string.reader_taking_long_body),
                     color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
                 )
-                if (progress != null) {
-                    ProgressLine(
-                        fraction = progress,
-                        track = colors.outlineVariant,
-                        fill = colors.primary,
-                        modifier = Modifier.padding(top = 16.dp).width(160.dp),
-                    )
-                }
             }
+        }
+        if (late) {
+            RuleButton(
+                text = stringResource(R.string.back),
+                onClick = onBack,
+                modifier = Modifier.padding(top = 24.dp),
+            )
+        } else if (progress != null) {
+            ProgressLine(
+                fraction = progress,
+                track = colors.outlineVariant,
+                fill = colors.primary,
+                modifier = Modifier.padding(top = 16.dp).width(160.dp),
+            )
         }
     }
 }
@@ -134,17 +187,27 @@ internal fun OpeningBook(
  * shows nothing but its title on the way.
  */
 private const val GETTING_READY_AFTER_MILLIS = 300L
+
+/**
+ * How long Readium can take to make a book's page ready before the reader says the book may be
+ * damaged: far longer than any page takes, even on a slow device.
+ */
+private const val LATE_AFTER_MILLIS = 30_000L
 private const val FADE_MILLIS = 200
 
-/** A book that couldn't be opened, saying why, with the way back. */
+/**
+ * A book that couldn't be opened, by its [title] in the library, saying why and naming its file,
+ * [name], with the way back.
+ */
 @Composable
 internal fun Failed(
     why: OpenFailure,
+    title: String,
     name: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val (title, body) =
+    val (headline, body) =
         when (why) {
             OpenFailure.Missing ->
                 stringResource(R.string.reader_missing_title) to
@@ -169,8 +232,8 @@ internal fun Failed(
                     stringResource(R.string.reader_too_big_body, name)
         }
     Column(modifier.fillMaxSize().safeDrawingPadding()) {
-        KendaiTopBar(title = name, onBack = onBack)
-        EmptyState(icon = KendaiIcons.Library, title = title, body = body)
+        KendaiTopBar(title = title, onBack = onBack)
+        EmptyState(icon = KendaiIcons.Library, title = headline, body = body)
     }
 }
 

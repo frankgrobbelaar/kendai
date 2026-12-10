@@ -95,8 +95,10 @@ sealed interface PagesUiState {
         override val eink: Boolean = false,
     ) : PagesUiState
 
+    /** The book couldn't be opened: why, by its [title] in the library, naming its file, [name]. */
     data class Failed(
         val why: OpenFailure,
+        val title: String,
         val name: String,
         override val kind: PagesKind,
         override val look: ReadingLook = ReadingLook(),
@@ -267,7 +269,8 @@ class PagesViewModel(
         }
         if (opening is Opening.Failed) {
             mutableState.update {
-                PagesUiState.Failed(opening.why, book.name, kind, it.look, it.eink)
+                val title = book.title.ifBlank { book.name }
+                PagesUiState.Failed(opening.why, title, book.name, kind, it.look, it.eink)
             }
             return
         }

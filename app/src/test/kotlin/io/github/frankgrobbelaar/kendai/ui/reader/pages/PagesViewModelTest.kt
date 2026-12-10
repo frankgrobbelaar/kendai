@@ -84,18 +84,23 @@ class PagesViewModelTest {
     }
 
     /**
-     * A reader of [file], saving in the test's own scope, which the test waits for, and keeping
-     * what it keeps while Android stops kendai in [savedState].
+     * A reader of [file], which the library calls [title], saving in the test's own scope, which
+     * the test waits for, and keeping what it keeps while Android stops kendai in [savedState].
      */
     private fun TestScope.reader(
         file: File,
         savedState: SavedStateHandle = SavedStateHandle(),
+        title: String = "",
     ): PagesViewModel {
         val factory = viewModelFactory {
             initializer {
                 PagesViewModel(
                     book =
-                        ReadBook(fingerprint = "fingerprint", path = file.invariantSeparatorsPath),
+                        ReadBook(
+                            fingerprint = "fingerprint",
+                            path = file.invariantSeparatorsPath,
+                            title = title,
+                        ),
                     opener =
                         BookOpener(
                             RuntimeEnvironment.getApplication(),
@@ -303,19 +308,24 @@ class PagesViewModelTest {
     }
 
     @Test
-    fun `a book that can't be opened says why`() = readingTest {
-        val fake = reader(Samples.text(File(folder.root, "Taxes.pdf"), "not really a PDF"))
-        val gone = reader(File(folder.root, "Gone.cbz"))
+    fun `a book that can't be opened says why, by the library's title, naming its file`() =
+        readingTest {
+            val fake =
+                reader(
+                    Samples.text(File(folder.root, "Taxes.pdf"), "not really a PDF"),
+                    title = "Taxes 2026",
+                )
+            val gone = reader(File(folder.root, "Gone.cbz"))
 
-        assertEquals(
-            PagesUiState.Failed(OpenFailure.Damaged, "Taxes.pdf", PagesKind.Pdf),
-            fake.state.first { it is PagesUiState.Failed },
-        )
-        assertEquals(
-            PagesUiState.Failed(OpenFailure.Missing, "Gone.cbz", PagesKind.Comic),
-            gone.state.first { it is PagesUiState.Failed },
-        )
-    }
+            assertEquals(
+                PagesUiState.Failed(OpenFailure.Damaged, "Taxes 2026", "Taxes.pdf", PagesKind.Pdf),
+                fake.state.first { it is PagesUiState.Failed },
+            )
+            assertEquals(
+                PagesUiState.Failed(OpenFailure.Missing, "Gone.cbz", "Gone.cbz", PagesKind.Comic),
+                gone.state.first { it is PagesUiState.Failed },
+            )
+        }
 
     /** Waits for a save the app's scope makes on the database's own threads. */
     private suspend fun TestScope.savedSoon(saved: suspend () -> Boolean) {

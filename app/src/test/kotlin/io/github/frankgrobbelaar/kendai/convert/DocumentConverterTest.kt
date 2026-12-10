@@ -305,6 +305,25 @@ and an equation <math display="block"><mi>x</mi><mo>=</mo><mn>2</mn></math></p><
     }
 
     @Test
+    fun `links are in the seal's colour, unless the page colours its own`() {
+        val notes =
+            DocumentConverter.readMarkdown(markdown("Read [the guide](https://example.com)."))
+        val page =
+            DocumentConverter.readHtml(
+                html(
+                    """<html><head><style>a { color: green; }</style></head>""" +
+                        """<body><a href="https://example.com">The guide</a></body></html>"""
+                )
+            )
+
+        val seal = "a { color: #a9402b; }"
+        assertTrue(notes.style, notes.style.contains(seal))
+        // The page's own colour comes after kendai's, so it's the one that counts.
+        val own = page.style.indexOf("a { color: green; }")
+        assertTrue(page.style, page.style.indexOf(seal) in 0 until own)
+    }
+
+    @Test
     fun `nothing in a page's styles, drawings or links fetches anything`() {
         val web =
             DocumentConverter.readHtml(

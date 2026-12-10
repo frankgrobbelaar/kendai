@@ -651,11 +651,14 @@ private const val IN_FRAGMENT =
     """ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+,;=:@/?"""
 
 /**
- * Kendai's few styles for what documents hold and books rarely do: tables and code, an old page's
- * centred blocks, and a task's box, a tick drawn in it if it's done, each a line the page's colour.
+ * Kendai's few styles for what documents hold and books rarely do: links in the seal's colour, as
+ * the light themes would have them, where Readium colours links only while it overrides a book's
+ * colours (dark pages and e-ink); tables and code; an old page's centred blocks; and a task's box,
+ * a tick drawn in it if it's done, each a line the page's colour, in place of its item's bullet.
  */
 private const val DOCUMENT_STYLE =
-    """table { border-collapse: collapse; margin: 1em 0; }
+    """a { color: #a9402b; }
+table { border-collapse: collapse; margin: 1em 0; }
 th, td { border: 1px solid currentColor; padding: 0.25em 0.5em; text-align: start; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 code, pre { font-family: monospace; }
@@ -669,4 +672,5 @@ blockquote { margin: 1em 1.5em; }
   content: ""; position: absolute; left: 0.2em; top: 0.03em; width: 0.2em; height: 0.4em;
   border: solid currentColor; border-width: 0 0.09em 0.09em 0; transform: rotate(45deg);
 }
+.$TASK_ITEM { list-style-type: none; }
 """

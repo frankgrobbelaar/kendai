@@ -173,7 +173,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     objects, and MathML's annotations go with what's in them, but a checkbox, as a task list has,
     shows as a box kendai's style draws with the page's colour, ticked if it's done, and says
     "Done" or "Not done" (`role="img"` and an `aria-label`), so every reader shows the same and
-    read-aloud doesn't say "ballot box". A footnote's link back, as commonmark, GitHub, pandoc and
+    read-aloud doesn't say "ballot box". A list item whose first shown thing is a box shows it in
+    place of its bullet, as GitHub does, and a loose Markdown list's box is put in the paragraph
+    after it, beside its words, rather than on a line of its own. A footnote's link back, as commonmark, GitHub, pandoc and
     kramdown mark one, shows ↑ for its ↩, which Android's fonts draw as an emoji even with U+FE0E
     after it, and keeps its `aria-label`. An author's own characters stay as they are. Comments go,
     and so does a `dir` but `ltr`, `rtl` or `auto`, or a `lang` that isn't a language tag. SVG and
@@ -202,7 +204,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     comment, or is bigger, or past those 32 MB, leaves its words. A `data:` picture stays if it's a
     PNG, JPEG, GIF, WebP or BMP, which only show themselves, but not an SVG one, which could fetch
     others. Any other, as one on the web or one that can't be found, leaves its words.
-  - The page's style sheets follow kendai's in the book's (`DocumentStyles`), but not one for print
+  - Kendai's own style colours links in the seal's colour, as on the light themes, where Readium
+    colours links only while it overrides a book's colours, on dark pages and in e-ink.
+  - The page's style sheets follow kendai's in the book's (`DocumentStyles`), so a page's own link
+    colours still win, but not one for print
     alone, one in another language or one in a template; one for other media is kept for them, in
     `@media`. A linked style sheet stays unread. `@import` rules go, and each `url()` but one of
     those `data:` pictures or a place in the page becomes `none`, as a `data:` font does. A sheet or
@@ -437,15 +442,20 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 - **While a book opens,** the reader shows its title, as the library has it, and Back at once
   (`OpeningBook`), over the page being made ready, until Readium has the page on the screen, as its
   controller says. The title stays the library's once the book is open, rather than the one the
-  book gives itself. The page underneath is hidden from screen readers until then, as well as from
+  book gives itself, and on the screen that says why a book can't be opened, whose words name its
+  file. The page underneath is hidden from screen readers until then, as well as from
   taps. If it's still opening after 300 ms, it says it's getting ready, which a screen reader says
   politely, with a line as far as converting it has got, to a hundredth, or a tenth in e-ink mode
   so the screen redraws less, while it's being converted. Back stops the conversion. Readium's
   reader says nothing of a page it can't load, so the start of the page the book opens at is read
   first, and a book whose page is missing or can't be read says it's damaged; one whose page fails
   further in as Readium loads it, as its files tell (`BookFiles`), does too, if that's before
-  Readium has said where it is. There's no timer, as a big page can take ten seconds to lay out on
-  a slow phone. If the WebView's renderer dies, kendai goes with it: Readium doesn't handle that.
+  Readium has said where it is. A garbled chapter can still leave Readium silent, as when the
+  WebView shows an XML error page in place of running Readium's scripts, so if Readium hasn't the
+  page on the screen 30 s after it started making it, the reader says it's taking longer than it
+  should and the book may be damaged, with Back, and goes on waiting: if the page comes, it shows as
+  usual. A big page can take ten seconds to lay out on a slow phone, so that's no sooner. If the
+  WebView's renderer dies, kendai goes with it: Readium doesn't handle that.
   A converted book kept from before opens in Readium in tens of milliseconds, and its
   positions take tens more; the contents look each line's chapter up rather than searching the
   reading order, as a document's hundreds of chapters made that slow. The rest is the WebView
@@ -459,11 +469,21 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   also never destroy their WebViews, which can go on loading a page after the reader has gone, so
   the book's files answer with an error once it's closed, where a closed ZIP would crash kendai. If
   the Compose navigators let kendai down, the fragment navigators can be hosted after all.
+- **Chapters as Readium needs them:** each chapter is changed a little as it's served to Readium,
+  in one pass (`asServed`). Each byte is read as a letter of Latin-1 and written back the same, so
+  a chapter in UTF-8, or any encoding that writes its tags in ASCII, keeps every other byte.
+- **Chapters without a head:** Readium 3.4.0 writes its look into a chapter's head as it serves
+  it, and gives up on a chapter without one, so its page stays blank and never says where it is. A
+  chapter needs a head to be valid, but browsers show one without, so such books are about. A
+  chapter with no head is given an empty one just after its html tag, or at its start if it has
+  none (`withHead`); a header isn't a head. Readium also needs the html and body tags, for its
+  settings and the text's direction, so a chapter without those still doesn't show, and the reader
+  says after 30 s that the book may be damaged.
 - **Links on dark pages and in e-ink:** overriding a book's colours, Readium 3.4.0 gives links the
   text's colour and links already followed the page's, so they vanish; and a link counts as
   followed once Readium has the chapter it goes to ready. Each chapter's body is given the link
-  colour for both as the book is opened (`withLinkColours`), which only counts while Readium
-  overrides the colours. A style sheet would say it more plainly, but Readium leaves its own look
+  colour for both as it's served (`withLinkColours`), which only counts while Readium overrides
+  the colours. A style sheet would say it more plainly, but Readium leaves its own look
   off books whose chapters have style sheets.
 - **The reader's fonts** live in `assets/fonts`, where Readium serves them to books, and are
   declared by family: Literata (variable, upright and italic), Atkinson Hyperlegible and IBM Plex

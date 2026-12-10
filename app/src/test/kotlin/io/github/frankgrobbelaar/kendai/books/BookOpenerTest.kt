@@ -45,6 +45,20 @@ class BookOpenerTest {
     }
 
     @Test
+    fun `an EPUB's chapters without a head are given one, as Readium needs`() = runTest {
+        // The samples' chapters have none.
+        val opening = opener.open(Samples.epub(file("Moby-Dick.epub")).path)
+        val publication = (opening as Opening.Ready).book
+        val chapter = checkNotNull(publication.get(publication.readingOrder.first()))
+
+        val html = String(checkNotNull(chapter.read().getOrNull()))
+
+        val headed = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head></head><body style="
+        assertTrue(html, html.startsWith(headed))
+        publication.close()
+    }
+
+    @Test
     fun `once a book is closed, a page still loading gets an error instead of a crash`() = runTest {
         val opening = opener.open(Samples.epub(file("Moby-Dick.epub")).path)
         val publication = (opening as Opening.Ready).book

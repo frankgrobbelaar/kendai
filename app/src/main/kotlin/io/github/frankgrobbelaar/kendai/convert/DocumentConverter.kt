@@ -11,8 +11,13 @@ import org.commonmark.ext.autolink.AutolinkExtension
 import org.commonmark.ext.footnotes.FootnotesExtension
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension
 import org.commonmark.ext.gfm.tables.TablesExtension
+import org.commonmark.ext.task.list.items.TaskListItemMarker
 import org.commonmark.ext.task.list.items.TaskListItemsExtension
+import org.commonmark.node.AbstractVisitor
+import org.commonmark.node.CustomNode
+import org.commonmark.node.Paragraph
 import org.commonmark.parser.Parser as MarkdownParser
+import org.commonmark.parser.PostProcessor
 import org.commonmark.renderer.html.HtmlRenderer
 import org.jsoup.nodes.Document
 import org.jsoup.parser.Parser
@@ -234,7 +239,27 @@ internal object DocumentConverter {
             TaskListItemsExtension.create(),
             FootnotesExtension.create(),
         )
-    private val MARKDOWN = MarkdownParser.builder().extensions(EXTENSIONS).build()
+    /**
+     * A task's box moved into the paragraph after it, as GitHub has it, so that in a loose list it
+     * shows beside its words rather than on a line of its own above them.
+     */
+    private val BOXES_IN_PARAGRAPHS = PostProcessor { document ->
+        document.accept(
+            object : AbstractVisitor() {
+                override fun visit(customNode: CustomNode) {
+                    val paragraph = customNode.next
+                    if (customNode is TaskListItemMarker && paragraph is Paragraph) {
+                        paragraph.prependChild(customNode)
+                    } else {
+                        visitChildren(customNode)
+                    }
+                }
+            }
+        )
+        document
+    }
+    private val MARKDOWN =
+        MarkdownParser.builder().extensions(EXTENSIONS).postProcessor(BOXES_IN_PARAGRAPHS).build()
     private val RENDERER = HtmlRenderer.builder().extensions(EXTENSIONS).build()
 
     /**
