@@ -1,12 +1,20 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import io.github.frankgrobbelaar.kendai.library.BookCount
+import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
@@ -54,6 +62,21 @@ class LibraryScreenTest {
     /** The tab for the place called [name]. */
     private fun tab(name: String) = compose.onNode(hasText(name) and isSelectable())
 
+    /** Book [n] on the device, among many. */
+    private fun book(n: Int) =
+        BookItem(
+            fingerprint = "$n",
+            path = "/storage/emulated/0/Books/Book $n.epub",
+            title = "Book $n",
+            author = "Herman Melville",
+            format = BookFormat.Epub,
+            meta = "",
+            cover = null,
+            kind = BookKind.Book,
+            excerpt = "",
+            addedAt = 0,
+        )
+
     @Test
     fun `the folder view has a tab for each place, the one shown chosen`() {
         val state =
@@ -80,5 +103,34 @@ class LibraryScreenTest {
         tab("Device").assertIsNotSelected().performClick()
 
         assertEquals(listOf<Place>(Place.Device), picked)
+    }
+
+    @Test
+    fun `the offer to add a server comes into sight when it's made while Home is at its top`() {
+        var state by mutableStateOf(LibraryUiState(recent = List(BOOKS, ::book)))
+        show({ state })
+        compose.onNodeWithText("Book 0").assertIsDisplayed()
+
+        state = state.copy(offerServer = true)
+
+        compose.onNodeWithText(OFFER).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the offer to add a server leaves Home where it is when it's been scrolled down`() {
+        var state by mutableStateOf(LibraryUiState(recent = List(BOOKS, ::book)))
+        show({ state })
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(BOOKS / 2)
+        compose.onNodeWithText("Book ${BOOKS / 2 - 1}").assertIsDisplayed()
+
+        state = state.copy(offerServer = true)
+
+        compose.onNodeWithText("Book ${BOOKS / 2 - 1}").assertIsDisplayed()
+        compose.onNodeWithText(OFFER).assertDoesNotExist()
+    }
+
+    private companion object {
+        const val BOOKS = 30
+        const val OFFER = "Read books from your NAS or another computer, at home or over Tailscale."
     }
 }

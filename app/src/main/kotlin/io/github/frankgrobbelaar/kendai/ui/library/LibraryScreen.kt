@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -44,10 +45,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -430,11 +433,23 @@ private fun Home(
     val recent = state.recent ?: return
     val finding = state.finding
     val select = stringResource(R.string.select)
+    val list = rememberLazyListState()
+    val offer = state.offerServer
+    // The offer comes in above the first item, which the list keeps in its place, out of sight;
+    // a list at its top moves up to show it. Whether it was is read before it's laid out again.
+    val atTop =
+        remember(offer) {
+            Snapshot.withoutReadObservation {
+                list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
+            }
+        }
+    LaunchedEffect(offer) { if (offer && atTop) list.requestScrollToItem(0) }
     LazyColumn(
         modifier.fillMaxSize(),
+        state = list,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 16.dp),
     ) {
-        if (state.offerServer) item(key = "server-offer") { ServerOffer(servers) }
+        if (offer) item(key = "server-offer") { ServerOffer(servers) }
         when {
             recent.isNotEmpty() -> {
                 item(key = "recent") { Section(stringResource(R.string.library_recent)) }

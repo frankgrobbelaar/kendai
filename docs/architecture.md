@@ -681,7 +681,8 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   folder view has a tab for each place the library has folders on (`Place`): the device, then each
   server in the order it was added, named as it is now. Each holds only its own folders and counts
   only their books, and a server's top folder in the library is its tab's top. Settings › Library
-  folders has a section for each place the same way.
+  folders has a section for each place the same way. Home's offer to add a server comes in above
+  its first book: a home page at its top moves up to show it, and one scrolled down stays put.
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to
