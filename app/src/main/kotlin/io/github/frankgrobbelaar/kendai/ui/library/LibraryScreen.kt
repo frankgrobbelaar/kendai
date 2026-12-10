@@ -31,6 +31,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -122,6 +124,7 @@ fun LibraryRoute(
         state = state,
         onView = viewModel::show,
         onOpenFolder = viewModel::open,
+        onPlace = viewModel::showPlace,
         onRefresh = viewModel::refresh,
         onAllowAccess = { openAllFilesAccess(context) },
         onChooseFolders = onChooseFolders,
@@ -136,6 +139,7 @@ fun LibraryRoute(
                 onAdd = onAddServer,
                 onDecline = viewModel::declineServerOffer,
                 onDismissAdded = viewModel::dismissAdded,
+                onViewAdded = viewModel::viewAdded,
             ),
         onConvert = { into ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -161,6 +165,7 @@ fun LibraryScreen(
     state: LibraryUiState,
     onView: (LibraryView) -> Unit,
     onOpenFolder: (String?) -> Unit,
+    onPlace: (Place) -> Unit,
     onRefresh: () -> Unit,
     onAllowAccess: () -> Unit,
     onChooseFolders: () -> Unit,
@@ -172,7 +177,7 @@ fun LibraryScreen(
     onClearSelection: () -> Unit,
     onConvert: (BookFormat) -> Unit,
     modifier: Modifier = Modifier,
-    servers: ServerActions = ServerActions({}, {}, {}),
+    servers: ServerActions = ServerActions({}, {}, {}, {}),
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
     var acting by rememberSaveable { mutableStateOf(false) }
@@ -193,6 +198,7 @@ fun LibraryScreen(
                 taps = BookTaps(onOpen = onOpenBook, onToggle = onToggle),
                 onRefresh = onRefresh,
                 onOpenFolder = onOpenFolder,
+                onPlace = onPlace,
                 onAllowAccess = onAllowAccess,
                 onChooseFolders = onChooseFolders,
                 servers = servers,
@@ -201,10 +207,7 @@ fun LibraryScreen(
         state.added?.let { added ->
             AddedSnackbar(
                 added = added,
-                onView = {
-                    servers.onDismissAdded()
-                    onView(LibraryView.Folders)
-                },
+                onView = servers.onViewAdded,
                 onDismiss = servers.onDismissAdded,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
@@ -271,6 +274,7 @@ private fun Shelves(
     taps: BookTaps,
     onRefresh: () -> Unit,
     onOpenFolder: (String?) -> Unit,
+    onPlace: (Place) -> Unit,
     onAllowAccess: () -> Unit,
     onChooseFolders: () -> Unit,
     servers: ServerActions,
@@ -295,7 +299,7 @@ private fun Shelves(
                     onClick = onChooseFolders,
                 )
             }
-        else -> Views(state, taps, onRefresh, onOpenFolder, servers)
+        else -> Views(state, taps, onRefresh, FolderTaps(onOpenFolder, onPlace), servers)
     }
 }
 
@@ -334,13 +338,14 @@ private fun SelectionLine(
 ) {
     val count = state.books.size
     val books = pluralStringResource(R.plurals.count_books, count, count)
+    val place = placeName(state.place)
     val where =
         when (state.view) {
             LibraryView.Home -> stringResource(R.string.selection_recent, books)
             LibraryView.Folders ->
                 stringResource(
                     R.string.selection_folder,
-                    state.shelf?.crumbs?.lastOrNull()?.name.orEmpty(),
+                    state.shelf?.crumbs?.lastOrNull()?.name ?: place,
                     books,
                 )
         }
@@ -392,7 +397,7 @@ private fun Views(
     state: LibraryUiState,
     taps: BookTaps,
     onRefresh: () -> Unit,
-    onOpenFolder: (String?) -> Unit,
+    folderTaps: FolderTaps,
     servers: ServerActions,
     modifier: Modifier = Modifier,
 ) {
@@ -404,10 +409,12 @@ private fun Views(
     ) {
         when (state.view) {
             LibraryView.Home -> saved.SaveableStateProvider("home") { Home(state, taps, servers) }
-            // Each folder too, so going back up returns to where you were.
+            // Each place's folders too, so going back up returns to where you were.
             LibraryView.Folders ->
-                saved.SaveableStateProvider("folders/${state.shelf?.folder}") {
-                    Folders(state, taps, onOpenFolder)
+                saved.SaveableStateProvider(
+                    "folders/${state.place.serverId}/${state.shelf?.folder}"
+                ) {
+                    Folders(state, taps, folderTaps)
                 }
         }
     }
@@ -468,6 +475,7 @@ class ServerActions(
     val onAdd: () -> Unit,
     val onDecline: () -> Unit,
     val onDismissAdded: () -> Unit,
+    val onViewAdded: () -> Unit,
 )
 
 /**
@@ -578,18 +586,22 @@ private fun Section(title: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** What a tap in the folder view does: opens a folder, or its tab's top for null, or a place. */
+private class FolderTaps(val onOpenFolder: (String?) -> Unit, val onPlace: (Place) -> Unit)
+
 @Composable
 private fun Folders(
     state: LibraryUiState,
     taps: BookTaps,
-    onOpenFolder: (String?) -> Unit,
+    folderTaps: FolderTaps,
     modifier: Modifier = Modifier,
 ) {
     val shelf = state.shelf ?: return
     val select = stringResource(R.string.select)
+    val onOpenFolder = folderTaps.onOpenFolder
     Column(modifier.fillMaxSize()) {
-        Places()
-        Crumbs(shelf, onOpenFolder)
+        Places(state.places, state.place, folderTaps.onPlace)
+        Crumbs(placeName(state.place), shelf, onOpenFolder)
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 96.dp),
             modifier = Modifier.fillMaxSize(),
@@ -655,11 +667,17 @@ private fun LazyGridScope.books(
 }
 
 /**
- * Where books are: the device for now, servers later. The current one has a seal rule under it, and
- * they sit on a hairline.
+ * Where the library's folders are, a tab each, as on the design's folders board: the device, then
+ * each server, named as it is now. The one [shown] has a seal rule under it, and they sit on a
+ * hairline.
  */
 @Composable
-private fun Places(modifier: Modifier = Modifier) {
+private fun Places(
+    places: List<Place>,
+    shown: Place,
+    onPlace: (Place) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     val rule = colors.outlineVariant
     val seal = colors.primary
@@ -672,31 +690,58 @@ private fun Places(modifier: Modifier = Modifier) {
                     val y = size.height - width.toPx() / 2
                     drawLine(rule, Offset(0f, y), Offset(size.width, y), width.toPx())
                 }
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup()
                 .padding(start = 20.dp, end = 20.dp, top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Text(
-            text = stringResource(R.string.library_device),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier =
-                Modifier.drawBehind {
-                        val y = size.height - 1.dp.toPx()
-                        drawLine(seal, Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
-                    }
-                    .padding(top = 8.dp, bottom = 10.dp),
-        )
+        places.forEach { place ->
+            val selected = place.serverId == shown.serverId
+            Text(
+                text = placeName(place),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                modifier =
+                    Modifier.selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = { onPlace(place) },
+                        )
+                        .drawBehind {
+                            if (selected) {
+                                val y = size.height - 1.dp.toPx()
+                                drawLine(seal, Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
+                            }
+                        }
+                        .padding(top = 8.dp, bottom = 10.dp),
+            )
+        }
     }
 }
 
-/** "Device › Books › Classics", each step but the last a way back up, and what's in it. */
+/** [place]'s name, as its tab and the way down from it say it: "Device", or the server's name. */
 @Composable
-private fun Crumbs(shelf: Shelf, onOpenFolder: (String?) -> Unit, modifier: Modifier = Modifier) {
+internal fun placeName(place: Place): String =
+    when (place) {
+        Place.Device -> stringResource(R.string.library_device)
+        is Place.OnServer -> place.name
+    }
+
+/**
+ * "Device › Books › Classics", from the [place] down, each step but the last a way back up, and
+ * what's in it.
+ */
+@Composable
+private fun Crumbs(
+    place: String,
+    shelf: Shelf,
+    onOpenFolder: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodySmall
-    val steps =
-        listOf(stringResource(R.string.library_device) to null) +
-            shelf.crumbs.map { it.name to it.folder }
+    val steps = listOf(place to null) + shelf.crumbs.map { it.name to it.folder }
     val folders =
         pluralStringResource(R.plurals.count_folders, shelf.folders.size, shelf.folders.size)
     val books = bookCountLabel(shelf.count)

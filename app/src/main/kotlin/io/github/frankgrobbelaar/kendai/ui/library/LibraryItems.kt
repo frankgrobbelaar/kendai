@@ -2,13 +2,16 @@ package io.github.frankgrobbelaar.kendai.ui.library
 
 import androidx.compose.runtime.Immutable
 import io.github.frankgrobbelaar.kendai.SortBy
+import io.github.frankgrobbelaar.kendai.files.isServerTop
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.files.parentOf
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
+import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
@@ -32,6 +35,47 @@ data class BookItem(
     val addedAt: Long,
 )
 
+/** Where the library's folders are: the device, or a server, each a tab in the folder view. */
+@Immutable
+sealed interface Place {
+    /** The server's id; null for the device. */
+    val serverId: String?
+
+    data object Device : Place {
+        override val serverId: String? = null
+    }
+
+    /** The server with [serverId], called [name] as it is now. */
+    data class OnServer(override val serverId: String, val name: String) : Place
+}
+
+/**
+ * Where the library's folders at [roots] are: the device, if any are on it, then each of the
+ * [servers] with any, in the order they were added.
+ */
+internal fun placesOf(roots: List<String>, servers: List<Server>): List<Place> {
+    val onServers = roots.mapNotNullTo(mutableSetOf(), ::serverIdOf)
+    val device = if (roots.any { serverIdOf(it) == null }) listOf(Place.Device) else emptyList()
+    return device + servers.filter { it.id in onServers }.map { Place.OnServer(it.id, it.name) }
+}
+
+/**
+ * The library's folders on [place], each with the books in it, by [shelved]. A server's top folder
+ * is named after the server.
+ */
+internal fun libraryFoldersOn(
+    shelved: List<ShelvedBook>,
+    roots: List<String>,
+    place: Place,
+): List<FolderItem> =
+    roots.on(place).map { root ->
+        val name = if (place is Place.OnServer && isServerTop(root)) place.name else nameOf(root)
+        FolderItem(root, name, countOf(shelved.filter { it.path.startsWith("$root/") }))
+    }
+
+/** Those of these folders that are on [place]. */
+private fun List<String>.on(place: Place) = filter { serverIdOf(it) == place.serverId }
+
 /** A folder in the folder view, and the books in it and in the folders inside it. */
 @Immutable data class FolderItem(val path: String, val name: String, val count: BookCount)
 
@@ -39,11 +83,13 @@ data class BookItem(
 @Immutable data class Crumb(val name: String, val folder: String)
 
 /**
- * What the folder view shows: at the top ([folder] null) the library's folders, otherwise the
- * folders inside [folder] that hold books, then its own books.
+ * What the folder view shows on [place]: at the top ([folder] null) the library's folders there,
+ * otherwise the folders inside [folder] that hold books, then its own books.
  */
 @Immutable
 data class Shelf(
+    /** The place whose tab it is. */
+    val place: Place = Place.Device,
     val folder: String? = null,
     /** The way down from the library's folder, "Books" then "Classics", to [folder]. */
     val crumbs: List<Crumb> = emptyList(),
@@ -54,43 +100,58 @@ data class Shelf(
 )
 
 /**
- * [folder] as the folder view shows it, from the library's [shelved] books in its folders [roots],
- * with its books in [sort] order. A folder that's no longer in the library shows the top.
+ * [folder] on [place] as the folder view shows it, from the library's [shelved] books in its
+ * folders [roots], with its books in [sort] order. A folder that's no longer in the library, or is
+ * on another place, shows the place's top. A server's top folder in the library is its place's top.
  */
 internal fun shelfOf(
     shelved: List<ShelvedBook>,
     roots: List<String>,
+    place: Place,
     folder: String?,
     sort: SortBy,
     coverOf: (String) -> File,
 ): Shelf {
-    val root = folder?.let { inside ->
-        roots.filter { inside == it || inside.startsWith("$it/") }.maxByOrNull { it.length }
-    }
-    if (folder == null || root == null) return topOf(shelved, roots)
-    val prefix = "$folder/"
+    val here = roots.on(place)
+    val shown = folder?.takeIf { rootOf(it, here) != null } ?: here.find(::isServerTop)
+    val root = shown?.let { rootOf(it, here) }
+    if (shown == null || root == null) return topOf(shelved, roots, place)
+    val prefix = "$shown/"
     val inside = shelved.filter { it.path.startsWith(prefix) }
-    val (here, deeper) = inside.partition { parentOf(it.path) == folder }
+    val (own, deeper) = inside.partition { parentOf(it.path) == shown }
     val folders =
         deeper
             .groupBy { it.path.removePrefix(prefix).substringBefore('/') }
-            .map { (name, books) -> FolderItem("$folder/$name", name, countOf(books)) }
+            .map { (name, books) -> FolderItem("$shown/$name", name, countOf(books)) }
             .sortedWith(compareBy(NaturalOrder) { it.name })
-    val books = here.map { itemOf(it, coverOf, where = null) }.sortedWith(orderOf(sort))
-    val names = folder.removePrefix(root).split('/').filter { it.isNotEmpty() }
+    val books = own.map { itemOf(it, coverOf, where = null) }.sortedWith(orderOf(sort))
+    val names = shown.removePrefix(root).split('/').filter { it.isNotEmpty() }
     val crumbs =
         names.runningFold(Crumb(nameOf(root), root)) { above, name ->
             Crumb(name, "${above.folder}/$name")
         }
-    return Shelf(folder, crumbs, folders, books, countOf(inside))
+    // The way down from a server's top folder starts at the server, which its tab names.
+    return Shelf(
+        place = place,
+        folder = shown,
+        crumbs = if (isServerTop(root)) crumbs.drop(1) else crumbs,
+        folders = folders,
+        books = books,
+        count = countOf(inside),
+    )
 }
 
-/** The folder view's top: the library's folders, each with the books in it. */
-private fun topOf(shelved: List<ShelvedBook>, roots: List<String>): Shelf {
-    val byRoot = roots.associateWith { root -> shelved.filter { it.path.startsWith("$root/") } }
+/** The library's folder among [roots] that [folder] is in, or null if it's in none. */
+private fun rootOf(folder: String, roots: List<String>): String? =
+    roots.filter { folder == it || folder.startsWith("$it/") }.maxByOrNull { it.length }
+
+/** The folder view's top on [place]: the library's folders there, each with the books in it. */
+private fun topOf(shelved: List<ShelvedBook>, roots: List<String>, place: Place): Shelf {
+    val here = roots.on(place)
     return Shelf(
-        folders = roots.map { FolderItem(it, nameOf(it), countOf(byRoot.getValue(it))) },
-        count = countOf(byRoot.values.flatten().distinctBy { it.path }),
+        place = place,
+        folders = libraryFoldersOn(shelved, roots, place),
+        count = countOf(shelved.filter { book -> here.any { book.path.startsWith("$it/") } }),
     )
 }
 

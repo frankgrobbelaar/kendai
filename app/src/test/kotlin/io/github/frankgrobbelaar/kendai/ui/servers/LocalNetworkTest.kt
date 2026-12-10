@@ -31,8 +31,6 @@ class LocalNetworkTest {
                 "10.0.2.2",
                 "172.20.1.1",
                 "169.254.3.4",
-                "127.0.0.1",
-                "[::1]",
                 "fe80::1",
                 "fd12:3456::1",
                 "nas.local",
@@ -42,5 +40,13 @@ class LocalNetworkTest {
 
         assertEquals(plainly, plainly.filter(LocalNetwork::plainlyLocal))
         assertEquals(emptyList<String>(), maybe.filter(LocalNetwork::plainlyLocal))
+    }
+
+    @Test
+    fun `the phone itself isn't the home network, as for a server in Termux`() {
+        val phone = listOf("127.0.0.1", "127.1.2.3", "::1", "[::1]", "localhost", "LOCALHOST")
+
+        assertEquals(emptyList<String>(), phone.filter(LocalNetwork::looksLocal))
+        assertEquals(emptyList<String>(), phone.filter(LocalNetwork::plainlyLocal))
     }
 }

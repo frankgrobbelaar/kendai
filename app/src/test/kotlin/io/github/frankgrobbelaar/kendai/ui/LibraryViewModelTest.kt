@@ -8,6 +8,8 @@ import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -16,12 +18,15 @@ import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
+import io.github.frankgrobbelaar.kendai.servers.Secret
+import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.ui.library.Conversion
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryView
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
+import io.github.frankgrobbelaar.kendai.ui.library.Place
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.flow.first
@@ -49,7 +54,14 @@ class LibraryViewModelTest {
 
     private lateinit var database: LibraryDatabase
     private lateinit var jobs: Jobs
+    private lateinit var library: Library
     private var granted = true
+
+    private val servers =
+        Servers(ServerStore(MemoryStore()), StoredSecrets(MemoryStore(), ReversingCipher()))
+    private val nasFiles = FakeServer()
+    private val nas =
+        Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
 
     private val root
         get() = folder.root.toPath().invariantSeparatorsPathString
@@ -82,11 +94,22 @@ class LibraryViewModelTest {
 
     private fun file(path: String) = File(folder.root, path).apply { parentFile?.mkdirs() }
 
+    /** A book on the NAS at [path], called [title]. */
+    private fun onNas(path: String, title: String) {
+        val book = Samples.epub(file("staging/${path.substringAfterLast('/')}"), title = title)
+        nasFiles.put(path, book.readBytes())
+    }
+
     private suspend fun TestScope.libraryScreen(): LibraryViewModel {
-        val library =
+        library =
             Library(
                 dao = database.library(),
-                files = DeviceFileSystem(),
+                files =
+                    Locations(
+                        device = DeviceFileSystem(),
+                        serverOf = { servers.find(it) },
+                        connect = { nasFiles },
+                    ),
                 covers = Covers(File(folder.root, ".covers")),
                 scope = backgroundScope,
                 storageRoot = root,
@@ -105,11 +128,7 @@ class LibraryViewModelTest {
                 settings = KendaiSettings(MemoryStore()),
                 storageAccess = { granted },
                 jobs = jobs,
-                servers =
-                    Servers(
-                        ServerStore(MemoryStore()),
-                        StoredSecrets(MemoryStore(), ReversingCipher()),
-                    ),
+                servers = servers,
                 saved = SavedStateHandle(),
                 // On the test's scheduler, so none of its queries outlives the test's database.
                 compute = StandardTestDispatcher(testScheduler),
@@ -151,6 +170,75 @@ class LibraryViewModelTest {
         assertNull(
             screen.state.first { it.shelf?.folder == null && it.shelf != null }.shelf?.folder
         )
+    }
+
+    @Test
+    fun `each server with folders in the library has a tab, holding only its own, named as it's renamed`() =
+        runTest {
+            servers.save(nas, Secret())
+            onNas("/Comics/Nemo.epub", "Little Nemo")
+            onNas("/Novels/Kokoro.epub", "Kokoro")
+            val screen = libraryScreen()
+            library.addFolders(listOf("server:nas/Comics", "server:nas/Novels"))
+            library.lookSoon(setOf("nas")).await()
+
+            screen.show(LibraryView.Folders)
+            val device = screen.state.first { it.places.size == 2 && it.shelf?.count?.books == 2 }
+            assertEquals(listOf(Place.Device, Place.OnServer("nas", "NAS")), device.places)
+            assertEquals(Place.Device, device.place)
+            assertEquals(listOf("Books"), device.shelf?.folders?.map { it.name })
+
+            screen.showPlace(Place.OnServer("nas", "NAS"))
+            val onNas =
+                screen.state.first { it.place.serverId == "nas" && it.shelf?.count?.books == 2 }
+            assertEquals(listOf("Comics", "Novels"), onNas.shelf?.folders?.map { it.name })
+
+            servers.save(nas.copy(name = "Attic"), Secret())
+            val attic = Place.OnServer("nas", "Attic")
+            val renamed = screen.state.first { it.place == attic && attic in it.places }
+            assertEquals(listOf(Place.Device, attic), renamed.places)
+        }
+
+    @Test
+    fun `a server's top folder in the library is its tab's top, which going up comes back to`() =
+        runTest {
+            servers.save(nas, Secret())
+            onNas("/Holmes.epub", "A Study in Scarlet")
+            onNas("/Comics/Nemo.epub", "Little Nemo")
+            val screen = libraryScreen()
+            library.addFolders(listOf("server:nas"))
+            library.lookSoon(setOf("nas")).await()
+            screen.show(LibraryView.Folders)
+
+            screen.showPlace(Place.OnServer("nas", "NAS"))
+            val top =
+                screen.state.first { it.shelf?.folder == "server:nas" && it.shelf.books.size == 1 }
+            assertNull(top.folder)
+            assertEquals(listOf("Comics"), top.shelf?.folders?.map { it.name })
+
+            screen.open("server:nas/Comics")
+            screen.state.first { it.shelf?.folder == "server:nas/Comics" }
+            screen.up()
+            // Back to the tab's top, where Back leaves the folder view.
+            assertNull(screen.state.first { it.shelf?.folder == "server:nas" }.folder)
+        }
+
+    @Test
+    fun `View on a server just added shows its tab`() = runTest {
+        servers.save(nas, Secret())
+        val screen = libraryScreen()
+        library.addFolders(listOf("server:nas/Comics"))
+        screen.announce("nas")
+        screen.state.first { it.added != null }
+
+        screen.viewAdded()
+
+        val shown =
+            screen.state.first {
+                it.view == LibraryView.Folders && it.added == null && it.places.size == 2
+            }
+        assertEquals(Place.OnServer("nas", "NAS"), screen.state.first { it.shelf != null }.place)
+        assertNull(shown.folder)
     }
 
     @Test

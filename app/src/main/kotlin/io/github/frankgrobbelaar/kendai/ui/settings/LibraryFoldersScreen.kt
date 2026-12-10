@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.files.isServerTop
 import io.github.frankgrobbelaar.kendai.files.pathOfPicked
 import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
@@ -24,6 +25,9 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
+import io.github.frankgrobbelaar.kendai.ui.library.FolderItem
+import io.github.frankgrobbelaar.kendai.ui.library.Place
+import io.github.frankgrobbelaar.kendai.ui.library.placeName
 
 @Composable
 fun LibraryFoldersRoute(
@@ -46,8 +50,9 @@ fun LibraryFoldersRoute(
 }
 
 /**
- * Settings › Library folders, as on the design's settings board: the folders the library holds,
- * each with Remove, and Add a folder. Removing one never deletes a file.
+ * Settings › Library folders, as on the design's settings board: the folders the library holds, a
+ * section for the device and one for each server, each with Remove, and Add a folder. Removing one
+ * never deletes a file.
  */
 @Composable
 fun LibraryFoldersScreen(
@@ -58,7 +63,7 @@ fun LibraryFoldersScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val folders = state.folders
+    val places = state.places
     Column(modifier.fillMaxSize()) {
         KendaiTopBar(
             title = stringResource(R.string.folders_title),
@@ -73,29 +78,28 @@ fun LibraryFoldersScreen(
             Text(
                 text =
                     stringResource(
-                        if (folders?.isEmpty() == true) R.string.folders_none
+                        if (places?.isEmpty() == true) R.string.folders_none
                         else R.string.folders_note
                     ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
-            if (!folders.isNullOrEmpty()) {
+            places?.forEachIndexed { index, (place, folders) ->
                 Overline(
-                    stringResource(R.string.library_device),
-                    Modifier.padding(top = 12.dp, bottom = 2.dp),
+                    placeName(place),
+                    Modifier.padding(top = if (index == 0) 12.dp else 16.dp, bottom = 2.dp),
                 )
                 folders.forEach { folder ->
-                    val remove = stringResource(R.string.folders_remove_described, folder.name)
                     FolderRow(name = folder.name, detail = bookCountLabel(folder.count)) {
                         LinkButton(
                             text = stringResource(R.string.folders_remove),
                             onClick = { onRemove(folder.path) },
-                            description = remove,
+                            description = removeDescription(place, folder),
                         )
                     }
                 }
             }
-            if (folders != null) {
+            if (places != null) {
                 LinkButton(
                     text = stringResource(R.string.folders_add),
                     onClick = onAdd,
@@ -113,3 +117,15 @@ fun LibraryFoldersScreen(
         }
     }
 }
+
+/**
+ * What Remove says to TalkBack, as on the design's board: "Remove Books on this device", "Remove
+ * Comics on NAS", or "Remove NAS" for a server's top folder, which is named after it.
+ */
+@Composable
+private fun removeDescription(place: Place, folder: FolderItem): String =
+    when {
+        place !is Place.OnServer -> stringResource(R.string.folders_remove_on_device, folder.name)
+        isServerTop(folder.path) -> stringResource(R.string.folders_remove_described, folder.name)
+        else -> stringResource(R.string.folders_remove_on, folder.name, place.name)
+    }

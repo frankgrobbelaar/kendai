@@ -33,30 +33,31 @@ object LocalNetwork {
                 PackageManager.PERMISSION_GRANTED
 
     /**
-     * Whether [host] is on the home network as far as its name says: a private, link-local or
-     * loopback address, a name ending in .local or .lan, or a bare name. Tailscale's 100.64/10
-     * addresses and .ts.net names aren't; Android lets those through.
+     * Whether [host] is on the home network as far as its name says: a private or link-local
+     * address, a name ending in .local or .lan, or a bare name. Tailscale's 100.64/10 addresses and
+     * .ts.net names aren't; Android lets those through. Nor is the phone itself, such as an SFTP
+     * server in Termux: the permission is about the network around it.
      */
     fun looksLocal(host: String): Boolean {
         val name = bare(host)
         return when {
             ipv4Of(name) != null || ':' in name -> plainlyLocal(name)
-            name.endsWith(".ts.net") -> false
+            name.endsWith(".ts.net") || name == LOCALHOST -> false
             else -> '.' !in name || LOCAL_ENDINGS.any { name.endsWith(it) }
         }
     }
 
     /**
-     * Whether [host] can only be on the home network: a private, link-local or loopback address, or
-     * a name ending in .local. Kept off the home network, kendai says so at once rather than trying
-     * one; a bare name or one ending in .lan may yet be a name Tailscale gives.
+     * Whether [host] can only be on the home network: a private or link-local address, or a name
+     * ending in .local. Kept off the home network, kendai says so at once rather than trying one; a
+     * bare name or one ending in .lan may yet be a name Tailscale gives.
      */
     fun plainlyLocal(host: String): Boolean {
         val name = bare(host)
         val numbers = ipv4Of(name)
         return when {
-            numbers != null -> isPrivate(numbers[0], numbers[1]) || numbers[0] == LOOPBACK
-            ':' in name -> name == "::1" || IPV6_LOCAL.any { name.startsWith(it) }
+            numbers != null -> isPrivate(numbers[0], numbers[1])
+            ':' in name -> IPV6_LOCAL.any { name.startsWith(it) }
             else -> name.endsWith(".local")
         }
     }
@@ -87,7 +88,7 @@ object LocalNetwork {
     private const val PRIVATE_C_SECOND = 168
     private const val LINK_LOCAL = 169
     private const val LINK_LOCAL_SECOND = 254
-    private const val LOOPBACK = 127
+    private const val LOCALHOST = "localhost"
 
     /** How link-local (fe80::/10) and unique local (fc00::/7) IPv6 addresses start. */
     private val IPV6_LOCAL = listOf("fe8", "fe9", "fea", "feb", "fc", "fd")

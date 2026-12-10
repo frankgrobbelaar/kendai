@@ -677,7 +677,11 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   report.docx") gives way to the file's name. Kindle EXTH records come with their reader. Covers
   are kept as small JPEGs in kendai's files and shown with Coil.
 - **Views** are worked out from the library's books off the main thread, never during composition:
-  the folder view from the copies' paths, and the home page from Room's most recently added.
+  the folder view from the copies' paths, and the home page from Room's most recently added. The
+  folder view has a tab for each place the library has folders on (`Place`): the device, then each
+  server in the order it was added, named as it is now. Each holds only its own folders and counts
+  only their books, and a server's top folder in the library is its tab's top. Settings › Library
+  folders has a section for each place the same way.
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to
@@ -685,17 +689,18 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   folders where you are, each counted as it's listed, and, when the folder holds books itself, a
   first row to choose it with everything in it.
 - **Locations:** a path on the device is kept as it is, and one on a server as
-  `server:<id>/path/on/it`, the server's top folder being `server:<id>`. `Locations` is the file
-  system over both: it sends a path to the device or to the server's own file system, connected on
-  first use and let go when the server is changed or removed.
+  `server:<id>/path/on/it`, the server's top folder being `server:<id>`, which is never shown: it's
+  named after the server. `Locations` is the file system over both: it sends a path to the device or
+  to the server's own file system, connected on first use and let go when the server is changed or
+  removed.
 
 ## Screens and navigation
 
 One activity. The first run shows until the library has folders; then the three places, each with
 its own Navigation 3 back stack, saved with the state of its screens and ViewModels. A screen opened
 from a place, such as Settings › Reading defaults, covers the bar or rail; back from a place's first
-screen goes to the library. The folder view's way down is the library screen's own state, so back
-goes up a folder before it leaves. A long press on a book starts choosing books, held in the
+screen goes to the library. The folder view's tab and way down are the library screen's own state,
+so back goes up a folder before it leaves. A long press on a book starts choosing books, held in the
 library's view model; while choosing, Back stops choosing first.
 
 The keyboard resizes the window rather than panning it (`adjustResize`), so a screen with a text
@@ -1340,11 +1345,12 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
 - **SMB shares:** a share that isn't there is answered with the shares the server has, asked for
   over its `srvsvc` pipe (`Srvsvc`), to pick from. A share the server has but won't open says so.
 - **The home network:** on Android 17, Connect asks for local network access first when the host
-  looks local: a private, link-local or loopback address, a name ending in `.local`, `.lan`,
-  `.home` or `.internal`, or a bare name (`LocalNetwork`). Tailscale's addresses and `.ts.net`
-  names don't need it. Turned down, a host that can only be at home (an address of those kinds, or
-  a `.local` name) is said to be out of reach at once, without trying it; any other is tried, as it
-  may be on Tailscale.
+  looks local: a private or link-local address, a name ending in `.local`, `.lan`, `.home` or
+  `.internal`, or a bare name (`LocalNetwork`). Tailscale's addresses and `.ts.net` names don't
+  need it, and nor does the phone itself (`localhost`, `127.0.0.1`, `::1`), as for an SFTP server
+  in Termux. Turned down, a host that can only be at home (an address of those kinds, or a `.local`
+  name) is said to be out of reach at once, without trying it; any other is tried, as it may be on
+  Tailscale.
 - **Passwords on screen:** a hidden password reaches accessibility services as dots, one a
   character, as from Android's own password fields; shown with its eye button, it's the password.
 - **Removing one:** its edit screen asks once, saying how many library folders and books leave the

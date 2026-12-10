@@ -359,6 +359,8 @@
     <string name="folders_note">Removing a folder never deletes a file.</string>
     <string name="folders_remove">Remove</string>
     <string name="folders_remove_described">Remove %s</string>
+    <string name="folders_remove_on_device">Remove %1$s on this device</string>
+    <string name="folders_remove_on">Remove %1$s on %2$s</string>
     <string name="folders_add">Add a folder</string>
     <string name="folders_none">The library has no folders. Add the ones that hold your books.</string>
 

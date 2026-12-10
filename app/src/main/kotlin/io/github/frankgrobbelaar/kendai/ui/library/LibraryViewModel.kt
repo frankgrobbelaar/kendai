@@ -14,6 +14,7 @@ import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
+import io.github.frankgrobbelaar.kendai.files.isServerTop
 import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -73,7 +75,13 @@ data class LibraryUiState(
     val offerServer: Boolean = false,
     /** A server just added, with the books found on it so far, or null. */
     val added: ServerAdded? = null,
+    /** Where the library's folders are, a tab each in the folder view. */
+    val places: List<Place> = emptyList(),
 ) {
+    /** The place the folder view shows, with what it shows of it, so they're never out of step. */
+    val place: Place
+        get() = shelf?.place ?: Place.Device
+
     /** The books the view shows, which Select all chooses. */
     val books: List<BookItem>
         get() =
@@ -85,6 +93,9 @@ data class LibraryUiState(
 
 /** The server called [name], just added, with the [books] found on it so far. */
 @Immutable data class ServerAdded(val name: String, val books: Int)
+
+/** The [places] the folder view has a tab for, and the one [shown]. */
+private class Placed(val places: List<Place>, val shown: Place)
 
 /** Converting those of the chosen [books] that can become [into], all [from] one format or not. */
 @Immutable
@@ -100,8 +111,8 @@ class LibraryViewModel(
     private val saved: SavedStateHandle,
     compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
-    private val serverList =
-        servers.all.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    // No list until the servers are read, so Home doesn't offer to add one while they are.
+    private val serverList = servers.all.shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
     private val view = saved.getStateFlow(VIEW, LibraryView.Home.name).map(LibraryView::valueOf)
     private val folder = saved.getStateFlow<String?>(FOLDER, null)
     private val access = MutableStateFlow(storageAccess.granted())
@@ -109,6 +120,17 @@ class LibraryViewModel(
     private val selection = saved.getStateFlow(SELECTION, emptyList<String>()).map { it.toSet() }
     private val sortAndView = settings.choices.map { it.folders }.distinctUntilChanged()
     private val roots = library.folders.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    // The place whose tab the folder view shows: the one chosen while it's still a place, or else
+    // the first. It's kept by the server's id, null for the device.
+    private val placed =
+        combine(roots, serverList, saved.getStateFlow<String?>(PLACE, null)) { roots, servers, id ->
+            val places = placesOf(roots, servers)
+            Placed(
+                places,
+                places.find { it.serverId == id } ?: places.firstOrNull() ?: Place.Device,
+            )
+        }
 
     private val recent =
         combine(library.recentlyAdded, serverList) { books, servers ->
@@ -138,12 +160,13 @@ class LibraryViewModel(
         if (view != LibraryView.Folders) {
             flowOf(null)
         } else {
-            combine(library.shelved, library.folders, folder, sortAndView) {
+            combine(library.shelved, library.folders, placed, folder, sortAndView) {
                     shelved,
                     roots,
+                    placed,
                     folder,
                     choice ->
-                    shelfOf(shelved, roots, folder, choice.sort, library::coverOf)
+                    shelfOf(shelved, roots, placed.shown, folder, choice.sort, library::coverOf)
                 }
                 .flowOn(compute)
         }
@@ -178,6 +201,7 @@ class LibraryViewModel(
             .combine(combine(offerServer, added, ::Pair)) { state, (offer, added) ->
                 state.copy(offerServer = offer, added = added)
             }
+            .combine(placed) { state, placed -> state.copy(places = placed.places) }
             .flowOn(compute)
             .stateIn(
                 viewModelScope,
@@ -195,10 +219,14 @@ class LibraryViewModel(
         saved[VIEW] = view.name
     }
 
-    /** Opens [folder] in the folder view, or the view's top when it's null. */
+    /**
+     * Opens [folder] in the folder view, on its place's tab, or the tab's top when it's null. A
+     * server's top folder is its tab's top.
+     */
     fun open(folder: String?) {
         clearSelection()
-        saved[FOLDER] = folder
+        saved[FOLDER] = folder?.takeUnless(::isServerTop)
+        if (folder != null) saved[PLACE] = serverIdOf(folder)
         // A server's folder is looked through when it's opened, now and then.
         folder?.let(::serverIdOf)?.let(library::freshen)
     }
@@ -210,6 +238,31 @@ class LibraryViewModel(
 
     fun dismissAdded() {
         saved[ADDED] = null
+    }
+
+    /**
+     * Shows the server just added in the folder view, on its tab, and stops saying how it's going.
+     * It's being looked through already.
+     */
+    fun viewAdded() {
+        val added = saved.get<String>(ADDED)
+        dismissAdded()
+        if (added != null) {
+            saved[PLACE] = added
+            saved[FOLDER] = null
+        }
+        show(LibraryView.Folders)
+    }
+
+    /**
+     * Shows [place]'s tab in the folder view, at its top. A server's is looked through now and
+     * then.
+     */
+    fun showPlace(place: Place) {
+        clearSelection()
+        saved[PLACE] = place.serverId
+        saved[FOLDER] = null
+        place.serverId?.let(library::freshen)
     }
 
     /** Stops Home offering to add a server. */
@@ -290,6 +343,7 @@ class LibraryViewModel(
         private const val FOLDER = "folder"
         private const val SELECTION = "selection"
         private const val ADDED = "added"
+        private const val PLACE = "place"
         private const val STOP_AFTER_MILLIS = 5_000L
 
         val Factory = viewModelFactory {

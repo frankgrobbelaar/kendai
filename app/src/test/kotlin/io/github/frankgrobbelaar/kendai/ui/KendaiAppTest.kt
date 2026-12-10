@@ -143,6 +143,12 @@ class KendaiAppTest {
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("nas added: 1 book so far").fetchSemanticsNodes().isEmpty()
         }
+        // View shows the server's own tab in Folders, beside the device's.
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodes(hasText("nas") and isSelectable()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(hasText("nas") and isSelectable()).assertIsSelected()
+        compose.onNode(hasText("Device") and isSelectable()).assertExists()
     }
 
     @Test

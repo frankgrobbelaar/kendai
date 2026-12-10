@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.library.BookEntity
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
+import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -53,7 +54,13 @@ class LibraryItemsTest {
         )
 
     private fun shelf(folder: String?, sort: SortBy = SortBy.Title) =
-        shelfOf(library, listOf(books, download), folder, sort) { File(it) }
+        shelfOf(library, listOf(books, download), Place.Device, folder, sort) { File(it) }
+
+    private val nas =
+        Server(id = "nas", name = "NAS", kind = Server.Kind.Smb, host = "nas", port = 445)
+    private val box =
+        Server(id = "box", name = "Seedbox", kind = Server.Kind.Sftp, host = "box", port = 22)
+    private val onNas = Place.OnServer("nas", "NAS")
 
     @Test
     fun `the top shows the library's folders and everything in them`() {
@@ -99,6 +106,80 @@ class LibraryItemsTest {
             deep.crumbs,
         )
         assertEquals(listOf("War and Peace"), deep.books.map { it.title })
+    }
+
+    @Test
+    fun `the device and each server with folders in the library are places, as they were added`() {
+        val attic =
+            Server(id = "attic", name = "Attic", kind = Server.Kind.Smb, host = "attic", port = 445)
+        val roots = listOf(books, "server:box/Manga", "server:nas/Comics", "server:nas/Novels")
+
+        assertEquals(
+            listOf(Place.Device, onNas, Place.OnServer("box", "Seedbox")),
+            placesOf(roots, listOf(nas, attic, box)),
+        )
+        // The device is a place only while it has folders in the library.
+        assertEquals(listOf(onNas), placesOf(listOf("server:nas/Comics"), listOf(nas, box)))
+    }
+
+    @Test
+    fun `a place's top holds only its own folders, and counts only their books`() {
+        val everywhere =
+            library +
+                listOf(
+                    shelved("server:nas/Comics/Nemo.cbz", "Little Nemo", format = BookFormat.Cbz),
+                    shelved("server:nas/Novels/Kokoro.epub", "Kokoro"),
+                )
+        val roots = listOf(books, download, "server:nas/Comics", "server:nas/Novels")
+
+        val device = shelfOf(everywhere, roots, Place.Device, null, SortBy.Title) { File(it) }
+        assertEquals(listOf("Books", "Download"), device.folders.map { it.name })
+        assertEquals(BookCount(7), device.count)
+
+        val server = shelfOf(everywhere, roots, onNas, null, SortBy.Title) { File(it) }
+        assertEquals(
+            listOf(
+                FolderItem("server:nas/Comics", "Comics", BookCount(1, BookKind.Comic)),
+                FolderItem("server:nas/Novels", "Novels", BookCount(1, BookKind.Book)),
+            ),
+            server.folders,
+        )
+        assertEquals(BookCount(2), server.count)
+        assertEquals(
+            listOf(Crumb("Comics", "server:nas/Comics")),
+            shelfOf(everywhere, roots, onNas, "server:nas/Comics", SortBy.Title) { File(it) }
+                .crumbs,
+        )
+    }
+
+    @Test
+    fun `a server's top folder in the library is its place's top, named after the server`() {
+        val onServer =
+            listOf(
+                shelved("server:nas/Holmes.epub", "A Study in Scarlet"),
+                shelved("server:nas/Comics/Nemo.cbz", "Little Nemo", format = BookFormat.Cbz),
+            )
+        val roots = listOf(books, "server:nas")
+
+        val top = shelfOf(onServer, roots, onNas, null, SortBy.Title) { File(it) }
+        assertEquals("server:nas", top.folder)
+        assertEquals(listOf("Comics"), top.folders.map { it.name })
+        assertEquals(listOf("A Study in Scarlet"), top.books.map { it.title })
+        // The way down starts at the server, which is the folder.
+        assertEquals(emptyList<Crumb>(), top.crumbs)
+        assertEquals(
+            listOf(Crumb("Comics", "server:nas/Comics")),
+            shelfOf(onServer, roots, onNas, "server:nas/Comics", SortBy.Title) { File(it) }.crumbs,
+        )
+
+        assertEquals(
+            listOf(FolderItem("server:nas", "NAS", BookCount(2))),
+            libraryFoldersOn(onServer, roots, onNas),
+        )
+        assertEquals(
+            listOf("Books"),
+            libraryFoldersOn(onServer, roots, Place.Device).map { it.name },
+        )
     }
 
     @Test
