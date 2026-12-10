@@ -33,10 +33,12 @@ object LocalNetwork {
                 PackageManager.PERMISSION_GRANTED
 
     /**
-     * Whether [host] is on the home network as far as its name says: a private or link-local
-     * address, a name ending in .local or .lan, or a bare name. Tailscale's 100.64/10 addresses and
-     * .ts.net names aren't; Android lets those through. Nor is the phone itself, such as an SFTP
-     * server in Termux: the permission is about the network around it.
+     * Whether [host] looks to be on the home network, as far as its name says: a private or
+     * link-local address, a bare name, or one ending in .local, .lan, .home, .internal, .home.arpa,
+     * .localdomain or .fritz.box. Tailscale's addresses and .ts.net names don't; Android lets those
+     * through. Nor does the phone itself, such as an SFTP server in Termux: the permission is about
+     * the network around it. A name can't say for sure where a server is, so this only chooses what
+     * to say when one can't be reached.
      */
     fun looksLocal(host: String): Boolean {
         val name = bare(host)
@@ -50,14 +52,16 @@ object LocalNetwork {
     /**
      * Whether [host] can only be on the home network: a private or link-local address, or a name
      * ending in .local. Kept off the home network, kendai says so at once rather than trying one; a
-     * bare name or one ending in .lan may yet be a name Tailscale gives.
+     * bare name or one ending in .lan may yet be a name Tailscale gives. Tailscale's own IPv6
+     * addresses are unique local ones, but on the tailnet rather than at home.
      */
     fun plainlyLocal(host: String): Boolean {
         val name = bare(host)
         val numbers = ipv4Of(name)
         return when {
             numbers != null -> isPrivate(numbers[0], numbers[1])
-            ':' in name -> IPV6_LOCAL.any { name.startsWith(it) }
+            ':' in name ->
+                IPV6_LOCAL.any { name.startsWith(it) } && !name.startsWith(TAILSCALE_IPV6)
             else -> name.endsWith(".local")
         }
     }
@@ -92,13 +96,17 @@ object LocalNetwork {
 
     /** How link-local (fe80::/10) and unique local (fc00::/7) IPv6 addresses start. */
     private val IPV6_LOCAL = listOf("fe8", "fe9", "fea", "feb", "fc", "fd")
-    private val LOCAL_ENDINGS = listOf(".local", ".lan", ".home", ".internal")
+
+    /** How Tailscale's IPv6 addresses, fd7a:115c:a1e0::/48, start. */
+    private const val TAILSCALE_IPV6 = "fd7a:115c:a1e0:"
+    private val LOCAL_ENDINGS =
+        listOf(".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain", ".fritz.box")
 }
 
 /**
  * Whether kendai may use the local network, and how to ask. [ask] asks Android and then carries on
- * either way: a server on Tailscale works without it. [allow] is for an Allow button: once Android
- * has stopped asking, it opens kendai's settings instead.
+ * either way: a server on Tailscale works without it. [allow] is for asking again once kendai has
+ * been kept off it: when Android has stopped asking, it opens kendai's settings instead.
  */
 class LocalNetworkAccess(
     val allowed: Boolean,

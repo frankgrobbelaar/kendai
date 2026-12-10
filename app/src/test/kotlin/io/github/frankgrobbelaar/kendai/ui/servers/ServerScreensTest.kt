@@ -86,6 +86,23 @@ class ServerScreensTest {
 
     private fun saved() = runBlocking { servers.all.first() }
 
+    /** The form's actions, doing nothing but what's given. */
+    private fun actions(onConnect: () -> Unit = {}, onAllowHomeNetwork: () -> Unit = {}) =
+        ServerFormActions(
+            onEdit = {},
+            onPassword = {},
+            onPassphrase = {},
+            onPickKey = {},
+            onConnect = onConnect,
+            onAllowHomeNetwork = onAllowHomeNetwork,
+            onCancel = {},
+            onTrust = {},
+            onChangeShare = {},
+            onUseShare = {},
+            onRemove = {},
+            onBack = {},
+        )
+
     @Test
     fun `the two kinds of server are each said in a line, and either opens its form`() {
         val picked = mutableListOf<Server.Kind>()
@@ -216,6 +233,43 @@ class ServerScreensTest {
         compose.onNodeWithText(trusted.fingerprint).assertExists()
         compose.onNodeWithText("ECDSA KEY IT SENT NOW").assertExists()
         compose.onNodeWithText(sent.fingerprint).assertExists()
+    }
+
+    @Test
+    fun `kept off the home network, Connect asks to be let on it, as long as that's why`() {
+        val state =
+            ServerFormUiState(
+                kind = Server.Kind.Smb,
+                editing = false,
+                draft = ServerDraft(host = "192.168.1.5", share = "Books", username = "sam"),
+                password = "test-password",
+                failure = ServerFormUiState.Failure.Unreachable,
+            )
+        var blocked by mutableStateOf(true)
+        val tapped = mutableListOf<String>()
+        compose.setContent {
+            KendaiTheme {
+                ServerFormScreen(
+                    state = state,
+                    actions =
+                        actions(
+                            onConnect = { tapped += "connect" },
+                            onAllowHomeNetwork = { tapped += "allow" },
+                        ),
+                    localNetworkBlocked = blocked,
+                )
+            }
+        }
+
+        compose
+            .onNodeWithText("Android is keeping kendai off your home network", substring = true)
+            .assertExists()
+        compose.onNodeWithText("Connect").performClick()
+        // Allowed since, in Android's settings say: Connect is just Connect again.
+        blocked = false
+        compose.onNodeWithText("Connect").performClick()
+
+        assertEquals(listOf("allow", "connect"), tapped)
     }
 
     @Test

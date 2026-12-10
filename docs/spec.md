@@ -255,8 +255,8 @@ On by itself on known e-ink readers, and a switch in Settings:
   languages when the user asks for one. A dictionary lookup goes to the app the user picked;
   read-aloud uses the device's own speech engine.
 - Minimal permissions: All files access, network, local network access for servers at home (asked
-  for only when one is added there), notifications for jobs, and a foreground service for jobs and
-  read-aloud.
+  for when kendai connects to a server, as a name can't say for sure where one is), notifications
+  for jobs, and a foreground service for jobs and read-aloud.
 
 ## Quality bar
 

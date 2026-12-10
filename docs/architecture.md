@@ -1354,13 +1354,16 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
   starts, for SSH's key exchanges.
 - **SMB shares:** a share that isn't there is answered with the shares the server has, asked for
   over its `srvsvc` pipe (`Srvsvc`), to pick from. A share the server has but won't open says so.
-- **The home network:** on Android 17, Connect asks for local network access first when the host
-  looks local: a private or link-local address, a name ending in `.local`, `.lan`, `.home` or
-  `.internal`, or a bare name (`LocalNetwork`). Tailscale's addresses and `.ts.net` names don't
-  need it, and nor does the phone itself (`localhost`, `127.0.0.1`, `::1`), as for an SFTP server
-  in Termux. Turned down, a host that can only be at home (an address of those kinds, or a `.local`
-  name) is said to be out of reach at once, without trying it; any other is tried, as it may be on
-  Tailscale.
+- **The home network:** on Android 17, Connect asks for local network access first, whatever the
+  host: a name can't say for sure where a server is, as a router's own names and split DNS show.
+  Turned down, a host that can only be at home, a private or link-local address or a `.local`
+  name, is said to be out of reach at once, without trying it; any other is tried, as it may be on
+  Tailscale, whose addresses (100.64/10 and `fd7a:115c:a1e0::/48`) aren't home. One that looks
+  local and can't be reached (`LocalNetwork.looksLocal`: those, a bare name, or one ending in
+  `.lan`, `.home`, `.internal`, `.home.arpa`, `.localdomain` or `.fritz.box`) is said to be kept off
+  the home network, and Connect then asks again, opening kendai's settings once Android has
+  stopped asking. The phone itself (`localhost`, `127.0.0.1`, `::1`), as for an SFTP server in
+  Termux, is never the home network.
 - **Passwords on screen:** a hidden password reaches accessibility services as dots, one a
   character, as from Android's own password fields; shown with its eye button, it's the password.
 - **Removing one:** its edit screen asks once, saying how many library folders and books leave the

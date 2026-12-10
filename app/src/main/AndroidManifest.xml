@@ -10,7 +10,8 @@
     <!-- GitHub, for updates, and the user's own SMB and SFTP servers. Books stay offline
          (books/OfflineWebViews.kt). -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Android 17 and later: servers on the home network, asked for when one is added. -->
+    <!-- Android 17 and later: servers on the home network. Asked for on Connect, whatever the
+         host, as a name can't say for sure where a server is. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Updates come from GitHub, not a store: kendai hands them to Android's installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

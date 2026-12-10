@@ -14,10 +14,21 @@ class LocalNetworkTest {
                 "169.254.3.4",
                 "nas",
                 "nas.local",
+                "nas.fritz.box",
+                "nas.home.arpa",
+                "nas.localdomain",
                 "fe80::1",
             )
         val elsewhere =
-            listOf("100.101.102.103", "nas.tail1234.ts.net", "example.com", "172.32.0.1", "8.8.8.8")
+            listOf(
+                "100.101.102.103",
+                "nas.tail1234.ts.net",
+                "fd7a:115c:a1e0::1a2b",
+                "[FD7A:115C:A1E0:AB12:4843:CD96:6258:B240]",
+                "example.com",
+                "172.32.0.1",
+                "8.8.8.8",
+            )
 
         assertEquals(local, local.filter(LocalNetwork::looksLocal))
         assertEquals(emptyList<String>(), elsewhere.filter(LocalNetwork::looksLocal))
@@ -36,7 +47,16 @@ class LocalNetworkTest {
                 "nas.local",
             )
         // A bare name or one ending in .lan may be the home network, or a name Tailscale gives.
-        val maybe = listOf("nas", "nas.lan", "100.101.102.103", "nas.tail1234.ts.net", "8.8.8.8")
+        val maybe =
+            listOf(
+                "nas",
+                "nas.lan",
+                "nas.fritz.box",
+                "100.101.102.103",
+                "fd7a:115c:a1e0::1a2b",
+                "nas.tail1234.ts.net",
+                "8.8.8.8",
+            )
 
         assertEquals(plainly, plainly.filter(LocalNetwork::plainlyLocal))
         assertEquals(emptyList<String>(), maybe.filter(LocalNetwork::plainlyLocal))

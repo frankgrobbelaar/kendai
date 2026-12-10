@@ -12,8 +12,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   the server has to pick from. The first time it connects to an SFTP server, it shows the
   server's key to check, and if the key ever changes, it stops and says so. Passwords and keys are
   encrypted on the phone and never leave it. A server can be changed, or removed, which changes
-  nothing on the server. On Android 17, kendai asks to use the home network when a server there is
-  added.
+  nothing on the server. On Android 17, kendai asks to use the home network when it connects to a
+  server, and kept off it, Connect asks again, or opens kendai's settings once Android won't.
 - A server's books in the library: a new server goes on to choosing its folders, a level at a time,
   each with the books it holds, and the books coming in show on Home as they're found. Home offers
   to add a server until there's one. Kendai reads only what a book's details need, its fingerprint,

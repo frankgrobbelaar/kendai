@@ -120,7 +120,9 @@ internal fun ConnectBar(
             }
             InkButton(
                 text = stringResource(if (state.editing) R.string.save else R.string.connect),
-                onClick = actions.onConnect,
+                onClick =
+                    if (state.keptOffHomeNetwork(localNetworkBlocked)) actions.onAllowHomeNetwork
+                    else actions.onConnect,
                 enabled = state.canConnect,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -252,14 +254,24 @@ private fun networkFailureText(
 ): String {
     val host = state.hostName
     return when {
+        state.keptOffHomeNetwork(localNetworkBlocked) ->
+            stringResource(R.string.fail_local_network, host)
         failure == ServerFormUiState.Failure.UnknownName ->
             stringResource(R.string.fail_unknown_name, host)
-        localNetworkBlocked -> stringResource(R.string.fail_local_network, host)
         failure == ServerFormUiState.Failure.Refused ->
             stringResource(R.string.fail_refused, host, stringResource(serviceOf(state.kind)))
         else -> stringResource(R.string.fail_unreachable, host)
     }
 }
+
+/**
+ * Whether the server couldn't be reached as Android is keeping kendai off the home network, as far
+ * as can be told: kendai is [blocked] from it, and the server looks to be there.
+ */
+private fun ServerFormUiState.keptOffHomeNetwork(blocked: Boolean) =
+    blocked &&
+        (failure == ServerFormUiState.Failure.Unreachable ||
+            failure == ServerFormUiState.Failure.Refused)
 
 /** Why the private key won't do: not a key, one that can't be opened, or one on a security key. */
 @Composable

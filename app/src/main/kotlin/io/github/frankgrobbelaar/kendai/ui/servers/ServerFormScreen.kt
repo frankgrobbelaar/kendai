@@ -95,6 +95,10 @@ fun ServerFormRoute(
                 onConnect = {
                     localNetwork.ask { viewModel.connect(LocalNetwork.allowed(context)) }
                 },
+                // Once Android has stopped asking, kendai's settings are where it's allowed.
+                onAllowHomeNetwork = {
+                    localNetwork.allow { viewModel.connect(LocalNetwork.allowed(context)) }
+                },
                 onCancel = viewModel::cancel,
                 onTrust = viewModel::trust,
                 onChangeShare = viewModel::changeShare,
@@ -115,6 +119,10 @@ class ServerFormActions(
     val onPassphrase: (String) -> Unit,
     val onPickKey: () -> Unit,
     val onConnect: () -> Unit,
+    /**
+     * Connect, kept off the home network: asks to be let on it, in kendai's settings if need be.
+     */
+    val onAllowHomeNetwork: () -> Unit,
     val onCancel: () -> Unit,
     val onTrust: () -> Unit,
     val onChangeShare: () -> Unit,

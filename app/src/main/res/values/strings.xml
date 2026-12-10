@@ -417,7 +417,7 @@
     <string name="fail_locked">%1$s won\'t let this login open that folder.</string>
     <string name="fail_folder">There\'s no folder called %1$s on %2$s.</string>
     <string name="fail_unreadable">%1$s couldn\'t list that folder. Try again.</string>
-    <string name="fail_local_network">Android is keeping kendai off your home network, so it can\'t reach %1$s. Tap Connect to allow it.</string>
+    <string name="fail_local_network">Android is keeping kendai off your home network, so it can\'t reach %1$s. Tap Connect to allow it, in kendai\'s settings if Android doesn\'t ask.</string>
     <string name="fail_not_a_key">Kendai can\'t use that file as a private key.</string>
     <string name="fail_security_key">Kendai can\'t use a key that needs a security key plugged in. Use an Ed25519, ECDSA or RSA key instead.</string>
     <string name="fail_guest">%1$s doesn\'t let guests in. Sign in with a username and password.</string>
