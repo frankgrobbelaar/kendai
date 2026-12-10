@@ -150,6 +150,21 @@ class GuideScanTest {
     }
 
     @Test
+    fun `a long line of words is split between them, and a word too long for a line within it`() {
+        val words = "bench hedge ".repeat(LONGEST_LINE / 4).trimEnd()
+        val pieces = linesOf("short\n$words\nend").drop(1).dropLast(1)
+
+        assertTrue(pieces.size > 1)
+        assertEquals(words, pieces.joinToString(""))
+        // Each piece but the last ends with a space, so each starts with a whole word.
+        assertTrue(pieces.dropLast(1).all { it.endsWith(" ") })
+        assertTrue(pieces.all { it.startsWith("bench") || it.startsWith("hedge") })
+        // A space too far back to split after isn't.
+        val long = "a " + "x".repeat(LONGEST_LINE * 2)
+        assertEquals(LONGEST_LINE, linesOf(long).first().length)
+    }
+
+    @Test
     fun `a long line of Windows-1252 is split too, whatever its bytes`() {
         // No-break spaces, each a byte that UTF-8 would take for part of a letter.
         val spaces = ByteArray(LONGEST_LINE * 3) { 0xA0.toByte() }

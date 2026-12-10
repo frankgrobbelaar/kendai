@@ -1,27 +1,16 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.guide
 
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -29,45 +18,32 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
-import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.ResolvedTextDirection
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import io.github.frankgrobbelaar.kendai.TestKendaiApplication
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
-import io.github.frankgrobbelaar.kendai.books.SampleGuides
 import io.github.frankgrobbelaar.kendai.places.GuidePlace
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
-import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import io.github.frankgrobbelaar.kendai.ui.waitForText
-import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -75,94 +51,27 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h780dp")
-class GuideScreenTest {
-    @get:Rule val compose = createComposeRule()
-
-    private val app = RuntimeEnvironment.getApplication() as TestKendaiApplication
-    private val readers = ViewModelStore()
-    private val lines = SampleGuides.starfall().lines()
-    private val total = lines.size
-
-    /** How wide the window is: the screen's width, unless a test narrows it. */
-    private var window by mutableStateOf(Dp.Unspecified)
-
-    @After
-    fun leave() {
-        readers.clear()
-    }
-
-    /**
-     * [guide], the Starfall walkthrough unless it's another, open in the guide reader, on an e-ink
-     * screen if [eink], with the app laid out in the language's [direction]. Each place the screen
-     * says it's at goes to [onMove]; [restoration] can turn the phone.
-     */
-    private fun open(
-        guide: String = SampleGuides.starfall(),
-        eink: Boolean = false,
-        direction: LayoutDirection = LayoutDirection.Ltr,
-        onMove: (GuidePlace) -> Unit = {},
-        restoration: StateRestorationTester? = null,
-    ) {
-        val file = SampleGuides.write(File(app.root, "Guide.txt"), guide)
-        val container = app.container
-        val factory = viewModelFactory {
-            initializer {
-                GuideViewModel(
-                    book = ReadBook(fingerprint = "guide", path = file.path),
-                    guides = container.guides,
-                    places = container.places,
-                    marks = container.marks,
-                    settings = container.settings,
-                    einkScreen = eink,
-                    appScope = container.scope,
-                    savedState = SavedStateHandle(),
-                )
-            }
-        }
-        val reader = ViewModelProvider.create(readers, factory)[GuideViewModel::class]
-        val content: @Composable () -> Unit = {
-            KendaiTheme {
-                CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                    val state by reader.state.collectAsState()
-                    val actions = remember(reader) { actionsOf(reader, onMove) }
-                    GuideScreen(
-                        state = state,
-                        actions = actions,
-                        leaving = false,
-                        onBack = {},
-                        modifier = Modifier.width(window),
-                    )
-                }
-            }
-        }
-        if (restoration == null) compose.setContent(content) else restoration.setContent(content)
-        compose.waitForText("Line 1 of ${guide.lines().size}")
-    }
-
-    /** Searches the guide for [words], and goes to the find on line [line], counting from 0. */
-    private fun goToFind(words: String, line: Int) {
-        search(words, line)
-        compose.onNodeWithText("line ${line + 1}").performClick()
-        compose.waitForText("Back to line 1")
-    }
-
-    /**
-     * Searches the guide for [words], until the find on line [line], counting from 0, is listed.
-     */
-    private fun search(words: String, line: Int) {
-        compose.onNodeWithContentDescription("Search").performClick()
-        compose.onNodeWithContentDescription("Search the guide").performTextInput(words)
-        compose.onNodeWithContentDescription("Search the guide").performImeAction()
-        compose.waitForText("line ${line + 1}")
-    }
-
+class GuideScreenTest : GuideScreenTesting() {
     /** Which way the first paragraph of [text] is set, or of the text it's [part] of. */
     private fun directionOf(text: String, part: Boolean = false): ResolvedTextDirection =
         laidOut(text, part).getParagraphDirection(0)
 
-    /** The style [text] is set in, or the text it's [part] of. */
-    private fun styleOf(text: String, part: Boolean = false): TextStyle =
-        laidOut(text, part).layoutInput.style
+    /**
+     * Which way [text], or the text it's [part] of, runs as the screen sets it: laid out again from
+     * what the screen laid it out from, as TalkBack's layout of plain text, unlike the screen's,
+     * doesn't follow the app's direction.
+     */
+    private fun runOf(text: String, part: Boolean = false): ResolvedTextDirection {
+        val input = laidOut(text, part).layoutInput
+        val measurer =
+            TextMeasurer(
+                input.fontFamilyResolver,
+                LocaleList(Locale.getDefault().toLanguageTag()),
+                input.density,
+                input.layoutDirection,
+            )
+        return measurer.measure(input.text, input.style).getParagraphDirection(0)
+    }
 
     /** How [text] is laid out, or the text it's [part] of, the first if there's more than one. */
     private fun laidOut(text: String, part: Boolean): TextLayoutResult =
@@ -171,21 +80,6 @@ class GuideScreenTest {
                 .onAllNodesWithText(text, substring = part, useUnmergedTree = true)[0]
                 .fetchSemanticsNode()
         )
-
-    /** Where [words] are on the screen, in the line of the guide that's [text]. */
-    private fun boxOf(text: String, words: String): Rect {
-        val node = compose.onNodeWithText(text).fetchSemanticsNode()
-        return layoutOf(node).getBoundingBox(text.indexOf(words)).translate(node.positionInRoot)
-    }
-
-    /** How the text of [node], a line of the guide, is laid out. */
-    private fun layoutOf(node: SemanticsNode): TextLayoutResult {
-        val laidOut = mutableListOf<TextLayoutResult>()
-        assertTrue(
-            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(laidOut) == true
-        )
-        return laidOut.single()
-    }
 
     /** The line at the top of the screen, counting from 1, as the bar says, of [total] lines. */
     private fun topLine(total: Int): Int {
@@ -271,82 +165,19 @@ class GuideScreenTest {
     }
 
     @Test
-    fun `a find goes to its line, and Back returns to where the search began`() {
+    fun `a sliver of the line at the top isn't the line the bar says the screen is on`() {
+        runBlocking {
+            app.container.places.keep(
+                "guide",
+                GuidePlace(line = SLIVER_LINE, down = SLIVER).toLocator(total),
+            )
+        }
+
         open()
-        val line = lines.indexOf(" last. Inside, take the Tide Key from the")
+        compose.waitForIdle()
 
-        goToFind("tide key", line)
-
-        compose.waitForText(lines[line])
-        compose.onNodeWithText("Back to line 1").performClick()
-        compose.waitForText("Line 1 of $total")
-    }
-
-    @Test
-    fun `a find among long lines that wrap comes onto the screen`() {
-        open(WRAPPED_GUIDE)
-
-        goToFind("needle", NEEDLE)
-
-        compose.onNodeWithText(longLine(NEEDLE)).assertIsDisplayed()
-    }
-
-    @Test
-    @Config(qualifiers = "w360dp-h400dp")
-    fun `a find at the end of a line that wraps onto many rows comes a third of the way down`() {
-        open(LONG_LINE_GUIDE)
-
-        goToFind("needle", LONG_AT)
-
-        val needle = boxOf(LONG_LINE_TEXT, "needle")
-        val window = compose.onRoot().fetchSemanticsNode().size.height
-        assertTrue(needle.top > 0f && needle.bottom < window * 2 / 3f)
-    }
-
-    @Test
-    fun `zoomed in, a find pans to its words, a section back to the left, and Back back again`() {
-        open(PANNED_GUIDE)
-        // Zoomed in towards the left, so the words are off the screen to the right.
-        compose.onNodeWithText(panned(TOP_ROW)).performTouchInput {
-            spread(Offset(width * NEAR_LEFT, centerY))
-        }
-        val left = compose.onNodeWithText(panned(TOP_ROW)).fetchSemanticsNode().positionInRoot.x
-        val screen = compose.onRoot().fetchSemanticsNode().size.width
-
-        goToFind("needle", PANNED_AT)
-
-        val needle = boxOf(panned(PANNED_AT), "needle")
-        // About a third of the way across.
-        assertTrue(needle.left > screen / 6f && needle.right < screen * 2 / 3f)
-        compose.onNodeWithText("Back to line 1").performClick()
-        compose.waitForText("Line 1 of ${PANNED_GUIDE.lines().size}")
-        assertEquals(
-            left,
-            compose.onNodeWithText(panned(TOP_ROW)).fetchSemanticsNode().positionInRoot.x,
-            1f,
-        )
-        compose.onNodeWithContentDescription("Sections").performClick()
-        compose.onNodeWithText("THE TOWER").performClick()
-        compose.waitForText("Back to line 1")
-        val tower = compose.onAllNodesWithText("THE TOWER")
-        assertTrue(tower.fetchSemanticsNodes().all { it.positionInRoot.x >= 0f })
-    }
-
-    @Test
-    fun `zoomed in, a find deep in a line that wraps between words comes onto the screen`() {
-        open(WRAPPING_GUIDE)
-        compose.onNodeWithText(wideRow(0)).performTouchInput {
-            spread(Offset(width * NEAR_LEFT, centerY))
-        }
-        val screen = compose.onRoot().fetchSemanticsNode().size
-
-        goToFind("needle", WRAPPING_AT)
-
-        // Its rows end at the last word that fits, short of the screen's edge, so the needle is
-        // further down the line, and further left in its row, than the letters before it say.
-        val needle = boxOf(WRAPPING_LINE, "needle")
-        assertTrue(needle.left > screen.width / 6f && needle.right < screen.width * 2 / 3f)
-        assertTrue(needle.top > 0f && needle.bottom < screen.height * 2 / 3f)
+        // The line is a row tall, a tenth of which is on the screen.
+        assertEquals(SLIVER_LINE + 2, topLine(total))
     }
 
     @Test
@@ -543,9 +374,8 @@ class GuideScreenTest {
 
         compose.onNodeWithContentDescription("Sections").performClick()
 
-        // They're plain text, whose layout as TalkBack has it doesn't say which way it runs, so
-        // their style does: as their words do, whichever way the app runs.
-        assertEquals(TextDirection.Content, styleOf("The Sunken Archive").textDirection)
+        // As their words do, whichever way the app runs.
+        assertEquals(ResolvedTextDirection.Ltr, runOf("The Sunken Archive"))
         compose.onNodeWithText("Bookmarks").performClick()
         compose.waitUntil {
             compose
@@ -553,26 +383,7 @@ class GuideScreenTest {
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
-        assertEquals(TextDirection.Content, styleOf(BOOKMARKED, part = true).textDirection)
-    }
-
-    @Test
-    fun `a find's line is shown whole in the list, wrapping as it does on the page`() {
-        open(WRAPPED_GUIDE)
-
-        compose.onNodeWithContentDescription("Search").performClick()
-        compose.onNodeWithContentDescription("Search the guide").performTextInput("needle")
-        compose.onNodeWithContentDescription("Search the guide").performImeAction()
-        compose.waitForText("line ${NEEDLE + 1}")
-
-        // The row is one node to TalkBack; its parts are measured one by one.
-        fun height(text: String) =
-            compose
-                .onNodeWithText(text, substring = true, useUnmergedTree = true)
-                .fetchSemanticsNode()
-                .size
-                .height
-        assertTrue(height("holds a needle") > height("line ${NEEDLE + 1}") * SNIPPET_ROWS)
+        assertEquals(ResolvedTextDirection.Ltr, runOf(BOOKMARKED, part = true))
     }
 
     @Test
@@ -695,26 +506,6 @@ class GuideScreenTest {
         compose.onNodeWithText("Back to line 1").assertExists()
     }
 
-    /**
-     * Two fingers spread apart across [focus], the middle of the node unless it's elsewhere,
-     * zooming in on it [by] that much, threefold unless it's another, over [millis].
-     */
-    private fun TouchInjectionScope.spread(
-        focus: Offset = center,
-        by: Int = SPREAD,
-        millis: Long = PINCH_MILLIS,
-    ) {
-        val from = Offset(SPREAD_FROM, 0f)
-        val to = from * by.toFloat()
-        pinch(
-            start0 = focus - from,
-            end0 = focus - to,
-            start1 = focus + from,
-            end1 = focus + to,
-            durationMillis = millis,
-        )
-    }
-
     /** Two fingers drawn together across the middle of the node, as if to zoom out threefold. */
     private fun TouchInjectionScope.squeeze() {
         val from = Offset(SPREAD_FROM * SPREAD, 0f)
@@ -731,12 +522,8 @@ class GuideScreenTest {
         /** A moment, after which a guide being read through says how far it's got. */
         const val SOON = 400L
 
-        /** How long a pinch takes, and a slow one, of over a hundred steps. */
-        const val PINCH_MILLIS = 400L
+        /** How long a slow pinch takes, of over a hundred steps. */
         const val SLOW_PINCH_MILLIS = 2_000L
-
-        /** How far across a line a pinch zooms in on it, towards the left. */
-        const val NEAR_LEFT = 0.15f
 
         /** How near a slow pinch zooms to a quick one, as a share of how wide that makes a line. */
         const val PINCH_TOLERANCE = 0.01f
@@ -766,9 +553,6 @@ class GuideScreenTest {
                 OpenFailure.Damaged to "Kendai can't read this guide",
             )
 
-        /** More rows than a find's line and the next take unless they wrap. */
-        const val SNIPPET_ROWS = 4
-
         /** What a screen that's only shown asks for: nothing. */
         val NO_ACTIONS =
             GuideActions(
@@ -782,43 +566,11 @@ class GuideScreenTest {
             )
 
         const val CODE_MIDDLE = 5.5f
-        const val SPREAD_FROM = 15f
-        const val SPREAD = 3
         const val SHORT_SWIPE = 40f
         const val SHORT_LINE = "A short line."
 
         /** A line 80 letters wide, as wide as the lines of [WIDE_GUIDE]. */
         val WIDE_LINE = wideRow(1)
-
-        /** Row [row] of a guide of lines 80 letters wide. */
-        fun wideRow(row: Int): String = "Row ${row.toString().padStart(2, '0')} " + ".".repeat(73)
-
-        /**
-         * The line of [WRAPPING_GUIDE] of 13-letter words, which wraps every five of them zoomed
-         * in, with a needle 308 letters in.
-         */
-        const val WRAPPING_AT = 30
-        val WRAPPING_LINE = "abcdefghijklm ".repeat(22) + "needle " + "abcdefghijklm ".repeat(10)
-
-        /** A guide of lines 80 letters wide, but for one that wraps. */
-        val WRAPPING_GUIDE =
-            (0 until WRAPPING_AT * 2).joinToString("\n") { line ->
-                if (line == WRAPPING_AT) WRAPPING_LINE else wideRow(line)
-            }
-
-        /** The line of [WRAPPED_GUIDE] with a needle in it. */
-        const val NEEDLE = 150
-
-        /** Line [line] of [WRAPPED_GUIDE], 400 letters long, which wraps onto four rows. */
-        fun longLine(line: Int): String {
-            val words = if (line == NEEDLE) "a needle" else "hay"
-            return "Line $line holds $words. ".padEnd(LONG_LINE, '.')
-        }
-
-        /** A guide whose lines are longer than the widest a guide is set, so they wrap. */
-        val WRAPPED_GUIDE = (0 until NEEDLE * 2).joinToString("\n", transform = ::longLine)
-
-        const val LONG_LINE = 400
 
         /** A line of a table of numbers, with no letters in it to say which way it runs. */
         const val NUMBERS_LINE = "1  |  20  |  300"
@@ -831,64 +583,8 @@ class GuideScreenTest {
                 transform = ::wideRow,
             )
 
-        /** The line of [LONG_LINE_GUIDE] that's long, with a needle at its very end. */
-        const val LONG_AT = 50
-        val LONG_LINE_TEXT = "hay ".repeat(698) + "needle"
-
-        /** A guide of lines 40 letters wide, but for one that wraps onto seventy rows. */
-        val LONG_LINE_GUIDE =
-            (0 until LONG_AT * 2).joinToString("\n") { line ->
-                if (line == LONG_AT) LONG_LINE_TEXT
-                else "Line $line is short, and plain.".padEnd(40)
-            }
-
-        /**
-         * [PANNED_GUIDE]'s first line, of dots, where its two sections start, and its line with a
-         * needle in it.
-         */
-        const val TOP_ROW = 0
-        const val CELLAR = 2
-        const val TOWER = 40
-        const val PANNED_AT = 60
-
-        /** Line [line] of [PANNED_GUIDE], 100 letters wide, with a needle sixty letters in. */
-        fun panned(line: Int): String {
-            val words = if (line == PANNED_AT) "needle" else "......"
-            return ("Row ${line.toString().padStart(2, '0')} " + ".".repeat(53) + words).padEnd(
-                100,
-                '.',
-            )
-        }
-
-        /** A guide of two sections, whose lines are 100 letters wide. */
-        val PANNED_GUIDE =
-            (0 until PANNED_AT + 10).joinToString("\n") { line ->
-                when (line) {
-                    CELLAR -> "THE CELLAR"
-                    TOWER -> "THE TOWER"
-                    CELLAR + 1,
-                    TOWER + 1 -> "========="
-                    else -> panned(line)
-                }
-            }
+        /** The line at the top of the Starfall walkthrough as it opens, a tenth of it showing. */
+        const val SLIVER_LINE = 4
+        const val SLIVER = 0.9f
     }
 }
-
-/**
- * What the guide reader's screen asks [reader] for, as the route connects them, and each place it
- * says it's at to [onMove] as well.
- */
-private fun actionsOf(reader: GuideViewModel, onMove: (GuidePlace) -> Unit = {}) =
-    GuideActions(
-        onMove = { place, shown ->
-            onMove(place)
-            reader.onMove(place, shown)
-        },
-        bookmark = reader::bookmark,
-        bookmarks =
-            BookmarkActions(rename = reader.bookmarks::rename, remove = reader.bookmarks::remove),
-        jumped = reader::jumped,
-        back = reader::back,
-        search = SearchActions(find = reader.search::start, stop = reader.search::stop),
-        toggleNight = reader::toggleNight,
-    )

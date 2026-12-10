@@ -107,10 +107,15 @@ internal class GuideLayout(
      * [fromLeft] pixels across the screen, as near as [rowOf] can tell where it is in its row, as
      * far as the guide pans.
      */
-    fun acrossTo(column: Int, fromLeft: Float): Float {
-        val across = (start + column % perRow * this.column - fromLeft) / this.column
-        return across.coerceIn(0f, reach / this.column)
-    }
+    fun acrossTo(column: Int, fromLeft: Float): Float =
+        acrossAt(start + column % perRow * this.column, fromLeft)
+
+    /**
+     * How far across the guide, in its columns, to pan to bring what's [x] pixels across it
+     * [fromLeft] pixels across the screen, as far as the guide pans.
+     */
+    fun acrossAt(x: Float, fromLeft: Float): Float =
+        ((x - fromLeft) / column).coerceIn(0f, reach / column)
 }
 
 /**
@@ -239,10 +244,17 @@ internal data class FoundWords(
 /**
  * Words found that a jump is bringing onto the screen, at [column] of line [line], counting from 0,
  * to come [fromTop] pixels down the screen and [fromLeft] across it, once the line is set and where
- * they are in it can be told.
+ * they are in it can be told. The jump is [jumped] already, or, to a line on the screen, set
+ * already, it's made as they land.
  */
 @Immutable
-internal data class Landing(val line: Int, val column: Int, val fromTop: Int, val fromLeft: Float)
+internal data class Landing(
+    val line: Int,
+    val column: Int,
+    val fromTop: Int,
+    val fromLeft: Float,
+    val jumped: Boolean,
+)
 
 /**
  * A guide's lines, as [scroll] scrolls them and [zoom] zooms and pans them, set as [layout] says.

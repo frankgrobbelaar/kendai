@@ -54,15 +54,18 @@ class GuideLines internal constructor(private val guide: Guide) {
             ?: emptyList()
 
     /**
-     * Keeps block [block], of [lines], with room for [KEPT_AROUND] blocks as long as the longest
-     * read: so the one read ahead never lets go of the one on the screen, nor does one too long for
-     * the room let go of itself, as a guide with no line breaks, split as long as lines go, or one
-     * of lines of tabs would.
+     * Keeps block [block], of [lines], with room for [KEPT_AROUND] blocks as long as the longest of
+     * the [KEPT_AROUND] read or shown last, the ones around the place being read: so the one read
+     * ahead never lets go of the one on the screen, nor does one too long for the room let go of
+     * itself, as a guide with no line breaks, split as long as lines go, or one of lines of tabs
+     * would; and once the reader has read on past such blocks, the room is the usual again.
      */
     private fun keep(block: Int, lines: List<String>) {
         val room = KEPT_AROUND * lettersIn(lines)
         if (room > kept.maxSize()) kept.resize(room)
         kept.put(block, lines)
+        val around = kept.snapshot().values.toList().takeLast(KEPT_AROUND)
+        kept.resize(maxOf(KEPT_LETTERS, KEPT_AROUND * around.maxOf(::lettersIn)))
     }
 
     private suspend fun read(block: Int): List<String>? {
@@ -86,7 +89,7 @@ class GuideLines internal constructor(private val guide: Guide) {
         /**
          * How many letters of the blocks are kept, each line counting one more: a few megabytes,
          * tens of thousands of a usual guide's lines around the place being read. Blocks of long
-         * lines make more room, for [KEPT_AROUND] of them.
+         * lines around it make more room, for [KEPT_AROUND] of them, while they're around it.
          */
         const val KEPT_LETTERS = 2 * 1024 * 1024
 

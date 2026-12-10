@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.guide
 
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -43,6 +44,26 @@ class GuideZoomTest {
         zoom.layout = layoutOf(screen = UNSETTLED_SCREEN)
 
         assertEquals((BLOCK - UNSETTLED_SCREEN) / COLUMN, across.value)
+    }
+
+    @Test
+    fun `panned further than a wider window reaches, the guide pans back there as it turns back`() {
+        val zoom = GuideZoom(size = ZOOMED)
+        zoom.layout = layoutOf(screen = SCREEN)
+        zoom.panBy(ACROSS * COLUMN)
+
+        // The phone turns, and the window is wider, so the guide pans less far; then it turns back.
+        val wider = turned(zoom).apply { layout = layoutOf(screen = UNSETTLED_SCREEN) }
+        val back = turned(wider).apply { layout = layoutOf(screen = SCREEN) }
+
+        assertEquals((BLOCK - UNSETTLED_SCREEN) / COLUMN, wider.across)
+        assertEquals(ACROSS, back.across)
+    }
+
+    /** [zoom] as it's kept while the phone turns, and made again after. */
+    private fun turned(zoom: GuideZoom): GuideZoom {
+        val kept = checkNotNull(with(GuideZoom.saver) { SaverScope { true }.save(zoom) })
+        return checkNotNull(GuideZoom.saver.restore(kept))
     }
 
     /** A guide zoomed in, set [BLOCK] pixels wide on a screen [screen] pixels wide. */

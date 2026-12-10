@@ -22,7 +22,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Where the screen is in a guide: its [place], and the lines [shown] on it, counting from 0. */
+/**
+ * Where the screen is in a guide: its [place], and the lines [shown] on it, counting from 0, from
+ * the first with half a row of it or more on the screen.
+ */
 @Immutable internal data class GuideWhere(val place: GuidePlace, val shown: IntRange)
 
 /**
@@ -71,7 +74,44 @@ internal class GuideScroll(start: GuidePlace, private val scope: CoroutineScope)
         val place =
             went?.takeIf { it.line == line && it.offset == offset }?.place
                 ?: GuidePlace(line, down = offset.toFloat() / height)
-        return GuideWhere(place, visible.first().index..visible.last().index)
+        // A sliver of a line at the top, less than half a row of it, isn't the line being read.
+        val first = visible.first()
+        val top =
+            if (visible.size > 1 && first.offset + first.size < height / 2) visible[1] else first
+        return GuideWhere(place, top.index..visible.last().index)
+    }
+
+    /**
+     * Where the top of the screen goes with [place] brought [fromTop] pixels down it: as the lines
+     * on the screen are laid out, if its line is one of them, and no further down than brings the
+     * guide's last line to the foot; otherwise as near as can be told, each line over it a row
+     * tall, as one not read yet is.
+     */
+    fun topWith(place: GuidePlace, fromTop: Int = 0): GuidePlace {
+        val height = rowHeight.takeIf { it > 0 } ?: return place
+        val down = (place.down * height).roundToInt() - fromTop
+        val visible = list.layoutInfo.visibleItemsInfo
+        val on = visible.firstOrNull { it.index == place.line } ?: return place.at(place.line, down)
+        val last = visible.last()
+        val end =
+            if (last.index == list.layoutInfo.totalItemsCount - 1) {
+                last.offset + last.size - viewport()
+            } else {
+                Int.MAX_VALUE
+            }
+        val y = minOf(on.offset + down, end)
+        val over = visible.lastOrNull { it.offset <= y } ?: visible.first()
+        return place.at(over.index, y - over.offset)
+    }
+
+    /**
+     * This place moved to [y] pixels down line [line], or up the lines over it if that's less than
+     * none, each of those a row tall, and none over the first.
+     */
+    private fun GuidePlace.at(line: Int, y: Int): GuidePlace {
+        val height = rowHeight
+        val rows = if (y >= 0) 0 else minOf(line, (height - 1 - y) / height)
+        return copy(line = line - rows, down = maxOf(y + rows * height, 0).toFloat() / height)
     }
 
     /** Whether line [line] is on the screen, if only in part. */

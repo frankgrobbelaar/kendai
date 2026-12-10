@@ -106,7 +106,10 @@ sealed interface GuideUiState {
         val sectionsFrom: SectionsFrom,
         /** Where the guide opened. */
         val start: GuidePlace,
-        /** The lines on the screen, if only in part, counting from 0. */
+        /**
+         * The lines on the screen, if only in part, counting from 0: from the first with half a row
+         * of it or more on the screen.
+         */
         val shown: IntRange,
         override val look: ReadingLook,
         override val eink: Boolean,
@@ -162,7 +165,9 @@ class GuideActions(
     /** Marks the lines being read. */
     val bookmark: () -> Unit,
     val bookmarks: BookmarkActions,
-    /** The reader jumped from the place being read to [GuidePlace]'s line. */
+    /**
+     * The reader jumped from the place being read, the top of the screen landing at [GuidePlace].
+     */
     val jumped: (to: GuidePlace) -> Unit,
     /** Forgets the latest jump, saying the place it started, for Back to go to; null if none. */
     val back: () -> GuidePlace?,
@@ -317,31 +322,42 @@ class GuideViewModel(
     }
 
     /**
-     * Marks the line at the top of the screen, known by the first words on the screen, leaving out
-     * rules and pictures drawn in symbols; those let go of since are read again.
+     * Marks the line at the top of the screen at once, so it's marked even if the guide is left
+     * straight after, and then says it's known by the first words on the screen, leaving out rules
+     * and pictures drawn in symbols, once they're read; those let go of since are read again.
      */
     fun bookmark() {
         val reading = mutableState.value as? GuideUiState.Reading ?: return
         val locator = GuidePlace(reading.line).toLocator(reading.total)
+        bookmarks.add(locator)
         viewModelScope.launch {
             val words = reading.shown.map { reading.lines.line(it) }.filter(::hasWords)
-            bookmarks.add(locator, excerptOf(words.joinToString(" ")))
+            bookmarks.describe(locator, excerptOf(words.joinToString(" ")))
         }
     }
 
     /**
-     * The reader jumped from the place being read to [to]: the screen shows it at once. A guide's
-     * jumps count in lines, and Back is there until the reader reads on five screens of lines, as
-     * long as the screens were as the jump was made: the phone turning, or the bar hiding, doesn't
-     * forget it. A jump to the line at the top goes nowhere, unless it goes a row down it or a
-     * column across, as a find in a long line can.
+     * The reader jumped from the place being read, the top of the screen landing at [to]: the
+     * screen shows it at once. A guide's jumps count in lines, and Back is there until the reader
+     * reads on five screens of lines, as long as the screens were as the jump was made: the phone
+     * turning, or the bar hiding, doesn't forget it. One that leaves the top of the screen on the
+     * line it was on, less than a row up or down it and a column across, went nowhere, and Back has
+     * nothing to go back to.
      */
     fun jumped(to: GuidePlace) {
         reading {
             val from = latest.value?.place ?: it.start
             val readOn = Jumps.READ_ON_PAGES * it.shown.count()
-            val elsewhere = abs(to.down - from.down) >= 1f || abs(to.across - from.across) >= 1f
-            it.copy(jumps = it.jumps.jumping(from, it.line, readOn).arrived(to.line, elsewhere))
+            val jumping = it.jumps.jumping(from, it.line, readOn)
+            val elsewhere =
+                to.line != from.line ||
+                    abs(to.down - from.down) >= 1f ||
+                    abs(to.across - from.across) >= 1f
+            it.copy(
+                jumps =
+                    if (elsewhere) jumping.arrived(to.line, elsewhere = true)
+                    else jumping.arrived(it.line)
+            )
         }
     }
 

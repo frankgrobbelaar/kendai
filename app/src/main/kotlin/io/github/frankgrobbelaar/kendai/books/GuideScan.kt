@@ -16,9 +16,10 @@ internal class NotAGuide(val why: OpenFailure) : IOException("Not a guide: $why"
  * Reads a guide's [input] through once, a block at a time, for where its lines start and how wide
  * they are, whatever it's encoded in: a line ends at a line feed, a carriage return, or both, as
  * Unix, the old Mac and Windows end them. A line too long to show in one piece, as a whole book on
- * one line, is split into [LONGEST_LINE] bytes or so, each a line of its own. A file with nul bytes
- * isn't text, unless it's UTF-16, which kendai doesn't read yet; either throws [NotAGuide], as does
- * one of more than [mostLines] lines. Each block read, [onRead] hears how many bytes have been.
+ * one line, is split into lines of [LONGEST_LINE] bytes or so: after a space or a tab near the end,
+ * so its words stay whole, or else between letters. A file with nul bytes isn't text, unless it's
+ * UTF-16, which kendai doesn't read yet; either throws [NotAGuide], as does one of more than
+ * [mostLines] lines. Each block read, [onRead] hears how many bytes have been.
  */
 internal fun scanLines(
     input: InputStream,
@@ -42,6 +43,12 @@ private class LineScanner(private val mostLines: Int) {
     private var utf8Columns = 0
     private var plainColumns = 0
     private var visible = false
+
+    // Where the line could be split, after its last space or tab, and how it was up to there.
+    private var gap = NO_GAP
+    private var gapUtf8Columns = 0
+    private var gapPlainColumns = 0
+    private var gapVisible = false
 
     fun scan(input: InputStream, onRead: (Int) -> Unit): LineScan {
         val buffer = ByteArray(BLOCK)
@@ -105,17 +112,43 @@ private class LineScanner(private val mostLines: Int) {
             }
             else -> {
                 afterCarriageReturn = false
-                // A long line is split between UTF-8's letters, which are four bytes at most.
-                val long = at - lineStart
-                if (
-                    long >= LONGEST_LINE &&
-                        (!isContinuation(byte) || long >= LONGEST_LINE + THREE_CONTINUATIONS)
-                ) {
-                    newLine(at)
-                }
+                if (at - lineStart >= LONGEST_LINE) split(byte, at)
                 letter(byte, beyondAscii)
+                if (byte == SPACE || byte == TAB) gapAt(at + 1)
             }
         }
+    }
+
+    /**
+     * The line being read is too long to show in one piece, and is split before byte [byte], [at]
+     * that many bytes into the file: after its last space or tab, if that's in its last [WORD_ROOM]
+     * bytes, so as not to split a word; or else between UTF-8's letters, which are four bytes at
+     * most, as long as the bytes are letters.
+     */
+    private fun split(byte: Int, at: Int) {
+        if (gap > lineStart && at - gap <= WORD_ROOM) {
+            // The line is as it was up to the gap, and the next goes on from there, with no space
+            // or tab, so all it takes a column for shows.
+            val utf8Rest = utf8Columns - gapUtf8Columns
+            val plainRest = plainColumns - gapPlainColumns
+            utf8Columns = gapUtf8Columns
+            plainColumns = gapPlainColumns
+            visible = gapVisible
+            newLine(gap)
+            utf8Columns = utf8Rest
+            plainColumns = plainRest
+            visible = plainRest > 0
+        } else if (!isContinuation(byte) || at - lineStart >= LONGEST_LINE + THREE_CONTINUATIONS) {
+            newLine(at)
+        }
+    }
+
+    /** The line could be split [at] that many bytes into the file, after a space or a tab. */
+    private fun gapAt(at: Int) {
+        gap = at
+        gapUtf8Columns = utf8Columns
+        gapPlainColumns = plainColumns
+        gapVisible = visible
     }
 
     /**
@@ -145,6 +178,7 @@ private class LineScanner(private val mostLines: Int) {
         add(at)
         lineStart = at
         afterCarriageReturn = false
+        gap = NO_GAP
     }
 
     private fun endLine() {
@@ -273,6 +307,12 @@ private fun isContinuation(byte: Int): Boolean = byte and CONTINUATION_MASK == C
 
 /** How long a line can be, in bytes, before it's split. */
 internal const val LONGEST_LINE = 4 * 1024
+
+/** How near the end of a line too long its last space or tab is to split after it. */
+private const val WORD_ROOM = 256
+
+/** Where a line with no space or tab yet could be split: nowhere. */
+private const val NO_GAP = -1
 
 /** The narrowest and widest a guide is laid out, in columns, and the width of one with no text. */
 internal const val NARROWEST = 20

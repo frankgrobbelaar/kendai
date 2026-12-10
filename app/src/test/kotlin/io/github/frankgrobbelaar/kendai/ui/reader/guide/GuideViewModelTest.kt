@@ -19,6 +19,7 @@ import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.GuidePlace
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.places.toGuidePlace
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchProgress
@@ -142,6 +143,10 @@ class GuideViewModelTest {
     private val GuideViewModel.now
         get() = state.value as GuideUiState.Reading
 
+    /** Whether a line is bookmarked, with its words, which follow once it's marked. */
+    private fun GuideUiState.bookmarkedWithWords(): Boolean =
+        (this as? GuideUiState.Reading)?.bookmarks?.singleOrNull()?.excerpt?.isNotEmpty() == true
+
     @Test
     fun `a guide opens at its first line, with its sections, keeping the screen on`() =
         readingTest {
@@ -223,7 +228,7 @@ class GuideViewModelTest {
 
         reader.bookmark()
 
-        val marked = reader.state.first { (it as? GuideUiState.Reading)?.bookmarks?.size == 1 }
+        val marked = reader.state.first { it.bookmarkedWithWords() }
         val bookmark = (marked as GuideUiState.Reading).bookmarks.single()
         assertEquals(archive + 1, bookmark.page)
         assertEquals("The Sunken Archive", bookmark.chapter)
@@ -238,6 +243,20 @@ class GuideViewModelTest {
     }
 
     @Test
+    fun `a line bookmarked as the guide is left at once is still marked`() = readingTest {
+        val reader = reader(starfallFile())
+        reader.reading()
+        val archive = lines.indexOf("[WLK03] CHAPTER 3: THE SUNKEN ARCHIVE")
+        reader.onMove(GuidePlace(line = archive), shown = archive..archive + 3)
+
+        reader.bookmark()
+        readers.clear()
+
+        val marked = marks.bookmarks("fingerprint").first { it.isNotEmpty() }
+        assertEquals(archive, marked.single().locator.toGuidePlace()?.line)
+    }
+
+    @Test
     fun `a line bookmarked where its lines have been let go is still known by its words`() =
         readingTest {
             val reader = reader(longFile())
@@ -249,7 +268,7 @@ class GuideViewModelTest {
 
             reader.bookmark()
 
-            val marked = reader.state.first { (it as? GuideUiState.Reading)?.bookmarks?.size == 1 }
+            val marked = reader.state.first { it.bookmarkedWithWords() }
             assertEquals(
                 excerptOf(long.subList(far, far + 4).filter(::hasWords).joinToString(" ")),
                 (marked as GuideUiState.Reading).bookmarks.single().excerpt,

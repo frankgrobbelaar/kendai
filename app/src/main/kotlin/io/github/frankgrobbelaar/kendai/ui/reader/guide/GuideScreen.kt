@@ -86,8 +86,10 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 
 @Composable
 fun GuideRoute(
@@ -682,7 +684,7 @@ private fun rememberFoundWords(scroll: GuideScroll): MutableState<FoundWords?> {
 
 /**
  * The reader's jumps to a place, which [scroll] and [zoom] make and [actions] keeps, in a guide of
- * [lines].
+ * [lines]. Each says where the top of the screen lands, so one that goes nowhere isn't kept.
  */
 @Stable
 private class GuideJumps(
@@ -701,7 +703,7 @@ private class GuideJumps(
      */
     fun jumpTo(place: GuidePlace, fromTop: Int = 0) {
         landing = null
-        actions.jumped(place)
+        actions.jumped(scroll.topWith(place, fromTop))
         scroll.goTo(place, fromTop)
         zoom.panTo(place.across)
     }
@@ -709,9 +711,12 @@ private class GuideJumps(
     /**
      * Jumps to words found at [column] of line [line]: the row of the line they're on comes a third
      * of the way down the screen, under the rows before it, however many those take, and the words
-     * a third of the way across it, as far as the guide pans. Until the line is set, where they are
-     * is reckoned from how many letters a row holds, which wrapping between words can leave a row
-     * or so short for every dozen; once it's set, they land where it put them ([landed]).
+     * a third of the way across it, as far as the guide pans. A line on the screen is set already,
+     * so the jump is made as they land there ([landed]), where it has them. Otherwise, until it's
+     * set, where they are is reckoned from how many letters a row holds, which wrapping between
+     * words can leave a row or so short for every dozen, and marks that take no room can take past
+     * the line's end, so no further down it than keeps its start on the screen, rather than the
+     * lines after it.
      */
     fun jumpToWords(line: Int, column: Int) {
         val layout = zoom.layout
@@ -721,31 +726,44 @@ private class GuideJumps(
             return
         }
         val fromLeft = layout.screen / FIND_AT.toFloat()
-        // A line not read yet is a row tall until it is, and the list goes no further down it.
-        val row = if (lines.kept(line) != null) layout.rowOf(column) else 0
-        jumpTo(
-            GuidePlace(line, down = row.toFloat(), across = layout.acrossTo(column, fromLeft)),
-            fromTop,
-        )
-        landing = Landing(line, column, fromTop, fromLeft)
+        val read = lines.kept(line) != null
+        val shown = read && scroll.isShowing(line)
+        if (!shown) {
+            // A line not read yet is a row tall until it is.
+            val row = if (read) minOf(layout.rowOf(column), fromTop / layout.rowHeight) else 0
+            jumpTo(GuidePlace(line, row.toFloat(), layout.acrossTo(column, fromLeft)), fromTop)
+        }
+        landing = Landing(line, column, fromTop, fromLeft, jumped = !shown)
     }
 
     /**
      * The line words are [landing] on is [set]: the row they're really on comes where it was to,
-     * and they come as far across, as far as the guide pans.
+     * and where their letters are drawn as far across, as far as the guide pans. That's where they
+     * are in a line of words running one way, and in Hebrew, say, among English, where the first
+     * letter is drawn at the right of its words, as they run right to left.
      */
     fun landed(landing: Landing, set: TextLayoutResult) {
         if (landing != this.landing) return
         this.landing = null
         val layout = zoom.layout ?: return
-        val at = landing.column.coerceIn(0, set.layoutInput.text.length)
+        // An empty line is set as a space.
+        val at = landing.column.coerceIn(0, set.layoutInput.text.length - 1)
         val row = set.getLineForOffset(at)
-        val left = layout.start + set.getHorizontalPosition(at, usePrimaryDirection = true)
-        scroll.goTo(
-            GuidePlace(landing.line, down = set.getLineTop(row) / layout.rowHeight),
-            landing.fromTop,
-        )
-        zoom.panTo((left - landing.fromLeft) / layout.column)
+        val left = layout.start + set.getBoundingBox(at).left
+        val place =
+            GuidePlace(
+                landing.line,
+                down = set.getLineTop(row) / layout.rowHeight,
+                across = layout.acrossAt(left, landing.fromLeft),
+            )
+        if (!landing.jumped) actions.jumped(scroll.topWith(place, landing.fromTop))
+        scroll.goTo(place, landing.fromTop)
+        zoom.panTo(place.across)
+    }
+
+    /** Words [landing] that haven't landed yet don't, as the reader has moved on. */
+    fun letGo(landing: Landing) {
+        if (landing == this.landing) this.landing = null
     }
 
     /** Back to the place the latest jump started, if there's one, as far across as it was. */
@@ -771,6 +789,22 @@ private fun rememberGuideJumps(
     val lines = state.lines
     val jumps = remember(scroll, zoom, lines, actions) { GuideJumps(scroll, zoom, lines, actions) }
     BackHandler(enabled = state.jumps.latest != null, onBack = jumps::back)
+    // Words that haven't landed by the time their line has been on the screen and left it, as when
+    // it's read too late, or the reader turns or drags the guide meanwhile, don't land: they'd pull
+    // the screen back to them.
+    val landing = jumps.landing
+    LaunchedEffect(jumps, landing) {
+        if (landing != null) {
+            merge(
+                    snapshotFlow { scroll.isShowing(landing.line) }
+                        .dropWhile { !it }
+                        .filter { !it },
+                    snapshotFlow { scroll.list.isScrollInProgress }.filter { it },
+                )
+                .first()
+            jumps.letGo(landing)
+        }
+    }
     return jumps
 }
 

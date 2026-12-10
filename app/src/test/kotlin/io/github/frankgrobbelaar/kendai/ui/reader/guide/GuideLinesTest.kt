@@ -79,6 +79,24 @@ class GuideLinesTest {
         }
 
     @Test
+    fun `once the reader reads on past a block of long lines, the room for them is let go`() =
+        runTest {
+            val tabs = List(BLOCK) { TAB.repeat(TABS) }
+            val usual = List(USUAL_BLOCKS * BLOCK) { "x".repeat(1_000) }
+            guideOf("Tabs then words", tabs + usual).use { guide ->
+                val lines = GuideLines(guide)
+
+                repeat(USUAL_BLOCKS + 1) { lines.line(it * BLOCK) }
+
+                // The usual blocks read since have the usual room, a few megabytes: the lines of
+                // tabs, and the first of them, are let go.
+                assertNull(lines.kept(0))
+                assertNull(lines.kept(BLOCK))
+                assertNotNull(lines.kept(USUAL_BLOCKS * BLOCK))
+            }
+        }
+
+    @Test
     fun `a line says something if it has a letter or a digit, unlike a picture drawn in symbols`() {
         assertTrue(hasWords("A"))
         assertTrue(hasWords("  1."))
@@ -93,6 +111,9 @@ class GuideLinesTest {
         /** How many blocks of long lines, and of short ones, are read. */
         const val LONG_BLOCKS = 10
         const val SHORT_BLOCKS = 20
+
+        /** How many blocks of usual lines are read after a block of lines of tabs. */
+        const val USUAL_BLOCKS = 12
 
         /**
          * How long a guide with no line breaks is, and a line near enough the end of its block to

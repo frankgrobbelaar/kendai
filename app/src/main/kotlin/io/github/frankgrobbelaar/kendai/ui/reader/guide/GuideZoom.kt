@@ -140,10 +140,14 @@ internal class GuideZoom(size: Float?, across: Float = 0f) {
     private class Anchor(val column: Float, val x: Float, val size: Float)
 
     companion object {
-        /** Keeps the zoom as the phone turns, and while Android stops kendai in the background. */
+        /**
+         * Keeps the zoom as the phone turns, and while Android stops kendai in the background, and
+         * how far across the guide is going, if it's going, rather than as far as a window too wide
+         * to pan that far lets it, so it's panned as far again once the window is as it was.
+         */
         val saver =
             listSaver<GuideZoom, Float>(
-                save = { listOf(it.size ?: 0f, it.across) },
+                save = { listOf(it.size ?: 0f, it.goingAcross ?: it.across) },
                 restore = { (size, across) -> GuideZoom(size.takeIf { it > 0f }, across) },
             )
 
