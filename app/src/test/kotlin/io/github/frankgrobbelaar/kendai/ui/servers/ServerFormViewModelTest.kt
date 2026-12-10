@@ -240,6 +240,24 @@ class ServerFormViewModelTest {
     }
 
     @Test
+    fun `kept off the home network, a server plainly on it is out of reach at once`() = runTest {
+        val form = form(Server.Kind.Sftp)
+        form.edit { it.copy(host = "10.0.2.2", username = "sam") }
+        form.setPassword("test-password")
+
+        form.connect(homeNetwork = false)
+
+        assertEquals(ServerFormUiState.Failure.Unreachable, form.state.value.failure)
+        assertEquals(ServerFormUiState.Step.Filling, form.state.value.step)
+        assertTrue(checked.isEmpty())
+
+        // One that may be on Tailscale is tried as ever.
+        form.edit { it.copy(host = "100.101.102.103") }
+        form.connect(homeNetwork = false)
+        assertEquals("100.101.102.103", checked.single().first.host)
+    }
+
+    @Test
     fun `a new share asks first, as it takes the server's folders out of the library`() = runTest {
         val nas = Server(id = "nas", name = "NAS", kind = Server.Kind.Smb, host = "nas", port = 445)
         servers.save(

@@ -698,6 +698,10 @@ screen goes to the library. The folder view's way down is the library screen's o
 goes up a folder before it leaves. A long press on a book starts choosing books, held in the
 library's view model; while choosing, Back stops choosing first.
 
+The keyboard resizes the window rather than panning it (`adjustResize`), so a screen with a text
+field makes room for it: the server forms pad for the keyboard, and the reader's search keeps to the
+safe drawing area. Sheets and dialogs have windows of their own, which do the same.
+
 A job's notification opens the Jobs place, through an activity alias that isn't exported
 (`ShowJob`), so no other app can ask for it; a converted job's opens its save sheet.
 
@@ -1336,9 +1340,13 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
 - **SMB shares:** a share that isn't there is answered with the shares the server has, asked for
   over its `srvsvc` pipe (`Srvsvc`), to pick from. A share the server has but won't open says so.
 - **The home network:** on Android 17, Connect asks for local network access first when the host
-  looks local: a private or link-local address, a name ending in `.local`, `.lan`, `.home` or
-  `.internal`, or a bare name (`LocalNetwork`). Tailscale's addresses and `.ts.net` names don't
-  need it.
+  looks local: a private, link-local or loopback address, a name ending in `.local`, `.lan`,
+  `.home` or `.internal`, or a bare name (`LocalNetwork`). Tailscale's addresses and `.ts.net`
+  names don't need it. Turned down, a host that can only be at home (an address of those kinds, or
+  a `.local` name) is said to be out of reach at once, without trying it; any other is tried, as it
+  may be on Tailscale.
+- **Passwords on screen:** a hidden password reaches accessibility services as dots, one a
+  character, as from Android's own password fields; shown with its eye button, it's the password.
 - **Removing one:** its edit screen asks once, saying how many library folders and books leave the
   library with it, then takes them out and forgets the server and its secret. Places, bookmarks and
   highlights stay. Nothing on the server changes.

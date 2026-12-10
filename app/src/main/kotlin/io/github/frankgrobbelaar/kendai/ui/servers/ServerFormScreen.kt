@@ -92,7 +92,9 @@ fun ServerFormRoute(
                 onPassphrase = viewModel::setPassphrase,
                 onPickKey = { pickKey.launch(arrayOf("*/*")) },
                 // Android asks first for a server at home; one through Tailscale needs nothing.
-                onConnect = { localNetwork.ask(viewModel::connect) },
+                onConnect = {
+                    localNetwork.ask { viewModel.connect(LocalNetwork.allowed(context)) }
+                },
                 onCancel = viewModel::cancel,
                 onTrust = viewModel::trust,
                 onChangeShare = viewModel::changeShare,

@@ -33,21 +33,45 @@ object LocalNetwork {
                 PackageManager.PERMISSION_GRANTED
 
     /**
-     * Whether [host] is on the home network as far as its name says: a private or link-local
-     * address, a name ending in .local or .lan, or a bare name. Tailscale's 100.64/10 addresses and
-     * .ts.net names aren't; Android lets those through.
+     * Whether [host] is on the home network as far as its name says: a private, link-local or
+     * loopback address, a name ending in .local or .lan, or a bare name. Tailscale's 100.64/10
+     * addresses and .ts.net names aren't; Android lets those through.
      */
     fun looksLocal(host: String): Boolean {
-        val name = host.trim().trimStart('[').trimEnd(']').lowercase()
-        val numbers = name.split('.').mapNotNull { it.toIntOrNull() }
+        val name = bare(host)
         return when {
-            numbers.size == IPV4_PARTS && name.count { it == '.' } == IPV4_PARTS - 1 ->
-                isPrivate(numbers[0], numbers[1])
-            ':' in name -> name.startsWith("fe80") || name.startsWith("fc") || name.startsWith("fd")
+            ipv4Of(name) != null || ':' in name -> plainlyLocal(name)
             name.endsWith(".ts.net") -> false
             else -> '.' !in name || LOCAL_ENDINGS.any { name.endsWith(it) }
         }
     }
+
+    /**
+     * Whether [host] can only be on the home network: a private, link-local or loopback address, or
+     * a name ending in .local. Kept off the home network, kendai says so at once rather than trying
+     * one; a bare name or one ending in .lan may yet be a name Tailscale gives.
+     */
+    fun plainlyLocal(host: String): Boolean {
+        val name = bare(host)
+        val numbers = ipv4Of(name)
+        return when {
+            numbers != null -> isPrivate(numbers[0], numbers[1]) || numbers[0] == LOOPBACK
+            ':' in name -> name == "::1" || IPV6_LOCAL.any { name.startsWith(it) }
+            else -> name.endsWith(".local")
+        }
+    }
+
+    /** [host] without spaces, an IPv6 address's brackets or capitals. */
+    private fun bare(host: String) = host.trim().trimStart('[').trimEnd(']').lowercase()
+
+    /** The four numbers of [name], if it's an IPv4 address. */
+    private fun ipv4Of(name: String): List<Int>? =
+        name
+            .split('.')
+            .mapNotNull { it.toIntOrNull() }
+            .takeIf {
+                it.size == IPV4_PARTS && name.count { char -> char == '.' } == IPV4_PARTS - 1
+            }
 
     private fun isPrivate(first: Int, second: Int) =
         first == PRIVATE_A ||
@@ -63,6 +87,10 @@ object LocalNetwork {
     private const val PRIVATE_C_SECOND = 168
     private const val LINK_LOCAL = 169
     private const val LINK_LOCAL_SECOND = 254
+    private const val LOOPBACK = 127
+
+    /** How link-local (fe80::/10) and unique local (fc00::/7) IPv6 addresses start. */
+    private val IPV6_LOCAL = listOf("fe8", "fe9", "fea", "feb", "fc", "fd")
     private val LOCAL_ENDINGS = listOf(".local", ".lan", ".home", ".internal")
 }
 

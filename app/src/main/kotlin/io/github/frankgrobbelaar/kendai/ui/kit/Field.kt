@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -84,9 +87,18 @@ fun KendaiField(
         }
     }
     if (secret) {
+        // Accessibility services get dots for a hidden password, as from Android's own password
+        // fields, rather than the password itself; TalkBack can still type in it and move through
+        // it.
+        val dots = if (shown) null else AnnotatedString(DOT.repeat(state.text.length))
         BasicSecureTextField(
             state = state,
-            modifier = modifier.fillMaxWidth(),
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (dots == null) Modifier else Modifier.semantics { editableText = dots }
+                    ),
             inputTransformation = inputTransformation,
             textStyle = textStyle,
             keyboardOptions =
@@ -177,3 +189,8 @@ private fun ShowButton(shown: Boolean, onClick: () -> Unit, modifier: Modifier =
         )
     }
 }
+
+/**
+ * What a hidden password's characters are to accessibility services, as Android's own show them.
+ */
+private const val DOT = "\u2022"

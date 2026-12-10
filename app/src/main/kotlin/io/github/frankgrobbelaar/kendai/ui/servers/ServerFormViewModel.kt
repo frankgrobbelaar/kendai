@@ -169,6 +169,9 @@ class ServerFormViewModel(
     /** Whether taking the server's folders out of the library, for a new share, was agreed to. */
     private var shareChangeAgreed = false
 
+    /** Whether kendai may use the home network, as Android said when Connect was last tapped. */
+    private var homeNetwork = true
+
     init {
         if (serverId != null) viewModelScope.launch { load(serverId) }
     }
@@ -199,11 +202,23 @@ class ServerFormViewModel(
 
     /**
      * Checks the details work, then saves the server. A new share takes the server's folders out of
-     * the library, as they're in the old one, so that's agreed to first.
+     * the library, as they're in the old one, so that's agreed to first. Kept off the home network,
+     * as [homeNetwork] says, a server plainly on it can't answer, which is said at once.
      */
-    fun connect() {
+    fun connect(homeNetwork: Boolean = this.homeNetwork) {
+        this.homeNetwork = homeNetwork
         val form = _state.value
         val server = serverOf(form)
+        if (!homeNetwork && LocalNetwork.plainlyLocal(server.host)) {
+            connecting?.cancel()
+            _state.update {
+                it.copy(
+                    step = ServerFormUiState.Step.Filling,
+                    failure = ServerFormUiState.Failure.Unreachable,
+                )
+            }
+            return
+        }
         val secret = secretOf(form)
         val before = saved
         val newShare = before != null && changesShare(before, server, form.held)
