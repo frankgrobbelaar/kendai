@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,15 +30,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * A labelled one-line field, as on the design's forms: the label above, (optional) after it if it
@@ -69,6 +78,8 @@ fun KendaiField(
     var shown by rememberSaveable { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val fieldModifier =
+        modifier.fillMaxWidth().bringIntoViewRequester(rememberWholeInSight(focused))
     val colors = MaterialTheme.colorScheme
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
     val decorator = TextFieldDecorator { field ->
@@ -94,11 +105,9 @@ fun KendaiField(
         BasicSecureTextField(
             state = state,
             modifier =
-                modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (dots == null) Modifier else Modifier.semantics { editableText = dots }
-                    ),
+                fieldModifier.then(
+                    if (dots == null) Modifier else Modifier.semantics { editableText = dots }
+                ),
             inputTransformation = inputTransformation,
             textStyle = textStyle,
             keyboardOptions =
@@ -115,7 +124,7 @@ fun KendaiField(
     } else {
         BasicTextField(
             state = state,
-            modifier = modifier.fillMaxWidth(),
+            modifier = fieldModifier,
             inputTransformation = inputTransformation,
             textStyle = textStyle,
             keyboardOptions = keyboardOptions,
@@ -125,6 +134,28 @@ fun KendaiField(
             decorator = decorator,
         )
     }
+}
+
+/**
+ * What brings a field into sight whole, label to hint, once the keyboard is still while it's
+ * [focused]: the keyboard hides what it comes up over, and a text field brings back only its
+ * cursor.
+ */
+@Composable
+private fun rememberWholeInSight(focused: Boolean): BringIntoViewRequester {
+    val whole = remember { BringIntoViewRequester() }
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    LaunchedEffect(focused) {
+        if (focused) {
+            snapshotFlow { keyboard.getBottom(density) }
+                .collectLatest {
+                    delay(KEYBOARD_STILL_MILLIS)
+                    whole.bringIntoView()
+                }
+        }
+    }
+    return whole
 }
 
 /** The label, the box the text sits in, and the hint. */
@@ -194,3 +225,6 @@ private fun ShowButton(shown: Boolean, onClick: () -> Unit, modifier: Modifier =
  * What a hidden password's characters are to accessibility services, as Android's own show them.
  */
 private const val DOT = "\u2022"
+
+/** How long the keyboard's height stays the same before it's taken to have stopped moving. */
+private const val KEYBOARD_STILL_MILLIS = 100L

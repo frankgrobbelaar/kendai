@@ -706,7 +706,9 @@ library's view model; while choosing, Back stops choosing first.
 
 The keyboard resizes the window rather than panning it (`adjustResize`), so a screen with a text
 field makes room for it: the server forms pad for the keyboard, and the reader's search keeps to the
-safe drawing area. Sheets and dialogs have windows of their own, which do the same.
+safe drawing area. Sheets and dialogs have windows of their own, which do the same. A text field
+brings back only its cursor, so a form's field (`KendaiField`) brings itself into sight whole,
+label to hint, once the keyboard has stopped moving.
 
 A job's notification opens the Jobs place, through an activity alias that isn't exported
 (`ShowJob`), so no other app can ask for it; a converted job's opens its save sheet.
