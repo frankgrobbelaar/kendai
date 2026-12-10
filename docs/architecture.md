@@ -659,10 +659,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   that can't be reached keeps its books, and its other folders aren't tried in the same look.
 - **Books on a server** are read where they are, through `Source`, a file read from anywhere in it:
   a `FileSource` on the device, and a server's file through `ReadAhead`, which keeps what's read in
-  16 KB pages and reads ahead, more each time reads run on, so a book's details take a few requests.
-  A fingerprint reads its five samples, an EPUB or CBZ its directory, package and cover (with
-  Readium's ZIP reader, not Android's), a RAR, 7z or tar goes through libarchive's callbacks, and a
-  Kindle book its headers. Past 16 MB asked of the server, reading stops and the book is named
+  whole 16 KB pages and reads ahead, more each time reads run on, so a book's details take a few
+  requests. A fingerprint reads its five samples, an EPUB or CBZ its directory, package and cover
+  (with Readium's ZIP reader, not Android's), a RAR, 7z or tar goes through libarchive's callbacks,
+  and a Kindle book its headers. Past 16 MB asked of the server, reading stops and the book is named
   after its file. A server that stopped answering part-way leaves the book to be read next time.
 - **PDFs on a server:** PDFium serves one call at a time across kendai, so a server PDF's details
   never wait on the network inside it: its first and last megabyte are read first, then PDFium

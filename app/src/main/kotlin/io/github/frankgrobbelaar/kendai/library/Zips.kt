@@ -86,7 +86,7 @@ private class StreamedZip(source: Source) : Zip {
 }
 
 /** [source] as the channel Readium's ZIP reader reads through: read only, from anywhere. */
-private class SourceChannel(private val source: Source) : SeekableByteChannel {
+internal class SourceChannel(private val source: Source) : SeekableByteChannel {
     private var position = 0L
 
     override fun read(into: ByteBuffer): Int {
@@ -103,6 +103,7 @@ private class SourceChannel(private val source: Source) : SeekableByteChannel {
     override fun position(): Long = position
 
     override fun position(newPosition: Long): SeekableByteChannel = apply {
+        require(newPosition >= 0) { "No byte at $newPosition, before the book's start" }
         position = newPosition
     }
 

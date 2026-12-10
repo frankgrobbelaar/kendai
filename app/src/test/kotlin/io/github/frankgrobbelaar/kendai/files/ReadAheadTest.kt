@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.files
 
+import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import java.io.EOFException
 import java.io.File
 import java.io.IOException
@@ -110,8 +111,52 @@ class ReadAheadTest {
         assertEquals(4, tries)
     }
 
+    @Test(timeout = HANG_MILLIS)
+    fun `a file read in samples, as a fingerprint reads it, still reads whole afterwards`() {
+        val file = Random(9).nextBytes(2_000_000)
+        val ahead = ReadAhead(CountingSource(file))
+
+        Fingerprint.of(ahead)
+
+        assertArrayEquals(file, ahead.inputStream().readBytes())
+    }
+
+    @Test(timeout = HANG_MILLIS)
+    fun `64 KB reads one after another, starting between pages, leave no gaps`() {
+        val ahead = ReadAhead(CountingSource(bytes))
+
+        for (position in (1000L until 1000L + 8 * 64 * KB step 64L * KB)) {
+            val at = position.toInt()
+            assertArrayEquals(bytes.copyOfRange(at, at + 64 * KB), ahead.bytesAt(position, 64 * KB))
+        }
+    }
+
+    @Test(timeout = HANG_MILLIS)
+    fun `fetching a whole file read in samples holds every byte of it`() {
+        val file = Random(9).nextBytes(2_000_000)
+        var inside = false
+        val ahead = ReadAhead(CountingSource(file, refusing = { inside }))
+        Fingerprint.of(ahead)
+
+        ahead.fetch(0, file.size)
+
+        // All 2,000,000 bytes are held: reading them asks nothing more of the server.
+        inside = true
+        assertArrayEquals(file, ahead.fromHeld { held -> held.bytesAt(0, file.size) })
+    }
+
+    @Test
+    fun `a read from before the start of the file is refused`() {
+        val ahead = ReadAhead(CountingSource(bytes))
+
+        assertThrows(IllegalArgumentException::class.java) { ahead.bytesAt(-1, 10) }
+    }
+
     private companion object {
         const val KB = 1024
         const val MB = 1024 * KB
+
+        /** Long enough for any of these reads; a read that loops for ever fails instead. */
+        const val HANG_MILLIS = 20_000L
     }
 }

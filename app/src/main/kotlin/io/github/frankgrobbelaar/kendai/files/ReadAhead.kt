@@ -41,6 +41,7 @@ class ReadAhead(
     @Synchronized
     override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
         if (position >= size) return -1
+        require(position >= 0) { "No byte at $position, before the file's start" }
         val count = minOf(length.toLong(), size - position).toInt()
         // What's too big to keep is read straight through, rather than through pages it'd push out.
         if (count > keptPages / 2 * PAGE) {
@@ -53,6 +54,8 @@ class ReadAhead(
             val page = pages[here / PAGE] ?: fetchFrom(here / PAGE, position + count)
             val from = (here % PAGE).toInt()
             val part = minOf(count - done, page.size - from)
+            // Pages are kept whole, all but the file's last, so each one read gives something.
+            check(part > 0) { "Page ${here / PAGE} holds ${page.size} bytes, not byte $here" }
             page.copyInto(into, at + done, from, from + part)
             done += part
         }
@@ -108,14 +111,16 @@ class ReadAhead(
     }
 
     /**
-     * Reads pages from [first] on: at least up to [until], and at least [ahead] of them, stopping
-     * at one held already or the end of the file. Returns the first.
+     * Reads whole pages from [first] on: at least up to [until], and at least [ahead] of them,
+     * stopping at one held already or the end of the file. Returns the first. A page is only ever
+     * kept whole, but for the file's last, so what's held never stops part-way through one.
      */
     private fun fetchFrom(first: Long, until: Long): ByteArray {
         val start = first * PAGE
         // Reads that carry on from the last read ahead further each time.
         ahead = if (start == lastEnd) minOf(ahead * 2, MOST_PAGES) else FIRST_PAGES
-        var end = maxOf(until, start + ahead.toLong() * PAGE).coerceAtMost(size)
+        val wanted = maxOf(until, start + ahead.toLong() * PAGE)
+        var end = ((wanted + PAGE - 1) / PAGE * PAGE).coerceAtMost(size)
         var page = first + 1
         while (page * PAGE < end) {
             if (page in pages) end = page * PAGE

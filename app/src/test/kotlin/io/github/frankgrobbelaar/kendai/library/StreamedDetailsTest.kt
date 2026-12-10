@@ -3,11 +3,15 @@ package io.github.frankgrobbelaar.kendai.library
 import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.ReadAhead
 import java.io.File
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +25,30 @@ class StreamedDetailsTest {
     @get:Rule val folder = TemporaryFolder()
 
     private fun file(name: String) = File(folder.root, name)
+
+    /**
+     * [file]'s details read as if it were on a server after its fingerprint, as the library reads
+     * them, which leaves what it skipped between the fingerprint's samples to read.
+     */
+    private fun fingerprintedFromServer(file: File, format: BookFormat): Found = withinTime {
+        ReadAhead(CountingSource(file.readBytes())).use {
+            Fingerprint.of(it)
+            BookDetails.read(it, file.name, format)
+        }
+    }
+
+    /**
+     * What [read] gives, or a failure once it's taken longer than any read here should, as one that
+     * loops for ever would: Robolectric doesn't time tests out.
+     */
+    private fun <T> withinTime(read: () -> T): T {
+        val reader = Executors.newSingleThreadExecutor { Thread(it).apply { isDaemon = true } }
+        return try {
+            reader.submit(Callable { read() }).get(HANG_MILLIS, TimeUnit.MILLISECONDS)
+        } finally {
+            reader.shutdownNow()
+        }
+    }
 
     /** [file]'s details read as if it were on a server, and how much of it that read. */
     private fun fromServer(file: File, format: BookFormat): Pair<Found, Long> {
@@ -92,6 +120,35 @@ class StreamedDetailsTest {
         assertTrue("${server.read}", server.read <= 5 * 80 * 1024)
     }
 
+    @Test
+    fun `a big FB2 on a server reads to its cover at the end after its fingerprint`() {
+        val book = Samples.fb2(file("book.fb2"), chapter = noise(MB / 2))
+
+        val found = fingerprintedFromServer(book, BookFormat.Fb2)
+
+        assertEquals("The Valley of Fear", found.details.title)
+        assertArrayEquals(Samples.PNG, found.cover)
+    }
+
+    @Test
+    fun `an EPUB's cover reads whole across what its fingerprint skipped`() {
+        // A picture can carry more after its end, as this one does, to reach past the samples.
+        val cover = Samples.PNG + Random(5).nextBytes(MB * 3 / 5)
+        val book = Samples.epub(file("book.epub"), cover = cover)
+
+        val found = fingerprintedFromServer(book, BookFormat.Epub)
+
+        assertEquals("Moby-Dick", found.details.title)
+        assertArrayEquals(cover, found.cover)
+    }
+
+    @Test
+    fun `the ZIP reader can't be sent before a book's start`() {
+        val channel = SourceChannel(CountingSource(ByteArray(10)))
+
+        assertThrows(IllegalArgumentException::class.java) { channel.position(-1) }
+    }
+
     /** [length] letters that don't compress much, as a long chapter's text doesn't. */
     private fun noise(length: Int): String {
         val random = Random(1)
@@ -101,5 +158,8 @@ class StreamedDetailsTest {
     private companion object {
         const val MB = 1024 * 1024
         const val LETTERS = 26
+
+        /** Long enough for any of these reads; a read that loops for ever fails instead. */
+        const val HANG_MILLIS = 20_000L
     }
 }

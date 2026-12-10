@@ -93,8 +93,12 @@ object Samples {
             """<body><nav epub:type="toc"><ol><li><a href="text.xhtml">Loomings</a></li></ol></nav>""" +
             "</body></html>"
 
-    /** An FB2 with its title, author, series and a cover kept as Base64. */
-    fun fb2(file: File, title: String = "The Valley of Fear"): File {
+    /** An FB2 with its title, author, series and a cover kept as Base64, after its [chapter]. */
+    fun fb2(
+        file: File,
+        title: String = "The Valley of Fear",
+        chapter: String = "Chapter one.",
+    ): File {
         file.writeText(
             """<?xml version="1.0" encoding="UTF-8"?>
             <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
@@ -106,7 +110,7 @@ object Samples {
                   <sequence name="Sherlock Holmes" number="4"/>
                 </title-info>
               </description>
-              <body><section><p>Chapter one.</p></section></body>
+              <body><section><p>$chapter</p></section></body>
               <binary id="cover.png" content-type="image/png">${Base64.getMimeEncoder().encodeToString(PNG)}</binary>
             </FictionBook>"""
                 .trimIndent()
