@@ -25,11 +25,14 @@
 | detekt | Code smells and complexity, plus compose-rules for Compose. Any issue fails the build | `config/detekt/detekt.yml` |
 | Android Lint | Warnings are errors. Checks for newer library versions are off: Dependabot handles those | `app/build.gradle.kts` |
 | Kotlin | Compiler warnings are errors | `app/build.gradle.kts` |
-| Unit tests | JUnit 4, Robolectric (Android 16, the newest it runs) and Compose UI tests, at phone and tablet sizes | `app/src/test` |
+| Unit tests | JUnit 4, Robolectric (Android 16, the newest it runs) and Compose UI tests, at phone and tablet sizes; SFTP against Apache MINA's SSH server in the test, SMB against Samba in Docker | `app/src/test` |
 
 detekt is on a 2.0 alpha because compose-rules needs it and the 1.x line predates Kotlin 2.4. Move
 to 2.0 stable when it ships. compose-rules allows one composition local, `LocalEink`, which says
 whether e-ink mode is on.
+
+The Samba tests start a container with Testcontainers. CI always has Docker; on a PC without it,
+those tests are skipped and the rest still run.
 
 ## The emulator
 

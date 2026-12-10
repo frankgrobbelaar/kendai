@@ -69,6 +69,14 @@ android {
                 "<dir>android-fonts-patch:<dir>divina:<file>OpenDyslexic-*:<file>*.map"
     }
 
+    packaging {
+        resources {
+            // BouncyCastle's jars each carry the same licence files; one copy is enough.
+            pickFirsts += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md")
+            excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -145,6 +153,12 @@ dependencies {
     implementation(libs.commonmark.ext.autolink)
     implementation(libs.commonmark.ext.task.list.items)
     implementation(libs.commonmark.ext.footnotes)
+    // SMB and SFTP servers, as in tansu (files/SmbFileSystem.kt and files/SftpFileSystem.kt), with
+    // the whole of BouncyCastle, which SFTP's key exchange needs (KendaiApplication.kt).
+    implementation(libs.smbj)
+    implementation(libs.sshj)
+    implementation(libs.bouncycastle.prov)
+    implementation(libs.bouncycastle.pkix)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -165,6 +179,10 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.compose.ui.test.junit4)
+    // A real SSH server in the SFTP tests, and Samba in Docker in the SMB tests.
+    testImplementation(libs.sshd.core)
+    testImplementation(libs.sshd.sftp)
+    testImplementation(libs.testcontainers)
 
     detektPlugins(libs.compose.rules.detekt)
 }

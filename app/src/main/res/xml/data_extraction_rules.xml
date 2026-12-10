@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing goes into a backup or a device transfer: saved servers will hold passwords encrypted
+<!-- Nothing goes into a backup or a device transfer: saved servers hold passwords encrypted
      with a key that never leaves this device's keystore, and places, bookmarks and highlights move
      between devices through the user's own server instead. -->
 <data-extraction-rules>

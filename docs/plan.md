@@ -20,7 +20,7 @@ lands on `main`:
 | 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | Done: version 0.1.0, the downloads page, updates in Settings, and books kept offline |
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | Done: FB2, in 0.2.0; the text-guide reader, in 0.10.0; Markdown and HTML, in 0.11.0 |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
-| 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | |
+| 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | In progress: adding, editing and removing SMB and SFTP servers in Settings |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
@@ -81,7 +81,12 @@ kendai"), starting with the reading tools. The order from there:
    Done, in 0.13.0: a PDF locked with a password asks for it, its links are followed, its words can
    be selected, highlighted and noted, its bookmarks have their page's first words, and a search
    after the first doesn't wait for PDFium.
-4. **Servers**, iteration 8.
+4. **Servers**, iteration 8, in slices:
+   1. Adding, editing and removing SMB and SFTP servers, in Settings.
+   2. A server's books in the library and the reader.
+   3. Server folders everywhere: the Folders view, Settings › Library folders, and kendai's own
+      folder chooser.
+   4. Keeping books offline, and a server out of reach.
 5. **Organise**, iteration 9, with Continue reading on Home.
 6. **Manage books**, iteration 10.
 7. **Sync**, iteration 12.

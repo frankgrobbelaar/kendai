@@ -1,0 +1,379 @@
+package io.github.frankgrobbelaar.kendai.ui.servers
+
+import androidx.lifecycle.SavedStateHandle
+import io.github.frankgrobbelaar.kendai.MainDispatcherRule
+import io.github.frankgrobbelaar.kendai.MemoryStore
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.HostKey
+import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
+import io.github.frankgrobbelaar.kendai.servers.Secret
+import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.servers.ServerCheck
+import io.github.frankgrobbelaar.kendai.servers.ServerShares
+import io.github.frankgrobbelaar.kendai.servers.ServerStore
+import io.github.frankgrobbelaar.kendai.servers.Servers
+import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class ServerFormViewModelTest {
+    @get:Rule val main = MainDispatcherRule()
+
+    private val servers =
+        Servers(ServerStore(MemoryStore()), StoredSecrets(MemoryStore(), ReversingCipher()))
+    private val checked = mutableListOf<Pair<Server, Secret>>()
+    private var answer: (Server) -> Unit = {}
+    private val check = ServerCheck { server, secret ->
+        checked += server to secret
+        answer(server)
+    }
+    private val asked = mutableListOf<Pair<Server, Secret>>()
+    private var found: () -> List<String> = { emptyList() }
+    private val shares = ServerShares { server, secret ->
+        asked += server to secret
+        found()
+    }
+
+    private fun form(
+        kind: Server.Kind,
+        serverId: String? = null,
+        saved: SavedStateHandle = SavedStateHandle(),
+    ) = ServerFormViewModel(kind, serverId, servers, check, shares, saved)
+
+    private fun ServerFormViewModel.fillSmb() {
+        edit { it.copy(name = "NAS", host = "nas", share = "Media", username = "sam") }
+        setPassword("test-password")
+    }
+
+    @Test
+    fun `Connect checks the details, then saves the server with its password`() = runTest {
+        val form = form(Server.Kind.Smb)
+        assertFalse(form.state.value.canConnect)
+
+        form.fillSmb()
+        assertTrue(form.state.value.canConnect)
+        form.connect()
+
+        assertTrue(form.state.value.done)
+        val saved = servers.all.first().single()
+        assertEquals(listOf("nas", "Media", "sam"), listOf(saved.host, saved.share, saved.username))
+        assertEquals(445, saved.port)
+        assertEquals("test-password", servers.secret(saved.id).password)
+        assertEquals(saved, checked.single().first)
+    }
+
+    @Test
+    fun `an SMB host can carry its own port`() = runTest {
+        val form = form(Server.Kind.Smb)
+        form.fillSmb()
+        form.edit { it.copy(host = "192.168.1.5:4445") }
+
+        form.connect()
+
+        val saved = servers.all.first().single()
+        assertEquals("192.168.1.5" to 4445, saved.host to saved.port)
+    }
+
+    @Test
+    fun `a refused login says so and saves nothing`() = runTest {
+        answer = { throw FileSystemException.AuthFailed("nas") }
+        val form = form(Server.Kind.Smb)
+        form.fillSmb()
+
+        form.connect()
+
+        assertEquals(ServerFormUiState.Failure.LoginRefused, form.state.value.failure)
+        assertEquals(ServerFormUiState.Step.Filling, form.state.value.step)
+        assertFalse(form.state.value.done)
+        assertTrue(servers.all.first().isEmpty())
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    fun `a missing share offers the server's shares, and one tapped goes in the Share field`() =
+        runTest {
+            answer = { server ->
+                if (server.share != "Media 2026")
+                    throw FileSystemException.ShareMissing(server.share)
+            }
+            found = { listOf("Backups", "Media 2026") }
+            val form = form(Server.Kind.Smb)
+            form.fillSmb()
+            form.edit { it.copy(share = "smb://nas/Medai/Books") }
+
+            form.connect()
+            assertEquals(
+                ServerFormUiState.Failure.ShareMissing(listOf("Backups", "Media 2026")),
+                form.state.value.failure,
+            )
+            // Asked with the details as typed, password and all.
+            assertEquals(checked.single(), asked.single())
+
+            // The folder typed after the share stays.
+            form.useShare("Media 2026")
+            assertEquals("Media 2026/Books", form.state.value.draft.share)
+            assertNull(form.state.value.failure)
+
+            form.connect()
+            val saved = servers.all.first().single()
+            assertEquals("Media 2026" to "Books", saved.share to saved.folder)
+        }
+
+    @Test
+    fun `a share the server has but won't open says so, offering none`() = runTest {
+        answer = { server -> throw FileSystemException.ShareMissing(server.share) }
+        // Samba says a share isn't there when it can't open its folder.
+        found = { listOf("Backups", "media") }
+        val form = form(Server.Kind.Smb)
+        form.fillSmb()
+
+        form.connect()
+
+        assertEquals(ServerFormUiState.Failure.ShareUnavailable, form.state.value.failure)
+    }
+
+    @Test
+    fun `a missing share on a server that can't list its shares is just missing`() = runTest {
+        answer = { server -> throw FileSystemException.ShareMissing(server.share) }
+        found = { throw FileSystemException.AccessDenied("IPC$") }
+        val form = form(Server.Kind.Smb)
+        form.fillSmb()
+
+        form.connect()
+
+        assertEquals(ServerFormUiState.Failure.ShareMissing(), form.state.value.failure)
+        assertEquals(ServerFormUiState.Step.Filling, form.state.value.step)
+    }
+
+    @Test
+    fun `a guest needs no username or password`() = runTest {
+        val form = form(Server.Kind.Smb)
+        form.edit { it.copy(host = "nas", share = "Public", signIn = Server.SignIn.Guest) }
+
+        form.connect()
+
+        val saved = servers.all.first().single()
+        assertEquals(Server.SignIn.Guest, saved.signIn)
+        assertEquals("nas", saved.name)
+    }
+
+    @Test
+    fun `the first SFTP connection asks to trust the server's key, then pins it`() = runTest {
+        val key = HostKey("ED25519", "SHA256:abc")
+        answer = { server ->
+            if (server.hostKey != key.fingerprint) throw FileSystemException.HostKeyUnknown(key)
+        }
+        val form = form(Server.Kind.Sftp)
+        form.edit { it.copy(host = "seedbox", username = "sam") }
+        form.setPassword("test-password")
+
+        form.connect()
+        assertEquals(
+            ServerFormUiState.Step.Trust(key, replaces = "", host = "seedbox", port = 22),
+            form.state.value.step,
+        )
+        assertTrue(servers.all.first().isEmpty())
+
+        form.trust()
+        assertTrue(form.state.value.done)
+        assertEquals("SHA256:abc", servers.all.first().single().hostKey)
+    }
+
+    @Test
+    fun `a key that changed is shown with the one trusted before`() = runTest {
+        val seedbox = sftpServer(hostKey = "SHA256:old")
+        servers.save(seedbox, Secret(password = "test-password"))
+        val sent = HostKey("ED25519", "SHA256:new")
+        answer = { server ->
+            if (server.hostKey != sent.fingerprint) {
+                throw FileSystemException.HostKeyChanged(server.hostKey, sent)
+            }
+        }
+        val form = form(Server.Kind.Sftp, serverId = "seedbox")
+
+        form.connect()
+
+        assertEquals(
+            ServerFormUiState.Step.Trust(sent, replaces = "SHA256:old", "seedbox", 22),
+            form.state.value.step,
+        )
+        form.cancel()
+        assertEquals(ServerFormUiState.Step.Filling, form.state.value.step)
+        assertEquals("SHA256:old", servers.find("seedbox")?.hostKey)
+    }
+
+    @Test
+    fun `editing keeps the server's id and key, unless its address changes`() = runTest {
+        val seedbox = sftpServer(hostKey = "SHA256:abc")
+        servers.save(seedbox, Secret(password = "test-password"))
+        val form = form(Server.Kind.Sftp, serverId = "seedbox")
+        assertTrue(form.state.value.editing)
+        assertEquals("Seedbox", form.state.value.draft.name)
+        assertEquals("test-password", form.state.value.password)
+
+        form.connect()
+        assertEquals(seedbox, checked.last().first)
+
+        form.edit { it.copy(host = "seedbox.tailnet") }
+        form.connect()
+        assertEquals("", checked.last().first.hostKey)
+        assertEquals("seedbox", checked.last().first.id)
+    }
+
+    @Test
+    fun `removing a server forgets it and its password, and closes the form`() = runTest {
+        servers.save(sftpServer(), Secret(password = "test-password"))
+        val form = form(Server.Kind.Sftp, serverId = "seedbox")
+
+        form.remove()
+
+        assertTrue(form.state.value.done)
+        assertTrue(servers.all.first().isEmpty())
+        assertEquals(Secret(), servers.secret("seedbox"))
+    }
+
+    @Test
+    fun `what was typed comes back after Android closes kendai, but never a password`() = runTest {
+        val saved = SavedStateHandle()
+        val before = form(Server.Kind.Smb, saved = saved)
+        before.fillSmb()
+
+        val after = form(Server.Kind.Smb, saved = saved)
+
+        assertEquals(before.state.value.draft, after.state.value.draft)
+        assertEquals("", after.state.value.password)
+        assertFalse(saved.keys().any { "test-password" in saved.get<Any>(it).toString() })
+    }
+
+    @Test
+    fun `a file that isn't a private key is turned away`() {
+        val form = form(Server.Kind.Sftp)
+        form.edit { it.copy(signIn = Server.SignIn.Key) }
+
+        form.useKey("photo.jpg", "not a key")
+        assertEquals(ServerFormUiState.Failure.NotAKey, form.state.value.failure)
+        assertFalse(form.state.value.hasKey)
+
+        form.useKey("id_ed25519", "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n")
+        assertTrue(form.state.value.hasKey)
+        assertEquals("id_ed25519", form.state.value.draft.keyName)
+    }
+
+    @Test
+    fun `a share typed with a folder after it starts in that folder`() = runTest {
+        val form = form(Server.Kind.Smb)
+        form.fillSmb()
+        form.edit { it.copy(share = "Media\\Books", folder = "Novels") }
+
+        form.connect()
+
+        val saved = servers.all.first().single()
+        assertEquals("Media" to "Books/Novels", saved.share to saved.folder)
+    }
+
+    @Test
+    fun `a whole SMB address pasted as the share is its share and folder`() = runTest {
+        val typed =
+            mapOf(
+                """\\nas\Media\Books""" to ("Media" to "Books"),
+                "smb://nas/Media/Books/" to ("Media" to "Books"),
+                "//nas/Media/Books" to ("Media" to "Books"),
+                "smb://nas/My%20Books" to ("My Books" to ""),
+                "smb://nas/My Books/Comics" to ("My Books" to "Comics"),
+                // No room for a server's name: just the share.
+                "\\\\Media" to ("Media" to ""),
+                "//Media" to ("Media" to ""),
+            )
+        for ((share, expected) in typed) {
+            val form = form(Server.Kind.Smb)
+            form.fillSmb()
+            form.edit { it.copy(share = share) }
+
+            form.connect()
+
+            val saved = checked.last().first
+            assertEquals(share, expected, saved.share to saved.folder)
+        }
+    }
+
+    @Test
+    fun `an address with no share in it can't be connected`() {
+        val form = form(Server.Kind.Smb)
+        form.fillSmb()
+
+        form.edit { it.copy(share = "smb://nas") }
+
+        assertFalse(form.state.value.canConnect)
+    }
+
+    @Test
+    fun `a server that can't be reached says why, as far as the network said`() = runTest {
+        val form = form(Server.Kind.Smb)
+        form.fillSmb()
+        val causes =
+            mapOf(
+                UnknownHostException("nas") to ServerFormUiState.Failure.UnknownName,
+                ConnectException("Connection refused") to ServerFormUiState.Failure.Refused,
+                SocketTimeoutException("connect timed out") to
+                    ServerFormUiState.Failure.Unreachable,
+            )
+
+        for ((cause, failure) in causes) {
+            answer = { throw FileSystemException.Unreachable("nas", IOException(cause)) }
+            form.connect()
+
+            assertEquals(failure, form.state.value.failure)
+        }
+    }
+
+    @Test
+    fun `a check given up on can't change the form`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val stubborn = ServerCheck { _, _ ->
+            withContext(NonCancellable) {
+                gate.await()
+                throw FileSystemException.HostKeyUnknown(HostKey("ED25519", "SHA256:typo"))
+            }
+        }
+        val form =
+            ServerFormViewModel(
+                Server.Kind.Sftp,
+                null,
+                servers,
+                stubborn,
+                shares,
+                SavedStateHandle(),
+            )
+        form.edit { it.copy(host = "typo-host", username = "sam") }
+
+        form.connect()
+        form.cancel()
+        gate.complete(Unit)
+
+        assertEquals(ServerFormUiState.Step.Filling, form.state.value.step)
+    }
+
+    private fun sftpServer(hostKey: String = "") =
+        Server(
+            "seedbox",
+            "Seedbox",
+            Server.Kind.Sftp,
+            "seedbox",
+            22,
+            username = "sam",
+            hostKey = hostKey,
+        )
+}

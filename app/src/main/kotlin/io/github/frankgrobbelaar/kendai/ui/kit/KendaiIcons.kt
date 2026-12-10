@@ -130,15 +130,30 @@ object KendaiIcons {
     }
 
     /** An eye, to show a password as it's typed. */
-    val Eye: ImageVector by lazy {
-        line(
-            "eye",
-            "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9a3 3 0 1 1 " +
-                "0 6 3 3 0 0 1 0-6z",
-        )
-    }
+    val Eye: ImageVector by lazy { line("eye", EYE) }
+
+    /** Hide the password: the eye, struck through. */
+    val EyeOff: ImageVector by lazy { line("eye-off", "${EYE}M4 4l16 16") }
 
     val Add: ImageVector by lazy { line("add", "M12 5v14M5 12h14") }
+
+    /** An SMB server: a NAS's two drives. */
+    val Nas: ImageVector by lazy {
+        line("nas", "M4.5 4.5h15v6h-15zM4.5 13.5h15v6h-15zM8 7.5h.01M8 16.5h.01")
+    }
+
+    /** An SFTP server: a terminal's prompt. */
+    val Terminal: ImageVector by lazy {
+        line("terminal", "M3.5 5h17v14h-17zM7.5 9.5l3 2.5-3 2.5M13 15h4")
+    }
+
+    val Info: ImageVector by lazy {
+        line("info", "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 11v5.5M12 7.8v.01")
+    }
+
+    val Key: ImageVector by lazy {
+        line("key", "M8.5 15.5a4 4 0 1 1 0-8 4 4 0 0 1 0 8zM12.5 11.5h8M17.5 11.5v3M20.5 11.5v2.5")
+    }
 
     val Contents: ImageVector by lazy {
         line("contents", "M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01")
@@ -202,6 +217,10 @@ object KendaiIcons {
         )
     }
 }
+
+private const val EYE =
+    "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 " +
+        "1 0-6z"
 
 /**
  * A 24 dp icon drawn as a rounded line, 1.6 dp unless [width] says, along [path] in SVG's syntax.

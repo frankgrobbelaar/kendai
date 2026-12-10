@@ -1,5 +1,12 @@
 package io.github.frankgrobbelaar.kendai.files
 
+import io.github.frankgrobbelaar.kendai.servers.Secret
+import io.github.frankgrobbelaar.kendai.servers.SecretLost
+import io.github.frankgrobbelaar.kendai.servers.Secrets
+import io.github.frankgrobbelaar.kendai.servers.Server
+import java.net.ConnectException
+import java.net.UnknownHostException
+
 /** A file or folder, as a file system lists it. */
 data class Entry(
     val name: String,
@@ -11,8 +18,9 @@ data class Entry(
 )
 
 /**
- * Where books live: the device's storage now, and SMB and SFTP servers later. The library finds
- * books through it; nothing above the library touches files directly.
+ * Where books live: the device's storage, or an SMB or SFTP server. The library finds books through
+ * it; nothing above the library touches files directly. Every call fails with a
+ * [FileSystemException].
  */
 interface FileSystem {
     /** What's in the folder at [path]. */
@@ -31,7 +39,75 @@ sealed class FileSystemException(message: String, cause: Throwable? = null) :
     /** It's there, but couldn't be read. */
     class Unreadable(path: String, cause: Throwable? = null) :
         FileSystemException("Couldn't read $path", cause)
+
+    /** The server didn't answer: wrong name, switched off, or Tailscale is off. */
+    class Unreachable(val host: String, cause: Throwable? = null) :
+        FileSystemException("Can't reach $host", cause) {
+        /** What the network said about it, as far as it said anything. */
+        val why: Why = whyOf(cause)
+
+        enum class Why {
+            /** Nothing came back in time: switched off, asleep, or out of reach. */
+            NoAnswer,
+            /** No server has that name: mistyped, or a Tailscale name with Tailscale off. */
+            UnknownName,
+            /** The server is there, but nothing on it takes connections on that port. */
+            Refused,
+        }
+    }
+
+    /** The server turned the username, password or key down. */
+    class AuthFailed(val host: String, cause: Throwable? = null) :
+        FileSystemException("$host turned the login down", cause)
+
+    /** The private key can't be read: not a key, or the passphrase is wrong. */
+    class BadKey(cause: Throwable? = null) : FileSystemException("Unreadable private key", cause)
+
+    /** The SMB share named for the server isn't on it. */
+    class ShareMissing(val share: String) : FileSystemException("No share called $share")
+
+    /** The first connection to an SFTP server: its key needs checking before it's trusted. */
+    class HostKeyUnknown(val key: HostKey) : FileSystemException("New key ${key.fingerprint}")
+
+    /** An SFTP server presented a different key from the one trusted when it was added. */
+    class HostKeyChanged(val trusted: String, val presented: HostKey) :
+        FileSystemException("Key changed from $trusted to ${presented.fingerprint}")
 }
+
+/** A server's identity key, as its fingerprint is shown and trusted. */
+data class HostKey(val type: String, val fingerprint: String)
+
+/** How long a server has to take a connection: one reached through Tailscale may be waking up. */
+internal const val CONNECT_TIMEOUT_MILLIS = 20_000
+
+/** How long a server has to answer each call: a NAS whose disks were asleep takes a while. */
+internal const val ANSWER_TIMEOUT_MILLIS = 30_000
+
+/** What [cause], or what's behind it, says about why a server couldn't be reached. */
+private fun whyOf(cause: Throwable?): FileSystemException.Unreachable.Why =
+    generateSequence(cause) { it.cause }
+        .firstNotNullOfOrNull { e ->
+            when {
+                e is UnknownHostException -> FileSystemException.Unreachable.Why.UnknownName
+                // Android and Java both say "Connection refused", Android with ECONNREFUSED.
+                e is ConnectException &&
+                    e.message.orEmpty().contains("refused", ignoreCase = true) ->
+                    FileSystemException.Unreachable.Why.Refused
+                else -> null
+            }
+        } ?: FileSystemException.Unreachable.Why.NoAnswer
+
+/** The secret that signs in to [server]. One that can't be opened is a login to enter again. */
+internal suspend fun secretOf(secrets: Secrets, server: Server): Secret =
+    try {
+        secrets.read(server.id)
+    } catch (e: SecretLost) {
+        throw FileSystemException.AuthFailed(server.host, e)
+    }
+
+/** [parent] and [name] joined with one `/`. */
+fun join(parent: String, name: String) =
+    if (parent.endsWith('/')) parent + name else "$parent/$name"
 
 /** The last part of [path]: its file or folder name. */
 fun nameOf(path: String): String = path.trimEnd('/').substringAfterLast('/')

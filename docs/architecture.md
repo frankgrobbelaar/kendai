@@ -10,6 +10,7 @@ UI → ViewModel → repository → data source, with one owner for each piece o
 | Package | What it holds |
 | --- | --- |
 | `files/` | The file-system interface and its device, SMB and SFTP backends, as in tansu |
+| `servers/` | The servers added, their passwords and keys, and the check that a server works |
 | `library/` | Finding books in the library's folders, their details and covers, and the views |
 | `books/` | Opening each format as something a reader can show |
 | `convert/` | Kendai's own converters, and the EPUBs kept for reading converted books |
@@ -702,7 +703,11 @@ the middle of the guide, each line offers to show or hide the page bar.
 ## Files
 
 The file-system interface and its backends come from tansu, with their timeouts, reconnects and
-errors the UI can explain. Every change to a real file (delete, rename, move, copy, or Clean up
+errors the UI can explain. The SMB backend (smbj) and the SFTP backend (sshj) so far only list a
+folder; reading a file comes with a server's books in the library. Each keeps one connection,
+opened on first use: one that fails at once is tried again for ten seconds, a little later each
+time, and a call that finds it dropped is tried once more on a new one (`Reconnecting`). Connecting
+has 20 seconds and each answer 30, for a server waking up or reached through Tailscale. Every change to a real file (delete, rename, move, copy, or Clean up
 replacing a book) goes through it. A replacement is written to a hidden file first and renamed over
 the original only once it's whole.
 
@@ -1294,3 +1299,24 @@ would fetch something, from the web or the device, comes into the book (`BodyCop
 
 As in tansu: server details in DataStore, passwords and keys encrypted with an Android Keystore key
 and kept out of backups, and SFTP host keys saved on first connect and checked after.
+
+- **Adding one:** Settings › Add a server picks SMB or SFTP, then its form. Connect checks the
+  details by listing the server's starting folder on a connection of its own (`ServerCheck`), and
+  only then saves it. Nothing is saved from a check that fails, or one given up on.
+- **What's kept:** `Servers` keeps each server in the `servers` DataStore, in the order it was
+  added, and its password, or private key and passphrase, in the `secrets` DataStore, sealed with
+  AES-GCM under the `kendai-secrets` Keystore key (`StoredSecrets`, `KeystoreCipher`). A secret
+  that can no longer be opened, as after the Keystore lost its key, is a login to enter again. The
+  form keeps what's typed across Android closing kendai, never a password.
+- **SFTP keys:** a server never seen before is refused with the key it sent, which the form shows
+  to trust; once trusted, it's pinned, and any other key stops the connection until the user
+  decides. Changing the host or port forgets the pinned key. Android's own BouncyCastle is
+  replaced by the whole one when kendai starts, for SSH's key exchanges.
+- **SMB shares:** a share that isn't there is answered with the shares the server has, asked for
+  over its `srvsvc` pipe (`Srvsvc`), to pick from. A share the server has but won't open says so.
+- **The home network:** on Android 17, Connect asks for local network access first when the host
+  looks local: a private or link-local address, a name ending in `.local`, `.lan`, `.home` or
+  `.internal`, or a bare name (`LocalNetwork`). Tailscale's addresses and `.ts.net` names don't
+  need it.
+- **Removing one:** its edit screen asks once, then forgets the server and its secret. Nothing on
+  the server changes.

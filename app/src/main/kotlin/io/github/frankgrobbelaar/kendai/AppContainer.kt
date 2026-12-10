@@ -14,6 +14,9 @@ import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.convert.BookConverter
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.DeviceStorageAccess
+import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.SftpFileSystem
+import io.github.frankgrobbelaar.kendai.files.SmbFileSystem
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.deviceStorageRoot
 import io.github.frankgrobbelaar.kendai.jobs.JobService
@@ -25,6 +28,15 @@ import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.servers.LiveServerCheck
+import io.github.frankgrobbelaar.kendai.servers.LiveServerShares
+import io.github.frankgrobbelaar.kendai.servers.Secrets
+import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.servers.ServerCheck
+import io.github.frankgrobbelaar.kendai.servers.ServerShares
+import io.github.frankgrobbelaar.kendai.servers.ServerStore
+import io.github.frankgrobbelaar.kendai.servers.Servers
+import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
@@ -75,6 +87,12 @@ class AppContainer(
     val jobs: Jobs,
     /** Reading a book aloud, one at a time. */
     val readAloud: ReadAloud,
+    /** The SMB and SFTP servers added, with their passwords and keys. */
+    val servers: Servers,
+    /** Checks a server's details work before it's saved. */
+    val serverCheck: ServerCheck,
+    /** The shares an SMB server has, for when the one asked for isn't there. */
+    val serverShares: ServerShares,
 ) {
     val front = Front()
 
@@ -97,10 +115,10 @@ fun deviceContainer(application: Application): AppContainer {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val opener = BookOpener(application)
     scope.launch { opener.clearLeftovers() }
-    val settings =
-        KendaiSettings(
-            PreferenceDataStoreFactory.create { application.preferencesDataStoreFile("settings") }
-        )
+    val store = { name: String ->
+        PreferenceDataStoreFactory.create { application.preferencesDataStoreFile(name) }
+    }
+    val settings = KendaiSettings(store("settings"))
     val version = BuildConfig.VERSION_NAME
     val places = Places(database.places())
     val marks = Marks(database.marks())
@@ -144,8 +162,18 @@ fun deviceContainer(application: Application): AppContainer {
         webViews = OfflineWebViews(),
         jobs = jobs,
         readAloud = ReadAloud(application, settings, scope),
+        servers = Servers(ServerStore(store("servers")), StoredSecrets(store("secrets"))),
+        serverCheck = LiveServerCheck(::fileSystemFor),
+        serverShares = LiveServerShares(::fileSystemFor),
     )
 }
+
+/** [server]'s files, signing in with what [secrets] keeps for it. */
+private fun fileSystemFor(server: Server, secrets: Secrets): FileSystem =
+    when (server.kind) {
+        Server.Kind.Smb -> SmbFileSystem(server, secrets)
+        Server.Kind.Sftp -> SftpFileSystem(server, secrets)
+    }
 
 /** The container, from anywhere in the UI. */
 @Composable

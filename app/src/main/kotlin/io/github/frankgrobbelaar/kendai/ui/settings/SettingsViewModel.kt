@@ -12,6 +12,7 @@ import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.Theme
 import io.github.frankgrobbelaar.kendai.isOn
+import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.updates.Update
 import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
@@ -35,6 +36,8 @@ data class SettingsUiState(
     val version: String = "",
     /** How many folders the library holds. */
     val folders: Int = 0,
+    /** The servers added, in the order they were added. */
+    val servers: List<Server> = emptyList(),
     val update: Update = Update.Unknown,
     /** A downloaded update to hand to Android's installer, once. */
     val install: File? = null,
@@ -43,6 +46,7 @@ data class SettingsUiState(
 class SettingsViewModel(
     private val settings: KendaiSettings,
     folders: Flow<List<String>>,
+    servers: Flow<List<Server>>,
     private val updates: Updates,
     einkScreen: Boolean,
     dynamicColorAvailable: Boolean,
@@ -61,15 +65,17 @@ class SettingsViewModel(
         )
 
     val state: StateFlow<SettingsUiState> =
-        combine(settings.choices, folders, updates.update, install) {
+        combine(settings.choices, folders, servers, updates.update, install) {
                 choices,
                 folders,
+                servers,
                 update,
                 install ->
                 fixed.copy(
                     choices = choices,
                     einkOn = choices.einkMode.isOn(einkScreen),
                     folders = folders.size,
+                    servers = servers,
                     update = update,
                     install = install,
                 )
@@ -124,6 +130,7 @@ class SettingsViewModel(
                 SettingsViewModel(
                     settings = container.settings,
                     folders = container.library.folders,
+                    servers = container.servers.all,
                     updates = container.updates,
                     einkScreen = container.einkScreen,
                     dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,

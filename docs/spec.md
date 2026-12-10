@@ -254,8 +254,9 @@ On by itself on known e-ink readers, and a switch in Settings:
 - Kendai talks only to the user's servers and to GitHub: for updates, and for text-recognition
   languages when the user asks for one. A dictionary lookup goes to the app the user picked;
   read-aloud uses the device's own speech engine.
-- Minimal permissions: All files access, network, notifications for jobs, and a foreground service
-  for jobs and read-aloud.
+- Minimal permissions: All files access, network, local network access for servers at home (asked
+  for only when one is added there), notifications for jobs, and a foreground service for jobs and
+  read-aloud.
 
 ## Quality bar
 

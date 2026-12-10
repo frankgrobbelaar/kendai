@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -12,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Rule
 import org.junit.Test
@@ -73,6 +76,30 @@ class KendaiAppTest {
 
         compose.onNodeWithText("E-ink mode").assertExists()
         place("Settings").assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
+    fun `a server added in Settings is listed there, and opens to be edited`() {
+        compose.setContent { KendaiTheme { KendaiApp() } }
+        place("Settings").performClick()
+
+        compose.onNodeWithText("Add a server").performScrollTo().performClick()
+        compose.onNodeWithText("SMB").performClick()
+        compose.onNodeWithText("Add a server").assertExists()
+        for ((label, text) in listOf("Host" to "nas", "Share" to "Media", "Username" to "sam")) {
+            compose.onNode(hasText(label) and hasSetTextAction()).performTextInput(text)
+        }
+        compose.onNode(hasText("Password") and hasSetTextAction()).performTextInput("test-1")
+        compose.onNodeWithText("Connect").performClick()
+
+        compose.waitForText("E-ink mode")
+        compose.onNodeWithText("nas").performScrollTo().performClick()
+        compose.onNodeWithText("SMB server").assertExists()
+        compose.onNodeWithText("Save").assertExists()
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("E-ink mode").assertExists()
     }
 
     @Test

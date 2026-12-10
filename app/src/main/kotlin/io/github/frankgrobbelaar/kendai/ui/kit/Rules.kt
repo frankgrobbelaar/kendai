@@ -17,3 +17,14 @@ fun Modifier.ruleUnder(): Modifier {
         drawLine(rule, Offset(0f, y), Offset(size.width, y), width.toPx())
     }
 }
+
+/** A hairline along the top, in the rule's colour, setting what's under it apart. */
+@Composable
+fun Modifier.ruleAbove(): Modifier {
+    val rule = MaterialTheme.colorScheme.outlineVariant
+    val width = Washi.ruleWidth
+    return drawBehind {
+        val y = width.toPx() / 2
+        drawLine(rule, Offset(0f, y), Offset(size.width, y), width.toPx())
+    }
+}

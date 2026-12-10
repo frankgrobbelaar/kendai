@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.Theme
+import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.settings.SettingsViewModel
 import io.github.frankgrobbelaar.kendai.updates.Update
 import io.github.frankgrobbelaar.kendai.updates.Updates
@@ -56,6 +57,7 @@ class SettingsViewModelTest {
         SettingsViewModel(
             settings = store,
             folders = flowOf(listOf("/storage/emulated/0/Books", "/storage/emulated/0/Download")),
+            servers = flowOf(listOf(NAS, SEEDBOX)),
             updates =
                 Updates(
                     installed = "0.1.0",
@@ -98,6 +100,16 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `servers are listed in the order they were added`() = runTest {
+        val settings = viewModel()
+        backgroundScope.launch { settings.state.collect {} }
+
+        val state = settings.state.first { it.servers.isNotEmpty() }
+
+        assertEquals(listOf(NAS, SEEDBOX), state.servers)
+    }
+
+    @Test
     fun `a downloaded update is handed to Android's installer once`() = runTest {
         val settings = viewModel()
         backgroundScope.launch { settings.state.collect {} }
@@ -118,6 +130,8 @@ class SettingsViewModelTest {
 
     private companion object {
         const val APK_URL = "${Updates.DOWNLOADS}v0.2.0/kendai.apk"
+        val NAS = Server("nas", "NAS", Server.Kind.Smb, "nas", 445, share = "Media")
+        val SEEDBOX = Server("seedbox", "Seedbox", Server.Kind.Sftp, "seedbox", 22)
 
         fun sha256(bytes: ByteArray) =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {

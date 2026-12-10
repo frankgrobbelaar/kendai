@@ -44,6 +44,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.frankgrobbelaar.kendai.appContainer
+import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobsRoute
 import io.github.frankgrobbelaar.kendai.ui.jobs.jobsToSeeTo
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationBar
@@ -52,6 +53,8 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Place
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryRoute
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderRoute
+import io.github.frankgrobbelaar.kendai.ui.servers.AddServerScreen
+import io.github.frankgrobbelaar.kendai.ui.servers.ServerFormRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.LicencesScreen
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsRoute
@@ -74,6 +77,13 @@ import kotlinx.serialization.Serializable
 
 /** Settings › Licences: the open-source work kendai is built with. */
 @Serializable data object Licences : NavKey
+
+/** Settings › Add a server: SMB or SFTP. */
+@Serializable data object AddServerPage : NavKey
+
+/** A server's details: a new one of [kind], or the one with [serverId] to edit or remove. */
+@Serializable
+data class ServerFormPage(val kind: Server.Kind, val serverId: String? = null) : NavKey
 
 /**
  * Kendai's three places: Library, Jobs and Settings, each keeping its own history. Phones get a bar
@@ -283,7 +293,26 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, onChooseFold
             SettingsRoute(
                 onReadingDefaults = { history.open(ReadingDefaultsPage, from = SettingsHome) },
                 onLibraryFolders = { history.open(LibraryFolders, from = SettingsHome) },
+                onServer = {
+                    history.open(ServerFormPage(it.kind, it.id), from = SettingsHome)
+                },
+                onAddServer = { history.open(AddServerPage, from = SettingsHome) },
                 onLicences = { history.open(Licences, from = SettingsHome) },
+            )
+        }
+        entry<AddServerPage>(keyIn) {
+            AddServerScreen(
+                onPick = { history.open(ServerFormPage(it), from = AddServerPage) },
+                onBack = { history.leave(AddServerPage) },
+            )
+        }
+        entry<ServerFormPage>(keyIn) { page ->
+            ServerFormRoute(
+                kind = page.kind,
+                serverId = page.serverId,
+                // Saved or removed: back to Settings, which lists the servers.
+                onDone = { history.backTo(SettingsHome) },
+                onBack = { history.leave(page) },
             )
         }
         entry<ReadingDefaultsPage>(keyIn) {
@@ -309,6 +338,11 @@ private fun NavBackStack<NavKey>.open(key: NavKey, from: NavKey) {
  */
 private fun NavBackStack<NavKey>.leave(key: NavKey) {
     if (lastOrNull() == key) removeLastOrNull()
+}
+
+/** Back to [key]'s screen, leaving every screen opened over it. */
+private fun NavBackStack<NavKey>.backTo(key: NavKey) {
+    while (size > 1 && lastOrNull() != key) removeLastOrNull()
 }
 
 /** Screens change with a short, calm crossfade; in e-ink, at once. */

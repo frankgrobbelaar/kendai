@@ -1,0 +1,179 @@
+package io.github.frankgrobbelaar.kendai.ui.kit
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicSecureTextField
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.ui.theme.Washi
+import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
+
+/**
+ * A labelled one-line field, as on the design's forms: the label above, (optional) after it if it
+ * is, and a hint below where one helps. A [secret] field hides what's typed, with a button to show
+ * it. The label and hint are part of the field, so TalkBack knows the field by them.
+ */
+@Composable
+fun KendaiField(
+    label: String,
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    optional: Boolean = false,
+    hint: String? = null,
+    placeholder: String? = null,
+    secret: Boolean = false,
+    inputTransformation: InputTransformation? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val colors = MaterialTheme.colorScheme
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
+    val decorator = TextFieldDecorator { field ->
+        FieldFrame(label = label, optional = optional, hint = hint, focused = focused) {
+            Box(Modifier.weight(1f).padding(start = 14.dp, end = if (secret) 0.dp else 14.dp)) {
+                if (state.text.isEmpty() && placeholder != null) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+                field()
+            }
+            if (secret) ShowButton(shown = shown, onClick = { shown = !shown })
+        }
+    }
+    if (secret) {
+        BasicSecureTextField(
+            state = state,
+            modifier = modifier.fillMaxWidth(),
+            inputTransformation = inputTransformation,
+            textStyle = textStyle,
+            keyboardOptions =
+                keyboardOptions.copy(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                ),
+            interactionSource = interaction,
+            cursorBrush = SolidColor(colors.primary),
+            decorator = decorator,
+            textObfuscationMode =
+                if (shown) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
+        )
+    } else {
+        BasicTextField(
+            state = state,
+            modifier = modifier.fillMaxWidth(),
+            inputTransformation = inputTransformation,
+            textStyle = textStyle,
+            keyboardOptions = keyboardOptions,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            interactionSource = interaction,
+            cursorBrush = SolidColor(colors.primary),
+            decorator = decorator,
+        )
+    }
+}
+
+/** The label, the box the text sits in, and the hint. */
+@Composable
+private fun FieldFrame(
+    label: String,
+    optional: Boolean,
+    hint: String?,
+    focused: Boolean,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val optionalNote = stringResource(R.string.field_optional)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text =
+                buildAnnotatedString {
+                    append(label)
+                    if (optional) {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Normal)) {
+                            append(" $optionalNote")
+                        }
+                    }
+                },
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant,
+        )
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(48.dp)
+                    .clip(WashiCorners.Button)
+                    .background(colors.surfaceContainer)
+                    .border(
+                        width = Washi.ruleWidth,
+                        color = if (focused) colors.primary else colors.outlineVariant,
+                        shape = WashiCorners.Button,
+                    ),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+        if (hint != null) {
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShowButton(shown: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onClick, modifier = modifier.size(44.dp)) {
+        Icon(
+            imageVector = if (shown) KendaiIcons.EyeOff else KendaiIcons.Eye,
+            contentDescription =
+                stringResource(
+                    if (shown) R.string.field_hide_password else R.string.field_show_password
+                ),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

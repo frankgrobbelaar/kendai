@@ -13,6 +13,12 @@ import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
+import io.github.frankgrobbelaar.kendai.servers.ServerCheck
+import io.github.frankgrobbelaar.kendai.servers.ServerShares
+import io.github.frankgrobbelaar.kendai.servers.ServerStore
+import io.github.frankgrobbelaar.kendai.servers.Servers
+import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
@@ -23,8 +29,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 
 /**
- * Kendai for Robolectric: settings and the library in memory, a device that's an empty temporary
- * folder at [root], All files access as [granted] says, and a screen that isn't e-ink.
+ * Kendai for Robolectric: settings, the library and servers in memory, a device that's an empty
+ * temporary folder at [root], All files access as [granted] says, and a screen that isn't e-ink.
  */
 class TestKendaiApplication : KendaiApplication() {
     /** The top of the device's storage: a new temporary folder for each test. */
@@ -70,6 +76,14 @@ class TestKendaiApplication : KendaiApplication() {
                     shelf = { _, _ -> },
                 ),
             readAloud = ReadAloud(this, settings, scope),
+            servers =
+                Servers(
+                    ServerStore(MemoryStore()),
+                    StoredSecrets(MemoryStore(), ReversingCipher()),
+                ),
+            // No server is ever reached in tests: every one works, and has no other shares.
+            serverCheck = ServerCheck { _, _ -> },
+            serverShares = ServerShares { _, _ -> emptyList() },
         )
     }
 

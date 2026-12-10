@@ -29,7 +29,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.EinkMode
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.Theme
+import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.Segmented
 import io.github.frankgrobbelaar.kendai.updates.Update
@@ -39,6 +42,8 @@ import kotlin.math.abs
 fun SettingsRoute(
     onReadingDefaults: () -> Unit,
     onLibraryFolders: () -> Unit,
+    onServer: (Server) -> Unit,
+    onAddServer: () -> Unit,
     onLicences: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
@@ -60,6 +65,8 @@ fun SettingsRoute(
                 onEinkMode = viewModel::setEinkMode,
                 onReadingDefaults = onReadingDefaults,
                 onLibraryFolders = onLibraryFolders,
+                onServer = onServer,
+                onAddServer = onAddServer,
                 onCheckUpdates = viewModel::setCheckUpdates,
                 onCheckNow = viewModel::checkNow,
                 onDownload = viewModel::downloadAndInstall,
@@ -79,6 +86,8 @@ class SettingsActions(
     val onEinkMode: (EinkMode) -> Unit,
     val onReadingDefaults: () -> Unit,
     val onLibraryFolders: () -> Unit,
+    val onServer: (Server) -> Unit,
+    val onAddServer: () -> Unit,
     val onCheckUpdates: (Boolean) -> Unit,
     val onCheckNow: () -> Unit,
     val onDownload: () -> Unit,
@@ -88,8 +97,8 @@ class SettingsActions(
 )
 
 /**
- * Settings: how kendai looks, how books are read, the library's folders, and About, with its
- * version, updates and licences. More sections join as their features land.
+ * Settings: how kendai looks, how books are read, the library's folders, its servers, and About,
+ * with its version, updates and licences. More sections join as their features land.
  */
 @Composable
 fun SettingsScreen(
@@ -127,6 +136,8 @@ fun SettingsScreen(
             value = state.folders.toString(),
             onClick = actions.onLibraryFolders,
         )
+        Overline(stringResource(R.string.settings_servers), SECTION)
+        Servers(state.servers, onServer = actions.onServer, onAdd = actions.onAddServer)
         Overline(stringResource(R.string.settings_about), SECTION)
         About(state, actions)
     }
@@ -161,6 +172,35 @@ private fun About(state: SettingsUiState, actions: SettingsActions, modifier: Mo
             label = stringResource(R.string.settings_licences),
             value = null,
             onClick = actions.onLicences,
+        )
+    }
+}
+
+/** Each server, by name and kind, to edit or remove; then Add a server. */
+@Composable
+private fun Servers(
+    servers: List<Server>,
+    onServer: (Server) -> Unit,
+    onAdd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        servers.forEach { server ->
+            LinkSetting(
+                label = server.name,
+                value =
+                    stringResource(
+                        if (server.kind == Server.Kind.Smb) R.string.kind_smb
+                        else R.string.kind_sftp
+                    ),
+                onClick = { onServer(server) },
+            )
+        }
+        LinkButton(
+            text = stringResource(R.string.add_server_title),
+            onClick = onAdd,
+            icon = KendaiIcons.Add,
+            modifier = Modifier.padding(start = 20.dp),
         )
     }
 }

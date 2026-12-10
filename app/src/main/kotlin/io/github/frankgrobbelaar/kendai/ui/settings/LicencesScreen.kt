@@ -79,6 +79,12 @@ private val works =
         Work("Koi", APACHE, "https://github.com/mcxiaoke/kotlin-koi"),
         Work("Accompanist", APACHE, "https://github.com/google/accompanist"),
         Work("JSpecify", APACHE, "https://github.com/jspecify/jspecify"),
+        Work("smbj", APACHE, "https://github.com/hierynomus/smbj"),
+        Work("sshj", APACHE, "https://github.com/hierynomus/sshj"),
+        Work("ASN.One", APACHE, "https://github.com/hierynomus/asn-one"),
+        Work("Bouncy Castle", "Bouncy Castle Licence", "https://www.bouncycastle.org/licence.html"),
+        Work("MBassador", MIT, "https://github.com/bennidi/mbassador"),
+        Work("SLF4J", MIT, "https://www.slf4j.org/license.html"),
         Work(
             "desugar_jdk_libs",
             "GNU GPL 2.0 with the Classpath Exception",

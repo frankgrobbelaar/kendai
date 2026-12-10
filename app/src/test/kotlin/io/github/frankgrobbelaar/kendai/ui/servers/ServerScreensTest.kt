@@ -1,0 +1,207 @@
+package io.github.frankgrobbelaar.kendai.ui.servers
+
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.SavedStateHandle
+import io.github.frankgrobbelaar.kendai.MemoryStore
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.HostKey
+import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
+import io.github.frankgrobbelaar.kendai.servers.Secret
+import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.servers.ServerCheck
+import io.github.frankgrobbelaar.kendai.servers.ServerShares
+import io.github.frankgrobbelaar.kendai.servers.ServerStore
+import io.github.frankgrobbelaar.kendai.servers.Servers
+import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
+import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w360dp-h780dp")
+class ServerScreensTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val servers =
+        Servers(ServerStore(MemoryStore()), StoredSecrets(MemoryStore(), ReversingCipher()))
+    private var answer: (Server) -> Unit = {}
+    private var found: List<String> = emptyList()
+    private var done = false
+
+    private fun form(kind: Server.Kind, serverId: String? = null) {
+        val viewModel =
+            ServerFormViewModel(
+                kind = kind,
+                serverId = serverId,
+                servers = servers,
+                check = ServerCheck { server, _ -> answer(server) },
+                shares = ServerShares { _, _ -> found },
+                savedState = SavedStateHandle(),
+            )
+        compose.setContent {
+            KendaiTheme {
+                ServerFormRoute(
+                    kind = kind,
+                    serverId = serverId,
+                    onDone = { done = true },
+                    onBack = {},
+                    viewModel = viewModel,
+                )
+            }
+        }
+    }
+
+    /** Types [text] into the field labelled [label]. */
+    private fun type(label: String, text: String) {
+        compose
+            .onNode(hasText(label) and hasSetTextAction())
+            .performScrollTo()
+            .performTextInput(text)
+    }
+
+    private fun saved() = runBlocking { servers.all.first() }
+
+    @Test
+    fun `the two kinds of server are each said in a line, and either opens its form`() {
+        val picked = mutableListOf<Server.Kind>()
+        compose.setContent {
+            KendaiTheme { AddServerScreen(onPick = { picked += it }, onBack = {}) }
+        }
+
+        compose.onNodeWithText("Pick how kendai talks to the server.").assertExists()
+        compose.onNodeWithText("A shared folder on a NAS or a Windows PC").assertExists()
+        compose
+            .onNodeWithText("Passwords and keys are encrypted on this phone and never leave it.")
+            .assertExists()
+        compose.onNodeWithText("SMB").performClick()
+        compose.onNodeWithText("SFTP").performClick()
+
+        assertEquals(listOf(Server.Kind.Smb, Server.Kind.Sftp), picked)
+    }
+
+    @Test
+    fun `an SMB server is saved once what was typed has been checked`() {
+        form(Server.Kind.Smb)
+        compose.onNodeWithText("Connect").assertIsNotEnabled()
+
+        type("Name", "NAS")
+        type("Host", "nas")
+        type("Share", "Media")
+        type("Username", "sam")
+        type("Password", "test-password")
+        compose.onNodeWithText("Connect").assertIsEnabled().performClick()
+        compose.waitForIdle()
+
+        assertTrue(done)
+        val nas = saved().single()
+        assertEquals(
+            listOf("NAS", "nas", "Media", "sam"),
+            with(nas) { listOf(name, host, share, username) },
+        )
+    }
+
+    @Test
+    fun `a login turned down says so, and a share that isn't there offers the server's`() {
+        answer = { server ->
+            when {
+                server.username != "sam" -> throw FileSystemException.AuthFailed(server.host)
+                server.share != "Books" -> throw FileSystemException.ShareMissing(server.share)
+            }
+        }
+        found = listOf("Books", "Comics")
+        form(Server.Kind.Smb)
+        type("Name", "NAS")
+        type("Host", "nas")
+        type("Share", "Bokos")
+        type("Username", "pam")
+        type("Password", "test-password")
+
+        compose.onNodeWithText("Connect").performClick()
+        compose
+            .onNodeWithText("nas didn't accept the login. Check the username and password.")
+            .assertExists()
+
+        compose.onNode(hasText("Username") and hasSetTextAction()).performTextClearance()
+        type("Username", "sam")
+        compose.onNodeWithText("Connect").performClick()
+        compose
+            .onNodeWithText("There's no share called Bokos on nas. It has these instead:")
+            .assertExists()
+
+        compose.onNodeWithText("Books").performClick()
+        compose.onNodeWithText("Connect").performClick()
+        compose.waitForIdle()
+
+        assertTrue(done)
+        assertEquals("Books", saved().single().share)
+    }
+
+    @Test
+    fun `a server seen for the first time shows its key to trust before it's saved`() {
+        val key = HostKey("ED25519", "SHA256:Qm4rT0vXb8LkP2nE7sWd9yHc3JfA6uZiR1gToM5qNeU")
+        answer = { server ->
+            if (server.hostKey != key.fingerprint) throw FileSystemException.HostKeyUnknown(key)
+        }
+        form(Server.Kind.Sftp)
+
+        type("Name", "Seedbox")
+        type("Host", "seedbox")
+        type("Username", "sam")
+        type("Password", "test-password")
+        compose.onNodeWithText("Connect").performClick()
+
+        compose.onNodeWithText("Trust Seedbox's key?").assertExists()
+        compose.onNodeWithText(key.fingerprint).assertExists()
+        compose.onNodeWithText("ED25519 KEY").assertExists()
+        assertTrue(saved().isEmpty())
+
+        compose.onNodeWithText("Trust and connect").performClick()
+        compose.waitForIdle()
+
+        assertTrue(done)
+        assertEquals(key.fingerprint, saved().single().hostKey)
+    }
+
+    @Test
+    fun `a server is removed only once that's confirmed`() {
+        val nas = Server("nas", "NAS", Server.Kind.Smb, "nas", 445, share = "Media")
+        runBlocking { servers.save(nas, Secret(password = "test-password")) }
+        form(Server.Kind.Smb, serverId = "nas")
+        compose.onNodeWithText("Save").assertExists()
+
+        compose.onNodeWithContentDescription("Remove NAS").performClick()
+        compose
+            .onNodeWithText(
+                "Kendai forgets NAS and how to sign in to it. Nothing on the server changes."
+            )
+            .assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(listOf(nas), saved())
+
+        compose.onNodeWithContentDescription("Remove NAS").performClick()
+        compose.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitForIdle()
+
+        assertTrue(done)
+        assertTrue(saved().isEmpty())
+    }
+}

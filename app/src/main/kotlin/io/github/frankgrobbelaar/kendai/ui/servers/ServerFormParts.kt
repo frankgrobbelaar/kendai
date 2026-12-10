@@ -1,0 +1,357 @@
+package io.github.frankgrobbelaar.kendai.ui.servers
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
+import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.Overline
+import io.github.frankgrobbelaar.kendai.ui.kit.RuleButton
+import io.github.frankgrobbelaar.kendai.ui.kit.SealButton
+import io.github.frankgrobbelaar.kendai.ui.theme.PlexMono
+import io.github.frankgrobbelaar.kendai.ui.theme.Washi
+import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
+
+/** The private key in use, with Change; or a button to choose one. */
+@Composable
+internal fun KeyFileCard(keyName: String?, onPick: () -> Unit, modifier: Modifier = Modifier) {
+    if (keyName == null) {
+        RuleButton(
+            text = stringResource(R.string.key_choose),
+            onClick = onPick,
+            modifier = modifier.fillMaxWidth(),
+        )
+        return
+    }
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(WashiCorners.Button)
+                .background(colors.surfaceContainer)
+                .border(Washi.ruleWidth, colors.outlineVariant, WashiCorners.Button)
+                .padding(start = 14.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(KendaiIcons.Key, contentDescription = null, tint = colors.primary)
+        Column(Modifier.weight(1f)) {
+            Text(text = keyName, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(R.string.key_from_phone),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        LinkButton(text = stringResource(R.string.key_change), onClick = onPick)
+    }
+}
+
+/**
+ * The foot of the form: what went wrong and Connect, or what's being checked and Cancel. A share
+ * that isn't there comes with the server's shares, one tap from the Share field.
+ */
+@Composable
+internal fun ConnectBar(
+    state: ServerFormUiState,
+    actions: ServerFormActions,
+    modifier: Modifier = Modifier,
+    localNetworkBlocked: Boolean = false,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (state.step == ServerFormUiState.Step.Connecting) {
+            Connecting(state)
+            RuleButton(
+                text = stringResource(R.string.cancel),
+                onClick = actions.onCancel,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            state.failure?.let { FailureNote(text = failureText(it, state, localNetworkBlocked)) }
+            val missing = state.failure as? ServerFormUiState.Failure.ShareMissing
+            if (missing != null && missing.shares.isNotEmpty()) {
+                // A server with many shares scrolls them, so Connect stays in reach.
+                ShareChoices(
+                    shares = missing.shares,
+                    onPick = actions.onUseShare,
+                    modifier =
+                        Modifier.heightIn(max = 136.dp).verticalScroll(rememberScrollState()),
+                )
+            }
+            InkButton(
+                text = stringResource(if (state.editing) R.string.save else R.string.connect),
+                onClick = actions.onConnect,
+                enabled = state.canConnect,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** Which server is being reached, and what's being checked there. */
+@Composable
+private fun Connecting(state: ServerFormUiState, modifier: Modifier = Modifier) {
+    Column(
+        modifier =
+            modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.connecting_to, state.hostName),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            text =
+                stringResource(
+                    if (state.kind == Server.Kind.Smb) R.string.connecting_smb
+                    else R.string.connecting_sftp
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun FailureNote(text: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(WashiCorners.Button)
+                .background(colors.primaryContainer)
+                .padding(12.dp)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            KendaiIcons.Info,
+            contentDescription = null,
+            tint = colors.onPrimaryContainer,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onPrimaryContainer,
+        )
+    }
+}
+
+/** The shares a server has, as pills to tap, for when the one asked for isn't there. */
+@Composable
+private fun ShareChoices(
+    shares: List<String>,
+    onPick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        shares.forEach { share ->
+            OutlinedButton(
+                onClick = { onPick(share) },
+                shape = WashiCorners.Chip,
+                colors =
+                    ButtonDefaults.outlinedButtonColors(
+                        containerColor = colors.surfaceContainer,
+                        contentColor = colors.onSurface,
+                    ),
+                border = BorderStroke(Washi.ruleWidth, colors.outlineVariant),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+            ) {
+                Text(
+                    text = share,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun failureText(
+    failure: ServerFormUiState.Failure,
+    state: ServerFormUiState,
+    localNetworkBlocked: Boolean,
+): String {
+    val host = state.hostName
+    return when (failure) {
+        ServerFormUiState.Failure.Unreachable ->
+            if (localNetworkBlocked) stringResource(R.string.fail_local_network, host)
+            else stringResource(R.string.fail_unreachable, host)
+        ServerFormUiState.Failure.UnknownName -> stringResource(R.string.fail_unknown_name, host)
+        ServerFormUiState.Failure.Refused ->
+            if (localNetworkBlocked) stringResource(R.string.fail_local_network, host)
+            else stringResource(R.string.fail_refused, host, stringResource(serviceOf(state.kind)))
+        ServerFormUiState.Failure.LoginRefused -> stringResource(R.string.fail_login, host)
+        ServerFormUiState.Failure.BadKey -> stringResource(R.string.fail_bad_key)
+        is ServerFormUiState.Failure.ShareMissing,
+        ServerFormUiState.Failure.ShareUnavailable -> shareFailureText(failure, state)
+        ServerFormUiState.Failure.Locked -> stringResource(R.string.fail_locked, host)
+        ServerFormUiState.Failure.FolderMissing ->
+            stringResource(R.string.fail_folder, state.draft.folder.trim().ifEmpty { "/" }, host)
+        ServerFormUiState.Failure.Unreadable -> stringResource(R.string.fail_unreadable, host)
+        ServerFormUiState.Failure.NotAKey -> stringResource(R.string.fail_not_a_key)
+    }
+}
+
+/** Why the share wouldn't open: it isn't there, with or without others to pick, or won't open. */
+@Composable
+private fun shareFailureText(
+    failure: ServerFormUiState.Failure,
+    state: ServerFormUiState,
+): String {
+    val text =
+        when {
+            failure is ServerFormUiState.Failure.ShareMissing && failure.shares.isNotEmpty() ->
+                R.string.fail_share_choose
+            failure is ServerFormUiState.Failure.ShareMissing -> R.string.fail_share
+            else -> R.string.fail_share_unavailable
+        }
+    return stringResource(text, state.shareName, state.hostName)
+}
+
+/**
+ * The server's key, to check before kendai trusts it, as on the design's board 2.3: the first time
+ * it connects, or when the key changed since it was trusted.
+ */
+@Composable
+internal fun TrustDialog(
+    name: String,
+    trust: ServerFormUiState.Step.Trust,
+    onTrust: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val changed = trust.replaces.isNotEmpty()
+    KendaiDialog(
+        title =
+            stringResource(if (changed) R.string.key_changed_title else R.string.trust_title, name),
+        onDismiss = onCancel,
+        icon = KendaiIcons.Key,
+        buttons = {
+            RuleButton(
+                text = stringResource(if (changed) R.string.keep_blocked else R.string.cancel),
+                onClick = onCancel,
+            )
+            InkButton(
+                text = stringResource(if (changed) R.string.trust_new_key else R.string.trust),
+                onClick = onTrust,
+            )
+        },
+    ) {
+        Text(
+            text =
+                if (changed) stringResource(R.string.key_changed_body)
+                else stringResource(R.string.trust_body, name),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (changed) HostKeyBox(trust.replaces, label = stringResource(R.string.key_trusted))
+        HostKeyBox(
+            trust.key.fingerprint,
+            label =
+                if (changed) stringResource(R.string.key_sent_now)
+                else stringResource(R.string.trust_key_type, trust.key.type),
+        )
+        if (!changed) {
+            Text(
+                text = stringResource(R.string.trust_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** A key's fingerprint, in type so it can be checked a character at a time. */
+@Composable
+private fun HostKeyBox(fingerprint: String, label: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(WashiCorners.Button)
+                .background(colors.surface)
+                .border(Washi.ruleWidth, colors.outlineVariant, WashiCorners.Button)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Overline(label)
+        Text(
+            text = fingerprint,
+            style =
+                MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = PlexMono,
+                    fontSize = 13.sp,
+                    lineHeight = 19.5.sp,
+                ),
+        )
+    }
+}
+
+/** Removing a server asks once, saying what goes and what stays. */
+@Composable
+internal fun RemoveDialog(name: String, onRemove: () -> Unit, onCancel: () -> Unit) {
+    KendaiDialog(
+        title = stringResource(R.string.remove_server_title, name),
+        onDismiss = onCancel,
+        buttons = {
+            LinkButton(text = stringResource(R.string.cancel), onClick = onCancel)
+            SealButton(text = stringResource(R.string.remove_server), onClick = onRemove)
+        },
+    ) {
+        Text(
+            text = stringResource(R.string.remove_server_body, name),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+/** What a server must have switched on for kendai to connect to it. */
+private fun serviceOf(kind: Server.Kind): Int =
+    if (kind == Server.Kind.Sftp) R.string.service_ssh else R.string.service_smb

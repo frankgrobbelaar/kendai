@@ -1,0 +1,421 @@
+package io.github.frankgrobbelaar.kendai.ui.servers
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiField
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.Segmented
+import kotlinx.coroutines.launch
+
+/** Adding or editing a server, wired to its ViewModel and the device's file picker for keys. */
+@Composable
+fun ServerFormRoute(
+    kind: Server.Kind,
+    serverId: String?,
+    onDone: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ServerFormViewModel =
+        viewModel(factory = ServerFormViewModel.factory(kind, serverId)),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val localNetwork = rememberLocalNetworkAccess()
+    val scope = rememberCoroutineScope()
+    val pickKey =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    val key = readKeyFile(context, uri)
+                    viewModel.useKey(key?.name.orEmpty(), key?.text.orEmpty())
+                }
+            }
+        }
+
+    val done by rememberUpdatedState(onDone)
+    LaunchedEffect(state.done) { if (state.done) done() }
+
+    ServerFormScreen(
+        state = state,
+        actions =
+            ServerFormActions(
+                onEdit = viewModel::edit,
+                onPassword = viewModel::setPassword,
+                onPassphrase = viewModel::setPassphrase,
+                onPickKey = { pickKey.launch(arrayOf("*/*")) },
+                // Android asks first for a server at home; one through Tailscale needs nothing.
+                onConnect = { localNetwork.ask(viewModel::connect) },
+                onCancel = viewModel::cancel,
+                onTrust = viewModel::trust,
+                onUseShare = viewModel::useShare,
+                onRemove = viewModel::remove,
+                onBack = onBack,
+            ),
+        modifier = modifier,
+        localNetworkBlocked = !localNetwork.allowed && LocalNetwork.looksLocal(state.hostName),
+    )
+}
+
+/** What the server form lets you do. */
+@Immutable
+class ServerFormActions(
+    val onEdit: ((ServerDraft) -> ServerDraft) -> Unit,
+    val onPassword: (String) -> Unit,
+    val onPassphrase: (String) -> Unit,
+    val onPickKey: () -> Unit,
+    val onConnect: () -> Unit,
+    val onCancel: () -> Unit,
+    val onTrust: () -> Unit,
+    val onUseShare: (String) -> Unit,
+    val onRemove: () -> Unit,
+    val onBack: () -> Unit,
+)
+
+/**
+ * A server's details, as on the design's boards 2.2 and 2.3: the fields for its kind, then Connect,
+ * or what's being checked while it connects. Editing one, Remove asks once, then forgets it.
+ */
+@Composable
+fun ServerFormScreen(
+    state: ServerFormUiState,
+    actions: ServerFormActions,
+    modifier: Modifier = Modifier,
+    localNetworkBlocked: Boolean = false,
+) {
+    var removing by rememberSaveable { mutableStateOf(false) }
+    val name = state.draft.name.trim().ifEmpty { state.hostName }
+    Column(modifier.fillMaxSize().imePadding()) {
+        KendaiTopBar(
+            title =
+                stringResource(
+                    if (state.kind == Server.Kind.Smb) R.string.form_title_smb
+                    else R.string.form_title_sftp
+                ),
+            subtitle =
+                stringResource(
+                    if (state.editing) R.string.nav_settings else R.string.add_server_title
+                ),
+            onBack = actions.onBack,
+            actions = {
+                if (state.editing) {
+                    LinkButton(
+                        text = stringResource(R.string.remove_server),
+                        onClick = { removing = true },
+                        description = stringResource(R.string.remove_server_described, name),
+                    )
+                }
+            },
+        )
+        val fields =
+            Modifier.weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 16.dp)
+        // Text set other than by typing, such as a server loaded to edit, starts the fields afresh.
+        key(state.revision) {
+            when (state.kind) {
+                Server.Kind.Smb -> SmbFields(state, actions, fields)
+                Server.Kind.Sftp -> SftpFields(state, actions, fields)
+            }
+        }
+        ConnectBar(state = state, actions = actions, localNetworkBlocked = localNetworkBlocked)
+    }
+    val trust = state.step as? ServerFormUiState.Step.Trust
+    if (trust != null) {
+        TrustDialog(
+            name = name,
+            trust = trust,
+            onTrust = actions.onTrust,
+            onCancel = actions.onCancel,
+        )
+    }
+    if (removing) {
+        RemoveDialog(
+            name = name,
+            onRemove = {
+                removing = false
+                actions.onRemove()
+            },
+            onCancel = { removing = false },
+        )
+    }
+}
+
+@Composable
+private fun SmbFields(
+    state: ServerFormUiState,
+    actions: ServerFormActions,
+    modifier: Modifier = Modifier,
+) =
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val draft = state.draft
+        val onEdit = actions.onEdit
+        NameField(draft, onEdit)
+        ServerField(
+            label = stringResource(R.string.field_host),
+            value = draft.host,
+            onValueChange = { text -> onEdit { it.copy(host = text) } },
+            hint = stringResource(R.string.field_host_hint),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        )
+        ServerField(
+            label = stringResource(R.string.field_share),
+            value = draft.share,
+            onValueChange = { text -> onEdit { it.copy(share = text) } },
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        )
+        FolderField(draft, onEdit, placeholder = stringResource(R.string.field_folder_smb))
+        val guest = draft.signIn == Server.SignIn.Guest
+        if (!guest) {
+            UsernameField(draft, onEdit)
+            ServerField(
+                label = stringResource(R.string.field_password),
+                value = state.password,
+                onValueChange = actions.onPassword,
+                secret = true,
+            )
+        }
+        GuestSwitch(
+            guest = guest,
+            onGuest = { on ->
+                onEdit { it.copy(signIn = if (on) Server.SignIn.Guest else Server.SignIn.Password) }
+            },
+        )
+    }
+
+@Composable
+private fun SftpFields(
+    state: ServerFormUiState,
+    actions: ServerFormActions,
+    modifier: Modifier = Modifier,
+) =
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val draft = state.draft
+        val onEdit = actions.onEdit
+        NameField(draft, onEdit)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ServerField(
+                label = stringResource(R.string.field_host),
+                value = draft.host,
+                onValueChange = { text -> onEdit { it.copy(host = text) } },
+                modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            )
+            ServerField(
+                label = stringResource(R.string.field_port),
+                value = draft.port,
+                onValueChange = { text -> onEdit { it.copy(port = text) } },
+                modifier = Modifier.width(88.dp),
+                inputTransformation = DigitsOnly,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        }
+        FolderField(draft, onEdit, placeholder = stringResource(R.string.field_folder_sftp))
+        UsernameField(draft, onEdit)
+        SignInChoice(
+            signIn = draft.signIn,
+            onSignIn = { signIn -> onEdit { it.copy(signIn = signIn) } },
+        )
+        if (draft.signIn == Server.SignIn.Key) {
+            KeyFileCard(keyName = draft.keyName.takeIf { state.hasKey }, onPick = actions.onPickKey)
+            ServerField(
+                label = stringResource(R.string.field_passphrase),
+                value = state.passphrase,
+                onValueChange = actions.onPassphrase,
+                hint = stringResource(R.string.field_passphrase_hint),
+                secret = true,
+            )
+        } else {
+            ServerField(
+                label = stringResource(R.string.field_password),
+                value = state.password,
+                onValueChange = actions.onPassword,
+                secret = true,
+            )
+        }
+    }
+
+@Composable
+private fun NameField(draft: ServerDraft, onEdit: ((ServerDraft) -> ServerDraft) -> Unit) {
+    ServerField(
+        label = stringResource(R.string.field_name),
+        value = draft.name,
+        onValueChange = { text -> onEdit { it.copy(name = text) } },
+        // Left empty, the server goes by its host's name.
+        placeholder = draft.host.trim().ifEmpty { null },
+    )
+}
+
+@Composable
+private fun FolderField(
+    draft: ServerDraft,
+    onEdit: ((ServerDraft) -> ServerDraft) -> Unit,
+    placeholder: String,
+) {
+    ServerField(
+        label = stringResource(R.string.field_folder),
+        value = draft.folder,
+        onValueChange = { text -> onEdit { it.copy(folder = text) } },
+        optional = true,
+        placeholder = placeholder,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+    )
+}
+
+@Composable
+private fun UsernameField(draft: ServerDraft, onEdit: ((ServerDraft) -> ServerDraft) -> Unit) {
+    ServerField(
+        label = stringResource(R.string.field_username),
+        value = draft.username,
+        onValueChange = { text -> onEdit { it.copy(username = text) } },
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+    )
+}
+
+/**
+ * A field of the form, its text passed on to the ViewModel as it's typed. The ViewModel's [value]
+ * is shown afresh only when the form's revision changes. Kept in memory only, never in the saved
+ * state, so a password isn't written down when Android closes kendai.
+ */
+@Composable
+private fun ServerField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    optional: Boolean = false,
+    hint: String? = null,
+    placeholder: String? = null,
+    secret: Boolean = false,
+    inputTransformation: InputTransformation? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    val typed = remember { TextFieldState(value) }
+    val current by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onValueChange)
+    LaunchedEffect(typed) {
+        snapshotFlow { typed.text.toString() }.collect { if (it != current) change(it) }
+    }
+    KendaiField(
+        label = label,
+        state = typed,
+        modifier = modifier,
+        optional = optional,
+        hint = hint,
+        placeholder = placeholder,
+        secret = secret,
+        inputTransformation = inputTransformation,
+        keyboardOptions = keyboardOptions,
+    )
+}
+
+/** A port is a number: anything else typed is turned away. */
+private val DigitsOnly = InputTransformation {
+    if (!asCharSequence().all(Char::isDigit)) revertAllChanges()
+}
+
+/** Signing in as a guest, with no username or password: the row toggles it. */
+@Composable
+private fun GuestSwitch(guest: Boolean, onGuest: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .toggleable(value = guest, role = Role.Switch, onValueChange = onGuest),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = stringResource(R.string.sign_in_guest),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = stringResource(R.string.sign_in_guest_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = guest,
+            onCheckedChange = null,
+            colors =
+                SwitchDefaults.colors(
+                    checkedTrackColor = colors.primary,
+                    checkedThumbColor = colors.onPrimary,
+                    uncheckedTrackColor = colors.surfaceContainerHigh,
+                    uncheckedThumbColor = colors.outline,
+                    uncheckedBorderColor = colors.outline,
+                ),
+        )
+    }
+}
+
+/** A password or a private key, for SFTP. */
+@Composable
+private fun SignInChoice(
+    signIn: Server.SignIn,
+    onSignIn: (Server.SignIn) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val choices = listOf(Server.SignIn.Password, Server.SignIn.Key)
+    val labels =
+        listOf(stringResource(R.string.sign_in_password), stringResource(R.string.sign_in_key))
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = stringResource(R.string.sign_in_with),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Segmented(
+            count = choices.size,
+            label = { labels[it] },
+            selected = if (signIn == Server.SignIn.Key) 1 else 0,
+            onSelect = { onSignIn(choices[it]) },
+        )
+    }
+}

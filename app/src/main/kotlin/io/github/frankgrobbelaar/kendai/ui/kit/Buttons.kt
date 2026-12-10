@@ -51,6 +51,25 @@ fun InkButton(
     }
 }
 
+/** The one thing to do when it can't be undone, such as Remove: white on the seal. */
+@Composable
+fun SealButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = WashiCorners.Button,
+        contentPadding = PaddingValues(horizontal = 22.dp),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
+            ),
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
 /** Something to do that isn't the main thing: ink on paper inside a rule. */
 @Composable
 fun RuleButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
