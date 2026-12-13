@@ -555,8 +555,11 @@ internal class SpokenGuide(
          * Dots leading across spaced out, or a bar, between the words of a line, which a sentence
          * can have too, as an ellipsis or a choice: so they're gaps only in a line that looks like
          * a table's row, with two or more, or one lined up with one on the line before or after.
+         * Each comes with how many columns either side of that one it can be and still line up:
+         * spaced dots are a column off the next row's, as the words before them are odd or even in
+         * length.
          */
-        private val TABLE_GAPS = listOf(". . .", "|")
+        private val TABLE_GAPS = mapOf(". . ." to 1, "|" to 0)
 
         /** The share of its paragraph's width a full line fills, at least. */
         private const val FULL = 0.75
@@ -717,13 +720,16 @@ internal class SpokenGuide(
         private fun hasColumns(lines: List<String>, at: Int): Boolean {
             val line = lines[at]
             if (COLUMN_GAPS.any { it in line.trim() }) return true
-            return TABLE_GAPS.any { gap ->
+            return TABLE_GAPS.any { (gap, slack) ->
                 val places = line.indices.filter { line.startsWith(gap, it) }
-                val apart = places.zipWithNext().any { (one, next) -> next - one >= gap.length }
-                apart ||
+                // Two that don't overlap, as a leader of spaced dots holds, however long.
+                val two = places.size > 1 && places.last() - places.first() >= gap.length
+                two ||
                     places.any { place ->
-                        lines.getOrNull(at - 1)?.startsWith(gap, place) == true ||
-                            lines.getOrNull(at + 1)?.startsWith(gap, place) == true
+                        (place - slack..place + slack).any { column ->
+                            lines.getOrNull(at - 1)?.startsWith(gap, column) == true ||
+                                lines.getOrNull(at + 1)?.startsWith(gap, column) == true
+                        }
                     }
             }
         }

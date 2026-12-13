@@ -936,22 +936,23 @@ previous and next go a sentence back or on (`SentencePlayer`).
   Otherwise neither of two lines carries on the other if either has gaps between columns, three
   spaces, a tab or four dots, as a table's rows and the contents' lines do, even in lower case (a
   tab is seen as a gap, as the spaces it makes on the screen aren't always three), or three spaced
-  dots or a bar in a line that looks like a table's row, with two or more of them, or one lined up
-  with one on the line before or after, as a sentence can have them too, as an ellipsis or a choice;
-  and a line carries on the one before if it starts in lower case, or if the one before is full,
-  three quarters of its paragraph's width or more, rather than short, as a heading's or a list's
-  line is. A line's paragraph is as wide as the widest line within two lines of it, or half the
-  guide at least, so a part wrapped narrower than the rest runs on too, and a long line far away
-  doesn't count: every part judges a line the same, whatever lines it reads around it. A word
-  hyphenated at a line's end, a letter and a hyphen before a line starting in lower case, is said
-  whole, and marked on both lines. Each paragraph is split into sentences as the speech reader
-  splits them, a long one in pieces of 500 letters at most, broken at a space, as the speech engine
-  can't say more than a few thousand at once. Each sentence is a paragraph of its part's XHTML,
-  whose id names the line and letter it starts at, so the speech reader can start at any sentence
-  and kendai knows the one it reads first; and each start and jump is a turn, which every id names
-  too, so a sentence Readium says it read before a jump isn't taken for one read since. The
-  sentences of the four parts read lately are kept. A guide doesn't say its language, so it's read
-  in the phone's.
+  dots or a bar in a line that looks like a table's row, as a sentence can have them too, as an
+  ellipsis or a choice: with two of them that don't overlap, as a leader of spaced dots holds
+  however long it is, or one lined up with one on the line before or after, spaced dots to a column
+  either side, as the words before them, odd or even in length, leave them; and a line carries on
+  the one before if it starts in lower case, or if the one before is full, three quarters of its
+  paragraph's width or more, rather than short, as a heading's or a list's line is. A line's
+  paragraph is as wide as the widest line within two lines of it, or half the guide at least, so a
+  part wrapped narrower than the rest runs on too, and a long line far away doesn't count: every
+  part judges a line the same, whatever lines it reads around it. A word hyphenated at a line's end,
+  a letter and a hyphen before a line starting in lower case, is said whole, and marked on both
+  lines. Each paragraph is split into sentences as the speech reader splits them, a long one in
+  pieces of 500 letters at most, broken at a space, as the speech engine can't say more than a few
+  thousand at once. Each sentence is a paragraph of its part's XHTML, whose id names the line and
+  letter it starts at, so the speech reader can start at any sentence and kendai knows the one it
+  reads first; and each start and jump is a turn, which every id names too, so a sentence Readium
+  says it read before a jump isn't taken for one read since. The sentences of the four parts read
+  lately are kept. A guide doesn't say its language, so it's read in the phone's.
   - **Where it starts.** Reading starts at the sentence holding the start of the line at the top of
     the screen, which can begin on a line above the screen, or the first after it; with none from
     there to the guide's end, it says so without starting a voice. A jump, from the sections, a

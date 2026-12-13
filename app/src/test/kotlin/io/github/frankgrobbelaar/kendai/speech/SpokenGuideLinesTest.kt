@@ -289,6 +289,33 @@ class SpokenGuideLinesTest : SpokenGuideHarness() {
         }
 
     @Test
+    fun `rows of spaced dots are read one at a time, however long the words before them`() =
+        runTest {
+            val spoken =
+                spokenOf(
+                    listOf(
+                        // Spaced dots a column apart, as the words before them are odd or even in
+                        // length.
+                        "The mill . . . . . . 4",
+                        "the ferry . . . . . 9",
+                        "",
+                        "The ferry . . . 9",
+                        "the mill . . . 4",
+                        "",
+                        // Leaders that don't line up at all.
+                        "The mill . . . . . . 4",
+                        "the long road to the ferry . . . . . . 9",
+                    )
+                )
+
+            val found = sentencesOf(spoken).map { checkNotNull(spoken.sentenceOn(it)) }
+
+            // No sentence runs on from one row to the next.
+            assertTrue(found.all { it.line == it.endLine })
+            assertEquals(listOf(0, 1, 3, 4, 6, 7), found.map { it.line }.distinct())
+        }
+
+    @Test
     fun `a word hyphenated at a line's end is read whole, and marked on both lines`() = runTest {
         val spoken =
             spokenOf(
