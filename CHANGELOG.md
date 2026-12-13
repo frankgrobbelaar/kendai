@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.16.0 - 2026-12-14
+
+Servers: books kept offline, and a server out of reach.
+
 - Keep offline, in the actions sheet for books on a server, one or many: kendai downloads them as a
   job, saying how far it's got and how long is left in Jobs and in a notification, with Pause and
   Cancel, and carries on when kendai is left. A download paused, broken off or stopped with kendai

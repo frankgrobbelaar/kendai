@@ -254,7 +254,7 @@ ${hero(latest, repository)}
   <h2 id="what">What kendai does</h2>
   <ul>
     <li>Finds the books in the folders you choose and shows them with their covers, newest first or by folder.</li>
-    <li>Brings in folders from your NAS or another computer too, over SMB or SFTP, at home or from anywhere through the Tailscale app. Books you opened lately open again even when the server's out of reach.</li>
+    <li>Brings in folders from your NAS or another computer too, over SMB or SFTP, at home or from anywhere through the Tailscale app, and keeps the books you choose offline. Books you opened lately open again too when the server's out of reach.</li>
     <li>Reads EPUB, FB2 and Kindle books and Markdown and HTML documents with your choice of theme, font and size, in pages or scrolling, and PDFs and comics (CBZ, CBR, CB7 and CBT) with zoom and two pages side by side on a wide screen.</li>
     <li>Opens text guides, such as games' walkthroughs, in a reader of their own, with their maps and tables lined up as their authors drew them.</li>
     <li>Reads books, PDFs and guides aloud in your device's voices, keeps bookmarks, and searches every book with text. EPUB, FB2 and Kindle books, PDFs and documents take highlights and notes, and words can be looked up in your device's dictionary.</li>
