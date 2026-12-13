@@ -142,7 +142,7 @@ class ChooseFoldersViewModel(
     private val mutableState = MutableStateFlow(ChooseFoldersUiState())
     val state: StateFlow<ChooseFoldersUiState> = mutableState.asStateFlow()
 
-    private val counter = FolderSuggestions(files, root = "", capped = true)
+    private val counter = FolderSuggestions(files, root = "", onServer = true)
     private var listing: Job? = null
 
     /** The server's top folder, as a location. */

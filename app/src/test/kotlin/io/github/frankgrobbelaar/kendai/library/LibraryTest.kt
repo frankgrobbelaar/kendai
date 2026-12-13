@@ -85,6 +85,28 @@ class LibraryTest {
     }
 
     @Test
+    fun `nested folders that look alike on the device are walked through, as nothing loops`() =
+        runTest {
+            Samples.epub(file("Books/Batman/Batman/Batman/Year One.epub"), title = "Year One")
+            alike("Books/Batman", "Books/Batman/Batman")
+            val library = library()
+            library.addFolders(listOf("$root/Books"))
+
+            library.lookSoon().await()
+
+            assertEquals(setOf("Books/Batman/Batman/Batman/Year One.epub"), library.shelvedPaths())
+        }
+
+    /** Makes the folders at [paths], each holding the next, alike: what they hold and when. */
+    private fun alike(vararg paths: String) {
+        paths.forEach {
+            file("$it/Thumbs.db").apply { writeBytes(byteArrayOf(1)) }.setLastModified(5_000)
+        }
+        paths.forEach { File(folder.root, it).setLastModified(5_000) }
+        File(folder.root, paths.last()).listFiles().orEmpty().forEach { it.setLastModified(5_000) }
+    }
+
+    @Test
     fun `a changed file is read again, and one that's gone is dropped`() = runTest {
         val moby = Samples.epub(file("Books/Moby-Dick.epub"))
         val guide = Samples.text(file("Books/Starfall.txt"), "version 1")

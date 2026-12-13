@@ -685,9 +685,16 @@ own (`FetchedBooks`); "Keep offline" will keep such copies for good.
   SMB server's file id, as Samba lists a link to a folder as the folder, or an SFTP server's real
   path, asked only of the walk's top folder and of links, the folders in each known by their path
   from it. A loop a server doesn't show as a link, as a Windows junction or a bind mount, has a new
-  path and no id each time round, so a folder holding exactly what one the walk is inside holds,
-  each entry's name, size and date alike, is that folder reached again, unless it holds only one
-  entry: nested folders of one name, each holding only the next, can be alike, and hold no books. A
+  path and no id each time round, so on a server a folder holding exactly what one the walk is
+  inside holds, each entry's name, size and date alike, may be that folder reached again. It is if
+  one level down is alike too, the folder in it named as the next one down the trail holding what
+  that one does, as round a loop the same folders come again; nested folders that only look alike,
+  as ones of one name with a `Thumbs.db` or Synology's `@eaDir` made in the same second, hold
+  something else. One holding a single entry isn't compared: nested folders of one name, each
+  holding only the next, are alike, and hold no books. Nothing on the device loops without being a
+  link, so its folders aren't compared. A folder passed over as a loop, or past 32 deep, keeps the
+  books found in it before, should it be a folder of its own after all, as three nested folders
+  alike, each holding the next and the same files, still look like a loop one level down. A
   folder reached two ways that aren't a loop, as through a link beside it, is walked both ways, and
   its books are in both places. SFTP follows a link to a folder, and leaves out one that leads
   nowhere or that kendai may not follow, rather than failing its folder (`sftpEntryOf`); a link to a

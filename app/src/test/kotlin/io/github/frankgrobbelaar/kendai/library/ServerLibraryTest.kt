@@ -329,6 +329,8 @@ class ServerLibraryTest {
         library.lookSoon(setOf("nas")).await()
 
         assertEquals(setOf("server:nas/Books/Moby-Dick.epub"), library.shelvedPaths())
+        // Known by what identifies it: the link isn't even listed.
+        assertEquals(listOf("/", "/Books"), nas.listed)
     }
 
     @Test
@@ -345,6 +347,36 @@ class ServerLibraryTest {
             setOf("server:nas/Books/Moby-Dick.epub", "server:nas/Books/Novels/Typee.epub"),
             library.shelvedPaths(),
         )
+    }
+
+    @Test
+    fun `nested folders that only look alike are walked through`() = runTest {
+        nas.put("/Comics/Batman/Thumbs.db", byteArrayOf(1), modified = 5L)
+        nas.put("/Comics/Batman/Batman/Thumbs.db", byteArrayOf(1), modified = 5L)
+        book("/Comics/Batman/Batman/Batman/Year One.epub", title = "Year One")
+        val library = library()
+        library.addFolders(listOf("server:nas/Comics"))
+
+        library.lookSoon(setOf("nas")).await()
+
+        assertEquals(setOf("Year One"), library.titles())
+    }
+
+    @Test
+    fun `a folder taken for a loop keeps the books found in it before`() = runTest {
+        book("/Comics/B/B/B/B/Year One.epub", title = "Year One")
+        val library = library()
+        library.addFolders(listOf("server:nas/Comics"))
+        library.lookSoon(setOf("nas")).await()
+        assertEquals(setOf("Year One"), library.titles())
+
+        // Three nested folders alike, each holding the next and a file alike, look like a loop.
+        listOf("/Comics/B", "/Comics/B/B", "/Comics/B/B/B").forEach {
+            nas.put("$it/Thumbs.db", byteArrayOf(1), modified = 5L)
+        }
+        library.lookSoon(setOf("nas")).await()
+
+        assertEquals(setOf("Year One"), library.titles())
     }
 
     @Test

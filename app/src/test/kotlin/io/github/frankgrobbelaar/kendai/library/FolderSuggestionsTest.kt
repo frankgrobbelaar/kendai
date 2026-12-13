@@ -52,7 +52,7 @@ class FolderSuggestionsTest {
         val nas = FakeServer()
         repeat(999) { nas.put("/Full/$it.epub", byteArrayOf(1)) }
         repeat(1000) { nas.put("/Fuller/$it.epub", byteArrayOf(1)) }
-        val counter = FolderSuggestions(nas, root = "", capped = true)
+        val counter = FolderSuggestions(nas, root = "", onServer = true)
 
         assertEquals(BookCount(999, BookKind.Book), counter.count("/Full"))
         assertEquals(BookCount(999, BookKind.Book, atLeast = true), counter.count("/Fuller"))
@@ -63,7 +63,7 @@ class FolderSuggestionsTest {
         val nas = FakeServer()
         repeat(250) { nas.put("/Books/$it/Book.epub", byteArrayOf(1)) }
 
-        val count = FolderSuggestions(nas, root = "", capped = true).count("/Books")
+        val count = FolderSuggestions(nas, root = "", onServer = true).count("/Books")
 
         assertEquals(BookCount(199, BookKind.Book, atLeast = true), count)
         assertEquals(200, nas.listed.size)
@@ -87,7 +87,7 @@ class FolderSuggestionsTest {
             repeat(250) { nas.folder("/Download/$it") }
             nas.put("/Download/Moby-Dick.epub", byteArrayOf(1))
 
-            val count = FolderSuggestions(nas, root = "", capped = true).count("/Download")
+            val count = FolderSuggestions(nas, root = "", onServer = true).count("/Download")
 
             assertEquals(BookCount(1, BookKind.Book, atLeast = true), count)
         }
@@ -114,10 +114,43 @@ class FolderSuggestionsTest {
         nas.put("/Books/Moby-Dick.epub", byteArrayOf(1))
         nas.link("/Books/Sub/Up", "/Books")
 
-        val count = FolderSuggestions(nas, root = "", capped = true).count("/Books")
+        val count = FolderSuggestions(nas, root = "", onServer = true).count("/Books")
 
         assertEquals(BookCount(1, BookKind.Book), count)
+        // Known by what identifies it: the link isn't even listed.
+        assertEquals(listOf("/Books", "/Books/Sub"), nas.listed)
     }
+
+    @Test
+    fun `nested folders on a server that only look alike are all counted`() = runTest {
+        val nas = FakeServer()
+        nas.put("/Comics/Batman/Thumbs.db", byteArrayOf(1), modified = 5L)
+        nas.put("/Comics/Batman/Batman/Thumbs.db", byteArrayOf(1), modified = 5L)
+        nas.put("/Comics/Batman/Batman/Batman/Year One.cbz", byteArrayOf(2))
+
+        val count = FolderSuggestions(nas, root = "", onServer = true).count("/Comics")
+
+        assertEquals(BookCount(1, BookKind.Comic), count)
+    }
+
+    @Test
+    fun `nested folders on the device that look alike are all counted, as nothing loops`() =
+        runTest {
+            touch("Comics/Batman/Batman/Batman/Year One.cbz")
+            for (outer in listOf("Comics/Batman", "Comics/Batman/Batman")) {
+                File(folder.root, "$outer/Thumbs.db")
+                    .apply { writeBytes(byteArrayOf(1)) }
+                    .setLastModified(5_000)
+            }
+            for (inner in listOf("Comics/Batman/Batman", "Comics/Batman/Batman/Batman")) {
+                File(folder.root, inner).setLastModified(5_000)
+            }
+
+            val found = FolderSuggestions(DeviceFileSystem(), root).find()
+
+            val comics = Suggestion("$root/Comics", "Comics", BookCount(1, BookKind.Comic))
+            assertEquals(listOf(comics), found)
+        }
 
     @Test
     fun `a loop the server doesn't show as a link isn't counted round`() = runTest {
@@ -126,7 +159,7 @@ class FolderSuggestionsTest {
         nas.put("/Books/Novels/Typee.epub", byteArrayOf(2))
         nas.junction("/Books/Novels/Back to Books", "/Books")
 
-        val count = FolderSuggestions(nas, root = "", capped = true).count("/Books")
+        val count = FolderSuggestions(nas, root = "", onServer = true).count("/Books")
 
         assertEquals(BookCount(2, BookKind.Book), count)
     }
@@ -136,7 +169,7 @@ class FolderSuggestionsTest {
         val nas = FakeServer()
         nas.put("/Books/Comics/Nemo.cbz", byteArrayOf(1))
         nas.link("/Books/Linked", "/Books/Comics")
-        val counter = FolderSuggestions(nas, root = "", capped = true)
+        val counter = FolderSuggestions(nas, root = "", onServer = true)
 
         assertEquals(BookCount(1, BookKind.Comic), counter.count("/Books"))
         assertEquals(BookCount(1, BookKind.Comic), counter.count("/Books/Linked"))

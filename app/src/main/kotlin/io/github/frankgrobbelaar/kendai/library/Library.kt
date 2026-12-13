@@ -313,14 +313,19 @@ class Library(
                 null
             }
         // One its server can't identify is known by its path there, as the folders in it are.
-        walk(folder, id ?: pathWithin(folder), Walking(folder, look), depth = 0)
+        val walking = Walking(folder, look, Trail(files.takeIf { server != null }))
+        walk(folder, id ?: pathWithin(folder), walking, depth = 0)
     }
 
     private suspend fun walk(path: String, id: String, walking: Walking, depth: Int) {
-        // A link can lead back up to a folder the walk is inside, which isn't walked again, and no
-        // walk goes deeper than this.
-        if (depth > DEEPEST || id in walking.trail) return
         val look = walking.look
+        // A link can lead back up to a folder the walk is inside, which isn't walked again, and no
+        // walk goes deeper than this. Either keeps what was found there before, should it be a
+        // folder of its own after all.
+        if (depth > DEEPEST || id in walking.trail) {
+            look.unread += "$path/"
+            return
+        }
         val server = serverIdOf(path)
         if (server in look.outOfReach) {
             look.unread += "$path/"
@@ -337,7 +342,10 @@ class Library(
                 return
             }
         // A loop the server doesn't show as a link holds what the folder it leads back to does.
-        if (!walking.trail.enter(id, entries)) return
+        if (!walking.trail.enter(path, id, entries)) {
+            look.unread += "$path/"
+            return
+        }
         try {
             walkThrough(entries, id, walking, depth)
         } finally {
@@ -462,9 +470,7 @@ class Library(
     }
 
     /** A walk through the library's folder [folder] in [look], and the folders it's inside. */
-    private class Walking(val folder: String, val look: Look) {
-        val trail = Trail()
-    }
+    private class Walking(val folder: String, val look: Look, val trail: Trail)
 
     /** One look's working notes, with the servers the library [held] folders on as it started. */
     private class Look(

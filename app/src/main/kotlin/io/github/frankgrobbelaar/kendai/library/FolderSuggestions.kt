@@ -20,13 +20,13 @@ data class Suggestion(val path: String, val name: String, val count: BookCount)
  * folder. Counting goes as deep as the library looks ([DEEPEST]), so it counts what the library
  * would find, each book once however it's reached, and never round a loop ([Trail]). A folder's own
  * books are counted before the folders in it. On a server, where each folder listed is a request,
- * counting stops past [MOST_BOOKS] books or [MOST_FOLDERS] folders listed ([capped]), so a huge
+ * counting stops past [MOST_BOOKS] books or [MOST_FOLDERS] folders listed ([onServer]), so a huge
  * folder doesn't keep it asking for ever; the device's folders are quick to list, and all counted.
  */
 class FolderSuggestions(
     private val files: FileSystem,
     private val root: String,
-    private val capped: Boolean = false,
+    private val onServer: Boolean = false,
 ) {
     /** The folders at the top of the device's storage with books in, the fullest first. */
     suspend fun find(): List<Suggestion> =
@@ -44,7 +44,7 @@ class FolderSuggestions(
     suspend fun count(path: String): BookCount {
         val entries = files.list(path)
         val tally = Tally()
-        tally.add(files.idOf(path) ?: pathWithin(path), entries, depth = 0)
+        tally.add(path, files.idOf(path) ?: pathWithin(path), entries, depth = 0)
         return BookCount(tally.books.size, tally.kinds.singleOrNull(), atLeast = tally.stopped)
     }
 
@@ -68,14 +68,14 @@ class FolderSuggestions(
         /** The folders listed, the one counted too. */
         private var folders = 1
 
-        private val trail = Trail()
+        private val trail = Trail(files.takeIf { onServer })
 
         /**
-         * Counts what the folder known by [id] holds, [entries], unless counting is inside it
-         * already, reached again: its own books, then the folders in it.
+         * Counts what the folder at [path], known by [id], holds, [entries], unless counting is
+         * inside it already, reached again: its own books, then the folders in it.
          */
-        suspend fun add(id: String, entries: List<Entry>, depth: Int) {
-            if (!trail.enter(id, entries)) return
+        suspend fun add(path: String, id: String, entries: List<Entry>, depth: Int) {
+            if (!trail.enter(path, id, entries)) return
             try {
                 val shown = entries.filterNot { it.name.startsWith(".") }
                 for (entry in shown) {
@@ -97,18 +97,18 @@ class FolderSuggestions(
         private suspend fun addFolder(entry: Entry, inside: String, depth: Int) {
             val id = entry.id ?: join(inside, entry.name)
             if (stopped || id in trail) return
-            if (capped && folders == MOST_FOLDERS) {
+            if (onServer && folders == MOST_FOLDERS) {
                 stopped = true
                 return
             }
             folders++
-            add(id, listed(entry.path), depth)
+            add(entry.path, id, listed(entry.path), depth)
         }
 
         /** Counts the book known by [id], unless it's been counted already. */
         private fun addBook(id: String, kind: BookKind) {
             if (stopped || id in books) return
-            if (capped && books.size == MOST_BOOKS) {
+            if (onServer && books.size == MOST_BOOKS) {
                 stopped = true
                 return
             }
