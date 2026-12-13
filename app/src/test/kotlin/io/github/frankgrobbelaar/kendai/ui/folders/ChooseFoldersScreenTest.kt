@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.ui.folders
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -43,10 +44,14 @@ class ChooseFoldersScreenTest {
             put("/Media/Books/Typee.epub", byteArrayOf(3))
             put("/Media/Films/Jaws.mkv", byteArrayOf(4))
         }
+    }
+
+    /** The chooser for the server with [serverId]. */
+    private fun show(serverId: String = "nas") {
         compose.setContent {
             KendaiTheme {
                 ChooseFoldersRoute(
-                    serverId = "nas",
+                    serverId = serverId,
                     onFinish = { added = true },
                     onBack = { left = true },
                 )
@@ -56,6 +61,7 @@ class ChooseFoldersScreenTest {
 
     @Test
     fun `a folder's folders show their books, and the books in it can be chosen with it`() {
+        show()
         compose.waitForText("Choose folders on NAS")
         compose.waitForText("1 folder")
         compose.onNodeWithText("Media").performClick()
@@ -84,6 +90,7 @@ class ChooseFoldersScreenTest {
     @Test
     fun `a folder already in the library is ticked, and only folders chosen now are added`() {
         runBlocking { app.container.library.addFolders(listOf("server:nas/Media/Books")) }
+        show()
         compose.waitForText("1 folder")
         compose.onNodeWithText("Media").performClick()
         compose.waitForText("2 books")
@@ -104,7 +111,55 @@ class ChooseFoldersScreenTest {
     }
 
     @Test
+    fun `books far down a folder are counted, as the library will find them`() {
+        app.serverFiles.put("/Media/Deep/1/2/3/4/5/6/7/8/Pequod.epub", byteArrayOf(5))
+        show()
+        compose.waitForText("1 folder")
+        compose.onNodeWithText("Media").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose
+                .onAllNodesWithContentDescription("Choose Deep")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `a folder that can't be looked in says so, and opening it says why`() {
+        app.serverFiles.locked += "/Media/Films"
+        show()
+        compose.waitForText("1 folder")
+        compose.onNodeWithText("Media").performClick()
+
+        compose.waitForText("Couldn't look inside")
+        compose.onNodeWithText("No books here").assertDoesNotExist()
+        compose.onNodeWithText("Films").performClick()
+        compose.waitForText("NAS doesn't let kendai into this folder.")
+    }
+
+    @Test
+    fun `a server that doesn't answer says so, until it does`() {
+        app.serverFiles.reachable = false
+        show()
+        compose.waitForText("NAS didn't answer. Check it's on and connected, then try again.")
+
+        app.serverFiles.reachable = true
+        compose.onNodeWithText("Try again").performClick()
+        compose.waitForText("1 folder")
+    }
+
+    @Test
+    fun `a server that's gone says so, rather than looking for it for good`() {
+        show("gone")
+
+        compose.waitForText("This server isn't in kendai any more.")
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+    }
+
+    @Test
     fun `Back goes up a folder, then leaves`() {
+        show()
         compose.waitForText("1 folder")
         compose.onNodeWithText("Media").performClick()
         compose.waitForText("Books in Media")

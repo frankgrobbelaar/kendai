@@ -109,18 +109,7 @@ fun ChooseFoldersScreen(
                 modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
             )
             when {
-                state.failed ->
-                    EmptyState(
-                        icon = KendaiIcons.Nas,
-                        title = stringResource(R.string.choose_server_failed_title),
-                        body = stringResource(R.string.choose_server_failed_body, state.server),
-                        action = {
-                            LinkButton(
-                                text = stringResource(R.string.choose_server_retry),
-                                onClick = actions.onRetry,
-                            )
-                        },
-                    )
+                state.failure != null -> Failure(state.failure, state.server, actions.onRetry)
                 state.folders == null ->
                     Text(
                         text = stringResource(R.string.choose_server_listing),
@@ -146,6 +135,35 @@ fun ChooseFoldersScreen(
                     .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
         )
     }
+}
+
+/** Why the folder open couldn't be listed, with Try again unless the server's gone. */
+@Composable
+private fun Failure(failure: ListingFailure, server: String, onRetry: () -> Unit) {
+    val body =
+        when (failure) {
+            ListingFailure.NoAnswer -> stringResource(R.string.choose_server_failed_body, server)
+            ListingFailure.Missing -> stringResource(R.string.choose_server_missing_body, server)
+            ListingFailure.Locked -> stringResource(R.string.choose_server_locked_body, server)
+            ListingFailure.SetUp -> stringResource(R.string.choose_server_set_up_body, server)
+            ListingFailure.Gone -> stringResource(R.string.choose_server_gone_body)
+        }
+    EmptyState(
+        icon = KendaiIcons.Nas,
+        title = stringResource(R.string.choose_server_failed_title),
+        body = body,
+        action =
+            if (failure == ListingFailure.Gone) {
+                null
+            } else {
+                {
+                    LinkButton(
+                        text = stringResource(R.string.choose_server_retry),
+                        onClick = onRetry,
+                    )
+                }
+            },
+    )
 }
 
 /** Where you are on the server, the folder open in bold, and how many folders it holds. */
@@ -209,9 +227,13 @@ private fun Choice(
     opens: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val count = choice.count
+    val holding = choice.holding
     val detail =
-        if (count == null) stringResource(R.string.choose_counting) else bookCountLabel(count)
+        when (holding) {
+            Holding.Counting -> stringResource(R.string.choose_counting)
+            Holding.Unknown -> stringResource(R.string.choose_unknown)
+            is Holding.Books -> bookCountLabel(holding.count)
+        }
     val open = stringResource(R.string.choose_open, name)
     val ticked = state.ticked(choice.location)
     val fixed = state.fixed(choice.location)
@@ -227,7 +249,7 @@ private fun Choice(
                 modifier
             },
     ) {
-        if (count != null && count.books > 0) {
+        if (holding is Holding.Books && holding.count.books > 0) {
             val choose = stringResource(R.string.choose_tick, name)
             Box(
                 Modifier.minimumInteractiveComponentSize()

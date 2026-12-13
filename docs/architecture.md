@@ -702,8 +702,11 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   one the library holds isn't added twice, and one the library holds inside a new one gives way to
   it. A server's folders are chosen in kendai's own chooser (`ChooseFoldersScreen`): the folders
   where you are, each counted as it's listed, and, when the folder holds books itself, a first row
-  to choose it with everything in it. Those the library holds already are ticked and can't be put
-  back there. It opens after a new server is saved, or one moves to a new share, from Choose folders
+  to choose it with everything in it. Counting goes as deep as the library looks, so a folder shows
+  the books the library would find; one that can't be looked in says so rather than that it has no
+  books, and a folder that can't be listed says why (`ListingFailure`): the server didn't answer,
+  the folder's gone or locked, or the server turned kendai away as it's set up, which Settings can
+  show. Those the library holds already are ticked and can't be put back there. It opens after a new server is saved, or one moves to a new share, from Choose folders
   on a server's edit screen, and from Add a folder in the server's section of Settings › Library
   folders, where every section ends with one; the device's section is always there, for its own.
 - **Locations:** a path on the device is kept as it is, and one on a server as

@@ -19,6 +19,9 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     /** Whether the files it opens answer reads, as they don't once it's dropped while reading. */
     @Volatile var answers = true
 
+    /** The folders it keeps out whoever asks, as a folder kept to its owner is. */
+    val locked: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** The folders it's been asked to list so far, in order, whether it answered or not. */
     val listed = CopyOnWriteArrayList<String>()
 
@@ -50,8 +53,7 @@ class FakeServer(private val host: String = "nas") : FileSystem {
 
     override suspend fun list(path: String): List<Entry> {
         listed += path
-        if (!reachable) throw FileSystemException.Unreachable(host)
-        if (path !in folders) throw FileSystemException.NotFound(path)
+        failureListing(path)?.let { throw it }
         val inside = { entry: String -> entry != path && parentOf(entry).ifEmpty { "/" } == path }
         return folders.filter(inside).sorted().map { Entry(nameOf(it), it, true, 0, 0) } +
             files.keys.filter(inside).sorted().map {
@@ -59,6 +61,15 @@ class FakeServer(private val host: String = "nas") : FileSystem {
                 Entry(nameOf(it), it, false, bytes.size.toLong(), modified)
             }
     }
+
+    /** What listing [path] fails with, if it does. */
+    private fun failureListing(path: String): FileSystemException? =
+        when {
+            !reachable -> FileSystemException.Unreachable(host)
+            path in locked -> FileSystemException.AccessDenied(path)
+            path !in folders -> FileSystemException.NotFound(path)
+            else -> null
+        }
 
     override suspend fun open(path: String): Source {
         asked += path

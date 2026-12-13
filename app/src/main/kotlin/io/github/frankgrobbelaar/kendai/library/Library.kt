@@ -344,14 +344,17 @@ class Library(
         const val RECENT = 20
         const val BATCH = 500
         const val FRESH_MILLIS = 5 * 60_000L
-
-        /** The most folders deep a walk goes below a library folder. */
-        const val DEEPEST = 32
     }
 }
 
+/**
+ * The most folders deep the library looks below one of its folders, as a link can lead back up to a
+ * folder it's in.
+ */
+internal const val DEEPEST = 32
+
 /** Whether this means the server is out of reach, rather than being about the file asked for. */
-private val FileSystemException.meansOutOfReach: Boolean
+internal val FileSystemException.meansOutOfReach: Boolean
     get() =
         this !is FileSystemException.NotFound &&
             this !is FileSystemException.AccessDenied &&

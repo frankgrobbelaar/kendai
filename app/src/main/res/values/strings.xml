@@ -466,9 +466,14 @@
     <string name="choose_server_listing">Looking through the folder…</string>
     <string name="choose_server_failed_title">Couldn\'t open this folder</string>
     <string name="choose_server_failed_body">%1$s didn\'t answer. Check it\'s on and connected, then try again.</string>
+    <string name="choose_server_missing_body">This folder isn\'t on %1$s any more.</string>
+    <string name="choose_server_locked_body">%1$s doesn\'t let kendai into this folder.</string>
+    <string name="choose_server_set_up_body">%1$s didn\'t let kendai in as it\'s set up. Open it in Settings to see why.</string>
+    <string name="choose_server_gone_body">This server isn\'t in kendai any more.</string>
     <string name="choose_server_retry">Try again</string>
     <string name="choose_books_in">Books in %1$s</string>
     <string name="choose_counting">Counting books…</string>
+    <string name="choose_unknown">Couldn\'t look inside</string>
     <string name="choose_open">Open %1$s</string>
     <string name="choose_tick">Choose %1$s</string>
     <plurals name="folder_count">

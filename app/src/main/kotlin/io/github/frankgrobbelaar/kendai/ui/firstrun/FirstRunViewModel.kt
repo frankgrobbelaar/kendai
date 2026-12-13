@@ -203,7 +203,8 @@ class FirstRunViewModel(
             return
         }
         viewModelScope.launch {
-            val choice = FolderChoice(path, nameOf(path), suggestions.count(path), ticked = true)
+            val choice =
+                FolderChoice(path, nameOf(path), suggestions.countOrNone(path), ticked = true)
             // Picked twice while it was being counted: it joins once.
             local.update { state ->
                 if (state.choices.orEmpty().any { it.path == path }) state

@@ -28,15 +28,60 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * A folder to choose: where it is, its name, and the books in it, or null while they're counted.
- */
+/** A folder to choose: where it is, its name, and what's known of the books in it. */
 @Immutable
-data class FolderChoice(val location: String, val name: String, val count: BookCount?) {
-    /** Whether it can be chosen, or opened: a folder without books has nothing to offer. */
+data class FolderChoice(val location: String, val name: String, val holding: Holding) {
+    /** Whether it can be opened: a folder found to hold no books has nothing to offer. */
     val holdsBooks: Boolean
-        get() = count == null || count.books > 0
+        get() = holding !is Holding.Books || holding.count.books > 0
 }
+
+/** What's known of the books in a folder to choose. */
+@Immutable
+sealed interface Holding {
+    /** They're being counted. */
+    data object Counting : Holding
+
+    /** The folder couldn't be looked in, so they couldn't be counted. */
+    data object Unknown : Holding
+
+    data class Books(val count: BookCount) : Holding
+}
+
+/** Why the folder open couldn't be listed, as the chooser puts it. */
+enum class ListingFailure {
+    /** The server didn't answer, or nothing it said could be read. */
+    NoAnswer,
+
+    /** The folder isn't on the server any more. */
+    Missing,
+
+    /** The server keeps kendai out of the folder. */
+    Locked,
+
+    /** The server turned kendai away as it's set up: its login, its key, or the server's own. */
+    SetUp,
+
+    /** The server isn't one of kendai's any more. */
+    Gone,
+}
+
+/** How the chooser puts [e], an error listing a folder. */
+internal fun listingFailureOf(e: FileSystemException): ListingFailure =
+    when (e) {
+        is FileSystemException.Unreachable,
+        is FileSystemException.Unreadable,
+        is FileSystemException.Incompatible -> ListingFailure.NoAnswer
+        is FileSystemException.NotFound,
+        is FileSystemException.ShareMissing -> ListingFailure.Missing
+        is FileSystemException.AccessDenied -> ListingFailure.Locked
+        is FileSystemException.AuthFailed,
+        is FileSystemException.BadKey,
+        is FileSystemException.SecurityKeyNeeded,
+        is FileSystemException.GuestRefused,
+        is FileSystemException.HostKeyUnknown,
+        is FileSystemException.HostKeyChanged -> ListingFailure.SetUp
+    }
 
 @Immutable
 data class ChooseFoldersUiState(
@@ -50,8 +95,8 @@ data class ChooseFoldersUiState(
     val folders: List<FolderChoice>? = null,
     /** Where the folders chosen are. */
     val chosen: Set<String> = emptySet(),
-    /** The server couldn't be reached, or the folder couldn't be listed. */
-    val failed: Boolean = false,
+    /** Why the folder open couldn't be listed, or null if nothing went wrong. */
+    val failure: ListingFailure? = null,
     /** The folders chosen were added to the library: the chooser can close. */
     val added: Boolean = false,
     /** Where the library's folders on the server are, which are chosen already. */
@@ -91,7 +136,11 @@ class ChooseFoldersViewModel(
     init {
         mutableState.update { it.copy(chosen = saved.get<List<String>>(CHOSEN).orEmpty().toSet()) }
         viewModelScope.launch {
-            val server = servers.find(serverId) ?: return@launch
+            val server = servers.find(serverId)
+            if (server == null) {
+                mutableState.update { it.copy(failure = ListingFailure.Gone) }
+                return@launch
+            }
             top = serverLocation(serverId, server.root)
             mutableState.update { it.copy(server = server.name) }
             list(saved[FOLDER] ?: top)
@@ -150,15 +199,15 @@ class ChooseFoldersViewModel(
                 crumbs = crumbsOf(location, it.server),
                 here = null,
                 folders = null,
-                failed = false,
+                failure = null,
             )
         }
         listing = viewModelScope.launch {
             val entries =
                 try {
                     files.list(location).filterNot { it.name.startsWith(".") }
-                } catch (_: FileSystemException) {
-                    mutableState.update { it.copy(failed = true) }
+                } catch (e: FileSystemException) {
+                    mutableState.update { it.copy(failure = listingFailureOf(e)) }
                     return@launch
                 }
             val books = entries.filter { !it.isFolder }.mapNotNull { BookFormat.of(it.name) }
@@ -169,22 +218,30 @@ class ChooseFoldersViewModel(
                     FolderChoice(
                         location,
                         name,
-                        BookCount(books.size, books.map { it.kind }.distinct().singleOrNull()),
+                        Holding.Books(
+                            BookCount(books.size, books.map { it.kind }.distinct().singleOrNull())
+                        ),
                     )
             val folders =
                 entries
                     .filter { it.isFolder }
                     .sortedBy { it.name.lowercase() }
-                    .map { FolderChoice(it.path, it.name, null) }
+                    .map { FolderChoice(it.path, it.name, Holding.Counting) }
             mutableState.update { it.copy(here = here, folders = folders) }
             // Counted one at a time, each shown as it's known.
             for (folder in folders) {
-                val count = counter.count(folder.location)
+                val holding =
+                    try {
+                        Holding.Books(counter.count(folder.location))
+                    } catch (_: FileSystemException) {
+                        Holding.Unknown
+                    }
                 mutableState.update { state ->
                     state.copy(
                         folders =
                             state.folders?.map {
-                                if (it.location == folder.location) it.copy(count = count) else it
+                                if (it.location == folder.location) it.copy(holding = holding)
+                                else it
                             }
                     )
                 }
