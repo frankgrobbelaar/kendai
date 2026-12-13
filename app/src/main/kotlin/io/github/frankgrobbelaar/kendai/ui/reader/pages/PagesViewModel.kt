@@ -755,7 +755,8 @@ class PagesViewModel(
                 return@launch
             }
             val trouble = readAloud.startAt(pdf.publication, pdf.readFrom(start))
-            if (trouble == null) heard(start, follow = true)
+            // Unless what was read aloud before was stopped meanwhile, so it didn't start.
+            if (trouble == null && speech() != null) heard(start, follow = true)
             readAloudTrouble.value = trouble?.let(ReadAloudUi::CantStart)
         }
     }

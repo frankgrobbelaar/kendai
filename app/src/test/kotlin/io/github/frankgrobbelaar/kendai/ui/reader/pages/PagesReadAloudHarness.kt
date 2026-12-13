@@ -161,6 +161,28 @@ open class PagesReadAloudHarness {
         throw AssertionError("Read-aloud never got there")
     }
 
+    /**
+     * Lets read-aloud start as [readAloudUntil] does, until a speech engine started once [ready]
+     * others are waits to be told it's ready, which it isn't: so a test can step in as Readium's
+     * speech reader starts, which starts its own engine once kendai's has listed the voices.
+     */
+    protected fun TestScope.readAloudUntilAnEngineWaits(ready: Int) {
+        repeat(READ_TRIES) {
+            ShadowTextToSpeech.getLastTextToSpeechInstance()?.let { engine ->
+                if (engine !in engines) {
+                    if (engines.size == ready) return
+                    engines += engine
+                    shadowOf(engine).onInitListener.onInit(TextToSpeech.SUCCESS)
+                }
+            }
+            testScheduler.runCurrent()
+            shadowOf(Looper.getMainLooper()).idle()
+            testScheduler.runCurrent()
+            Thread.sleep(READ_PAUSE_MILLIS)
+        }
+        throw AssertionError("No speech engine waited to start")
+    }
+
     private companion object {
         const val READ_TRIES = 400
         const val READ_PAUSE_MILLIS = 5L

@@ -81,7 +81,8 @@ class ReadAloud(
     /**
      * Reads [publication] aloud [from] there, or its start, as [start] reads from a page. What was
      * being read aloud falls silent as this starts, but goes only once this reads, or can't: so if
-     * it's stopped meanwhile, that's from outside, as from the notification, and this doesn't read.
+     * it's stopped meanwhile, that's from outside, as from the notification, and this doesn't read,
+     * though there's no trouble to say; [speech] says whether it reads.
      */
     suspend fun startAt(publication: Publication, from: Locator?): ReadAloudTrouble? {
         val voices = Voices.open(application) ?: return ReadAloudTrouble.NoEngine

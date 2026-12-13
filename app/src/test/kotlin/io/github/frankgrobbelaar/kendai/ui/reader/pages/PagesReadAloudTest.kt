@@ -9,14 +9,17 @@ import io.github.frankgrobbelaar.kendai.places.toPagePlace
 import io.github.frankgrobbelaar.kendai.savedSoon
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
+import io.github.frankgrobbelaar.kendai.speech.SpokenPdf
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -288,6 +291,33 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
                 ),
                 said(),
             )
+        }
+
+    @Test
+    fun `a PDF starting to be read aloud doesn't once the book read before is stopped meanwhile`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            // Another book is being read aloud, paused, as one left in the notification.
+            val other = SpokenPdf(longPage(), "Another PDF", StandardTestDispatcher(testScheduler))
+            val start = checkNotNull(other.startAt(0))
+            val before = async { readAloud.startAt(other.publication, other.readFrom(start)) }
+            readAloudUntil { before.isCompleted }
+            checkNotNull(readAloud.speech.value).playOrPause()
+            val reader = reader(garden(), readAloud)
+            reader.reading()
+
+            // It's stopped from the notification as Readium's speech reader starts for this PDF,
+            // once kendai's engine has listed the voices for each book.
+            reader.startReadingAloud()
+            readAloudUntilAnEngineWaits(ready = 3)
+            readAloud.stop()
+            readAloudUntil { reader.now.readAloud != ReadAloudUi.Starting }
+
+            // Nothing reads, nor is a sentence marked or followed.
+            assertNull(readAloud.speech.value)
+            assertNull(reader.now.readAloud)
+            assertNull(reader.now.voice)
         }
 
     @Test
