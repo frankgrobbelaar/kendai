@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import android.app.Application
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
@@ -24,10 +25,12 @@ import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.books.PdfSearch
 import io.github.frankgrobbelaar.kendai.books.PdfText
 import io.github.frankgrobbelaar.kendai.books.Searched
+import io.github.frankgrobbelaar.kendai.books.searchTextOf
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.places.Bookmark
 import io.github.frankgrobbelaar.kendai.places.Fit
+import io.github.frankgrobbelaar.kendai.places.Highlight
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.PagePlace
@@ -46,6 +49,9 @@ import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Bookmarking
 import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
+import io.github.frankgrobbelaar.kendai.ui.reader.HighlightActions
+import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
+import io.github.frankgrobbelaar.kendai.ui.reader.Highlighting
 import io.github.frankgrobbelaar.kendai.ui.reader.Jumps
 import io.github.frankgrobbelaar.kendai.ui.reader.LatestSave
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudActions
@@ -54,12 +60,17 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchUi
 import io.github.frankgrobbelaar.kendai.ui.reader.Searching
+import io.github.frankgrobbelaar.kendai.ui.reader.excerptOf
+import io.github.frankgrobbelaar.kendai.ui.reader.exportText
 import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
 import io.github.frankgrobbelaar.kendai.ui.reader.keptJumps
+import java.io.IOException
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -69,6 +80,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +90,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -160,12 +173,18 @@ sealed interface PagesUiState {
         val pictures: PagePictures,
         /** The links on a PDF's pages, which the screen reads as they're shown. */
         val links: PageLinks = PageLinks(null),
+        /** The text on a PDF's pages, which the screen reads as words are selected on them. */
+        val texts: PageTexts = PageTexts(null),
         override val look: ReadingLook,
         override val eink: Boolean,
         /** The reader's bookmarks in the book, in reading order. */
         val bookmarks: ImmutableList<BookmarkRow> = persistentListOf(),
         /** The ids of the bookmarks on the pages [shown], which the ribbon takes away. */
         val here: ImmutableList<String> = persistentListOf(),
+        /** The reader's highlights in a PDF, in reading order; null until they're read. */
+        val highlights: ImmutableList<HighlightRow>? = null,
+        /** The highlights as the pages draw them, by page, counting from 0. */
+        val pageHighlights: ImmutableMap<Int, ImmutableList<PageHighlight>> = persistentMapOf(),
         /** The jumps Back can undo, each from the place it started. */
         val jumps: Jumps<PagePlace> = Jumps(),
         /** The search through a PDF's text; a comic has none. */
@@ -246,6 +265,7 @@ class PagesActions(
     /** Marks the page being read. */
     val bookmark: () -> Unit,
     val bookmarks: BookmarkActions,
+    val highlights: HighlightActions,
     /**
      * The reader jumped from the page being read to a page, counting from 0: to words a search
      * found there, if it was a search's find.
@@ -266,6 +286,8 @@ class PagesActions(
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class PagesViewModel(
     private val book: ReadBook,
+    /** Whose files the highlights are exported to, in whose words. */
+    private val application: Application,
     /**
      * Opens the book's file as its pages, as [io.github.frankgrobbelaar.kendai.books.BookOpener]
      * does, a comic's first read stopping once the reader no longer wants it, and a PDF locked with
@@ -308,6 +330,17 @@ class PagesViewModel(
 
     /** The reader's bookmarks in the book. */
     val bookmarks = Bookmarking(marks, book.fingerprint, appScope)
+
+    /** The reader's highlights in a PDF. */
+    val highlights =
+        Highlighting(
+            marks = marks,
+            fingerprint = book.fingerprint,
+            scope = appScope,
+            documents = application.contentResolver,
+            rowOf = ::rowOf,
+            text = ::highlightsText,
+        )
 
     /** The search through a PDF's text, which lists what's found as it's found. */
     val search =
@@ -550,6 +583,7 @@ class PagesViewModel(
                     bookRightToLeft = pagedBook.rightToLeft ?: false,
                     pictures = PagePictures(pagedBook),
                     links = PageLinks(pagedBook as? PdfText),
+                    texts = PageTexts(pagedBook as? PdfText),
                     look = choices.reading,
                     eink = choices.einkMode.isOn(einkScreen),
                     // Back still goes back after Android stopped kendai in the background.
@@ -557,12 +591,45 @@ class PagesViewModel(
                     scroll = readingKind in choices.defaults.scrolling,
                 )
                 .following(choices.defaults)
-        bookmarks.all.collect { bookmarks ->
-            reading { reading ->
-                val rows = bookmarks.mapNotNull { rowOf(it, reading.outline) }
-                reading.copy(bookmarks = rows.toImmutableList(), here = hereOf(rows, reading.shown))
+        coroutineScope {
+            launch {
+                bookmarks.all.collect { bookmarks ->
+                    reading { reading ->
+                        val rows = bookmarks.mapNotNull { rowOf(it, reading.outline) }
+                        reading.copy(
+                            bookmarks = rows.toImmutableList(),
+                            here = hereOf(rows, reading.shown),
+                        )
+                    }
+                }
+            }
+            highlights.all.collect { highlights ->
+                reading { reading ->
+                    val rows = highlights.mapNotNull { rowOf(it, reading.outline) }
+                    reading.copy(
+                        highlights = rows.toImmutableList(),
+                        pageHighlights = pageHighlightsOf(rows),
+                    )
+                }
             }
         }
+    }
+
+    /** [highlight] as the Highlights tab lists it; null until the book is open. */
+    private fun rowOf(highlight: Highlight): HighlightRow? {
+        val reading = state.value as? PagesUiState.Reading ?: return null
+        return rowOf(highlight, reading.outline)
+    }
+
+    /**
+     * The PDF's highlights as text, to save or share, once it's open: as they're kept, rather than
+     * as the screen has them, which may not be yet, as when Android stopped kendai while the reader
+     * chose where to save them, and the PDF is opening again.
+     */
+    private suspend fun highlightsText(): String {
+        val reading = state.filterIsInstance<PagesUiState.Reading>().first()
+        val rows = highlights.all.first().mapNotNull { rowOf(it, reading.outline) }
+        return exportText(application.resources, reading.title, rows)
     }
 
     /**
@@ -585,10 +652,25 @@ class PagesViewModel(
         }
     }
 
-    /** Marks the page being read. */
+    /**
+     * Marks the page being read, which is known by its first words once a PDF's page has been read
+     * for them.
+     */
     fun bookmark() {
         val reading = mutableState.value as? PagesUiState.Reading ?: return
-        bookmarks.add(PagePlace(reading.page).toLocator(reading.pages, mediaType))
+        val page = PagePlace(reading.page).toLocator(reading.pages, mediaType)
+        bookmarks.add(page)
+        val pdf = opened as? PdfText ?: return
+        viewModelScope.launch {
+            val words =
+                try {
+                    pdf.readText(reading.page) { excerptOf(searchTextOf(it.text).text) }
+                } catch (_: IOException) {
+                    // A page PDFium can't open has no words to know it by.
+                    null
+                }
+            if (!words.isNullOrEmpty()) bookmarks.describe(page, words)
+        }
     }
 
     /**
@@ -842,9 +924,11 @@ class PagesViewModel(
 
         fun factory(book: ReadBook) = viewModelFactory {
             initializer {
-                val container = (this[APPLICATION_KEY] as KendaiApplication).container
+                val application = this[APPLICATION_KEY] as KendaiApplication
+                val container = application.container
                 PagesViewModel(
                     book = book,
+                    application = application,
                     openPages = container.opener::openPages,
                     places = container.places,
                     marks = container.marks,
@@ -857,6 +941,22 @@ class PagesViewModel(
             }
         }
     }
+}
+
+/**
+ * [highlight] as the Highlights tab lists it, with its page and its line of [outline]; null if it's
+ * on no page.
+ */
+private fun rowOf(highlight: Highlight, outline: List<OutlineEntry>): HighlightRow? {
+    val page = highlight.locator.toPagePlace()?.page ?: return null
+    return HighlightRow(
+        id = highlight.id,
+        locator = highlight.locator,
+        colour = highlight.colour,
+        note = highlight.note,
+        page = page + 1,
+        chapter = outline.getOrNull(outlineLineAt(outline, page))?.title,
+    )
 }
 
 /** [bookmark] as the Bookmarks tab shows it, with its line of [outline]; null if it has no page. */

@@ -4,6 +4,7 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.core.graphics.toColorInt
 import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import kotlinx.collections.immutable.PersistentList
@@ -50,7 +51,12 @@ internal fun highlightMark(
                 box(colour.onNight, blend = "screen", underline = "#E38467".takeIf { noted })
             theme.isDark ->
                 box(colour.onDusk, blend = "screen", underline = "#E07658".takeIf { noted })
-            else -> box(colour.onPaper, blend = "multiply", underline = "#B04430".takeIf { noted })
+            else ->
+                box(
+                    colour.onPaper,
+                    blend = "multiply",
+                    underline = PAPER_NOTE_LINE.takeIf { noted },
+                )
         }
     )
 
@@ -85,11 +91,21 @@ private val HighlightColour.onNight: String
             HighlightColour.Slate -> "#242E41"
         }
 
+/** The underline under a noted highlight on a light look's page. */
+private const val PAPER_NOTE_LINE = "#B04430"
+
 /**
- * The mark on a white page, multiplied into it as on a light look's: a PDF's pages are white in
- * every look.
+ * A highlight's colour on a white page, multiplied into it as on a light look's: a PDF's pages are
+ * white in every look.
  */
-internal val WhitePageMark = Color(0xFFFCE8E8)
+internal val HighlightColour.onWhitePage: Color
+    get() = Color(onPaper.toColorInt())
+
+/** The mark on a white page, as a highlight in seal is. */
+internal val WhitePageMark = HighlightColour.Seal.onWhitePage
+
+/** The underline under a noted highlight on a white page, as on a light look's. */
+internal val WhitePageNoteLine = Color(PAPER_NOTE_LINE.toColorInt())
 
 /**
  * A box behind the words in [colour], blended into the page by [blend], and with an [underline] in

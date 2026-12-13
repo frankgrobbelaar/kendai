@@ -325,10 +325,11 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   straight to PDFium to open the PDF, and with it the outline, which is read from a second opening
   of the file; it isn't kept anywhere, not in the reader's state, its saved state or the
   database, nor logged, and the field isn't saved either, so it's empty again whenever the screen
-  is made anew, as when the phone turns or Android stops kendai. Once the PDF is open nothing needs the password again: its pages, text, thumbnails,
-  search and read-aloud all come from the document PDFium has open, so reopening the PDF asks
-  again. Converting a locked PDF still says it's locked: a job is kept in Jobs's journal and can
-  start again after a restart, with no one there to ask.
+  is made anew, as when the phone turns or Android stops kendai. Once the PDF is open nothing
+  needs the password again: its pages, text, thumbnails, search and read-aloud all come from the
+  document PDFium has open, so reopening the PDF asks again. Converting a locked PDF still says
+  it's locked: a job is kept in Jobs's journal and can start again after a restart, with no one
+  there to ask.
 - **Why kendai's own page reader:** Readium's PDF and image navigators are fragments, which the
   single Compose activity can't host cleanly (see below); the PDF one shows no spreads and can't
   keep the zoom and the spot on the page, and its PDFium adapter comes from JitPack. Drawing pages
@@ -578,8 +579,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   follows the default as it opens.
 - **Bookmarks** are kept in Room by the book's fingerprint (`Marks`), each with an id of its own
   for sync to go by, the locator, how far through the book it is (to list them in reading order),
-  the first words on its page (read off the page Readium shows; fixed pages have none) and a name
-  if the reader gives it one. How far through is placed finer than Readium's page, which a big
+  the first words on its page (read off the page Readium shows, or a PDF's from PDFium's text of
+  its page; a fixed-layout book's and a comic's pages have none) and a name if the reader gives it
+  one. How far through is placed finer than Readium's page, which a big
   font can make two screens (`Pages.progressionOf`). The ribbon marks the page at once, and the
   words follow when they've been read; the changes are made in the app's scope, one at a time
   and in order (`Bookmarking`), and a place is only marked once, so a quick second tap can't mark
@@ -995,9 +997,9 @@ converted to them, PDFs and text guides. Comics have no text to search.
 ## Highlights
 
 Words can be highlighted in the books Readium shows: EPUBs, fixed-layout ones too, and the FB2 and
-Kindle books converted to them. A PDF's pages are pictures for now, and comics have no text. Text
-guides are read in kendai's own reader, where words can't be selected, so they have no highlights,
-no menu for them and no Highlights tab in their Sections sheet.
+Kindle books converted to them; and in PDFs, on kendai's page reader, described at the end. Comics
+have no text. Text guides are read in kendai's own reader, where words can't be selected, so they
+have no highlights, no menu for them and no Highlights tab in their Sections sheet.
 
 - **Selecting:** a long press on the page selects words, with Android's handles to choose more or
   fewer. Readium starts an action mode for the selection with kendai's callback
@@ -1091,6 +1093,32 @@ no menu for them and no Highlights tab in their Sections sheet.
   it from kendai's cache (`cache/shared`, through its FileProvider), which the app picked may
   read. Each file is kept a day, as the app may read it a while after, and its name is cut short
   without cutting a letter in two.
+- **In a PDF** the page reader selects words itself, from PDFium's text, as its pages are
+  pictures, and the menu, the note sheet, the Highlights tab and how highlights are kept are a
+  book's:
+  - **Selecting:** a long press on a page selects the word there, a letter or digit within reach
+    of the finger, as ICU breaks words in the phone's language (`PageSelection`, `DrawnText`), and
+    the page reads its text for it, with where PDFium draws each letter, all in one call
+    (`OpenPageText.drawnText`). A teardrop handle hangs under each end of the words, as on the
+    design's reading-tools board, and a drag from one moves that end a letter at a time, to the
+    letter nearest where the finger takes it, lines weighing more than letters across them. The
+    touch is the selection's from the start, so the pages don't scroll, pan, turn or follow a link
+    under it (`wordTouches`). A tap, or Back, puts the words away; with none, a tap on a highlight
+    opens its note. TalkBack has no handles to drag, so its long click selects the page's text
+    whole. The menu looks at the words as it does a book's, where their page is on the screen.
+  - **Kept** as a book's highlights, the same columns: the locator names the page, as a place in
+    the PDF does, with how far through the page's text the words start, and the boxes PDFium draws
+    them in, a box for each line, so they're drawn without asking PDFium again; the chapter is the
+    page ("pages#page=3"), and the words start and end at PDFium's characters on it. A highlight's
+    words are its text, without the text either side, as the page has no other words to find.
+    Words highlighted again on the same page are that highlight, as in a chapter.
+  - **On the page** they're drawn over it, under the words found and the sentence read aloud, in
+    the light looks' colours multiplied into the page, which is white in every look, so its words
+    stay crisp, and underlined in seal if there's a note; underlined in black in e-ink, where the
+    words selected are outlined in black and their handles are black. They zoom with the page, in
+    pages and scrolling and in spreads; the handles stay as big whatever the zoom.
+  - **Converting** a PDF to EPUB carries its highlights over, but they're on the PDF's pages,
+    which the EPUB doesn't have, so they don't show there.
 
 ## Clean up
 

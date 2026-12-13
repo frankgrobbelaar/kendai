@@ -12,7 +12,8 @@ import java.util.Collections
  * each in the page's text. Where a range of the text is drawn says which letters it was: a box from
  * its first to its last. A page in [broken] can't be opened. Its pages have no pictures. Each page
  * whose text is read is kept in [reads], and waits for [beforeRead] first; each whose text as
- * PDFium reads it is asked for, in [texts]. A page's [links] are read with its text.
+ * PDFium reads it is asked for, in [texts]. Each line's letters are drawn evenly along it, on an A4
+ * page. A page's [links] are read with its text.
  */
 internal class FakePdf(
     private val pages: List<List<PdfLine>>,
@@ -53,6 +54,9 @@ internal class FakePdf(
 
                 override val lines = page
 
+                override val drawnText: DrawnText?
+                    get() = drawnTextOf(index)?.also { texts += index }
+
                 override val links = this@FakePdf.links[index].orEmpty()
 
                 override fun boxesOf(ranges: List<IntRange>) = ranges.map {
@@ -68,6 +72,29 @@ internal class FakePdf(
 
     override suspend fun close() {
         closed = true
+    }
+
+    /**
+     * Where each letter of page [index]'s text is drawn, as shares of an A4 page: spread evenly
+     * along its line, and the line breaks between them nowhere. Null for a page without text.
+     */
+    private fun drawnTextOf(index: Int): DrawnText? {
+        if (pages[index].isEmpty()) return null
+        val boxes = mutableListOf<PageBox?>()
+        pages[index].forEachIndexed { row, line ->
+            if (row > 0) boxes += listOf(null, null)
+            val width = (line.right - line.left) / line.text.length
+            for (letter in line.text.indices) {
+                boxes +=
+                    PageBox(
+                        left = (line.left + letter * width) / A4_WIDTH,
+                        top = line.top / A4_HEIGHT,
+                        right = (line.left + (letter + 1) * width) / A4_WIDTH,
+                        bottom = line.bottom / A4_HEIGHT,
+                    )
+            }
+        }
+        return DrawnText(PdfiumText(textOf(index), null), boxes)
     }
 
     companion object {
@@ -94,5 +121,9 @@ internal class FakePdf(
         private const val BODY = 10f
         private const val STEP = 12f
         private const val A4 = 210f / 297f
+
+        /** An A4 page's size, in points. */
+        const val A4_WIDTH = 595f
+        const val A4_HEIGHT = 842f
     }
 }

@@ -17,6 +17,9 @@ data class PageBox(val left: Float, val top: Float, val right: Float, val bottom
         min(bottom, other.bottom) - max(top, other.top) >=
             min(bottom - top, other.bottom - other.top) / 2
 
+    /** Whether the spot [x], [y], as shares of the page, is in this box. */
+    fun contains(x: Float, y: Float): Boolean = x in left..right && y in top..bottom
+
     /** The box around this one and [other]. */
     fun union(other: PageBox) =
         PageBox(
@@ -60,6 +63,12 @@ internal interface PdfPageText {
 
     /** Where each of [ranges] of the [text] is drawn on the page: a box for each line it's on. */
     fun boxesOf(ranges: List<IntRange>): List<List<PageBox>>
+
+    /**
+     * The page's text with where each of its letters is drawn, for words to be selected on it; null
+     * if it has no text.
+     */
+    val drawnText: DrawnText?
 
     /** The page's links, in the order the PDF has them. */
     val links: List<PageLink>

@@ -69,6 +69,13 @@ fun Locator.toPagePlace(): PagePlace? {
 }
 
 /**
+ * The page a place on a PDF's or a comic's page is on, as its address in the book, which its page
+ * locator ([toLocator]) says by a fragment: "pages#page=3". Null for a place in a book.
+ */
+fun Locator.pageAddress(): String? =
+    if (href == PAGES) toPagePlace()?.let { "$PAGES#$PAGE${it.page + 1}" } else null
+
+/**
  * How far through its book the place starts, from 0 to 1, if it says: a page's place, as
  * [toLocator] gives it, says how far through the book its page ends, and how far down the page the
  * screen's top edge is.

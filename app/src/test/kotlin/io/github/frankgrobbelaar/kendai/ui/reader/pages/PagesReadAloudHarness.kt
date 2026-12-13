@@ -84,6 +84,7 @@ open class PagesReadAloudHarness {
             initializer {
                 PagesViewModel(
                     book = ReadBook(fingerprint = "fingerprint", path = "Book.pdf"),
+                    application = RuntimeEnvironment.getApplication(),
                     openPages = { _, _, _ -> Opening.Ready(pdf) },
                     places = places,
                     marks = Marks(database.marks()),

@@ -162,6 +162,8 @@
     <string name="reader_page_alone">Page %d</string>
     <string name="reader_link_to_page">Link to page %d</string>
     <string name="reader_link_out">Link to %s</string>
+    <!-- What TalkBack offers on a PDF's page: selecting all of its text. -->
+    <string name="reader_select_text">Select text</string>
     <string name="reader_page_here">Page %d, where you are</string>
     <string name="reader_pages_tab">Pages</string>
     <string name="reader_outline_tab">Outline</string>

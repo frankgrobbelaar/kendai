@@ -17,6 +17,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -24,7 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
-import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.books.fitted
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
@@ -34,9 +34,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /**
  * Pages turned one spread at a time, as on the design's comic board: each spread as big as fits, a
  * page alone or two side by side, with the cover alone; right to left for manga. Swiping turns, or
- * in e-ink, where pages don't slide, a swipe turns at once. Pinching or double-tapping zooms. A
- * PDF's [marks] are on its pages, and a tap on one of its [links] goes to [onLink] for a link to a
- * page, not to [onTap].
+ * in e-ink, where pages don't slide, a swipe turns at once. Pinching or double-tapping zooms.
+ * What's over the pages is as their [overlay] has it: a tap on a link or on a PDF's words is
+ * theirs, not [onTap]'s, and a finger the PDF's selection holds doesn't pan.
  */
 @Composable
 internal fun TurningPages(
@@ -48,11 +48,9 @@ internal fun TurningPages(
     pictures: PagePictures,
     eink: Boolean,
     comic: Boolean,
-    marks: PageMarks,
-    links: PageLinks,
+    overlay: PageOverlay,
     onMove: (place: PagePlace, showing: IntRange) -> Unit,
     onTap: (PageTurn?) -> Unit,
-    onLink: (page: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spreads = remember(pages, twoPages) { Spreads(pages, twoPages) }
@@ -73,6 +71,11 @@ internal fun TurningPages(
             }
     }
     val swipe = if (eink) state::turn else null
+    val selection = overlay.selection
+    val canPan =
+        remember(state, selection) {
+            { drag: Offset -> selection?.holding != true && state.canPan(drag) }
+        }
     HorizontalPager(
         state = state.pager,
         modifier =
@@ -82,7 +85,7 @@ internal fun TurningPages(
                 .clipToBounds()
                 .onSizeChanged { state.box = it }
                 .pinchToZoom(state)
-                .dragToPan(state, state::canPan, state::panBy)
+                .dragToPan(state, canPan, state::panBy)
                 .pageTaps(state, onTap, swipe),
         reverseLayout = rightToLeft,
         beyondViewportPageCount = 1,
@@ -99,9 +102,7 @@ internal fun TurningPages(
             pictures = pictures,
             comic = comic,
             shadows = !eink,
-            marks = marks,
-            links = links,
-            onLink = onLink,
+            overlay = overlay,
         )
     }
 }
@@ -120,9 +121,7 @@ private fun Spread(
     pictures: PagePictures,
     comic: Boolean,
     shadows: Boolean,
-    marks: PageMarks,
-    links: PageLinks,
-    onLink: (page: Int) -> Unit,
+    overlay: PageOverlay,
 ) {
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -160,9 +159,7 @@ private fun Spread(
                         pictures = pictures,
                         comic = comic,
                         shadows = shadows,
-                        marks = marks.on(page),
-                        links = links,
-                        onLink = onLink,
+                        overlay = overlay,
                         modifier = Modifier.align(toSpine),
                     )
                 }
@@ -184,13 +181,10 @@ private fun SpreadPage(
     pictures: PagePictures,
     comic: Boolean,
     shadows: Boolean,
-    marks: List<PageBox>,
-    links: PageLinks,
-    onLink: (page: Int) -> Unit,
+    overlay: PageOverlay,
     modifier: Modifier = Modifier,
 ) {
     val picture by rememberPicture(pictures, page, slot)
-    val pageLinks by rememberLinks(links, page)
     val shape = aspect ?: (picture as? Picture.Ready)?.image?.let { it.width.toFloat() / it.height }
     val size =
         shape?.let { fitted(it, slot.width, slot.height) }?.let { (w, h) -> IntSize(w, h) } ?: slot
@@ -203,9 +197,7 @@ private fun SpreadPage(
         pictures = pictures,
         paper = !comic,
         description = stringResource(R.string.reader_page_alone, page + 1),
-        marks = marks,
-        links = pageLinks,
-        onLink = onLink,
+        overlay = overlay,
         modifier =
             modifier
                 .then(

@@ -16,6 +16,7 @@ import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.PagedBook
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.places.HighlightColour.Sage
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.PagePlace
@@ -113,6 +114,7 @@ class PagesViewModelTest {
                             path = file.invariantSeparatorsPath,
                             title = title,
                         ),
+                    application = RuntimeEnvironment.getApplication(),
                     openPages = openPages,
                     places = places,
                     marks = marks,
@@ -205,6 +207,63 @@ class PagesViewModelTest {
         reader.bookmarks.remove(listOf(bookmark.id))
         reader.state.first { (it as? PagesUiState.Reading)?.bookmarks?.isEmpty() == true }
     }
+
+    @Test
+    fun `a PDF's bookmark is known by the first words on its page`() = readingTest {
+        val pdf =
+            FakePdf(
+                listOf(
+                    listOf(line("A garden.", row = 0)),
+                    listOf(line("Call me Ishmael. Some", row = 0), line("years ago.", row = 1)),
+                )
+            )
+        val reader = reader(File(folder.root, "Moby-Dick.pdf"), openPages = openAt(pdf))
+        reader.reading()
+        reader.onMove(PagePlace(page = 1), showing = 1..1)
+
+        reader.bookmark()
+
+        val described =
+            reader.state.first {
+                (it as? PagesUiState.Reading)?.bookmarks?.singleOrNull()?.excerpt?.isNotEmpty() ==
+                    true
+            }
+        val bookmark = (described as PagesUiState.Reading).bookmarks.single()
+        assertEquals("Call me Ishmael. Some years ago." to 2, bookmark.excerpt to bookmark.page)
+    }
+
+    @Test
+    fun `words highlighted in a PDF are listed with their page, drawn there, and exported`() =
+        readingTest {
+            val pdf =
+                FakePdf(
+                    listOf(listOf(line("A garden.", row = 0)), listOf(line("Call me Ishmael.", 0)))
+                )
+            val reader =
+                reader(
+                    File(folder.root, "Moby-Dick.pdf"),
+                    title = "Moby-Dick",
+                    openPages = openAt(pdf),
+                )
+            assertEquals(null, reader.reading().highlights)
+            val text = checkNotNull(pdf.readText(1) { it.drawnText })
+
+            reader.highlights.add(selectedOn(page = 1, pages = 2, text, 8..14), Sage, "Me")
+
+            val listed =
+                reader.state.first { (it as? PagesUiState.Reading)?.highlights?.size == 1 }
+                    as PagesUiState.Reading
+            val row = checkNotNull(listed.highlights).single()
+            assertEquals(Triple("Ishmael", 2, "Me"), Triple(row.words, row.page, row.note))
+            assertEquals(
+                listOf(PageHighlight(row.id, text.boxesOf(8..14), Sage, noted = true)),
+                listed.pageHighlights[1],
+            )
+            assertEquals(
+                listOf("Moby-Dick", "", "Page 2", "“Ishmael”", "Note: Me", ""),
+                reader.highlights.actions.export().split("\n"),
+            )
+        }
 
     @Test
     fun `the ribbon shows and takes away a bookmark on either of two pages side by side`() =
@@ -404,6 +463,13 @@ class PagesViewModelTest {
                 again.state.first { it !is PagesUiState.Opening },
             )
         }
+
+    /** Opens [pdf], as PDFium would. */
+    private fun openAt(
+        pdf: FakePdf
+    ): suspend (String, () -> Boolean, String?) -> Opening<PagedBook> = { _, _, _ ->
+        Opening.Ready(pdf)
+    }
 
     /** Opens a PDF of two pages, locked with [PASSWORD], as PDFium would. */
     @Suppress("RedundantSuspendModifier", "UnusedParameter")

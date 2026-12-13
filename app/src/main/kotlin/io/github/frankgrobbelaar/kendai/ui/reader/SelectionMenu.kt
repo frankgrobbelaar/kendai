@@ -157,20 +157,20 @@ internal class TextSelection(private val clock: () -> Long = SystemClock::uptime
 internal data class SelectionLook<out S>(val box: Rect, val what: S)
 
 /**
- * What can be done with text selected on the page, as on the design's reading-tools board: a card
- * floating above the words, or below them where there's no room above, which highlights them in a
- * colour, notes them, looks them up in the device's dictionary, copies or shares them. Android
- * doesn't tell the menu as the handles move the selection, so while kendai's on the screen it looks
- * at the selection, by [lookAt], a few times a second, and is put away while the selection moves or
- * changes, as Android's own toolbar is. What's selected is read by [find], from what the menu saw,
- * as the menu shows, which says the colour of the highlight the words are, or lie within; or else
- * as a choice is made. A choice puts the menu away at once, while the selection stays, holding taps
- * and Back, until the choice is made; then the selection's put away by [onDone], as it is once it's
- * gone from the screen.
+ * What can be done with text selected on the page, while it's [selecting], as on the design's
+ * reading-tools board: a card floating above the words, or below them where there's no room above,
+ * which highlights them in a colour, notes them, looks them up in the device's dictionary, copies
+ * or shares them. Android doesn't tell the menu as the handles move the selection, so while
+ * kendai's on the screen it looks at the selection, by [lookAt], a few times a second, and is put
+ * away while the selection moves or changes, as Android's own toolbar is. What's selected is read
+ * by [find], from what the menu saw, as the menu shows, which says the colour of the highlight the
+ * words are, or lie within; or else as a choice is made. A choice puts the menu away at once, while
+ * the selection stays, holding taps and Back, until the choice is made; then the selection's put
+ * away by [onDone], as it is once it's gone from the screen.
  */
 @Composable
 internal fun <S> SelectionMenu(
-    selection: TextSelection,
+    selecting: Boolean,
     lookAt: suspend () -> SelectionLook<S>?,
     find: suspend (S) -> Selected?,
     onHighlight: (Selected, HighlightColour) -> Unit,
@@ -186,7 +186,7 @@ internal fun <S> SelectionMenu(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val looking = selection.selecting && !choosing
+    val looking = selecting && !choosing
     LaunchedEffect(looking, lifecycle) {
         seen = null
         if (!looking) return@LaunchedEffect

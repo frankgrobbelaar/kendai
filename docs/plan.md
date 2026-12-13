@@ -78,7 +78,8 @@ kendai"), starting with the reading tools. The order from there:
    PDFs. The guide reader, Markdown and HTML, and read-aloud for PDFs are built; read-aloud for
    guides follows.
 3. **PDFs, the rest**: links, selecting text and highlights, asking for a password, fast search.
-   In progress: a PDF locked with a password asks for it, and its links are followed.
+   In progress: a PDF locked with a password asks for it, its links are followed, and its words
+   can be selected, highlighted and noted, and its bookmarks have their page's first words.
 4. **Servers**, iteration 8.
 5. **Organise**, iteration 9, with Continue reading on Home.
 6. **Manage books**, iteration 10.
@@ -117,7 +118,11 @@ EPUB to AZW3 stays on hold, as above.
   need it.
 - **A comic's double pages** are shown as one picture, as big as fits. Splitting a double page
   into its halves, or giving it a spread of its own, can come with polish.
-- **Selecting a PDF's text** isn't offered yet: pages are pictures for now.
+- **A PDF's highlights in its EPUB:** converting a PDF carries its highlights over, but they're
+  on the PDF's pages, which the EPUB doesn't have, so they don't show there. Finding their words
+  in the EPUB's chapters can come with polish, if they're wanted there.
+- **Selecting a PDF's text with TalkBack** selects the page's text whole, as there are no handles
+  to drag. Choosing words a line or a sentence at a time can come with iteration 13.
 - **A PDF's link to a place on a page** goes to the top of that page, as PDFium says only which
   page a link goes to. Polish, if real guides need it.
 - **Reading defaults, the rest:** the look, tap zones and the read-aloud voice, which the board
@@ -126,9 +131,8 @@ EPUB to AZW3 stays on hold, as above.
   changed there; they always scroll, so there's no choice of pages or scrolling for them. A PDF
   can't be set to pages or scrolling on its own, as a reflowed book can, and comics only turn
   pages. Iteration 7.
-- **A bookmark's first words** are read off the page Readium shows, so a fixed-layout EPUB's,
-  a PDF's and a comic's bookmarks have none and go by their page. A PDF's could come from its
-  text, with the PDF tools.
+- **A bookmark's first words** are read off the page Readium shows, so a fixed-layout EPUB's
+  and a comic's bookmarks have none and go by their page.
 - **Swiping to a book's very first or last screen** can leave the page between two screens when
   the drag goes past the middle of the screen, until the next swipe. Readium 3.4 only lets the
   first chapter turn back while it's more than half a screen from its start, and the last chapter

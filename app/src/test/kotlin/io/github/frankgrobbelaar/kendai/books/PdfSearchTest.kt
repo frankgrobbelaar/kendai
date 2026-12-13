@@ -24,6 +24,8 @@ class PdfSearchTest {
                 object : PdfPageText {
                     override val text = page
                     override val lines = emptyList<PdfLine>()
+                    override val drawnText = null
+
                     override val links = emptyList<PageLink>()
 
                     override fun boxesOf(ranges: List<IntRange>) = ranges.map {

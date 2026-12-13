@@ -86,7 +86,7 @@ internal fun <S> SelectionTools(
     find: suspend (S) -> Selected?,
 ) {
     SelectionMenu(
-        selection = highlighter.selection,
+        selecting = highlighter.selection.selecting,
         lookAt = lookAt,
         find = { what -> find(what)?.let { it.copy(highlight = actions.around(it)) } },
         onHighlight = actions::highlight,

@@ -161,23 +161,39 @@ private constructor(
 /**
  * A page that PDFium has open, of a PDF of [pages], which can say where its letters are drawn. Each
  * is read as it's asked for: the text, which search reads, and which says where a sentence read
- * aloud is; the lines, which read-aloud makes its paragraphs of; and the links. PDFium only reads
- * the page's text once something asks for it, so reading the links alone is quick.
+ * aloud is; the lines, which read-aloud makes its paragraphs of; where each letter is drawn, for
+ * words to be selected; and the links. PDFium only reads the page's text once something asks for
+ * it, so reading the links alone is quick.
  */
 private class OpenPageText(private val page: PdfPage, private val pages: Int) :
     PdfPageText, Closeable {
     private val openedText = lazy { page.openTextPage() }
     private val textPage by openedText
 
-    private val letters by lazy {
-        textPage.textPageCountChars().takeIf { it > 0 }?.let { PdfiumText.of(textPage, it) }
-    }
+    /** How many characters PDFium reads on the page. */
+    private val count by lazy { textPage.textPageCountChars() }
+
+    private val letters by lazy { count.takeIf { it > 0 }?.let { PdfiumText.of(textPage, it) } }
 
     override val text: String
         get() = letters?.text.orEmpty()
 
     override val lines: List<PdfLine> by lazy {
         pdfLinesOf(textPage, page.getPageHeightPoint().toFloat())
+    }
+
+    override val drawnText: DrawnText? by lazy {
+        val letters = letters ?: return@lazy null
+        // Each of PDFium's characters a range of its own, all read at once.
+        val ranges = IntArray(count * 2) { if (it % 2 == 0) it / 2 else 1 }
+        val drawn = arrayOfNulls<PageBox>(count)
+        for (range in textPage.textPageGetRectsForRanges(ranges).orEmpty()) {
+            val box = boxOf(range.rect)
+            val index = range.rangeStart
+            if (box != null && index in drawn.indices)
+                drawn[index] = drawn[index]?.union(box) ?: box
+        }
+        DrawnText(letters, List(letters.text.length) { drawn[letters.indexAt(it)] })
     }
 
     override val links: List<PageLink> by lazy {

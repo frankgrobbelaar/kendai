@@ -55,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingTheme
+import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
@@ -67,12 +68,17 @@ import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkButton
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarksList
 import io.github.frankgrobbelaar.kendai.ui.reader.ContentsSheet
+import io.github.frankgrobbelaar.kendai.ui.reader.ExportHighlights
 import io.github.frankgrobbelaar.kendai.ui.reader.FOOTER_ROOM
 import io.github.frankgrobbelaar.kendai.ui.reader.Failed
 import io.github.frankgrobbelaar.kendai.ui.reader.Footer
 import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
+import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
+import io.github.frankgrobbelaar.kendai.ui.reader.HighlightsList
 import io.github.frankgrobbelaar.kendai.ui.reader.ImmersiveBars
 import io.github.frankgrobbelaar.kendai.ui.reader.KeepScreenOn
+import io.github.frankgrobbelaar.kendai.ui.reader.NoteSheetFor
+import io.github.frankgrobbelaar.kendai.ui.reader.Noting
 import io.github.frankgrobbelaar.kendai.ui.reader.PageBar
 import io.github.frankgrobbelaar.kendai.ui.reader.PageKeys
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
@@ -125,6 +131,7 @@ fun PagesRoute(
                         rename = viewModel.bookmarks::rename,
                         remove = viewModel.bookmarks::remove,
                     ),
+                highlights = viewModel.highlights.actions,
                 jumped = viewModel::jumped,
                 back = viewModel::back,
                 search =
@@ -215,13 +222,13 @@ private fun Reading(
     var barsShown by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf(PagesSheet.None) }
     val mover = rememberPageMover(state)
-    val readingAloud = state.readAloud is ReadAloudUi.On
     var barHeight by remember { mutableStateOf(0.dp) }
     // The footer's room stays until the read-aloud bar has said its own, so the pages move once.
-    val foot = if (readingAloud) maxOf(barHeight, FOOTER_ROOM) else FOOTER_ROOM
+    val foot = if (state.readAloud is ReadAloudUi.On) maxOf(barHeight, FOOTER_ROOM) else FOOTER_ROOM
     PagesEffects(state, mover, barsShown, leaving, searching = sheet == PagesSheet.Search)
     val jumps = rememberPageJumps(mover, actions, canGoBack = state.jumps.latest != null)
     var found by rememberFoundOnPage(mover, state.search.found)
+    val highlighter = rememberPageHighlighter(state.texts, pdf = state.kind == PagesKind.Pdf)
     BoxWithConstraints(modifier.fillMaxSize()) {
         val twoPages = state.layout.twoPages ?: (maxWidth > maxHeight)
         Column(Modifier.fillMaxSize()) {
@@ -233,6 +240,7 @@ private fun Reading(
                 leaving = leaving,
                 actions = actions,
                 jumps = jumps,
+                highlighter = highlighter,
                 onToggleBars = { barsShown = !barsShown },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
@@ -264,20 +272,20 @@ private fun Reading(
                 actions.readAloud.start(null)
             },
         )
+        if (highlighter != null) PageHighlighting(highlighter, state, actions.highlights)
     }
     // A search's find is marked on its page.
-    fun goFromSheet(page: Int, find: PdfFound? = null) {
+    fun goFromSheet(page: Int, find: PdfFound?, words: PageBox?) {
         sheet = PagesSheet.None
         barsShown = false
         find?.let { found = it }
-        jumps.jumpTo(page, find)
+        jumps.jumpTo(page, find, words)
     }
     PagesSheets(
         sheet = sheet,
         state = state,
         actions = actions,
         onGo = ::goFromSheet,
-        onFind = { goFromSheet(it.at.page, it.at) },
         onDismiss = { sheet = PagesSheet.None },
     )
 }
@@ -385,17 +393,18 @@ private enum class PagesSheet {
 }
 
 /**
- * What's open over the pages, if anything: the contents and bookmarks, a PDF's search, which is a
- * page of its own over the book's, or the voices to read it aloud in; or why it can't be read
- * aloud.
+ * What's open over the pages, if anything: the contents, bookmarks and highlights, a PDF's search,
+ * which is a page of its own over the book's, or the voices to read it aloud in; or why it can't be
+ * read aloud. What's chosen in them goes to its page, counting from 0, with [onGo]: with the [find]
+ * it is, if it's a search's, and the [words] drawn there to have in view, a find's or a
+ * highlight's.
  */
 @Composable
 private fun PagesSheets(
     sheet: PagesSheet,
     state: PagesUiState.Reading,
     actions: PagesActions,
-    onGo: (Int) -> Unit,
-    onFind: (FoundRow<PdfFound>) -> Unit,
+    onGo: (page: Int, find: PdfFound?, words: PageBox?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val finds = rememberFindsScroll(state.search.words)
@@ -404,8 +413,9 @@ private fun PagesSheets(
         PagesSheet.Contents ->
             PageContents(
                 state = state,
-                bookmarks = actions.bookmarks,
-                onGo = onGo,
+                actions = actions,
+                onGo = { onGo(it, null, null) },
+                onHighlight = { onGo(it.page - 1, null, it.locator.boxes().firstOrNull()) },
                 onDismiss = onDismiss,
             )
         PagesSheet.Search ->
@@ -413,7 +423,7 @@ private fun PagesSheets(
                 search = state.search,
                 actions = actions.search,
                 finds = finds,
-                onGo = onFind,
+                onGo = { onGo(it.at.page, it.at, it.at.boxes.firstOrNull()) },
                 onClose = onDismiss,
             )
         PagesSheet.Voices ->
@@ -466,11 +476,12 @@ private fun markSaver(finds: List<FoundRow<PdfFound>>) =
 @Stable
 private class PageJumps(private val mover: PageMover, private val actions: PagesActions) {
     /**
-     * Jumps to [page], with the words a search [found] on it in view, if it was a search's find.
+     * Jumps to [page], with the [words] drawn there in view, as a search's find's or a highlight's,
+     * and the find it was, if a search [found] it.
      */
-    fun jumpTo(page: Int, found: PdfFound? = null) {
+    fun jumpTo(page: Int, found: PdfFound? = null, words: PageBox? = null) {
         actions.jumped(page, found)
-        mover.goTo(page, found?.boxes?.firstOrNull())
+        mover.goTo(page, words)
     }
 
     /** Back to the place the latest jump started, if there's one. */
@@ -493,10 +504,12 @@ private fun rememberPageJumps(
 }
 
 /**
- * The pages, scrolling down the screen or turning, as [mover] moves them, with the words [found]
- * that the reader went to and the sentence read aloud marked on them. Their moves are told to
- * [actions] until the book is [leaving]. A tap at a side turns the page, one in the middle shows or
- * hides the bars with [onToggleBars], and one on a link to a page is one of the reader's [jumps].
+ * The pages, scrolling down the screen or turning, as [mover] moves them, with the reader's
+ * highlights, the words [found] that the reader went to, the sentence read aloud and the words
+ * selected marked on them. Their moves are told to [actions] until the book is [leaving]. A tap at
+ * a side turns the page, one in the middle shows or hides the bars with [onToggleBars], and one on
+ * a link to a page is one of the reader's [jumps]; but while words are selected, a tap only puts
+ * them away. A tap on a highlight opens its note, as the PDF's [highlighter] has it.
  */
 @Composable
 private fun Pages(
@@ -507,59 +520,88 @@ private fun Pages(
     leaving: Boolean,
     actions: PagesActions,
     jumps: PageJumps,
+    highlighter: PageHighlighter?,
     onToggleBars: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val selection = highlighter?.selection
     val onMove =
         remember(actions, leaving) {
             { place: PagePlace, showing: IntRange -> if (!leaving) actions.onMove(place, showing) }
         }
     val onTap =
-        remember(mover, onToggleBars) {
-            { turn: PageTurn? -> if (turn == null) onToggleBars() else mover.turn(turn) }
+        remember(mover, onToggleBars, selection) {
+            { turn: PageTurn? ->
+                when {
+                    selection?.selecting == true -> selection.putAway()
+                    turn == null -> onToggleBars()
+                    else -> mover.turn(turn)
+                }
+            }
         }
     // A link to a page is a jump, which Back undoes.
     val onLink = remember(jumps) { { page: Int -> jumps.jumpTo(page) } }
-    val marks = PageMarks(found, state.marked)
+    val onHighlight: (id: String) -> Unit = remember(highlighter) { { highlighter?.openNote(it) } }
+    val overlay =
+        PageOverlay(
+            marks = PageMarks(found, state.marked, state.pageHighlights, selection?.words),
+            links = state.links,
+            selection = selection,
+            onLink = onLink,
+            onHighlight = onHighlight,
+        )
     Box(
         modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
     ) {
         // The pages lie left to right whatever language the phone is in; a book read right to
         // left lays them out the other way itself.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            when (mover) {
-                is ScrollingPagesState ->
-                    ScrollingPages(
-                        state = mover,
-                        aspects = checkNotNull(state.aspects),
-                        fit = state.fit,
-                        twoPages = twoPages,
-                        pictures = state.pictures,
-                        shadows = !state.look.theme.isDark,
-                        marks = marks,
-                        links = state.links,
-                        onMove = onMove,
-                        onTap = onTap,
-                        onLink = onLink,
-                    )
-                is TurningPagesState ->
-                    TurningPages(
-                        state = mover,
-                        pages = state.pages,
-                        twoPages = twoPages,
-                        rightToLeft = state.rightToLeft,
-                        aspects = state.aspects,
-                        pictures = state.pictures,
-                        eink = state.eink,
-                        comic = state.kind == PagesKind.Comic,
-                        marks = marks,
-                        links = state.links,
-                        onMove = onMove,
-                        onTap = onTap,
-                        onLink = onLink,
-                    )
-            }
+            MovingPages(state, mover, twoPages, overlay, onMove, onTap)
         }
+    }
+}
+
+/**
+ * The pages scrolling down the screen or turning, as [mover] moves them, two side by side if
+ * [twoPages], with what's over them as their [overlay] has it. Their moves go to [onMove], and taps
+ * on them to [onTap].
+ */
+@Composable
+private fun MovingPages(
+    state: PagesUiState.Reading,
+    mover: PageMover,
+    twoPages: Boolean,
+    overlay: PageOverlay,
+    onMove: (place: PagePlace, showing: IntRange) -> Unit,
+    onTap: (PageTurn?) -> Unit,
+) {
+    when (mover) {
+        is ScrollingPagesState ->
+            ScrollingPages(
+                state = mover,
+                aspects = checkNotNull(state.aspects),
+                fit = state.fit,
+                twoPages = twoPages,
+                pictures = state.pictures,
+                shadows = !state.look.theme.isDark,
+                overlay = overlay,
+                onMove = onMove,
+                onTap = onTap,
+            )
+        is TurningPagesState ->
+            TurningPages(
+                state = mover,
+                pages = state.pages,
+                twoPages = twoPages,
+                rightToLeft = state.rightToLeft,
+                aspects = state.aspects,
+                pictures = state.pictures,
+                eink = state.eink,
+                comic = state.kind == PagesKind.Comic,
+                overlay = overlay,
+                onMove = onMove,
+                onTap = onTap,
+            )
     }
 }
 
@@ -693,51 +735,78 @@ private fun detailOf(state: PagesUiState.Reading, twoPages: Boolean, zoom: Float
     }
 
 /**
- * A PDF's contents, as on the design's long-PDF board: its pages, its outline and its bookmarks; or
- * a comic's bookmarks. [onGo] goes to a page, counting from 0.
+ * A PDF's contents, as on the design's long-PDF and reading-tools boards: its pages, its outline,
+ * its bookmarks and its highlights, which export from the sheet's header; or a comic's bookmarks.
+ * [onGo] goes to a page, counting from 0, and [onHighlight] to a highlight. A highlight's Edit
+ * opens its note sheet over this one.
  */
 @Composable
 private fun PageContents(
     state: PagesUiState.Reading,
-    bookmarks: BookmarkActions,
+    actions: PagesActions,
     onGo: (Int) -> Unit,
+    onHighlight: (HighlightRow) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val pdf = state.kind == PagesKind.Pdf
     val tabs =
-        if (pdf) {
-            listOf(
-                stringResource(R.string.reader_pages_tab),
-                stringResource(R.string.reader_outline_tab),
-                stringResource(R.string.reader_bookmarks_tab),
-            )
-        } else {
-            listOf(stringResource(R.string.reader_bookmarks_tab))
-        }
+        if (state.kind == PagesKind.Pdf) ContentsTab.entries else listOf(ContentsTab.Bookmarks)
+    // The id of the highlight whose note is open, from its Edit.
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     ContentsSheet(
         title = state.title,
         detail = pluralStringResource(R.plurals.reader_pages, state.pages, state.pages),
-        tabs = tabs,
+        tabs = tabs.map { stringResource(it.title) },
         onDismiss = onDismiss,
+        action = { tab ->
+            if (tabs[tab] == ContentsTab.Highlights) {
+                ExportHighlights(
+                    title = state.title,
+                    enabled = !state.highlights.isNullOrEmpty(),
+                    export = actions.highlights.export,
+                    save = actions.highlights.save,
+                )
+            }
+        },
     ) { tab ->
-        when {
-            pdf && tab == 0 ->
+        when (tabs[tab]) {
+            ContentsTab.Pages ->
                 PageGrid(
                     aspects = checkNotNull(state.aspects),
                     current = state.page,
                     pictures = state.pictures,
                     onGo = onGo,
                 )
-            pdf && tab == 1 ->
+            ContentsTab.Outline ->
                 OutlineList(outline = state.outline, current = state.page, onGo = onGo)
-            else ->
+            ContentsTab.Bookmarks ->
                 BookmarksList(
                     bookmarks = state.bookmarks,
-                    actions = bookmarks,
+                    actions = actions.bookmarks,
                     onGo = { onGo(it.page - 1) },
+                )
+            ContentsTab.Highlights ->
+                HighlightsList(
+                    highlights = state.highlights,
+                    onGo = onHighlight,
+                    onEdit = { editing = it.id },
+                    onRemove = { actions.highlights.remove(it.id) },
                 )
         }
     }
+    NoteSheetFor(
+        noting = editing?.let(Noting::Highlighted),
+        highlights = state.highlights.orEmpty(),
+        actions = actions.highlights,
+        onDismiss = { editing = null },
+    )
+}
+
+/** The tabs of a PDF's contents, each with its [title]; a comic's has only its bookmarks. */
+private enum class ContentsTab(val title: Int) {
+    Pages(R.string.reader_pages_tab),
+    Outline(R.string.reader_outline_tab),
+    Bookmarks(R.string.reader_bookmarks_tab),
+    Highlights(R.string.reader_highlights_tab),
 }
 
 /**

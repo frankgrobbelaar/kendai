@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
@@ -15,6 +17,11 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
@@ -188,6 +195,189 @@ private suspend fun AwaitPointerEventScope.awaitOnlyFinger(id: PointerId): Point
     val change = event.changes.firstOrNull { it.id == id }
     return change?.takeIf { it.pressed && event.changes.count { other -> other.pressed } == 1 }
 }
+
+/**
+ * A PDF's [page] whose words can be selected, as [selection] has them: touches on it are for its
+ * words ([wordTouches]), the menu finds them where the page is placed, and TalkBack's long click,
+ * labelled [selectText], selects its text whole, as it has no handles to drag. A comic's page has
+ * no [selection].
+ */
+internal fun Modifier.selectableWords(
+    page: Int,
+    selection: PageSelection?,
+    selectText: String,
+    marks: () -> MarksOnPage,
+    layer: (width: Int) -> Float,
+    onHighlight: (id: String) -> Unit,
+): Modifier {
+    if (selection == null) return this
+    return semantics {
+            onLongClick(selectText) {
+                selection.selectPage(page)
+                true
+            }
+        }
+        .onPlaced { selection.placed(page, it) }
+        .wordTouches(page, selection, marks, layer, onHighlight)
+}
+
+/**
+ * Touches on a PDF's [page] for its words, as [selection] has them: a long press selects the word
+ * there, and a drag from a handle of words selected on the page moves that end. A tap opens the
+ * highlight under it with [onHighlight], unless a link on the page takes it first; but while words
+ * are selected, a tap anywhere on the page, a link's too, only puts them away. The page's [marks]
+ * say where its highlights, words and handles are; the page is shown [layer] times the size it's
+ * laid out at, for a page width in pixels, as a zoomed spread is, and its handles are as big on the
+ * screen whatever its zoom. A touch the selection takes is taken from what's on, under and around
+ * the page, so it isn't a link's, a scroll, a turn or a tap.
+ */
+private fun Modifier.wordTouches(
+    page: Int,
+    selection: PageSelection,
+    marks: () -> MarksOnPage,
+    layer: (width: Int) -> Float,
+    onHighlight: (id: String) -> Unit,
+): Modifier =
+    pointerInput(page, selection) {
+        fun shareOf(at: Offset) = Offset(at.x / size.width, at.y / size.height)
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val scale = layer(size.width)
+            val handle =
+                handleNear(
+                    lines = marks().selected,
+                    at = down.position,
+                    page = size.toSize(),
+                    handle = HANDLE.toPx() / scale,
+                    reach = HANDLE_REACH.toPx() / scale,
+                )
+            if (handle != null) {
+                down.consume()
+                selection.grab(handle, shareOf(down.position))
+                holdFinger(down.id, selection) { selection.dragTo(shareOf(it)) }
+                return@awaitEachGesture
+            }
+            // While words are selected, the page looks at a tap before anything on it can.
+            val selecting = selection.selecting
+            val pass = if (selecting) PointerEventPass.Initial else PointerEventPass.Main
+            val longPress = viewConfiguration.longPressTimeoutMillis
+            when (val touch = withTimeoutOrNull(longPress) { touchAfter(down, pass) }) {
+                // Held long enough to be a long press.
+                null -> {
+                    selection.selectWordAt(page, shareOf(down.position))
+                    holdFinger(down.id, selection) {}
+                }
+                is Touch.Tap -> {
+                    val at = shareOf(touch.up.position)
+                    val tapped = marks().highlights.lastOrNull { it.isAt(at) }
+                    if (selecting || tapped != null) touch.up.consume()
+                    if (selecting) selection.putAway() else tapped?.let { onHighlight(it.id) }
+                }
+                Touch.Other -> Unit
+            }
+        }
+    }
+
+/** Whether the highlight is drawn [at] a spot on its page, as shares of it. */
+private fun PageHighlight.isAt(at: Offset): Boolean = boxes.any { it.contains(at.x, at.y) }
+
+/** What a touch on a page turns out to be, if it isn't held long enough to be a long press. */
+private sealed interface Touch {
+    data class Tap(val up: PointerInputChange) : Touch
+
+    /** A drag, a pinch, or a tap a link on the page took. */
+    data object Other : Touch
+}
+
+/**
+ * What the touch that went [down] turns out to be, from what it does next, seen in [pass]: a tap if
+ * it's lifted where it went down, and something else if it moves, another finger joins it, or
+ * something takes it, as a link on the page takes a tap after the page's own look at it.
+ */
+private suspend fun AwaitPointerEventScope.touchAfter(
+    down: PointerInputChange,
+    pass: PointerEventPass,
+): Touch {
+    var touch: Touch? = null
+    while (touch == null) {
+        val event = awaitPointerEvent(pass)
+        val change = event.changes.firstOrNull { it.id == down.id }
+        val moved =
+            change != null &&
+                (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+        touch =
+            when {
+                change == null || change.isConsumed || moved -> Touch.Other
+                event.changes.count { it.pressed } > 1 -> Touch.Other
+                !change.pressed -> Touch.Tap(change)
+                else -> null
+            }
+    }
+    return touch
+}
+
+/**
+ * Follows the finger [id], which the [selection] holds, with [onMove] until it's lifted, and then
+ * lets it go. Each of its moves is taken before anything on the page sees it, as a link, or
+ * anything around it, as the pages' scrolling and taps.
+ */
+private suspend fun AwaitPointerEventScope.holdFinger(
+    id: PointerId,
+    selection: PageSelection,
+    onMove: (Offset) -> Unit,
+) {
+    try {
+        do {
+            val change =
+                awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == id }
+            change?.consume()
+            val held = change?.pressed == true
+            if (held) onMove(change.position)
+        } while (held)
+    } finally {
+        selection.letGo()
+    }
+}
+
+/**
+ * The end of the words drawn in [lines] on a [page] whose handle is within [reach] of the spot
+ * [at], the nearer of the two if both are; null if neither is. All in the page's pixels, as its
+ * handles are [handle] big.
+ */
+private fun handleNear(
+    lines: List<PageBox>,
+    at: Offset,
+    page: Size,
+    handle: Float,
+    reach: Float,
+): SelectionEnd? {
+    if (lines.isEmpty()) return null
+    return SelectionEnd.entries
+        .map { it to (handleBox(lines, it, page, handle).center - at).getDistance() }
+        .filter { (_, distance) -> distance <= reach }
+        .minByOrNull { (_, distance) -> distance }
+        ?.first
+}
+
+/**
+ * Where [end]'s handle hangs under the words drawn in [lines] on a [page], [handle] big, all in its
+ * pixels, as on the design's reading-tools board: the start's to the left of the words' first
+ * letter, its corner at the letter's foot, and the end's to the right of their last letter.
+ */
+internal fun handleBox(lines: List<PageBox>, end: SelectionEnd, page: Size, handle: Float): Rect =
+    if (end == SelectionEnd.Start) {
+        val first = lines.first()
+        val corner = Offset(first.left * page.width, first.bottom * page.height)
+        Rect(corner.x - handle, corner.y, corner.x, corner.y + handle)
+    } else {
+        val last = lines.last()
+        val corner = Offset(last.right * page.width, last.bottom * page.height)
+        Rect(corner.x, corner.y, corner.x + handle, corner.y + handle)
+    }
+
+/** How big a selection's handle is, and how far from its middle a finger takes hold of it. */
+internal val HANDLE = 16.dp
+private val HANDLE_REACH = 24.dp
 
 /** The share of the width at each side where a tap turns the page. */
 private const val SIDE = 0.3f

@@ -249,6 +249,46 @@ class MarksTest {
         assertEquals(null, marks.highlightAround("another", there, 8..10))
     }
 
+    /** The [words] on [page] of a PDF of ten pages, counting from 0. */
+    private fun onPage(page: Int, words: String) =
+        PagePlace(page)
+            .toLocator(pages = 10, MediaType.PDF)
+            .copy(text = Locator.Text(highlight = words))
+
+    @Test
+    fun `each of a PDF's pages is a chapter of its own, its letters counted from its top`() =
+        runTest {
+            marks.highlight(
+                "fingerprint",
+                onPage(2, "Ishmael"),
+                HighlightColour.Seal,
+                letters = 8..14,
+            )
+            // The same letters of the next page are other words.
+            marks.highlight(
+                "fingerprint",
+                onPage(3, "garden"),
+                HighlightColour.Sage,
+                letters = 8..14,
+            )
+            // Words within a highlight on its page are that highlight.
+            marks.highlight(
+                "fingerprint",
+                onPage(2, "shmae"),
+                HighlightColour.Ochre,
+                letters = 9..13,
+            )
+
+            assertEquals(
+                listOf(HighlightColour.Ochre, HighlightColour.Sage),
+                marks.highlights("fingerprint").first().map { it.colour },
+            )
+            assertEquals(
+                "mark-2",
+                marks.highlightAround("fingerprint", onPage(3, "ard"), 9..11)?.id,
+            )
+        }
+
     @Test
     fun `words whose letters aren't known are the same highlight only at the very same place`() =
         runTest {

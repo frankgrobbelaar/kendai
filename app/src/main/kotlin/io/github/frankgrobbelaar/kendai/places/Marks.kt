@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.Locator
-import org.readium.r2.shared.util.Url
 
 /** A place in a book the reader marked, with a name if they gave it one. */
 @Entity(tableName = "bookmarks", indices = [Index("fingerprint")])
@@ -54,12 +53,16 @@ data class HighlightEntity(
     val fingerprint: String,
     /** Readium's locator, as JSON: the chapter, and the words with the text either side. */
     val locator: String,
-    /** The chapter the words are in, as the locator has it, without a fragment. */
+    /**
+     * The chapter the words are in, as the locator has it, without a fragment; or the page of a
+     * PDF, whose pages share an address, as "pages#page=3".
+     */
     val chapter: String,
     /**
      * Where the words start in their chapter's text, and where they end, after their last letter:
-     * how many letters come before each, counting anything but spaces. Null if that couldn't be
-     * told, as when a fixed-layout page's text can't be read.
+     * how many letters come before each, counting anything but spaces, or on a PDF's page, how many
+     * of PDFium's characters. Null if that couldn't be told, as when a fixed-layout page's text
+     * can't be read.
      */
     val startsAt: Int?,
     val endsAt: Int?,
@@ -299,7 +302,7 @@ class Marks(
         withContext(io) {
             dao.highlightsHolding(
                     fingerprint = fingerprint,
-                    chapter = locator.href.key,
+                    chapter = locator.chapter,
                     locator = locator.toJSON().toString(),
                     startsAt = letters?.first,
                     endsAt = letters?.let { it.last + 1 },
@@ -327,7 +330,7 @@ class Marks(
                     id = newId(),
                     fingerprint = fingerprint,
                     locator = locator.toJSON().toString(),
-                    chapter = locator.href.key,
+                    chapter = locator.chapter,
                     startsAt = letters?.first,
                     endsAt = letters?.let { it.last + 1 },
                     progression = locator.locations.totalProgression ?: 0.0,
@@ -369,6 +372,9 @@ private fun HighlightEntity.toHighlight(): Highlight? {
     return locatorOf(locator)?.let { Highlight(id, it, colour, note, letters) }
 }
 
-/** A chapter, as highlights are kept by: its address in the book, without a fragment. */
-private val Url.key: String
-    get() = removeFragment().toString()
+/**
+ * The chapter the words at this place are in, as highlights are kept by: its address in the book,
+ * without a fragment; or, as a PDF's pages share an address, its page's ([pageAddress]).
+ */
+private val Locator.chapter: String
+    get() = pageAddress() ?: href.removeFragment().toString()

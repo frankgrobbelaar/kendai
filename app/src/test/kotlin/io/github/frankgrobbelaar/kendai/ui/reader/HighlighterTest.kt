@@ -64,7 +64,7 @@ class HighlighterTest {
         compose.setContent {
             highlighter = rememberHighlighter(page, taps = BarsToggle {}, links = links)
             SelectionMenu(
-                selection = highlighter.selection,
+                selecting = highlighter.selection.selecting,
                 lookAt = { look },
                 find = { Selected(ishmael, letters = 6..12) },
                 onHighlight = { _, _ -> },

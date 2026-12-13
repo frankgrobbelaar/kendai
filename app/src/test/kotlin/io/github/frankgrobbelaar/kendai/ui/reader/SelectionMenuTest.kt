@@ -337,7 +337,7 @@ class SelectionMenuTest {
                 KendaiTheme(eink = eink) {
                     Box(Modifier.fillMaxSize()) {
                         SelectionMenu(
-                            selection = selection,
+                            selecting = selection.selecting,
                             lookAt = lookAt,
                             find = find,
                             onHighlight = { _, colour -> asked += "highlight $colour" },

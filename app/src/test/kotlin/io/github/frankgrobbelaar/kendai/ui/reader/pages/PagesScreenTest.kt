@@ -1,7 +1,5 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
-import android.graphics.Bitmap
-import android.graphics.Rect
 import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +15,6 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasNoClickAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -28,32 +25,23 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
-import io.github.frankgrobbelaar.kendai.ReadingLook
 import io.github.frankgrobbelaar.kendai.books.FakePdf
-import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.books.PageLink
-import io.github.frankgrobbelaar.kendai.books.PagedBook
 import io.github.frankgrobbelaar.kendai.places.Fit
-import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.speech.PdfSentence
 import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
-import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
-import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudActions
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
-import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import java.util.Locale
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.readium.r2.shared.publication.Locator
@@ -64,9 +52,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h780dp")
-class PagesScreenTest {
-    @get:Rule val compose = createComposeRule()
-
+class PagesScreenTest : PagesScreenHarness() {
     @Test
     fun `a comic keeps the screen on while Settings says comics do`() {
         var reading by mutableStateOf(comic(screenOn = true))
@@ -539,12 +525,6 @@ class PagesScreenTest {
             )
         )
 
-    /** The pages the reader jumped to, in order. */
-    private val jumps = mutableListOf<Int>()
-
-    private fun pdf(readAloud: ReadAloudUi? = null) =
-        comic().copy(kind = PagesKind.Pdf, readAloud = readAloud)
-
     /** A PDF of ten pages scrolling down the screen. */
     private fun scrollingPdf(readAloud: ReadAloudUi? = null) =
         pdf(readAloud)
@@ -554,60 +534,6 @@ class PagesScreenTest {
                     List(SCROLLING_PAGES) { PAGE_WIDTH / PAGE_HEIGHT.toFloat() }.toImmutableList(),
                 scroll = true,
             )
-
-    private fun comic(screenOn: Boolean = false) =
-        PagesUiState.Reading(
-            title = "Nemo",
-            kind = PagesKind.Comic,
-            pages = 3,
-            aspects = null,
-            outline = persistentListOf(),
-            start = PagePlace(page = 0),
-            opened = 1,
-            shown = 0..0,
-            layout = PageLayout(),
-            bookRightToLeft = false,
-            pictures = PagePictures(Blank),
-            look = ReadingLook(),
-            eink = false,
-            screenOn = screenOn,
-        )
-
-    /** What the read-aloud controls were asked to do. */
-    private val readAloud = mutableListOf<String>()
-
-    /** Where the pages said they were, in order. */
-    private val moves = mutableListOf<PagePlace>()
-
-    private val actions =
-        PagesActions(
-            unlock = {},
-            onMove = { place, _ -> moves += place },
-            setFit = {},
-            setTwoPages = {},
-            setRightToLeft = {},
-            bookmark = {},
-            bookmarks = BookmarkActions(rename = { _, _ -> }, remove = {}),
-            jumped = { page, _ -> jumps += page },
-            back = { null },
-            search = SearchActions(find = {}, stop = {}),
-            readAloud =
-                ReadAloudActions(
-                    start = { readAloud += "start" },
-                    stop = { readAloud += "stop" },
-                    playOrPause = { readAloud += "play or pause" },
-                    previous = {},
-                    next = {},
-                    setSpeed = {},
-                    sleepIn = {},
-                    choose = {},
-                    sample = {},
-                    stopSample = {},
-                    refreshVoices = {},
-                    hold = {},
-                    from = {},
-                ),
-        )
 
     private val voice = VoiceChoice("en-x-test-local", Locale.US, number = 1)
 
@@ -625,30 +551,7 @@ class PagesScreenTest {
             skips = 0,
         )
 
-    /** A comic of three plain pages. */
-    private object Blank : PagedBook {
-        override val title: String? = null
-        override val pageCount = 3
-        override val aspects: List<Float>? = null
-        override val outline = emptyList<OutlineEntry>()
-        override val rightToLeft: Boolean? = null
-
-        override suspend fun page(index: Int, maxWidth: Int, maxHeight: Int): Bitmap =
-            Bitmap.createBitmap(PAGE_WIDTH, PAGE_HEIGHT, Bitmap.Config.ARGB_8888)
-
-        override suspend fun part(index: Int, width: Int, height: Int, part: Rect): Bitmap =
-            page(index, width, height)
-
-        override suspend fun close() = Unit
-    }
-
     private companion object {
-        const val PAGE_WIDTH = 70
-        const val PAGE_HEIGHT = 100
-
-        /** Longer than a double tap takes. */
-        const val DOUBLE_TAP_MILLIS = 500L
-
         /** Longer than a double tap's zoom takes. */
         const val ZOOM_MILLIS = 1_000L
 
@@ -668,8 +571,5 @@ class PagesScreenTest {
         const val DOUBLE_TAP_ZOOM = 2.5f
         const val ZOOM_TOLERANCE = 0.05f
         const val PLACE_TOLERANCE = 0.01f
-
-        /** Where across the screen a tap turns the page on. */
-        const val RIGHT_SIDE = 0.9f
     }
 }

@@ -9,6 +9,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
   Kendai doesn't keep the password anywhere, so the PDF asks again each time it's opened.
 - A PDF's links work: a link to another page goes there, and Back comes back. Links to the web go
   nowhere, as in books. TalkBack reads each link and can follow it.
+- Highlights and notes in PDFs: press and hold on a word to select it, and drag the handles to
+  take in more or fewer. The menu, the note sheet and the Highlights tab work as in books, and
+  Export saves or shares a PDF's highlights with their pages. Highlights show in pages and
+  scrolling, zoomed in and in spreads; tap one to open its note. With TalkBack, a long press
+  selects the page's text. A PDF's bookmarks now show the first words on their page.
 
 ## 0.12.0 - 2026-12-13
 

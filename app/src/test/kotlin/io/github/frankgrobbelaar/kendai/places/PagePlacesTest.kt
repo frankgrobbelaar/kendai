@@ -41,6 +41,20 @@ class PagePlacesTest {
     }
 
     @Test
+    fun `a place on a page is at its page's address, and one in a book at none`() {
+        val zoomedIn = PagePlace(page = 2, zoom = 2f, x = 0.5f, y = 0.5f)
+        val chapter =
+            Locator(
+                Url("ch1.xhtml")!!,
+                MediaType.XHTML,
+                locations = Locator.Locations(position = 3),
+            )
+
+        assertEquals("pages#page=3", zoomedIn.toLocator(pages = 10, MediaType.PDF).pageAddress())
+        assertNull(chapter.pageAddress())
+    }
+
+    @Test
     fun `a locator with only Readium's page fragment opens at that page`() {
         val locator =
             Locator(

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.RememberObserver
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,12 +25,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -51,10 +55,16 @@ import io.github.frankgrobbelaar.kendai.books.PageLink
 import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.speech.PdfSentence
 import io.github.frankgrobbelaar.kendai.ui.reader.WhitePageMark
+import io.github.frankgrobbelaar.kendai.ui.reader.WhitePageNoteLine
+import io.github.frankgrobbelaar.kendai.ui.reader.onWhitePage
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
+import io.github.frankgrobbelaar.kendai.ui.theme.WashiLight
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
@@ -98,8 +108,8 @@ private class OnRemembered(private val run: () -> Unit) : RememberObserver {
  * part of it on the screen is drawn again at the size it's shown, so it's sharp. A PDF's page is
  * white [paper] while it's drawn, and can be drawn sharp at any size, so it's drawn again whenever
  * it's shown bigger than its picture, as a very tall one is; a comic's picture is only as sharp as
- * its scan. Words found on the page that the reader went to, and the sentence being read aloud, are
- * [marks]ed on it. A tap on one of a PDF's [links] follows it, with [onLink] for a link to a page.
+ * its scan. What's over the page is drawn and touched as its [overlay] has it: what's marked on it,
+ * a PDF's links, and its words, which can be selected.
  */
 @OptIn(FlowPreview::class)
 @Composable
@@ -111,9 +121,7 @@ internal fun PageView(
     pictures: PagePictures,
     paper: Boolean,
     description: String,
-    marks: List<PageBox>,
-    links: List<PageLink>,
-    onLink: (page: Int) -> Unit,
+    overlay: PageOverlay,
     modifier: Modifier = Modifier,
 ) {
     val eink = Washi.eink
@@ -132,11 +140,22 @@ internal fun PageView(
                     else sharpPart(pictures, page, base, now, view) ?: sharp
             }
     }
+    val marks = overlay.marks.on(page)
+    val links by rememberLinks(overlay.links, page)
+    // Read as the page's words are touched, rather than starting their touches again.
+    val marked by rememberUpdatedState(marks)
+    val onHighlight by rememberUpdatedState(overlay.onHighlight)
+    // How many times its laid-out size the page is shown: a zoomed spread is laid out at its own.
+    val layer by rememberUpdatedState { width: Int -> zoomed() * base.width / width }
+    val selectText = stringResource(R.string.reader_select_text)
     Box(
         modifier =
             modifier
                 .semantics { contentDescription = description }
                 .onGloballyPositioned { inView = it.inView() }
+                .selectableWords(page, overlay.selection, selectText, { marked }, { layer(it) }) {
+                    onHighlight(it)
+                }
                 .drawBehind {
                     if (paper) drawRect(Color.White)
                     val whole = (picture as? Picture.Ready)?.image
@@ -148,7 +167,7 @@ internal fun PageView(
                         )
                     }
                     sharp?.let { drawSharp(it) }
-                    for (box in marks) drawMark(box, eink)
+                    drawMarks(marks, eink) { layer(size.width.roundToInt()) }
                 }
     ) {
         if (picture == Picture.Broken) {
@@ -160,7 +179,7 @@ internal fun PageView(
                 modifier = Modifier.align(Alignment.Center).padding(16.dp),
             )
         }
-        for (link in links) LinkArea(link, onLink)
+        for (link in links) LinkArea(link, overlay.onLink)
     }
 }
 
@@ -227,26 +246,81 @@ private fun DrawScope.drawSharp(part: SharpPart) {
 }
 
 /**
- * Marks the words in [box] as the EPUB reader marks them on a light page: seal soft, multiplied
- * into the page so the words stay as crisp as the rest; in e-ink, underlined in black.
+ * Draws what's [marks]ed on the page, as the EPUB reader marks words on a light page, or in [eink]:
+ * its highlights, then the words found and the sentence read aloud, then the words selected and
+ * their handles, which are as big whatever the zoom, the page being shown [layer] times its size.
  */
-private fun DrawScope.drawMark(box: PageBox, eink: Boolean) {
+private fun DrawScope.drawMarks(marks: MarksOnPage, eink: Boolean, layer: () -> Float) {
+    for (highlight in marks.highlights) {
+        val noted = WhitePageNoteLine.takeIf { highlight.noted }
+        for (box in highlight.boxes) drawMark(box, highlight.colour.onWhitePage, eink, noted)
+    }
+    for (box in marks.found) drawMark(box, WhitePageMark, eink)
+    if (marks.selected.isNotEmpty()) drawSelection(marks.selected, eink, layer())
+}
+
+/**
+ * Marks the words in [box] in [colour], multiplied into the page so the words stay as crisp as the
+ * rest, and [underlined] if it's given; in e-ink, which has no colours, underlined in black.
+ */
+private fun DrawScope.drawMark(
+    box: PageBox,
+    colour: Color,
+    eink: Boolean,
+    underlined: Color? = null,
+) {
     val topLeft = Offset(box.left * size.width, box.top * size.height)
     val bottomRight = Offset(box.right * size.width, box.bottom * size.height)
-    if (eink) {
-        drawLine(
-            Color.Black,
-            start = Offset(topLeft.x, bottomRight.y),
-            end = bottomRight,
-            strokeWidth = MARK_LINE.toPx(),
-        )
-    } else {
+    if (!eink) {
         drawRoundRect(
-            WhitePageMark,
+            colour,
             topLeft = topLeft,
             size = Size(bottomRight.x - topLeft.x, bottomRight.y - topLeft.y),
             cornerRadius = CornerRadius(MARK_CORNER.toPx()),
             blendMode = BlendMode.Multiply,
+        )
+    }
+    val line = if (eink) Color.Black else underlined ?: return
+    drawLine(
+        line,
+        start = Offset(topLeft.x, bottomRight.y),
+        end = bottomRight,
+        strokeWidth = MARK_LINE.toPx(),
+        blendMode = BlendMode.Multiply,
+    )
+}
+
+/**
+ * The words selected on the page, drawn in [lines], as on the design's reading-tools board: seal
+ * soft behind them, multiplied into the page, with a seal handle hanging under each end; in e-ink,
+ * outlined in black, with black handles. The page is shown [layer] times its size, so the outline
+ * and handles are drawn that much smaller, to come out as big whatever the zoom.
+ */
+private fun DrawScope.drawSelection(lines: List<PageBox>, eink: Boolean, layer: Float) {
+    for (box in lines) {
+        val topLeft = Offset(box.left * size.width, box.top * size.height)
+        val boxSize =
+            Size((box.right - box.left) * size.width, (box.bottom - box.top) * size.height)
+        if (eink) {
+            drawRect(Color.Black, topLeft, boxSize, style = Stroke(MARK_LINE.toPx() / layer))
+        } else {
+            drawRect(WashiLight.primaryContainer, topLeft, boxSize, blendMode = BlendMode.Multiply)
+        }
+    }
+    val handle = HANDLE.toPx() / layer
+    val round = CornerRadius(handle / 2)
+    for (end in SelectionEnd.entries) {
+        val box = handleBox(lines, end, size, handle)
+        // Square at the corner that points at the words.
+        val drop =
+            if (end == SelectionEnd.Start) {
+                RoundRect(box, round, CornerRadius.Zero, round, round)
+            } else {
+                RoundRect(box, CornerRadius.Zero, round, round, round)
+            }
+        drawPath(
+            Path().apply { addRoundRect(drop) },
+            if (eink) Color.Black else WashiLight.primary,
         )
     }
 }
@@ -287,19 +361,54 @@ private suspend fun sharpPart(
 }
 
 /**
- * What's marked on a PDF's pages: the words [found] that the reader went to, and the [sentence]
- * being read aloud, each marked as a book marks them on a light page.
+ * What's marked on a PDF's pages: the words [found] that the reader went to, the [sentence] being
+ * read aloud, the reader's [highlights], by page, and the words [selected].
  */
 @Immutable
-internal data class PageMarks(val found: PdfFound? = null, val sentence: PdfSentence? = null) {
-    /** Where the marks on [page] are drawn there. */
-    fun on(page: Int): List<PageBox> =
-        listOfNotNull(
-                found?.takeIf { it.page == page }?.boxes,
-                sentence?.takeIf { it.page == page }?.boxes,
-            )
-            .flatten()
+internal data class PageMarks(
+    val found: PdfFound? = null,
+    val sentence: PdfSentence? = null,
+    val highlights: ImmutableMap<Int, ImmutableList<PageHighlight>> = persistentMapOf(),
+    val selected: SelectedWords? = null,
+) {
+    /** What's marked on [page]. */
+    fun on(page: Int): MarksOnPage =
+        MarksOnPage(
+            found =
+                listOfNotNull(
+                        found?.takeIf { it.page == page }?.boxes,
+                        sentence?.takeIf { it.page == page }?.boxes,
+                    )
+                    .flatten(),
+            highlights = highlights[page].orEmpty(),
+            selected = selected?.takeIf { it.page == page }?.lines.orEmpty(),
+        )
 }
+
+/**
+ * What's over a book's pages, besides their pictures: what's [marks]ed on them; a PDF's [links], a
+ * tap on one to a page going to [onLink]; and a PDF's words, as [selection] has them, a tap on a
+ * highlight going to [onHighlight]. A comic has no links, and no [selection].
+ */
+@Stable
+internal data class PageOverlay(
+    val marks: PageMarks,
+    val links: PageLinks,
+    val selection: PageSelection?,
+    val onLink: (page: Int) -> Unit,
+    val onHighlight: (id: String) -> Unit,
+)
+
+/**
+ * What's marked on a page: where the words found and the sentence read aloud are drawn, in [found];
+ * its [highlights]; and the lines of the words [selected] on it.
+ */
+@Immutable
+internal data class MarksOnPage(
+    val found: List<PageBox> = emptyList(),
+    val highlights: List<PageHighlight> = emptyList(),
+    val selected: List<PageBox> = emptyList(),
+)
 
 /** Exactly [size] in pixels. */
 internal fun Modifier.sized(size: IntSize): Modifier = layout { measurable, _ ->
@@ -307,7 +416,7 @@ internal fun Modifier.sized(size: IntSize): Modifier = layout { measurable, _ ->
     layout(size.width, size.height) { placeable.place(0, 0) }
 }
 
-/** The underline under words found, in e-ink, and the corners of their mark elsewhere. */
+/** The underline under marked words, as in e-ink, and the corners of their mark elsewhere. */
 private val MARK_LINE = 2.dp
 private val MARK_CORNER = 3.dp
 
