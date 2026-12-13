@@ -6,8 +6,8 @@ import java.io.IOException
  * A server's file read through memory, for a book's details. What's read is kept, a page at a time,
  * so the many small reads the details take become a few requests. A miss reads ahead: 16 KB, then
  * twice as much each time reads run on from the last, up to 1 MB. The most recent [keptBytes] are
- * kept. Past [limitBytes] asked of the server in all, reads fail: a book that would need more is
- * read once it's downloaded.
+ * kept. Past [limitBytes] asked of the server in all, reads fail with [TooMuch]: a book that would
+ * need more keeps what was read of its details, until a copy of it is read whole.
  */
 class ReadAhead(
     private val source: Source,

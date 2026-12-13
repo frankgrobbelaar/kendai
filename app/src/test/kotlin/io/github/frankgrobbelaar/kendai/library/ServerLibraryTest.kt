@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -31,6 +32,9 @@ class ServerLibraryTest {
     private lateinit var database: LibraryDatabase
     private val nas = FakeServer()
     private val openPdfs = OpenPdfs()
+
+    /** The time, in milliseconds, as the library has it. */
+    private var now = 1L
     private val server =
         Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
 
@@ -63,6 +67,7 @@ class ServerLibraryTest {
             scope = backgroundScope,
             storageRoot = folder.root.toPath().invariantSeparatorsPathString,
             openPdfs = openPdfs,
+            clock = { now },
         )
 
     private fun book(path: String, title: String = "Moby-Dick", modified: Long = 1L) {
@@ -159,11 +164,16 @@ class ServerLibraryTest {
             assertEquals(before.map { "$it, again" }.toSet(), library.titles())
         }
 
+    /** A book whose cover is more than a server's book is read for in place. */
+    private fun bigBook(): ByteArray {
+        val cover = Random(1).nextBytes(17 * 1024 * 1024)
+        val file = File(folder.newFolder(), "book.epub")
+        return Samples.epub(file, title = "The Big One", cover = cover).readBytes()
+    }
+
     @Test
     fun `a book too big to read in place leaves its server to be asked for the next`() = runTest {
-        val cover = Random(1).nextBytes(17 * 1024 * 1024)
-        val big = Samples.epub(File(folder.newFolder(), "book.epub"), title = "Big", cover = cover)
-        nas.put("/Books/A big one.epub", big.readBytes())
+        nas.put("/Books/A big one.epub", bigBook())
         book("/Books/B small one.epub", title = "Small")
         val library = library()
         library.addFolders(listOf("server:nas/Books"))
@@ -174,6 +184,29 @@ class ServerLibraryTest {
         assertEquals(2, library.shelvedPaths().size)
         assertTrue("Small" in library.titles())
     }
+
+    @Test
+    fun `a book too big to read in place is kept in part, then completed by a copy on the device`() =
+        runTest {
+            val big = bigBook()
+            nas.put("/Books/Big.epub", big)
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            library.lookSoon(setOf("nas")).await()
+            val partial = library.shelved.first().single().book
+            assertEquals("The Big One", partial.title)
+            assertTrue(partial.partial)
+
+            now = 2L
+            File(folder.newFolder("Books"), "Big.epub").writeBytes(big)
+            library.addFolders(listOf("${folder.root.path}/Books"))
+            library.lookSoon().await()
+
+            // Read again from the device, though its fingerprint is known, and read whole there.
+            val whole = library.shelved.first().map { it.book }.distinct().single()
+            assertFalse(whole.partial)
+            assertEquals(partial.addedAt, whole.addedAt)
+        }
 
     @Test
     fun `a server's PDF waits until the reader has no PDF open, then joins the library`() =

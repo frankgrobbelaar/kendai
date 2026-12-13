@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.library
 
 import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Embedded
@@ -12,6 +13,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -40,6 +42,11 @@ data class BookEntity(
     val hasCover: Boolean,
     /** A plain-text guide's first lines, for its drawn cover. */
     val excerpt: String,
+    /**
+     * Whether its details were read only in part, as there was too much to read of it on a server
+     * without downloading it. The first copy read whole completes them.
+     */
+    @ColumnInfo(defaultValue = "0") val partial: Boolean = false,
 )
 
 /** Where one of a book's files is, and the library folder it was found in. */
@@ -90,7 +97,9 @@ abstract class LibraryDao {
 
     @Query("SELECT * FROM copies") abstract suspend fun copies(): List<CopyEntity>
 
-    @Query("SELECT fingerprint FROM books") abstract suspend fun fingerprints(): List<String>
+    /** The books whose details were read whole, as those read in part are read again. */
+    @Query("SELECT fingerprint FROM books WHERE NOT partial")
+    abstract suspend fun wholeFingerprints(): List<String>
 
     /** How many copies there are whose paths start with [prefix], as they change. */
     @Query("SELECT COUNT(*) FROM copies WHERE substr(path, 1, length(:prefix)) = :prefix")
@@ -111,7 +120,27 @@ abstract class LibraryDao {
     )
     abstract suspend fun booksOnlyUnder(prefix: String): Int
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addBook(book: BookEntity)
+    /**
+     * Adds [book] unless it's known, and says whether it was new. A book known only in part takes
+     * [book]'s details instead, keeping when it was found.
+     */
+    @Transaction
+    open suspend fun putBook(book: BookEntity): Boolean {
+        val partial = partialAddedAt(book.fingerprint)
+        if (partial != null) {
+            updateBook(book.copy(addedAt = partial))
+            return false
+        }
+        return addBook(book) != -1L
+    }
+
+    @Query("SELECT addedAt FROM books WHERE fingerprint = :fingerprint AND partial")
+    protected abstract suspend fun partialAddedAt(fingerprint: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun addBook(book: BookEntity): Long
+
+    @Update protected abstract suspend fun updateBook(book: BookEntity)
 
     @Upsert abstract suspend fun putCopy(copy: CopyEntity)
 
@@ -143,7 +172,7 @@ abstract class LibraryDao {
             BookmarkEntity::class,
             HighlightEntity::class,
         ],
-    version = 6,
+    version = 7,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
@@ -156,6 +185,8 @@ abstract class LibraryDao {
             AutoMigration(from = 4, to = 5),
             // 6: highlights and notes.
             AutoMigration(from = 5, to = 6),
+            // 7: whether a book's details were read only in part, on a server.
+            AutoMigration(from = 6, to = 7),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {

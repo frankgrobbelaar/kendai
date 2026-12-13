@@ -665,8 +665,11 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   book's details take a few requests. A fingerprint reads its five samples, an EPUB or CBZ its
   directory, package and cover (with Readium's ZIP reader, not Android's), a RAR, 7z or tar goes
   through libarchive's callbacks (`Libarchive.Feed`, 16 KB after each seek or skip, as its headers
-  are small and far apart, up to 64 KB as reads run on), and a Kindle book its headers. Past 16 MB asked of the server, reading stops and the book is named
-  after its file. A server that stopped answering part-way leaves the book to be read next time.
+  are small and far apart, up to 64 KB as reads run on), and a Kindle book its headers. Past 16 MB
+  asked of the server (`ReadAhead.TooMuch`), reading stops: the details read so far are kept, often
+  all but the cover, and the book is marked partial (`BookEntity.partial`). The first copy of it
+  read whole, such as one on the device, completes it, keeping when it was found. A server that
+  stopped answering part-way leaves the book to be read next time.
 - **PDFs on a server:** PDFium serves one call at a time across kendai, so a server PDF's details
   never wait on the network inside it: its first and last megabyte are read first, then PDFium
   reads only from memory, and what it missed is read before it tries again (`ReadAhead.fromHeld`).

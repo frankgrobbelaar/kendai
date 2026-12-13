@@ -175,7 +175,7 @@ class Library(
 
     private suspend fun lookThrough(servers: Set<String>): Look {
         val known = dao.copies().associateBy { it.path }
-        val look = Look(known, dao.fingerprints().toMutableSet())
+        val look = Look(known, dao.wholeFingerprints().toMutableSet())
         looking.value = Finding(0, 0)
         try {
             val folders = dao.folderList()
@@ -265,7 +265,10 @@ class Library(
         }
     }
 
-    /** Adds the copy [source] reads, with its book's details if it's a new book. */
+    /**
+     * Adds the copy [source] reads, with its book's details if it's a new book, or one known only
+     * in part.
+     */
     private suspend fun addCopy(
         source: Source,
         entry: Entry,
@@ -276,31 +279,35 @@ class Library(
         val fingerprint = Fingerprint.of(source)
         if (fingerprint !in look.fingerprints) {
             val found = BookDetails.read(source, entry.name, format)
-            checkWholeRead(source)
-            val hasCover = found.cover?.let { cover -> covers.keep(fingerprint, cover) }
-            dao.addBook(bookOf(fingerprint, found.details, format, entry.size, hasCover == true))
-            look.fingerprints += fingerprint
-            look.new++
+            val partial = cutShort(source)
+            if (dao.putBook(bookOf(fingerprint, found, format, entry.size, partial))) look.new++
+            if (!partial) look.fingerprints += fingerprint
         }
         dao.putCopy(CopyEntity(entry.path, fingerprint, folder, entry.size, entry.modified))
     }
 
     /**
-     * Fails if the server stopped answering while [source] was read: the details read without it
-     * would be the file's name alone, kept for good, so the book is read again another time.
+     * Whether the details [source] gave were cut short, as there was too much to read on a server
+     * without downloading the book: they're kept, for a copy read whole to complete. Fails if the
+     * server stopped answering instead, as the details read without it aren't to be trusted at all,
+     * so the book is read again another time.
      */
-    private fun checkWholeRead(source: Source) {
-        (source as? ReadAhead)?.dropped?.let { throw it }
+    private fun cutShort(source: Source): Boolean {
+        val ahead = source as? ReadAhead ?: return false
+        ahead.dropped?.let { throw it }
+        return ahead.failure is ReadAhead.TooMuch
     }
 
+    /** The book [found], with its cover kept. */
     private fun bookOf(
         fingerprint: String,
-        details: Details,
+        found: Found,
         format: BookFormat,
         size: Long,
-        hasCover: Boolean,
-    ) =
-        BookEntity(
+        partial: Boolean,
+    ): BookEntity {
+        val details = found.details
+        return BookEntity(
             fingerprint = fingerprint,
             title = details.title,
             author = details.author,
@@ -310,9 +317,11 @@ class Library(
             kind = format.kind,
             size = size,
             addedAt = clock(),
-            hasCover = hasCover,
+            hasCover = found.cover?.let { covers.keep(fingerprint, it) } == true,
             excerpt = details.excerpt,
+            partial = partial,
         )
+    }
 
     /** One look's working notes. */
     private class Look(val known: Map<String, CopyEntity>, val fingerprints: MutableSet<String>) {

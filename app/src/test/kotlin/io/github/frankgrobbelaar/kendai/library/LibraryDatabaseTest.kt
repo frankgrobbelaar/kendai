@@ -72,6 +72,24 @@ class LibraryDatabaseTest {
             }
         }
 
+    @Test
+    fun `0_10_0's database keeps its books, each of them read whole`() = runTest {
+        databaseAt(version = 6).use { old ->
+            old.execSQL(
+                "INSERT INTO books (fingerprint, title, author, series, seriesIndex, format, " +
+                    "kind, size, addedAt, hasCover, excerpt) VALUES ('moby', 'Moby-Dick', " +
+                    "'Herman Melville', '', NULL, 'Epub', 'Book', 1000, 2, 1, '')"
+            )
+        }
+
+        val database = Room.databaseBuilder(application, LibraryDatabase::class.java, NAME).build()
+        try {
+            assertEquals(listOf("moby"), database.library().wholeFingerprints())
+        } finally {
+            database.close()
+        }
+    }
+
     /**
      * An empty database as the kendai with database [version] made it, from the schema Room wrote
      * for that version, which is what Room's own MigrationTestHelper reads.
