@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -95,12 +96,9 @@ internal constructor(
     var ended = false
         private set
 
-    /** Whether the voice failed on the last sentence, which playing again reads again ([play]). */
-    private val failedAtEnd = MutableStateFlow(false)
-
-    /** Whether the book is being read: not once the voice has failed on its last sentence. */
+    /** Whether the book is being read. */
     private val playingNow: Boolean
-        get() = navigator.playback.value.isPlaying && !failedAtEnd.value
+        get() = navigator.playback.value.playing
 
     /** Whether a voice's sample paused the book, which then reads on once the samples stop. */
     private var pausedForSample = false
@@ -118,47 +116,57 @@ internal constructor(
                 navigator.playback,
                 navigator.location,
                 tuning,
-                combine(minutesLeft, skipCount, failedAtEnd, ::Triple),
+                combine(minutesLeft, skipCount, ::Pair),
                 choices,
-            ) { playback, location, tuning, (minutes, skipped, failedAt), choices ->
+            ) { playback, location, tuning, (minutes, skipped), choices ->
                 SpeechState(
-                    playing = playback.isPlaying && !failedAt,
+                    playing = playback.playing,
                     sentence = location.utteranceLocator,
                     voice = tuning.voice,
                     speed = tuning.speed,
                     minutesLeft = minutes,
                     voices = choices,
                     language = language,
-                    failed = playback.state is TtsNavigator.State.Failure || failedAt,
+                    failed = playback.state is TtsNavigator.State.Failure || playback.failedAtEnd,
                     skips = skipped,
                 )
             }
             .stateIn(scope, SharingStarted.Eagerly, now())
 
     init {
+        // At the end of the book, reading aloud ends; unless the voice failed on the last sentence,
+        // which is a failure. Only as the speech reader gets there: it stays there, even sent
+        // elsewhere, until it plays again.
         scope.launch {
-            navigator.playback.collect {
-                if (it.state is TtsNavigator.State.Ended) reachedTheEnd()
-            }
+            navigator.playback
+                .distinctUntilChangedBy { it.state }
+                .collect {
+                    if (it.state is TtsNavigator.State.Ended && !lastSentence.failed) {
+                        ended = true
+                        onEnd()
+                    }
+                }
         }
     }
 
     /**
-     * At the end of the book, reading aloud ends; unless the voice failed on the last sentence,
-     * which is a failure, and playing again reads it again.
+     * Whether the voice failed on the last sentence: Readium's speech reader is at its end then,
+     * still meaning to play, until it plays again, which says the sentence again ([play]), or reads
+     * from where it's sent ([readOn]).
      */
-    private fun reachedTheEnd() {
-        if (lastSentence.failed) {
-            failedAtEnd.value = true
-        } else {
-            ended = true
-            onEnd()
-        }
-    }
+    private val TtsNavigator.Playback.failedAtEnd: Boolean
+        get() = state is TtsNavigator.State.Ended && lastSentence.failed
+
+    /**
+     * Whether the book is being read: Readium's speech reader still means to play after the voice
+     * failed, even on the last sentence, but it's silent then, and playing again tries again.
+     */
+    private val TtsNavigator.Playback.playing: Boolean
+        get() = playWhenReady && state !is TtsNavigator.State.Failure && !failedAtEnd
 
     private fun now() =
         SpeechState(
-            playing = navigator.playback.value.isPlaying,
+            playing = navigator.playback.value.playing,
             sentence = navigator.location.value.utteranceLocator,
             voice = tuning.value.voice,
             speed = tuning.value.speed,
@@ -177,8 +185,6 @@ internal constructor(
         voices.stopSample()
         pausedForSample = false
         heldForJump = false
-        // After the voice failed on the last sentence, the speech reader says it again.
-        failedAtEnd.value = false
         navigator.play()
     }
 
@@ -205,14 +211,19 @@ internal constructor(
 
     /**
      * Reads on from [start], where the reader jumped to, or where it was for null; it plays again
-     * if the jump paused it.
+     * if the jump paused it, or if the voice had failed on the last sentence, as at its end the
+     * speech reader plays from where it's sent only once it's played.
      */
     fun readOn(start: Locator?) {
-        start?.let {
-            failedAtEnd.value = false
-            navigator.go(it)
+        val failedAtEnd = start != null && navigator.playback.value.failedAtEnd
+        // Played before it's sent, the speech reader starts where it's sent once, rather than
+        // starting there and then again as it's played.
+        if (heldForJump || failedAtEnd) play()
+        if (start != null) {
+            // The sentence the voice failed on is no longer the last it said.
+            lastSentence.failed = false
+            navigator.go(start)
         }
-        if (heldForJump) play()
     }
 
     fun setSpeed(speed: Double) {
@@ -283,13 +294,6 @@ internal constructor(
         const val MINUTE_MILLIS = 60_000L
     }
 }
-
-/**
- * Whether the book is being read: Readium's speech reader still means to play after the voice
- * failed, but it's silent then, and playing again tries again.
- */
-private val TtsNavigator.Playback.isPlaying: Boolean
-    get() = playWhenReady && state !is TtsNavigator.State.Failure
 
 /**
  * What Readium's speech reader reads in: [voice], at [speed], whatever languages the book says its

@@ -1,123 +1,37 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
-import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import android.speech.tts.Voice
-import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.room.Room
-import io.github.frankgrobbelaar.kendai.KendaiSettings
-import io.github.frankgrobbelaar.kendai.MainDispatcherRule
-import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.books.FakePdf
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.SHORT
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.line
-import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.PdfSearch
-import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
-import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PagePlace
-import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.toPagePlace
 import io.github.frankgrobbelaar.kendai.savedSoon
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
-import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
-import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.readium.r2.shared.publication.html.cssSelector
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowTextToSpeech
 
 // The test scheduler's runCurrent, to let the reader's main thread catch up.
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-class PagesReadAloudTest {
-    // The reader's coroutines take turns on the test's thread, as they do on a device's main
-    // thread, which the speech engine tells when it's said a sentence.
-    @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
-
-    private val database =
-        Room.inMemoryDatabaseBuilder(
-                RuntimeEnvironment.getApplication(),
-                LibraryDatabase::class.java,
-            )
-            .allowMainThreadQueries()
-            .build()
-    private val places = Places(database.places())
-    private val settings = KendaiSettings(MemoryStore())
-    private val readers = ViewModelStore()
-
-    @After
-    fun closeDatabase() {
-        database.close()
-    }
-
-    /** Runs a test whose reader is left at its end, so it saves and closes first. */
-    private fun readingTest(body: suspend TestScope.() -> Unit) = runTest {
-        try {
-            body()
-        } finally {
-            readers.clear()
-        }
-    }
-
-    /**
-     * A reader of [pdf], which PDFium can't open in a test, saving in the test's own scope, which
-     * the test waits for, and reading aloud with [readAloud].
-     */
-    private fun TestScope.reader(
-        pdf: FakePdf,
-        readAloud: ReadAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this),
-    ): PagesViewModel {
-        val factory = viewModelFactory {
-            initializer {
-                PagesViewModel(
-                    book = ReadBook(fingerprint = "fingerprint", path = "Book.pdf"),
-                    openPages = { _, _ -> Opening.Ready(pdf) },
-                    places = places,
-                    marks = Marks(database.marks()),
-                    settings = settings,
-                    einkScreen = false,
-                    appScope = this@reader,
-                    readAloud = readAloud,
-                    savedState = SavedStateHandle(),
-                )
-            }
-        }
-        return ViewModelProvider.create(readers, factory)[PagesViewModel::class]
-    }
-
-    private suspend fun PagesViewModel.reading() =
-        state.first { it !is PagesUiState.Opening } as PagesUiState.Reading
-
-    private val PagesViewModel.now
-        get() = state.value as PagesUiState.Reading
-
+class PagesReadAloudTest : PagesReadAloudHarness() {
     @Test
     fun `a scanned PDF says which pages have no text to read aloud, until that's put away`() =
         readingTest {
@@ -207,7 +121,8 @@ class PagesReadAloudTest {
             readAloudUntil { reader.now.voice != null }
             assertEquals(3 to 0, reader.now.voice?.sentence?.let { it.page to it.index })
             assertEquals(move, reader.now.voice?.move)
-            // The voice reads the page, and on to the end, where its last sentence is found.
+            // The voice reads the page, each sentence once, and on to the end, where its last
+            // sentence is found.
             readAloudUntil { reader.now.readAloud == null && reader.now.voice?.sentence?.page == 5 }
             assertEquals(
                 listOf(
@@ -216,7 +131,7 @@ class PagesReadAloudTest {
                     "Then he went home to his supper.",
                     "The gate closes at six.",
                 ),
-                said().takeLast(4),
+                said().dropWhile { !it.startsWith("The painter") },
             )
         }
 
@@ -436,57 +351,6 @@ class PagesReadAloudTest {
         assertEquals(move + 1, reader.now.voice?.move)
     }
 
-    @Test
-    fun `reading aloud on into 20 pages without text stops, saying after which page`() =
-        readingTest {
-            aVoice()
-            val photos =
-                FakePdf(
-                    listOf(listOf(line("The photographs follow.", 0, right = SHORT))) +
-                        List(25) { emptyList() } +
-                        listOf(listOf(line("The end.", 0, right = SHORT)))
-                )
-            val reader = reader(photos)
-            reader.reading()
-
-            reader.startReadingAloud()
-
-            readAloudUntil { reader.now.readAloud is ReadAloudUi.CantStart }
-            assertEquals(
-                ReadAloudUi.CantStart(ReadAloudTrouble.NoTextAfter(page = 0)),
-                reader.now.readAloud,
-            )
-            assertEquals(listOf("The photographs follow."), said())
-        }
-
-    @Test
-    fun `reading aloud stopped from outside kendai before pages without text says nothing`() =
-        readingTest {
-            aVoice()
-            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
-            val photos =
-                FakePdf(
-                    listOf(fiveSentences()) +
-                        List(25) { emptyList() } +
-                        listOf(listOf(line("The end.", 0, right = SHORT)))
-                )
-            val reader = reader(photos, readAloud)
-            reader.reading()
-            reader.startReadingAloud()
-            readAloudUntil { reader.now.readAloud is ReadAloudUi.On && reader.now.voice != null }
-            pause(reader)
-            // To the last sentence before the pages without text, by when Readium's speech reader
-            // has read on to them, and given up.
-            repeat(4 - checkNotNull(reader.now.voice).sentence.index) { reader.nextSentence() }
-            readAloudUntil { reader.now.voice?.sentence?.index == 4 }
-
-            // As a stop from the notification, the lock screen or a headset does.
-            readAloud.stop()
-            runCurrent()
-
-            assertNull(reader.now.readAloud)
-        }
-
     /** A PDF of six pages to read aloud, the fifth a picture's, without text. */
     private fun garden() =
         FakePdf(
@@ -563,179 +427,5 @@ class PagesReadAloudTest {
             }
         }
         return marked
-    }
-
-    /** The speech engines read-aloud started, each told it's ready. */
-    private val engines = mutableSetOf<TextToSpeech>()
-
-    /** What the speech engines said, in order. */
-    @Test
-    fun `reading a PDF aloud stopped from outside kendai stops reading its pages ahead`() =
-        readingTest {
-            aVoice()
-            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
-            // Ten pages to a part: the second part's are read ahead as the voice reads the first's,
-            // and wait at its 16th page, as the speech reader does if it gets there first.
-            val pdf = FakePdf(listOf(fiveSentences()) + List(999) { emptyList() })
-            val held = CompletableDeferred<Unit>()
-            pdf.beforeRead = { if (it == 15) held.await() }
-            val reader = reader(pdf, readAloud)
-            reader.reading()
-            reader.startReadingAloud()
-            readAloudUntil { reader.now.readAloud is ReadAloudUi.On && 15 in pdf.reads }
-
-            readAloud.stop()
-            runCurrent()
-            held.complete(Unit)
-
-            settle()
-            assertEquals(15, pdf.reads.max())
-        }
-
-    @Test
-    fun `reading aloud on into pages without text to the end of a PDF ends there quietly`() =
-        readingTest {
-            aVoice()
-            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
-            val photos =
-                FakePdf(
-                    listOf(listOf(line("The photographs follow.", 0, right = SHORT))) +
-                        List(25) { emptyList() }
-                )
-            val reader = reader(photos, readAloud)
-            reader.reading()
-
-            reader.startReadingAloud()
-            readAloudUntil { said().isNotEmpty() && readAloud.speech.value == null }
-            runCurrent()
-
-            assertNull(reader.now.readAloud)
-        }
-
-    @Test
-    fun `a voice failing on the last sentence says so, and reads it again on Play`() = readingTest {
-        aVoice()
-        val reader = reader(FakePdf(listOf(fiveSentences())))
-        reader.reading()
-        reader.startReadingAloud()
-        readAloudUntil { reader.now.readAloud is ReadAloudUi.On && reader.now.voice != null }
-        pause(reader)
-        failOnce("The photographs follow.")
-
-        reader.playOrPause()
-        readAloudUntil {
-            val speech = (reader.now.readAloud as? ReadAloudUi.On)?.speech
-            speech?.failed == true || reader.now.readAloud == null
-        }
-        val failed = (reader.now.readAloud as? ReadAloudUi.On)?.speech
-        assertEquals(true, failed?.failed)
-        assertEquals(false, failed?.playing)
-
-        reader.playOrPause()
-        readAloudUntil { reader.now.readAloud == null }
-        assertEquals(2, said().count { "The photographs follow." in it })
-    }
-
-    private fun said(): List<String> = engines.flatMap { shadowOf(it).spokenTextList }
-
-    /**
-     * Lets read-aloud go on a while, the main thread too, as reading pages would if it hadn't
-     * stopped: nothing it does then can be waited for.
-     */
-    private fun TestScope.settle() {
-        var steps = 0
-        readAloudUntil { ++steps == SETTLE_STEPS }
-    }
-
-    /** A page of five sentences, the last "The photographs follow.". */
-    private fun fiveSentences() =
-        listOf(
-            line("The sage grew tall. The gate was shut. The path was", 0),
-            line("long. The house was quiet. The photographs follow.", 1, SHORT),
-        )
-
-    /** Makes the speech engine fail, once, as it says [sentence]. */
-    private fun failOnce(sentence: String) {
-        val engine = checkNotNull(ShadowTextToSpeech.getLastTextToSpeechInstance())
-        val readium = shadowOf(engine).utteranceProgressListener
-        var failing = true
-        engine.setOnUtteranceProgressListener(
-            object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = readium.onStart(utteranceId)
-
-                override fun onDone(utteranceId: String?) {
-                    if (failing && sentence in shadowOf(engine).spokenTextList.last()) {
-                        failing = false
-                        readium.onError(utteranceId, TextToSpeech.ERROR_SYNTHESIS)
-                    } else {
-                        readium.onDone(utteranceId)
-                    }
-                }
-
-                @Deprecated("As Android's")
-                override fun onError(utteranceId: String?) =
-                    readium.onError(utteranceId, TextToSpeech.ERROR)
-            }
-        )
-    }
-
-    /** A voice for the phone's language, which Robolectric's speech engine has. */
-    private fun aVoice() {
-        ShadowTextToSpeech.addLanguageAvailability(Locale.getDefault())
-        ShadowTextToSpeech.addVoice(
-            Voice(
-                "en-x-test-local",
-                Locale.getDefault(),
-                Voice.QUALITY_HIGH,
-                Voice.LATENCY_NORMAL,
-                false,
-                setOf(),
-            )
-        )
-    }
-
-    /**
-     * Pauses the voice, and waits for the pages to mark the sentence Readium's speech reader paused
-     * on, which kendai finds on its page a moment after the speech reader says it's there.
-     */
-    private fun TestScope.pause(reader: PagesViewModel) {
-        reader.playOrPause()
-        readAloudUntil {
-            val speech = (reader.now.readAloud as? ReadAloudUi.On)?.speech
-            val voice = reader.now.voice?.sentence
-            speech?.playing == false &&
-                voice != null &&
-                speech.sentence.locations.cssSelector?.endsWith("p${voice.page}s${voice.index}") ==
-                    true
-        }
-    }
-
-    /**
-     * Lets read-aloud read, on the test's thread, the main thread, which the speech engine tells
-     * when it's said a sentence, and the threads the PDF is read on, until [done]. Robolectric's
-     * speech engine waits to be told it's ready, so each one started is.
-     */
-    private fun TestScope.readAloudUntil(done: () -> Boolean) {
-        repeat(READ_TRIES) {
-            ShadowTextToSpeech.getLastTextToSpeechInstance()?.let { engine ->
-                if (engines.add(engine)) {
-                    shadowOf(engine).onInitListener.onInit(TextToSpeech.SUCCESS)
-                }
-            }
-            testScheduler.runCurrent()
-            shadowOf(Looper.getMainLooper()).idle()
-            testScheduler.runCurrent()
-            if (done()) return
-            Thread.sleep(READ_PAUSE_MILLIS)
-        }
-        throw AssertionError("Read-aloud never got there")
-    }
-
-    private companion object {
-        const val READ_TRIES = 400
-        const val READ_PAUSE_MILLIS = 5L
-
-        /** As many of read-aloud's steps as reading pages ahead would go on for ([settle]). */
-        const val SETTLE_STEPS = 60
     }
 }

@@ -790,9 +790,10 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   parts made of its own text say which page each sentence is on. The paragraphs are the
   converter's (`PdfParagraphs`), from the lines it reads (`pdfLinesOf`), found with three pages
   either side, as a running head is told by coming back and the text by its size, except that one
-  running over a page is split where the page ends, so each sentence is on one page; the pages of
-  the part being read and those read ahead are kept, and 20 more, and a page kept is found without
-  waiting on one being read. Each paragraph is split into sentences as the
+  running over a page is split where the page ends, so each sentence is on one page; the pages
+  found lately are kept, as many as the part being read, 20 pages without text and the next part
+  with text take, and a page kept is found without waiting on one being read. Each paragraph is
+  split into sentences as the
   speech reader splits them (Readium's `DefaultTextContentTokenizer`), and each sentence is a
   paragraph of its part's XHTML, whose id names its page and its place there, as the speech reader
   only starts at a paragraph: so it can start at any sentence, and kendai knows the sentence it
@@ -816,15 +817,20 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
     PDFium, and before it starts it reads back to the sentence before where it starts, so a scan's
     hundreds of pages would each be read before the first word, or before it gave up. Pages more
     than 20 before where it starts read as empty, and so do those after 20 in a row without text as
-    it reads on: it stops there. If the PDF has text after them, looked for a page at a time to its
-    end once the voice has stopped (`SpokenPdf.goesOnAfter`), it says the page it stopped after,
+    it reads on: it stops there. If the PDF has text after them, it says the page it stopped after,
     and to turn to where the text starts and read aloud again (`SpokenPdf.gaveUpAfter`,
     `ReadAloudTrouble.NoTextAfter`); if not, that's the PDF's end, and reading ends quietly, as
     there. That's said only once the voice has read to the end (`Speech.ended`): the speech reader
     reads a sentence ahead, so it gives up a sentence early, and a stop from the notification, the
-    lock screen or a headset in that sentence says nothing. However the voice stops, reading stops,
-    pages read ahead too: every page reads as empty then, so a speech reader still starting, which
-    isn't cancelled part-way, gives up at once.
+    lock screen or a headset in that sentence says nothing. The text is looked for then
+    (`SpokenPdf.goesOnAfter`), a page at a time to the end, in each page's text alone, for a letter
+    or a digit, as reading has it, so the pages kept for reading stay. PDFium opens each page,
+    keeping the pages and search waiting, so it looks through 200 pages at most, and a PDF with
+    more after them is taken to go on; it stops looking once reading aloud starts again, jumps or
+    stops, and says nothing if read-aloud has said something else meanwhile. A page that can't be
+    read stops the look, and only the kind of failure is logged. However the voice stops, reading
+    stops, pages read ahead too: every page reads as empty then, so a speech reader still starting,
+    which isn't cancelled part-way, gives up at once.
   - **Marking and following.** Each sentence's locator names its page and sentence, where it's
     found after the text that comes before it, and then in PDFium's text of the page by its letters
     and digits alone (`drawnRange`), as that's what's alike between the two: read aloud, words
@@ -841,8 +847,9 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
     starts, unless that's on the screen already (`PageColumn.shows`); turned, they turn to its page
     unless it's shown. A move the reader is making finishes first: a finger on the pages, from the
     first down until the last is up (`Zoomable.touching`), as in e-ink a swipe turns the page only
-    as it lifts; a fling; a double tap's zoom; or a turn sliding. The screen keeps the last move it followed as it's made anew, so turning the phone
-    doesn't take the pages back to it; a move made while kendai was out of sight is followed as it
+    as it lifts; a fling; a double tap's zoom; or a turn sliding. The screen keeps the last move it
+    followed as it's made anew, so turning the phone doesn't take the pages back to it; a move made
+    while kendai was out of sight is followed as it
     comes back. The place follows the voice's page too, zoomed in as the reader had it, so it's
     kept even if Android stops kendai in the background meanwhile: pages made anew for another
     opening of the book go where it opened (`PagesUiState.Reading.opened`), not back to where they
@@ -878,7 +885,11 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   counting on if it's paused sooner. A voice that fails stops reading, and Play tries again, even
   on the last sentence, which Readium's speech reader says has ended at once after it says it
   failed: the speech engine kendai gives it says whether the sentence it said last failed
-  (`WatchedEngines`). The
+  (`WatchedEngines`). Read-aloud shows it failed for as long as the speech reader stays at that
+  end, however it's played again, from kendai, the notification, the lock screen or a headset,
+  and a jump reads on from where it lands, as at its end the speech reader reads from where it's
+  sent only once it's played. The speech reader is played before it's sent somewhere, as sent
+  first it would start the sentence there twice. The
   speech reader splits the sentences itself, ending one at "Mr." too. The speech engine, another
   app, has half a minute to answer, as after a while unused it can take more than 10 seconds to
   start; read-aloud shows it's starting meanwhile (`Voices.open`). Starting it isn't cancelled

@@ -17,7 +17,8 @@ import org.readium.r2.shared.util.Try
 /**
  * Whether the speech engine failed on the sentence it said last. Readium's speech reader says so,
  * but when it's the last sentence of what it reads, it says at once after that it ended, which is
- * all its playback shows then ([WatchedEngines]).
+ * all its playback shows then ([WatchedEngines]). Sent elsewhere, the speech reader has said none
+ * since ([Speech.readOn]).
  */
 internal class LastSentence {
     @Volatile var failed = false

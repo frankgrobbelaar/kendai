@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.SHORT
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.line
 import io.github.frankgrobbelaar.kendai.books.PdfSearch
 import io.github.frankgrobbelaar.kendai.convert.PdfLine
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -200,25 +201,35 @@ class SpokenPdfTest {
 
         assertTrue(checkNotNull(spoken.publication.content(start)).iterator().hasNext())
 
-        // The speech reader reads the third part before the first part's last sentence is said.
+        // The speech reader reads the third part before the first part's last sentence is said,
+        // and the pages its last page's paragraphs are found with, three after it; and no further.
         soon { 29 in pdf.reads }
         Thread.sleep(SETTLE_MILLIS)
-        assertTrue(pdf.reads.max() < 40)
+        assertEquals(32, pdf.reads.max())
     }
 
     @Test
     fun `a page that can't be read stops reading ahead, saying only how`() = runTest {
-        val pdf = pdfOf(text, *Array(999) { emptyList() })
-        pdf.beforeRead = { if (it == 15) throw IllegalStateException("Some text.") }
+        // Text on the first page and the 20th, ten pages to a part; the 16th can't be read once.
+        val pdf = pdfOf(text, *Array(999) { if (it == 18) text else emptyList() })
+        val failing = AtomicBoolean(true)
+        pdf.beforeRead = {
+            if (it == 15 && failing.getAndSet(false)) throw IllegalStateException("Some text.")
+        }
         val spoken = SpokenPdf(pdf, "A PDF")
         val start = spoken.readFrom(checkNotNull(spoken.startAt(0)))
-
-        // The speech reader meets it as it reads the second part itself, and says reading failed.
-        assertTrue(checkNotNull(spoken.publication.content(start)).iterator().hasNext())
-
+        val content = checkNotNull(spoken.publication.content(start)).iterator()
+        assertTrue(content.hasNext())
         soon { ShadowLog.getLogsForTag("SpokenPdf").isNotEmpty() }
+
+        // The speech reader reads the second part itself, as it would say reading failed if the
+        // page couldn't be read then either; and the part after it isn't read ahead.
+        content.next()
+        assertTrue(content.hasNext())
         Thread.sleep(SETTLE_MILLIS)
-        assertEquals(15, pdf.reads.max())
+
+        // The 20th page's paragraphs are found with the three pages after it, and that's all.
+        assertEquals(22, pdf.reads.max())
         val warning = ShadowLog.getLogsForTag("SpokenPdf").single()
         assertTrue(IllegalStateException::class.java.name in warning.msg)
         assertFalse("Some text." in warning.msg)

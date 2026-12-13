@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -60,6 +61,7 @@ import kotlin.random.Random
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -301,6 +303,21 @@ class PagesViewModel(
     private val readAloudTrouble = MutableStateFlow<ReadAloudUi?>(null)
     private var startingToRead: Job? = null
 
+    /**
+     * The look for text after the pages without text reading aloud stopped in, while it looks
+     * ([sayWhereReadingStopped]).
+     */
+    private var lookingForText: Job? = null
+
+    /**
+     * The look for text after reading aloud stops ends at a page that can't be read, as one PDFium
+     * can't make sense of, logging only how.
+     */
+    private val failedLookingForText = CoroutineExceptionHandler { _, e ->
+        // Only what went wrong: what it says can hold the page's text.
+        Log.w(TAG, "Looking for text after read-aloud stopped failed: ${e.javaClass.name}")
+    }
+
     /** The voice going where the reader jumped, until it reads on from there. */
     private var voiceJump: Job? = null
 
@@ -369,23 +386,37 @@ class PagesViewModel(
 
     /**
      * As the voice stops, from wherever, the PDF stops being read for it, its pages read ahead too.
-     * If it read on into a long run of pages without text, it says which page it stopped after, if
-     * there's text after them: once the voice has read to them, not if it's stopped before, as from
-     * the notification, as Readium's speech reader gives up a sentence early.
+     * If it read on into a long run of pages without text, it says which page it stopped after
+     * ([sayWhereReadingStopped]): once the voice has read to them, not if it's stopped before, as
+     * from the notification, as Readium's speech reader gives up a sentence early.
      */
     private suspend fun stopWithTheVoice() {
         var reading: Speech? = null
-        readAloud.speech.collectLatest { speech ->
+        readAloud.speech.collect { speech ->
             val stopped = reading?.takeIf { speech?.publication !== it.publication }
             reading = speech?.takeIf { it.publication === spoken?.publication }
             val pdf = spoken
-            if (stopped == null || pdf == null) return@collectLatest
+            if (stopped == null || pdf == null) return@collect
             val after = pdf.gaveUpAfter()
             pdf.stopReading()
-            if (stopped.ended && after != null && pdf.goesOnAfter(after)) {
-                readAloudTrouble.value = ReadAloudUi.CantStart(ReadAloudTrouble.NoTextAfter(after))
-            }
+            if (stopped.ended && after != null) sayWhereReadingStopped(pdf, after)
         }
+    }
+
+    /**
+     * Says reading aloud stopped [after] that page, at a long run of pages without text, if the PDF
+     * has text after them ([SpokenPdf.goesOnAfter]); if not, that's its end, where reading ends
+     * quietly. As PDFium opens page after page for it, the look stops once reading aloud starts
+     * again, jumps or stops; and it says nothing if read-aloud has said something else meanwhile.
+     */
+    private fun sayWhereReadingStopped(pdf: SpokenPdf, after: Int) {
+        lookingForText =
+            viewModelScope.launch(failedLookingForText) {
+                if (pdf.goesOnAfter(after)) {
+                    val stopped = ReadAloudUi.CantStart(ReadAloudTrouble.NoTextAfter(after))
+                    readAloudTrouble.compareAndSet(null, stopped)
+                }
+            }
     }
 
     /**
@@ -572,6 +603,7 @@ class PagesViewModel(
         val pdf = spoken ?: return
         startingToRead?.cancel()
         voiceJump?.cancel()
+        lookingForText?.cancel()
         pdf.newTurn()
         movedTo = null
         skipsSeen = 0
@@ -592,6 +624,7 @@ class PagesViewModel(
     fun stopReadingAloud() {
         startingToRead?.cancel()
         voiceJump?.cancel()
+        lookingForText?.cancel()
         readAloudTrouble.value = null
         spoken?.let {
             it.stopReading()
@@ -608,6 +641,9 @@ class PagesViewModel(
      */
     private fun readOnFrom(page: Int, sentence: Int = 0, found: PdfFound? = null) {
         if (startingToRead?.isActive == true) return startReadingAloud(page, sentence, found)
+        // Even after reading aloud has stopped: it's said where it stopped only if it's still
+        // there.
+        lookingForText?.cancel()
         val pdf = spoken ?: return
         val speech = speech() ?: return
         speech.hold()
@@ -803,6 +839,8 @@ private const val KEPT_JUMPS = "jumps"
 
 /** The key the voice's moves are counted under. */
 private const val VOICE_MOVES = "voiceMoves"
+
+private const val TAG = "PagesViewModel"
 
 /** The sentence reading starts at for [sentence] of [page], or for words [found] there. */
 private suspend fun SpokenPdf.startAt(page: Int, sentence: Int, found: PdfFound?): PdfSentence? =

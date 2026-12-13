@@ -194,13 +194,18 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
 
     /**
      * Whether the PDF has text after the pages without text that reading gave up in after page
-     * [index] ([gaveUpAfter]): looked for a page at a time to its end, once the voice has stopped,
-     * as that's where the PDF ends if it hasn't.
+     * [index] ([gaveUpAfter]), a letter or a digit, as reading has it. It's looked for once the
+     * voice has stopped, in each page's text alone, so the pages kept for reading stay, to the end
+     * of the PDF if that's [MOST_PAGES_AFTER] pages on at most; a PDF that goes on further is taken
+     * to have some.
      */
-    suspend fun goesOnAfter(index: Int): Boolean =
-        (index + MOST_EMPTY_PAGES + 1 until pdf.pageCount).any {
-            spokenPages.on(it).sentences.isNotEmpty()
-        }
+    suspend fun goesOnAfter(index: Int): Boolean {
+        val first = index + MOST_EMPTY_PAGES + 1
+        return pdf.pageCount - first > MOST_PAGES_AFTER ||
+            (first until pdf.pageCount).any { page ->
+                readPage(pdf, page) { it.text.any(Char::isLetterOrDigit) } == true
+            }
+    }
 
     /**
      * Why reading can't start at page [index], where [startAt] finds no sentence: there's no text
@@ -402,6 +407,13 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
          * The most pages a part holds, as the speech reader reads a part whole before it's read.
          */
         const val MOST_PART_PAGES = 10
+
+        /**
+         * The most pages looked through for text after those reading gave up in ([goesOnAfter]):
+         * PDFium opens each, keeping the pages and search waiting meanwhile, and a scan's thousands
+         * would take minutes.
+         */
+        private const val MOST_PAGES_AFTER = 200
 
         /** The turn of a sentence read from where reading didn't start, which is never found. */
         private const val NO_TURN = -1
