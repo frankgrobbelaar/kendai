@@ -402,9 +402,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   again, and no count in it is believed past the bytes left to hold what it counts, nor a line in it
   longer than lines are split at, so a forged one can't make a guide one line that takes all the
   memory. An index that can't be kept, as when there's no room left, doesn't stop the guide opening;
-  it's read through again the next time. A known limit: a guide changed without changing its size or
-  modified time, as by a tool that puts the time back, keeps its old index, so its lines start in
-  the wrong places until it's changed again or the index is let go.
+  it's read through again the next time, and only the kind of failure is logged, not the guide's
+  name. A known limit: a guide changed without changing its size or modified time, as by a tool that
+  puts the time back, keeps its old index, so its lines start in the wrong places until it's changed
+  again or the index is let go.
 - **Reading a guide through** happens the first time it's opened, and takes a moment if it's long:
   the reader shows the guide's title and the way back, after a moment says it's opening, and once
   the reading through says how far it's got, says that, and that it's only this once, if its index

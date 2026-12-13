@@ -74,8 +74,9 @@ class GuideLines internal constructor(private val guide: Guide) {
             guide.lines(from, minOf(count, from + BLOCK))
         } catch (e: IOException) {
             // Gone from under the reader, as on a card taken out: the lines show empty, and are
-            // read again as they come back onto the screen.
-            Log.w(TAG, "Couldn't read the guide from line ${from + 1}", e)
+            // read again as they come back onto the screen. Only what went wrong is logged: what
+            // it says can name the guide's file.
+            Log.w(TAG, "Couldn't read the guide from line ${from + 1}: ${e.javaClass.name}")
             null
         }
     }

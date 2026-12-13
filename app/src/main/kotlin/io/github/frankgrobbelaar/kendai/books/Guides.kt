@@ -121,8 +121,9 @@ class Guides(
                 true
             } catch (e: IOException) {
                 // The guide opens all the same, as when there's no room left to keep its index,
-                // and is read through again the next time.
-                Log.w(TAG, "Couldn't keep ${file.name}'s index", e)
+                // and is read through again the next time. Only what went wrong is logged, not
+                // the guide's name, nor what was said, which can name it.
+                Log.w(TAG, "Couldn't keep a guide's index: ${e.javaClass.name}")
                 false
             }
         return index

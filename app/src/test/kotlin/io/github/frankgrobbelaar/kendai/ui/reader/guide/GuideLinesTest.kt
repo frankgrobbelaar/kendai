@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.SampleGuides
 import io.github.frankgrobbelaar.kendai.books.hasWords
 import java.io.File
+import java.nio.channels.ClosedChannelException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +19,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 
 // The lines are kept in Android's cache.
 @RunWith(RobolectricTestRunner::class)
@@ -96,6 +98,18 @@ class GuideLinesTest {
                 assertNotNull(lines.kept(USUAL_BLOCKS * BLOCK))
             }
         }
+
+    @Test
+    fun `lines that can't be read show empty, and the log says only what went wrong`() = runTest {
+        val guide = guideOf("Private", listOf("A line of a private guide"))
+        val lines = GuideLines(guide)
+        guide.close()
+
+        assertEquals("", lines.line(0))
+        val warning = ShadowLog.getLogsForTag("GuideLines").single()
+        assertTrue(ClosedChannelException::class.java.name in warning.msg)
+        assertNull(warning.throwable)
+    }
 
     @Test
     fun `a line says something if it has a letter or a digit, unlike a picture drawn in symbols`() {

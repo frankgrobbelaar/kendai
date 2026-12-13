@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.ByteBuffer
 import kotlin.random.Random
@@ -13,12 +14,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 
+// Android's log, which says what went wrong keeping an index.
+@RunWith(RobolectricTestRunner::class)
 class GuidesTest {
     @get:Rule val folder = TemporaryFolder()
 
@@ -97,6 +104,22 @@ class GuidesTest {
         open(file, "notes").use { assertEquals(3, it.index.lines) }
         assertEquals(3, keptIndex(file, "notes").lines)
     }
+
+    @Test
+    fun `a guide whose index can't be kept opens all the same, and the log doesn't name it`() =
+        runTest {
+            // Where indexes are kept is a file, so none can be kept there.
+            cache.writeText("Not a folder")
+
+            open(write("Starfall.txt", SampleGuides.starfall())).use { guide ->
+                assertTrue(guide.index.lines > 0)
+            }
+
+            val warning = ShadowLog.getLogsForTag("Guides").single()
+            assertTrue(FileNotFoundException::class.java.name in warning.msg)
+            assertFalse("starfall" in warning.msg.lowercase())
+            assertNull(warning.throwable)
+        }
 
     @Test
     fun `a damaged kept index is made again`() = runTest {
