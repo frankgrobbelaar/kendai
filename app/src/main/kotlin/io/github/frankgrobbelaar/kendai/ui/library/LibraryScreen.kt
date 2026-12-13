@@ -54,12 +54,15 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -210,6 +213,7 @@ fun LibraryScreen(
         state.added?.let { added ->
             AddedSnackbar(
                 added = added,
+                finding = state.finding != null,
                 onView = servers.onViewAdded,
                 onDismiss = servers.onDismissAdded,
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -549,37 +553,58 @@ private fun ServerOffer(servers: ServerActions, modifier: Modifier = Modifier) {
 
 /**
  * Says a server was added and how many of its books are found so far, as on the design's board. It
- * stays while books are still being found, and goes a while after the last, or when it's seen.
+ * stays while books are being found, and goes a while after, or when it's seen. A screen reader is
+ * told once that books are being found, and once how many were, not each one as it comes.
  */
 @Composable
 private fun AddedSnackbar(
     added: ServerAdded,
+    finding: Boolean,
     onView: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dismiss by rememberUpdatedState(onDismiss)
-    LaunchedEffect(added.books) {
-        delay(ADDED_MILLIS)
-        dismiss()
+    LaunchedEffect(finding) {
+        if (!finding) {
+            delay(ADDED_MILLIS)
+            dismiss()
+        }
     }
+    val said =
+        if (finding) {
+            stringResource(R.string.server_adding_described, added.name)
+        } else {
+            pluralStringResource(
+                R.plurals.server_added_described,
+                added.books,
+                added.name,
+                added.books,
+            )
+        }
     val colors = MaterialTheme.colorScheme
     Row(
         modifier
             .padding(12.dp)
             .fillMaxWidth()
             .heightIn(min = 52.dp)
+            .shadow(if (Washi.eink) 0.dp else 8.dp, WashiCorners.Tile)
             .background(colors.inverseSurface, WashiCorners.Tile)
-            .padding(start = 16.dp, top = 6.dp, end = 6.dp, bottom = 6.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
+            .padding(start = 16.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text =
                 pluralStringResource(R.plurals.server_added, added.books, added.name, added.books),
             style = MaterialTheme.typography.bodyMedium,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
             color = colors.inverseOnSurface,
-            modifier = Modifier.weight(1f),
+            modifier =
+                Modifier.weight(1f).clearAndSetSemantics {
+                    contentDescription = said
+                    liveRegion = LiveRegionMode.Polite
+                },
         )
         LinkButton(
             text = stringResource(R.string.server_added_view),

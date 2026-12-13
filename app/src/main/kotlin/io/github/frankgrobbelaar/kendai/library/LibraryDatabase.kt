@@ -101,8 +101,11 @@ abstract class LibraryDao {
     @Query("SELECT fingerprint FROM books WHERE NOT partial")
     abstract suspend fun wholeFingerprints(): List<String>
 
-    /** How many copies there are whose paths start with [prefix], as they change. */
-    @Query("SELECT COUNT(*) FROM copies WHERE substr(path, 1, length(:prefix)) = :prefix")
+    /** How many books have a file whose path starts with [prefix], as they change. */
+    @Query(
+        "SELECT COUNT(DISTINCT fingerprint) FROM copies " +
+            "WHERE substr(path, 1, length(:prefix)) = :prefix"
+    )
     abstract fun countUnder(prefix: String): Flow<Int>
 
     /** How many books have a file whose path starts with [prefix]. */

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -138,10 +139,13 @@ class KendaiAppTest {
         compose.onNodeWithContentDescription("Choose Books").performClick()
         compose.onNodeWithText("Add 1 folder").performClick()
 
-        compose.waitForText("nas added: 1 book so far")
+        val added = hasContentDescription("nas added: 1 book")
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodes(added).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("View").performClick()
         compose.waitUntil(timeoutMillis = 10_000) {
-            compose.onAllNodesWithText("nas added: 1 book so far").fetchSemanticsNodes().isEmpty()
+            compose.onAllNodes(added).fetchSemanticsNodes().isEmpty()
         }
         // View shows the server's own tab in Folders, beside the device's.
         compose.waitUntil(timeoutMillis = 10_000) {

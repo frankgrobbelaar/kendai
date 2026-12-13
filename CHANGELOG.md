@@ -15,7 +15,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   nothing on the server. On Android 17, kendai asks to use the home network when it connects to a
   server, and kept off it, Connect asks again, or opens kendai's settings once Android won't.
 - A server's books in the library: a new server goes on to choosing its folders, a level at a time,
-  each with the books it holds, and the books coming in show on Home as they're found. Home offers
+  each with the books it holds, and the books coming in are counted on Home until they're all found,
+  each book once however many folders it's in. Home offers
   to add a server until there's one. Kendai reads only what a book's details need, its fingerprint,
   package and cover, never the whole file; a book with too much to read, such as a giant cover,
   waits for its cover until a copy of it turns up on the phone. It looks through a server's folders
@@ -23,10 +24,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   answering. Folders has a tab for each server, named after it, beside the device's, and Settings ›
   Library folders a section for each, each ending with Add a folder; a server's edit screen has
   Choose folders too. Removing a server, or changing its share, takes its folders out of the
-  library, after saying so; a new share goes on to choosing folders on it.
-  Removing one says how many books leave with them; a book that's also in another library folder
-  stays.
-  Opening a server's book comes next.
+  library, after saying how many books leave with them; a book that's also in another library
+  folder stays, and a new share goes on to choosing folders on it. Opening a server's book comes
+  next.
 
 ## 0.14.0 - 2026-12-13
 

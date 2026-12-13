@@ -10,14 +10,18 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
+import io.github.frankgrobbelaar.kendai.library.Finding
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -127,6 +131,27 @@ class LibraryScreenTest {
 
         compose.onNodeWithText("Book ${BOOKS / 2 - 1}").assertIsDisplayed()
         compose.onNodeWithText(OFFER).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a server just added is said while its books are found, at the start and the end only`() {
+        var dismissed = false
+        var state by
+            mutableStateOf(LibraryUiState(finding = Finding(3, 3), added = ServerAdded("NAS", 3)))
+        show({ state }, servers = ServerActions({}, {}, { dismissed = true }, {}))
+        compose.mainClock.autoAdvance = false
+
+        compose.onNodeWithContentDescription("Finding books on NAS").assertExists()
+        state = state.copy(added = ServerAdded("NAS", 7))
+        compose.mainClock.advanceTimeBy(30_000)
+        compose.onNodeWithContentDescription("Finding books on NAS").assertExists()
+        assertFalse(dismissed)
+
+        state = state.copy(finding = null)
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithContentDescription("NAS added: 7 books").assertExists()
+        compose.mainClock.advanceTimeBy(11_000)
+        assertTrue(dismissed)
     }
 
     private companion object {

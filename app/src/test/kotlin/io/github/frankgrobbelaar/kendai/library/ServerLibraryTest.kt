@@ -271,5 +271,6 @@ class ServerLibraryTest {
                 ServerLibrary.Held(folders = 1, books = 2, leaving = 1),
                 library.heldOn("nas"),
             )
+            assertEquals(2, library.countOn("nas").first())
         }
 }
