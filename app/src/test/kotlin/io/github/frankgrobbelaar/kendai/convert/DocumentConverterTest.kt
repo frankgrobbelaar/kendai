@@ -336,7 +336,8 @@ and an equation <math display="block"><mi>x</mi><mo>=</mo><mn>2</mn></math></p><
                 )
             )
 
-        val seal = "a { color: #a9402b; }"
+        // The seal a touch darker, which reads on Sepia's page as well as Paper's.
+        val seal = "a { color: #a43d29; }"
         assertTrue(notes.styles, notes.styles.contains(seal))
         // The page's own colour comes after kendai's, so it's the one that counts.
         val own = page.styles.indexOf("a { color: green; }")

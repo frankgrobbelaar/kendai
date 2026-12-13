@@ -11,20 +11,22 @@ What changed in each version of kendai, newest first, in plain words. A release 
   drawings, equations, right-to-left text and the pictures from its own folder, SVG ones too; a
   right-to-left page turns its pages right to left. Markdown has GitHub's struck words, bare links,
   task lists, their boxes drawn in the page's colour on every phone in place of bullets, and
-  footnotes, and the title in its front matter names the book. Links are in the seal's colour on
-  the light pages too. Nothing that would run, or fetch something from the web or the
-  device, comes into the book, and a document of more than 16 MB is too big to open. One with a
-  big style sheet or thousands of no-break spaces no longer takes minutes to convert, and Back
-  stops it at once.
-- A book shows its title and Back as soon as you open it, and keeps that title once it's open. If
-  it takes more than a moment, it says it's getting ready, which TalkBack reads out, and the first
-  time a document, FB2 or Kindle book opens, how far converting it has got, in tenths on e-ink; Back
-  stops it. A book whose first page is damaged says so, rather than getting ready for ever, and if
-  a page takes far longer than it should, the reader says the book may be damaged, with Back, and
-  keeps waiting in case it opens. Books whose chapters have no head, which showed a blank page,
-  open. A book that can't be opened keeps its title from the library. Books with hundreds of
-  chapters open sooner. A book saved at a page that can't be read opens at its first page that
-  can, rather than saying it's damaged.
+  footnotes, and the title in its front matter names the book. Links are in the seal's colour on the
+  light pages too, dark enough to read on Sepia. Nothing that would run, or fetch something from the
+  web or the device, comes into the book, and a document of more than 16 MB is too big to open. One
+  with a big style sheet or thousands of no-break spaces no longer takes minutes to convert, and
+  Back stops it at once.
+- A book shows its title and Back as soon as you open it, and keeps that title once it's open. If it
+  takes more than a moment, it says it's getting ready, which TalkBack reads out, and the first time
+  a document, FB2 or Kindle book opens, how far converting it has got, in tenths on e-ink; Back
+  stops it. A book whose first page is damaged says so, rather than getting ready for ever, and if a
+  page takes far longer than it should on the screen, the reader says the book may be damaged, with
+  Back, and keeps waiting in case it opens; turning the phone doesn't start the wait again, and time
+  in the background doesn't count. Books whose chapters have no head, or one not closed the usual
+  way, which showed a blank page, open, whatever their chapters' files are called. A book that can't
+  be opened keeps its title from the library, and a PDF or comic keeps it once it's open too. Books
+  with hundreds of chapters open sooner. A book saved at a page that can't be read opens at its
+  first page that can, rather than saying it's damaged.
 - On e-ink, progress lines are outlined, so they show how far they've got rather than a black bar.
 
 ## 0.10.0 - 2026-12-13

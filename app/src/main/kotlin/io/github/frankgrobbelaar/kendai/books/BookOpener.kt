@@ -21,7 +21,6 @@ import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.isRestricted
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.asset.AssetRetriever
-import org.readium.r2.shared.util.asset.ContainerAsset
 import org.readium.r2.shared.util.getOrElse
 import org.readium.r2.shared.util.resource.TransformingContainer
 import org.readium.r2.streamer.PublicationOpener
@@ -168,28 +167,37 @@ class BookOpener(
         }
 
     /**
+     * The book with its chapters served as Readium needs them ([asServed]), told by the media types
+     * its manifest gives them, as Readium's reader tells which files to write into; and its files
+     * safe to ask for once it's closed, those it doesn't have, or can't read, told to [failed].
+     */
+    private fun Publication.Builder.served(failed: (Url) -> Unit) {
+        val manifest = manifest
+        val served =
+            TransformingContainer(container) { url, file ->
+                asServed(url, manifest.linkWithHref(url)?.mediaType, file)
+            }
+        container = BookFiles(served, failed)
+    }
+
+    /**
      * Opens a file in a format Readium reads. If it can't, the file isn't what its name says, or is
      * damaged; if it's locked with DRM, Readium only reads it as far as its contents. The file is
      * closed again unless it opens, even when the opening is cancelled. Its files that it doesn't
      * have, or can't read, are told to [failed].
      */
     private suspend fun openWithReadium(file: File, failed: (Url) -> Unit): Opening<Publication> {
-        val retrieved =
+        val asset =
             assets.retrieve(file).getOrElse {
                 return Opening.Failed(OpenFailure.Damaged)
             }
-        // A book's files, such as an EPUB's, stay safe to ask for once it's closed, and its
-        // chapters are served as Readium needs them.
-        val asset =
-            if (retrieved is ContainerAsset) {
-                val files = TransformingContainer(retrieved.container, ::asServed)
-                ContainerAsset(retrieved.format, BookFiles(files, failed))
-            } else {
-                retrieved
-            }
         val opened =
             try {
-                opener.open(asset, allowUserInteraction = false)
+                opener.open(
+                    asset,
+                    allowUserInteraction = false,
+                    onCreatePublication = { served(failed) },
+                )
             } catch (cancelled: CancellationException) {
                 asset.close()
                 throw cancelled

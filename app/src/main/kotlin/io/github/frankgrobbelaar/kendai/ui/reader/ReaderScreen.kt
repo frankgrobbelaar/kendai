@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
@@ -200,54 +201,14 @@ private fun ReadiumRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     // The place is saved before Android might close kendai in the background.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveNow() }
+    // Readium's page is waited for only while the reader is on the screen.
+    LifecycleStartEffect(viewModel) {
+        viewModel.onScreen(true)
+        onStopOrDispose { viewModel.onScreen(false) }
+    }
     val leaving =
         LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
-    val actions =
-        remember(viewModel) {
-            ReaderActions(
-                onLocation = viewModel::onLocation,
-                locatorAt = viewModel::locatorAt,
-                setTheme = viewModel::setTheme,
-                toggleNight = viewModel::toggleNight,
-                setFont = viewModel::setFont,
-                stepSize = viewModel::stepSize,
-                setSpacing = viewModel::setSpacing,
-                setMargins = viewModel::setMargins,
-                setJustify = viewModel::setJustify,
-                setScroll = viewModel::setScroll,
-                setTwoPages = viewModel::setTwoPages,
-                setRightToLeft = viewModel::setRightToLeft,
-                readAloud =
-                    ReadAloudActions(
-                        start = viewModel::startReadingAloud,
-                        stop = viewModel::stopReadingAloud,
-                        playOrPause = viewModel::playOrPause,
-                        previous = viewModel::previousSentence,
-                        next = viewModel::nextSentence,
-                        setSpeed = viewModel::setReadingSpeed,
-                        sleepIn = viewModel::sleepIn,
-                        choose = viewModel::chooseVoice,
-                        sample = viewModel::sampleVoice,
-                        stopSample = viewModel::stopSample,
-                        refreshVoices = viewModel::refreshVoices,
-                        hold = viewModel::holdReadingAloud,
-                        from = viewModel::readAloudFrom,
-                    ),
-                bookmark = viewModel.bookmarks::add,
-                describeBookmark = viewModel.bookmarks::describe,
-                bookmarks =
-                    BookmarkActions(
-                        rename = viewModel.bookmarks::rename,
-                        remove = viewModel.bookmarks::remove,
-                    ),
-                highlights = viewModel.highlights.actions,
-                search =
-                    SearchActions(find = viewModel.search::start, stop = viewModel.search::stop),
-                jumping = viewModel::jumping,
-                back = viewModel::back,
-                arrived = viewModel::arrived,
-            )
-        }
+    val actions = remember(viewModel) { viewModel.actions() }
     ReaderScreen(
         state = state,
         actions = actions,
@@ -256,6 +217,51 @@ private fun ReadiumRoute(
         modifier = modifier,
     )
 }
+
+/** What the reader's screen does, each by this view model. */
+private fun ReaderViewModel.actions(): ReaderActions =
+    ReaderActions(
+        onLocation = ::onLocation,
+        locatorAt = ::locatorAt,
+        setTheme = ::setTheme,
+        toggleNight = ::toggleNight,
+        setFont = ::setFont,
+        stepSize = ::stepSize,
+        setSpacing = ::setSpacing,
+        setMargins = ::setMargins,
+        setJustify = ::setJustify,
+        setScroll = ::setScroll,
+        setTwoPages = ::setTwoPages,
+        setRightToLeft = ::setRightToLeft,
+        readAloud =
+            ReadAloudActions(
+                start = ::startReadingAloud,
+                stop = ::stopReadingAloud,
+                playOrPause = ::playOrPause,
+                previous = ::previousSentence,
+                next = ::nextSentence,
+                setSpeed = ::setReadingSpeed,
+                sleepIn = ::sleepIn,
+                choose = ::chooseVoice,
+                sample = ::sampleVoice,
+                stopSample = ::stopSample,
+                refreshVoices = ::refreshVoices,
+                hold = ::holdReadingAloud,
+                from = ::readAloudFrom,
+            ),
+        bookmark = bookmarks::add,
+        describeBookmark = bookmarks::describe,
+        bookmarks =
+            BookmarkActions(
+                rename = bookmarks::rename,
+                remove = bookmarks::remove,
+            ),
+        highlights = highlights.actions,
+        search = SearchActions(find = search::start, stop = search::stop),
+        jumping = ::jumping,
+        back = ::back,
+        arrived = ::arrived,
+    )
 
 /**
  * The reader, as on the design's read-a-book board: the page fills the screen with a slim footer; a
@@ -281,10 +287,9 @@ fun ReaderScreen(
                 is ReaderUiState.Failed -> null
             }
         val progress = (state as? ReaderUiState.Opening)?.progress
-        // Once the book's open, Readium is making its page ready.
-        val makingPage = state is ReaderUiState.Reading
+        val late = (state as? ReaderUiState.Reading)?.late == true
         Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            OpeningOver(opening, progress, makingPage, state.eink, onBack) {
+            OpeningOver(opening, progress, late, state.eink, onBack) {
                 when (state) {
                     is ReaderUiState.Opening -> Unit
                     is ReaderUiState.Failed -> Failed(state.why, state.title, state.name, onBack)

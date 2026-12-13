@@ -36,7 +36,7 @@ class OpeningBookTest {
                 OpeningBook(
                     title = "Starfall",
                     progress = 0.4f,
-                    makingPage = false,
+                    late = false,
                     eink = false,
                     onBack = { back++ },
                 )
@@ -65,7 +65,7 @@ class OpeningBookTest {
                 OpeningBook(
                     title = "Starfall",
                     progress = null,
-                    makingPage = false,
+                    late = false,
                     eink = true,
                     onBack = {},
                 )
@@ -83,29 +83,27 @@ class OpeningBookTest {
     @Test
     fun `a page that takes far longer than it should may be damaged, and the reader says so`() {
         var back = 0
-        var makingPage by mutableStateOf(false)
+        var late by mutableStateOf(false)
         compose.mainClock.autoAdvance = false
         compose.setContent {
             KendaiTheme {
                 OpeningBook(
                     title = "Starfall",
                     progress = null,
-                    makingPage = makingPage,
+                    late = late,
                     eink = false,
                     onBack = { back++ },
                 )
             }
         }
 
-        // Converting a book takes as long as it takes.
+        // However long it takes, it's getting ready until the reader says it's late, as only the
+        // reader knows how long it's been on the screen.
         compose.mainClock.advanceTimeBy(LATE_MILLIS * 2)
         compose.onNodeWithText("Getting ready…").assertExists()
-        // Readium making its page ready doesn't.
-        makingPage = true
+        late = true
         compose.waitForIdle()
-        compose.mainClock.advanceTimeBy(LATE_MILLIS - MOMENT_MILLIS)
-        compose.onNodeWithText("Getting ready…").assertExists()
-        compose.mainClock.advanceTimeBy(MOMENT_MILLIS * 2)
+        compose.mainClock.advanceTimeBy(MOMENT_MILLIS)
 
         compose.onNodeWithText("Getting ready…").assertDoesNotExist()
         compose
@@ -128,7 +126,7 @@ class OpeningBookTest {
                 OpeningOver(
                     opening,
                     progress = null,
-                    makingPage = true,
+                    late = false,
                     eink = false,
                     onBack = {},
                 ) {
@@ -153,7 +151,7 @@ class OpeningBookTest {
                 OpeningOver(
                     opening,
                     progress = null,
-                    makingPage = true,
+                    late = true,
                     eink = false,
                     onBack = {},
                 ) {
@@ -161,7 +159,7 @@ class OpeningBookTest {
                 }
             }
         }
-        compose.mainClock.advanceTimeBy(LATE_MILLIS + MOMENT_MILLIS)
+        compose.mainClock.advanceTimeBy(MOMENT_MILLIS)
         compose.onNodeWithText("This is taking longer than it should").assertExists()
 
         opening = null
@@ -176,7 +174,7 @@ class OpeningBookTest {
         /** A little past the moment a book that's still opening says it's getting ready. */
         const val GETTING_READY_MILLIS = 400L
 
-        /** How long Readium can take to make a page ready before it's taking too long. */
+        /** Longer than Readium can take to make a page ready, on the screen, before it's late. */
         const val LATE_MILLIS = 30_000L
         const val MOMENT_MILLIS = 1_000L
     }

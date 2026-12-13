@@ -40,6 +40,9 @@ least 4.5:1 contrast against its background in both modes.
 | Dusk | `#2B2621` | `#E8DDCC` |
 | Night | `#0E0D0C` | `#CDC3B4` |
 
+Links in a converted document are the seal a touch darker, `#A43D29`, which keeps 4.5:1 on the
+Sepia page (4.7:1) as well as on Paper (5.6:1); the seal itself is 4.49:1 on Sepia.
+
 **Highlights** come in four colours: seal `#F2D9CF`, ochre `#F1E1BD`, sage `#DDE3D0` and slate
 `#D9DEE7`, each with a darker edge so they're told apart by more than hue.
 

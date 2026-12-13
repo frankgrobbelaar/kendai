@@ -59,6 +59,23 @@ class BookOpenerTest {
     }
 
     @Test
+    fun `a chapter is given a head if its book says it's HTML, whatever its name`() = runTest {
+        // Readium serves a chapter as HTML, and writes into its head, by the type the book gives
+        // it.
+        val book = Samples.epub(file("Moby-Dick.epub"), extension = "xml")
+        val publication = (opener.open(book.path) as Opening.Ready).book
+        val chapter = checkNotNull(publication.get(publication.readingOrder.first()))
+
+        val html = String(checkNotNull(chapter.read().getOrNull()))
+
+        assertTrue(
+            html,
+            html.startsWith("<html xmlns=\"http://www.w3.org/1999/xhtml\"><head></head>"),
+        )
+        publication.close()
+    }
+
+    @Test
     fun `once a book is closed, a page still loading gets an error instead of a crash`() = runTest {
         val opening = opener.open(Samples.epub(file("Moby-Dick.epub")).path)
         val publication = (opening as Opening.Ready).book

@@ -183,6 +183,42 @@ class ReaderViewModelTest {
         }
 
     @Test
+    fun `Readium is late with a page after half a minute on the screen, however the reader comes and goes`() =
+        readingTest {
+            val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
+            reader.reading()
+            fun late() = (reader.state.value as ReaderUiState.Reading).late
+
+            reader.onScreen(true)
+            delay(LATE_MILLIS / 2 + HALF_SECOND_MILLIS)
+            // Turning the phone stops the screen and starts it again, but not the wait...
+            reader.onScreen(false)
+            reader.onScreen(true)
+            delay(LATE_MILLIS / 4 + HALF_SECOND_MILLIS)
+            // ...and time in the background doesn't count.
+            reader.onScreen(false)
+            delay(LATE_MILLIS * 2)
+            reader.onScreen(true)
+            delay(LATE_MILLIS / 4 - MOMENT_MILLIS - HALF_SECOND_MILLIS)
+            assertFalse(late())
+            delay(MOMENT_MILLIS * 3)
+
+            assertTrue(late())
+        }
+
+    @Test
+    fun `a page that's on the screen is never late`() = readingTest {
+        val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
+        reader.reading()
+        reader.onScreen(true)
+
+        reader.onLocation(checkNotNull(reader.locatorAt(0.0)))
+        delay(LATE_MILLIS * 2)
+
+        assertFalse((reader.state.value as ReaderUiState.Reading).late)
+    }
+
+    @Test
     fun `a book whose first page can't be read says it's damaged, rather than getting ready`() =
         readingTest {
             val spoilt = spoilt(Samples.epub(File(folder.root, "Spoilt.epub")))
@@ -670,6 +706,11 @@ class ReaderViewModelTest {
     private companion object {
         /** In tenths. */
         const val TENTHS = 10f
+
+        /** How long Readium can take to make a page ready, on the screen, before it's late. */
+        const val LATE_MILLIS = 30_000L
+        const val MOMENT_MILLIS = 1_000L
+        const val HALF_SECOND_MILLIS = 500L
 
         /** Where a sample EPUB keeps its first chapter, and its second. */
         const val FIRST_CHAPTER = "OEBPS/text.xhtml"

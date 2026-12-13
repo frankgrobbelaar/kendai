@@ -24,7 +24,6 @@ import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.books.PdfSearch
 import io.github.frankgrobbelaar.kendai.books.Searched
 import io.github.frankgrobbelaar.kendai.isOn
-import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.places.Bookmark
 import io.github.frankgrobbelaar.kendai.places.Fit
@@ -211,6 +210,12 @@ class PagesViewModel(
 
     /** What Settings › Reading defaults calls the book's kind. */
     private val readingKind = if (kind == PagesKind.Pdf) ReadingKind.Pdfs else ReadingKind.Comics
+    /**
+     * The book's title, as the library has it, so it's the same whether the book opens or not,
+     * whatever title the book gives itself.
+     */
+    private val title = book.title.ifBlank { book.name }
+
     private val mutableState = MutableStateFlow<PagesUiState>(PagesUiState.Opening(kind))
     val state: StateFlow<PagesUiState> = mutableState.asStateFlow()
 
@@ -269,7 +274,6 @@ class PagesViewModel(
         }
         if (opening is Opening.Failed) {
             mutableState.update {
-                val title = book.title.ifBlank { book.name }
                 PagesUiState.Failed(opening.why, title, book.name, kind, it.look, it.eink)
             }
             return
@@ -284,7 +288,7 @@ class PagesViewModel(
         val choices = settings.choices.first()
         mutableState.value =
             PagesUiState.Reading(
-                    title = pagedBook.title ?: BookDetails.titleFromName(book.name),
+                    title = title,
                     kind = kind,
                     pages = pages,
                     aspects = pagedBook.aspects?.toImmutableList(),

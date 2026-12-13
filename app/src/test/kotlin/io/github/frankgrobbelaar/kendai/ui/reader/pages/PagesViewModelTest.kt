@@ -126,18 +126,16 @@ class PagesViewModelTest {
         get() = state.value as PagesUiState.Reading
 
     @Test
-    fun `a comic opens at its first page, turning a page at a time, named by its ComicInfo`() =
-        readingTest {
-            val reading = reader(Samples.cbz(File(folder.root, "Nemo.cbz"))).reading()
+    fun `a comic opens at its first page, turning a page at a time`() = readingTest {
+        val reading = reader(Samples.cbz(File(folder.root, "Nemo.cbz"))).reading()
 
-            assertEquals("Little Nemo 1", reading.title)
-            assertEquals(PagesKind.Comic, reading.kind)
-            assertEquals(2, reading.pages)
-            assertEquals(0, reading.page)
-            assertFalse(reading.scrolling)
-            assertFalse(reading.rightToLeft)
-            assertNull(reading.aspects)
-        }
+        assertEquals(PagesKind.Comic, reading.kind)
+        assertEquals(2, reading.pages)
+        assertEquals(0, reading.page)
+        assertFalse(reading.scrolling)
+        assertFalse(reading.rightToLeft)
+        assertNull(reading.aspects)
+    }
 
     @Test
     fun `manga reads right to left unless that's changed for the book`() = readingTest {
@@ -306,6 +304,19 @@ class PagesViewModelTest {
 
         assertFalse(reader(Samples.cbz(File(folder.root, "Nemo.cbz"))).reading().scrolling)
     }
+
+    @Test
+    fun `the reader shows a book by the title the library gave it, whatever the book says`() =
+        readingTest {
+            val comic = Samples.cbz(File(folder.root, "Nemo.cbz"))
+
+            // Its ComicInfo calls it Little Nemo, number 1.
+            val titled = reader(comic, title = "Little Nemo in Slumberland")
+            val untitled = reader(comic)
+
+            assertEquals("Little Nemo in Slumberland", titled.reading().title)
+            assertEquals("Nemo.cbz", untitled.reading().title)
+        }
 
     @Test
     fun `a book that can't be opened says why, by the library's title, naming its file`() =

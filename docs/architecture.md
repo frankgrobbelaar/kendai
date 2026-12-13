@@ -174,15 +174,15 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     so a form's words, an object's fallback and what a page shows without scripts stay; scripts,
     styles, templates, frames, embeds, form fields, image maps, SVG's animations and foreign
     objects, and MathML's annotations go with what's in them, but a checkbox, as a task list has,
-    shows as a box kendai's style draws with the page's colour, ticked if it's done, and says
-    "Done" or "Not done" (`role="img"` and an `aria-label`), so every reader shows the same and
-    read-aloud doesn't say "ballot box". A list item whose first shown thing is a box shows it in
-    place of its bullet, as GitHub does, and a loose Markdown list's box is put in the paragraph
-    after it, beside its words, rather than on a line of its own. A footnote's link back, as commonmark, GitHub, pandoc and
-    kramdown mark one, shows ↑ for its ↩, which Android's fonts draw as an emoji even with U+FE0E
-    after it, and keeps its `aria-label`. An author's own characters stay as they are. Comments go,
-    and so does a `dir` but `ltr`, `rtl` or `auto`, or a `lang` that isn't a language tag. SVG and
-    MathML, and HTML inside them, say their namespace, so XHTML draws them.
+    shows as a box kendai's style draws with the page's colour, ticked if it's done, and says "Done"
+    or "Not done" (`role="img"` and an `aria-label`), so every reader shows the same and read-aloud
+    doesn't say "ballot box". A list item whose first shown thing is a box shows it in place of its
+    bullet, as GitHub does, and a loose Markdown list's box is put in the paragraph after it, beside
+    its words, rather than on a line of its own. A footnote's link back, as commonmark, GitHub,
+    pandoc and kramdown mark one, shows ↑ for its ↩, which Android's fonts draw as an emoji even
+    with U+FE0E after it, and keeps its `aria-label`. An author's own characters stay as they are.
+    Comments go, and so does a `dir` but `ltr`, `rtl` or `auto`, or a `lang` that isn't a language
+    tag. SVG and MathML, and HTML inside them, say their namespace, so XHTML draws them.
   - A link to the web or an email address stays one, though kendai doesn't follow it (see
     [Books stay offline](#books-stay-offline)). One to a place in the document, by its id, escaped
     or not, or through the document's own name, points at that place in its chapter, with the id
@@ -202,28 +202,30 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     drawing it holds, parsed as a page is but with no more than 25,000 elements, copied through the
     same lists as a page's drawings, without pictures from files, with its own styles kept as a
     page's are, and written as XML a reader's parser reads, of 16 MB at most, whose sheets, as that
-    parser reads them, fetch nothing. It's made once, as it's found, and kept until it's packed,
-    up to 32 MB of drawings in all, each written no bigger than what's left of those, so one past
-    them isn't made in full only to be left out. One that draws nothing, as one whose `<svg>` is only in a
-    comment, or is bigger, or past those 32 MB, leaves its words. A `data:` picture stays if it's a
-    PNG, JPEG, GIF, WebP or BMP, which only show themselves, but not an SVG one, which could fetch
+    parser reads them, fetch nothing. It's made once, as it's found, and kept until it's packed, up
+    to 32 MB of drawings in all, each written no bigger than what's left of those, so one past them
+    isn't made in full only to be left out. One that draws nothing, as one whose `<svg>` is only in
+    a comment, or is bigger, or past those 32 MB, leaves its words. A `data:` picture stays if it's
+    a PNG, JPEG, GIF, WebP or BMP, which only show themselves, but not an SVG one, which could fetch
     others. Any other, as one on the web or one that can't be found, leaves its words.
   - Kendai's own style colours links in the seal's colour, as on the light themes, where Readium
-    colours links only while it overrides a book's colours, on dark pages and in e-ink.
+    colours links only while it overrides a book's colours, on dark pages and in e-ink. It's a touch
+    darker, `#A43D29`, so it keeps 4.5:1 on Sepia's page (4.7:1) as well as Paper's (5.6:1), where
+    the seal is 4.49:1.
   - The page's style sheets, apart from one for print alone, one in another language or one in a
-    template, each go into a file of their own, which every chapter links after kendai's style
-    sheet (`DocumentStyles`), so a page's own link colours still win. One for other media is kept
-    for them, in `@media`. A linked style sheet stays unread. `@import` rules go, and each `url()` but one of
-    those `data:` pictures or a place in the page becomes `none`, as a `data:` font does. A sheet or
-    a style attribute that would still fetch something goes whole, read as CSS reads it, its
-    escapes as `\75 rl(` is `url(` and its line breaks, so an escape before a CRLF can't hide one.
-    Every `url(` in it is judged on its own, in a string or a comment too, where it could start a
-    string that hides the next, and its target is read after CSS's own spaces only, not a vertical
+    template, each go into a file of their own, which every chapter links after kendai's style sheet
+    (`DocumentStyles`), so a page's own link colours still win. One for other media is kept for
+    them, in `@media`. A linked style sheet stays unread. `@import` rules go, and each `url()` but
+    one of those `data:` pictures or a place in the page becomes `none`, as a `data:` font does. A
+    sheet or a style attribute that would still fetch something goes whole, read as CSS reads it,
+    its escapes as `\75 rl(` is `url(` and its line breaks, so an escape before a CRLF can't hide
+    one. Every `url(` in it is judged on its own, in a string or a comment too, where it could start
+    a string that hides the next, and its target is read after CSS's own spaces only, not a vertical
     tab. An attribute's value, a style's or any of a drawing's, is read as XML will read it first,
-    its tabs and line breaks as spaces, and what the book holds is what was checked. A sheet is
-    read without the control characters XML refuses, as a drawing is written without them, so
-    `u`, U+0001, `rl(` can't become `url(` once it's written. A drawing's sheet is its text and
-    CDATA, as XML reads it, without its comments.
+    its tabs and line breaks as spaces, and what the book holds is what was checked. A sheet is read
+    without the control characters XML refuses, as a drawing is written without them, so `u`,
+    U+0001, `rl(` can't become `url(` once it's written. A drawing's sheet is its text and CDATA, as
+    XML reads it, without its comments.
   - Each sheet being a file of its own, or a `<style>` of its own in a drawing, none can run into
     the next, so pieces that each pass can't make `url(` together, as `\75` at the end of one and
     `rl(` at the start of the next would, and an unclosed comment, string or block, or a `url(`
@@ -260,20 +262,20 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     200 characters, so links written for GitHub land.
   - Reading a document tells how far it's got before it reads the file, once it has, and once it's
     decoded it, as commonmark reads Markdown, every 64K characters of paragraphs as it reads their
-    words, and as it writes it as HTML, every thousand elements as jsoup parses the page, as it's copied and
-    as its ids are made, every thousand steps as its headings, leaves and links are gone through,
-    every ten thousand parts of each chapter as it's checked as
-    XML, every 64K characters of a style sheet, a drawing, a chapter or the attributes being
-    copied, and every megabyte as the book is packed, so a long one shows its progress, and Cancel
-    stops it within a second or so: each report is a moment it can stop at. A 12 MB drawing of
-    20,000 paths, a page with a 9 MB style sheet, 12 MB of Markdown in paragraphs of a thousand
-    characters, a page of 110,000 links to a place in it and one of 25,000 sections whose links
-    lead nowhere each do at most about 100 ms of work between reports on the JVM the first time,
-    where the last three did up to 300 ms before their walks reported, and a cancelled conversion
-    lets go of the converted books' lock as soon. A big sheet is read a character at a time, and
-    looked through for what fetches with `indexOf`, as a regular expression that finds nothing in
-    megabytes takes a while and can't tell how far it's got. The tests count the converting thread's own time, so a busy
-    machine or the JVM collecting garbage doesn't fail them.
+    words, and as it writes it as HTML, every thousand elements as jsoup parses the page, as it's
+    copied and as its ids are made, every thousand steps as its headings, leaves and links are gone
+    through, every ten thousand parts of each chapter as it's checked as XML, every 64K characters
+    of a style sheet, a drawing, a chapter or the attributes being copied, and every megabyte as the
+    book is packed, so a long one shows its progress, and Cancel stops it within a second or so:
+    each report is a moment it can stop at. A 12 MB drawing of 20,000 paths, a page with a 9 MB
+    style sheet, 12 MB of Markdown in paragraphs of a thousand characters, a page of 110,000 links
+    to a place in it and one of 25,000 sections whose links lead nowhere each do at most about 100
+    ms of work between reports on the JVM the first time, where the last three did up to 300 ms
+    before their walks reported, and a cancelled conversion lets go of the converted books' lock as
+    soon. A big sheet is read a character at a time, and looked through for what fetches with
+    `indexOf`, as a regular expression that finds nothing in megabytes takes a while and can't tell
+    how far it's got. The tests count the converting thread's own time, so a busy machine or the JVM
+    collecting garbage doesn't fail them.
 - **The page reader** shows a book of fixed pages, a PDF's or a comic's pictures, behind one
   interface (`PagedBook`): its pages counted from 0, each drawn to the size it's shown at, whole or
   only its part on the screen. A PDF scrolls down the screen in a lazy column of rows, one page or
@@ -458,23 +460,25 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   bundle (LZ4, Little CMS, Protocol Buffers and a few JavaScript helpers).
 - **While a book opens,** the reader shows its title, as the library has it, and Back at once
   (`OpeningBook`), over the page being made ready, until Readium has the page on the screen, as its
-  controller says. The title stays the library's once the book is open, rather than the one the
-  book gives itself, and on the screen that says why a book can't be opened, whose words name its
-  file. The page underneath is hidden from screen readers until then, as well as from
-  taps. If it's still opening after 300 ms, it says it's getting ready, which a screen reader says
-  politely, with a line as far as converting it has got, to a hundredth, or a tenth in e-ink mode
-  so the screen redraws less, while it's being converted. Back stops the conversion. Readium's
-  reader says nothing of a page it can't load, so the start of the page the book opens at is read
-  first: a book saved at a page that's missing or can't be read opens at its first page that can,
-  and one none of whose pages can be read says it's damaged; one whose page fails
-  further in as Readium loads it, as its files tell (`BookFiles`), does too, if that's before
-  Readium has said where it is. A garbled chapter can still leave Readium silent, as when the
-  WebView shows an XML error page in place of running Readium's scripts, so if Readium hasn't the
-  page on the screen 30 s after it started making it, the reader says it's taking longer than it
-  should and the book may be damaged, with Back, and goes on waiting: if the page comes, it shows as
-  usual. A big page can take ten seconds to lay out on a slow phone, so that's no sooner. If the
-  WebView's renderer dies, kendai goes with it: Readium doesn't handle that.
-  A converted book kept from before opens in Readium in tens of milliseconds, and its
+  controller says. The title stays the library's once the book is open, rather than the one the book
+  gives itself, in the page reader too, and on the screen that says why a book can't be opened,
+  whose words name its file. The page underneath is hidden from screen readers until then, as well
+  as from taps. If it's still opening after 300 ms, it says it's getting ready, which a screen
+  reader says politely, with a line as far as converting it has got, to a hundredth, or a tenth in
+  e-ink mode so the screen redraws less, while it's being converted. Back stops the conversion.
+  Readium's reader says nothing of a page it can't load, so the start of the page the book opens at
+  is read first: a book saved at a page that's missing or can't be read opens at its first page that
+  can, and one none of whose pages can be read says it's damaged; one whose page fails further in as
+  Readium loads it, as its files tell (`BookFiles`), does too, if that's before Readium has said
+  where it is. A garbled chapter can still leave Readium silent, as when the WebView shows an XML
+  error page in place of running Readium's scripts, so if Readium hasn't the page on the screen
+  after making it for 30 s while the reader is on the screen, the reader says it's taking longer
+  than it should and the book may be damaged, with Back, and goes on waiting: if the page comes, it
+  shows as usual. The reader's view model keeps the wait, counted a second at a time while the
+  screen is started (`LifecycleStartEffect`), so turning the phone doesn't start it again and time
+  in the background doesn't count. A big page can take ten seconds to lay out on a slow phone, so
+  that's no sooner. If the WebView's renderer dies, kendai goes with it: Readium doesn't handle
+  that. A converted book kept from before opens in Readium in tens of milliseconds, and its
   positions take tens more; the contents look each line's chapter up rather than searching the
   reading order, as a document's hundreds of chapters made that slow. The rest is the WebView
   starting and Readium laying out the chapter.
@@ -487,16 +491,21 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   also never destroy their WebViews, which can go on loading a page after the reader has gone, so
   the book's files answer with an error once it's closed, where a closed ZIP would crash kendai. If
   the Compose navigators let kendai down, the fragment navigators can be hosted after all.
-- **Chapters as Readium needs them:** each chapter is changed a little as it's served to Readium,
-  in one pass (`asServed`). Each byte is read as a letter of Latin-1 and written back the same, so
-  a chapter in UTF-8, or any encoding that writes its tags in ASCII, keeps every other byte.
+- **Chapters as Readium needs them:** each chapter is changed a little as it's served to Readium, in
+  one pass (`asServed`). A chapter is a file the book's manifest says is HTML, as Readium's reader
+  tells which files to write into, or, if the manifest doesn't say what it is, one whose name does,
+  so the changes wrap the container the publication is built with (`onCreatePublication`), where the
+  manifest is at hand. Each byte is read as a letter of Latin-1 and written back the same, so a
+  chapter in UTF-8, or any encoding that writes its tags in ASCII, keeps every other byte.
 - **Chapters without a head:** Readium 3.4.0 writes its look into a chapter's head as it serves
   it, and gives up on a chapter without one, so its page stays blank and never says where it is. A
-  chapter needs a head to be valid, but browsers show one without, so such books are about. A
-  chapter with no head is given an empty one just after its html tag, or at its start if it has
-  none (`withHead`); a header isn't a head. Readium also needs the html and body tags, for its
-  settings and the text's direction, so a chapter without those still doesn't show, and the reader
-  says after 30 s that the book may be damaged.
+  chapter needs a head to be valid, but browsers show one without, so such books are about.
+  Readium looks for exactly `</head>`, in any case, so a chapter without one, as one with
+  `<head/>`, `</head >` or, in HTML, a head never closed, is given an empty head just after its
+  html tag, which changes nothing it shows (`withHead`); a header isn't a head. Readium also needs
+  the html and body tags, for its settings and the text's direction, so a chapter without an html
+  tag stays as it is, as a head at its start would come before an XML declaration and spoil it, and
+  still doesn't show, and the reader says after 30 s that the book may be damaged.
 - **Links on dark pages and in e-ink:** overriding a book's colours, Readium 3.4.0 gives links the
   text's colour and links already followed the page's, so they vanish; and a link counts as
   followed once Readium has the chapter it goes to ready. Each chapter's body is given the link

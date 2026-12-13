@@ -74,6 +74,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.readium.navigator.web.fixedlayout.FixedWebGoLocation
 import org.readium.navigator.web.fixedlayout.FixedWebRenditionFactory
 import org.readium.navigator.web.fixedlayout.FixedWebRenditionState
@@ -145,6 +146,11 @@ sealed interface ReaderUiState {
         val volumeTurnsPages: Boolean = true,
         /** Whether the book opened at its end, and is still there: it offers to start again. */
         val startAgain: Boolean = false,
+        /**
+         * Whether Readium has taken far longer to show the book's page than any page takes, which
+         * says the book may be damaged: Readium says nothing of a page it can't show.
+         */
+        val late: Boolean = false,
     ) : ReaderUiState {
         /** Whether the book scrolls now: e-ink turns pages, whatever was chosen. */
         val scrolling: Boolean
@@ -246,6 +252,9 @@ class ReaderViewModel(
 
     /** Whether the reader has said where the book is yet: the first place says if it's the end. */
     private var located = false
+
+    /** Whether the reader is on the screen, the only time the wait for Readium's page counts. */
+    private val started = MutableStateFlow(false)
 
     /** The search in the book, which lists what's found as it's found. */
     val search =
@@ -349,6 +358,11 @@ class ReaderViewModel(
                 )
                 .following(choices.defaults)
         if (start != null) viewModelScope.launch { failOnceUnreadable(start) }
+        // The wait is kept here, where turning the phone doesn't start it again.
+        viewModelScope.launch {
+            if (waitedOnScreen(started, LATE_AFTER_MILLIS) { located })
+                reading { it.copy(late = true) }
+        }
         listMarks(opened, resources, bookPages)
     }
 
@@ -589,6 +603,14 @@ class ReaderViewModel(
             // Finding each find's chapter in a long book's contents is work for a background
             // thread.
             .flowOn(Dispatchers.Default)
+    }
+
+    /**
+     * The reader came on the screen, or went off it ([shown]): as kendai goes into the background
+     * or comes back, or as the phone turns.
+     */
+    fun onScreen(shown: Boolean) {
+        started.value = shown
     }
 
     /** Saves the place now, as when kendai goes into the background. */
@@ -865,8 +887,37 @@ private fun foundRowOf(found: Found, contents: List<ContentsItem>, pages: Pages)
         snippet = found.snippet,
     )
 
+/**
+ * Whether [millis] have gone by while [started], before [there]: counted a second at a time, only
+ * while [started] is true, as the reader is on the screen, so time in the background doesn't count,
+ * nor does a second the reader leaves in. False as soon as it's [there].
+ */
+private suspend fun waitedOnScreen(
+    started: StateFlow<Boolean>,
+    millis: Long,
+    there: () -> Boolean,
+): Boolean {
+    var waited = 0L
+    while (waited < millis && !there()) {
+        started.first { it }
+        if (withTimeoutOrNull(WAIT_STEP_MILLIS) { started.first { !it } } == null) {
+            waited += WAIT_STEP_MILLIS
+        }
+    }
+    return !there()
+}
+
 /** The key the jumps Back can undo are kept under. */
 private const val KEPT_JUMPS = "jumps"
+
+/**
+ * How long Readium can take to make a book's page ready, while the reader is on the screen, before
+ * the reader says the book may be damaged: far longer than any page takes, even on a slow device.
+ */
+private const val LATE_AFTER_MILLIS = 30_000L
+
+/** How the wait for Readium's page is counted: a second at a time. */
+private const val WAIT_STEP_MILLIS = 1_000L
 
 /**
  * How finely the reader shows how far converting a book has got: to a hundredth, or a tenth in

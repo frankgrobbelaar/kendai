@@ -19,7 +19,8 @@ object Samples {
      * An EPUB 3 with a title, an author, a series and a cover, and, if it's [locked], the licence a
      * book locked with Readium's own DRM, LCP, carries. A [fixed] one is laid out in fixed pages,
      * as a picture book is, read right to left if it's [rightToLeft]. Each of its [chapters] is the
-     * body of a page of its own, in reading order: the first is text.xhtml, the next text2.xhtml.
+     * body of a page of its own, in reading order: the first is text.xhtml, the next text2.xhtml,
+     * or text.xml and text2.xml if that's their [extension].
      */
     fun epub(
         file: File,
@@ -30,8 +31,10 @@ object Samples {
         fixed: Boolean = false,
         rightToLeft: Boolean = false,
         chapters: List<String> = listOf("<h1>Loomings</h1><p>Call me Ishmael.</p>"),
+        extension: String = "xhtml",
     ): File {
-        val pages = chapters.indices.map { if (it == 0) "text.xhtml" else "text${it + 1}.xhtml" }
+        val pages =
+            chapters.indices.map { if (it == 0) "text.$extension" else "text${it + 1}.$extension" }
         val layout = if (fixed) """<meta property="rendition:layout">pre-paginated</meta>""" else ""
         val direction = if (rightToLeft) " page-progression-direction=\"rtl\"" else ""
         val coverItem =

@@ -63,7 +63,7 @@ import kotlinx.coroutines.delay
 internal fun OpeningOver(
     opening: String?,
     progress: Float?,
-    makingPage: Boolean,
+    late: Boolean,
     eink: Boolean,
     onBack: () -> Unit,
     page: @Composable () -> Unit,
@@ -71,7 +71,7 @@ internal fun OpeningOver(
     Box(Modifier.fillMaxSize()) {
         val hidden = if (opening != null) Modifier.clearAndSetSemantics {} else Modifier
         Box(Modifier.fillMaxSize().then(hidden)) { page() }
-        if (opening != null) OpeningBook(opening, progress, makingPage, eink, onBack)
+        if (opening != null) OpeningBook(opening, progress, late, eink, onBack)
     }
 }
 
@@ -79,14 +79,14 @@ internal fun OpeningOver(
  * A book opening: its [title] and the way back at once, and, if it's still opening a moment later,
  * that it's getting ready, said by a screen reader as it comes, with how far converting it has got,
  * if it's being converted. It covers the page being made ready under it, taps and all. If Readium
- * is still [makingPage] long after it started, it says the book may be damaged, with Back, and goes
- * on waiting: Readium says nothing of a page it can't show.
+ * is [late] with the page, as the reader tells, it says the book may be damaged, with Back, and
+ * goes on waiting: Readium says nothing of a page it can't show.
  */
 @Composable
 internal fun OpeningBook(
     title: String,
     progress: Float?,
-    makingPage: Boolean,
+    late: Boolean,
     eink: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -95,13 +95,6 @@ internal fun OpeningBook(
     LaunchedEffect(Unit) {
         delay(GETTING_READY_AFTER_MILLIS)
         waited = true
-    }
-    var late by remember { mutableStateOf(false) }
-    LaunchedEffect(makingPage) {
-        if (makingPage) {
-            delay(LATE_AFTER_MILLIS)
-            late = true
-        }
     }
     val colors = MaterialTheme.colorScheme
     Column(
@@ -188,11 +181,6 @@ private fun GettingReady(
  */
 private const val GETTING_READY_AFTER_MILLIS = 300L
 
-/**
- * How long Readium can take to make a book's page ready before the reader says the book may be
- * damaged: far longer than any page takes, even on a slow device.
- */
-private const val LATE_AFTER_MILLIS = 30_000L
 private const val FADE_MILLIS = 200
 
 /**

@@ -688,11 +688,12 @@ private const val IN_FRAGMENT =
 /**
  * Kendai's few styles for what documents hold and books rarely do: links in the seal's colour, as
  * the light themes would have them, where Readium colours links only while it overrides a book's
- * colours (dark pages and e-ink); tables and code; an old page's centred blocks; and a task's box,
- * a tick drawn in it if it's done, each a line the page's colour, in place of its item's bullet.
+ * colours (dark pages and e-ink), a touch darker so they keep 4.5:1 on Sepia's page as on Paper's;
+ * tables and code; an old page's centred blocks; and a task's box, a tick drawn in it if it's done,
+ * each a line the page's colour, in place of its item's bullet.
  */
 private const val DOCUMENT_STYLE =
-    """a { color: #a9402b; }
+    """a { color: #a43d29; }
 table { border-collapse: collapse; margin: 1em 0; }
 th, td { border: 1px solid currentColor; padding: 0.25em 0.5em; text-align: start; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
