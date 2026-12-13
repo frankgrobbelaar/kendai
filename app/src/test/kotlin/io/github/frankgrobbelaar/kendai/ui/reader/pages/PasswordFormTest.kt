@@ -1,5 +1,10 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import android.text.InputType
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -15,8 +20,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.core.view.ViewCompat
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,8 +39,11 @@ class PasswordFormTest {
     /** The passwords tried, and Back, in order. */
     private val asked = mutableListOf<String>()
 
+    private lateinit var view: View
+
     private fun show(wrong: Boolean = false, trying: Boolean = false) {
         compose.setContent {
+            view = LocalView.current
             KendaiTheme {
                 PasswordForm(
                     name = "Taxes.pdf",
@@ -84,6 +95,35 @@ class PasswordFormTest {
     }
 
     @Test
+    fun `the password isn't given to accessibility services while it's hidden, only once shown`() {
+        show()
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextInput("open sesame")
+
+        val (text, isPassword) = accessibilityText()
+        assertFalse(text, text.contains("open sesame"))
+        assertTrue(isPassword)
+        val semantics = field.fetchSemanticsNode().config
+        assertFalse(semantics[SemanticsProperties.EditableText].text.contains("open sesame"))
+
+        compose.onNodeWithContentDescription("Show password").performClick()
+
+        assertEquals("open sesame", accessibilityText().first)
+    }
+
+    @Test
+    fun `the keyboard is asked for a password's keys, so it neither learns nor corrects it`() {
+        show()
+
+        val asked = editorInfo()
+
+        val kind = asked.inputType and (InputType.TYPE_MASK_CLASS or InputType.TYPE_MASK_VARIATION)
+        assertEquals(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, kind)
+        assertEquals(0, asked.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        assertEquals(EditorInfo.IME_ACTION_GO, asked.imeOptions and EditorInfo.IME_MASK_ACTION)
+    }
+
+    @Test
     fun `a wrong password says so, and nothing's tried again while one is being tried`() {
         show(wrong = true, trying = true)
 
@@ -120,5 +160,25 @@ class PasswordFormTest {
         restoration.emulateSavedInstanceStateRestore()
 
         compose.onNodeWithText("Open").assertIsNotEnabled()
+    }
+
+    /**
+     * What accessibility services are given of the field: its text, and whether it's a password.
+     */
+    private fun accessibilityText(): Pair<String, Boolean> {
+        val id = compose.onNode(hasSetTextAction()).fetchSemanticsNode().id
+        val provider =
+            checkNotNull(
+                ViewCompat.getAccessibilityDelegate(view)?.getAccessibilityNodeProvider(view)
+            )
+        val info = checkNotNull(provider.createAccessibilityNodeInfo(id))
+        return info.text?.toString().orEmpty() to info.isPassword
+    }
+
+    /** What the field, which has the keyboard up for it at once, asks of the keyboard. */
+    private fun editorInfo(): EditorInfo {
+        val info = EditorInfo()
+        compose.runOnIdle { checkNotNull(view.onCreateInputConnection(info)) }
+        return info
     }
 }

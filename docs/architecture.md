@@ -322,15 +322,17 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   the top of that page.
 - **A PDF locked with a password** asks for it as it opens, in a sheet over its desk
   (`PasswordSheet`), and says so if the one typed isn't it. That goes as the next is tried, and
-  comes back if it's wrong too, so TalkBack says it again. The password goes from the field
-  straight to PDFium to open the PDF, and with it the outline, which is read from a second opening
-  of the file; it isn't kept anywhere, not in the reader's state, its saved state or the
-  database, nor logged, and the field isn't saved either, so it's empty again whenever the screen
-  is made anew, as when the phone turns or Android stops kendai. Once the PDF is open nothing
-  needs the password again: its pages, text, thumbnails, search and read-aloud all come from the
-  document PDFium has open, so reopening the PDF asks again. Converting a locked PDF still says
-  it's locked: a job is kept in Jobs's journal and can start again after a restart, with no one
-  there to ask.
+  comes back if it's wrong too, so TalkBack says it again. While the password is hidden,
+  accessibility services get a dot for each letter, as from Android's own password fields, and only
+  the eye shows them the password; the keyboard is asked for a password's keys, so it doesn't learn
+  the password or correct it. The password goes from the field straight to PDFium to open the PDF,
+  and with it the outline, which is read from a second opening of the file; it isn't kept anywhere,
+  not in the reader's state, its saved state or the database, nor logged, and the field isn't saved
+  either, so it's empty again whenever the screen is made anew, as when the phone turns or Android
+  stops kendai. Once the PDF is open nothing needs the password again: its pages, text, thumbnails,
+  search and read-aloud all come from the document PDFium has open, so reopening the PDF asks again.
+  Converting a locked PDF still says it's locked: a job is kept in Jobs's journal and can start
+  again after a restart, with no one there to ask.
 - **Why kendai's own page reader:** Readium's PDF and image navigators are fragments, which the
   single Compose activity can't host cleanly (see below); the PDF one shows no spreads and can't
   keep the zoom and the spot on the page, and its PDFium adapter comes from JitPack. Drawing pages

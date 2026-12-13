@@ -33,10 +33,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
@@ -135,7 +138,8 @@ internal fun PasswordForm(
 /**
  * The [password]'s field, under "Password", with the keyboard up for it at once, its own key
  * opening the PDF by [onDone]. The letters are hidden as they're typed, each shown a moment, unless
- * the eye shows them all. The label is part of the field, so TalkBack knows the field by it.
+ * the eye shows them all. The label is part of the field, so TalkBack knows the field by it. The
+ * keyboard is asked for a password's keys, so it doesn't learn the password or correct it.
  */
 @Composable
 private fun PasswordField(password: TextFieldState, onDone: () -> Unit) {
@@ -143,15 +147,26 @@ private fun PasswordField(password: TextFieldState, onDone: () -> Unit) {
     var shown by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(focus) { focus.requestFocus() }
+    // Accessibility services get dots for a hidden password, as from Android's own password
+    // fields, rather than the password itself; TalkBack can still type in it and move through it.
+    val dots = if (shown) null else AnnotatedString(DOT.repeat(password.text.length))
     BasicSecureTextField(
         state = password,
         textObfuscationMode =
             if (shown) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+        keyboardOptions =
+            KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Go,
+            ),
         onKeyboardAction = { onDone() },
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        modifier =
+            Modifier.fillMaxWidth()
+                .focusRequester(focus)
+                .then(if (dots == null) Modifier else Modifier.semantics { editableText = dots }),
         decorator = { field ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -179,3 +194,6 @@ private fun PasswordField(password: TextFieldState, onDone: () -> Unit) {
         },
     )
 }
+
+/** What a hidden password's letters are each read as. */
+private const val DOT = "\u2022"
