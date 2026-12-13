@@ -723,13 +723,14 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   the folder view from the copies' paths, and the home page from Room's most recently added. The
   folder view has a tab for each place the library has folders on (`Place`): the device, then each
   server in the order it was added, named as it is now. Each holds only its own folders and counts
-  only their books, and a server's top folder in the library is its tab's top. Settings › Library
-  folders has a section for each place the same way. Home's offer to add a server comes in above
-  its first book: a home page at its top moves up to show it, and one scrolled down stays put. Once
-  a server's folders are chosen, a snackbar counts its books as they're found, each book once
-  however many folders it's in, and stays until ten seconds after the look ends. A screen reader
-  hears it twice: that books are being found, as it comes into sight (its pane title, as a live
-  region says only how it changes), then how many were.
+  only their books, each once however many copies of it there are, as every count of books does, and
+  a server's top folder in the library is its tab's top. Settings › Library folders has a section
+  for each place the same way. Home's offer to add a server comes in above its first book: a home
+  page at its top moves up to show it, and one scrolled down stays put. Once a server's folders are
+  chosen, a snackbar counts its books as they're found, each book once however many folders it's in,
+  and stays until ten seconds after the look ends. A screen reader hears it twice: that books are
+  being found, as it comes into sight (its pane title, as a live region says only how it changes),
+  then how many were.
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to

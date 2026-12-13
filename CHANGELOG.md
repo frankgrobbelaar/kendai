@@ -27,6 +27,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   share, takes its folders out of the library, after saying how many books leave with them; a book
   that's also in another library folder stays, and a new share goes on to choosing folders on it.
   Opening a server's book comes next.
+- Folders and Settings › Library folders count each book once, however many copies of it a
+  folder holds.
 
 ## 0.14.0 - 2026-12-13
 

@@ -184,8 +184,11 @@ internal fun itemOf(shelved: ShelvedBook, coverOf: (String) -> File, where: Stri
 /** The name of the folder a book's file is in, which recently added shows. */
 internal fun folderNameOf(path: String): String = nameOf(parentOf(path))
 
-private fun countOf(books: List<ShelvedBook>) =
-    BookCount(books.size, books.map { it.book.kind }.distinct().singleOrNull())
+/** How many books there are among [copies], each once however many copies of it there are. */
+private fun countOf(copies: List<ShelvedBook>): BookCount {
+    val books = copies.map { it.book }.distinctBy { it.fingerprint }
+    return BookCount(books.size, books.map { it.kind }.distinct().singleOrNull())
+}
 
 private fun orderOf(sort: SortBy): Comparator<BookItem> =
     when (sort) {

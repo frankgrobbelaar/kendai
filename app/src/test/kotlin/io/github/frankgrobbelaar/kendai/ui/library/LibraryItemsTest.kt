@@ -24,10 +24,11 @@ class LibraryItemsTest {
         format: BookFormat = BookFormat.Epub,
         size: Long = 520_000,
         addedAt: Long = 0,
+        fingerprint: String = path,
     ) =
         ShelvedBook(
             BookEntity(
-                fingerprint = path,
+                fingerprint = fingerprint,
                 title = title,
                 author = author,
                 series = "",
@@ -149,6 +150,29 @@ class LibraryItemsTest {
             listOf(Crumb("Comics", "server:nas/Comics")),
             shelfOf(everywhere, roots, onNas, "server:nas/Comics", SortBy.Title) { File(it) }
                 .crumbs,
+        )
+    }
+
+    @Test
+    fun `a book in two places is counted once, wherever a count says books`() {
+        val comics =
+            listOf(
+                shelved("server:nas/Comics/Nemo.cbz", "Little Nemo", format = BookFormat.Cbz),
+                shelved(
+                    "server:nas/Linked Comics/Nemo.cbz",
+                    "Little Nemo",
+                    format = BookFormat.Cbz,
+                    fingerprint = "server:nas/Comics/Nemo.cbz",
+                ),
+                shelved("server:nas/Comics/Krazy Kat.cbz", "Krazy Kat", format = BookFormat.Cbz),
+            )
+        val roots = listOf("server:nas")
+        val twoComics = BookCount(2, BookKind.Comic)
+
+        assertEquals(twoComics, libraryFoldersOn(comics, roots, onNas).single().count)
+        assertEquals(
+            twoComics,
+            shelfOf(comics, roots, onNas, null, SortBy.Title) { File(it) }.count,
         )
     }
 
