@@ -2,12 +2,15 @@ package io.github.frankgrobbelaar.kendai.library
 
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import io.github.frankgrobbelaar.kendai.files.parentOf
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +28,48 @@ class LibraryDatabaseTest {
     fun forget() {
         application.deleteDatabase(NAME)
     }
+
+    @Test
+    fun `the books under a path are counted through the copies' key, whatever their names`() =
+        runTest {
+            // Asked on Room's threads, and while the plans are asked for.
+            val asked = CopyOnWriteArrayList<Pair<String, List<Any?>>>()
+            val database =
+                Room.inMemoryDatabaseBuilder(application, LibraryDatabase::class.java)
+                    .setQueryCallback(
+                        { sql, args -> if (sql.startsWith("SELECT COUNT")) asked += sql to args },
+                        Runnable::run,
+                    )
+                    .build()
+            try {
+                val library = database.library()
+                val paths =
+                    listOf(
+                        "server:nas/\uD83D\uDCDA Comics/Nemo.cbz",
+                        "server:nas/Books/Typee.epub",
+                        "server:nasty/Dune.epub",
+                    )
+                for (path in paths) library.putCopy(CopyEntity(path, path, parentOf(path), 1, 1))
+
+                assertEquals(2, library.booksUnder("server:nas/"))
+                assertEquals(2, library.countUnder("server:nas/").first())
+
+                val plans = asked.map { (sql, args) -> planOf(database, sql, args) }
+                assertTrue(plans.size >= 2)
+                for (plan in plans) assertTrue(plan, "(path>? AND path<?)" in plan)
+            } finally {
+                database.close()
+            }
+        }
+
+    /** How SQLite goes about answering [sql] asked with [args]. */
+    private fun planOf(database: LibraryDatabase, sql: String, args: List<Any?>): String =
+        database.openHelper.writableDatabase
+            .query("EXPLAIN QUERY PLAN $sql", args.toTypedArray())
+            .use { cursor ->
+                generateSequence { cursor.takeIf { it.moveToNext() }?.getString(DETAIL) }
+                    .joinToString("; ")
+            }
 
     @Test
     fun `0_8_0's database keeps its books, places and bookmarks, and has no highlights yet`() =
@@ -118,6 +163,9 @@ class LibraryDatabaseTest {
 
     private companion object {
         const val NAME = "library"
+
+        /** The column of a query plan saying what each step does. */
+        const val DETAIL = 3
 
         /** Where Room writes the database's schema for each version, from the app's folder. */
         val SCHEMAS = File("schemas/io.github.frankgrobbelaar.kendai.library.LibraryDatabase")

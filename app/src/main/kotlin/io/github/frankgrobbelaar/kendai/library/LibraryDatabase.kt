@@ -103,6 +103,9 @@ data class FolderEntity(@PrimaryKey val path: String, val addedAt: Long)
 /** A book, with where one of its files is. */
 data class ShelvedBook(@Embedded val book: BookEntity, val path: String)
 
+/** Unicode's last character, which sorts after any a path holds. */
+private const val PAST_ANY = "\uDBFF\uDFFF"
+
 @Dao
 abstract class LibraryDao {
     @Query("SELECT path FROM folders ORDER BY path") abstract fun folders(): Flow<List<String>>
@@ -138,27 +141,30 @@ abstract class LibraryDao {
     @Query("SELECT fingerprint FROM books WHERE NOT partial")
     abstract suspend fun wholeFingerprints(): List<String>
 
+    // The paths that start with a prefix are a range of them, from the prefix up to the prefix and
+    // the last character there is, so the copies' key finds them without reading every copy.
+
     /** How many books have a file whose path starts with [prefix], as they change. */
-    @Query(
-        "SELECT COUNT(DISTINCT fingerprint) FROM copies " +
-            "WHERE substr(path, 1, length(:prefix)) = :prefix"
-    )
-    abstract fun countUnder(prefix: String): Flow<Int>
+    fun countUnder(prefix: String): Flow<Int> = countBetween(prefix, prefix + PAST_ANY)
 
     /** How many books have a file whose path starts with [prefix]. */
-    @Query(
-        "SELECT COUNT(DISTINCT fingerprint) FROM copies " +
-            "WHERE substr(path, 1, length(:prefix)) = :prefix"
-    )
-    abstract suspend fun booksUnder(prefix: String): Int
+    suspend fun booksUnder(prefix: String): Int = booksBetween(prefix, prefix + PAST_ANY)
 
     /** How many books have files only where paths start with [prefix], and none anywhere else. */
+    suspend fun booksOnlyUnder(prefix: String): Int = booksOnlyBetween(prefix, prefix + PAST_ANY)
+
+    @Query("SELECT COUNT(DISTINCT fingerprint) FROM copies WHERE path >= :from AND path < :to")
+    protected abstract fun countBetween(from: String, to: String): Flow<Int>
+
+    @Query("SELECT COUNT(DISTINCT fingerprint) FROM copies WHERE path >= :from AND path < :to")
+    protected abstract suspend fun booksBetween(from: String, to: String): Int
+
     @Query(
-        "SELECT COUNT(DISTINCT fingerprint) FROM copies " +
-            "WHERE substr(path, 1, length(:prefix)) = :prefix AND fingerprint NOT IN " +
-            "(SELECT fingerprint FROM copies WHERE substr(path, 1, length(:prefix)) != :prefix)"
+        "SELECT COUNT(DISTINCT fingerprint) FROM copies WHERE path >= :from AND path < :to " +
+            "AND fingerprint NOT IN " +
+            "(SELECT fingerprint FROM copies WHERE path < :from OR path >= :to)"
     )
-    abstract suspend fun booksOnlyUnder(prefix: String): Int
+    protected abstract suspend fun booksOnlyBetween(from: String, to: String): Int
 
     /**
      * Adds [book] unless it's known, and says whether it was new. A book known only in part takes
