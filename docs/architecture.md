@@ -673,14 +673,15 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   when kendai opens walks only the device, and leaves every server's books as they were. A server
   that can't be reached keeps its books, and so does one that stops answering part-way, when a book
   won't open or the connection's lost reading one (`ConnectionLost`, which a server's file throws
-  only for the connection dropping or timing out, as `smbIo` and `sftpIo` sort them): its other
-  folders and books aren't tried in the same look, as each would wait out the timeout. A file that
-  won't read, as a locked or damaged one, or one sshj loses track of, is only that file's failure:
-  nothing read of it is kept, the books after it are read, and it's tried again next look. A look
-  that fails any other way, as a bug would make it, is logged, and Home's snackbar says kendai
-  couldn't finish looking through the server, or for books, with Try again, until a look through
-  the servers it was looking at finishes (`Library.failed`); it still answers those waiting for it,
-  and the next one runs.
+  only for the connection dropping, being reset or timing out, as `smbIo` and `sftpIo` sort them;
+  once it's lost, `ReadAhead` asks nothing more of the server, each later read failing the same way,
+  and it notes one lost as the file closes too): its other folders and books aren't tried in the
+  same look, as each would wait out the timeout. A file that won't read, as a locked or damaged one,
+  or one sshj loses track of, is only that file's failure: nothing read of it is kept, the books
+  after it are read, and it's tried again next look. A look that fails any other way, as a bug would
+  make it, is logged, and Home's snackbar says kendai couldn't finish looking through the server, or
+  for books, with Try again, until a look through the servers it was looking at finishes
+  (`Library.failed`); it still answers those waiting for it, and the next one runs.
 - **Books on a server** are read where they are, through `Source`, a file read from anywhere in it:
   a `FileSource` on the device, and a server's file through `ReadAhead`, which keeps what's read in
   whole 16 KB pages and reads a page at a miss, then twice as much each time reads run on, so a

@@ -1,6 +1,8 @@
 package io.github.frankgrobbelaar.kendai.files
 
 import java.io.IOException
+import java.net.SocketException
+import net.schmizz.sshj.common.SSHException
 import net.schmizz.sshj.connection.ConnectionException
 import net.schmizz.sshj.sftp.Response
 import net.schmizz.sshj.sftp.SFTPException
@@ -20,6 +22,9 @@ class SftpFailuresTest {
                 SFTPException(Response.StatusCode.CONNECITON_LOST, "Lost"),
                 SFTPException(Response.StatusCode.NO_CONNECTION, "None"),
                 SFTPException("Timeout expired"),
+                // A connection reset or aborted, as when the phone moves from Wi-Fi to mobile data.
+                SSHException(SocketException("Connection reset")),
+                SSHException("Software caused connection abort"),
             )
         for (failure in lost) {
             assertThrows(ConnectionLost::class.java) { sftpIo { throw failure } }

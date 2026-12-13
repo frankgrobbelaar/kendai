@@ -24,7 +24,7 @@ class ReadAhead(
     /**
      * Why reading stopped short, if it has: [TooMuch], or a read that failed, which is noted over
      * it, as then what's read isn't to be trusted as the whole book: the connection lost
-     * ([ConnectionLost]), or the file's own failure.
+     * ([ConnectionLost]), which nothing is noted over, or the file's own failure.
      */
     var failure: IOException? = null
         private set
@@ -104,12 +104,15 @@ class ReadAhead(
         }
     }
 
-    /** Closes the server's file, once however often it's asked, as a reader may close it too. */
+    /**
+     * Closes the server's file, once however often it's asked, as a reader may close it too. A
+     * connection lost as it closes is noted, as one lost reading it is.
+     */
     @Synchronized
     override fun close() {
         if (closed) return
         closed = true
-        source.close()
+        note { source.close() }
     }
 
     /** Whether the [length] bytes at [position] are all held; if so, they're copied to [into]. */
@@ -171,15 +174,26 @@ class ReadAhead(
         asked += length
     }
 
-    /** Runs [read], noting how it failed, if it did, any way but being cancelled. */
+    /**
+     * Runs [read], noting how it failed, if it did. Once the connection's lost, nothing more is
+     * asked of the server: each read fails as the one that found it lost did.
+     */
     private inline fun noting(read: () -> Unit) {
+        dropped?.let { throw it }
+        note(read)
+    }
+
+    /** Runs [action], noting how it failed, if it did, any way but being cancelled. */
+    private inline fun note(action: () -> Unit) {
         try {
-            read()
+            action()
         } catch (e: CancellationException) {
             throw e
         } catch (expected: Exception) {
             // A source's own runtime failure fails the read as much as an I/O one does.
-            throw (expected as? IOException ?: IOException(expected)).also { failure = it }
+            val failed = expected as? IOException ?: IOException(expected)
+            if (failure !is ConnectionLost) failure = failed
+            throw failed
         }
     }
 

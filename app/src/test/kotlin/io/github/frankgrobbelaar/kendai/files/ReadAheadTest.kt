@@ -158,6 +158,33 @@ class ReadAheadTest {
     }
 
     @Test
+    fun `a lost connection stays lost, so later reads fail with it without asking the server`() {
+        var refusing = false
+        val server = CountingSource(bytes) { refusing }
+        val ahead = ReadAhead(server)
+        server.failing = true
+        val lost = assertThrows(ConnectionLost::class.java) { ahead.bytesAt(0, 10) }
+
+        // A read now would fail the file's own way, and say the connection's back.
+        server.failing = false
+        refusing = true
+        assertSame(lost, assertThrows(IOException::class.java) { ahead.bytesAt(2L * MB, 10) })
+        assertSame(lost, ahead.dropped)
+    }
+
+    @Test
+    fun `a connection lost as the file closes is noted as lost`() {
+        val server = CountingSource(bytes)
+        val ahead = ReadAhead(server)
+        ahead.bytesAt(0, 10)
+        server.closeFailure = ConnectionLost("The server stopped answering")
+
+        val lost = assertThrows(ConnectionLost::class.java) { ahead.close() }
+
+        assertSame(lost, ahead.dropped)
+    }
+
+    @Test
     fun `reading from what's held never waits on the server, which is asked between tries`() {
         var inside = false
         val server = CountingSource(bytes, refusing = { inside })

@@ -17,8 +17,8 @@ import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.common.Buffer
 import net.schmizz.sshj.common.DisconnectReason
 import net.schmizz.sshj.common.KeyType
+import net.schmizz.sshj.common.SSHException
 import net.schmizz.sshj.common.SSHRuntimeException
-import net.schmizz.sshj.connection.ConnectionException
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.FileMode
 import net.schmizz.sshj.sftp.RemoteFile
@@ -283,9 +283,9 @@ internal inline fun <T> sftpIo(block: () -> T): T =
         block()
     } catch (e: SFTPException) {
         throw sftpReadFailureOf(e)
-    } catch (e: ConnectionException) {
-        throw ConnectionLost("The connection to the server was lost", e)
-    } catch (e: TransportException) {
+    } catch (e: SSHException) {
+        // A channel closed, a broken transport, or a connection reset or aborted, as when the
+        // phone moves from Wi-Fi to mobile data, which sshj says again for every request after.
         throw ConnectionLost("The connection to the server was lost", e)
     } catch (expected: RuntimeException) {
         throw IOException(expected)

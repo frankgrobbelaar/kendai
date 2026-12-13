@@ -28,6 +28,9 @@ class CountingSource(
     var closes = 0
         private set
 
+    /** What closing it fails with, if anything, as when the connection's lost as it closes. */
+    @Volatile var closeFailure: Exception? = null
+
     override val size: Long = bytes.size.toLong()
 
     override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
@@ -44,5 +47,6 @@ class CountingSource(
 
     override fun close() {
         closes++
+        closeFailure?.let { throw it }
     }
 }
