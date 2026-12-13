@@ -109,6 +109,7 @@ fun ServerFormRoute(
                 onUseShare = viewModel::useShare,
                 onRemove = viewModel::remove,
                 onFolders = { serverId?.let(onFolders) },
+                onChooseOnceSaved = viewModel::chooseOnceSaved,
                 onBack = onBack,
             ),
         modifier = modifier,
@@ -135,12 +136,15 @@ class ServerFormActions(
     val onRemove: () -> Unit,
     /** Editing, chooses the server's folders in the library. */
     val onFolders: () -> Unit,
+    /** Editing, goes on to choosing the server's folders once what's typed is saved. */
+    val onChooseOnceSaved: () -> Unit,
     val onBack: () -> Unit,
 )
 
 /**
  * A server's details, as on the design's boards 2.2 and 2.3: the fields for its kind, then Connect,
- * or what's being checked while it connects. Editing one, Remove asks once, then forgets it.
+ * or what's being checked while it connects. Editing one, Remove asks once, then forgets it, and
+ * Choose folders, which looks at the server as saved, asks to save what's typed first.
  */
 @Composable
 fun ServerFormScreen(
@@ -150,29 +154,11 @@ fun ServerFormScreen(
     localNetworkBlocked: Boolean = false,
 ) {
     var removing by rememberSaveable { mutableStateOf(false) }
+    var savingFirst by rememberSaveable { mutableStateOf(false) }
+    val onFolders = { if (state.unsaved) savingFirst = true else actions.onFolders() }
     val name = state.draft.name.trim().ifEmpty { state.hostName }
     Column(modifier.fillMaxSize().imePadding()) {
-        KendaiTopBar(
-            title =
-                stringResource(
-                    if (state.kind == Server.Kind.Smb) R.string.form_title_smb
-                    else R.string.form_title_sftp
-                ),
-            subtitle =
-                stringResource(
-                    if (state.editing) R.string.nav_settings else R.string.add_server_title
-                ),
-            onBack = actions.onBack,
-            actions = {
-                if (state.editing) {
-                    LinkButton(
-                        text = stringResource(R.string.remove_server),
-                        onClick = { removing = true },
-                        description = stringResource(R.string.remove_server_described, name),
-                    )
-                }
-            },
-        )
+        FormTopBar(state, name, onBack = actions.onBack, onRemove = { removing = true })
         val fields =
             Modifier.weight(1f)
                 .verticalScroll(rememberScrollState())
@@ -180,8 +166,8 @@ fun ServerFormScreen(
         // Text set other than by typing, such as a server loaded to edit, starts the fields afresh.
         key(state.revision) {
             when (state.kind) {
-                Server.Kind.Smb -> SmbFields(state, actions, fields)
-                Server.Kind.Sftp -> SftpFields(state, actions, fields)
+                Server.Kind.Smb -> SmbFields(state, actions, onFolders, fields)
+                Server.Kind.Sftp -> SftpFields(state, actions, onFolders, fields)
             }
         }
         ConnectBar(state = state, actions = actions, localNetworkBlocked = localNetworkBlocked)
@@ -198,12 +184,56 @@ fun ServerFormScreen(
             onCancel = { removing = false },
         )
     }
+    if (savingFirst) {
+        SaveFirstDialog(
+            name = name,
+            canSave = state.canConnect,
+            onSave = {
+                savingFirst = false
+                actions.onChooseOnceSaved()
+                connectAction(state, actions, localNetworkBlocked)()
+            },
+            onCancel = { savingFirst = false },
+        )
+    }
+}
+
+/** The form's title, for its kind of server, with Remove when the server's being edited. */
+@Composable
+private fun FormTopBar(
+    state: ServerFormUiState,
+    name: String,
+    onBack: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    KendaiTopBar(
+        title =
+            stringResource(
+                if (state.kind == Server.Kind.Smb) R.string.form_title_smb
+                else R.string.form_title_sftp
+            ),
+        modifier = modifier,
+        subtitle =
+            stringResource(if (state.editing) R.string.nav_settings else R.string.add_server_title),
+        onBack = onBack,
+        actions = {
+            if (state.editing) {
+                LinkButton(
+                    text = stringResource(R.string.remove_server),
+                    onClick = onRemove,
+                    description = stringResource(R.string.remove_server_described, name),
+                )
+            }
+        },
+    )
 }
 
 @Composable
 private fun SmbFields(
     state: ServerFormUiState,
     actions: ServerFormActions,
+    onFolders: () -> Unit,
     modifier: Modifier = Modifier,
 ) =
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -240,13 +270,14 @@ private fun SmbFields(
                 onEdit { it.copy(signIn = if (on) Server.SignIn.Guest else Server.SignIn.Password) }
             },
         )
-        if (state.editing) FoldersLink(state, actions.onFolders)
+        if (state.editing) FoldersLink(state, onFolders)
     }
 
 @Composable
 private fun SftpFields(
     state: ServerFormUiState,
     actions: ServerFormActions,
+    onFolders: () -> Unit,
     modifier: Modifier = Modifier,
 ) =
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -293,7 +324,7 @@ private fun SftpFields(
                 secret = true,
             )
         }
-        if (state.editing) FoldersLink(state, actions.onFolders)
+        if (state.editing) FoldersLink(state, onFolders)
     }
 
 /** Editing, the way to the server's folders in the library. */

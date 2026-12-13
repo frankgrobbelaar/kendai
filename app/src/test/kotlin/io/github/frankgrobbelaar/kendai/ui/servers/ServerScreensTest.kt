@@ -95,7 +95,12 @@ class ServerScreensTest {
     private fun saved() = runBlocking { servers.all.first() }
 
     /** The form's actions, doing nothing but what's given. */
-    private fun actions(onConnect: () -> Unit = {}, onAllowHomeNetwork: () -> Unit = {}) =
+    private fun actions(
+        onConnect: () -> Unit = {},
+        onAllowHomeNetwork: () -> Unit = {},
+        onFolders: () -> Unit = {},
+        onChooseOnceSaved: () -> Unit = {},
+    ) =
         ServerFormActions(
             onEdit = {},
             onPassword = {},
@@ -108,7 +113,8 @@ class ServerScreensTest {
             onChangeShare = {},
             onUseShare = {},
             onRemove = {},
-            onFolders = {},
+            onFolders = onFolders,
+            onChooseOnceSaved = onChooseOnceSaved,
             onBack = {},
         )
 
@@ -294,6 +300,55 @@ class ServerScreensTest {
 
         assertEquals("nas", foldersOf)
         assertFalse(done)
+    }
+
+    @Test
+    fun `Choose folders asks to save what's typed first, as it looks at the server as saved`() {
+        var state by
+            mutableStateOf(
+                ServerFormUiState(
+                    kind = Server.Kind.Smb,
+                    editing = true,
+                    draft =
+                        ServerDraft(
+                            name = "NAS",
+                            host = "nas.tailnet",
+                            share = "Media",
+                            username = "sam",
+                        ),
+                    password = "test-password",
+                    unsaved = true,
+                )
+            )
+        val tapped = mutableListOf<String>()
+        compose.setContent {
+            KendaiTheme {
+                ServerFormScreen(
+                    state = state,
+                    actions =
+                        actions(
+                            onConnect = { tapped += "connect" },
+                            onFolders = { tapped += "folders" },
+                            onChooseOnceSaved = { tapped += "choose once saved" },
+                        ),
+                )
+            }
+        }
+        val chooseFolders = compose.onNodeWithContentDescription("Choose folders on NAS")
+
+        chooseFolders.performScrollTo().performClick()
+        compose.onNodeWithText("Save the changes first?").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(emptyList<String>(), tapped)
+        chooseFolders.performClick()
+        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(listOf("choose once saved", "connect"), tapped)
+
+        // Saved, it goes straight to them.
+        tapped.clear()
+        state = state.copy(unsaved = false)
+        chooseFolders.performClick()
+        assertEquals(listOf("folders"), tapped)
     }
 
     @Test

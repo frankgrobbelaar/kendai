@@ -120,15 +120,22 @@ internal fun ConnectBar(
             }
             InkButton(
                 text = stringResource(if (state.editing) R.string.save else R.string.connect),
-                onClick =
-                    if (state.keptOffHomeNetwork(localNetworkBlocked)) actions.onAllowHomeNetwork
-                    else actions.onConnect,
+                onClick = connectAction(state, actions, localNetworkBlocked),
                 enabled = state.canConnect,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
     }
 }
+
+/** Connect, or Save: kept off the home network, it asks to be let on it first. */
+internal fun connectAction(
+    state: ServerFormUiState,
+    actions: ServerFormActions,
+    localNetworkBlocked: Boolean,
+): () -> Unit =
+    if (state.keptOffHomeNetwork(localNetworkBlocked)) actions.onAllowHomeNetwork
+    else actions.onConnect
 
 /** Which server is being reached, and what's being checked there. */
 @Composable
@@ -455,6 +462,32 @@ internal fun ShareChangeDialog(
     ) {
         Text(
             text = stringResource(R.string.share_change_body, name, share),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+/**
+ * Asks to save what's typed before choosing the folders on the server called [name], as they're
+ * chosen on the server as saved. Save checks it works, as ever, then goes on to them.
+ */
+@Composable
+internal fun SaveFirstDialog(
+    name: String,
+    canSave: Boolean,
+    onSave: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    KendaiDialog(
+        title = stringResource(R.string.save_first_title),
+        onDismiss = onCancel,
+        buttons = {
+            RuleButton(text = stringResource(R.string.cancel), onClick = onCancel)
+            InkButton(text = stringResource(R.string.save), onClick = onSave, enabled = canSave)
+        },
+    ) {
+        Text(
+            text = stringResource(R.string.save_first_body, name),
             style = MaterialTheme.typography.bodyMedium,
         )
     }

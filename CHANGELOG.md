@@ -23,10 +23,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
   books while the server's out of reach or stops answering, and saying so on Home for a while, with
   Try again, as it does when a look can't finish. Folders has a tab for each server, named after it,
   beside the device's, and Settings › Library folders a section for each, with one Add a folder that
-  asks where; a server's edit screen has Choose folders too. Removing a server, or changing its
-  share, takes its folders out of the library, after saying how many books leave with them; a book
-  that's also in another library folder stays, and a new share goes on to choosing folders on it.
-  Opening a server's book comes next.
+  asks where; a server's edit screen has Choose folders too, which asks to save any changes first.
+  Removing a server, or changing its share, takes its folders out of the library, after saying how
+  many books leave with them; a book that's also in another library folder stays, and a new share
+  goes on to choosing folders on it. Opening a server's book comes next.
 - Folders and Settings › Library folders count each book once, however many copies of it a
   folder holds.
 

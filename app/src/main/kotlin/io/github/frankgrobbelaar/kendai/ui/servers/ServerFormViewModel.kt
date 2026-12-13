@@ -59,10 +59,15 @@ data class ServerFormUiState(
     /** The server is saved, or removed: the form can close. */
     val done: Boolean = false,
     /**
-     * The server just saved whose folders are chosen next: a new one, or one on a new share, whose
-     * folders left the library. Null for one otherwise edited.
+     * The server just saved whose folders are chosen next: a new one, one on a new share, whose
+     * folders left the library, or one saved for Choose folders. Null for one otherwise edited.
      */
     val toChoose: String? = null,
+    /**
+     * Editing, whether what's typed would reach the server another way than what's saved: Choose
+     * folders, which looks at the server as saved, then asks to save it first. A new name doesn't.
+     */
+    val unsaved: Boolean = false,
     /** What the library holds on the server being edited, which goes if it's removed. */
     val held: ServerLibrary.Held = ServerLibrary.Held(folders = 0, books = 0, leaving = 0),
     /**
@@ -198,6 +203,14 @@ class ServerFormViewModel(
     /** The server as saved, when it's being edited. */
     private var saved: Server? = null
 
+    /** Its secret as saved. */
+    private var savedSecret = Secret()
+
+    /**
+     * Whether the server goes on to choosing its folders once it's saved, as Choose folders asked.
+     */
+    private var thenChoose = false
+
     /** Whether taking the server's folders out of the library, for a new share, was agreed to. */
     private var shareChangeAgreed = false
 
@@ -223,16 +236,16 @@ class ServerFormViewModel(
     }
 
     fun edit(change: (ServerDraft) -> ServerDraft) {
-        _state.update { it.copy(draft = change(it.draft), failure = null) }
+        _state.update { noted(it.copy(draft = change(it.draft), failure = null)) }
         savedState[DRAFT] = json.encodeToString(_state.value.draft)
     }
 
     fun setPassword(password: String) {
-        _state.update { it.copy(password = password, failure = null) }
+        _state.update { noted(it.copy(password = password, failure = null)) }
     }
 
     fun setPassphrase(passphrase: String) {
-        _state.update { it.copy(passphrase = passphrase, failure = null) }
+        _state.update { noted(it.copy(passphrase = passphrase, failure = null)) }
     }
 
     /** Takes the private key in [file], if it could be read and is one. */
@@ -253,9 +266,10 @@ class ServerFormViewModel(
     }
 
     /**
-     * Checks the details work, then saves the server. A new share takes the server's folders out of
-     * the library, as they're in the old one, so that's agreed to first. Kept off the home network,
-     * as [homeNetwork] says, a server plainly on it can't answer, which is said at once.
+     * Checks the details work, then saves the server, going on to choosing its folders if it's new,
+     * on a new share, or Choose folders asked to. A new share takes the server's folders out of the
+     * library, as they're in the old one, so that's agreed to first. Kept off the home network, as
+     * [homeNetwork] says, a server plainly on it can't answer, which is said at once.
      */
     fun connect(homeNetwork: Boolean = this.homeNetwork) {
         this.homeNetwork = homeNetwork
@@ -289,7 +303,7 @@ class ServerFormViewModel(
                     if (newShare) library.removeServer(server.id)
                     servers.save(server, secret)
                     _state.update {
-                        val next = !it.editing || newShare
+                        val next = !it.editing || newShare || thenChoose
                         it.copy(done = true, toChoose = if (next) server.id else null)
                     }
                 } catch (e: FileSystemException) {
@@ -317,6 +331,11 @@ class ServerFormViewModel(
         connect()
     }
 
+    /** Goes on to choosing the server's folders once it's saved, as Choose folders asks to. */
+    fun chooseOnceSaved() {
+        thenChoose = true
+    }
+
     /** Trusts the key the server sent, then connects again with it pinned. */
     fun trust() {
         val trust = _state.value.step as? ServerFormUiState.Step.Trust ?: return
@@ -325,9 +344,10 @@ class ServerFormViewModel(
         connect()
     }
 
-    /** Stops connecting, or turns down the key, and goes back to the fields. */
+    /** Stops connecting, or turns down the key or the new share, and goes back to the fields. */
     fun cancel() {
         connecting?.cancel()
+        thenChoose = false
         _state.update { it.copy(step = ServerFormUiState.Step.Filling) }
     }
 
@@ -357,18 +377,28 @@ class ServerFormViewModel(
                 Secret()
             }
         privateKey = secret.privateKey
+        savedSecret = secret
         server.trustedKey?.let { pinned = Pinned(it, server.host, server.port) }
         _state.update {
-            it.copy(
-                // The key comes from what's saved, so its name does too.
-                draft = restored?.copy(keyName = server.keyName) ?: draftOf(server),
-                password = secret.password,
-                passphrase = secret.passphrase,
-                hasKey = secret.privateKey.isNotEmpty(),
-                revision = it.revision + 1,
-                held = held,
+            noted(
+                it.copy(
+                    // The key comes from what's saved, so its name does too.
+                    draft = restored?.copy(keyName = server.keyName) ?: draftOf(server),
+                    password = secret.password,
+                    passphrase = secret.passphrase,
+                    hasKey = secret.privateKey.isNotEmpty(),
+                    revision = it.revision + 1,
+                    held = held,
+                )
             )
         }
+    }
+
+    /** [form], noting whether what's typed would reach the server another way than what's saved. */
+    private fun noted(form: ServerFormUiState): ServerFormUiState {
+        val saved = saved ?: return form
+        val typed = serverOf(form).copy(name = saved.name, trustedKey = saved.trustedKey)
+        return form.copy(unsaved = typed != saved || secretOf(form) != savedSecret)
     }
 
     /** Whether [server] is on another share than [before], one with library folders. */

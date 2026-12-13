@@ -285,6 +285,57 @@ class ServerFormViewModelTest {
     }
 
     @Test
+    fun `editing, the form knows when what's typed would reach the server another way`() = runTest {
+        servers.save(sftpServer(), Secret(password = "test-password"))
+        val form = form(Server.Kind.Sftp, serverId = "seedbox")
+        assertFalse(form.state.value.unsaved)
+
+        // A new name reaches it the same way.
+        form.edit { it.copy(name = "Box") }
+        assertFalse(form.state.value.unsaved)
+        form.edit { it.copy(host = "seedbox.tailnet") }
+        assertTrue(form.state.value.unsaved)
+        form.edit { it.copy(host = "seedbox") }
+        assertFalse(form.state.value.unsaved)
+        form.setPassword("another-password")
+        assertTrue(form.state.value.unsaved)
+    }
+
+    @Test
+    fun `a key picked again is a change only if it's another key, whatever it's called`() =
+        runTest {
+            val key = "-----BEGIN OPENSSH PRIVATE KEY-----\nOLD\n"
+            val keyed = sftpServer().copy(signIn = Server.SignIn.Key, keyName = "id_test")
+            servers.save(keyed, Secret(privateKey = key))
+            val form = form(Server.Kind.Sftp, serverId = "seedbox")
+
+            form.useKey(KeyFile.Read("id_test", key))
+            assertFalse(form.state.value.unsaved)
+            form.useKey(KeyFile.Read("id_test", "-----BEGIN OPENSSH PRIVATE KEY-----\nNEW\n"))
+            assertTrue(form.state.value.unsaved)
+        }
+
+    @Test
+    fun `asked to choose folders once saved, the form goes on to them, unless it's given up`() =
+        runTest {
+            servers.save(sftpServer(), Secret(password = "test-password"))
+            val givenUp = form(Server.Kind.Sftp, serverId = "seedbox")
+            givenUp.edit { it.copy(host = "seedbox.tailnet") }
+            givenUp.chooseOnceSaved()
+            givenUp.cancel()
+            givenUp.connect()
+            assertNull(givenUp.state.value.toChoose)
+
+            val form = form(Server.Kind.Sftp, serverId = "seedbox")
+            form.edit { it.copy(host = "seedbox.lan") }
+            form.chooseOnceSaved()
+            form.connect()
+
+            assertEquals("seedbox.lan", servers.find("seedbox")?.host)
+            assertEquals("seedbox", form.state.value.toChoose)
+        }
+
+    @Test
     fun `kept off the home network, a server plainly on it is out of reach at once`() = runTest {
         val form = form(Server.Kind.Sftp)
         form.edit { it.copy(host = "10.0.2.2", username = "sam") }
