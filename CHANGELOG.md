@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-13
+
+Markdown and HTML documents, opened as books.
+
 - Markdown and HTML documents open in the reader, with everything the reader does for EPUBs, and
   convert to EPUB. Each is split into chapters at its headings, which make its contents, pages
   exported from Word, Notion, pandoc, Sphinx, Obsidian and Typora too, and keeps its tables, code,
