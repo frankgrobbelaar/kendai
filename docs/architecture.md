@@ -58,7 +58,11 @@ second `FetchedBooks`), until the user frees its room.
 - **A download to keep** writes to a partial file its job owns, syncing it every 16 MB and as it
   stops, and carries on from the last byte synced, if the partial is still as long as the server's
   file: a download paused, broken off or stopped with kendai picks up where it was, and one whose
-  file changed size starts again.
+  file changed size starts again. One carried on whose copy doesn't end as the book the library
+  knows began as the file before it changed at the same size: that copy goes, and it starts once
+  more from the start. A fetch or download is done, its partial deleted and its copy kept and
+  opened, before whatever asked hears of it, so a copy kept is always handed over to be closed,
+  even if the reader's left just then.
 - **A dropped connection** is made again, and the fetch carries on from the byte it got to, for as
   long as each new connection gets somewhere: two in a row that get nowhere fail it. Every call
   has the backends' timeouts (see Files).
@@ -922,9 +926,11 @@ join them.
   is safely on the phone (`Job.downloaded`) goes in the journal every 16 MB and as it stops, so a
   pause, Try again or a job brought back after a restart carries on from there, and the time left
   is guessed from this run's pace. A book that's gone from the server, or that it can't read or
-  won't let kendai read, is passed over; anything else, such as the server out of reach or the
-  phone out of room, stops the job, saying why, as the rest would fail the same way. A job that
-  kept some books ends as Saved, saying how many couldn't be kept.
+  won't let kendai read, is passed over; anything else, such as the server out of reach or removed,
+  or the phone out of room, stops the job, saying why, as the rest would fail the same way. A job
+  that kept some books ends as Saved, saying how many couldn't be kept. A book changed on the
+  server since the library looked is kept as it is now, and the library looks through the server
+  again, as opening one does, so it knows the book by its new fingerprint.
 - **The journal**, `jobs.json` beside the jobs' folders, is written after each change, synced to
   the disk before it takes the old one's place, and read as kendai starts, off the main thread. A job kendai was closed in the middle of comes back
   paused, keeping the books it had converted whole (each is synced to the disk before the journal

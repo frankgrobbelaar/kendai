@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.books
 
 import io.github.frankgrobbelaar.kendai.files.ConnectionLost
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.isServerTop
 import java.io.IOException
 
 /** Why a server's book couldn't be fetched. */
@@ -51,7 +52,9 @@ enum class FetchFailure {
 fun failureOf(e: FileSystemException): FetchFailure =
     when (e) {
         is FileSystemException.Unreachable -> FetchFailure.OutOfReach
-        is FileSystemException.NotFound -> FetchFailure.Gone
+        // Nothing at the server's own top: it's not one of kendai's servers any more.
+        is FileSystemException.NotFound ->
+            if (isServerTop(e.path)) FetchFailure.ServerGone else FetchFailure.Gone
         is FileSystemException.AuthFailed -> FetchFailure.LoginRefused
         is FileSystemException.GuestRefused -> FetchFailure.GuestRefused
         is FileSystemException.BadKey -> FetchFailure.BadKey

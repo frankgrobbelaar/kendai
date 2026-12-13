@@ -49,10 +49,16 @@ class JobsTest {
     private val server =
         Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
 
+    /** The NAS as kendai knows it, or null once it's removed. */
+    private var nasServer: Server? = server
+
+    /** The servers whose files changed since the library looked, as the jobs say. */
+    private val changed = mutableListOf<String>()
+
     /** What connecting to the NAS gets: its files, unless a test has it otherwise. */
     private var nasFiles: FileSystem = nas
     private val locations by lazy {
-        Locations(device = DeviceFileSystem(), serverOf = { server }, connect = { nasFiles })
+        Locations(device = DeviceFileSystem(), serverOf = { nasServer }, connect = { nasFiles })
     }
     private val offlineFolder by lazy { temporary.newFolder("offline") }
 
@@ -119,6 +125,7 @@ class JobsTest {
             offline = offline,
             onBusy = { busy++ },
             onGone = { gone += it },
+            onChanged = { changed += it },
             io = io,
             clock = { now },
         )
@@ -494,6 +501,56 @@ class JobsTest {
         assertEquals(Job.Status.Saved, jobs.job(id).status)
         assertEquals(setOf(kokoro.path, nemo.path), jobs.job(id).made.keys)
         assertTrue(jobs.job(id).notKept.isEmpty())
+    }
+
+    @Test
+    fun `Try again carries on from what a download that stopped had safely written`() = runTest {
+        val jobs = jobs()
+        val nemo = onNas("Little Nemo.cbz", 3 * MB)
+        // The connection drops a byte past the first megabyte, however often it's made again.
+        repeat(3) { nas.drops += MB + 1L }
+
+        val id = jobs.keepOffline(listOf(nemo), from = "NAS")
+        advanceUntilIdle()
+        assertEquals(Job.Status.Stopped, jobs.job(id).status)
+        assertEquals(MB.toLong(), jobs.job(id).downloaded)
+
+        val before = nas.read
+        jobs.retry(id)
+        advanceUntilIdle()
+
+        assertEquals(Job.Status.Saved, jobs.job(id).status)
+        assertEquals(2L * MB, nas.read - before)
+        assertEquals(setOf(nemo.fingerprint), offline.fingerprints.value)
+    }
+
+    @Test
+    fun `a book changed on its server since the library looked is kept, and the library looks`() =
+        runTest {
+            val jobs = jobs()
+            // As the library knew it before it changed.
+            val kokoro = onNas("Kokoro.epub").copy(fingerprint = "0123")
+
+            val id = jobs.keepOffline(listOf(kokoro), from = "NAS")
+            advanceUntilIdle()
+
+            assertEquals(Job.Status.Saved, jobs.job(id).status)
+            assertEquals(listOf("nas"), changed)
+            assertEquals(1, offline.fingerprints.value.size)
+        }
+
+    @Test
+    fun `a download from a server removed meanwhile stops, saying so`() = runTest {
+        val jobs = jobs()
+        val kokoro = onNas("Kokoro.epub")
+        val nemo = onNas("Little Nemo.cbz")
+        nasServer = null
+
+        val id = jobs.keepOffline(listOf(kokoro, nemo), from = "NAS")
+        advanceUntilIdle()
+
+        assertEquals(Job.Status.Stopped, jobs.job(id).status)
+        assertEquals(mapOf(kokoro.path to FetchFailure.ServerGone), jobs.job(id).notKept)
     }
 
     @Test

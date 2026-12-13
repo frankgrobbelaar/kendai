@@ -261,6 +261,7 @@ private fun jobsFor(
         offline = offline,
         onBusy = { JobService.start(application) },
         onGone = { JobService.clearEnding(application, it) },
+        onChanged = { library.lookSoon(setOf(it)) },
     )
 
 /** [server]'s files, signing in with what [secrets] keeps for it. */

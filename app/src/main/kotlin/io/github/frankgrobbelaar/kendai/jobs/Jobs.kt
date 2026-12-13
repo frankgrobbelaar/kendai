@@ -8,6 +8,7 @@ import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.Converter
 import io.github.frankgrobbelaar.kendai.convert.noSpace
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.File
 import java.io.FileOutputStream
@@ -52,6 +53,7 @@ class Jobs(
     private val offline: FetchedBooks,
     private val onBusy: () -> Unit = {},
     private val onGone: (Long) -> Unit = {},
+    private val onChanged: (serverId: String) -> Unit = {},
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -391,6 +393,7 @@ class Jobs(
                 job.books[index].path,
                 partial,
                 from = job.downloaded,
+                fingerprint = job.books[index].fingerprint,
                 progress = { done, size ->
                     val fraction = if (size == 0L) 1f else done.toFloat() / size
                     progress.at(index, fraction)?.let { now ->
@@ -402,7 +405,13 @@ class Jobs(
                     change(job.id) { it.copy(downloaded = bytes) }
                 },
             )
-            .use { Made(it.file.path, it.file.length()) }
+            .use { copy ->
+                val book = job.books[index]
+                // Changed on the server since the library looked: kept as it is now, which the
+                // library finds as it looks again.
+                if (copy.fingerprint != book.fingerprint) serverIdOf(book.path)?.let(onChanged)
+                Made(copy.file.path, copy.file.length())
+            }
 
     /** Converts [book] [into] [made]: null if that went well, else why it didn't. */
     private suspend fun convertOne(

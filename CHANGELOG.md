@@ -10,8 +10,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
   Cancel, and carries on when kendai is left. A download paused, broken off or stopped with kendai
   carries on where it was. Books kept offline open without a connection, from kendai's own files,
   which Android doesn't clear, until Remove the offline copy frees their room. A book that's gone
-  from the server is passed over; a server out of reach stops the job, saying so, and Try again
-  carries on.
+  from the server is passed over; a server out of reach or removed stops the job, saying so, and
+  Try again carries on. A book changed on the server since the library looked is kept as it is
+  now, and the library looks again, so it opens offline; a download carried on into a file that
+  changed meanwhile starts over.
 - A server out of reach has a dot on its tab in the library's folder view, and the tab says why, as
   the reader does: it didn't answer, turned kendai away, or its key changed. Try again looks
   through it again, Edit server opens its details, and its books kept offline are listed below,

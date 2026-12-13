@@ -116,8 +116,6 @@ class FetchedBooks(
             return copy(location, partial, from = 0, told, synced = {})
         } finally {
             openingNow.update { all -> all.filterNot { it.id == number } }
-            // Gone already once it's kept.
-            withContext(NonCancellable + io) { partial.delete() }
         }
     }
 
@@ -129,21 +127,27 @@ class FetchedBooks(
     /**
      * Downloads the book at [location] to keep, as [fetch] does, into [partial], whoever's file
      * that is, carrying on from its first [from] bytes if it holds them of a file as long as this
-     * one: a download paused, or broken off, picks up where it was. [synced] is told how many bytes
-     * are safely on the disk, every few megabytes and as it stops, for a download carried on later
-     * to start from. A download that stops part-way leaves [partial] as it is.
+     * one: a download paused, or broken off, picks up where it was. One carried on that doesn't end
+     * as the book with [fingerprint] began as another file, changed since at the same size, so it
+     * starts once more from the start. [synced] is told how many bytes are safely on the disk,
+     * every few megabytes and as it stops, for a download carried on later to start from. A
+     * download that stops part-way leaves [partial] as it is.
      */
     suspend fun download(
         location: String,
         partial: File,
         from: Long,
+        fingerprint: String,
         progress: (done: Long, size: Long) -> Unit = { _, _ -> },
         synced: (Long) -> Unit = {},
-    ): FetchedCopy = copy(location, partial, from, progress, synced)
+    ): FetchedCopy = copy(location, partial, from, progress, synced, fingerprint)
 
     /**
      * Copies the book at [location] into [partial], from [from] on if that's still the file's, and
-     * keeps it, while whatever asked waits.
+     * keeps it, while whatever asked waits; once more from the start if it carried on and didn't
+     * end as the book with [fingerprint]. Without one, it's a fetch, whose partial goes whatever
+     * happens. It's all done before whatever asked hears of it, so a copy kept is always handed
+     * over, to be closed.
      */
     private suspend fun copy(
         location: String,
@@ -151,19 +155,47 @@ class FetchedBooks(
         from: Long,
         progress: (done: Long, size: Long) -> Unit,
         synced: (Long) -> Unit,
+        fingerprint: String? = null,
     ): FetchedCopy {
         val asking = currentCoroutineContext().job
+        val wanted = { asking.isActive }
         return withContext(NonCancellable) {
             withContext(io) {
-                val source = files.open(location)
-                val size = source.size
-                val start = if (from in 1..size && partial.length() == size) from else 0
-                Fetch(location, source, start, wanted = { asking.isActive }).use {
-                    it.into(partial, progress, synced)
+                try {
+                    val (copy, start) = copyOnce(location, partial, from, wanted, progress, synced)
+                    if (start == 0L || fingerprint == null || copy.fingerprint == fingerprint) {
+                        copy
+                    } else {
+                        // What it carried on from was the file before it changed.
+                        copy.close()
+                        remove(copy.fingerprint)
+                        copyOnce(location, partial, 0, wanted, progress, synced).first
+                    }
+                } finally {
+                    // A fetch's is gone already once it's kept; a download's waits to carry on.
+                    if (fingerprint == null) partial.delete()
                 }
-                keep(partial, fitted(nameOf(location)))
             }
         }
+    }
+
+    /**
+     * Copies the book at [location] into [partial] once, from [from] on if that's still the file's,
+     * and keeps it: the copy, and where it started.
+     */
+    private suspend fun copyOnce(
+        location: String,
+        partial: File,
+        from: Long,
+        wanted: () -> Boolean,
+        progress: (done: Long, size: Long) -> Unit,
+        synced: (Long) -> Unit,
+    ): Pair<FetchedCopy, Long> {
+        val source = files.open(location)
+        val size = source.size
+        val start = if (from in 1..size && partial.length() == size) from else 0
+        Fetch(location, source, start, wanted).use { it.into(partial, progress, synced) }
+        return keep(partial, fitted(nameOf(location))) to start
     }
 
     /**

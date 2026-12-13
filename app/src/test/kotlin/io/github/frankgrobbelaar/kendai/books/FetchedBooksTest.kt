@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.books
 
 import io.github.frankgrobbelaar.kendai.files.ConnectionLost
+import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.FileSystem
@@ -15,6 +16,7 @@ import java.io.IOException
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -54,6 +56,9 @@ class FetchedBooksTest {
     /** A file on the server of [size] made-up bytes, at [path]: its bytes. */
     private fun put(path: String, size: Int): ByteArray =
         Random(path.hashCode()).nextBytes(size).also { nas.put(path, it) }
+
+    /** The fingerprint of a file of these [bytes]. */
+    private fun fingerprintOf(bytes: ByteArray): String = Fingerprint.of(CountingSource(bytes))
 
     /** What's left in the copies' folder besides the copies themselves. */
     private fun leftovers(): List<String> =
@@ -336,13 +341,20 @@ class FetchedBooksTest {
                 "server:nas/Books/Little Nemo.cbz",
                 partial,
                 from = 0,
+                fingerprint = fingerprintOf(bytes),
                 progress = { done, _ -> if (done >= MB) downloading.cancel() },
                 synced = { synced = it },
             )
         }
         downloading.join()
         val firstRead = nas.read
-        val copy = fetched.download("server:nas/Books/Little Nemo.cbz", partial, from = synced)
+        val copy =
+            fetched.download(
+                "server:nas/Books/Little Nemo.cbz",
+                partial,
+                from = synced,
+                fingerprint = fingerprintOf(bytes),
+            )
 
         assertEquals(firstRead, synced)
         copy.use { assertArrayEquals(bytes, it.file.readBytes()) }
@@ -353,7 +365,7 @@ class FetchedBooksTest {
 
     @Test
     fun `a download of a file that's changed size since starts again`() = runTest {
-        put("/Books/Little Nemo.cbz", 3 * MB)
+        val before = put("/Books/Little Nemo.cbz", 3 * MB)
         val partial = File(temporary.newFolder("job"), "1.partial")
         val fetched = fetched()
         var synced = 0L
@@ -363,6 +375,7 @@ class FetchedBooksTest {
                 "server:nas/Books/Little Nemo.cbz",
                 partial,
                 from = 0,
+                fingerprint = fingerprintOf(before),
                 progress = { done, _ -> if (done >= MB) downloading.cancel() },
                 synced = { synced = it },
             )
@@ -370,14 +383,19 @@ class FetchedBooksTest {
         downloading.join()
 
         val bytes = put("/Books/Little Nemo.cbz", 4 * MB)
-        fetched.download("server:nas/Books/Little Nemo.cbz", partial, from = synced).use {
-            assertArrayEquals(bytes, it.file.readBytes())
-        }
+        fetched
+            .download(
+                "server:nas/Books/Little Nemo.cbz",
+                partial,
+                from = synced,
+                fingerprint = fingerprintOf(before),
+            )
+            .use { assertArrayEquals(bytes, it.file.readBytes()) }
     }
 
     @Test
     fun `a download that fails keeps what it had for later`() = runTest {
-        put("/Books/Little Nemo.cbz", 3 * MB)
+        val bytes = put("/Books/Little Nemo.cbz", 3 * MB)
         repeat(3) { nas.drops += MB + 1L }
         val partial = File(temporary.newFolder("job"), "1.partial")
         var synced = 0L
@@ -389,6 +407,7 @@ class FetchedBooksTest {
                         "server:nas/Books/Little Nemo.cbz",
                         partial,
                         from = 0,
+                        fingerprint = fingerprintOf(bytes),
                         synced = { synced = it },
                     )
             }
@@ -397,6 +416,68 @@ class FetchedBooksTest {
         assertEquals(MB.toLong(), synced)
         assertEquals(3L * MB, partial.length())
     }
+
+    @Test
+    fun `a download carried on into a file changed since, at the same size, starts again`() =
+        runTest {
+            val old = put("/Books/Kokoro.epub", 2 * MB)
+            val partial = File(temporary.newFolder("job"), "1.partial").apply { writeBytes(old) }
+            val new = Random(1).nextBytes(2 * MB).also { nas.put("/Books/Kokoro.epub", it) }
+            val fetched = fetched()
+
+            val copy =
+                fetched.download(
+                    "server:nas/Books/Kokoro.epub",
+                    partial,
+                    from = MB.toLong(),
+                    fingerprint = fingerprintOf(old),
+                )
+
+            copy.use { assertArrayEquals(new, it.file.readBytes()) }
+            // What it carried on into is gone.
+            assertEquals(setOf(copy.fingerprint), fetched.fingerprints.value)
+        }
+
+    @Test
+    fun `a long download says every 16 MB how much of it is safely on the phone`() = runTest {
+        val bytes = put("/Books/Big.cbz", 17 * MB)
+        val synced = mutableListOf<Long>()
+
+        fetched()
+            .download(
+                "server:nas/Books/Big.cbz",
+                File(temporary.newFolder("job"), "1.partial"),
+                from = 0,
+                fingerprint = fingerprintOf(bytes),
+                synced = { synced += it },
+            )
+            .close()
+
+        assertEquals(16L * MB, synced.first())
+    }
+
+    @Test
+    fun `a fetch called off just as its copy is kept hands the copy over, to be closed`() =
+        runTest {
+            put("/Books/Kokoro.epub", 2 * MB)
+            put("/Books/Little Nemo.cbz", 2 * MB)
+            val fetched = fetched(cap = 3L * MB)
+            var copy: FetchedCopy? = null
+
+            launch {
+                copy =
+                    fetched.fetch("server:nas/Books/Kokoro.epub") { done, size ->
+                        if (done == size) cancel()
+                    }
+            }
+                .join()
+
+            val kokoro = checkNotNull(copy) { "The copy was kept, but not handed over" }
+            kokoro.close()
+            // Closed, it makes room, as it couldn't while it was open.
+            fetched.fetchAndClose("/Books/Little Nemo.cbz")
+            assertNull(fetched.kept(kokoro.fingerprint))
+        }
 
     @Test
     fun `a copy kept can be removed, and what's kept is known from the start`() = runTest {

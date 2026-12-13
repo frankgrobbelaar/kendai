@@ -46,7 +46,7 @@ sealed class FileSystemException(message: String, cause: Throwable? = null) :
     class AccessDenied(path: String) : FileSystemException("No access to $path")
 
     /** Nothing at that path. */
-    class NotFound(path: String) : FileSystemException("Nothing at $path")
+    class NotFound(val path: String) : FileSystemException("Nothing at $path")
 
     /** It's there, but couldn't be read. */
     class Unreadable(path: String, cause: Throwable? = null) :
