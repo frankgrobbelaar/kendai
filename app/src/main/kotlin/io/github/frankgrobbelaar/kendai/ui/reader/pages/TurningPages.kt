@@ -35,7 +35,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * Pages turned one spread at a time, as on the design's comic board: each spread as big as fits, a
  * page alone or two side by side, with the cover alone; right to left for manga. Swiping turns, or
  * in e-ink, where pages don't slide, a swipe turns at once. Pinching or double-tapping zooms. A
- * PDF's [marks] are on its pages.
+ * PDF's [marks] are on its pages, and a tap on one of its [links] goes to [onLink] for a link to a
+ * page, not to [onTap].
  */
 @Composable
 internal fun TurningPages(
@@ -48,8 +49,10 @@ internal fun TurningPages(
     eink: Boolean,
     comic: Boolean,
     marks: PageMarks,
+    links: PageLinks,
     onMove: (place: PagePlace, showing: IntRange) -> Unit,
     onTap: (PageTurn?) -> Unit,
+    onLink: (page: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spreads = remember(pages, twoPages) { Spreads(pages, twoPages) }
@@ -97,6 +100,8 @@ internal fun TurningPages(
             comic = comic,
             shadows = !eink,
             marks = marks,
+            links = links,
+            onLink = onLink,
         )
     }
 }
@@ -116,6 +121,8 @@ private fun Spread(
     comic: Boolean,
     shadows: Boolean,
     marks: PageMarks,
+    links: PageLinks,
+    onLink: (page: Int) -> Unit,
 ) {
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -154,6 +161,8 @@ private fun Spread(
                         comic = comic,
                         shadows = shadows,
                         marks = marks.on(page),
+                        links = links,
+                        onLink = onLink,
                         modifier = Modifier.align(toSpine),
                     )
                 }
@@ -176,9 +185,12 @@ private fun SpreadPage(
     comic: Boolean,
     shadows: Boolean,
     marks: List<PageBox>,
+    links: PageLinks,
+    onLink: (page: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val picture by rememberPicture(pictures, page, slot)
+    val pageLinks by rememberLinks(links, page)
     val shape = aspect ?: (picture as? Picture.Ready)?.image?.let { it.width.toFloat() / it.height }
     val size =
         shape?.let { fitted(it, slot.width, slot.height) }?.let { (w, h) -> IntSize(w, h) } ?: slot
@@ -192,6 +204,8 @@ private fun SpreadPage(
         paper = !comic,
         description = stringResource(R.string.reader_page_alone, page + 1),
         marks = marks,
+        links = pageLinks,
+        onLink = onLink,
         modifier =
             modifier
                 .then(

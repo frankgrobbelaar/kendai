@@ -312,6 +312,14 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 - **A PDF's outline** is read through PDFium's core (`pdfiumandroid-core`), a line at a time,
   each line visited once and at most 16 deep, so a damaged outline whose lines lead back to each
   other can't hang the reader as the wrapper's own walk would.
+- **A PDF's links** are read from each page as it's shown (`PageLinks`), where PDFium says they're
+  drawn, and kept for the last 64 pages; PDFium only reads a page's text when something asks for
+  it, so reading its links alone is quick. Each link lies over the page as an invisible area that
+  zooms with it, in pages and scrolling, so a tap there is the link's and doesn't turn the page or
+  bring the bars, and TalkBack names it: "Link to page 12", or for a link out of the PDF, the site
+  it goes to. A link to a page is a jump, which Back undoes; a link out of the PDF goes nowhere, as
+  in a book, as kendai never goes online. PDFium says only which page a link goes to, so it goes to
+  the top of that page.
 - **A PDF locked with a password** asks for it as it opens, in a sheet over its desk
   (`PasswordSheet`), and says so if the one typed isn't it. The password goes from the field
   straight to PDFium to open the PDF, and with it the outline, which is read from a second opening

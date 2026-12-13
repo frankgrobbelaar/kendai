@@ -8,20 +8,31 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasNoClickAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import io.github.frankgrobbelaar.kendai.ReadingLook
+import io.github.frankgrobbelaar.kendai.books.FakePdf
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
+import io.github.frankgrobbelaar.kendai.books.PageBox
+import io.github.frankgrobbelaar.kendai.books.PageLink
 import io.github.frankgrobbelaar.kendai.books.PagedBook
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PageLayout
@@ -408,11 +419,128 @@ class PagesScreenTest {
         compose.onNodeWithText("Read-aloud stopped after page 2").assertIsDisplayed()
     }
 
+    @Test
+    fun `a tap on a link jumps to its page, and doesn't show the bars`() {
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = linkedPdf(), actions = actions, leaving = false, onBack = {})
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Link to page 3").performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(DOUBLE_TAP_MILLIS)
+        compose.waitForIdle()
+
+        assertEquals(listOf(2), jumps)
+        assertEquals(2, moves.last().page)
+        compose.onNodeWithContentDescription("Contents").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a link out of the PDF goes nowhere, as in a book, and a tap on it doesn't turn the page`() {
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = linkedPdf(), actions = actions, leaving = false, onBack = {})
+            }
+        }
+        compose.waitForIdle()
+
+        // It's at the side of the screen, where a tap turns the page.
+        compose.onNodeWithContentDescription("Link to example.com").performTouchInput {
+            click(center)
+        }
+        compose.mainClock.advanceTimeBy(DOUBLE_TAP_MILLIS)
+        compose.waitForIdle()
+
+        assertEquals(emptyList<Int>(), jumps)
+        assertEquals(listOf(0), moves.map { it.page }.distinct())
+        compose.onNodeWithContentDescription("Contents").assertDoesNotExist()
+    }
+
+    @Test
+    fun `TalkBack names each link, and follows those to the PDF's pages`() {
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = linkedPdf(), actions = actions, leaving = false, onBack = {})
+            }
+        }
+
+        compose.onNodeWithContentDescription("Link to example.com").assert(hasNoClickAction())
+        compose
+            .onNodeWithContentDescription("Link to page 3")
+            .assert(hasClickAction())
+            .performSemanticsAction(SemanticsActions.OnClick)
+
+        assertEquals(listOf(2), jumps)
+    }
+
+    @Test
+    fun `links stay over what they're drawn on as scrolling pages zoom`() {
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(
+                    state = scrollingPdf().copy(links = links),
+                    actions = actions,
+                    leaving = false,
+                    onBack = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+        val link = compose.onNodeWithContentDescription("Link to page 3")
+        val page = compose.onNodeWithContentDescription("Page 1")
+        val before = link.getBoundsInRoot()
+
+        // A double tap just under the link zooms in on it.
+        compose.onRoot().performTouchInput {
+            doubleClick(Offset(centerX, before.bottom.toPx() + LINK_GAP))
+        }
+        compose.mainClock.advanceTimeBy(ZOOM_MILLIS)
+        compose.waitForIdle()
+
+        assertEquals(DOUBLE_TAP_ZOOM, link.getBoundsInRoot().width / before.width, ZOOM_TOLERANCE)
+        // Where it is on the whole page, much of which is off the screen now.
+        val linked = link.fetchSemanticsNode().positionInRoot
+        val sheet = page.fetchSemanticsNode()
+        val (left, top) = linked - sheet.positionInRoot
+        assertEquals(LINK.left, left / sheet.size.width, PLACE_TOLERANCE)
+        assertEquals(LINK.top, top / sheet.size.height, PLACE_TOLERANCE)
+    }
+
     /** Taps the middle of the page, which brings the bars once it's not a double tap. */
     private fun showBars() {
         compose.onRoot().performTouchInput { click(center) }
         compose.mainClock.advanceTimeBy(DOUBLE_TAP_MILLIS)
     }
+
+    /** A PDF whose first page has [links] on it. */
+    private fun linkedPdf() = pdf().copy(links = links)
+
+    /**
+     * The links on the first page of a PDF of three: one to page 3 across its middle, and one out
+     * of it, at its right, where a tap turns the page.
+     */
+    private val links =
+        PageLinks(
+            FakePdf(
+                List(3) { emptyList() },
+                links =
+                    mapOf(
+                        0 to
+                            listOf(
+                                PageLink.ToPage(LINK, page = 2),
+                                PageLink.Out(
+                                    PageBox(0.8f, 0.6f, 0.95f, 0.65f),
+                                    "https://example.com/guide",
+                                ),
+                            )
+                    ),
+            )
+        )
+
+    /** The pages the reader jumped to, in order. */
+    private val jumps = mutableListOf<Int>()
 
     private fun pdf(readAloud: ReadAloudUi? = null) =
         comic().copy(kind = PagesKind.Pdf, readAloud = readAloud)
@@ -460,7 +588,7 @@ class PagesScreenTest {
             setRightToLeft = {},
             bookmark = {},
             bookmarks = BookmarkActions(rename = { _, _ -> }, remove = {}),
-            jumped = { _, _ -> },
+            jumped = { page, _ -> jumps += page },
             back = { null },
             search = SearchActions(find = {}, stop = {}),
             readAloud =
@@ -529,6 +657,17 @@ class PagesScreenTest {
         /** How far the reader drags the pages, and spreads two fingers to pinch them, in pixels. */
         const val DRAG = 120f
         const val PINCH = 50f
+
+        /** Where a link to a page is drawn on the first page. */
+        val LINK = PageBox(0.3f, 0.4f, 0.7f, 0.45f)
+
+        /** How far under a link a double tap zooms in, in pixels. */
+        const val LINK_GAP = 20f
+
+        /** How far a double tap zooms in, and how near what's measured comes to what's expected. */
+        const val DOUBLE_TAP_ZOOM = 2.5f
+        const val ZOOM_TOLERANCE = 0.05f
+        const val PLACE_TOLERANCE = 0.01f
 
         /** Where across the screen a tap turns the page on. */
         const val RIGHT_SIDE = 0.9f

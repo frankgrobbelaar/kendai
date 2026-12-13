@@ -1,6 +1,9 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
@@ -40,8 +44,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.books.PageBox
+import io.github.frankgrobbelaar.kendai.books.PageLink
 import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.speech.PdfSentence
 import io.github.frankgrobbelaar.kendai.ui.reader.WhitePageMark
@@ -93,7 +99,7 @@ private class OnRemembered(private val run: () -> Unit) : RememberObserver {
  * white [paper] while it's drawn, and can be drawn sharp at any size, so it's drawn again whenever
  * it's shown bigger than its picture, as a very tall one is; a comic's picture is only as sharp as
  * its scan. Words found on the page that the reader went to, and the sentence being read aloud, are
- * [marks]ed on it.
+ * [marks]ed on it. A tap on one of a PDF's [links] follows it, with [onLink] for a link to a page.
  */
 @OptIn(FlowPreview::class)
 @Composable
@@ -106,6 +112,8 @@ internal fun PageView(
     paper: Boolean,
     description: String,
     marks: List<PageBox>,
+    links: List<PageLink>,
+    onLink: (page: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val eink = Washi.eink
@@ -152,7 +160,54 @@ internal fun PageView(
                 modifier = Modifier.align(Alignment.Center).padding(16.dp),
             )
         }
+        for (link in links) LinkArea(link, onLink)
     }
+}
+
+/**
+ * Where [link] is drawn on its page, for a tap there to follow it, and for TalkBack to name it: a
+ * link to a page of the PDF goes there with [onLink]. A link out of the PDF goes nowhere, as in a
+ * book, as kendai never goes online; a tap on it is still the link's, and doesn't turn the page or
+ * bring the bars.
+ */
+@Composable
+private fun LinkArea(link: PageLink, onLink: (page: Int) -> Unit) {
+    val placed = Modifier.placedOn(link.box)
+    when (link) {
+        is PageLink.ToPage -> {
+            val name = stringResource(R.string.reader_link_to_page, link.page + 1)
+            Spacer(
+                placed
+                    .semantics { contentDescription = name }
+                    .clickable(interactionSource = null, indication = null) { onLink(link.page) }
+            )
+        }
+        is PageLink.Out -> {
+            val name = stringResource(R.string.reader_link_out, addressOf(link.uri))
+            Spacer(
+                placed
+                    .semantics { contentDescription = name }
+                    .pointerInput(Unit) { detectTapGestures() }
+            )
+        }
+    }
+}
+
+/** What a link out of the PDF is known by: the site it's on, or the address it writes to. */
+private fun addressOf(uri: String): String =
+    uri.toUri().let { it.host ?: it.schemeSpecificPart } ?: uri
+
+/** Exactly where [box] is on a page as big as the room given. */
+private fun Modifier.placedOn(box: PageBox): Modifier = layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    val left = (box.left * width).roundToInt()
+    val top = (box.top * height).roundToInt()
+    val right = (box.right * width).roundToInt()
+    val bottom = (box.bottom * height).roundToInt()
+    val placeable =
+        measurable.measure(Constraints.fixed(maxOf(right - left, 1), maxOf(bottom - top, 1)))
+    layout(width, height) { placeable.place(left, top) }
 }
 
 /** The [part] of the page drawn sharp, over its picture. */

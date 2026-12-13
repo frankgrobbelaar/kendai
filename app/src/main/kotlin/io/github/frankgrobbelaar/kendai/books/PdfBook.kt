@@ -8,12 +8,12 @@ import android.os.ParcelFileDescriptor
 import io.github.frankgrobbelaar.kendai.convert.PdfLine
 import io.github.frankgrobbelaar.kendai.convert.pdfLinesOf
 import io.legere.pdfiumandroid.PdfPage
-import io.legere.pdfiumandroid.PdfTextPage
 import io.legere.pdfiumandroid.api.Size
 import io.legere.pdfiumandroid.core.unlocked.PdfDocumentU
 import io.legere.pdfiumandroid.core.unlocked.PdfiumCoreU
 import io.legere.pdfiumandroid.suspend.PdfDocumentKt
 import io.legere.pdfiumandroid.suspend.PdfiumCoreKt
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import kotlin.math.max
@@ -89,7 +89,7 @@ private constructor(
                     val page =
                         document.getDocument().openPage(index)
                             ?: throw IOException("PDFium couldn't open page ${index + 1}")
-                    page.use { page.openTextPage().use { text -> read(OpenPageText(page, text)) } }
+                    page.use { OpenPageText(page, pageCount).use(read) }
                 }
             }
         }
@@ -159,12 +159,16 @@ private constructor(
 }
 
 /**
- * A page's text that PDFium has open, which can say where its letters are drawn. Each is read as
- * it's asked for: the text, which search reads, and which says where a sentence read aloud is, and
- * the lines, which read-aloud makes its paragraphs of.
+ * A page that PDFium has open, of a PDF of [pages], which can say where its letters are drawn. Each
+ * is read as it's asked for: the text, which search reads, and which says where a sentence read
+ * aloud is; the lines, which read-aloud makes its paragraphs of; and the links. PDFium only reads
+ * the page's text once something asks for it, so reading the links alone is quick.
  */
-private class OpenPageText(private val page: PdfPage, private val textPage: PdfTextPage) :
-    PdfPageText {
+private class OpenPageText(private val page: PdfPage, private val pages: Int) :
+    PdfPageText, Closeable {
+    private val openedText = lazy { page.openTextPage() }
+    private val textPage by openedText
+
     private val letters by lazy {
         textPage.textPageCountChars().takeIf { it > 0 }?.let { PdfiumText.of(textPage, it) }
     }
@@ -174,6 +178,12 @@ private class OpenPageText(private val page: PdfPage, private val textPage: PdfT
 
     override val lines: List<PdfLine> by lazy {
         pdfLinesOf(textPage, page.getPageHeightPoint().toFloat())
+    }
+
+    override val links: List<PageLink> by lazy {
+        page.getPageLinks().mapNotNull { link ->
+            pageLinkOf(boxOf(link.bounds), link.destPageIdx, link.uri, pages)
+        }
     }
 
     override fun boxesOf(ranges: List<IntRange>): List<List<PageBox>> {
@@ -190,6 +200,10 @@ private class OpenPageText(private val page: PdfPage, private val textPage: PdfT
         return ranges.indices.map { range ->
             linesOf(drawn[wanted[range * 2]].orEmpty().mapNotNull { boxOf(it.rect) })
         }
+    }
+
+    override fun close() {
+        if (openedText.isInitialized()) textPage.close()
     }
 
     /**

@@ -38,7 +38,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * A PDF's pages down the screen on the desk, as on the design's PDF board: white pages fitted to
  * the width with a little room around them, or so each fits whole, in pairs side by side when
  * [twoPages]. Pinching or double-tapping zooms; dragging scrolls, and pans while zoomed in. Moves
- * are reported with [onMove], and taps go to [onTap]. The [marks] are on their pages.
+ * are reported with [onMove], and taps go to [onTap], but for taps on the pages' [links], which go
+ * to [onLink] for a link to a page. The [marks] are on their pages.
  */
 @Composable
 internal fun ScrollingPages(
@@ -49,8 +50,10 @@ internal fun ScrollingPages(
     pictures: PagePictures,
     shadows: Boolean,
     marks: PageMarks,
+    links: PageLinks,
     onMove: (place: PagePlace, showing: IntRange) -> Unit,
     onTap: (PageTurn?) -> Unit,
+    onLink: (page: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -102,7 +105,7 @@ internal fun ScrollingPages(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             items(count = column.rows, key = { column.spreads.pagesOf(it).first }) { row ->
-                PageRow(column, row, state, pictures, shadows, marks)
+                PageRow(column, row, state, pictures, shadows, marks, links, onLink)
             }
         }
     }
@@ -120,6 +123,8 @@ private fun PageRow(
     pictures: PagePictures,
     shadows: Boolean,
     marks: PageMarks,
+    links: PageLinks,
+    onLink: (page: Int) -> Unit,
 ) {
     Box(
         Modifier.layout { measurable, _ ->
@@ -138,6 +143,7 @@ private fun PageRow(
                         column.rowHeight(row).roundToInt().coerceAtLeast(1),
                     )
                 val picture by rememberPicture(pictures, page, base)
+                val pageLinks by rememberLinks(links, page)
                 PageView(
                     page = page,
                     picture = picture,
@@ -147,6 +153,8 @@ private fun PageRow(
                     paper = true,
                     description = stringResource(R.string.reader_page_alone, page + 1),
                     marks = marks.on(page),
+                    links = pageLinks,
+                    onLink = onLink,
                     modifier =
                         Modifier.then(if (shadows) Modifier.pageShadow(PAGE_SHADOW) else Modifier)
                             .layout { measurable, _ ->

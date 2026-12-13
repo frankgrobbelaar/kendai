@@ -78,7 +78,7 @@ kendai"), starting with the reading tools. The order from there:
    PDFs. The guide reader, Markdown and HTML, and read-aloud for PDFs are built; read-aloud for
    guides follows.
 3. **PDFs, the rest**: links, selecting text and highlights, asking for a password, fast search.
-   In progress: a PDF locked with a password asks for it.
+   In progress: a PDF locked with a password asks for it, and its links are followed.
 4. **Servers**, iteration 8.
 5. **Organise**, iteration 9, with Continue reading on Home.
 6. **Manage books**, iteration 10.
@@ -117,7 +117,9 @@ EPUB to AZW3 stays on hold, as above.
   need it.
 - **A comic's double pages** are shown as one picture, as big as fits. Splitting a double page
   into its halves, or giving it a spread of its own, can come with polish.
-- **PDF links and text selection** aren't followed or offered yet: pages are pictures for now.
+- **Selecting a PDF's text** isn't offered yet: pages are pictures for now.
+- **A PDF's link to a place on a page** goes to the top of that page, as PDFium says only which
+  page a link goes to. Polish, if real guides need it.
 - **Reading defaults, the rest:** the look, tap zones and the read-aloud voice, which the board
   has on the page too, aren't there yet; the Appearance sheet sets the look for every book
   meanwhile, and the voice is chosen as a book is read. Guides keep the screen on unless that's

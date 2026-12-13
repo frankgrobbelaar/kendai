@@ -60,6 +60,9 @@ internal interface PdfPageText {
 
     /** Where each of [ranges] of the [text] is drawn on the page: a box for each line it's on. */
     fun boxesOf(ranges: List<IntRange>): List<List<PageBox>>
+
+    /** The page's links, in the order the PDF has them. */
+    val links: List<PageLink>
 }
 
 /** A PDF's text, read a page at a time. */

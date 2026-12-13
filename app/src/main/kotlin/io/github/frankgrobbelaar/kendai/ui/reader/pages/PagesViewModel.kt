@@ -158,6 +158,8 @@ sealed interface PagesUiState {
         val bookRightToLeft: Boolean,
         /** The pages' pictures, which the screen draws as they're shown. */
         val pictures: PagePictures,
+        /** The links on a PDF's pages, which the screen reads as they're shown. */
+        val links: PageLinks = PageLinks(null),
         override val look: ReadingLook,
         override val eink: Boolean,
         /** The reader's bookmarks in the book, in reading order. */
@@ -547,6 +549,7 @@ class PagesViewModel(
                     layout = places.pageLayoutOf(book.fingerprint),
                     bookRightToLeft = pagedBook.rightToLeft ?: false,
                     pictures = PagePictures(pagedBook),
+                    links = PageLinks(pagedBook as? PdfText),
                     look = choices.reading,
                     eink = choices.einkMode.isOn(einkScreen),
                     // Back still goes back after Android stopped kendai in the background.

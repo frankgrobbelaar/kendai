@@ -215,14 +215,6 @@ private fun Reading(
     var barsShown by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf(PagesSheet.None) }
     val mover = rememberPageMover(state)
-    val onMove =
-        remember(actions, leaving) {
-            { place: PagePlace, showing: IntRange -> if (!leaving) actions.onMove(place, showing) }
-        }
-    val onTap =
-        remember(mover) {
-            { turn: PageTurn? -> if (turn == null) barsShown = !barsShown else mover.turn(turn) }
-        }
     val readingAloud = state.readAloud is ReadAloudUi.On
     var barHeight by remember { mutableStateOf(0.dp) }
     // The footer's room stays until the read-aloud bar has said its own, so the pages move once.
@@ -230,11 +222,20 @@ private fun Reading(
     PagesEffects(state, mover, barsShown, leaving, searching = sheet == PagesSheet.Search)
     val jumps = rememberPageJumps(mover, actions, canGoBack = state.jumps.latest != null)
     var found by rememberFoundOnPage(mover, state.search.found)
-    val marks = PageMarks(found, state.marked)
     BoxWithConstraints(modifier.fillMaxSize()) {
         val twoPages = state.layout.twoPages ?: (maxWidth > maxHeight)
         Column(Modifier.fillMaxSize()) {
-            Pages(state, mover, twoPages, marks, onMove, onTap, Modifier.weight(1f).fillMaxWidth())
+            Pages(
+                state = state,
+                mover = mover,
+                twoPages = twoPages,
+                found = found,
+                leaving = leaving,
+                actions = actions,
+                jumps = jumps,
+                onToggleBars = { barsShown = !barsShown },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
             // The pages keep the room at their foot whether what's there shows or not, so it never
             // covers a page.
             Spacer(Modifier.height(foot))
@@ -491,17 +492,35 @@ private fun rememberPageJumps(
     return jumps
 }
 
-/** The pages, scrolling down the screen or turning, as [mover] moves them, with [marks] on them. */
+/**
+ * The pages, scrolling down the screen or turning, as [mover] moves them, with the words [found]
+ * that the reader went to and the sentence read aloud marked on them. Their moves are told to
+ * [actions] until the book is [leaving]. A tap at a side turns the page, one in the middle shows or
+ * hides the bars with [onToggleBars], and one on a link to a page is one of the reader's [jumps].
+ */
 @Composable
 private fun Pages(
     state: PagesUiState.Reading,
     mover: PageMover,
     twoPages: Boolean,
-    marks: PageMarks,
-    onMove: (place: PagePlace, showing: IntRange) -> Unit,
-    onTap: (PageTurn?) -> Unit,
+    found: PdfFound?,
+    leaving: Boolean,
+    actions: PagesActions,
+    jumps: PageJumps,
+    onToggleBars: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val onMove =
+        remember(actions, leaving) {
+            { place: PagePlace, showing: IntRange -> if (!leaving) actions.onMove(place, showing) }
+        }
+    val onTap =
+        remember(mover, onToggleBars) {
+            { turn: PageTurn? -> if (turn == null) onToggleBars() else mover.turn(turn) }
+        }
+    // A link to a page is a jump, which Back undoes.
+    val onLink = remember(jumps) { { page: Int -> jumps.jumpTo(page) } }
+    val marks = PageMarks(found, state.marked)
     Box(
         modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
     ) {
@@ -518,8 +537,10 @@ private fun Pages(
                         pictures = state.pictures,
                         shadows = !state.look.theme.isDark,
                         marks = marks,
+                        links = state.links,
                         onMove = onMove,
                         onTap = onTap,
+                        onLink = onLink,
                     )
                 is TurningPagesState ->
                     TurningPages(
@@ -532,8 +553,10 @@ private fun Pages(
                         eink = state.eink,
                         comic = state.kind == PagesKind.Comic,
                         marks = marks,
+                        links = state.links,
                         onMove = onMove,
                         onTap = onTap,
+                        onLink = onLink,
                     )
             }
         }

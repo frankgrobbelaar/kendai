@@ -12,12 +12,13 @@ import java.util.Collections
  * each in the page's text. Where a range of the text is drawn says which letters it was: a box from
  * its first to its last. A page in [broken] can't be opened. Its pages have no pictures. Each page
  * whose text is read is kept in [reads], and waits for [beforeRead] first; each whose text as
- * PDFium reads it is asked for, in [texts].
+ * PDFium reads it is asked for, in [texts]. A page's [links] are read with its text.
  */
 internal class FakePdf(
     private val pages: List<List<PdfLine>>,
     override val title: String? = null,
     private val broken: Set<Int> = emptySet(),
+    private val links: Map<Int, List<PageLink>> = emptyMap(),
 ) : PagedBook, PdfText {
     var closed = false
         private set
@@ -51,6 +52,8 @@ internal class FakePdf(
                     get() = textOf(index).also { texts += index }
 
                 override val lines = page
+
+                override val links = this@FakePdf.links[index].orEmpty()
 
                 override fun boxesOf(ranges: List<IntRange>) = ranges.map {
                     listOf(PageBox(it.first.toFloat(), 0f, it.last.toFloat(), 1f))

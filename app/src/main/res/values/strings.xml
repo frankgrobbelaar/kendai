@@ -160,6 +160,8 @@
     <string name="reader_too_big_body">Kendai turns %s into an EPUB to open it, and the book is too big to do that on this device.</string>
     <string name="reader_broken_page">This page can\'t be shown</string>
     <string name="reader_page_alone">Page %d</string>
+    <string name="reader_link_to_page">Link to page %d</string>
+    <string name="reader_link_out">Link to %s</string>
     <string name="reader_page_here">Page %d, where you are</string>
     <string name="reader_pages_tab">Pages</string>
     <string name="reader_outline_tab">Outline</string>
