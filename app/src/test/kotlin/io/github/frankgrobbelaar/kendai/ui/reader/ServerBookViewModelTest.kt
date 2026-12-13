@@ -290,11 +290,16 @@ class ServerBookViewModelTest {
     ) : FileSystem by server {
         override suspend fun open(path: String): Source {
             val source = server.open(path)
-            return object : Source by source {
+            // Not by delegation, which would pass its stream on to the source's, past the hold.
+            return object : Source {
+                override val size = source.size
+
                 override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
                     if (position >= from) gate.await(WAIT_SECONDS, TimeUnit.SECONDS)
                     return source.read(position, into, at, length)
                 }
+
+                override fun close() = source.close()
             }
         }
     }

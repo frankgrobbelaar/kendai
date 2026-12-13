@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.servers.Secrets
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.Closeable
 import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 import java.security.PublicKey
 import java.util.Base64
@@ -326,7 +327,24 @@ private class SftpSource(private val file: RemoteFile) : Source {
         }
     }
 
+    override fun inputStream(start: Long): InputStream =
+        Input(file.ReadAheadRemoteFileInputStream(UNCONFIRMED_READS, start))
+
     override fun close() = sftpIo { file.close() }
+
+    /**
+     * The file read through in turn, its next pieces asked for before they're read, so the server
+     * keeps sending: to its end, as sshj stops only there, past what's read by the pieces in
+     * flight. sshj asks for each piece as much as is read at once, and drops all those in flight
+     * when the server sends one short, so it's read a packet at a time, which a server sends whole.
+     */
+    private class Input(private val ahead: InputStream) : InputStream() {
+        override fun read(): Int = sftpIo { ahead.read() }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = sftpIo {
+            ahead.read(buffer, offset, minOf(length, PACKET_BYTES))
+        }
+    }
 
     private companion object {
         /** What sshj asks for in one request. */

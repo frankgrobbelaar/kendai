@@ -1,7 +1,6 @@
 package io.github.frankgrobbelaar.kendai.library
 
 import io.github.frankgrobbelaar.kendai.files.Source
-import io.github.frankgrobbelaar.kendai.files.inputStream
 import java.util.Base64
 import org.xmlpull.v1.XmlPullParser
 

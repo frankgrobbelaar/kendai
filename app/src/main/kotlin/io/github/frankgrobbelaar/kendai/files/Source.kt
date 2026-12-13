@@ -22,6 +22,13 @@ interface Source : Closeable {
      * -1 at the end of the file.
      */
     fun read(position: Long, into: ByteArray, at: Int, length: Int): Int
+
+    /**
+     * The file from [start] on, as a stream, to be read through in turn: one on a server may ask
+     * for what comes next before it's read. Closing the stream leaves the source open. A source
+     * that delegates to another passes this on too, past a [read] of its own.
+     */
+    fun inputStream(start: Long = 0): InputStream = SourceInput(this, start)
 }
 
 /**
@@ -47,9 +54,6 @@ fun Source.bytesAt(position: Long, length: Int): ByteArray {
     val count = minOf(length.toLong(), (size - position).coerceAtLeast(0)).toInt()
     return ByteArray(count).also { readFully(position, it) }
 }
-
-/** The file from [start] on, as a stream. Closing the stream leaves the source open. */
-fun Source.inputStream(start: Long = 0): InputStream = SourceInput(this, start)
 
 /**
  * A file on the device, read where it's asked. One that isn't there fails with `java.nio`'s own.

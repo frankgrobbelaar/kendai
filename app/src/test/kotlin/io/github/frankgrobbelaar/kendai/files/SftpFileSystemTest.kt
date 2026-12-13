@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.files
 
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.Secrets
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -9,6 +10,7 @@ import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import net.schmizz.sshj.common.Buffer
@@ -20,6 +22,9 @@ import org.apache.sshd.common.keyprovider.KeyPairProvider
 import org.apache.sshd.server.SshServer
 import org.apache.sshd.server.auth.password.PasswordAuthenticator
 import org.apache.sshd.server.auth.pubkey.PublickeyAuthenticator
+import org.apache.sshd.server.session.ServerSession
+import org.apache.sshd.sftp.server.FileHandle
+import org.apache.sshd.sftp.server.SftpEventListener
 import org.apache.sshd.sftp.server.SftpSubsystemFactory
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -43,6 +48,9 @@ class SftpFileSystemTest {
     private val clientKeys = ecKeys()
     private val password = UUID.randomUUID().toString()
     private lateinit var sshd: SshServer
+
+    /** How many bytes the server has read out of its files, to send. */
+    private val served = AtomicLong()
 
     private class OneSecret(val secret: Secret) : Secrets {
         override suspend fun read(serverId: String) = secret
@@ -71,7 +79,8 @@ class SftpFileSystemTest {
             publickeyAuthenticator = PublickeyAuthenticator { user, key, _ ->
                 user == "sam" && hostKeyOf(key) == hostKeyOf(clientKeys.public)
             }
-            subsystemFactories = listOf(SftpSubsystemFactory())
+            subsystemFactories =
+                listOf(SftpSubsystemFactory().apply { addSftpEventListener(Serving(served)) })
             fileSystemFactory = VirtualFileSystemFactory(folder.root.toPath())
         }
 
@@ -121,6 +130,31 @@ class SftpFileSystemTest {
                     )
                 }
             refusal<FileSystemException.NotFound>(files, "/Books/gone.epub") { open(it) }
+        }
+    }
+
+    @Test
+    fun `a file read through from its start is asked of the server once`() {
+        val bytes = Random(5).nextBytes(WHOLE)
+        File(folder.root, "Books/whole.bin").writeBytes(bytes)
+        sftp().use { files ->
+            val read = runBlocking { files.open("/Books/whole.bin") }.use { readThrough(it) }
+
+            assertArrayEquals(bytes, read)
+            assertEquals(WHOLE.toLong(), served.get())
+        }
+    }
+
+    @Test
+    fun `a book fetched from the server is asked of it once`() {
+        val bytes = Random(6).nextBytes(WHOLE)
+        File(folder.root, "Books/Typee.epub").writeBytes(bytes)
+        sftp().use { files ->
+            val fetched = FetchedBooks(folder.newFolder("fetched"), files, allocate = { _, _ -> })
+
+            runBlocking { fetched.fetch("/Books/Typee.epub") }
+                .use { copy -> assertArrayEquals(bytes, copy.file.readBytes()) }
+            assertEquals(WHOLE.toLong(), served.get())
         }
     }
 
@@ -274,8 +308,30 @@ class SftpFileSystemTest {
         )
     }
 
+    /** Counts the bytes the server reads out of its files into [served], to send. */
+    private class Serving(private val served: AtomicLong) : SftpEventListener {
+        override fun read(
+            session: ServerSession,
+            remoteHandle: String,
+            localHandle: FileHandle,
+            offset: Long,
+            data: ByteArray,
+            dataOffset: Int,
+            dataLen: Int,
+            readLen: Int,
+            thrown: Throwable?,
+        ) {
+            // Less than none at the file's end.
+            if (readLen > 0) served.addAndGet(readLen.toLong())
+        }
+    }
+
     private companion object {
         const val BIG = 300 * 1024
+        const val MEGABYTE = 1024 * 1024
+
+        /** Three megabytes and a little, so the last piece the server sends is a short one. */
+        const val WHOLE = 3 * MEGABYTE + 1000
         val RFC_8032_KEY =
             "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
                 .chunked(2)
@@ -284,6 +340,19 @@ class SftpFileSystemTest {
 
         /** What `ssh-keygen -lf` prints for that key. */
         const val RFC_8032_FINGERPRINT = "SHA256:bbXpuKG6zhzdmnxq256TlqzFBzRl2f6OOg722cYNbU8"
+
+        /** All of [source], read through as a stream a megabyte at a time, as a book's fetched. */
+        fun readThrough(source: Source): ByteArray =
+            source.inputStream().use { input ->
+                val buffer = ByteArray(MEGABYTE)
+                val out = ByteArrayOutputStream()
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    out.write(buffer, 0, count)
+                }
+                out.toByteArray()
+            }
 
         fun ecKeys(): KeyPair =
             KeyPairGenerator.getInstance("EC").apply { initialize(256) }.genKeyPair()

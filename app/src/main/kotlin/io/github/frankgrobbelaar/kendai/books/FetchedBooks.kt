@@ -178,6 +178,9 @@ class FetchedBooks(
         private val size = source.size
         private var done = 0L
 
+        /** The file read through from where the fetch got to, on the connection it's on. */
+        private var input = source.inputStream()
+
         /** How many connections in a row were lost without getting anywhere. */
         private var lostInARow = 0
 
@@ -216,12 +219,7 @@ class FetchedBooks(
             while (true) {
                 val read =
                     try {
-                        source.read(
-                            done,
-                            buffer,
-                            0,
-                            minOf(buffer.size.toLong(), size - done).toInt(),
-                        )
+                        input.read(buffer, 0, minOf(buffer.size.toLong(), size - done).toInt())
                     } catch (e: ConnectionLost) {
                         reconnect(e)
                         continue
@@ -238,6 +236,7 @@ class FetchedBooks(
             if (++lostInARow > RECONNECTS) throw lost
             source = files.open(location)
             if (source.size != size) throw IOException("$location changed while it was fetched")
+            input = source.inputStream(done)
         }
 
         private fun write(out: FileOutputStream, buffer: ByteArray, count: Int) = writing {
@@ -272,7 +271,7 @@ class FetchedBooks(
         /** Room for about ten comics, or hundreds of EPUBs. */
         const val CAP = 1024L * 1024 * 1024
 
-        /** How much is asked of a server at once: enough for it to keep reads in flight. */
+        /** How much is read at once: from an SMB server, as much as smbj asks for at once. */
         const val CHUNK = 1024 * 1024
 
         /** How many times in a row a lost connection is made again without getting anywhere. */

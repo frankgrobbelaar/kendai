@@ -45,8 +45,12 @@ own (`FetchedBooks`); "Keep offline" will keep such copies for good.
   synced to the disk and moved into its fingerprint's folder only once it's whole, so a partial
   file never opens. A fetch called off, or that fails, deletes its partial file. One left by a run
   Android stopped is cleared at the next start, which leaves its own run's alone.
-- **Fast:** the file is read a megabyte at a time. sshj sends each read's 32 KB requests sixteen at
-  a time, and smbj asks for a megabyte at once, as much as it reads at a time by default.
+- **Fast:** the file is read through as a stream (`Source.inputStream`), each of its bytes asked
+  for once. From an SFTP server, sshj keeps sixteen 32 KB requests in flight ahead of what's read,
+  to the file's end: asked for a stretch that ends sooner, its last requests run past the end, and
+  asked for more at once than a server sends, it drops the requests in flight, so it's asked for
+  32 KB at a time, which every server sends whole. From an SMB server, smbj asks for a megabyte at
+  once, as much as it reads at a time by default.
 - **A dropped connection** is made again, and the fetch carries on from the byte it got to, for as
   long as each new connection gets somewhere: two in a row that get nowhere fail it. Every call
   has the backends' timeouts (see Files).
