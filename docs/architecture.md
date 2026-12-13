@@ -695,9 +695,12 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to
-  it. A new server's folders are chosen in kendai's own chooser (`ChooseFoldersScreen`): the
-  folders where you are, each counted as it's listed, and, when the folder holds books itself, a
-  first row to choose it with everything in it.
+  it. A server's folders are chosen in kendai's own chooser (`ChooseFoldersScreen`): the folders
+  where you are, each counted as it's listed, and, when the folder holds books itself, a first row
+  to choose it with everything in it. Those the library holds already are ticked and can't be put
+  back there. It opens after a new server is saved, or one moves to a new share, from Choose folders
+  on a server's edit screen, and from Add a folder in the server's section of Settings › Library
+  folders, where every section ends with one; the device's section is always there, for its own.
 - **Locations:** a path on the device is kept as it is, and one on a server as
   `server:<id>/path/on/it`, the server's top folder being `server:<id>`, which is never shown: it's
   named after the server. `Locations` is the file system over both: it sends a path to the device or
@@ -1387,4 +1390,5 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
   and one also in another library folder stays, so it isn't counted; when none leave, it says so.
   Places, bookmarks and highlights stay. Nothing on the server changes.
 - **Changing one:** a new host, port or sign-in keeps its folders. A new share takes them out of the
-  library, as they're in the old one, so Connect asks first.
+  library, as they're in the old one, so Connect asks first, then goes on to choosing folders on the
+  new share.

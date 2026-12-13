@@ -82,6 +82,28 @@ class ChooseFoldersScreenTest {
     }
 
     @Test
+    fun `a folder already in the library is ticked, and only folders chosen now are added`() {
+        runBlocking { app.container.library.addFolders(listOf("server:nas/Media/Books")) }
+        compose.waitForText("1 folder")
+        compose.onNodeWithText("Media").performClick()
+        compose.waitForText("2 books")
+
+        compose.onNodeWithContentDescription("Choose Books").assertIsOn().assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Choose Books in Media").performClick()
+        compose.onNodeWithText("Add 1 folder").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.waitForIdle()
+            added
+        }
+        // Media holds Books, so it takes its place.
+        assertEquals(
+            listOf("server:nas/Media"),
+            runBlocking { app.container.library.folders.first() },
+        )
+    }
+
+    @Test
     fun `Back goes up a folder, then leaves`() {
         compose.waitForText("1 folder")
         compose.onNodeWithText("Media").performClick()

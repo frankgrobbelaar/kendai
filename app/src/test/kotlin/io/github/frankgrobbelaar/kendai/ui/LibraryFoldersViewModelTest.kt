@@ -104,6 +104,16 @@ class LibraryFoldersViewModelTest {
     }
 
     @Test
+    fun `the device has a section even without a folder on it, for adding one`() = runTest {
+        servers.save(nas, Secret())
+        val screen = foldersScreen("server:nas/Comics")
+
+        val sections = screen.state.first { it.places?.size == 2 }.places.orEmpty()
+        assertEquals(listOf(Place.Device, Place.OnServer("nas", "NAS")), sections.map { it.place })
+        assertEquals(0, sections[0].folders.size)
+    }
+
+    @Test
     fun `a server's folder is removed as the device's are, and a server's top is named after it`() =
         runTest {
             servers.save(nas, Secret())

@@ -21,8 +21,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   waits for its cover until a copy of it turns up on the phone. It looks through a server's folders
   when the list is pulled down, keeping their books while the server's out of reach or stops
   answering. Folders has a tab for each server, named after it, beside the device's, and Settings ›
-  Library folders a section for each.
-  Removing a server, or changing its share, takes its folders out of the library, after saying so.
+  Library folders a section for each, each ending with Add a folder; a server's edit screen has
+  Choose folders too. Removing a server, or changing its share, takes its folders out of the
+  library, after saying so; a new share goes on to choosing folders on it.
   Removing one says how many books leave with them; a book that's also in another library folder
   stays.
   Opening a server's book comes next.

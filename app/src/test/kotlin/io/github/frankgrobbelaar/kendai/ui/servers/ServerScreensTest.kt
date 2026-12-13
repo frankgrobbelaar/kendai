@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -55,6 +56,7 @@ class ServerScreensTest {
     private var answer: (Server) -> Unit = {}
     private var found: List<String> = emptyList()
     private var done = false
+    private var foldersOf: String? = null
 
     private fun form(kind: Server.Kind, serverId: String? = null) {
         val viewModel =
@@ -74,6 +76,7 @@ class ServerScreensTest {
                     serverId = serverId,
                     onDone = { done = true },
                     onChooseFolders = { done = true },
+                    onFolders = { foldersOf = it },
                     onBack = {},
                     viewModel = viewModel,
                 )
@@ -105,6 +108,7 @@ class ServerScreensTest {
             onChangeShare = {},
             onUseShare = {},
             onRemove = {},
+            onFolders = {},
             onBack = {},
         )
 
@@ -275,6 +279,21 @@ class ServerScreensTest {
         compose.onNodeWithText("Connect").performClick()
 
         assertEquals(listOf("allow", "connect"), tapped)
+    }
+
+    @Test
+    fun `a server being edited has its folders chosen from the form`() {
+        val nas = Server("nas", "NAS", Server.Kind.Smb, "nas", 445, share = "Media")
+        runBlocking { servers.save(nas, Secret(password = "test-password")) }
+        form(Server.Kind.Smb, serverId = "nas")
+
+        compose
+            .onNodeWithContentDescription("Choose folders on NAS")
+            .performScrollTo()
+            .performClick()
+
+        assertEquals("nas", foldersOf)
+        assertFalse(done)
     }
 
     @Test

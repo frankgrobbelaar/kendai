@@ -42,12 +42,12 @@ class LibraryFoldersViewModel(
 ) : ViewModel() {
     private val notOnDevice = MutableStateFlow(false)
 
-    // A section for each place, a server's named as it is now.
+    // A section for each place, a server's named as it is now; the device's always, to add to.
     private val places =
         combine(library.shelved, library.folders, servers.all) { shelved, roots, servers ->
-                placesOf(roots, servers).map {
-                    PlaceFolders(it, libraryFoldersOn(shelved, roots, it))
-                }
+                val found = placesOf(roots, servers)
+                val places = if (Place.Device in found) found else listOf(Place.Device) + found
+                places.map { PlaceFolders(it, libraryFoldersOn(shelved, roots, it)) }
             }
             .flowOn(compute)
 

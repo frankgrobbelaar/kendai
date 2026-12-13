@@ -45,6 +45,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiField
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Segmented
@@ -56,7 +57,10 @@ fun ServerFormRoute(
     kind: Server.Kind,
     serverId: String?,
     onDone: () -> Unit,
+    /** On to choosing the server's folders, once it's saved: a new one, or one on a new share. */
     onChooseFolders: (String) -> Unit,
+    /** Editing, the server's folders are chosen over the form, which keeps what's typed. */
+    onFolders: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ServerFormViewModel =
@@ -77,9 +81,10 @@ fun ServerFormRoute(
 
     val done by rememberUpdatedState(onDone)
     val chooseFolders by rememberUpdatedState(onChooseFolders)
-    // A new server goes on to choosing its folders; one edited or removed is done.
+    // A new server, or one on a new share, goes on to choosing its folders; one otherwise edited or
+    // removed is done.
     LaunchedEffect(state.done) {
-        if (state.done) state.added?.let(chooseFolders) ?: done()
+        if (state.done) state.toChoose?.let(chooseFolders) ?: done()
     }
 
     ServerFormScreen(
@@ -103,6 +108,7 @@ fun ServerFormRoute(
                 onChangeShare = viewModel::changeShare,
                 onUseShare = viewModel::useShare,
                 onRemove = viewModel::remove,
+                onFolders = { serverId?.let(onFolders) },
                 onBack = onBack,
             ),
         modifier = modifier,
@@ -127,6 +133,8 @@ class ServerFormActions(
     val onChangeShare: () -> Unit,
     val onUseShare: (String) -> Unit,
     val onRemove: () -> Unit,
+    /** Editing, chooses the server's folders in the library. */
+    val onFolders: () -> Unit,
     val onBack: () -> Unit,
 )
 
@@ -232,6 +240,7 @@ private fun SmbFields(
                 onEdit { it.copy(signIn = if (on) Server.SignIn.Guest else Server.SignIn.Password) }
             },
         )
+        if (state.editing) FoldersLink(state, actions.onFolders)
     }
 
 @Composable
@@ -284,7 +293,23 @@ private fun SftpFields(
                 secret = true,
             )
         }
+        if (state.editing) FoldersLink(state, actions.onFolders)
     }
+
+/** Editing, the way to the server's folders in the library. */
+@Composable
+private fun FoldersLink(state: ServerFormUiState, onFolders: () -> Unit) {
+    LinkButton(
+        text = stringResource(R.string.form_choose_folders),
+        onClick = onFolders,
+        icon = KendaiIcons.Folder,
+        description =
+            stringResource(
+                R.string.form_choose_folders_described,
+                state.draft.name.trim().ifEmpty { state.hostName },
+            ),
+    )
+}
 
 @Composable
 private fun NameField(draft: ServerDraft, onEdit: ((ServerDraft) -> ServerDraft) -> Unit) {

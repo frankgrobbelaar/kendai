@@ -32,6 +32,7 @@ import io.github.frankgrobbelaar.kendai.ui.library.placeName
 @Composable
 fun LibraryFoldersRoute(
     onBack: () -> Unit,
+    onAddOn: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LibraryFoldersViewModel = viewModel(factory = LibraryFoldersViewModel.Factory),
 ) {
@@ -44,6 +45,7 @@ fun LibraryFoldersRoute(
         state = state,
         onBack = onBack,
         onAdd = { picker.launch(null) },
+        onAddOn = onAddOn,
         onRemove = viewModel::remove,
         modifier = modifier,
     )
@@ -51,14 +53,16 @@ fun LibraryFoldersRoute(
 
 /**
  * Settings › Library folders, as on the design's settings board: the folders the library holds, a
- * section for the device and one for each server, each with Remove, and Add a folder. Removing one
- * never deletes a file.
+ * section for the device and one for each server, each with Remove. Each section ends with Add a
+ * folder: the device's with Android's picker, a server's with kendai's chooser. Removing one never
+ * deletes a file.
  */
 @Composable
 fun LibraryFoldersScreen(
     state: LibraryFoldersUiState,
     onBack: () -> Unit,
     onAdd: () -> Unit,
+    onAddOn: (String) -> Unit,
     onRemove: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -78,7 +82,7 @@ fun LibraryFoldersScreen(
             Text(
                 text =
                     stringResource(
-                        if (places?.isEmpty() == true) R.string.folders_none
+                        if (places?.all { it.folders.isEmpty() } == true) R.string.folders_none
                         else R.string.folders_note
                     ),
                 style = MaterialTheme.typography.bodyMedium,
@@ -98,21 +102,25 @@ fun LibraryFoldersScreen(
                         )
                     }
                 }
-            }
-            if (places != null) {
                 LinkButton(
                     text = stringResource(R.string.folders_add),
-                    onClick = onAdd,
+                    onClick = if (place is Place.OnServer) ({ onAddOn(place.serverId) }) else onAdd,
                     icon = KendaiIcons.Add,
+                    description =
+                        if (place is Place.OnServer) {
+                            stringResource(R.string.folders_add_on, place.name)
+                        } else {
+                            stringResource(R.string.folders_add_on_device)
+                        },
                     modifier = Modifier.padding(top = 8.dp),
                 )
-            }
-            if (state.notOnDevice) {
-                Text(
-                    text = stringResource(R.string.choose_not_on_device),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.primary,
-                )
+                if (place == Place.Device && state.notOnDevice) {
+                    Text(
+                        text = stringResource(R.string.choose_not_on_device),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.primary,
+                    )
+                }
             }
         }
     }

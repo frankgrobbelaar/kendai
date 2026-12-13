@@ -13,6 +13,7 @@ import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.parentOf
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.files.serverLocation
 import io.github.frankgrobbelaar.kendai.files.serverPathOf
 import io.github.frankgrobbelaar.kendai.library.BookCount
@@ -53,16 +54,22 @@ data class ChooseFoldersUiState(
     val failed: Boolean = false,
     /** The folders chosen were added to the library: the chooser can close. */
     val added: Boolean = false,
+    /** Where the library's folders on the server are, which are chosen already. */
+    val held: Set<String> = emptySet(),
 ) {
     /** Whether the folder at [location] is chosen, itself or as part of one it's in. */
-    fun ticked(location: String): Boolean = location in chosen || chosenAround(location)
+    fun ticked(location: String): Boolean = location in chosen || fixed(location)
 
-    /** Whether a folder that holds the one at [location] is chosen, which chooses it too. */
-    fun chosenAround(location: String): Boolean = chosen.any { location.startsWith("$it/") }
+    /**
+     * Whether the folder at [location] can't be chosen or put back on its own: it's in the library
+     * already, or in a folder that's chosen or in the library, which chooses it too.
+     */
+    fun fixed(location: String): Boolean =
+        location in held || (chosen + held).any { location.startsWith("$it/") }
 }
 
 /**
- * Choosing which folders on a new server join the library: the server's folders, a level at a time,
+ * Choosing which folders on a server join the library: the server's folders, a level at a time,
  * each with the books it holds, as kendai's own folder chooser shows them.
  */
 class ChooseFoldersViewModel(
@@ -89,6 +96,12 @@ class ChooseFoldersViewModel(
             mutableState.update { it.copy(server = server.name) }
             list(saved[FOLDER] ?: top)
         }
+        viewModelScope.launch {
+            library.folders.collect { roots ->
+                val held = roots.filterTo(mutableSetOf()) { serverIdOf(it) == serverId }
+                mutableState.update { it.copy(held = held) }
+            }
+        }
     }
 
     /** Opens [location], one of the folders shown. */
@@ -111,6 +124,7 @@ class ChooseFoldersViewModel(
 
     /** Chooses the folder at [location], or puts it back. */
     fun toggle(location: String) {
+        if (mutableState.value.fixed(location)) return
         val chosen = mutableState.value.chosen
         val now = if (location in chosen) chosen - location else chosen + location
         saved[CHOSEN] = ArrayList(now)

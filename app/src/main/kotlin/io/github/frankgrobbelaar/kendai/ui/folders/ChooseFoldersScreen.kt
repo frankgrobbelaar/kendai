@@ -214,7 +214,7 @@ private fun Choice(
         if (count == null) stringResource(R.string.choose_counting) else bookCountLabel(count)
     val open = stringResource(R.string.choose_open, name)
     val ticked = state.ticked(choice.location)
-    val fixed = state.chosenAround(choice.location)
+    val fixed = state.fixed(choice.location)
     FolderRow(
         name = name,
         detail = detail,

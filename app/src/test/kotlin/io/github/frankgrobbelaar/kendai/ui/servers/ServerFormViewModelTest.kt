@@ -78,7 +78,7 @@ class ServerFormViewModelTest {
         assertTrue(form.state.value.done)
         val saved = servers.all.first().single()
         // A new server goes on to choosing its folders.
-        assertEquals(saved.id, form.state.value.added)
+        assertEquals(saved.id, form.state.value.toChoose)
         assertEquals(listOf("nas", "Media", "sam"), listOf(saved.host, saved.share, saved.username))
         assertEquals(445, saved.port)
         assertEquals("test-password", servers.secret(saved.id).password)
@@ -281,7 +281,7 @@ class ServerFormViewModelTest {
         form.connect()
         assertNull(checked.last().first.trustedKey)
         assertEquals("seedbox", checked.last().first.id)
-        assertNull(form.state.value.added)
+        assertNull(form.state.value.toChoose)
     }
 
     @Test
@@ -326,6 +326,8 @@ class ServerFormViewModelTest {
         assertEquals("Books", checked.last().first.share)
         assertEquals(listOf("nas"), library.removed)
         assertEquals("Books", servers.find("nas")?.share)
+        // On to choosing folders on the new share, as for a new server.
+        assertEquals("nas", form.state.value.toChoose)
     }
 
     @Test

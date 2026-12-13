@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavEntryDecorator
@@ -336,38 +337,50 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
                 onLicences = { history.open(Licences, from = SettingsHome) },
             )
         }
-        entry<AddServerPage>(keyIn) {
-            AddServerScreen(
-                onPick = { history.open(ServerFormPage(it), from = AddServerPage) },
-                onBack = { history.leave(AddServerPage) },
-            )
-        }
-        entry<ServerFormPage>(keyIn) { page ->
-            ServerFormRoute(
-                kind = page.kind,
-                serverId = page.serverId,
-                // Saved or removed: back to Settings, which lists the servers.
-                onDone = { history.backTo(SettingsHome) },
-                // A new server goes on to choosing its folders, over Settings.
-                onChooseFolders = { history.chooseFoldersOn(it) },
-                onBack = { history.leave(page) },
-            )
-        }
-        entry<ChooseServerFolders>(keyIn) { page ->
-            ChooseFoldersRoute(
-                serverId = page.serverId,
-                onFinish = { crossings.onServerAdded(page.serverId) },
-                onBack = { history.leave(page) },
-            )
-        }
+        serverScreens(keyIn, history, crossings)
         entry<ReadingDefaultsPage>(keyIn) {
             ReadingDefaultsRoute(onBack = { history.leave(ReadingDefaultsPage) })
         }
         entry<LibraryFolders>(keyIn) {
-            LibraryFoldersRoute(onBack = { history.leave(LibraryFolders) })
+            LibraryFoldersRoute(
+                onBack = { history.leave(LibraryFolders) },
+                onAddOn = { history.open(ChooseServerFolders(it), from = LibraryFolders) },
+            )
         }
         entry<Licences>(keyIn) { LicencesScreen(onBack = { history.leave(Licences) }) }
     }
+
+/** Adding a server, editing one and choosing its folders, opened over Settings in [history]. */
+private fun EntryProviderScope<NavKey>.serverScreens(
+    keyIn: (NavKey) -> Any,
+    history: NavBackStack<NavKey>,
+    crossings: Crossings,
+) {
+    entry<AddServerPage>(keyIn) {
+        AddServerScreen(
+            onPick = { history.open(ServerFormPage(it), from = AddServerPage) },
+            onBack = { history.leave(AddServerPage) },
+        )
+    }
+    entry<ServerFormPage>(keyIn) { page ->
+        ServerFormRoute(
+            kind = page.kind,
+            serverId = page.serverId,
+            // Saved or removed: back to Settings, which lists the servers.
+            onDone = { history.backTo(SettingsHome) },
+            onChooseFolders = { history.chooseFoldersOn(it) },
+            onFolders = { history.open(ChooseServerFolders(it), from = page) },
+            onBack = { history.leave(page) },
+        )
+    }
+    entry<ChooseServerFolders>(keyIn) { page ->
+        ChooseFoldersRoute(
+            serverId = page.serverId,
+            onFinish = { crossings.onServerAdded(page.serverId) },
+            onBack = { history.leave(page) },
+        )
+    }
+}
 
 /**
  * Opens [key]'s screen over [from]'s, if that's still on top: a second tap on what opens it, while
@@ -385,7 +398,7 @@ private fun NavBackStack<NavKey>.leave(key: NavKey) {
     if (lastOrNull() == key) removeLastOrNull()
 }
 
-/** On to choosing the folders on the server with [serverId], just added, over Settings. */
+/** On to choosing the folders on the server with [serverId], just saved, over Settings. */
 private fun NavBackStack<NavKey>.chooseFoldersOn(serverId: String) {
     backTo(SettingsHome)
     add(ChooseServerFolders(serverId))

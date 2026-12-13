@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.ui.library.FolderItem
@@ -29,6 +30,7 @@ class LibraryFoldersScreenTest {
     @Test
     fun `each place has a section headed with its name, and Remove says where a folder is`() {
         val removed = mutableListOf<String>()
+        val added = mutableListOf<String>()
         val state =
             LibraryFoldersUiState(
                 places =
@@ -52,7 +54,8 @@ class LibraryFoldersScreenTest {
                 LibraryFoldersScreen(
                     state = state,
                     onBack = {},
-                    onAdd = {},
+                    onAdd = { added += "device" },
+                    onAddOn = { added += it },
                     onRemove = { removed += it },
                 )
             }
@@ -64,7 +67,11 @@ class LibraryFoldersScreenTest {
         compose.onNodeWithContentDescription("Remove Books on this device").assertExists()
         compose.onNodeWithContentDescription("Remove Seedbox").assertExists()
         compose.onNodeWithContentDescription("Remove Comics on NAS").performClick()
+        compose.onNodeWithContentDescription("Add a folder on this device").performClick()
+        compose.onNodeWithContentDescription("Add a folder on NAS").performClick()
+        compose.onNodeWithContentDescription("Add a folder on Seedbox").performScrollTo()
 
         assertEquals(listOf("server:nas/Comics"), removed)
+        assertEquals(listOf("device", "nas"), added)
     }
 }

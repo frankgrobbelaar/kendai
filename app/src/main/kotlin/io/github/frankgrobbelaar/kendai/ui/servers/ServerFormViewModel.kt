@@ -58,8 +58,11 @@ data class ServerFormUiState(
     val failure: Failure? = null,
     /** The server is saved, or removed: the form can close. */
     val done: Boolean = false,
-    /** The new server just saved, whose folders are chosen next; null for one edited. */
-    val added: String? = null,
+    /**
+     * The server just saved whose folders are chosen next: a new one, or one on a new share, whose
+     * folders left the library. Null for one otherwise edited.
+     */
+    val toChoose: String? = null,
     /** What the library holds on the server being edited, which goes if it's removed. */
     val held: ServerLibrary.Held = ServerLibrary.Held(folders = 0, books = 0, leaving = 0),
     /**
@@ -286,7 +289,8 @@ class ServerFormViewModel(
                     if (newShare) library.removeServer(server.id)
                     servers.save(server, secret)
                     _state.update {
-                        it.copy(done = true, added = if (it.editing) null else server.id)
+                        val next = !it.editing || newShare
+                        it.copy(done = true, toChoose = if (next) server.id else null)
                     }
                 } catch (e: FileSystemException) {
                     val found =
