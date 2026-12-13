@@ -88,8 +88,13 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ServerFormPage(val kind: Server.Kind, val serverId: String? = null) : NavKey
 
-/** Choosing the folders on the server with [serverId], just added, that join the library. */
-@Serializable data class ChooseServerFolders(val serverId: String) : NavKey
+/**
+ * Choosing the folders on the server with [serverId] that join the library: once it's [justAdded],
+ * ending on Home, which says how its books are coming in, or else going back to where it was opened
+ * from.
+ */
+@Serializable
+data class ChooseServerFolders(val serverId: String, val justAdded: Boolean = false) : NavKey
 
 /**
  * Kendai's three places: Library, Jobs and Settings, each keeping its own history. Phones get a bar
@@ -368,7 +373,7 @@ private fun EntryProviderScope<NavKey>.serverScreens(
             serverId = page.serverId,
             // Saved or removed: back to Settings, which lists the servers.
             onDone = { history.backTo(SettingsHome) },
-            onChooseFolders = { history.chooseFoldersOn(it) },
+            onChooseFolders = { history.chooseFoldersOn(it, justAdded = page.serverId == null) },
             onFolders = { history.open(ChooseServerFolders(it), from = page) },
             onBack = { history.leave(page) },
         )
@@ -376,7 +381,9 @@ private fun EntryProviderScope<NavKey>.serverScreens(
     entry<ChooseServerFolders>(keyIn) { page ->
         ChooseFoldersRoute(
             serverId = page.serverId,
-            onFinish = { crossings.onServerAdded(page.serverId) },
+            onFinish = {
+                if (page.justAdded) crossings.onServerAdded(page.serverId) else history.leave(page)
+            },
             onBack = { history.leave(page) },
         )
     }
@@ -398,10 +405,13 @@ private fun NavBackStack<NavKey>.leave(key: NavKey) {
     if (lastOrNull() == key) removeLastOrNull()
 }
 
-/** On to choosing the folders on the server with [serverId], just saved, over Settings. */
-private fun NavBackStack<NavKey>.chooseFoldersOn(serverId: String) {
+/**
+ * On to choosing the folders on the server with [serverId], just saved, over Settings: one
+ * [justAdded], or one moved to a new share.
+ */
+private fun NavBackStack<NavKey>.chooseFoldersOn(serverId: String, justAdded: Boolean) {
     backTo(SettingsHome)
-    add(ChooseServerFolders(serverId))
+    add(ChooseServerFolders(serverId, justAdded))
 }
 
 /** Back to [key]'s screen, leaving every screen opened over it. */

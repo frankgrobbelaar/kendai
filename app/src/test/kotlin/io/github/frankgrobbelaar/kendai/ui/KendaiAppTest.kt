@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,12 +19,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import io.github.frankgrobbelaar.kendai.TestKendaiApplication
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.servers.Secret
+import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -153,6 +158,53 @@ class KendaiAppTest {
         }
         compose.onNode(hasText("nas") and isSelectable()).assertIsSelected()
         compose.onNode(hasText("Device") and isSelectable()).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
+    fun `folders chosen on a server being edited go back to the form, keeping what's typed`() {
+        val app = RuntimeEnvironment.getApplication() as TestKendaiApplication
+        val nas = Server(id = "nas", name = "NAS", kind = Server.Kind.Smb, host = "nas", port = 445)
+        runBlocking { app.container.servers.save(nas.copy(share = "Media"), Secret()) }
+        app.serverFiles.put("/Media/Books/Moby-Dick.epub", byteArrayOf(1))
+        compose.setContent { KendaiTheme { KendaiApp() } }
+        place("Settings").performClick()
+        compose.onNodeWithText("NAS").performScrollTo().performClick()
+        val name = hasText("NAS") and hasSetTextAction()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodes(name).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(name).performTextReplacement("NAS at home")
+
+        compose.onNodeWithText("Choose folders").performScrollTo().performClick()
+        compose.waitForText("Media")
+        compose.onNodeWithText("Media").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose
+                .onAllNodesWithContentDescription("Choose Books")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Choose Books").performClick()
+        compose.onNodeWithText("Add 1 folder").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose
+                .onAllNodes(hasText("NAS at home") and hasSetTextAction())
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        compose.onNodeWithText("Save").assertExists()
+        assertTrue(
+            compose
+                .onAllNodes(hasContentDescription("NAS added", substring = true))
+                .fetchSemanticsNodes()
+                .isEmpty()
+        )
+        assertEquals(
+            listOf("server:nas/Media/Books"),
+            runBlocking { app.container.library.folders.first() },
+        )
     }
 
     @Test

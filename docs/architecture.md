@@ -728,9 +728,12 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   folders still to count aren't asked about. One that can't be looked in says so rather than that
   it has no books, and a folder that can't be listed says why (`ListingFailure`): the server didn't answer,
   the folder's gone or locked, or the server turned kendai away as it's set up, which Settings can
-  show. Those the library holds already are ticked and can't be put back there. It opens after a new server is saved, or one moves to a new share, from Choose folders
-  on a server's edit screen, and from Add a folder in the server's section of Settings › Library
-  folders, where every section ends with one; the device's section is always there, for its own.
+  show. Those the library holds already are ticked and can't be put back there. It opens after a
+  new server is saved, or one moves to a new share, from Choose folders on a server's edit screen,
+  and from Add a folder in the server's section of Settings › Library folders, where every section
+  ends with one; the device's section is always there, for its own. A new server's ends on Home,
+  which says how its books are coming in, as on the design's board; any other goes back to where
+  it was opened from, the edit screen keeping what's typed (`ChooseServerFolders.justAdded`).
 - **Locations:** a path on the device is kept as it is, and one on a server as
   `server:<id>/path/on/it`, the server's top folder being `server:<id>`, which is never shown: it's
   named after the server. `Locations` is the file system over both: it sends a path to the device or
