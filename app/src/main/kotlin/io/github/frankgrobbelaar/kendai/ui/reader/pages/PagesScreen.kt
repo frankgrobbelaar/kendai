@@ -114,6 +114,7 @@ fun PagesRoute(
     val actions =
         remember(viewModel) {
             PagesActions(
+                unlock = viewModel::unlock,
                 onMove = viewModel::onMove,
                 setFit = viewModel::setFit,
                 setTwoPages = viewModel::setTwoPages,
@@ -186,6 +187,16 @@ fun PagesScreen(
             is PagesUiState.Failed ->
                 Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     Failed(state.why, state.title, state.name, onBack)
+                }
+            is PagesUiState.Password ->
+                Box(modifier.fillMaxSize().background(deskOf(state))) {
+                    PasswordSheet(
+                        name = state.name,
+                        wrong = state.wrong,
+                        trying = state.trying,
+                        onOpen = actions.unlock,
+                        onBack = onBack,
+                    )
                 }
             is PagesUiState.Reading ->
                 Reading(state, actions, leaving, onBack, modifier.background(deskOf(state)))

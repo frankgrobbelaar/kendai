@@ -111,23 +111,26 @@ private constructor(
         private const val POINTS = 72
 
         /**
-         * Opens [file]. Throws PDFium's password exception for a PDF locked with a password, and an
-         * IOException for one that's damaged.
+         * Opens [file], with its [password] if it's locked with one. Throws PDFium's password
+         * exception for a PDF locked with a password that isn't [password], and an IOException for
+         * one that's damaged. Once it's open, the password isn't needed again, so it isn't kept.
          */
-        suspend fun open(file: File): PdfBook {
+        suspend fun open(file: File, password: String? = null): PdfBook {
             val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             var document: PdfDocumentKt? = null
             var book: PdfBook? = null
             try {
-                val opened = PdfiumCoreKt(Dispatchers.IO).newDocument(descriptor)
+                val opened = PdfiumCoreKt(Dispatchers.IO).newDocument(descriptor, password)
                 document = opened
                 val sizes = opened.getPageSizes(POINTS)
+                val outline =
+                    withContext(Dispatchers.IO) { pdfOutlineOf(file, sizes.size, password) }
                 book =
                     PdfBook(
                         document = opened,
                         title = pdfTitleOf(opened.getDocumentMeta().title),
                         aspects = sizes.map(::aspectOf),
-                        outline = withContext(Dispatchers.IO) { pdfOutlineOf(file, sizes.size) },
+                        outline = outline,
                     )
                 return book
             } finally {
@@ -212,15 +215,16 @@ private const val BOX_SCALE = 1_000_000
 /**
  * [file]'s outline, deepest last, without lines that go nowhere in it. PdfiumAndroidKt's own walk
  * goes round for ever in an outline whose lines lead back to each other, as a damaged PDF's can, so
- * the PDF is opened again through PDFium's core and walked here, each line once, taking PDFium's
- * turn as PdfiumAndroidKt does. It waits for that turn, so it's called away from the main thread.
+ * the PDF is opened again through PDFium's core, with its [password] if it's locked with one, and
+ * walked here, each line once, taking PDFium's turn as PdfiumAndroidKt does. It waits for that
+ * turn, so it's called away from the main thread.
  */
-internal fun pdfOutlineOf(file: File, pages: Int): List<OutlineEntry> =
+internal fun pdfOutlineOf(file: File, pages: Int, password: String? = null): List<OutlineEntry> =
     PdfiumCoreU.lock.withLockBlocking {
         val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         val document =
             try {
-                PdfiumCoreU().newDocument(descriptor)
+                PdfiumCoreU().newDocument(descriptor, password)
             } catch (e: IOException) {
                 descriptor.close()
                 throw e

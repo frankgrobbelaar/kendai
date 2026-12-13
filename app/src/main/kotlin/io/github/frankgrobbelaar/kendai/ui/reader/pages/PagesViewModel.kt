@@ -123,6 +123,19 @@ sealed interface PagesUiState {
         override val eink: Boolean = false,
     ) : PagesUiState
 
+    /**
+     * A PDF locked with a password, named [name], asking for it: the last one tried was [wrong],
+     * and while one is [trying], it waits. The password isn't part of the state, nor kept anywhere.
+     */
+    data class Password(
+        val name: String,
+        override val kind: PagesKind,
+        val wrong: Boolean = false,
+        val trying: Boolean = false,
+        override val look: ReadingLook = ReadingLook(),
+        override val eink: Boolean = false,
+    ) : PagesUiState
+
     data class Reading(
         val title: String,
         override val kind: PagesKind,
@@ -222,6 +235,8 @@ private const val PERCENT = 100.0
 /** What the page reader's screen asks for: moves are reported, choices are made. */
 @Immutable
 class PagesActions(
+    /** Tries a password on a PDF locked with one. */
+    val unlock: (password: String) -> Unit,
     val onMove: (place: PagePlace, showing: IntRange) -> Unit,
     val setFit: (Fit) -> Unit,
     val setTwoPages: (Boolean) -> Unit,
@@ -251,9 +266,11 @@ class PagesViewModel(
     private val book: ReadBook,
     /**
      * Opens the book's file as its pages, as [io.github.frankgrobbelaar.kendai.books.BookOpener]
-     * does, a comic's first read stopping once the reader no longer wants it.
+     * does, a comic's first read stopping once the reader no longer wants it, and a PDF locked with
+     * a password opening with the password given, if it's that one.
      */
-    private val openPages: suspend (path: String, wanted: () -> Boolean) -> Opening<PagedBook>,
+    private val openPages:
+        suspend (path: String, wanted: () -> Boolean, password: String?) -> Opening<PagedBook>,
     private val places: Places,
     private val marks: Marks,
     private val settings: KendaiSettings,
@@ -461,22 +478,54 @@ class PagesViewModel(
         reading { it.copy(voice = voice) }
     }
 
-    private suspend fun open() {
+    /**
+     * Opens the book, with [password] if it's a PDF locked with one, and reads it; or says why it
+     * can't, asking for the password of a PDF locked with one, as it does again if [password] isn't
+     * it.
+     */
+    private suspend fun open(password: String? = null) {
         // Opened in full even if the reader is left meanwhile, so it can be closed again; only a
         // comic's long first read through its archive stops early.
         val reader = currentCoroutineContext().job
-        val opening = withContext(NonCancellable) { openPages(book.path, reader::isActive) }
+        val opening =
+            withContext(NonCancellable) { openPages(book.path, reader::isActive, password) }
         if (!currentCoroutineContext().isActive) {
             (opening as? Opening.Ready)?.book?.close()
             return
         }
-        if (opening is Opening.Failed) {
-            mutableState.update {
-                PagesUiState.Failed(opening.why, title, book.name, kind, it.look, it.eink)
-            }
-            return
+        when (opening) {
+            is Opening.Ready -> read(opening.book)
+            is Opening.Failed ->
+                mutableState.update {
+                    if (opening.why == OpenFailure.Password) {
+                        val wrong = password != null
+                        PagesUiState.Password(
+                            book.name,
+                            kind,
+                            wrong,
+                            look = it.look,
+                            eink = it.eink,
+                        )
+                    } else {
+                        PagesUiState.Failed(opening.why, title, book.name, kind, it.look, it.eink)
+                    }
+                }
         }
-        val pagedBook = (opening as Opening.Ready).book
+    }
+
+    /**
+     * Tries [password] on a PDF locked with one, unless one is being tried already. It's only
+     * passed on to open the PDF, and isn't kept, so the PDF asks for it again each time it opens.
+     */
+    fun unlock(password: String) {
+        val asking = mutableState.value as? PagesUiState.Password ?: return
+        if (asking.trying) return
+        mutableState.value = asking.copy(trying = true)
+        viewModelScope.launch { open(password) }
+    }
+
+    /** Reads [pagedBook], now that it's open, where it was left. */
+    private suspend fun read(pagedBook: PagedBook) {
         opened = pagedBook
         spoken = (pagedBook as? PdfText)?.let { SpokenPdf(it, title, compute) }
         val pages = pagedBook.pageCount
@@ -750,6 +799,7 @@ class PagesViewModel(
         return when (this) {
             is PagesUiState.Opening -> copy(look = look, eink = eink)
             is PagesUiState.Failed -> copy(look = look, eink = eink)
+            is PagesUiState.Password -> copy(look = look, eink = eink)
             is PagesUiState.Reading -> copy(look = look, eink = eink).following(choices.defaults)
         }
     }

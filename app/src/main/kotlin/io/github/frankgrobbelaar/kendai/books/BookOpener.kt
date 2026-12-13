@@ -40,7 +40,7 @@ enum class OpenFailure {
     /** The book is locked with DRM, which kendai doesn't open. */
     Locked,
 
-    /** The PDF is locked with a password, which kendai doesn't ask for. */
+    /** The PDF is locked with a password, and none was given, or not that one. */
     Password,
 
     /** The book has to be converted to open, and there's no room left for that. */
@@ -139,16 +139,21 @@ class BookOpener(
         }
 
     /**
-     * Opens a PDF or a comic as its pages. A comic's first read through its archive, which can take
-     * a while, stops with a CancellationException once the book is no longer [wanted].
+     * Opens a PDF or a comic as its pages: a PDF locked with a password with [password], which is
+     * only needed to open it. A comic's first read through its archive, which can take a while,
+     * stops with a CancellationException once the book is no longer [wanted].
      */
-    suspend fun openPages(path: String, wanted: () -> Boolean = { true }): Opening<PagedBook> =
+    suspend fun openPages(
+        path: String,
+        wanted: () -> Boolean = { true },
+        password: String? = null,
+    ): Opening<PagedBook> =
         withContext(io) {
             val file = File(path)
             val format = BookFormat.of(file.name)
             when {
                 !file.isFile -> Opening.Failed(OpenFailure.Missing)
-                format == BookFormat.Pdf -> openPdf(file)
+                format == BookFormat.Pdf -> openPdf(file, password)
                 format in COMICS -> openComic(file, wanted)
                 else -> Opening.Failed(OpenFailure.NotYet)
             }
@@ -214,11 +219,12 @@ class BookOpener(
         return Opening.Ready(publication)
     }
 
-    private suspend fun openPdf(file: File): Opening<PagedBook> {
+    /** Opens a PDF, with [password] if it's locked with one: it fails for Password if it isn't. */
+    private suspend fun openPdf(file: File, password: String?): Opening<PagedBook> {
         if (Container.of(file) != Container.Pdf) return Opening.Failed(OpenFailure.Damaged)
         val book =
             try {
-                PdfBook.open(file)
+                PdfBook.open(file, password)
             } catch (_: PdfPasswordException) {
                 return Opening.Failed(OpenFailure.Password)
             } catch (_: IOException) {

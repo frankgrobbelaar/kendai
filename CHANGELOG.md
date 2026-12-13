@@ -5,6 +5,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- A PDF locked with a password asks for it as it opens, and says so if it's wrong; Back leaves.
+  Kendai doesn't keep the password anywhere, so the PDF asks again each time it's opened.
+
 ## 0.12.0 - 2026-12-13
 
 PDFs, read aloud.

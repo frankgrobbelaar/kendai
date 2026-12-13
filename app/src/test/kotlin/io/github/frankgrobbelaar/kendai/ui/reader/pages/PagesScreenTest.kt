@@ -453,6 +453,7 @@ class PagesScreenTest {
 
     private val actions =
         PagesActions(
+            unlock = {},
             onMove = { place, _ -> moves += place },
             setFit = {},
             setTwoPages = {},

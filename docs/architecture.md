@@ -114,7 +114,7 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   - A page without text that shows something, as a drawing does, is a picture in the book, and the
     first page is the cover. The PDF's title and author are the book's details. A PDF without any
     text, as a scan is, stops at once, saying it has nothing to convert, and one locked with a
-    password says so.
+    password says so, as a job can't ask for it (see the page reader below).
   - Tables, equations and a figure's labels come out as pieces of text, and text set vertically, as
     Japanese often is, isn't read.
 - **Markdown** becomes HTML through commonmark as GitHub writes it, with its tables, struck words,
@@ -312,6 +312,15 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 - **A PDF's outline** is read through PDFium's core (`pdfiumandroid-core`), a line at a time,
   each line visited once and at most 16 deep, so a damaged outline whose lines lead back to each
   other can't hang the reader as the wrapper's own walk would.
+- **A PDF locked with a password** asks for it as it opens, in a sheet over its desk
+  (`PasswordSheet`), and says so if the one typed isn't it. The password goes from the field
+  straight to PDFium to open the PDF, and with it the outline, which is read from a second opening
+  of the file; it isn't kept anywhere, not in the reader's state, its saved state or the
+  database, nor logged, and the field isn't saved either, so it's empty again whenever the screen
+  is made anew, as when the phone turns or Android stops kendai. Once the PDF is open nothing needs the password again: its pages, text, thumbnails,
+  search and read-aloud all come from the document PDFium has open, so reopening the PDF asks
+  again. Converting a locked PDF still says it's locked: a job is kept in Jobs's journal and can
+  start again after a restart, with no one there to ask.
 - **Why kendai's own page reader:** Readium's PDF and image navigators are fragments, which the
   single Compose activity can't host cleanly (see below); the PDF one shows no spreads and can't
   keep the zoom and the spot on the page, and its PDFium adapter comes from JitPack. Drawing pages

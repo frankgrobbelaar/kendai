@@ -9,7 +9,11 @@ import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.books.BookOpener
+import io.github.frankgrobbelaar.kendai.books.FakePdf
+import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.line
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
+import io.github.frankgrobbelaar.kendai.books.Opening
+import io.github.frankgrobbelaar.kendai.books.PagedBook
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.places.Marks
@@ -84,17 +88,22 @@ class PagesViewModelTest {
         }
     }
 
+    private val opener by lazy {
+        BookOpener(RuntimeEnvironment.getApplication(), pagesCache = File(folder.root, "pages"))
+    }
+
     /**
-     * A reader of [file], which the library calls [title], saving in the test's own scope, which
-     * the test waits for, and keeping what it keeps while Android stops kendai in [savedState].
+     * A reader of [file], which the library calls [title], opened by [openPages], saving in the
+     * test's own scope, which the test waits for, and keeping what it keeps while Android stops
+     * kendai in [savedState].
      */
     private fun TestScope.reader(
         file: File,
         savedState: SavedStateHandle = SavedStateHandle(),
         title: String = "",
+        openPages: suspend (String, () -> Boolean, String?) -> Opening<PagedBook> =
+            opener::openPages,
     ): PagesViewModel {
-        val opener =
-            BookOpener(RuntimeEnvironment.getApplication(), pagesCache = File(folder.root, "pages"))
         val factory = viewModelFactory {
             initializer {
                 PagesViewModel(
@@ -104,7 +113,7 @@ class PagesViewModelTest {
                             path = file.invariantSeparatorsPath,
                             title = title,
                         ),
-                    openPages = { path, wanted -> opener.openPages(path, wanted) },
+                    openPages = openPages,
                     places = places,
                     marks = marks,
                     settings = settings,
@@ -124,6 +133,10 @@ class PagesViewModelTest {
 
     private val PagesViewModel.now
         get() = state.value as PagesUiState.Reading
+
+    /** The PDF, once a password has opened it. */
+    private suspend fun PagesViewModel.unlocked() =
+        state.first { it is PagesUiState.Reading } as PagesUiState.Reading
 
     @Test
     fun `a comic opens at its first page, turning a page at a time`() = readingTest {
@@ -347,5 +360,65 @@ class PagesViewModelTest {
         runCurrent()
 
         assertNull(reader.now.readAloud)
+    }
+
+    @Test
+    fun `a PDF locked with a password asks for it, says when it's wrong, and opens with it`() =
+        readingTest {
+            val reader = reader(File(folder.root, "Taxes.pdf"), openPages = ::lockedPdf)
+
+            assertEquals(
+                PagesUiState.Password("Taxes.pdf", PagesKind.Pdf),
+                reader.state.first { it !is PagesUiState.Opening },
+            )
+            reader.unlock("letmein")
+            assertEquals(
+                PagesUiState.Password("Taxes.pdf", PagesKind.Pdf, wrong = true),
+                reader.state.first { it is PagesUiState.Password && it.wrong },
+            )
+            reader.unlock(PASSWORD)
+            assertEquals(2, reader.unlocked().pages)
+        }
+
+    @Test
+    fun `a PDF's password is kept nowhere, and it's asked for each time the PDF opens`() =
+        readingTest {
+            val book = File(folder.root, "Taxes.pdf")
+            val savedState = SavedStateHandle()
+            val reader = reader(book, savedState, openPages = ::lockedPdf)
+            reader.state.first { it is PagesUiState.Password }
+            reader.unlock(PASSWORD)
+            reader.unlocked()
+            reader.onMove(PagePlace(page = 1), showing = 1..1)
+            reader.jumped(0, null)
+            runCurrent()
+
+            // Not where Android keeps the reader while it stops kendai in the background.
+            val kept = savedState.keys().associateWith { savedState.get<Any>(it) }
+            assertFalse(kept.values.any { PASSWORD in it.toString() })
+            readers.leave()
+            savedSoon { places.of("fingerprint") != null }
+            val again = reader(book, SavedStateHandle(kept), openPages = ::lockedPdf)
+            assertEquals(
+                PagesUiState.Password("Taxes.pdf", PagesKind.Pdf),
+                again.state.first { it !is PagesUiState.Opening },
+            )
+        }
+
+    /** Opens a PDF of two pages, locked with [PASSWORD], as PDFium would. */
+    @Suppress("RedundantSuspendModifier", "UnusedParameter")
+    private suspend fun lockedPdf(
+        path: String,
+        wanted: () -> Boolean,
+        password: String?,
+    ): Opening<PagedBook> =
+        if (password == PASSWORD) {
+            Opening.Ready(FakePdf(listOf(listOf(line("Income", 0)), listOf(line("Tax", 0)))))
+        } else {
+            Opening.Failed(OpenFailure.Password)
+        }
+
+    private companion object {
+        const val PASSWORD = "open sesame"
     }
 }

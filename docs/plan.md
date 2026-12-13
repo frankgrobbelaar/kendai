@@ -78,6 +78,7 @@ kendai"), starting with the reading tools. The order from there:
    PDFs. The guide reader, Markdown and HTML, and read-aloud for PDFs are built; read-aloud for
    guides follows.
 3. **PDFs, the rest**: links, selecting text and highlights, asking for a password, fast search.
+   In progress: a PDF locked with a password asks for it.
 4. **Servers**, iteration 8.
 5. **Organise**, iteration 9, with Continue reading on Home.
 6. **Manage books**, iteration 10.
@@ -105,7 +106,10 @@ EPUB to AZW3 stays on hold, as above.
   book marks as reflowed among fixed ones, or fixed among reflowed ones, is shown as the rest of
   the book is; and a lone page shows on its own side of the spine, where a comic's is centred.
   Polish, if real books need it.
-- **PDFs locked with a password** say so instead of asking for it. Asking can come with polish.
+- **Converting a PDF locked with a password** says it's locked, as the reader asked for the
+  password only to open it and didn't keep it, and a job can start again after a restart with no
+  one there to ask. Asking as the job starts, and keeping the password only in memory while it
+  runs, can come with polish, if locked PDFs need converting.
 - **Converting PDFs, the hard parts:** tables, equations and a figure's labels come out as pieces
   of text; text set vertically, as Japanese often is, isn't read, so a PDF of only that says it
   has no text; a drop cap drawn as a picture loses its letter, and one that's a word of its own,

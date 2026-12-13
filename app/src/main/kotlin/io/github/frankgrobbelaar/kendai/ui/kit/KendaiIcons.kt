@@ -129,6 +129,15 @@ object KendaiIcons {
         line("lock", "M6.5 10.5h11v9h-11zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5")
     }
 
+    /** An eye, to show a password as it's typed. */
+    val Eye: ImageVector by lazy {
+        line(
+            "eye",
+            "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9a3 3 0 1 1 " +
+                "0 6 3 3 0 0 1 0-6z",
+        )
+    }
+
     val Add: ImageVector by lazy { line("add", "M12 5v14M5 12h14") }
 
     val Contents: ImageVector by lazy {

@@ -148,7 +148,12 @@
     <string name="reader_locked_title">This book is locked</string>
     <string name="reader_locked_body">%s is locked with DRM to the app of the shop it came from. Kendai only opens books without DRM.</string>
     <string name="reader_password_title">This PDF is locked</string>
-    <string name="reader_password_body">%s is locked with a password. Kendai doesn\'t open PDFs locked that way.</string>
+    <string name="reader_password_body">%s is locked with a password.</string>
+    <string name="reader_password_ask">%s is locked with a password. Type it to open the PDF.</string>
+    <string name="reader_password">Password</string>
+    <string name="reader_password_show">Show password</string>
+    <string name="reader_password_wrong">That isn\'t its password. Check it and try again.</string>
+    <string name="reader_password_open">Open</string>
     <string name="reader_no_space_title">There\'s no room to open this</string>
     <string name="reader_no_space_body">Kendai turns %s into an EPUB to open it, and the device has no room left for that. Free some space and try again.</string>
     <string name="reader_too_big_title">This book is too big to open</string>
