@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai
 
 import android.app.Application
+import android.os.storage.StorageManager
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
@@ -10,6 +11,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.BookOpener
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
@@ -95,6 +97,8 @@ class AppContainer(
     val openPdfs: OpenPdfs,
     /** The device's files and every server's, by location. */
     val locations: FileSystem,
+    /** The books on servers fetched to be read, kept for a while. */
+    val fetched: FetchedBooks,
     /** The SMB and SFTP servers added, with their passwords and keys. */
     val servers: Servers,
     /** Checks a server's details work before it's saved. */
@@ -172,10 +176,26 @@ fun deviceContainer(application: Application): AppContainer {
         readAloud = ReadAloud(application, settings, scope),
         openPdfs = openPdfs,
         locations = locations,
+        fetched = fetchedBooks(application, locations, scope),
         servers = servers,
         serverCheck = LiveServerCheck(::fileSystemFor),
         serverShares = LiveServerShares(::fileSystemFor),
     )
+}
+
+/**
+ * The books on servers fetched to be read, in the cache, with what a run that was stopped part-way
+ * through fetching left cleared away in [scope].
+ */
+private fun fetchedBooks(
+    application: Application,
+    files: FileSystem,
+    scope: CoroutineScope,
+): FetchedBooks {
+    val storage = application.getSystemService(StorageManager::class.java)
+    return FetchedBooks(File(application.cacheDir, "fetched"), files, storage::allocateBytes).also {
+        scope.launch { it.clearLeftovers() }
+    }
 }
 
 /**

@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai
 
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.BookOpener
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
@@ -92,6 +93,7 @@ class TestKendaiApplication : KendaiApplication() {
             readAloud = ReadAloud(this, settings, scope),
             openPdfs = OpenPdfs(),
             locations = locations,
+            fetched = FetchedBooks(File(cacheDir, "fetched"), locations, allocate = { _, _ -> }),
             servers = servers,
             // No server is ever reached in tests: every one works, and has no other shares.
             serverCheck = ServerCheck { _, _ -> },

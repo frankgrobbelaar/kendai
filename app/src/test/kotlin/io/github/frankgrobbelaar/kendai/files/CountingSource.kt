@@ -24,6 +24,12 @@ class CountingSource(
     /** What its reads fail with, if anything, as a file the server can't read does. */
     @Volatile var failure: Exception? = null
 
+    /**
+     * Where the connection it's read on drops, in bytes from the file's start, if it does: reads
+     * that reach past there fail, as they do once the connection's lost.
+     */
+    @Volatile var dropsAt: Long? = null
+
     @Volatile
     var closes = 0
         private set
@@ -35,14 +41,24 @@ class CountingSource(
 
     override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
         check(!refusing()) { "Read from the server when it mustn't be" }
-        if (failing) throw ConnectionLost("The server stopped answering")
-        failure?.let { throw it }
-        if (position >= size) return -1
-        val count = minOf(length.toLong(), size - position).toInt()
+        val count = if (position >= size) -1 else minOf(length.toLong(), size - position).toInt()
+        failureReading(position, count)?.let { throw it }
+        if (count < 0) return -1
         bytes.copyInto(into, at, position.toInt(), position.toInt() + count)
         read += count
         reads++
         return count
+    }
+
+    /** What reading [count] bytes at [position] fails with, if it does. */
+    private fun failureReading(position: Long, count: Int): Exception? {
+        val drop = dropsAt
+        return when {
+            failing -> ConnectionLost("The server stopped answering")
+            failure != null -> failure
+            drop != null && position + count > drop -> ConnectionLost("The connection dropped")
+            else -> null
+        }
     }
 
     override fun close() {

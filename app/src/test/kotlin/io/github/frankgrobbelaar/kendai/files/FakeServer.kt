@@ -1,6 +1,8 @@
 package io.github.frankgrobbelaar.kendai.files
 
+import java.util.Queue
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** A server's files for tests, held in memory: folders, and files with their bytes. */
@@ -18,6 +20,12 @@ class FakeServer(private val host: String = "nas") : FileSystem {
 
     /** Whether the files it opens answer reads, as they don't once it's dropped while reading. */
     @Volatile var answers = true
+
+    /**
+     * Where the connection drops while each of the next files opened is read, one for each file, in
+     * bytes from its start: reads past there fail, as when the connection drops part-way through.
+     */
+    val drops: Queue<Long> = ConcurrentLinkedQueue()
 
     /** The files whose reads fail, and what with, as a file the server can't read. */
     val unreadable: MutableMap<String, Exception> = ConcurrentHashMap()
@@ -146,6 +154,7 @@ class FakeServer(private val host: String = "nas") : FileSystem {
         return CountingSource(bytes).also {
             it.failing = !answers
             it.failure = unreadable[path]
+            it.dropsAt = drops.poll()
             opened += path to it
         }
     }
