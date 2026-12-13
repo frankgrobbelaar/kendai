@@ -5,6 +5,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -113,6 +115,11 @@ class ChooseFoldersScreenTest {
         compose.waitForText("1 folder")
         compose.onNodeWithText("Media").performClick()
         compose.waitForText("2 books")
+        // The library's folders come from its database, as the folders are listed and counted.
+        val held = hasContentDescription("Choose Books") and isOn()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodes(held).fetchSemanticsNodes().isNotEmpty()
+        }
 
         compose
             .onNodeWithContentDescription("Choose Books")
