@@ -197,10 +197,11 @@ class ChooseFoldersScreenTest {
     }
 
     @Test
-    fun `a folder with more folders than are counted can still be opened`() {
+    fun `a folder with more folders than are counted shows its own books, and can be opened`() {
         repeat(200) { app.serverFiles.folder("/Media/Archive/$it") }
         show()
-        compose.waitForText("Too many folders to count")
+        // Media's own book is counted before Archive's folders, too many to count, stop it.
+        compose.waitForText("1+ books")
         compose.onNodeWithText("Media").performClick()
         compose.waitForText("Books in Media")
         compose.waitForText("Too many folders to count")
