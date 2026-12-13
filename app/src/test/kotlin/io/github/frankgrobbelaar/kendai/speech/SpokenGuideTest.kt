@@ -301,6 +301,53 @@ class SpokenGuideTest {
     }
 
     @Test
+    fun `a sentence with no full stop over many chunks and parts is read once, every word of it`() =
+        runTest {
+            val words = List(6_000) { "word${it + 1}" }
+            val spoken = spokenOf(listOf(words.joinToString(" ")))
+
+            assertTrue(spoken.publication.readingOrder.size > 2)
+            assertEquals(words, said(spoken).joinToString(" ").split(" "))
+        }
+
+    @Test
+    fun `Thai, with spaces only between its phrases, is read once, every phrase of it`() = runTest {
+        val phrases = List(2_500) { "ไปที่โรงสี${it + 1}" }
+        val spoken = spokenOf(listOf(phrases.joinToString(" ")))
+
+        assertTrue(spoken.publication.readingOrder.size > 2)
+        assertEquals(phrases, said(spoken).joinToString(" ").split(" "))
+    }
+
+    @Test
+    fun `a sentence from a part's last line over a split line's short last piece to the next is read whole`() =
+        runTest {
+            val filler = "Then go on past the old mill and down to the ferry by the river."
+            val goesOn =
+                "This one goes on and on past the split, over the old bridge and through the dark wood"
+            // The long line is split before "through the dark wood", the next part's first line.
+            val spoken =
+                spokenOf(
+                    listOf(
+                        List(63) { filler }.joinToString(" "),
+                        (List(62) { filler } + goesOn).joinToString(" "),
+                        "and finally ends on the next line.",
+                        "",
+                        "The end.",
+                    )
+                )
+
+            assertEquals(2, spoken.publication.readingOrder.size)
+            assertEquals(
+                listOf("$goesOn and finally ends on the next line.", "The end."),
+                said(spoken).drop(125),
+            )
+            // Reading from the line it ends on starts with it.
+            val found = checkNotNull(spoken.startAt(3))
+            assertEquals(listOf(1, 3), listOf(found.line, found.endLine))
+        }
+
+    @Test
     fun `banners drawn in letters and numbers aren't read, though the words after them are`() =
         runTest {
             val banner =
@@ -561,9 +608,9 @@ class SpokenGuideTest {
         // The speech reader reads the first part.
         assertTrue(checkNotNull(spoken.publication.content(start)).iterator().hasNext())
 
-        // The second part is read too, and not the third.
+        // The second part is read too, and the lines before it, but not the third part.
         soon { SECOND_PART in reads }
-        assertEquals(listOf(0, SECOND_PART), reads.distinct())
+        assertTrue(2 * SECOND_PART !in reads)
     }
 
     @Test

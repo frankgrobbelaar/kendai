@@ -70,8 +70,9 @@ data class GuideSentence(val line: Int, val column: Int, val endLine: Int, val e
  * time that grows as the square of the part's sentences. So a part holds [MOST_PART_LINES] lines or
  * [MOST_PART_BYTES] of the guide at most, ending after a blank line where there's one near its end,
  * so a paragraph isn't split between two; and as each part is first read, the next one is read in
- * the background. In a guide without line breaks, a sentence running over a part's edge is the
- * part's it starts in ([readPart]).
+ * the background. A sentence running over a part's edge is the part's it starts in, and one too
+ * long to say at once is broken at the edge, so the parts on either side find it the same
+ * ([readPart]).
  *
  * Each sentence is a paragraph of its part, as Readium's speech reader starts only at a paragraph,
  * whose id says where in the guide it starts: so reading can start at any sentence, as Back does,
@@ -133,16 +134,28 @@ internal class SpokenGuide(
      */
     suspend fun startAt(line: Int, column: Int = 0): GuideSentence? {
         val part = partOf(line)
-        // A part's first line, split from the line before, can end the part before's last sentence.
-        val first = if (line == partStarts[part] && index.continues(line)) part - 1 else part
         return try {
-            (first until parts.size).firstNotNullOfOrNull { each ->
-                sentencesOf(each).firstOrNull { it.where.endsAfter(line, column) }?.where
-            }
+            runningOn(part, line, column)
+                ?: (part until parts.size).firstNotNullOfOrNull { each ->
+                    sentencesOf(each).firstOrNull { it.where.endsAfter(line, column) }?.where
+                }
         } catch (e: IOException) {
-            Log.w(TAG, "The guide can't be read aloud from line ${line + 1}", e)
+            Log.w(TAG, "The guide can't be read aloud from line ${line + 1}: ${e.javaClass.name}")
             null
         }
+    }
+
+    /**
+     * The last sentence of the part before [part], if it runs on into [part] as far as [column] of
+     * [line]: it's looked for only if that letter comes before [part]'s first sentence, as the
+     * sentence before that ends before it.
+     */
+    private suspend fun runningOn(part: Int, line: Int, column: Int): GuideSentence? {
+        val first = sentencesOf(part).firstOrNull()?.where
+        val before =
+            first == null || first.line > line || first.line == line && first.column > column
+        if (part == 0 || !before) return null
+        return sentencesOf(part - 1).lastOrNull()?.where?.takeIf { it.endsAfter(line, column) }
     }
 
     /**
@@ -190,7 +203,7 @@ internal class SpokenGuide(
                     it.where.line == id.line && it.where.column == id.column
                 }
             } catch (e: IOException) {
-                Log.w(TAG, "Part ${part + 1} can't be read aloud", e)
+                Log.w(TAG, "Part ${part + 1} can't be read aloud: ${e.javaClass.name}")
                 null
             }
         // Looked at last, as reading can start again or jump while the part is read.
@@ -215,22 +228,49 @@ internal class SpokenGuide(
             }
 
     /**
-     * [part]'s sentences, read from the guide: those that start in its lines. Where the next part
-     * starts with a line split from its last as too long, its last sentence runs on into that line,
-     * which is read too; and where it starts with such a line itself, the line before is read, for
-     * the sentence running on from it, which is the part before's. Throws an [IOException] if the
-     * guide can't be read, as once it's closed.
+     * [part]'s sentences, read from the guide: those that start in its lines. The lines around it
+     * that its first and last sentences can run over are read too ([linesAround]), so they're found
+     * as they are in the whole guide, whatever part reads them: one that runs on into the next part
+     * is this one's, and one running on into this one from the part before isn't. Throws an
+     * [IOException] if the guide can't be read, as once it's closed.
      */
     private suspend fun readPart(part: Int): List<Said> {
         val first = partStarts[part]
         val end = partStarts[part + 1]
-        val from = if (index.continues(first)) first - 1 else first
-        val to = if (end < index.lines && index.continues(end)) end + 1 else end
-        val lines = read(from, to)
+        val own = read(first, end)
+        val runsBack = part > 0 && hasWords(own.first())
+        val runsOn = part < parts.size - 1 && hasWords(own.last())
+        val before = if (runsBack) linesAround(first, ahead = false) else emptyList()
+        val after = if (runsOn) linesAround(end, ahead = true) else emptyList()
         return withContext(Dispatchers.Default) {
-            sentencesIn(lines, from, index).filter { it.where.line in first until end }
+            sentencesIn(before + own + after, first - before.size, index, ::startsPart).filter {
+                it.where.line in first until end
+            }
         }
     }
+
+    /**
+     * The lines before line [edge], a part's first, or from it on if [ahead], as the part before
+     * ends there, that the sentences at that edge can run over: as far as a line without words,
+     * where a paragraph ends, or the guide's edge, or [LOOK_LETTERS] letters and a line more, so
+     * it's known if those lines are drawn ([drawnLines]). A sentence running on past them is too
+     * long to say at once, so it's broken at the edge ([SpokenText.end]), wherever it starts.
+     */
+    private suspend fun linesAround(edge: Int, ahead: Boolean): List<String> {
+        var count = LOOK_LINES
+        while (true) {
+            val from = if (ahead) edge else (edge - count).coerceAtLeast(0)
+            val to = if (ahead) (edge + count).coerceAtMost(index.lines) else edge
+            val lines = read(from, to)
+            val outward = if (ahead) lines else lines.asReversed()
+            val reach = reachOf(outward) ?: outward.size.takeIf { from == 0 || to == index.lines }
+            if (reach != null) return if (ahead) lines.take(reach) else lines.takeLast(reach)
+            count *= 2
+        }
+    }
+
+    /** Whether [line] is a part's first. */
+    private fun startsPart(line: Int): Boolean = partStarts.binarySearch(line) >= 0
 
     /**
      * Readium's content of the publication from where the speech reader starts, or is sent: the
@@ -292,7 +332,7 @@ internal class SpokenGuide(
             try {
                 sentencesOf(part)
             } catch (e: IOException) {
-                Log.w(TAG, "Part ${part + 1} can't be read aloud", e)
+                Log.w(TAG, "Part ${part + 1} can't be read aloud: ${e.javaClass.name}")
                 throw e
             }
 
@@ -389,23 +429,53 @@ internal class SpokenGuide(
 
         /**
          * The paragraph's sentences, as Readium's speech reader splits them with [sentences], and
-         * in [pieces] if they're too long to say at once; it starts again empty.
+         * in [pieces] if they're too long to say at once, broken first at the start of each line in
+         * them a part [startsPart] with: so the parts on either side find the same pieces, each
+         * reading its own, though neither may read the whole sentence. It starts again empty.
          */
-        fun end(sentences: TextTokenizer): List<Said> {
+        fun end(sentences: TextTokenizer, startsPart: (Int) -> Boolean): List<Said> {
             val said =
-                sentences.tokenize(text.toString()).flatMap(::pieces).mapNotNull { piece ->
-                    val words = text.substring(piece.first, piece.last + 1)
-                    val where =
-                        GuideSentence(
-                            line = lines[piece.first],
-                            column = columns[piece.first],
-                            endLine = lines[piece.last],
-                            endColumn = columns[piece.last] + 1,
-                        )
-                    Said(words, where).takeIf { hasWords(words) }
-                }
+                sentences
+                    .tokenize(text.toString())
+                    .flatMap { broken(it, startsPart) }
+                    .flatMap(::pieces)
+                    .mapNotNull { piece ->
+                        val words = text.substring(piece.first, piece.last + 1)
+                        val where =
+                            GuideSentence(
+                                line = lines[piece.first],
+                                column = columns[piece.first],
+                                endLine = lines[piece.last],
+                                endColumn = columns[piece.last] + 1,
+                            )
+                        Said(words, where).takeIf { hasWords(words) }
+                    }
             text.clear()
             return said
+        }
+
+        /**
+         * [sentence], or if it's longer than [MOST_LETTERS], its stretches between the starts of
+         * the lines in it a part [startsPart] with, without the spaces at their ends.
+         */
+        private fun broken(sentence: IntRange, startsPart: (Int) -> Boolean): List<IntRange> {
+            if (sentence.last + 1 - sentence.first <= MOST_LETTERS) return listOf(sentence)
+            val starts =
+                (sentence.first + 1..sentence.last).filter { at ->
+                    lines[at] != lines[at - 1] && startsPart(lines[at])
+                }
+            return (listOf(sentence.first) + starts)
+                .zip(starts + (sentence.last + 1)) { start, end -> trimmed(start until end) }
+                .filterNot(IntRange::isEmpty)
+        }
+
+        /** [stretch] of the text without the spaces it starts and ends with. */
+        private fun trimmed(stretch: IntRange): IntRange {
+            var start = stretch.first
+            var last = stretch.last
+            while (start <= last && text[start] == ' ') start++
+            while (last >= start && text[last] == ' ') last--
+            return start..last
         }
 
         /**
@@ -492,6 +562,15 @@ internal class SpokenGuide(
         /** A number in hex, as a cheat code is written, which goes from digits to letters often. */
         private val HEX = Regex("[0-9A-F]+")
 
+        /**
+         * How many letters around a part are read at least, unless a paragraph ends before: twice
+         * as many as a sentence said at once, so one running on past them is broken at the edge.
+         */
+        private const val LOOK_LETTERS = 2 * MOST_LETTERS
+
+        /** How many lines around a part are read first, twice as many each time more are needed. */
+        private const val LOOK_LINES = 8
+
         /** How many times a letter or digit is drawn over and over in a stroke, at least. */
         private const val REPEATS = 3
 
@@ -537,9 +616,14 @@ internal class SpokenGuide(
          * after another, make paragraphs: a line split from the one before as too long goes on from
          * it ([GuideIndex.continues]), and otherwise a line carries on the one before as
          * [carriesOn] says. Each paragraph is split into sentences as Readium's speech reader
-         * splits it.
+         * splits it, and those too long to say at once where a part [startsPart] too.
          */
-        private fun sentencesIn(lines: List<String>, first: Int, index: GuideIndex): List<Said> {
+        private fun sentencesIn(
+            lines: List<String>,
+            first: Int,
+            index: GuideIndex,
+            startsPart: (Int) -> Boolean,
+        ): List<Said> {
             val sentences = DefaultTextContentTokenizer(TextUnit.Sentence, language = null)
             val drawn = drawnLines(lines)
             fun isText(line: Int) = hasWords(lines[line]) && !drawn[line]
@@ -558,14 +642,33 @@ internal class SpokenGuide(
                 for (line in start until end) {
                     val split = index.continues(first + line)
                     if (line > start && !split && !carriesOn(lines[line - 1], lines[line], width)) {
-                        said += paragraph.end(sentences)
+                        said += paragraph.end(sentences, startsPart)
                     }
                     paragraph.add(first + line, lines[line], split)
                 }
-                said += paragraph.end(sentences)
+                said += paragraph.end(sentences, startsPart)
                 start = end
             }
             return said
+        }
+
+        /**
+         * How many of [lines], from a part's edge outward, the sentences at that edge can run over:
+         * those up to one without words, or past [LOOK_LETTERS] letters and one more; null if it
+         * takes more lines to say.
+         */
+        private fun reachOf(lines: List<String>): Int? {
+            var letters = 0
+            var at = 0
+            while (at < lines.size && letters < LOOK_LETTERS && hasWords(lines[at])) {
+                letters += lines[at].count(Char::isLetterOrDigit)
+                at++
+            }
+            return when {
+                letters >= LOOK_LETTERS -> (at + 1).takeIf { it <= lines.size }
+                at < lines.size -> at
+                else -> null
+            }
         }
 
         /**
