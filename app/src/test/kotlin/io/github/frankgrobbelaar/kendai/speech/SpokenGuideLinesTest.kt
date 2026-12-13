@@ -147,6 +147,48 @@ class SpokenGuideLinesTest : SpokenGuideHarness() {
         }
 
     @Test
+    fun `lines mixing letters, digits and quotes as a game's guide does are read, three or more in a row`() =
+        runTest {
+            val examples =
+                listOf(
+                    listOf("Fire III", "Blizzard III", "Thunder III"),
+                    listOf("HP   9999", "MP   999", "Potion   999", "Hi-Potion   999"),
+                    listOf("Any%  1h23m45s", "100%  2h01m13s", "Low%  1h58m20s"),
+                    listOf("E1M1 Hangar", "E1M2 Toxin", "E1M3 Command"),
+                    listOf("4K7B 9Z2D", "X3J5 7Q8M", "P9W2 4L6T"),
+                    listOf("C2B6-1DA9", "C2B7-1DA9", "C2B9-1DA9"),
+                    listOf(
+                        "c.5A > c.5B > 2C > j.236B",
+                        "j.2B > j.2C > 5C > 623A",
+                        "2A > 5B > 236C",
+                    ),
+                    listOf("0x7f3a health", "0x7f3c magic", "0x7f3e gold"),
+                    listOf(
+                        "d41d8cd98f00b204e9800998ecf8427e",
+                        "9e107d9d372bb6826bd81d3542a419d6",
+                        "e4d909c290d0fb1ca068ffaddf22cbd0",
+                    ),
+                    listOf("v1.0.2b - Initial", "v1.1.3c - Bosses", "v1.2.0a - Secrets"),
+                    listOf("4x4 3x3", "5x5 6x6", "7x7 2x2"),
+                    listOf("TvZ TvP TvT", "ZvP ZvT ZvZ", "PvP AoE OoT dB"),
+                    listOf("Link`s House", "Zelda`s Room", "Ganon`s Tower"),
+                )
+
+            for (lines in examples) {
+                val said = said(spokenOf(lines)).flatMap { checkNotNull(it).split(SPACE) }
+                assertEquals(lines.first(), lines.flatMap { it.split(SPACE) }, said)
+            }
+        }
+
+    @Test
+    fun `two lines in a row that look drawn are read, as a banner takes three at least`() =
+        runTest {
+            val spoken = spokenOf(listOf("Codes:", "88 d88P 8888", "8bodP 88 MM88MMM", "", "End."))
+
+            assertEquals(listOf("Codes:", "88 d88P 8888 8bodP 88 MM88MMM", "End."), said(spoken))
+        }
+
+    @Test
     fun `numbers, codes and single letters are read, on their own or in a sentence`() = runTest {
         val spoken =
             spokenOf(
@@ -262,5 +304,10 @@ class SpokenGuideLinesTest : SpokenGuideHarness() {
             ),
             said(spoken),
         )
+    }
+
+    private companion object {
+        /** The spaces between words, however many. */
+        val SPACE = Regex("""\s+""")
     }
 }

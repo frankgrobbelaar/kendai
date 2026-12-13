@@ -93,6 +93,9 @@ EPUB to AZW3 stays on hold, as above.
 
 - **A find already on the screen** in a guide still offers Back, to the line you're on, though
   the guide didn't move. Polish.
+- **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,
+  O and 8, as most are, are known for banners, so a code or a move that looks like one isn't lost.
+  Polish, if real guides need it.
 - **Choosing folders inside kendai.** "Add another folder" uses Android's folder picker, which
   won't pick the Download folder itself or the top of the storage. Iteration 8 builds a folder
   chooser for servers; the device can use it too.

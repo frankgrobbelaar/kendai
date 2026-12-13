@@ -559,8 +559,8 @@ internal class SpokenGuide(
         /** A capital after a small letter at the end, as a banner's dP stroke has. */
         private val CAPITAL_LAST = Regex("""\p{Ll}\p{Lu}$""")
 
-        /** A number in hex, as a cheat code is written, which goes from digits to letters often. */
-        private val HEX = Regex("[0-9A-F]+")
+        /** The letters and digits most banners are drawn in, as their strokes are shaped. */
+        private const val STROKES = "dPYboO8"
 
         /**
          * How many letters around a part are read at least, unless a paragraph ends before: twice
@@ -571,8 +571,11 @@ internal class SpokenGuide(
         /** How many lines around a part are read first, twice as many each time more are needed. */
         private const val LOOK_LINES = 8
 
-        /** How many times a letter or digit is drawn over and over in a stroke, at least. */
+        /** How many times an o is drawn over and over in a stroke, at least. */
         private const val REPEATS = 3
+
+        /** How many lines a banner takes, at least. */
+        private const val BANNER_LINES = 3
 
         private const val LAST_ASCII = 0x7F
 
@@ -695,16 +698,21 @@ internal class SpokenGuide(
 
         /**
          * Which of [lines] are drawn, as a banner is, in letters and numbers: those that look drawn
-         * ([looksDrawn]) next to another that does, as a banner is a block of them. A line on its
-         * own is read, as a code or a list of numbers can look drawn too, and a code lost is worse
-         * than a banner read aloud.
+         * ([looksDrawn]) in a block of [BANNER_LINES] or more in a row, as a banner is. Fewer are
+         * read, as codes or a list of numbers can look drawn too, and a code lost is worse than a
+         * banner read aloud.
          */
         private fun drawnLines(lines: List<String>): BooleanArray {
             val looks = BooleanArray(lines.size) { looksDrawn(lines[it]) }
-            return BooleanArray(lines.size) { line ->
-                looks[line] &&
-                    (looks.getOrElse(line - 1) { false } || looks.getOrElse(line + 1) { false })
+            val drawn = BooleanArray(lines.size)
+            var start = 0
+            while (start < lines.size) {
+                var end = start
+                while (end < lines.size && looks[end]) end++
+                if (end - start >= BANNER_LINES) drawn.fill(true, start, end)
+                start = end + 1
             }
+            return drawn
         }
 
         /** Whether half of [line]'s words, its runs of letters and digits, or more are strokes. */
@@ -714,27 +722,33 @@ internal class SpokenGuide(
         }
 
         /**
-         * Whether [word] is a stroke of a banner drawn in letters and numbers rather than a word:
-         * with a backtick, or a double quote between its letters, as `Ybo." and 88"Yb are; ending
-         * in a capital after a small letter, as dP does; going from letters to digits and back, or
-         * the other way, as d88P and 8bodP do, but for a number in hex, as a cheat code; or one
-         * letter or digit over and over, as 888 and ooooo are, and 8s even twice, as banners are
-         * mostly drawn in 8s. Banners are drawn in ASCII, so a word with other letters is written,
-         * as Japanese, which a line's chunk can be all one word of, its numbers and all.
+         * Whether [word] is a stroke of a banner drawn in letters and numbers rather than a word.
+         * Most banners are drawn in the same few, d, P, Y, b, o, O and 8 ([STROKES]), so a word of
+         * only those is a stroke with a backtick, or a double quote between its letters, as `Ybo."
+         * and 88"Yb are, or ending in a capital after a small letter, as dP does. So is a word
+         * going from letters to 8s and back, or the other way, as d88P, 8bodP and MM88MMM do, but
+         * not one with other digits, as a code or a time has; and 8s over and over, even twice, as
+         * 888 is, or an o, as ooooo is. Anything else is read, as words, numbers, codes and moves
+         * are, and banners drawn in other letters. Banners are drawn in ASCII, so a word with other
+         * letters is written, as Japanese, which a line's chunk can be all one word of, its numbers
+         * and all.
          */
         private fun isStroke(word: String): Boolean {
             if (word.any { it.isLetter() && it.code > LAST_ASCII }) return false
             val core = word.trim { !it.isLetterOrDigit() }
+            val marks = core.filter(Char::isLetterOrDigit)
             val switches =
-                core.filter(Char::isLetterOrDigit).zipWithNext().count { (one, next) ->
-                    one.isDigit() != next.isDigit()
-                }
+                marks.zipWithNext().count { (one, next) -> one.isDigit() != next.isDigit() }
+            val shaped =
+                '`' in word || QUOTED.containsMatchIn(core) || CAPITAL_LAST.containsMatchIn(core)
             return when {
-                '`' in word || QUOTED.containsMatchIn(core) -> true
-                CAPITAL_LAST.containsMatchIn(core) -> true
-                switches >= 2 -> !HEX.matches(core)
+                shaped && marks.all { it in STROKES } -> true
+                switches >= 2 -> marks.all { !it.isDigit() || it == '8' }
                 core.all { it == '8' } -> core.length >= 2
-                else -> core.length >= REPEATS && core.all { it == core.first() }
+                else ->
+                    core.length >= REPEATS &&
+                        core.first() in "oO" &&
+                        core.all { it == core.first() }
             }
         }
 

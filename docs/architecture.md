@@ -922,29 +922,31 @@ previous and next go a sentence back or on (`SentencePlayer`).
   broken at the edge, so the parts on either side find the same pieces of it wherever it starts.
   Reading from a part's first lines looks in the part before for a sentence running on into them.
   Lines without a letter or a digit aren't read, as rules, blank lines and pictures drawn in symbols
-  are, nor are banners drawn in letters and numbers: two lines or more in a row, half of whose words
-  or more are strokes in ASCII rather than words, with a backtick, or a double quote between
-  letters, as `88"Yb` has; ending in a capital after a small letter, as `dP`; going from letters to
-  digits and back, as `d88P`, but for a number in hex, as a cheat code; or one letter or digit over
-  and over, as `888` and `ooooo`, or 8s even twice. A line on its own is read however it looks, as
-  is every number, code and letter in a line of words, as a code lost is worse than a banner read
-  aloud. The lines with words make paragraphs, as a guide's lines are wrapped to its width. A line
-  split from the one before as too long goes on from it, without a space where it was split between
-  letters, as in Japanese. Otherwise neither of two lines carries on the other if either has gaps
-  between columns, three spaces, a tab, four dots or three spaced ones, or a bar, as a table's rows
-  and the contents' lines do, even in lower case (a tab is seen as a gap, as the spaces it makes on
-  the screen aren't always three); and a line carries on the one before if it starts in lower case,
-  or if the one before is full, three quarters of its paragraph's width or more, rather than short,
-  as a heading's or a list's line is. A paragraph is as wide as its longest line, or half the guide
-  at least, so a part wrapped narrower than the rest runs on too. A word hyphenated at a line's end,
-  a letter and a hyphen before a line starting in lower case, is said whole, and marked on both
-  lines. Each paragraph is split into sentences as the speech reader splits them, a long one in
-  pieces of 500 letters at most, broken at a space, as the speech engine can't say more than a few
-  thousand at once. Each sentence is a paragraph of its part's XHTML, whose id names the line and
-  letter it starts at, so the speech reader can start at any sentence and kendai knows the one it
-  reads first; and each start and jump is a turn, which every id names too, so a sentence Readium
-  says it read before a jump isn't taken for one read since. The sentences of the four parts read
-  lately are kept. A guide doesn't say its language, so it's read in the phone's.
+  are, nor are banners drawn in letters and numbers: three lines or more in a row, half of whose
+  words or more are strokes in ASCII rather than words. Most banners are drawn in d, P, Y, b, o, O
+  and 8, so a word of only those is a stroke with a backtick, or a double quote between letters, as
+  `88"Yb` has, or ending in a capital after a small letter, as `dP`; so is a word going from letters
+  to 8s and back, as `d88P` and `MM88MMM`, but not one with other digits, as a code, a time or a
+  level has; and 8s over and over, even twice, or an o, as `888` and `ooooo`. Fewer lines are read
+  however they look, as is every number, code, move and letter in a line of words, and a banner
+  drawn in other letters, as a code lost is worse than a banner read aloud. The lines with words
+  make paragraphs, as a guide's lines are wrapped to its width. A line split from the one before as
+  too long goes on from it, without a space where it was split between letters, as in Japanese.
+  Otherwise neither of two lines carries on the other if either has gaps between columns, three
+  spaces, a tab, four dots or three spaced ones, or a bar, as a table's rows and the contents' lines
+  do, even in lower case (a tab is seen as a gap, as the spaces it makes on the screen aren't always
+  three); and a line carries on the one before if it starts in lower case, or if the one before is
+  full, three quarters of its paragraph's width or more, rather than short, as a heading's or a
+  list's line is. A paragraph is as wide as its longest line, or half the guide at least, so a part
+  wrapped narrower than the rest runs on too. A word hyphenated at a line's end, a letter and a
+  hyphen before a line starting in lower case, is said whole, and marked on both lines. Each
+  paragraph is split into sentences as the speech reader splits them, a long one in pieces of 500
+  letters at most, broken at a space, as the speech engine can't say more than a few thousand at
+  once. Each sentence is a paragraph of its part's XHTML, whose id names the line and letter it
+  starts at, so the speech reader can start at any sentence and kendai knows the one it reads first;
+  and each start and jump is a turn, which every id names too, so a sentence Readium says it read
+  before a jump isn't taken for one read since. The sentences of the four parts read lately are
+  kept. A guide doesn't say its language, so it's read in the phone's.
   - **Where it starts.** Reading starts at the sentence holding the start of the line at the top of
     the screen, which can begin on a line above the screen, or the first after it; with none from
     there to the guide's end, it says so without starting a voice. A jump, from the sections, a
