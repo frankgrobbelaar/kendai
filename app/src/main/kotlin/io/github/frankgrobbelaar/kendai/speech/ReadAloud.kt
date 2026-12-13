@@ -82,7 +82,9 @@ class ReadAloud(
      * Reads [publication] aloud [from] there, or its start, as [start] reads from a page. What was
      * being read aloud falls silent as this starts, but goes only once this reads, or can't: so if
      * it's stopped meanwhile, that's from outside, as from the notification, and this doesn't read,
-     * though there's no trouble to say; [speech] says whether it reads.
+     * though there's no trouble to say; [speech] says whether it reads. If this is cancelled, what
+     * was being read stays, held, as a start made in place of this one, as when the reader jumps,
+     * reads in its place; with none, it's left paused, as in the notification, to play or stop.
      */
     suspend fun startAt(publication: Publication, from: Locator?): ReadAloudTrouble? {
         val before = current.value?.apply { hold() }
@@ -204,6 +206,8 @@ class ReadAloud(
             made?.getOrNull()?.close()
             throw e
         } catch (e: IOException) {
+            // Stopped meanwhile, it stops, rather than saying there's nothing to read.
+            currentCoroutineContext().ensureActive()
             // As where it starts can't be read: Readium lets what's thrown through as it starts.
             Log.w(TAG, "Readium's speech reader couldn't read where it starts: ${e.javaClass.name}")
             return Try.failure(ReadAloudTrouble.NothingToRead)

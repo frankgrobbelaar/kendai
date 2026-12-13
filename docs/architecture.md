@@ -1005,7 +1005,9 @@ previous and next go a sentence back or on (`SentencePlayer`).
   read aloud falls silent as another book starts, but goes only once that one reads, or can't: so a
   stop meanwhile, as from the notification, is one from outside, rather than kendai's own, and the
   book starting doesn't read after it. A PDF or a guide stops starting at once then, nor marks
-  where it would have started.
+  where it would have started. A start that's stopped itself, as one is when the reader jumps and
+  starts again, leaves what was being read held, for the start made in its place, or paused, as
+  the notification shows it.
 
 ## Search
 

@@ -34,11 +34,13 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -466,6 +468,40 @@ class GuideReadAloudTest {
                 // Kendai's, to list the voices, and Readium's, to read.
                 assertEquals(2, engines.size)
                 assertTrue(engines.all { shadowOf(it).isShutdown })
+            }
+        }
+
+    @Test
+    fun `a start stopped as it finds the guide can't be read leaves the book read before, as any stopped start does`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            val garden = reader(readAloud = readAloud)
+            garden.reading()
+            startReading(garden)
+            val before = checkNotNull(readAloud.speech.value)
+            val copy = File(folder.root, "The garden again.txt")
+            guideOf(SampleGuides.write(copy, GARDEN.joinToString("\n"))).use { guide ->
+                val reading = CompletableDeferred<Unit>()
+                val unreadable = CompletableDeferred<Unit>()
+                val spoken =
+                    SpokenGuide(guide.index, "The garden again") { _, _ ->
+                        reading.complete(Unit)
+                        unreadable.await()
+                        throw IOException("The guide is shorter than it was")
+                    }
+
+                // It's stopped as Readium's speech reader reads where it starts, which it can't.
+                val start = launch {
+                    readAloud.startAt(spoken.publication, spoken.readFrom(GARDEN_SENTENCES[0]))
+                }
+                readAloudUntil(readsOn = false) { reading.isCompleted }
+                start.cancel()
+                unreadable.complete(Unit)
+                readAloudUntil(readsOn = false) { start.isCompleted }
+
+                // Rather than stopped, as a start that can't read stops it.
+                assertSame(before, readAloud.speech.value)
             }
         }
 
