@@ -154,6 +154,25 @@ class GuideReadAloudScreenTest : GuideScreenTesting() {
     }
 
     @Test
+    fun `a move cut short as the screen was made anew isn't followed again`() {
+        val restoration = StateRestorationTester(compose)
+        openAloud(restoration = restoration)
+        val before = moves.last()
+
+        // The voice moves on while a finger is on the guide, so following it waits, and the phone
+        // turns meanwhile, which cuts it short.
+        compose.onRoot().performTouchInput { down(center) }
+        voice = GuideVoice(saidSentence(NEAR), move = 1)
+        compose.waitForIdle()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        // The guide stays where it was.
+        assertEquals(before.line, moves.last().line)
+    }
+
+    @Test
     fun `the guide follows the voice once the reader has let go of it`() {
         openAloud()
 

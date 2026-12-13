@@ -169,6 +169,19 @@ class GuideReadAloudTest {
         }
 
     @Test
+    fun `the volume keys set the voice's volume from when reading aloud starts`() = readingTest {
+        aVoice()
+        val reader = reader()
+        reader.reading()
+
+        reader.startReadingAloud()
+        runCurrent()
+
+        assertEquals(ReadAloudUi.Starting, reader.now.readAloud)
+        assertFalse(reader.now.volumeKeysTurnPages)
+    }
+
+    @Test
     fun `a guide is read in the phone's language, as it doesn't say its own`() = readingTest {
         aVoice()
         val reader = reader()
@@ -304,6 +317,42 @@ class GuideReadAloudTest {
         }
 
     @Test
+    fun `reading aloud stopped from the notification as the reader jumps stays stopped`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            val reader = reader(readAloud = readAloud)
+            reader.reading()
+            startReading(reader)
+
+            // Stopped while the jump finds where to read on from.
+            reader.jumped(GuidePlace(line = 6), null)
+            readAloud.stop()
+            settle()
+
+            // The voice isn't sent on from there.
+            assertNull(reader.now.voice)
+            assertNull(reader.now.readAloud)
+        }
+
+    @Test
+    fun `reading aloud stopped as the reader jumps past the last words says nothing more`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            val reader = reader(readAloud = readAloud)
+            reader.reading()
+            startReading(reader)
+
+            reader.jumped(GuidePlace(line = 9), null)
+            readAloud.stop()
+            settle()
+
+            // Not that there's nothing to read from there, as it's stopped already.
+            assertNull(reader.now.readAloud)
+        }
+
+    @Test
     fun `a sentence skipped to while paused is followed`() = readingTest {
         aVoice()
         val reader = reader()
@@ -393,6 +442,13 @@ class GuideReadAloudTest {
             Thread.sleep(READ_PAUSE_MILLIS)
         }
         throw AssertionError("Read-aloud never got there")
+    }
+
+    /** Lets the reader's main thread catch up with what it's been told, the speech engine too. */
+    private fun TestScope.settle() {
+        testScheduler.runCurrent()
+        shadowOf(Looper.getMainLooper()).idle()
+        testScheduler.runCurrent()
     }
 
     /** Waits for a save the app's scope makes on the database's own threads. */

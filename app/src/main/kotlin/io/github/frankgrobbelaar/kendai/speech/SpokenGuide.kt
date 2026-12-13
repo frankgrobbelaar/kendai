@@ -6,9 +6,9 @@ import android.util.Log
 import android.util.LruCache
 import io.github.frankgrobbelaar.kendai.books.Guide
 import io.github.frankgrobbelaar.kendai.books.GuideIndex
-import io.github.frankgrobbelaar.kendai.books.hasWords
 import io.github.frankgrobbelaar.kendai.convert.escape
 import java.io.IOException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -61,13 +61,16 @@ data class GuideSentence(val line: Int, val column: Int, val endLine: Int, val e
  *
  * A guide's lines are wrapped to its width, so a sentence runs on from one line to the next, and in
  * a guide without line breaks, from one chunk of it to the next ([sentencesIn]). Lines without
- * words, as rules, blank lines and pictures drawn in symbols are, aren't read.
+ * words, as rules, blank lines and pictures drawn in symbols or in letters and numbers are, aren't
+ * read ([hasSpokenWords]).
  *
  * For each word it says, the speech reader finds the part it's in by going through the parts from
- * the first, and it reads a part whole before it goes on into it, the voice waiting meanwhile. So a
- * part holds [MOST_PART_LINES] lines or [MOST_PART_BYTES] of the guide at most, about ten screens,
- * ending after a blank line where there's one near its end, so a paragraph isn't split between two;
- * and as each part is first read, the next one is read in the background.
+ * the first, and it reads a part whole before it goes on into it, the voice waiting meanwhile, in a
+ * time that grows as the square of the part's sentences. So a part holds [MOST_PART_LINES] lines or
+ * [MOST_PART_BYTES] of the guide at most, ending after a blank line where there's one near its end,
+ * so a paragraph isn't split between two; and as each part is first read, the next one is read in
+ * the background. In a guide without line breaks, a sentence running over a part's edge is the
+ * part's it starts in ([readPart]).
  *
  * Each sentence is a paragraph of its part, as Readium's speech reader starts only at a paragraph,
  * whose id says where in the guide it starts: so reading can start at any sentence, as Back does,
@@ -121,15 +124,21 @@ internal class SpokenGuide(
 
     /**
      * The sentence reading starts at for [column] of [line], both counting from 0: the one holding
-     * that letter, which can start on a line before, or the first after it. Null if there's none to
-     * the guide's end.
+     * that letter, which can start on a line before, even in the part before, or the first after
+     * it. Null if there's none to the guide's end, or the guide can't be read, as once it's closed.
      */
     suspend fun startAt(line: Int, column: Int = 0): GuideSentence? {
-        for (part in partOf(line) until parts.size) {
-            val found = sentencesOf(part).firstOrNull { it.where.endsAfter(line, column) }
-            if (found != null) return found.where
+        val part = partOf(line)
+        // A part's first line, split from the line before, can end the part before's last sentence.
+        val first = if (line == partStarts[part] && index.continues(line)) part - 1 else part
+        return try {
+            (first until parts.size).firstNotNullOfOrNull { each ->
+                sentencesOf(each).firstOrNull { it.where.endsAfter(line, column) }?.where
+            }
+        } catch (e: IOException) {
+            Log.w(TAG, "The guide can't be read aloud from line ${line + 1}", e)
+            null
         }
-        return null
     }
 
     /**
@@ -164,7 +173,7 @@ internal class SpokenGuide(
     /**
      * Where [sentence], the one Readium's speech reader is reading, is in the guide. Null if it's
      * not one of the guide's sentences, or it's from an earlier turn than the one reading is in
-     * once it's found.
+     * once it's found, or the guide can't be read.
      */
     suspend fun sentenceOn(sentence: Locator): GuideSentence? {
         val id = SentenceId.of(sentence) ?: return null
@@ -172,11 +181,16 @@ internal class SpokenGuide(
         val part = partOf(id.line)
         if (parts[part] != sentence.href.removeFragment()) return null
         val found =
-            sentencesOf(part)
-                .firstOrNull { it.where.line == id.line && it.where.column == id.column }
-                ?.where
+            try {
+                sentencesOf(part).firstOrNull {
+                    it.where.line == id.line && it.where.column == id.column
+                }
+            } catch (e: IOException) {
+                Log.w(TAG, "Part ${part + 1} can't be read aloud", e)
+                null
+            }
         // Looked at last, as reading can start again or jump while the part is read.
-        return found?.takeIf { id.turn == turn }
+        return found?.where?.takeIf { id.turn == turn }
     }
 
     /** The part line [line] is in, counting from 0. */
@@ -187,23 +201,31 @@ internal class SpokenGuide(
     }
 
     /**
-     * [part]'s sentences, read from the guide unless they were lately; none if it can't be read.
+     * [part]'s sentences, read from the guide unless they were lately, and found at once if they
+     * were, even while another part is read. Throws an [IOException] if the guide can't be read.
      */
-    private suspend fun sentencesOf(part: Int): List<Said> = reading.withLock {
-        spokenParts[part] ?: readPart(part)?.also { spokenParts.put(part, it) }.orEmpty()
-    }
-
-    /** [part]'s sentences, read from the guide; null if it can't be, as once it's closed. */
-    private suspend fun readPart(part: Int): List<Said>? {
-        val first = partStarts[part]
-        val lines =
-            try {
-                read(first, partStarts[part + 1])
-            } catch (e: IOException) {
-                Log.w(TAG, "Lines from ${first + 1} on can't be read aloud", e)
-                return null
+    private suspend fun sentencesOf(part: Int): List<Said> =
+        spokenParts[part]
+            ?: reading.withLock {
+                spokenParts[part] ?: readPart(part).also { spokenParts.put(part, it) }
             }
-        return withContext(Dispatchers.Default) { sentencesIn(lines, first, index.columns) }
+
+    /**
+     * [part]'s sentences, read from the guide: those that start in its lines. Where the next part
+     * starts with a line split from its last as too long, its last sentence runs on into that line,
+     * which is read too; and where it starts with such a line itself, the line before is read, for
+     * the sentence running on from it, which is the part before's. Throws an [IOException] if the
+     * guide can't be read, as once it's closed.
+     */
+    private suspend fun readPart(part: Int): List<Said> {
+        val first = partStarts[part]
+        val end = partStarts[part + 1]
+        val from = if (index.continues(first)) first - 1 else first
+        val to = if (end < index.lines && index.continues(end)) end + 1 else end
+        val lines = read(from, to)
+        return withContext(Dispatchers.Default) {
+            sentencesIn(lines, from, index).filter { it.where.line in first until end }
+        }
     }
 
     /**
@@ -233,27 +255,55 @@ internal class SpokenGuide(
         /** The last part read ahead ([readAhead]). */
         @Volatile private var readAheadTo = -1
 
+        /** Whether reading a part ahead failed, leaving the rest to the speech reader. */
+        @Volatile private var readingAheadFailed = false
+
+        /**
+         * A part that can't be read ahead is left to the speech reader, which stops if it can't
+         * read it either ([spokenOf]).
+         */
+        private val failedReadingAhead = CoroutineExceptionHandler { _, e ->
+            readingAheadFailed = true
+            // Only what went wrong: what it says can hold the guide's text.
+            Log.w(TAG, "Reading ahead stopped: ${e.javaClass.name}")
+        }
+
         override val entries: Set<Url> = parts.toSet()
 
         override fun get(url: Url): Resource? {
             val part = parts.indexOf(url).takeIf { it >= 0 } ?: return null
             return StringResource {
-                val sentences = if (stopped) emptyList() else sentencesOf(part)
+                val sentences = if (stopped) emptyList() else spokenOf(part)
                 readAhead(part + 1)
                 Try.success(xhtmlOf(sentences, readIn))
             }
         }
 
         /**
+         * [part]'s sentences, as the speech reader reads them. If they can't be read, the speech
+         * reader is let know by what's thrown, so the voice stops, saying it has, rather than going
+         * on past the part, as it does past a part it's told it can't read.
+         */
+        private suspend fun spokenOf(part: Int): List<Said> =
+            try {
+                sentencesOf(part)
+            } catch (e: IOException) {
+                Log.w(TAG, "Part ${part + 1} can't be read aloud", e)
+                throw e
+            }
+
+        /**
          * Reads [part] in the background, so the speech reader finds it read as it comes to it,
          * rather than keeping the voice waiting while it's read; once for each part, while this
-         * start is the turn reading is in, which it isn't once reading stops.
+         * start is the turn reading is in, which it isn't once reading stops, and until reading a
+         * part ahead fails.
          */
         private fun readAhead(part: Int) {
-            if (part >= parts.size || part <= readAheadTo || readIn != turn) return
+            val unread = part in readAheadTo + 1 until parts.size
+            if (!unread || readIn != turn || readingAheadFailed) return
             readAheadTo = part
             readingAhead?.cancel()
-            readingAhead = background.launch { sentencesOf(part) }
+            readingAhead = background.launch(failedReadingAhead) { sentencesOf(part) }
         }
 
         // The guide is the reader's to close.
@@ -287,23 +337,50 @@ internal class SpokenGuide(
     /**
      * A paragraph's text as Readium's speech reader reads it, and where each of its letters is in
      * the guide: without zero-width spaces or soft hyphens, and with one space for each run of
-     * spaces and for each line break.
+     * spaces and for each line break, but where a line was split as too long, or a word hyphenated.
      */
     private class SpokenText {
         private val text = StringBuilder()
         private var lines = IntArray(ROOM)
         private var columns = IntArray(ROOM)
 
-        /** Adds line [line] of the guide, whose [words] carry the paragraph on. */
-        fun add(line: Int, words: String) {
-            space(line, 0)
-            words.forEachIndexed { column, letter ->
-                when (letter) {
+        /**
+         * Adds line [line] of the guide, whose [words] carry the paragraph on: after a space, as a
+         * line break reads, unless the line is [split] from the one before as too long, which ends
+         * with the space between them, if there was one; or the paragraph ends with a letter and a
+         * hyphen, and the line starts in lower case, as the halves of a word hyphenated there,
+         * which is said whole.
+         */
+        fun add(line: Int, words: String, split: Boolean) {
+            val hyphen = if (split) null else hyphenBefore(words)
+            when {
+                split -> Unit
+                hyphen != null -> text.setLength(hyphen)
+                else -> space(line, 0)
+            }
+            val start = if (hyphen != null) words.indexOfFirst { it !in SPACES } else 0
+            for (column in start until words.length) {
+                when (val letter = words[column]) {
                     in SPACES -> space(line, column)
                     in UNSEEN -> Unit
                     else -> append(letter, line, column)
                 }
             }
+        }
+
+        /**
+         * Where the hyphen the paragraph ends with is, after a letter, and before a space at most,
+         * if [words], the line after it, start in lower case: so the hyphen joins the halves of a
+         * word.
+         */
+        private fun hyphenBefore(words: String): Int? {
+            val hyphen = text.length - if (text.endsWith(' ')) 2 else 1
+            val joins =
+                hyphen >= 1 &&
+                    text[hyphen] == '-' &&
+                    text[hyphen - 1].isLetter() &&
+                    words.trimStart().firstOrNull()?.isLowerCase() == true
+            return hyphen.takeIf { joins }
         }
 
         /**
@@ -321,7 +398,7 @@ internal class SpokenGuide(
                             endLine = lines[piece.last],
                             endColumn = columns[piece.last] + 1,
                         )
-                    Said(words, where).takeIf { hasWords(words) }
+                    Said(words, where).takeIf { hasSpokenWords(words) }
                 }
             text.clear()
             return said
@@ -366,10 +443,13 @@ internal class SpokenGuide(
     companion object {
         /**
          * The most lines a part holds, and the most of the guide's bytes: as the speech reader
-         * reads a part whole before it's read, about ten screens of a guide.
+         * reads a part whole before it's read, in a time that grows as the square of its sentences,
+         * about 300 sentences where they're short, as a walkthrough's are, or a table's rows, which
+         * are one each. Parts are planned before their text is read, so these stand for counting
+         * the sentences.
          */
-        const val MOST_PART_LINES = 400
-        const val MOST_PART_BYTES = 32 * 1024
+        const val MOST_PART_LINES = 300
+        const val MOST_PART_BYTES = 8 * 1024
 
         /** The most letters read at once, as the speech engine says what it's given whole. */
         const val MOST_LETTERS = 500
@@ -398,6 +478,27 @@ internal class SpokenGuide(
 
         /** The share of its paragraph's width a full line fills, at least. */
         private const val FULL = 0.75
+
+        /** Scripts written without spaces between words, as Chinese is: a letter can be a word. */
+        private val UNSPACED =
+            setOf(
+                Character.UnicodeScript.HAN,
+                Character.UnicodeScript.HIRAGANA,
+                Character.UnicodeScript.KATAKANA,
+                Character.UnicodeScript.HANGUL,
+                Character.UnicodeScript.THAI,
+                Character.UnicodeScript.LAO,
+                Character.UnicodeScript.KHMER,
+                Character.UnicodeScript.MYANMAR,
+            )
+
+        /** The marks a letter takes, as its accents, which are part of it. */
+        private val MARKS =
+            setOf(
+                Character.NON_SPACING_MARK,
+                Character.COMBINING_SPACING_MARK,
+                Character.ENCLOSING_MARK,
+            )
 
         private const val TAG = "SpokenGuide"
 
@@ -434,33 +535,32 @@ internal class SpokenGuide(
         }
 
         /**
-         * The sentences of a guide's [lines], the first of them line [first], in a guide [columns]
-         * wide, as they're read aloud. The lines with words, one after another, make paragraphs: a
-         * line carries on the one before if it starts in lower case, as a sentence carries on; or,
-         * if neither line has gaps between its columns, as a table's or the contents' lines do, if
-         * the line before is full, as wide as its paragraph nearly, as a paragraph wrapped to fit
-         * its width is, rather than short as a heading or a list's line is. A paragraph's width is
-         * its longest line's, or half the guide's at least, so a narrow paragraph's lines are full.
-         * Each paragraph is split into sentences as Readium's speech reader splits it.
+         * The sentences of a guide's [lines], the first of them line [first] of the guide [index]
+         * is of, as they're read aloud. The lines with words, one after another, make paragraphs: a
+         * line split from the one before as too long goes on from it ([GuideIndex.continues]), and
+         * otherwise a line carries on the one before as [carriesOn] says. Each paragraph is split
+         * into sentences as Readium's speech reader splits it.
          */
-        private fun sentencesIn(lines: List<String>, first: Int, columns: Int): List<Said> {
+        private fun sentencesIn(lines: List<String>, first: Int, index: GuideIndex): List<Said> {
             val sentences = DefaultTextContentTokenizer(TextUnit.Sentence, language = null)
             val paragraph = SpokenText()
             val said = mutableListOf<Said>()
             var start = 0
             while (start < lines.size) {
-                if (!hasWords(lines[start])) {
+                if (!hasSpokenWords(lines[start])) {
                     start++
                     continue
                 }
                 var end = start + 1
-                while (end < lines.size && hasWords(lines[end])) end++
-                val width = maxOf(columns / 2, (start until end).maxOf { lines[it].trim().length })
+                while (end < lines.size && hasSpokenWords(lines[end])) end++
+                val longest = (start until end).maxOf { lines[it].trim().length }
+                val width = maxOf(index.columns / 2, longest)
                 for (line in start until end) {
-                    if (line > start && !carriesOn(lines[line - 1], lines[line], width)) {
+                    val split = index.continues(first + line)
+                    if (line > start && !split && !carriesOn(lines[line - 1], lines[line], width)) {
                         said += paragraph.end(sentences)
                     }
-                    paragraph.add(first + line, lines[line])
+                    paragraph.add(first + line, lines[line], split)
                 }
                 said += paragraph.end(sentences)
                 start = end
@@ -470,12 +570,17 @@ internal class SpokenGuide(
 
         /**
          * Whether [line], the line after [before] in a paragraph [width] letters wide, carries on
-         * its text ([sentencesIn]).
+         * its text: not if either has gaps between its columns, as a table's rows or the contents'
+         * lines do, even in lower case; and otherwise if it starts in lower case, as a sentence
+         * carries on, or if the line before is full, as wide as its paragraph nearly, as a
+         * paragraph wrapped to fit its width is, rather than short as a heading or a list's line
+         * is. A paragraph's width is its longest line's, or half the guide's at least, so a narrow
+         * paragraph's lines are full.
          */
         private fun carriesOn(before: String, line: String, width: Int): Boolean =
             when {
-                line.trimStart().first().isLowerCase() -> true
                 hasColumns(before) || hasColumns(line) -> false
+                line.trimStart().first().isLowerCase() -> true
                 else -> before.trim().length >= width * FULL
             }
 
@@ -483,6 +588,28 @@ internal class SpokenGuide(
         private fun hasColumns(line: String): Boolean {
             val words = line.trim()
             return COLUMN_GAPS.any { it in words }
+        }
+
+        /**
+         * Whether [text] has words to say: two letters in a row, a letter's marks, as its accents,
+         * part of it; or one letter of a script written without spaces, as Chinese is, where a
+         * letter can be a word. A banner drawn in letters and numbers, as "888 d88P Y88b", has
+         * none, nor has a rule, or a number on its own. Search still finds whatever has a letter or
+         * a digit ([io.github.frankgrobbelaar.kendai.books.hasWords]).
+         */
+        private fun hasSpokenWords(text: String): Boolean {
+            var letters = 0
+            return text.codePoints().anyMatch { letter ->
+                when {
+                    Character.isLetter(letter) ->
+                        ++letters >= 2 || Character.UnicodeScript.of(letter) in UNSPACED
+                    Character.getType(letter).toByte() in MARKS -> false
+                    else -> {
+                        letters = 0
+                        false
+                    }
+                }
+            }
         }
 
         /**

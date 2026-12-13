@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.SampleGuides
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -234,6 +235,114 @@ class SpokenGuideTest {
         }
 
     @Test
+    fun `a table's rows are read one at a time, even rows in lower case, as dotted lines are`() =
+        runTest {
+            val spoken =
+                spokenOf(
+                    listOf(
+                        "Move            Input",
+                        "hadoken         d, df, f + P",
+                        "shoryuken       f, d, df + P",
+                        "",
+                        "Item            Where to find it",
+                        "bread           at the mill",
+                        "fish            at the ferry",
+                        "",
+                        "Chapters",
+                        "the mill ........................ 4",
+                        "the ferry ....................... 9",
+                    )
+                )
+
+            val found = sentencesOf(spoken).map { checkNotNull(spoken.sentenceOn(it)) }
+
+            assertEquals(
+                listOf("Move Input", "hadoken d, df, f + P", "shoryuken f, d, df + P"),
+                said(spoken).take(3),
+            )
+            // No sentence runs on from one row to the next.
+            assertTrue(found.all { it.line == it.endLine })
+            assertEquals(listOf(0, 1, 2, 4, 5, 6, 8, 9, 10), found.map { it.line }.distinct())
+        }
+
+    @Test
+    fun `a guide without line breaks is read in whole sentences, over its chunks' and parts' edges`() =
+        runTest {
+            // Each word starts in capitals, and each sentence has a gap of spaces, as a table's
+            // columns do: so a chunk starts as a line of its own could, wherever it starts.
+            val sentences =
+                List(600) { "Sentence ${it + 1} Goes From The Old Mill   To The Ferry And Back." }
+            val spoken = spokenOf(listOf(sentences.joinToString(" ")))
+            val parts = spoken.publication.readingOrder.map { it.url() }
+
+            val read = sentencesOf(spoken)
+            val found = read.map { checkNotNull(spoken.sentenceOn(it)) }
+
+            assertTrue(parts.size > 1)
+            assertEquals(sentences.map { it.replace("   ", " ") }, read.map { it.text.highlight })
+            // A sentence running over a part's edge, as most do, one even split in its gap, is
+            // read in the part it starts in, and reading from the top of the next part's first
+            // line starts with it.
+            val lastOfEach =
+                parts.dropLast(1).map { part -> found[read.indexOfLast { it.href == part }] }
+            val runningOver = lastOfEach.filter { it.endLine > it.line }
+            assertTrue(runningOver.size > 1)
+            runningOver.forEach { assertEquals(it, spoken.startAt(it.endLine)) }
+        }
+
+    @Test
+    fun `a word split between letters at a chunk's edge is read whole, as in Japanese`() = runTest {
+        // Written without spaces, so its chunks are split between letters.
+        val sentences = List(500) { "これは${it + 1}番目の文で、終わりまで続きます。" }
+        val spoken = spokenOf(listOf(sentences.joinToString("")))
+
+        assertTrue(spoken.publication.readingOrder.size > 1)
+        assertEquals(sentences, said(spoken))
+    }
+
+    @Test
+    fun `a banner drawn in letters and numbers isn't read, though one Chinese letter is`() =
+        runTest {
+            val spoken =
+                spokenOf(
+                    listOf(
+                        "88888888888 888 .d8888b.",
+                        "    888     888 d88P  Y88b",
+                        "    888     888 Y88b.",
+                        "",
+                        "The walkthrough starts here.",
+                        "",
+                        "猫",
+                    )
+                )
+
+            assertEquals(listOf("The walkthrough starts here.", "猫"), said(spoken))
+            assertEquals(GuideSentence(4, 0, 4, 28), spoken.startAt(0))
+        }
+
+    @Test
+    fun `a word hyphenated at a line's end is read whole, and marked on both lines`() = runTest {
+        val spoken =
+            spokenOf(
+                listOf(
+                    "The ferryman keeps a careful record of every travel-",
+                    "ler who crosses the river at dawn, and of the Anglo-",
+                    "Saxon names they give him.",
+                )
+            )
+
+        val read = sentencesOf(spoken).single()
+
+        // Before a capital, the hyphen stays.
+        assertEquals(
+            "The ferryman keeps a careful record of every traveller who crosses the river at " +
+                "dawn, and of the Anglo- Saxon names they give him.",
+            read.text.highlight,
+        )
+        assertEquals(GuideSentence(0, 0, 2, 26), spoken.sentenceOn(read))
+    }
+
+    @Test
     fun `a sentence too long to say at once is read in pieces, broken between words`() = runTest {
         val words = (1..300).joinToString(" ") { "word$it" }
         val spoken = spokenOf(listOf(words))
@@ -320,38 +429,53 @@ class SpokenGuideTest {
         }
 
     @Test
-    fun `a long guide is read in parts of 400 lines at most, ending after a blank line`() =
+    fun `a long guide is read in parts of 8 KB at most, ending after a blank line`() = runTest {
+        // Paragraphs of six lines and a blank one, each a sentence: so 42 to a part, the last
+        // line of each part blank.
+        val spoken = spokenOf(paragraphs(1_000))
+        val parts = spoken.publication.readingOrder
+
+        val lastOfFirst = checkNotNull(spoken.startAt(41 * 7))
+        val firstOfSecond = checkNotNull(spoken.startAt(42 * 7))
+
+        assertEquals(24, parts.size)
+        assertEquals(parts[0].url(), spoken.readFrom(lastOfFirst).href)
+        assertEquals(parts[1].url(), spoken.readFrom(firstOfSecond).href)
+        // Each paragraph is read whole, on either side of the edge between parts.
+        assertEquals(
+            listOf(paragraphSentence(41), paragraphSentence(42)),
+            said(spoken, from = 41 * 7).take(2),
+        )
+    }
+
+    @Test
+    fun `a part holds 8 KB of the guide at most, however long its lines, and 300 lines`() =
         runTest {
-            // Paragraphs of six lines and a blank one, each a sentence: so 57 to a part, the
-            // last line of each part blank.
-            val spoken = spokenOf(paragraphs(1_000))
-            val parts = spoken.publication.readingOrder
+            // Lines of 1,000 letters, and their line breaks: 8 to a part.
+            val long = spokenOf(List(320) { "x".repeat(999) + "." })
+            val short = spokenOf(List(1_000) { "Go." })
 
-            val lastOfFirst = checkNotNull(spoken.startAt(56 * 7))
-            val firstOfSecond = checkNotNull(spoken.startAt(57 * 7))
-
-            assertEquals(18, parts.size)
-            assertEquals(parts[0].url(), spoken.readFrom(lastOfFirst).href)
-            assertEquals(parts[1].url(), spoken.readFrom(firstOfSecond).href)
-            // Each paragraph is read whole, on either side of the edge between parts.
-            assertEquals(
-                listOf(paragraphSentence(56), paragraphSentence(57)),
-                said(spoken, from = 56 * 7).take(2),
-            )
+            assertEquals(40, long.publication.readingOrder.size)
+            assertEquals(4, short.publication.readingOrder.size)
         }
 
     @Test
-    fun `a part holds 32 KB of the guide at most, however long its lines`() = runTest {
-        // Lines of 1,000 letters, and their line breaks: 32 to a part.
-        val spoken = spokenOf(List(320) { "x".repeat(999) + "." })
+    fun `a part holds about 300 sentences at most, short as a walkthrough's are`() = runTest {
+        // Sentences of 26 bytes, three to a line: 32 KB in all.
+        val sentences =
+            List(1_200) { "Walk on to room ${(it + 1).toString().padStart(4, '0')} now." }
+        val spoken = spokenOf(sentences.chunked(3).map { it.joinToString(" ") })
 
-        assertEquals(10, spoken.publication.readingOrder.size)
+        val counts = sentencesOf(spoken).groupingBy { it.href }.eachCount().values
+
+        assertEquals(1_200, counts.sum())
+        assertEquals(4, counts.size)
+        assertTrue(counts.all { it <= 320 })
     }
 
     @Test
     fun `as a part is read, the next one is read ahead, in the background`() = runTest {
         val reads = CopyOnWriteArrayList<Int>()
-        // Three parts, from lines 0, 399 and 798.
         val spoken = spokenOf(paragraphs(150)) { reads += it }
         val start = spoken.readFrom(checkNotNull(spoken.startAt(0)))
 
@@ -359,8 +483,8 @@ class SpokenGuideTest {
         assertTrue(checkNotNull(spoken.publication.content(start)).iterator().hasNext())
 
         // The second part is read too, and not the third.
-        soon { 399 in reads }
-        assertEquals(listOf(0, 399), reads.distinct())
+        soon { SECOND_PART in reads }
+        assertEquals(listOf(0, SECOND_PART), reads.distinct())
     }
 
     @Test
@@ -371,16 +495,21 @@ class SpokenGuideTest {
 
     /** Checks that reading the next part ahead stops once [stop] is done to the guide. */
     private suspend fun readingAheadStops(stop: (SpokenGuide) -> Unit) {
-        // Reading the second part ahead waits.
+        // Reading the second part ahead waits, and says whether it read on once let go.
         val held = CompletableDeferred<Unit>()
         val reading = CompletableDeferred<Unit>()
-        var readOn = false
+        val readOn = CompletableDeferred<Boolean>()
         val spoken =
             spokenOf(paragraphs(150)) { from ->
-                if (from == 399) {
+                if (from == SECOND_PART) {
                     reading.complete(Unit)
-                    held.await()
-                    readOn = true
+                    var let = false
+                    try {
+                        held.await()
+                        let = true
+                    } finally {
+                        readOn.complete(let)
+                    }
                 }
             }
         val start = spoken.readFrom(checkNotNull(spoken.startAt(0)))
@@ -390,9 +519,46 @@ class SpokenGuideTest {
         stop(spoken)
         held.complete(Unit)
 
-        Thread.sleep(SETTLE_MILLIS)
-        assertFalse(readOn)
+        assertFalse(readOn.await())
     }
+
+    @Test
+    fun `a part that can't be read ahead is left to the speech reader, which reads it itself`() =
+        runTest {
+            val readingAheadFailed = CompletableDeferred<Unit>()
+            val spoken =
+                spokenOf(paragraphs(150)) { from ->
+                    if (from == SECOND_PART && readingAheadFailed.complete(Unit)) error("Not now")
+                }
+            val start = spoken.readFrom(checkNotNull(spoken.startAt(0)))
+            val content = checkNotNull(spoken.publication.content(start)).iterator()
+
+            // The speech reader reads the first part, and the second is read ahead, which fails.
+            assertTrue(content.hasNext())
+            content.next()
+            readingAheadFailed.await()
+
+            var sentences = 1
+            while (content.hasNext()) {
+                content.next()
+                sentences++
+            }
+            assertEquals(150, sentences)
+        }
+
+    @Test
+    fun `a part that can't be read stops the speech reader, rather than being passed over`() =
+        runTest {
+            val spoken =
+                spokenOf(paragraphs(150)) { from ->
+                    if (from > 0) throw IOException("The guide is shorter than it was")
+                }
+            val start = spoken.readFrom(checkNotNull(spoken.startAt(0)))
+
+            val failure = runCatching { sentencesFrom(spoken, start) }.exceptionOrNull()
+
+            assertTrue(failure is IOException)
+        }
 
     @Test
     fun `a sentence read before reading starts again or jumps isn't found`() = runTest {
@@ -514,8 +680,10 @@ class SpokenGuideTest {
                 "line, as paragraphs do in the guides that players write about the games they " +
                 "love the most, until it ends at last."
 
+        /** The first line of the second part of [paragraphs], after 42 of them. */
+        const val SECOND_PART = 42 * 7
+
         const val SOON_TRIES = 200
         const val SOON_PAUSE_MILLIS = 10L
-        const val SETTLE_MILLIS = 200L
     }
 }

@@ -134,13 +134,14 @@ internal class GuideScroll(
         list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == line }?.offset
 
     /**
-     * Scrolls [by] pixels, as a turn does: after one being made, and at once if turns are [instant]
-     * or it's not to [slide].
+     * Scrolls as many pixels as [by] says, as a turn does: after the one being made, if one is, so
+     * it says how far once that's done; and at once if turns are [instant] or it's not to [slide].
      */
-    suspend fun scrollBy(by: Int, slide: Boolean = true) {
+    suspend fun scrollBy(slide: Boolean = true, by: () -> Int) {
         turning.withLock {
-            if (instant || !slide) list.scrollBy(by.toFloat())
-            else list.animateScrollBy(by.toFloat())
+            val distance = by().toFloat()
+            if (distance == 0f) return@withLock
+            if (instant || !slide) list.scrollBy(distance) else list.animateScrollBy(distance)
         }
     }
 

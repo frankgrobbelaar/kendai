@@ -81,7 +81,8 @@ internal class GuideFollower(
         }
         snapshotFlow { scroll.isShowing(line) && set[line] != null }.first { it }
         awaitStill()
-        bringOn(sentence, slide = near)
+        // How far is measured once a turn being made is done, as it moves the sentence.
+        scroll.scrollBy(slide = near) { distanceTo(sentence) }
         panTo(sentence)
     }
 
@@ -98,18 +99,18 @@ internal class GuideFollower(
     }
 
     /**
-     * Scrolls [sentence]'s first row to the top of the screen, [slide]ing there, unless the
-     * sentence is all on the screen, or that row is at the top already.
+     * How far down the screen [sentence]'s first row is, to scroll it to the top: 0 if the sentence
+     * is all on the screen, or its line isn't set.
      */
-    private suspend fun bringOn(sentence: GuideSentence, slide: Boolean) {
-        val start = set[sentence.line] ?: return
-        val top = scroll.topOf(sentence.line)?.plus(start.rowTop(sentence.column)) ?: return
+    private fun distanceTo(sentence: GuideSentence): Int {
+        val start = set[sentence.line] ?: return 0
+        val top = scroll.topOf(sentence.line)?.plus(start.rowTop(sentence.column)) ?: return 0
         val end = set[sentence.endLine]
         val bottom = end?.let {
             scroll.topOf(sentence.endLine)?.plus(it.rowBottom(sentence.endColumn - 1))
         }
         val shown = top >= 0 && bottom != null && bottom <= scroll.height
-        if (!shown && top != 0) scroll.scrollBy(top, slide)
+        return if (shown) 0 else top
     }
 
     /** Zoomed in, pans to [sentence]'s start, if it's off the screen. */
@@ -141,8 +142,10 @@ internal fun FollowTheVoice(voice: GuideVoice?, follower: GuideFollower) {
     var followed by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(voice, follower) {
         if (voice != null && voice.move != followed) {
-            follower.follow(voice.sentence)
+            // Followed even if that's cut short, as by the phone turning or a jump, so the guide
+            // isn't taken back to it.
             followed = voice.move
+            follower.follow(voice.sentence)
         }
     }
 }

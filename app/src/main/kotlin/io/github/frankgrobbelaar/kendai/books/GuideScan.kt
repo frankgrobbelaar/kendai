@@ -6,9 +6,16 @@ import java.io.InputStream
 
 /**
  * What one read through a guide's bytes finds: how it's [encoding]d, where each of its lines
- * [starts], and then where the last one ends, and how many [columns] wide it's laid out.
+ * [starts], and then where the last one ends, how many [columns] wide it's laid out, and which
+ * lines go on from the one before, the pieces after the first of a line split as too long
+ * ([splits]).
  */
-internal class LineScan(val encoding: GuideEncoding, val starts: IntArray, val columns: Int)
+internal class LineScan(
+    val encoding: GuideEncoding,
+    val starts: IntArray,
+    val columns: Int,
+    val splits: IntArray,
+)
 
 /** A text file kendai can't read as a guide, for the reason [why] says. */
 internal class NotAGuide(val why: OpenFailure) : IOException("Not a guide: $why")
@@ -18,9 +25,10 @@ internal class NotAGuide(val why: OpenFailure) : IOException("Not a guide: $why"
  * they are, whatever it's encoded in: a line ends at a line feed, a carriage return, or both, as
  * Unix, the old Mac and Windows end them. A line too long to show in one piece, as a whole book on
  * one line, is split into lines of [LONGEST_LINE] bytes or so: after a space or a tab near the end,
- * so its words stay whole, or else between letters. A file with nul bytes isn't text, unless it's
- * UTF-16, which kendai doesn't read yet; either throws [NotAGuide], as does one of more than
- * [mostLines] lines. Each block read, [onRead] hears how many bytes have been.
+ * so its words stay whole, or else between letters; each after the first goes on from the one
+ * before ([LineScan.splits]). A file with nul bytes isn't text, unless it's UTF-16, which kendai
+ * doesn't read yet; either throws [NotAGuide], as does one of more than [mostLines] lines. Each
+ * block read, [onRead] hears how many bytes have been.
  */
 internal fun scanLines(
     input: InputStream,
@@ -31,6 +39,10 @@ internal fun scanLines(
 private class LineScanner(private val mostLines: Int) {
     private var starts = IntArray(FIRST_LINES)
     private var lines = 0
+
+    /** The lines that go on from the one before, split from it, and how many there are. */
+    private var splits = IntArray(FIRST_SPLITS)
+    private var splitLines = 0
     private val utf8 = Utf8Count()
 
     /** How many non-blank lines are each width, as UTF-8 and as Windows-1252 read them. */
@@ -75,7 +87,12 @@ private class LineScanner(private val mostLines: Int) {
             if (bom > 0 || PlainText.isMostlyUtf8(utf8.read, utf8.stray)) GuideEncoding.Utf8
             else GuideEncoding.Windows1252
         val widths = if (encoding == GuideEncoding.Utf8) utf8Widths else plainWidths
-        return LineScan(encoding, starts.copyOf(lines), columnsOf(widths, nonBlank))
+        return LineScan(
+            encoding,
+            starts.copyOf(lines),
+            columnsOf(widths, nonBlank),
+            splits.copyOf(splitLines),
+        )
     }
 
     /**
@@ -136,12 +153,20 @@ private class LineScanner(private val mostLines: Int) {
             plainColumns = gapPlainColumns
             visible = gapVisible
             newLine(gap)
+            goesOn()
             utf8Columns = utf8Rest
             plainColumns = plainRest
             visible = plainRest > 0
         } else if (!isContinuation(byte) || at - lineStart >= LONGEST_LINE + THREE_CONTINUATIONS) {
             newLine(at)
+            goesOn()
         }
+    }
+
+    /** The line just started goes on from the one before, split from it. */
+    private fun goesOn() {
+        if (splitLines == splits.size) splits = splits.copyOf(splits.size * 2)
+        splits[splitLines++] = lines - 1
     }
 
     /** The line could be split [at] that many bytes into the file, after a space or a tab. */
@@ -326,6 +351,7 @@ private const val WIDE_SHARE = 500
 
 private const val BLOCK = 64 * 1024
 private const val FIRST_LINES = 1024
+private const val FIRST_SPLITS = 16
 
 /** How far into a file to look for the nul bytes that say it isn't text. */
 private const val TEXT_CHECK = 8 * 1024

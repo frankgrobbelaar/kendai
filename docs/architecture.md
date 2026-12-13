@@ -383,27 +383,28 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
 - **Text guides** (`Guides`) are read through once, 64 KB at a time, into where each line starts
   (`scanLines`): lines end at LF, CR or CR LF, and one longer than 4 KB is split: after its last
   space or tab, if that's in its last 256 bytes, so its words stay whole, and otherwise between
-  letters if it can be, and three bytes on whatever the bytes are. A guide is UTF-8 if it starts
-  with UTF-8's byte-order mark, or if its letters read as UTF-8 outnumber the bytes that can't be
-  four to one (`isMostlyUtf8`), as in a guide in UTF-8 that a Windows-1252 letter or two got into,
-  which show as "�"; it's Windows-1252 otherwise, as older guides are. Bytes are counted as
-  Android's decoder reads them (`Utf8Count`): a letter spelled the long way, half of a UTF-16 pair,
-  or one past Unicode's last, shows a "�" for each of its bytes, and each counts as a byte that
-  can't be UTF-8. UTF-16 says kendai can't read it yet, and nul bytes near the start say it isn't
-  text. Tabs become spaces to the next of every eighth column, and control characters go. The index
-  (`GuideIndex`) also holds the guide's working width, the width its widest lines reach but for a
-  stray few (the third widest line's, or in a long guide the width one line in five hundred
-  reaches), counted in letters as its encoding reads them, between 20 and 100 columns; and its
-  sections and headings. It's kept in `cache/guides`, by fingerprint, for the twenty guides read
-  last, and used while the file's size and modified time are the same, which are read first; one
-  that's damaged, doesn't fit the file, or was made by a kendai that read guides otherwise, as
-  before long lines were split between words, is deleted and made again, and no count in it is
-  believed past the bytes left to hold what it counts, nor a line in it longer than lines are split
-  at, so a forged one can't make a guide one line that takes all the memory. An index that can't be
-  kept, as when there's no room left, doesn't stop the guide opening; it's read through again the
-  next time. A known limit: a guide changed without changing its size or modified time, as by a tool
-  that puts the time back, keeps its old index, so its lines start in the wrong places until it's
-  changed again or the index is let go.
+  letters if it can be, and three bytes on whatever the bytes are; each piece after the first is
+  marked as going on from the one before (`GuideIndex.continues`), so read-aloud reads on across
+  them as one line. A guide is UTF-8 if it starts with UTF-8's byte-order mark, or if its letters
+  read as UTF-8 outnumber the bytes that can't be four to one (`isMostlyUtf8`), as in a guide in
+  UTF-8 that a Windows-1252 letter or two got into, which show as "�"; it's Windows-1252 otherwise,
+  as older guides are. Bytes are counted as Android's decoder reads them (`Utf8Count`): a letter
+  spelled the long way, half of a UTF-16 pair, or one past Unicode's last, shows a "�" for each of
+  its bytes, and each counts as a byte that can't be UTF-8. UTF-16 says kendai can't read it yet,
+  and nul bytes near the start say it isn't text. Tabs become spaces to the next of every eighth
+  column, and control characters go. The index (`GuideIndex`) also holds the guide's working width,
+  the width its widest lines reach but for a stray few (the third widest line's, or in a long guide
+  the width one line in five hundred reaches), counted in letters as its encoding reads them,
+  between 20 and 100 columns; and its sections and headings. It's kept in `cache/guides`, by
+  fingerprint, for the twenty guides read last, and used while the file's size and modified time are
+  the same, which are read first; one that's damaged, doesn't fit the file, or was made by a kendai
+  that read guides otherwise, as before long lines were split between words, is deleted and made
+  again, and no count in it is believed past the bytes left to hold what it counts, nor a line in it
+  longer than lines are split at, so a forged one can't make a guide one line that takes all the
+  memory. An index that can't be kept, as when there's no room left, doesn't stop the guide opening;
+  it's read through again the next time. A known limit: a guide changed without changing its size or
+  modified time, as by a tool that puts the time back, keeps its old index, so its lines start in
+  the wrong places until it's changed again or the index is let go.
 - **Reading a guide through** happens the first time it's opened, and takes a moment if it's long:
   the reader shows the guide's title and the way back, after a moment says it's opening, and once
   the reading through says how far it's got, says that, and that it's only this once, if its index
@@ -904,31 +905,46 @@ previous and next go a sentence back or on (`SentencePlayer`).
     on it to read.
 - **Guides** are read by the same speech reader, from a publication made in memory of the guide's
   lines (`SpokenGuide`): its lines in parts of XHTML, each made as the speech reader comes to it.
-  The speech reader reads a part whole before it goes on into it, and finds the part each word is
-  in by going through them from the first, so a part holds 400 lines or 32 KB at most, about ten
-  screens, and the next one is read ahead in the background, which a jump or a stop cancels. A part
-  ends after a blank line near its end where there's one, so a paragraph isn't split between two;
-  where there isn't, as in a guide without line breaks, a sentence running over a part's edge is
-  read in two. Lines without words, as rules, blank lines and pictures drawn in symbols, aren't
-  read, and the lines with words make paragraphs, as a guide's lines are wrapped to its width: a
-  line carries on the one before if it starts in lower case, or, if neither has gaps between
-  columns, as a table's or the contents' dots, if the one before is full, three quarters of its
-  paragraph's width or more, rather than short, as a heading's or a list's line is. A paragraph is
-  as wide as its longest line, or half the guide at least, so a part wrapped narrower than the rest
-  runs on too, and in a guide without line breaks, whose lines are chunks of 4 KB or so, sentences
-  run on across them. Each paragraph is split into sentences as the speech reader splits them, a
-  long one in pieces of 500 letters at most, broken at a space, as the speech engine can't say more
-  than a few thousand at once. Each sentence is a paragraph of its part's XHTML, whose id names the
-  line and letter it starts at, so the speech reader can start at any sentence and kendai knows the
-  one it reads first; and each start and jump is a turn, which every id names too, so a sentence
-  Readium says it read before a jump isn't taken for one read since. The sentences of the four parts
-  read lately are kept. A guide doesn't say its language, so it's read in the phone's.
-  - **Where it starts.** Reading starts at the line at the top of the screen, or the first with
-    words after it; with none from there to the guide's end, it says so without starting a voice.
-    A jump, from the sections, a search's find, a bookmark, the page bar or a section's code, holds
-    the voice and reads on from the line at the top of the screen where it lands, or from the
-    sentence holding the words a search found; with nothing to read from there, reading stops,
-    saying so. Back reads on from the sentence the voice was reading where the jump started.
+  The speech reader reads a part whole before it goes on into it, in a time that grows as the square
+  of the part's sentences, as Readium looks through the part for each one's selector, and finds the
+  part each word is in by going through them from the first. Parts are planned from the index,
+  before their text is read, so rather than counting sentences, a part holds 300 lines or 8 KB at
+  most: about 300 sentences where they're short, as a walkthrough's are, or a table's rows, a
+  sentence each. The next part is read ahead in the background, which a jump or a stop cancels; a
+  part that can't be read ahead is left to the speech reader, and reading ahead stops until reading
+  starts again or jumps. A part that can't be read, as once the file has gone, stops the voice,
+  which says so, rather than being passed over, as Readium passes over a part it's told it can't
+  read. A part ends after a blank line near its end where there's one, so a paragraph isn't split
+  between two. In a guide without line breaks, a sentence running over a part's edge is the part's
+  it starts in, which reads on into the next part's first line for it, and the next part starts
+  after it; where a part ends in a paragraph of lines the guide's author broke, the paragraph is
+  read in two. Lines without words aren't read: words are two letters in a row, or one of a script
+  written without spaces, as Chinese, Japanese and Thai are, where a letter can be a word; so rules,
+  blank lines, pictures drawn in symbols and banners drawn in letters and numbers, as
+  "888 d88P Y88b", aren't, nor is a number on its own. The lines with words make paragraphs, as a
+  guide's lines are wrapped to its width. A line split from the one before as too long goes on from
+  it, without a space where it was split between letters, as in Japanese. Otherwise neither of two
+  lines carries on the other if either has gaps between columns, three spaces or four dots, as a
+  table's rows and the contents' lines do, even in lower case; and a line carries on the one before
+  if it starts in lower case, or if the one before is full, three quarters of its paragraph's width
+  or more, rather than short, as a heading's or a list's line is. A paragraph is as wide as its
+  longest line, or half the guide at least, so a part wrapped narrower than the rest runs on too. A
+  word hyphenated at a line's end, a letter and a hyphen before a line starting in lower case, is
+  said whole, and marked on both lines. Each paragraph is split into sentences as the speech reader
+  splits them, a long one in pieces of 500 letters at most, broken at a space, as the speech engine
+  can't say more than a few thousand at once. Each sentence is a paragraph of its part's XHTML,
+  whose id names the line and letter it starts at, so the speech reader can start at any sentence
+  and kendai knows the one it reads first; and each start and jump is a turn, which every id names
+  too, so a sentence Readium says it read before a jump isn't taken for one read since. The
+  sentences of the four parts read lately are kept. A guide doesn't say its language, so it's read
+  in the phone's.
+  - **Where it starts.** Reading starts at the sentence holding the start of the line at the top of
+    the screen, which can begin on a line above the screen, or the first after it; with none from
+    there to the guide's end, it says so without starting a voice. A jump, from the sections, a
+    search's find, a bookmark, the page bar or a section's code, holds the voice and reads on from
+    the line at the top of the screen where it lands, or from the sentence holding the words a
+    search found; with nothing to read from there, reading stops, saying so. Back reads on from the
+    sentence the voice was reading where the jump started.
   - **Following the voice.** The view model finds each sentence the speech reader says it reads,
     and counts the voice's moves to new ones, kept while Android stops kendai (`GuideVoice`); the
     sentence a jump starts at is marked, but isn't a move, as the jump has taken the guide there.
@@ -945,11 +961,13 @@ previous and next go a sentence back or on (`SentencePlayer`).
     screen, zoomed in and across as it was, so the guide opens there again, even after Android
     stopped kendai: the screen made anew for another opening of the guide goes where it opened, not
     back to where it was (`GuideScroll.saver`).
-  - **The mark** is the one words a search found have, a black underline in e-ink, over the
+  - **The mark** is the one words a search found have, bold and underlined in e-ink, over the
     sentence's letters on each line it's on.
   - **The rest** is as a book's: the read-aloud bar under the guide in place of its strip, the
-    notification and the lock screen, the volume keys and the sleep timer. Leaving the guide stops
-    reading.
+    notification and the lock screen, the volume keys, from the moment reading starts, and the
+    sleep timer. Leaving the guide stops reading. Once the voice stops, from the notification or at
+    the guide's end, the guide stops being read for it, and a jump still finding where to read on
+    from is let go, so the voice isn't sent on, nor told there's nothing more to read.
 - **The rest of the reader.** A jump, from the contents or the slider, holds the voice and reads on
   from the page it lands on. Leaving the book stops reading. The volume keys set the volume while a
   book is read, rather than turning pages, and a sleep timer pauses it after 15 to 60 minutes,

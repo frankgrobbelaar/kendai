@@ -248,7 +248,12 @@ class GuidesTest {
                 GuideIndex.read(it, length, modified)
             }
         fun readLongest(bytes: ByteArray, length: Long) = read(bytes, length).lines
-        fun index(starts: IntArray, sections: List<GuideSection> = emptyList(), length: Long = 12) =
+        fun index(
+            starts: IntArray,
+            sections: List<GuideSection> = emptyList(),
+            length: Long = 12,
+            splits: IntArray = IntArray(0),
+        ) =
             GuideIndex(
                 length = length,
                 modified = 0,
@@ -258,6 +263,7 @@ class GuidesTest {
                 sections = sections,
                 sectionsFrom = SectionsFrom.None,
                 headings = IntArray(0),
+                splits = splits,
             )
         val good = bytesOf(index(intArrayOf(0, 4, 12)))
 
@@ -269,6 +275,16 @@ class GuidesTest {
         assertThrows(IOException::class.java) { read(bytesOf(index(intArrayOf(0, 4, 40)))) }
         assertThrows(IOException::class.java) {
             read(bytesOf(index(intArrayOf(0, 4, 12), listOf(GuideSection(5, null, "Late")))))
+        }
+        // Nor does the first line go on from one before it, nor one past the last.
+        val split = read(bytesOf(index(intArrayOf(0, 4, 12), splits = intArrayOf(1))))
+        assertTrue(split.continues(1))
+        assertFalse(split.continues(0))
+        assertThrows(IOException::class.java) {
+            read(bytesOf(index(intArrayOf(0, 4, 12), splits = intArrayOf(0))))
+        }
+        assertThrows(IOException::class.java) {
+            read(bytesOf(index(intArrayOf(0, 4, 12), splits = intArrayOf(2))))
         }
         // A byte-order mark is three bytes at most, and no line is longer than kendai splits them.
         val longest = LONGEST_LINE + 5
@@ -317,6 +333,7 @@ class GuidesTest {
             assertEquals(made.sections, read.sections)
             assertEquals(made.sectionsFrom, read.sectionsFrom)
             assertTrue((0 until made.lines).all { made.isHeading(it) == read.isHeading(it) })
+            assertTrue((0 until made.lines).all { made.continues(it) == read.continues(it) })
         }
     }
 

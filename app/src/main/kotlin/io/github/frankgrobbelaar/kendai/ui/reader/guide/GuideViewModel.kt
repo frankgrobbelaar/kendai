@@ -178,10 +178,13 @@ sealed interface GuideUiState {
 
         /**
          * Whether the volume keys turn a screen: as Settings says, but not while the guide is read
-         * aloud, when they set its volume.
+         * aloud, or starting to be, when they set its volume.
          */
         val volumeKeysTurnPages: Boolean
-            get() = volumeTurnsPages && readAloud !is ReadAloudUi.On
+            get() =
+                volumeTurnsPages &&
+                    readAloud !is ReadAloudUi.On &&
+                    readAloud != ReadAloudUi.Starting
     }
 }
 
@@ -334,6 +337,7 @@ class GuideViewModel(
                 .collect { readAloud -> reading { it.copy(readAloud = readAloud) } }
         }
         viewModelScope.launch { followTheVoice() }
+        viewModelScope.launch { stopWithTheVoice() }
     }
 
     /**
@@ -352,6 +356,24 @@ class GuideViewModel(
                 val sentence = spoken?.sentenceOn(speech.sentence) ?: return@collectLatest
                 heard(sentence, follow = true)
             }
+    }
+
+    /**
+     * As the voice stops, from wherever, as from the notification, or once it's read to the end,
+     * the guide stops being read for it, its parts read ahead too, and a jump still finding where
+     * to read on from is let go: so the voice isn't sent on, nor is it said there's nothing more to
+     * read. Not as reading aloud starts afresh, which stops the voice before.
+     */
+    private suspend fun stopWithTheVoice() {
+        var reading: Speech? = null
+        readAloud.speech.collect { speech ->
+            val wasReading = reading != null
+            reading = speech?.takeIf { it.publication === spoken?.publication }
+            if (wasReading && reading == null && startingToRead?.isActive != true) {
+                voiceJump?.cancel()
+                spoken?.stopReading()
+            }
+        }
     }
 
     /**
@@ -584,6 +606,8 @@ class GuideViewModel(
         reading { it.copy(voice = null) }
         voiceJump = viewModelScope.launch {
             val start = guide.startAt(line, column)
+            // Unless reading aloud stopped meanwhile, as from the notification.
+            if (speech() !== speech) return@launch
             if (start == null) {
                 stopReadingAloud()
                 readAloudTrouble.value = ReadAloudUi.CantStart(ReadAloudTrouble.NothingToRead)

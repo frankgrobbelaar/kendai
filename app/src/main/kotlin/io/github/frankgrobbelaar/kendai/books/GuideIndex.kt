@@ -30,8 +30,9 @@ enum class SectionsFrom {
 
 /**
  * What kendai knows of a guide's text file once it has read it through: where each of its lines
- * starts, how it's encoded, how wide it's laid out, and its sections and headings. It's kept, so
- * the guide opens at once the next time, for as long as the file is as [length] and [modified] say.
+ * starts, how it's encoded, how wide it's laid out, its sections and headings, and which lines are
+ * the pieces of one too long to show whole. It's kept, so the guide opens at once the next time,
+ * for as long as the file is as [length] and [modified] say.
  */
 class GuideIndex
 internal constructor(
@@ -47,6 +48,11 @@ internal constructor(
     val sectionsFrom: SectionsFrom,
     /** The lines, in order, that are headings within the sections, set in bold. */
     private val headings: IntArray,
+    /**
+     * The lines, in order, that go on from the one before, the pieces after the first of a line too
+     * long to show whole ([scanLines]).
+     */
+    private val splits: IntArray = IntArray(0),
 ) {
     val lines: Int
         get() = starts.size - 1
@@ -73,6 +79,12 @@ internal constructor(
     /** The section that starts on line [line], if one does. */
     fun sectionStartingAt(line: Int): GuideSection? =
         sectionLines.binarySearch(line).takeIf { it >= 0 }?.let(sections::get)
+
+    /**
+     * Whether line [line] goes on from the one before, both pieces of a line too long to show
+     * whole: after the space it was split at, or between letters, mid-word.
+     */
+    fun continues(line: Int): Boolean = splits.binarySearch(line) >= 0
 
     /** Whether line [line] is a heading within a section. */
     fun isHeading(line: Int): Boolean = headings.binarySearch(line) >= 0
@@ -102,6 +114,7 @@ internal constructor(
             out.writeUTF(section.title)
         }
         out.writeInts(headings)
+        out.writeInts(splits)
     }
 
     internal companion object {
@@ -112,7 +125,7 @@ internal constructor(
          * Raised when indexes are written, or guides read, differently, so ones kept from before
          * are made again.
          */
-        private const val VERSION = 3
+        private const val VERSION = 4
 
         /**
          * The index [write] wrote of a guide that's [length] bytes long and was [modified] then.
@@ -154,6 +167,9 @@ internal constructor(
             intact(IntArray(sections.size) { sections[it].line }.isInOrder(0, lines - 1L))
             val headings = input.readInts(most = lines.toLong())
             intact(headings.isInOrder(0, lines - 1L))
+            // The first line goes on from none.
+            val splits = input.readInts(most = lines.toLong())
+            intact(splits.isInOrder(1, lines - 1L))
             return GuideIndex(
                 length,
                 modified,
@@ -163,6 +179,7 @@ internal constructor(
                 sections,
                 sectionsFrom,
                 headings,
+                splits,
             )
         }
     }

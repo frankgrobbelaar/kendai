@@ -239,6 +239,7 @@ internal fun indexed(
         sections = found.sections,
         sectionsFrom = found.from,
         headings = found.headings,
+        splits = scan.splits,
     )
 }
 

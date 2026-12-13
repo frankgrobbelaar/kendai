@@ -165,6 +165,22 @@ class GuideScanTest {
     }
 
     @Test
+    fun `each piece of a line split as too long but the first goes on from the one before`() {
+        val words = "bench hedge ".repeat(LONGEST_LINE / 4).trimEnd()
+        val letters = "é".repeat(LONGEST_LINE)
+        val bytes = listOf("short", words, "end", letters).joinToString("\n").toByteArray()
+
+        val scan = scan(bytes)
+
+        // The short line, the pieces of the words, the line after them, and the letters' pieces.
+        val lines = scan.lines(bytes)
+        val end = lines.indexOf("end")
+        assertTrue(end > 2)
+        assertEquals((2 until end) + (end + 2 until lines.size), scan.splits.toList())
+        assertTrue(scan(listOf("short", "lines", "only").joinToString("\n")).splits.isEmpty())
+    }
+
+    @Test
     fun `a long line of Windows-1252 is split too, whatever its bytes`() {
         // No-break spaces, each a byte that UTF-8 would take for part of a letter.
         val spaces = ByteArray(LONGEST_LINE * 3) { 0xA0.toByte() }

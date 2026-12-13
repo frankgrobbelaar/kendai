@@ -153,7 +153,9 @@ EPUB to AZW3 stays on hold, as above.
   page. Handing Media3 the cover's address instead of the picture would mend it. Polish.
 - **Read-aloud in guides** says the symbols in a line of words as the speech engine says them, as
   a row of dots or arrows beside a table's words, and joins a guide's lines into paragraphs by how
-  full they are, which a guide laid out in its own way can fool. Polish, with real guides.
+  full they are and breaks them at gaps of three spaces, which a guide laid out in its own way can
+  fool, as one justified with runs of spaces between its words is. A paragraph running over the
+  edge of a part, where there's no blank line near, is read in two. Polish, with real guides.
 - **Guides, the rest:** guides in UTF-16 say kendai can't read them yet. Chinese, Japanese and
   Korean letters are twice as wide as others but count as one column, so such guides' tables
   don't line up; Japanese guides in Shift-JIS read as Windows-1252, garbled; and the boxes DOS
