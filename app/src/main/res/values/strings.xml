@@ -308,7 +308,7 @@
     <string name="read_aloud_no_engine_body">Android\'s text-to-speech didn\'t answer. Its settings show the engine the phone uses.</string>
     <string name="read_aloud_nothing_title">Nothing to read aloud</string>
     <string name="read_aloud_nothing_body">There\'s no text from this page to the end of the book.</string>
-    <string name="read_aloud_no_text_on_body">There\'s no text on pages %1$d to %2$d. A scanned PDF has only pictures of its pages, which can\'t be read aloud.</string>
+    <string name="read_aloud_no_text_on_body">There\'s no text on pages %1$d to %2$d, as in a scanned PDF or a section of photographs, whose pictures can\'t be read aloud.</string>
     <string name="read_aloud_stopped_title">Read-aloud stopped after page %d</string>
     <plurals name="read_aloud_stopped_body">
         <item quantity="one">The next page has no text, as in a section of photographs. Turn to where the text starts, then tap Read aloud again.</item>

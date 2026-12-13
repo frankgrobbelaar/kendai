@@ -1,0 +1,80 @@
+@file:OptIn(ExperimentalReadiumApi::class)
+
+package io.github.frankgrobbelaar.kendai.speech
+
+import org.readium.navigator.media.tts.TtsEngine
+import org.readium.navigator.media.tts.TtsEngineProvider
+import org.readium.navigator.media.tts.android.AndroidTtsEngine
+import org.readium.navigator.media.tts.android.AndroidTtsEngineProvider
+import org.readium.navigator.media.tts.android.AndroidTtsPreferences
+import org.readium.navigator.media.tts.android.AndroidTtsPreferencesEditor
+import org.readium.navigator.media.tts.android.AndroidTtsSettings
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.util.Error
+import org.readium.r2.shared.util.Try
+
+/**
+ * Whether the speech engine failed on the sentence it said last. Readium's speech reader says so,
+ * but when it's the last sentence of what it reads, it says at once after that it ended, which is
+ * all its playback shows then ([WatchedEngines]).
+ */
+internal class LastSentence {
+    @Volatile var failed = false
+}
+
+/**
+ * The phone's speech engines as Readium's speech reader uses them, saying in [lastSentence] when
+ * one fails.
+ */
+internal class WatchedEngines(
+    private val engines: AndroidTtsEngineProvider,
+    private val lastSentence: LastSentence,
+) :
+    TtsEngineProvider<
+        AndroidTtsSettings,
+        AndroidTtsPreferences,
+        AndroidTtsPreferencesEditor,
+        AndroidTtsEngine.Error,
+        AndroidTtsEngine.Voice,
+    > by engines {
+    override suspend fun createEngine(
+        publication: Publication,
+        initialPreferences: AndroidTtsPreferences,
+    ): Try<PhoneEngine, Error> =
+        engines.createEngine(publication, initialPreferences).map {
+            WatchedEngine(it, lastSentence)
+        }
+}
+
+private typealias PhoneEngine =
+    TtsEngine<
+        AndroidTtsSettings,
+        AndroidTtsPreferences,
+        AndroidTtsEngine.Error,
+        AndroidTtsEngine.Voice,
+    >
+
+/** A speech engine that says in [lastSentence] whether the sentence it said last failed. */
+private class WatchedEngine(
+    private val engine: PhoneEngine,
+    private val lastSentence: LastSentence,
+) : PhoneEngine by engine {
+    override fun setListener(listener: TtsEngine.Listener<AndroidTtsEngine.Error>?) {
+        engine.setListener(listener?.let(::Watched))
+    }
+
+    /** Readium's speech reader, told what the engine does, as [lastSentence] is. */
+    private inner class Watched(private val listener: TtsEngine.Listener<AndroidTtsEngine.Error>) :
+        TtsEngine.Listener<AndroidTtsEngine.Error> by listener {
+        override fun onStart(requestId: TtsEngine.RequestId) {
+            lastSentence.failed = false
+            listener.onStart(requestId)
+        }
+
+        override fun onError(requestId: TtsEngine.RequestId, error: AndroidTtsEngine.Error) {
+            lastSentence.failed = true
+            listener.onError(requestId, error)
+        }
+    }
+}

@@ -364,21 +364,25 @@ class PagesViewModel(
                 .collect { readAloud -> reading { it.copy(readAloud = readAloud) } }
         }
         viewModelScope.launch { followTheVoice() }
-        viewModelScope.launch { sayWhereReadingGaveUp() }
+        viewModelScope.launch { stopWithTheVoice() }
     }
 
     /**
-     * Reading aloud on into a long run of pages without text ends there, as starting does, saying
-     * which page it stopped after: once the voice has read to it, and not if it's stopped before,
-     * as from the notification, as Readium's speech reader gives up a sentence early.
+     * As the voice stops, from wherever, the PDF stops being read for it, its pages read ahead too.
+     * If it read on into a long run of pages without text, it says which page it stopped after, if
+     * there's text after them: once the voice has read to them, not if it's stopped before, as from
+     * the notification, as Readium's speech reader gives up a sentence early.
      */
-    private suspend fun sayWhereReadingGaveUp() {
+    private suspend fun stopWithTheVoice() {
         var reading: Speech? = null
-        readAloud.speech.collect { speech ->
-            val ended = reading?.takeIf { it !== speech }?.ended == true
+        readAloud.speech.collectLatest { speech ->
+            val stopped = reading?.takeIf { speech?.publication !== it.publication }
             reading = speech?.takeIf { it.publication === spoken?.publication }
-            val after = spoken?.gaveUpAfter()
-            if (ended && after != null) {
+            val pdf = spoken
+            if (stopped == null || pdf == null) return@collectLatest
+            val after = pdf.gaveUpAfter()
+            pdf.stopReading()
+            if (stopped.ended && after != null && pdf.goesOnAfter(after)) {
                 readAloudTrouble.value = ReadAloudUi.CantStart(ReadAloudTrouble.NoTextAfter(after))
             }
         }

@@ -12,6 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -120,9 +121,13 @@ class VoicesTest {
             .onInit(TextToSpeech.SUCCESS)
         val silent = async { Voices.open(RuntimeEnvironment.getApplication()) }
         runCurrent()
-        advanceTimeBy(30_001)
+        advanceTimeBy(29_999)
+        val waited = !silent.isCompleted
+        advanceTimeBy(2)
 
         assertNotNull(slow.await()?.also { it.close() })
+        assertTrue(waited)
+        assertTrue(silent.isCompleted)
         assertNull(silent.await())
     }
 }

@@ -20,6 +20,7 @@ import org.readium.navigator.media.tts.AndroidTtsNavigator
 import org.readium.navigator.media.tts.TtsNavigator
 import org.readium.navigator.media.tts.TtsNavigatorFactory
 import org.readium.navigator.media.tts.android.AndroidTtsEngine
+import org.readium.navigator.media.tts.android.AndroidTtsEngineProvider
 import org.readium.navigator.media.tts.android.AndroidTtsPreferences
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
@@ -40,13 +41,14 @@ sealed interface ReadAloudTrouble {
 
     /**
      * A PDF has no text on [pages], counting from 0: as many as read-aloud looks through for text
-     * from where it starts, as a scanned PDF has none.
+     * from where it starts, as in a scanned PDF or a section of photographs.
      */
     data class NoTextOn(val pages: IntRange) : ReadAloudTrouble
 
     /**
-     * Reading a PDF aloud stopped after [page], counting from 0, as the pages after it that
-     * read-aloud looks through for text have none, as a book's photographs don't.
+     * Reading a PDF aloud stopped after [page], counting from 0: the pages after it that read-aloud
+     * looks through for text have none, as in a section of photographs, and the PDF has text after
+     * them.
      */
     data class NoTextAfter(val page: Int) : ReadAloudTrouble
 }
@@ -110,7 +112,8 @@ class ReadAloud(
             choices.firstOrNull { it.id == chosen.voices[language.language] }
                 ?: voices.default(choices)
                 ?: return ReadAloudTrouble.NoVoice(language)
-        return navigatorFor(publication, from, preferencesOf(voice, chosen.speed))
+        val lastSentence = LastSentence()
+        return navigatorFor(publication, from, preferencesOf(voice, chosen.speed), lastSentence)
             .fold(
                 onSuccess = { navigator ->
                     current.value =
@@ -124,6 +127,7 @@ class ReadAloud(
                             settings = settings,
                             appScope = scope,
                             onEnd = { stop(publication) },
+                            lastSentence = lastSentence,
                         )
                     ReadAloudService.start(application)
                     navigator.play()
@@ -142,9 +146,15 @@ class ReadAloud(
         publication: Publication,
         from: Locator?,
         preferences: AndroidTtsPreferences,
+        lastSentence: LastSentence,
     ): Try<AndroidTtsNavigator, ReadAloudTrouble> {
+        val engines =
+            AndroidTtsEngineProvider(
+                application,
+                voiceSelector = AndroidTtsEngine.VoiceSelector(::voiceOnThePhone),
+            )
         val factory =
-            TtsNavigatorFactory(application, publication, voiceSelector = ::voiceOnThePhone)
+            TtsNavigatorFactory(application, publication, WatchedEngines(engines, lastSentence))
                 ?: return Try.failure(ReadAloudTrouble.NothingToRead)
         val listener =
             object : TtsNavigator.Listener {

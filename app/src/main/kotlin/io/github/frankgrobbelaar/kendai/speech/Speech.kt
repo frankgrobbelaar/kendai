@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -70,7 +69,12 @@ internal constructor(
     private val settings: KendaiSettings,
     /** Where choices are saved, as they outlive the reading. */
     private val appScope: CoroutineScope,
-    onEnd: () -> Unit,
+    private val onEnd: () -> Unit,
+    /**
+     * Whether the voice failed on the sentence it said last, which Readium's speech reader can't
+     * say at the end.
+     */
+    private val lastSentence: LastSentence,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val tuning = MutableStateFlow(Tuning(voice, speed))
@@ -91,6 +95,13 @@ internal constructor(
     var ended = false
         private set
 
+    /** Whether the voice failed on the last sentence, which playing again reads again ([play]). */
+    private val failedAtEnd = MutableStateFlow(false)
+
+    /** Whether the book is being read: not once the voice has failed on its last sentence. */
+    private val playingNow: Boolean
+        get() = navigator.playback.value.isPlaying && !failedAtEnd.value
+
     /** Whether a voice's sample paused the book, which then reads on once the samples stop. */
     private var pausedForSample = false
 
@@ -107,27 +118,39 @@ internal constructor(
                 navigator.playback,
                 navigator.location,
                 tuning,
-                combine(minutesLeft, skipCount, ::Pair),
+                combine(minutesLeft, skipCount, failedAtEnd, ::Triple),
                 choices,
-            ) { playback, location, tuning, (minutes, skipped), choices ->
+            ) { playback, location, tuning, (minutes, skipped, failedAt), choices ->
                 SpeechState(
-                    playing = playback.isPlaying,
+                    playing = playback.isPlaying && !failedAt,
                     sentence = location.utteranceLocator,
                     voice = tuning.voice,
                     speed = tuning.speed,
                     minutesLeft = minutes,
                     voices = choices,
                     language = language,
-                    failed = playback.state is TtsNavigator.State.Failure,
+                    failed = playback.state is TtsNavigator.State.Failure || failedAt,
                     skips = skipped,
                 )
             }
             .stateIn(scope, SharingStarted.Eagerly, now())
 
     init {
-        // At the end of the book, reading aloud ends.
         scope.launch {
-            navigator.playback.first { it.state is TtsNavigator.State.Ended }
+            navigator.playback.collect {
+                if (it.state is TtsNavigator.State.Ended) reachedTheEnd()
+            }
+        }
+    }
+
+    /**
+     * At the end of the book, reading aloud ends; unless the voice failed on the last sentence,
+     * which is a failure, and playing again reads it again.
+     */
+    private fun reachedTheEnd() {
+        if (lastSentence.failed) {
+            failedAtEnd.value = true
+        } else {
             ended = true
             onEnd()
         }
@@ -147,13 +170,15 @@ internal constructor(
         )
 
     fun playOrPause() {
-        if (navigator.playback.value.isPlaying) navigator.pause() else play()
+        if (playingNow) navigator.pause() else play()
     }
 
     fun play() {
         voices.stopSample()
         pausedForSample = false
         heldForJump = false
+        // After the voice failed on the last sentence, the speech reader says it again.
+        failedAtEnd.value = false
         navigator.play()
     }
 
@@ -172,7 +197,7 @@ internal constructor(
      * isn't taken back to the sentences it reads meanwhile.
      */
     fun hold() {
-        if (navigator.playback.value.isPlaying) {
+        if (playingNow) {
             heldForJump = true
             navigator.pause()
         }
@@ -183,7 +208,10 @@ internal constructor(
      * if the jump paused it.
      */
     fun readOn(start: Locator?) {
-        start?.let(navigator::go)
+        start?.let {
+            failedAtEnd.value = false
+            navigator.go(it)
+        }
         if (heldForJump) play()
     }
 
@@ -202,7 +230,7 @@ internal constructor(
 
     /** Says the sentence being read in [voice], pausing the book meanwhile, to hear it first. */
     fun sample(voice: VoiceChoice) {
-        if (navigator.playback.value.isPlaying) {
+        if (playingNow) {
             pausedForSample = true
             navigator.pause()
         }

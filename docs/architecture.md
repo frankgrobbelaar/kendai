@@ -791,7 +791,8 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   converter's (`PdfParagraphs`), from the lines it reads (`pdfLinesOf`), found with three pages
   either side, as a running head is told by coming back and the text by its size, except that one
   running over a page is split where the page ends, so each sentence is on one page; the pages of
-  the two parts read lately are kept, and 20 more. Each paragraph is split into sentences as the
+  the part being read and those read ahead are kept, and 20 more, and a page kept is found without
+  waiting on one being read. Each paragraph is split into sentences as the
   speech reader splits them (Readium's `DefaultTextContentTokenizer`), and each sentence is a
   paragraph of its part's XHTML, whose id names its page and its place there, as the speech reader
   only starts at a paragraph: so it can start at any sentence, and kendai knows the sentence it
@@ -815,12 +816,15 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
     PDFium, and before it starts it reads back to the sentence before where it starts, so a scan's
     hundreds of pages would each be read before the first word, or before it gave up. Pages more
     than 20 before where it starts read as empty, and so do those after 20 in a row without text as
-    it reads on: it stops there, and says the page it stopped after, and to turn to where the text
-    starts and read aloud again (`SpokenPdf.gaveUpAfter`, `ReadAloudTrouble.NoTextAfter`). That's
-    said only once the voice has read to the end (`Speech.ended`): the speech reader reads a
-    sentence ahead, so it gives up a sentence early, and a stop from the notification, the lock
-    screen or a headset in that sentence says nothing. Once reading stops every page reads as
-    empty, so a speech reader still starting, which isn't cancelled part-way, gives up at once.
+    it reads on: it stops there. If the PDF has text after them, looked for a page at a time to its
+    end once the voice has stopped (`SpokenPdf.goesOnAfter`), it says the page it stopped after,
+    and to turn to where the text starts and read aloud again (`SpokenPdf.gaveUpAfter`,
+    `ReadAloudTrouble.NoTextAfter`); if not, that's the PDF's end, and reading ends quietly, as
+    there. That's said only once the voice has read to the end (`Speech.ended`): the speech reader
+    reads a sentence ahead, so it gives up a sentence early, and a stop from the notification, the
+    lock screen or a headset in that sentence says nothing. However the voice stops, reading stops,
+    pages read ahead too: every page reads as empty then, so a speech reader still starting, which
+    isn't cancelled part-way, gives up at once.
   - **Marking and following.** Each sentence's locator names its page and sentence, where it's
     found after the text that comes before it, and then in PDFium's text of the page by its letters
     and digits alone (`drawnRange`), as that's what's alike between the two: read aloud, words
@@ -852,20 +856,29 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   - **Its cost.** For each word it says, Readium works out where it is on the main thread, going
     through the publication's parts from the first to the word's: read a page to a part, a word on
     page 5,000 took 2.2 ms of the main thread on the emulator, against 15 µs on page 1. And it
-    reads a part whole before it goes on into it, the voice silent meanwhile. So a PDF is read in a
-    hundred parts, or, past 1,000 pages, in parts of 10 (`SpokenPdf.MOST_PART_PAGES`): each part
-    before a word's costs it about 0.44 µs on the emulator, so a word at the end of 5,000 pages, in
-    the 500th part, costs about 0.2 ms. As each part is first read, the next one's pages are read
-    in the background, as far as reading would go, so the voice goes on into it at once; a jump or
-    a stop cancels that. Reading starts or jumps once the 10 pages at most of its part are read.
-    kendai finds a sentence's part from its page at once.
+    reads a part whole before it goes on into it, the voice silent meanwhile. So a PDF is read in
+    at most 100 parts, a page each under 100 pages, or, past 1,000 pages, in parts of 10
+    (`SpokenPdf.MOST_PART_PAGES`): each part before a word's costs it about 0.44 µs on the
+    emulator, so a word at the end of 5,000 pages, in the 500th part, costs about 0.2 ms. As each
+    part is first read, the pages after it are read in the background: those of parts without
+    text, which the speech reader goes through before it says the sentence before them, and of the
+    next part with text, as far as reading looks for text. So the voice doesn't wait at a part's
+    edge, nor at a run of pictures. A jump or a stop cancels that, and a page that can't be read
+    ahead is left to the speech reader, which says reading failed as it reads it; only the kind of
+    failure is logged, as what it says can hold the page's text. Reading starts or jumps once its
+    part's pages are read, 10 at most, with up to 20 before it, as the speech reader looks back
+    for the sentence before, and the next part's if it starts at its part's last sentence. kendai
+    finds a sentence's part from its page at once.
   - **The rest of the page reader.** The read-aloud bar takes the footer's place under the pages,
     which keep room for it, and the bars go as reading starts. A page PDFium can't open has nothing
     on it to read.
 - **The rest of the reader.** A jump, from the contents or the slider, holds the voice and reads on
   from the page it lands on. Leaving the book stops reading. The volume keys set the volume while a
   book is read, rather than turning pages, and a sleep timer pauses it after 15 to 60 minutes,
-  counting on if it's paused sooner. A voice that fails stops reading, and Play tries again. The
+  counting on if it's paused sooner. A voice that fails stops reading, and Play tries again, even
+  on the last sentence, which Readium's speech reader says has ended at once after it says it
+  failed: the speech engine kendai gives it says whether the sentence it said last failed
+  (`WatchedEngines`). The
   speech reader splits the sentences itself, ending one at "Mr." too. The speech engine, another
   app, has half a minute to answer, as after a while unused it can take more than 10 seconds to
   start; read-aloud shows it's starting meanwhile (`Voices.open`). Starting it isn't cancelled

@@ -15,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.convert.PdfPart
 import io.github.frankgrobbelaar.kendai.convert.escape
 import io.github.frankgrobbelaar.kendai.convert.isAllowedInXml
 import java.io.IOException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,7 +65,9 @@ data class PdfSentence(val page: Int, val index: Int, val boxes: List<PageBox>)
  * For each word it says, the speech reader finds the part it's in by going through the parts from
  * the first, on the main thread, and it reads a part whole before it goes on into it, the voice
  * waiting meanwhile. So a PDF is read in [PARTS] parts, or in parts of [MOST_PART_PAGES] pages if
- * it's longer, and as each part is first read, the next one's pages are read in the background.
+ * it's longer, and as each part is first read, the pages after it are read in the background:
+ * through parts without text, which it goes through before it says the sentence before them, to the
+ * next part with text.
  *
  * Each sentence is a paragraph of its part, as Readium's speech reader starts only at a paragraph,
  * whose id says its page and its place there: so reading can start at any sentence, as Back does,
@@ -89,7 +92,10 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
             checkNotNull(Url("part-${it + 1}.xhtml"))
         }
 
-    /** A part's pages, and those of the one after it, which is made as the first ends. */
+    /**
+     * The pages found lately: the part's being read, and those read ahead after it, as many pages
+     * without text as reading looks through and the part with text after them.
+     */
     private val spokenPages = SpokenPages(pdf, kept = 2 * partSize + MOST_EMPTY_PAGES)
 
     /** Whether reading stopped: every page is empty then. */
@@ -187,6 +193,16 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
     fun gaveUpAfter(): Int? = gaveUp?.takeIf { it.turn == turn }?.after
 
     /**
+     * Whether the PDF has text after the pages without text that reading gave up in after page
+     * [index] ([gaveUpAfter]): looked for a page at a time to its end, once the voice has stopped,
+     * as that's where the PDF ends if it hasn't.
+     */
+    suspend fun goesOnAfter(index: Int): Boolean =
+        (index + MOST_EMPTY_PAGES + 1 until pdf.pageCount).any {
+            spokenPages.on(it).sentences.isNotEmpty()
+        }
+
+    /**
      * Why reading can't start at page [index], where [startAt] finds no sentence: there's no text
      * from there to the PDF's end, or on the pages it looks through.
      */
@@ -280,6 +296,21 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
         /** The last part whose pages were read ahead ([readAhead]). */
         @Volatile private var readAheadTo = -1
 
+        /**
+         * Whether reading pages ahead failed, which this start then leaves to the speech reader.
+         */
+        @Volatile private var readingAheadFailed = false
+
+        /**
+         * A page that can't be read ahead, as one PDFium can't make sense of, is left to the speech
+         * reader, which says reading failed as it reads the page itself.
+         */
+        private val failedReadingAhead = CoroutineExceptionHandler { _, e ->
+            readingAheadFailed = true
+            // Only what went wrong: what it says can hold the page's text.
+            Log.w(TAG, "Reading pages ahead stopped: ${e.javaClass.name}")
+        }
+
         override val entries: Set<Url> = parts.toSet()
 
         override fun get(url: Url): Resource? {
@@ -292,22 +323,37 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
         }
 
         /**
-         * Reads [part]'s pages in the background, as far as reading would, so the speech reader
-         * finds them read as it comes to the part rather than keeping the voice waiting while
-         * they're read; once for each part, while this start is the turn reading is in.
+         * Reads the pages from [part] on in the background, so the speech reader finds them read as
+         * it comes to them rather than keeping the voice waiting while they're read: those of parts
+         * without text, which it goes through before it says the sentence before them, and of the
+         * next part with text, as far as reading looks for text. Once for each part, while this
+         * start is the turn reading is in.
          */
         private fun readAhead(part: Int) {
-            if (part >= parts.size || part <= readAheadTo || readIn != turn) return
+            val unread = part in readAheadTo + 1 until parts.size
+            if (!unread || readIn != turn || readingAheadFailed) return
             readAheadTo = part
             readingAhead?.cancel()
-            readingAhead = background.launch {
-                var text = lastText
-                for (page in pagesOf(part)) {
-                    if (stopped || readIn != turn || page > text + MOST_EMPTY_PAGES) break
-                    if (spokenPages.on(page).sentences.isNotEmpty()) text = page
-                }
+            readingAhead = background.launch(failedReadingAhead) { readPagesFrom(part) }
+        }
+
+        /** Reads the pages ahead from [part]'s first ([readAhead]). */
+        private suspend fun readPagesFrom(part: Int) {
+            val first = pagesOf(part).first
+            var text = lastText
+            for (page in first until pdf.pageCount) {
+                val readAPartWithText =
+                    page > first && page % partSize == 0 && text >= page - partSize
+                // Looked at before each page, as one being read as reading stops or jumps is read
+                // to its end.
+                if (!goesOn() || page > text + MOST_EMPTY_PAGES || readAPartWithText) break
+                readAheadTo = partOf(page)
+                if (spokenPages.on(page).sentences.isNotEmpty()) text = page
             }
         }
+
+        /** Whether reading goes on from this start: it hasn't stopped, nor started elsewhere. */
+        private fun goesOn(): Boolean = !stopped && readIn == turn
 
         /** The sentences of [part]'s pages, of each page read that has any. */
         private suspend fun sentencesOf(part: Int): Map<Int, List<String>> = buildMap {
@@ -421,10 +467,12 @@ internal class SpokenPages(private val pdf: PdfText, kept: Int) {
     private val pages = LruCache<Int, SpokenPage>(kept)
     private val letters = LruCache<Int, PageLetters>(KEPT_LETTERS)
 
-    /** Page [index]'s sentences, in reading order. */
-    suspend fun on(index: Int): SpokenPage = turns.withLock {
-        pages[index] ?: find(index).also { pages.put(index, it) }
-    }
+    /**
+     * Page [index]'s sentences, in reading order: at once if they were found lately, rather than
+     * after the page being found, as one read ahead.
+     */
+    suspend fun on(index: Int): SpokenPage =
+        pages[index] ?: turns.withLock { pages[index] ?: find(index).also { pages.put(index, it) } }
 
     /**
      * Page [index]'s text, as it's read aloud and as PDFium reads it, in letters, to find where a
