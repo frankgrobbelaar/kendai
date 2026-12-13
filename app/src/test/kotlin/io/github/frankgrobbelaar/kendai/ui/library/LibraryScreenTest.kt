@@ -5,15 +5,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -228,26 +233,30 @@ class LibraryScreenTest {
         compose.onNodeWithContentDescription("Can't reach 2 servers").assertExists()
     }
 
+    /** The folder view on NAS, out of reach [why], with these books [kept] offline from it. */
+    private fun outOfReach(
+        why: FetchFailure = FetchFailure.OutOfReach,
+        kept: List<BookItem> = listOf(book(1).copy(path = "server:nas/Books/Book 1.epub")),
+    ) =
+        LibraryUiState(
+            view = LibraryView.Folders,
+            places = listOf(Place.Device, nas),
+            shelf = Shelf(place = nas),
+            outOfReach = mapOf("nas" to why),
+            unreached = Unreached(server, why, kept),
+        )
+
     @Test
     fun `a server out of reach says why on its tab, over the books kept offline from it`() {
         var retried = false
         var edited: Server? = null
-        val kept = book(1).copy(path = "server:nas/Books/Book 1.epub")
         show(
-            {
-                LibraryUiState(
-                    view = LibraryView.Folders,
-                    places = listOf(Place.Device, nas),
-                    shelf = Shelf(place = nas),
-                    outOfReach = mapOf("nas" to FetchFailure.OutOfReach),
-                    unreached = Unreached(server, FetchFailure.OutOfReach, listOf(kept)),
-                )
-            },
+            { outOfReach() },
             servers = ServerActions({}, {}, {}, {}, { retried = true }, {}, { edited = it }),
         )
 
         compose.onNodeWithContentDescription("Out of reach").assertExists()
-        compose.onNodeWithText("Can't reach NAS").assertExists()
+        compose.onNode(hasText("Can't reach NAS") and isHeading()).assertExists()
         compose.onNodeWithText("$NO_ANSWER Books kept offline still open.").assertExists()
         compose.onNodeWithText("Kept offline").assertExists()
         compose.onNodeWithText("Book 1").assertExists()
@@ -259,19 +268,23 @@ class LibraryScreenTest {
 
     @Test
     fun `a server that turns kendai away says so, with no books kept offline to show`() {
-        show({
-            LibraryUiState(
-                view = LibraryView.Folders,
-                places = listOf(Place.Device, nas),
-                shelf = Shelf(place = nas),
-                outOfReach = mapOf("nas" to FetchFailure.LoginRefused),
-                unreached = Unreached(server, FetchFailure.LoginRefused, emptyList()),
-            )
-        })
+        show({ outOfReach(FetchFailure.LoginRefused, kept = emptyList()) })
 
         compose.onNodeWithText("NAS turned kendai away").assertExists()
         compose.onNodeWithText("Kept offline").assertDoesNotExist()
         compose.onNodeWithText("Edit server").assertExists()
+    }
+
+    @Test
+    fun `a server's card isn't said again in a snackbar, and its Try again waits for its look`() {
+        var state by mutableStateOf(outOfReach().copy(lookFailed = LookFailed.OutOfReach("NAS")))
+        show({ state })
+
+        compose.onNodeWithContentDescription("Can't reach NAS").assertDoesNotExist()
+        compose.onAllNodesWithText("Try again").assertCountEquals(1)
+        compose.onNodeWithText("Try again").assertIsEnabled()
+        state = state.copy(refreshing = true)
+        compose.onNodeWithText("Try again").assertIsNotEnabled()
     }
 
     private companion object {

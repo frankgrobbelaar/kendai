@@ -602,7 +602,11 @@ private fun LookSnackbar(
     servers: ServerActions,
     modifier: Modifier = Modifier,
 ) {
-    val failed = state.lookFailed?.takeIf { state.finding == null }
+    // A server out of reach whose card shows says so there, with its own Try again.
+    val failed =
+        state.lookFailed?.takeIf {
+            state.finding == null && !(it is LookFailed.OutOfReach && state.unreached != null)
+        }
     val added = state.added
     when {
         failed != null ->
@@ -778,7 +782,7 @@ private fun Folders(
         Places(state.places, state.place, state.outOfReach.keys, folderTaps.onPlace)
         val unreached = state.unreached
         if (unreached != null) {
-            Unreachable(unreached, servers) { book ->
+            Unreachable(unreached, servers, retrying = state.refreshing) { book ->
                 BookRow(book, Modifier.taps(taps, book, state.selectionOf(book), select))
             }
             return@Column
@@ -856,6 +860,7 @@ private fun LazyGridScope.books(
 private fun Unreachable(
     unreached: Unreached,
     servers: ServerActions,
+    retrying: Boolean,
     modifier: Modifier = Modifier,
     row: @Composable (BookItem) -> Unit,
 ) {
@@ -864,7 +869,12 @@ private fun Unreachable(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
     ) {
         item(key = "why") {
-            WhyUnreachable(unreached, servers.onRetryLook, { servers.onEdit(unreached.server) })
+            WhyUnreachable(
+                unreached,
+                retrying,
+                onRetry = servers.onRetryLook,
+                onEdit = { servers.onEdit(unreached.server) },
+            )
         }
         if (unreached.kept.isNotEmpty()) {
             item(key = "kept") {
@@ -875,10 +885,14 @@ private fun Unreachable(
     }
 }
 
-/** Why a server can't be reached, its words as the reader's, on a hairline, with what to try. */
+/**
+ * Why a server can't be reached, its words as the reader's, on a hairline, with what to try: Try
+ * again waits while [retrying].
+ */
 @Composable
 private fun WhyUnreachable(
     unreached: Unreached,
+    retrying: Boolean,
     onRetry: () -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
@@ -917,7 +931,7 @@ private fun WhyUnreachable(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = 16.dp).semantics { heading() },
         )
         Text(
             text =
@@ -928,7 +942,7 @@ private fun WhyUnreachable(
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 10.dp),
         )
-        TryAgainOrEdit(onRetry, onEdit, Modifier.padding(top = 16.dp))
+        TryAgainOrEdit(onRetry, onEdit, Modifier.padding(top = 16.dp), retrying = retrying)
     }
 }
 

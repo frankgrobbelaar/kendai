@@ -71,7 +71,7 @@ data class LibraryUiState(
     val folders: SortAndView = SortAndView(),
     /** The look for books under way, if there is one. */
     val finding: Finding? = null,
-    /** Whether a look asked for by pulling the list down is under way. */
+    /** Whether a look asked for by pulling the list down, or by Try again, is under way. */
     val refreshing: Boolean = false,
     /** The books chosen in the view, by their files; none while books aren't being chosen. */
     val selected: Set<String> = emptySet(),
@@ -98,12 +98,15 @@ data class LibraryUiState(
     val place: Place
         get() = shelf?.place ?: Place.Device
 
-    /** The books the view shows, which Select all chooses. */
+    /**
+     * The books the view shows, which Select all chooses: on a server out of reach, those on its
+     * card, kept offline.
+     */
     val books: List<BookItem>
         get() =
             when (view) {
                 LibraryView.Home -> recent.orEmpty()
-                LibraryView.Folders -> shelf?.books.orEmpty()
+                LibraryView.Folders -> unreached?.kept ?: shelf?.books.orEmpty()
             }
 }
 
@@ -329,6 +332,9 @@ class LibraryViewModel(
                     shelf = shelf,
                 )
             }
+            // Before choosing, which is of the books shown, and a server out of reach shows its
+            // card.
+            .combine(reach) { state, reach -> state.reaching(reach) }
             .combine(selection) { state, selection -> state.choosing(selection, jobs::targetOf) }
             .combine(combine(offerServer, added, lookFailed, ::Triple)) {
                 state,
@@ -337,7 +343,6 @@ class LibraryViewModel(
             }
             .combine(placed) { state, placed -> state.copy(places = placed.places) }
             .combine(keeping) { state, (kept, coming) -> state.withOffline(kept, coming) }
-            .combine(reach) { state, reach -> state.reaching(reach) }
             .flowOn(compute)
             .stateIn(
                 viewModelScope,
@@ -486,7 +491,7 @@ class LibraryViewModel(
      */
     fun retryLook() {
         val looks = library.looks.value
-        ask(looks.failed?.servers.orEmpty() + looks.outOfReach.keys)
+        askShowing(looks.failed?.servers.orEmpty() + looks.outOfReach.keys)
     }
 
     /**
@@ -508,9 +513,16 @@ class LibraryViewModel(
 
     /** Looks for books again, as a pull on the list asks, saying how it went. */
     fun refresh() {
-        refreshing.value = true
         // A pull looks through the servers too, unlike a look when kendai opens.
-        val asked = ask(roots.value.mapNotNull(::serverIdOf).toSet())
+        askShowing(roots.value.mapNotNull(::serverIdOf).toSet())
+    }
+
+    /**
+     * Asks for a look through the [servers], showing it under way, as a pull does, until it's done.
+     */
+    private fun askShowing(servers: Set<String>) {
+        refreshing.value = true
+        val asked = ask(servers)
         viewModelScope.launch {
             asked.await()
             refreshing.value = false

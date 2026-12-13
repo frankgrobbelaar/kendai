@@ -493,21 +493,30 @@ class LibraryViewModelTest {
             offline.fingerprints.first { it.isEmpty() }
         }
 
+    /**
+     * A screen on NAS's tab with Little Nemo kept offline, Kokoro beside it in Comics not, and NAS
+     * just found out of reach.
+     */
+    private suspend fun TestScope.nasOutOfReachWithNemoKept(): LibraryViewModel {
+        servers.save(nas, Secret())
+        onNas("/Comics/Nemo.epub", "Little Nemo")
+        onNas("/Comics/Kokoro.epub", "Kokoro")
+        val screen = libraryScreen()
+        library.addFolders(listOf("server:nas/Comics"))
+        library.lookSoon(setOf("nas")).await()
+        offline.fetch("server:nas/Comics/Nemo.epub").close()
+        screen.show(LibraryView.Folders)
+        screen.showPlace(Place.OnServer("nas", "NAS"))
+        nasFiles.reachable = false
+        screen.refresh()
+        screen.state.first { it.unreached != null && !it.refreshing }
+        return screen
+    }
+
     @Test
     fun `a server out of reach says why on its tab, with the books kept offline from it`() =
         runTest {
-            servers.save(nas, Secret())
-            onNas("/Comics/Nemo.epub", "Little Nemo")
-            onNas("/Comics/Kokoro.epub", "Kokoro")
-            val screen = libraryScreen()
-            library.addFolders(listOf("server:nas/Comics"))
-            library.lookSoon(setOf("nas")).await()
-            offline.fetch("server:nas/Comics/Nemo.epub").close()
-            screen.show(LibraryView.Folders)
-            screen.showPlace(Place.OnServer("nas", "NAS"))
-            nasFiles.reachable = false
-
-            screen.refresh()
+            val screen = nasOutOfReachWithNemoKept()
 
             val state = screen.state.first { it.unreached != null }
             assertEquals(mapOf("nas" to FetchFailure.OutOfReach), state.outOfReach)
@@ -519,6 +528,46 @@ class LibraryViewModelTest {
             screen.retryLook()
             screen.state.first { it.unreached == null && it.outOfReach.isEmpty() }
         }
+
+    @Test
+    fun `the books on a server out of reach's card can be chosen, and their offline copies freed`() =
+        runTest {
+            val screen = nasOutOfReachWithNemoKept()
+            val nemo = checkNotNull(screen.state.value.unreached).kept.single()
+
+            screen.toggle(nemo)
+
+            val choosing = screen.state.first { it.selected.isNotEmpty() }
+            assertEquals(setOf(nemo.path), choosing.selected)
+            assertEquals(OfflineChoice(free = listOf(nemo)), choosing.offline)
+            screen.freeOffline()
+            offline.fingerprints.first { it.isEmpty() }
+        }
+
+    @Test
+    fun `Select all on a server out of reach's card chooses only the books on it`() = runTest {
+        val screen = nasOutOfReachWithNemoKept()
+        screen.open("server:nas/Comics")
+        val card = screen.state.first { it.unreached != null && it.folder == "server:nas/Comics" }
+
+        screen.selectAll()
+
+        val choosing = screen.state.first { it.selected.isNotEmpty() }
+        assertEquals(checkNotNull(card.unreached).kept.map { it.path }.toSet(), choosing.selected)
+    }
+
+    @Test
+    fun `Try again shows its look under way, as a pull does`() = runTest {
+        val screen = nasOutOfReachWithNemoKept()
+        val refreshing = mutableListOf<Boolean>()
+        backgroundScope.launch { screen.state.collect { refreshing += it.refreshing } }
+        nasFiles.reachable = true
+
+        screen.retryLook()
+
+        screen.state.first { it.unreached == null && !it.refreshing }
+        assertTrue(true in refreshing)
+    }
 
     @Test
     fun `select all chooses the view's books, and changing the view stops choosing`() = runTest {
