@@ -379,8 +379,8 @@
     <string name="folders_remove_on_device">Remove %1$s on this device</string>
     <string name="folders_remove_on">Remove %1$s on %2$s</string>
     <string name="folders_add">Add a folder</string>
-    <string name="folders_add_on_device">Add a folder on this device</string>
-    <string name="folders_add_on">Add a folder on %1$s</string>
+    <string name="folders_add_where">Where\'s the folder?</string>
+    <string name="folders_add_device">This device</string>
     <string name="folders_none">The library has no folders. Add the ones that hold your books.</string>
 
     <!-- Servers: Settings › Servers, adding one, its form, and removing it. -->

@@ -209,6 +209,39 @@ class KendaiAppTest {
 
     @Test
     @Config(qualifiers = "w360dp-h780dp")
+    fun `folders chosen from Library folders go back there`() {
+        val app = RuntimeEnvironment.getApplication() as TestKendaiApplication
+        val nas = Server(id = "nas", name = "NAS", kind = Server.Kind.Smb, host = "nas", port = 445)
+        runBlocking { app.container.servers.save(nas.copy(share = "Media"), Secret()) }
+        app.serverFiles.put("/Media/Books/Moby-Dick.epub", byteArrayOf(1))
+        compose.setContent { KendaiTheme { KendaiApp() } }
+        place("Settings").performClick()
+        compose.onNodeWithText("Folders").performScrollTo().performClick()
+
+        compose.onNodeWithText("Add a folder").performClick()
+        compose.onNodeWithText("NAS").performClick()
+        compose.waitForText("Media")
+        compose.onNodeWithText("Media").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose
+                .onAllNodesWithContentDescription("Choose Books")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Choose Books").performClick()
+        compose.onNodeWithText("Add 1 folder").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose
+                .onAllNodesWithContentDescription("Remove Books on NAS")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        compose.onNodeWithText("Library folders").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
     fun `Not now puts Home's offer of a server away for good`() {
         val app = RuntimeEnvironment.getApplication() as TestKendaiApplication
         runBlocking { app.container.library.addFolders(listOf("${app.root}/Books")) }

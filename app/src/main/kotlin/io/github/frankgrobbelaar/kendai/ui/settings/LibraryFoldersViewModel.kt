@@ -28,6 +28,8 @@ import kotlinx.coroutines.launch
 data class LibraryFoldersUiState(
     /** The library's folders, a section for each place they're on, or null until they're read. */
     val places: List<PlaceFolders>? = null,
+    /** Every server, as Add a folder offers them, each named as it is now. */
+    val servers: List<Place.OnServer> = emptyList(),
     /** Whether the folder just picked turned out not to be on the device. */
     val notOnDevice: Boolean = false,
 )
@@ -42,17 +44,24 @@ class LibraryFoldersViewModel(
 ) : ViewModel() {
     private val notOnDevice = MutableStateFlow(false)
 
-    // A section for each place, a server's named as it is now; the device's always, to add to.
-    private val places =
+    // A section for each place with folders, and every server to add one to, each named as it is
+    // now.
+    private val folders =
         combine(library.shelved, library.folders, servers.all) { shelved, roots, servers ->
-                val found = placesOf(roots, servers)
-                val places = if (Place.Device in found) found else listOf(Place.Device) + found
-                places.map { PlaceFolders(it, libraryFoldersOn(shelved, roots, it)) }
+                LibraryFoldersUiState(
+                    places =
+                        placesOf(roots, servers).map {
+                            PlaceFolders(it, libraryFoldersOn(shelved, roots, it))
+                        },
+                    servers = servers.map { Place.OnServer(it.id, it.name) },
+                )
             }
             .flowOn(compute)
 
     val state: StateFlow<LibraryFoldersUiState> =
-        combine(places, notOnDevice, ::LibraryFoldersUiState)
+        combine(folders, notOnDevice) { folders, notOnDevice ->
+                folders.copy(notOnDevice = notOnDevice)
+            }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS),

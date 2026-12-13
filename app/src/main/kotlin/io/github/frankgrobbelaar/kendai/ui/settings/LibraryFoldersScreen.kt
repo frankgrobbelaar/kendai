@@ -2,17 +2,29 @@ package io.github.frankgrobbelaar.kendai.ui.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -20,6 +32,7 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.files.isServerTop
 import io.github.frankgrobbelaar.kendai.files.pathOfPicked
 import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
@@ -52,10 +65,10 @@ fun LibraryFoldersRoute(
 }
 
 /**
- * Settings › Library folders, as on the design's settings board: the folders the library holds, a
- * section for the device and one for each server, each with Remove. Each section ends with Add a
- * folder: the device's with Android's picker, a server's with kendai's chooser. Removing one never
- * deletes a file.
+ * Settings › Library folders, as on the design's settings board: the folders the library holds, by
+ * place, each with Remove, then Add a folder, which asks where when there are servers: on the
+ * device, with Android's picker, or on a server, with kendai's chooser. Removing one never deletes
+ * a file.
  */
 @Composable
 fun LibraryFoldersScreen(
@@ -68,6 +81,7 @@ fun LibraryFoldersScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val places = state.places
+    var asking by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxSize()) {
         KendaiTopBar(
             title = stringResource(R.string.folders_title),
@@ -82,47 +96,99 @@ fun LibraryFoldersScreen(
             Text(
                 text =
                     stringResource(
-                        if (places?.all { it.folders.isEmpty() } == true) R.string.folders_none
+                        if (places?.isEmpty() == true) R.string.folders_none
                         else R.string.folders_note
                     ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
-            places?.forEachIndexed { index, (place, folders) ->
-                Overline(
-                    placeName(place),
-                    Modifier.padding(top = if (index == 0) 12.dp else 16.dp, bottom = 2.dp),
-                )
-                folders.forEach { folder ->
-                    FolderRow(name = folder.name, detail = bookCountLabel(folder.count)) {
-                        LinkButton(
-                            text = stringResource(R.string.folders_remove),
-                            onClick = { onRemove(folder.path) },
-                            description = removeDescription(place, folder),
-                        )
-                    }
-                }
+            if (places != null) {
+                Sections(places, onRemove)
                 LinkButton(
                     text = stringResource(R.string.folders_add),
-                    onClick = if (place is Place.OnServer) ({ onAddOn(place.serverId) }) else onAdd,
+                    onClick = { if (state.servers.isEmpty()) onAdd() else asking = true },
                     icon = KendaiIcons.Add,
-                    description =
-                        if (place is Place.OnServer) {
-                            stringResource(R.string.folders_add_on, place.name)
-                        } else {
-                            stringResource(R.string.folders_add_on_device)
-                        },
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = 12.dp),
                 )
-                if (place == Place.Device && state.notOnDevice) {
-                    Text(
-                        text = stringResource(R.string.choose_not_on_device),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.primary,
+            }
+            if (state.notOnDevice) {
+                Text(
+                    text = stringResource(R.string.choose_not_on_device),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.primary,
+                )
+            }
+        }
+    }
+    if (asking) {
+        WhereDialog(
+            servers = state.servers,
+            onPick = { serverId ->
+                asking = false
+                if (serverId == null) onAdd() else onAddOn(serverId)
+            },
+            onCancel = { asking = false },
+        )
+    }
+}
+
+/** The library's folders, a section for each place they're on, each with Remove. */
+@Composable
+private fun Sections(places: List<PlaceFolders>, onRemove: (String) -> Unit) {
+    Column {
+        places.forEachIndexed { index, (place, folders) ->
+            Overline(
+                placeName(place),
+                Modifier.padding(top = if (index == 0) 12.dp else 16.dp, bottom = 2.dp),
+            )
+            folders.forEach { folder ->
+                FolderRow(name = folder.name, detail = bookCountLabel(folder.count)) {
+                    LinkButton(
+                        text = stringResource(R.string.folders_remove),
+                        onClick = { onRemove(folder.path) },
+                        description = removeDescription(place, folder),
                     )
                 }
             }
         }
+    }
+}
+
+/** Where the folder to add is: on the device, or on one of the [servers], picked by its id. */
+@Composable
+private fun WhereDialog(
+    servers: List<Place.OnServer>,
+    onPick: (serverId: String?) -> Unit,
+    onCancel: () -> Unit,
+) {
+    KendaiDialog(
+        title = stringResource(R.string.folders_add_where),
+        onDismiss = onCancel,
+        buttons = { LinkButton(text = stringResource(R.string.cancel), onClick = onCancel) },
+    ) {
+        Column {
+            WhereRow(stringResource(R.string.folders_add_device), KendaiIcons.Folder) {
+                onPick(null)
+            }
+            servers.forEach { server ->
+                WhereRow(server.name, KendaiIcons.Nas) { onPick(server.serverId) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhereRow(name: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Text(text = name, style = MaterialTheme.typography.bodyLarge)
     }
 }
 

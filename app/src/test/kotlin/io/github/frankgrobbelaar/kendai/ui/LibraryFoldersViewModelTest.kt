@@ -104,13 +104,20 @@ class LibraryFoldersViewModelTest {
     }
 
     @Test
-    fun `the device has a section even without a folder on it, for adding one`() = runTest {
+    fun `only places with folders have a section, and every server can have one added`() = runTest {
         servers.save(nas, Secret())
+        servers.save(box, Secret())
         val screen = foldersScreen("server:nas/Comics")
 
-        val sections = screen.state.first { it.places?.size == 2 }.places.orEmpty()
-        assertEquals(listOf(Place.Device, Place.OnServer("nas", "NAS")), sections.map { it.place })
-        assertEquals(0, sections[0].folders.size)
+        val state = screen.state.first { it.places != null }
+        assertEquals(
+            listOf(Place.OnServer("nas", "NAS")),
+            state.places.orEmpty().map { it.place },
+        )
+        assertEquals(
+            listOf(Place.OnServer("nas", "NAS"), Place.OnServer("box", "Seedbox")),
+            state.servers,
+        )
     }
 
     @Test

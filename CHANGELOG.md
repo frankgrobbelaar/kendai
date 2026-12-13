@@ -22,11 +22,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
   on the phone. It looks through a server's folders when the list is pulled down, keeping their
   books while the server's out of reach or stops answering, and saying so on Home, with Try again,
   if a look can't finish. Folders has a tab for each server, named after it, beside the device's,
-  and Settings › Library folders a section for each, each ending with Add a folder; a server's edit
-  screen has Choose folders too. Removing a server, or changing its share, takes its folders out of
-  the library, after saying how many books leave with them; a book that's also in another library
-  folder stays, and a new share goes on to choosing folders on it. Opening a server's book comes
-  next.
+  and Settings › Library folders a section for each, with one Add a folder that asks where; a
+  server's edit screen has Choose folders too. Removing a server, or changing its share, takes its
+  folders out of the library, after saying how many books leave with them; a book that's also in
+  another library folder stays, and a new share goes on to choosing folders on it. Opening a
+  server's book comes next.
 
 ## 0.14.0 - 2026-12-13
 
