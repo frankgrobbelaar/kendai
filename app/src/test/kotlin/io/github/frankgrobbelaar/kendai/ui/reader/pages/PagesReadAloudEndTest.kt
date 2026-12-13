@@ -235,6 +235,41 @@ class PagesReadAloudEndTest : PagesReadAloudHarness() {
         }
 
     @Test
+    fun `reading aloud stopped from the notification as a jump finds where to read on stays stopped`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            val pdf = FakePdf(List(5) { fiveSentences() })
+            val reader = reader(pdf, readAloud)
+            reader.reading()
+            reader.startReadingAloud()
+            readAloudUntil { reader.now.readAloud is ReadAloudUi.On && reader.now.voice != null }
+
+            // Stopped while the jump waits for PDFium to read the page it lands on.
+            val reading = CompletableDeferred<Unit>()
+            val read = CompletableDeferred<Unit>()
+            pdf.beforeRead = { page ->
+                if (page == 3) {
+                    reading.complete(Unit)
+                    read.await()
+                }
+            }
+            reader.jumped(3, null)
+            readAloudUntil { reading.isCompleted }
+            val saying = said()
+            readAloud.stop()
+            runCurrent()
+            read.complete(Unit)
+            settle()
+
+            // The voice isn't sent on from there.
+            assertNull(readAloud.speech.value)
+            assertNull(reader.now.voice)
+            assertNull(reader.now.readAloud)
+            assertEquals(saying, said())
+        }
+
+    @Test
     fun `a voice failing on the last sentence says so, and reads it again on Play`() = readingTest {
         aVoice()
         val reader = reader(FakePdf(listOf(fiveSentences())))

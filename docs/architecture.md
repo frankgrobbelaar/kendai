@@ -836,7 +836,9 @@ previous and next go a sentence back or on (`SentencePlayer`).
     while it reads holds the voice, and it reads on from the top of the page jumped to from the
     contents, a bookmark or the slider; from the start of the paragraph that holds a search's find,
     found by its letters as a sentence is (`saidRange`); and after Back, from the sentence it was
-    reading where the jump started. A jump while it's still starting starts it there instead.
+    reading where the jump started. A jump while it's still starting starts it there instead. A
+    stop as a jump finds where to read on, as from the notification, stops the jump too, so the
+    voice isn't sent on, nor does it say there's nothing to read.
   - **Pages without text.** The speech reader looks for text a page at a time, each read through
     PDFium, and before it starts it reads back to the sentence before where it starts, so a scan's
     hundreds of pages would each be read before the first word, or before it gave up. Pages more
