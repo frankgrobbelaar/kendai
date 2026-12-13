@@ -8,6 +8,7 @@ import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlin.random.Random
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -157,6 +158,22 @@ class ServerLibraryTest {
             library.lookSoon(setOf("nas")).await()
             assertEquals(before.map { "$it, again" }.toSet(), library.titles())
         }
+
+    @Test
+    fun `a book too big to read in place leaves its server to be asked for the next`() = runTest {
+        val cover = Random(1).nextBytes(17 * 1024 * 1024)
+        val big = Samples.epub(File(folder.newFolder(), "book.epub"), title = "Big", cover = cover)
+        nas.put("/Books/A big one.epub", big.readBytes())
+        book("/Books/B small one.epub", title = "Small")
+        val library = library()
+        library.addFolders(listOf("server:nas/Books"))
+
+        library.lookSoon(setOf("nas")).await()
+
+        assertEquals(2, nas.asked.size)
+        assertEquals(2, library.shelvedPaths().size)
+        assertTrue("Small" in library.titles())
+    }
 
     @Test
     fun `a server's PDF waits until the reader has no PDF open, then joins the library`() =

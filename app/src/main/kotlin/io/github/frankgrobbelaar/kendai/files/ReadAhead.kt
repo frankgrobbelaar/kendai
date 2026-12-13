@@ -4,7 +4,7 @@ import java.io.IOException
 
 /**
  * A server's file read through memory, for a book's details. What's read is kept, a page at a time,
- * so the many small reads the details take become a few requests. A miss reads ahead: 64 KB, then
+ * so the many small reads the details take become a few requests. A miss reads ahead: 16 KB, then
  * twice as much each time reads run on from the last, up to 1 MB. The most recent [keptBytes] are
  * kept. Past [limitBytes] asked of the server in all, reads fail: a book that would need more is
  * read once it's downloaded.
@@ -21,11 +21,15 @@ class ReadAhead(
         private set
 
     /**
-     * Why the server last failed to answer, if it has: what's read since isn't to be trusted as the
-     * whole book, so it's read again another time.
+     * Why reading stopped short, if it has: [TooMuch], or the server failing to answer, which is
+     * noted over it, as then what's read isn't to be trusted as the whole book.
      */
     var failure: IOException? = null
         private set
+
+    /** Why the server failed to answer, if it has. */
+    val dropped: IOException?
+        get() = failure?.takeUnless { it is TooMuch }
 
     private var closed = false
 
@@ -89,7 +93,7 @@ class ReadAhead(
             }
             held.missed.forEach { (position, length) -> fetch(position, length) }
         }
-        throw IOException("Read in too many places to read without downloading it")
+        throw tooMuch("Read in too many places to read without downloading it")
     }
 
     /** Closes the server's file, once however often it's asked, as a reader may close it too. */
@@ -139,7 +143,7 @@ class ReadAhead(
     /** Asks the server for [length] bytes with [read], within the limit, noting a failure. */
     private inline fun ask(length: Int, read: () -> Unit) {
         if (asked + length > limitBytes) {
-            throw IOException("More than $limitBytes bytes to read without downloading it")
+            throw tooMuch("More than $limitBytes bytes to read without downloading it")
         }
         try {
             read()
@@ -149,6 +153,13 @@ class ReadAhead(
         }
         asked += length
     }
+
+    /** [TooMuch], noted as the failure unless the server failed to answer first. */
+    private fun tooMuch(message: String) =
+        TooMuch(message).also { if (failure == null) failure = it }
+
+    /** More to read than a book's details are worth without downloading the book. */
+    class TooMuch(message: String) : IOException(message)
 
     /** The source over what's held, noting each read it couldn't make. */
     private class Held(private val ahead: ReadAhead) : Source {
@@ -169,7 +180,7 @@ class ReadAhead(
 
     private companion object {
         const val PAGE = 16 * 1024
-        const val FIRST_PAGES = 4
+        const val FIRST_PAGES = 1
         const val MOST_PAGES = 64
         const val KEPT_BYTES = 4 * 1024 * 1024
         const val LIMIT_BYTES = 16L * 1024 * 1024

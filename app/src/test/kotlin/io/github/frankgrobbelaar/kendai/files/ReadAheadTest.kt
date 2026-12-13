@@ -7,6 +7,7 @@ import java.io.IOException
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -45,15 +46,15 @@ class ReadAheadTest {
         assertArrayEquals(bytes.copyOfRange(0, 100), ahead.bytesAt(0, 100))
         assertArrayEquals(bytes.copyOfRange(5000, 9000), ahead.bytesAt(5000, 4000))
         assertEquals(1, server.reads)
-        assertEquals(64L * KB, server.read)
+        assertEquals(16L * KB, server.read)
 
         // Reading on from there asks for twice as much, then twice as much again.
         val asked = mutableListOf(server.read)
-        ahead.bytesAt(64L * KB, 10)
+        ahead.bytesAt(16L * KB, 10)
         asked += server.read
-        ahead.bytesAt(192L * KB, 10)
+        ahead.bytesAt(48L * KB, 10)
         asked += server.read
-        assertEquals(listOf(64L * KB, 192L * KB, 448L * KB), asked)
+        assertEquals(listOf(16L * KB, 48L * KB, 112L * KB), asked)
         assertEquals(server.read, ahead.asked)
     }
 
@@ -67,12 +68,33 @@ class ReadAheadTest {
     }
 
     @Test
-    fun `past its limit, a read fails rather than download the book`() {
-        val ahead = ReadAhead(CountingSource(bytes), limitBytes = 256L * KB)
+    fun `past its limit, a read fails rather than download the book, which is noted`() {
+        val server = CountingSource(bytes)
+        val ahead = ReadAhead(server, limitBytes = 256L * KB)
 
         ahead.bytesAt(0, 100)
-        val failure = assertThrows(IOException::class.java) { ahead.bytesAt(MB.toLong(), 300 * KB) }
+        val failure =
+            assertThrows(ReadAhead.TooMuch::class.java) { ahead.bytesAt(MB.toLong(), 300 * KB) }
         assertTrue(failure.message.orEmpty().contains("without downloading"))
+        assertSame(failure, ahead.failure)
+
+        // The server stopping answering is noted over it, and never under it.
+        server.failing = true
+        val dropped = assertThrows(IOException::class.java) { ahead.bytesAt(2L * MB, 10) }
+        assertThrows(ReadAhead.TooMuch::class.java) { ahead.bytesAt(MB.toLong(), 300 * KB) }
+        assertSame(dropped, ahead.failure)
+    }
+
+    @Test
+    fun `reading from what's held in too many places fails as too much, which is noted`() {
+        val ahead = ReadAhead(CountingSource(bytes))
+        var tries = 0
+
+        val failure =
+            assertThrows(ReadAhead.TooMuch::class.java) {
+                ahead.fromHeld { held -> held.bytesAt(tries++ * 256L * KB, 10) }
+            }
+        assertSame(failure, ahead.failure)
     }
 
     @Test

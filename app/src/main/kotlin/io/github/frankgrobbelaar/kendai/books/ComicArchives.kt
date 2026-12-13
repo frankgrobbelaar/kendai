@@ -359,12 +359,16 @@ internal object Libarchive {
         }
     }
 
-    /** [source] fed to libarchive a block at a time, from wherever it seeks or skips to. */
-    private class Feed(private val source: Source) :
+    /**
+     * [source] fed to libarchive from wherever it seeks or skips to: a little at first, as an
+     * archive's headers are small and far apart, and more as reads run on through an entry.
+     */
+    internal class Feed(private val source: Source) :
         Archive.ReadCallback<Source>, Archive.SeekCallback<Source>, Archive.SkipCallback<Source> {
-        private val bytes = ByteArray(BLOCK)
-        private val block = ByteBuffer.allocateDirect(BLOCK)
+        private val bytes = ByteArray(MOST)
+        private val block = ByteBuffer.allocateDirect(MOST)
         private var position = 0L
+        private var length = LEAST
 
         fun attach(archive: Long) {
             Archive.readSetReadCallback(archive, this)
@@ -375,7 +379,8 @@ internal object Libarchive {
         }
 
         override fun onRead(archive: Long, data: Source): ByteBuffer {
-            val read = failing { source.read(position, bytes, 0, BLOCK) }
+            val read = failing { source.read(position, bytes, 0, length) }
+            length = minOf(length * 2, MOST)
             block.clear()
             if (read > 0) {
                 block.put(bytes, 0, read)
@@ -386,18 +391,21 @@ internal object Libarchive {
         }
 
         override fun onSeek(archive: Long, data: Source, offset: Long, whence: Int): Long {
-            position =
+            val to =
                 when (whence) {
                     OsConstants.SEEK_SET -> offset
                     OsConstants.SEEK_CUR -> position + offset
                     OsConstants.SEEK_END -> source.size + offset
                     else -> throw ArchiveException(Archive.ERRNO_FATAL, "No such seek: $whence")
                 }
+            if (to != position) length = LEAST
+            position = to
             return position
         }
 
         override fun onSkip(archive: Long, data: Source, request: Long): Long {
             val skipped = request.coerceIn(0, (source.size - position).coerceAtLeast(0))
+            if (skipped > 0) length = LEAST
             position += skipped
             return skipped
         }
@@ -411,7 +419,8 @@ internal object Libarchive {
             }
 
         private companion object {
-            const val BLOCK = 64 * 1024
+            const val LEAST = 16 * 1024
+            const val MOST = 64 * 1024
         }
     }
 }

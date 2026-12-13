@@ -258,7 +258,7 @@ class Library(
         } catch (_: IOException) {
             // Gone or locked since it was listed, or a server that stopped answering. It's read
             // again next time, and until then it keeps what was known of it.
-            if (server != null && ahead?.failure != null) look.outOfReach += server
+            if (server != null && ahead?.dropped != null) look.outOfReach += server
         } catch (e: FileSystemException) {
             // Couldn't be opened: the same.
             if (server != null && e.meansOutOfReach) look.outOfReach += server
@@ -290,7 +290,7 @@ class Library(
      * would be the file's name alone, kept for good, so the book is read again another time.
      */
     private fun checkWholeRead(source: Source) {
-        (source as? ReadAhead)?.failure?.let { throw it }
+        (source as? ReadAhead)?.dropped?.let { throw it }
     }
 
     private fun bookOf(
