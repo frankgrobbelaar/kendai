@@ -41,6 +41,8 @@ class SmbFailuresTest {
 
         val own = SMBApiException(locked, SMB2MessageCommandCode.SMB2_READ, null)
         assertFalse(readFailingWith(own) is ConnectionLost)
+        // smbj tripping over itself, its failures otherwise being its own exceptions: as sshj's do.
+        assertFalse(readFailingWith(IllegalStateException("Unexpected state")) is ConnectionLost)
     }
 
     /** What a read of a file fails with when smbj fails with [e]. */
@@ -55,6 +57,10 @@ class SmbFailuresTest {
         assertTrue(smbFailureOf(signing, nas) is FileSystemException.AuthFailed)
         assertTrue(
             smbFailureOf(SMBRuntimeException("Connection lost"), nas)
+                is FileSystemException.Unreachable
+        )
+        assertTrue(
+            smbFailureOf(IllegalStateException("Unexpected state"), nas)
                 is FileSystemException.Unreachable
         )
     }

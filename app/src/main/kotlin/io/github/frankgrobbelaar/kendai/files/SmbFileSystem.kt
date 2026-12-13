@@ -217,8 +217,9 @@ class SmbFileSystem(
                 in SESSION_GONE -> FileSystemException.Unreachable(server.host, e)
                 else -> FileSystemException.Unreadable(path, e)
             }
-        } catch (e: SMBRuntimeException) {
-            throw smbFailureOf(e, server)
+        } catch (expected: RuntimeException) {
+            // smbj's own failures, of whatever kind, not the server answering no.
+            throw smbFailureOf(expected, server)
         } catch (e: IOException) {
             throw FileSystemException.Unreachable(server.host, e)
         }
@@ -276,8 +277,8 @@ private inline fun quietly(block: () -> Unit) {
         block()
     } catch (_: IOException) {
         // Gone already.
-    } catch (_: SMBRuntimeException) {
-        // The server answered the goodbye with an error: still gone.
+    } catch (_: RuntimeException) {
+        // The server answered the goodbye with an error, or smbj tripped over what's left: gone.
     }
 }
 
@@ -301,7 +302,8 @@ internal fun smbFolderIdOf(fileId: Long): String? = fileId.takeIf { it != 0L }?.
 /**
  * Runs smbj [block] on a file, turning its failures into I/O ones: [ConnectionLost] for the
  * connection's, as when it drops, times out or the server ends the session, and the server saying
- * no about the file itself, as to a lock or a disk error, as any other.
+ * no about the file itself, as to a lock or a disk error, as any other, as is smbj tripping over
+ * itself, as sshj's are.
  */
 internal inline fun <T> smbIo(block: () -> T): T =
     try {
@@ -310,6 +312,8 @@ internal inline fun <T> smbIo(block: () -> T): T =
         throw smbReadFailureOf(e)
     } catch (e: TransportException) {
         throw ConnectionLost("The connection to the server was lost", e)
+    } catch (expected: RuntimeException) {
+        throw IOException(expected)
     }
 
 /** What smbj's failure [e] means for reading a file: the connection lost, or the file's own. */
@@ -330,7 +334,7 @@ private val SESSION_GONE =
  * every connection, as Windows 11's does, can't take a guest: one that came as a guest is turned
  * away, and a login it let in only as one was turned down. Anything else is a dropped connection.
  */
-internal fun smbFailureOf(e: SMBRuntimeException, server: Server): FileSystemException =
+internal fun smbFailureOf(e: RuntimeException, server: Server): FileSystemException =
     when {
         e !is SMB2GuestSigningRequiredException -> FileSystemException.Unreachable(server.host, e)
         server.signIn == Server.SignIn.Guest -> FileSystemException.GuestRefused(server.host, e)
