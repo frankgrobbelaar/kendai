@@ -416,6 +416,10 @@ internal object Libarchive {
                 read()
             } catch (e: IOException) {
                 throw ArchiveException(Archive.ERRNO_FATAL, "Couldn't read the archive", e)
+            } catch (expected: RuntimeException) {
+                // A library's own failure, or a bug, would go out through libarchive's native code,
+                // which only passes its own on.
+                throw ArchiveException(Archive.ERRNO_FATAL, "Couldn't read the archive", expected)
             }
 
         private companion object {

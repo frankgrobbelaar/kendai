@@ -61,25 +61,8 @@ internal object PdfDetails {
         )
     }
 
-    /** Opens the PDF [source] reads; a read that fails is no bytes, as PDFium has it. */
-    private fun open(source: Source): PdfDocument =
-        PdfiumCore()
-            .newDocument(
-                object : PdfiumSource {
-                    override val length: Long = source.size
-
-                    override fun read(position: Long, buffer: ByteArray, size: Int): Int =
-                        try {
-                            source.readFully(position, buffer, 0, size)
-                            size
-                        } catch (_: IOException) {
-                            0
-                        }
-
-                    // The source belongs to whoever opened it.
-                    override fun close() = Unit
-                }
-            )
+    /** Opens the PDF [source] reads. */
+    private fun open(source: Source): PdfDocument = PdfiumCore().newDocument(PdfFeed(source))
 
     /** Opens [file]; the document then owns the descriptor, and closes it. */
     private fun open(file: File): PdfDocument {
@@ -143,3 +126,24 @@ private const val MOST_TALL = 3
 /** An A4 page's shape, for a page that doesn't say what size it is. */
 private const val A4_WIDTH = 210
 private const val A4_HEIGHT = 297
+
+/**
+ * [source] as PDFium reads it: a read that fails is no bytes, as PDFium has it, however it fails,
+ * as PDFium's native code can't be handed an exception.
+ */
+internal class PdfFeed(private val source: Source) : PdfiumSource {
+    override val length: Long = source.size
+
+    override fun read(position: Long, buffer: ByteArray, size: Int): Int =
+        try {
+            source.readFully(position, buffer, 0, size)
+            size
+        } catch (_: IOException) {
+            0
+        } catch (_: RuntimeException) {
+            0
+        }
+
+    // The source belongs to whoever opened it.
+    override fun close() = Unit
+}

@@ -2,7 +2,10 @@ package io.github.frankgrobbelaar.kendai.books
 
 import android.system.OsConstants
 import io.github.frankgrobbelaar.kendai.files.CountingSource
+import io.github.frankgrobbelaar.kendai.files.Source
+import me.zhanghai.android.libarchive.ArchiveException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +36,21 @@ class FeedTest {
         assertEquals(32L * KB, asked())
         feed.onSeek(0, server, 10, OsConstants.SEEK_SET)
         assertEquals(16L * KB, asked())
+    }
+
+    @Test
+    fun `a read that fails any way is libarchive's failure, not one through its native code`() {
+        val broken =
+            object : Source {
+                override val size = MB.toLong()
+
+                override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int =
+                    error("A bug")
+
+                override fun close() = Unit
+            }
+
+        assertThrows(ArchiveException::class.java) { Libarchive.Feed(broken).onRead(0, broken) }
     }
 
     private companion object {

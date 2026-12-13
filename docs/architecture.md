@@ -378,7 +378,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   stopped left goes when kendai next starts. Commons Compress was the first plan; it can't read
   RAR, and libarchive reads every format with one reader.
 - **Native code** (PDFium and libarchive) is only reached for a file whose first bytes say it's a
-  PDF or an archive, which also keeps it away from the unit tests' stand-in files. libarchive's
+  PDF or an archive, which also keeps it away from the unit tests' stand-in files. Neither can be
+  handed an exception through its callbacks, so a read that fails any way, not only as I/O, is
+  libarchive's own failure (`Libarchive.Feed`) and no bytes to PDFium (`PdfFeed`). libarchive's
   latest release compiles against Android 17's second minor release (37.2); the app still targets
   37 and runs from 30.
 - **Text guides** (`Guides`) are read through once, 64 KB at a time, into where each line starts
