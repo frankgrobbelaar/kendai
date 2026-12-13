@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -66,6 +68,9 @@ class Library(
     /** When a look at each server last finished. */
     private val looked = mutableMapOf<String, Long>()
 
+    /** The servers whose PDFs waited for the reader to close its own. */
+    private val pdfsWaiting = MutableStateFlow(emptySet<String>())
+
     init {
         scope.launch {
             while (true) {
@@ -77,9 +82,23 @@ class Library(
                             serversAsked.clear()
                         }
                     }
-                look(servers)
-                synchronized(waiting) { servers.forEach { looked[it] = clock() } }
+                // A look that fails is the scope's to report: it still answers those waiting for
+                // it, and the next one runs.
+                val attempt = scope.launch { look(servers) }
+                attempt.join()
+                if (!attempt.isCancelled) {
+                    synchronized(waiting) { servers.forEach { looked[it] = clock() } }
+                }
                 answered.forEach { it.complete(Unit) }
+            }
+        }
+        // The servers whose PDFs waited for the reader are looked at again once it's closed them,
+        // by one waiter, however many looks they waited through.
+        scope.launch {
+            while (true) {
+                pdfsWaiting.first { it.isNotEmpty() }
+                openPdfs.count.first { it == 0 }
+                lookSoon(pdfsWaiting.getAndUpdate { emptySet() })
             }
         }
     }
@@ -164,13 +183,7 @@ class Library(
 
     private suspend fun look(servers: Set<String>) {
         val look = withContext(io) { lookThrough(servers) }
-        // The servers whose PDFs waited for the reader are looked at again once it's let them go.
-        if (look.waitingForPdfs.isNotEmpty()) {
-            scope.launch {
-                openPdfs.count.first { it == 0 }
-                lookSoon(look.waitingForPdfs)
-            }
-        }
+        pdfsWaiting.update { it + look.waitingForPdfs }
     }
 
     private suspend fun lookThrough(servers: Set<String>): Look {

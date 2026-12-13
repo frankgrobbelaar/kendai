@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai
 
 import android.app.Application
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -42,6 +43,7 @@ import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -118,7 +120,9 @@ fun deviceContainer(application: Application): AppContainer {
     val files = DeviceFileSystem()
     val root = deviceStorageRoot()
     val database = Room.databaseBuilder(application, LibraryDatabase::class.java, "library").build()
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // Work in the background that fails is reported, rather than taking kendai down with it.
+    val reporting = CoroutineExceptionHandler { _, e -> Log.e(TAG, "Background work failed", e) }
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + reporting)
     val opener = BookOpener(application)
     scope.launch { opener.clearLeftovers() }
     val store = { name: String ->
@@ -208,3 +212,5 @@ private fun fileSystemFor(server: Server, secrets: Secrets): FileSystem =
 @Composable
 fun appContainer(): AppContainer =
     (LocalContext.current.applicationContext as KendaiApplication).container
+
+private const val TAG = "Kendai"

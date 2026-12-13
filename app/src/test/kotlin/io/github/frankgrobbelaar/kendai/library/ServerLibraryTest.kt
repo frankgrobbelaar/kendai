@@ -9,7 +9,11 @@ import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -54,17 +58,15 @@ class ServerLibraryTest {
         database.close()
     }
 
-    private fun TestScope.library() =
+    private fun TestScope.library(
+        scope: CoroutineScope = backgroundScope,
+        serverOf: suspend (String) -> Server? = { id -> server.takeIf { it.id == id } },
+    ) =
         Library(
             dao = database.library(),
-            files =
-                Locations(
-                    device = DeviceFileSystem(),
-                    serverOf = { id -> server.takeIf { it.id == id } },
-                    connect = { nas },
-                ),
+            files = Locations(device = DeviceFileSystem(), serverOf = serverOf, connect = { nas }),
             covers = Covers(File(folder.root, ".covers")),
-            scope = backgroundScope,
+            scope = scope,
             storageRoot = folder.root.toPath().invariantSeparatorsPathString,
             openPdfs = openPdfs,
             clock = { now },
@@ -236,6 +238,50 @@ class ServerLibraryTest {
             openPdfs.closed()
             library.shelved.first { it.isNotEmpty() }
             assertEquals(setOf("Atlas"), library.titles())
+        }
+
+    @Test
+    fun `a look that fails is reported, still answers those waiting, and the next one runs`() =
+        runTest {
+            book("/Books/Moby-Dick.epub")
+            val reported = mutableListOf<Throwable>()
+            val scope =
+                CoroutineScope(
+                    backgroundScope.coroutineContext +
+                        SupervisorJob(backgroundScope.coroutineContext.job) +
+                        CoroutineExceptionHandler { _, e -> reported += e }
+                )
+            var broken = true
+            val library =
+                library(scope) { id ->
+                    check(!broken) { "A bug" }
+                    server.takeIf { it.id == id }
+                }
+            library.addFolders(listOf("server:nas/Books"))
+
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(listOf("A bug"), reported.map { it.message })
+
+            broken = false
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(setOf("Moby-Dick"), library.titles())
+        }
+
+    @Test
+    fun `a server's PDFs wait for the reader in one place, however many looks they wait through`() =
+        runTest {
+            nas.put("/Books/Atlas.pdf", "Not really a PDF".toByteArray())
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            openPdfs.opened()
+            library.lookSoon(setOf("nas")).await()
+            val waiting = backgroundScope.coroutineContext.job.children.count()
+
+            repeat(3) { library.lookSoon(setOf("nas")).await() }
+
+            assertEquals(waiting, backgroundScope.coroutineContext.job.children.count())
+            openPdfs.closed()
+            library.shelved.first { it.isNotEmpty() }
         }
 
     @Test

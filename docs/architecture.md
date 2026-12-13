@@ -662,7 +662,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   when kendai opens walks only the device, and leaves every server's books as they were. A server
   that can't be reached keeps its books, and so does one that stops answering part-way, when a book
   won't open or a read fails: its other folders and books aren't tried in the same look, as each
-  would wait out the timeout.
+  would wait out the timeout. A look that fails is logged, as anything failing in kendai's
+  background is, rather than taking kendai down; it still answers those waiting for it, and the
+  next one runs.
 - **Books on a server** are read where they are, through `Source`, a file read from anywhere in it:
   a `FileSource` on the device, and a server's file through `ReadAhead`, which keeps what's read in
   whole 16 KB pages and reads a page at a miss, then twice as much each time reads run on, so a
@@ -679,9 +681,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   reads only from memory, and what it missed is read before it tries again (`ReadAhead.fromHeld`),
   with every page kept until it's done, so none is missed twice. The title and author are read
   before the cover, each this way, so a cover that takes too much leaves the book partial with
-  them.
-  While the page reader has a PDF open (`OpenPdfs`), the look leaves server PDFs alone, and looks
-  at their servers again once it's closed.
+  them. While the page reader has a PDF open (`OpenPdfs`), the look leaves server PDFs alone, and
+  one waiter looks at their servers again once it's closed, however many looks they waited
+  through.
 - **Details and covers** are read once per fingerprint: the EPUB package, FB2's description and
   binary cover, a comic's `ComicInfo.xml` and first page in page order (in one pass through a RAR,
   7z or tar), a PDF's title and author and its first page, drawn by PDFium, a Markdown document's
