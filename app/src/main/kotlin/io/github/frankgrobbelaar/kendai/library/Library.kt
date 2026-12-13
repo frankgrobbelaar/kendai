@@ -195,7 +195,7 @@ class Library(
             for (folder in folders) {
                 val server = serverIdOf(folder)
                 if (server == null || server in servers) {
-                    walk(folder, folder, look, depth = 0)
+                    walkFrom(folder, look)
                 } else {
                     // Not looked at this time, so it keeps what it held.
                     look.unread += "$folder/"
@@ -215,9 +215,28 @@ class Library(
         return look
     }
 
-    private suspend fun walk(path: String, folder: String, look: Look, depth: Int) {
-        // A link can lead back up to a folder it's in, so no walk goes deeper than this.
-        if (depth > DEEPEST) return
+    /**
+     * Walks the library's folder [folder]. A folder reached again through a link, known by what
+     * identifies it however it's reached, isn't walked again.
+     */
+    private suspend fun walkFrom(folder: String, look: Look) {
+        val server = serverIdOf(folder)
+        val id =
+            try {
+                // A server that can't be reached isn't asked again this time.
+                if (server in look.outOfReach) null else files.idOf(folder)
+            } catch (e: FileSystemException) {
+                if (server != null && e.meansOutOfReach) look.outOfReach += server
+                null
+            }
+        walk(folder, id ?: folder, Walking(folder, look), depth = 0)
+    }
+
+    private suspend fun walk(path: String, id: String, walking: Walking, depth: Int) {
+        // A link can lead back up to a folder it's in: one walked already isn't walked again, and
+        // no walk goes deeper than this.
+        if (depth > DEEPEST || !walking.walked.add(id)) return
+        val look = walking.look
         val server = serverIdOf(path)
         if (server in look.outOfReach) {
             look.unread += "$path/"
@@ -238,9 +257,9 @@ class Library(
                 entry.name.startsWith(".") -> Unit
                 entry.isFolder ->
                     if (entry.path != "$storageRoot/Android") {
-                        walk(entry.path, folder, look, depth + 1)
+                        walk(entry.path, entry.id ?: "$id/${entry.name}", walking, depth + 1)
                     }
-                else -> BookFormat.of(entry.name)?.let { take(entry, it, folder, look) }
+                else -> BookFormat.of(entry.name)?.let { take(entry, it, walking.folder, look) }
             }
         }
     }
@@ -339,6 +358,13 @@ class Library(
             excerpt = details.excerpt,
             partial = partial,
         )
+    }
+
+    /**
+     * A walk through the library's folder [folder] in [look], and the folders it's been through.
+     */
+    private class Walking(val folder: String, val look: Look) {
+        val walked = mutableSetOf<String>()
     }
 
     /** One look's working notes. */

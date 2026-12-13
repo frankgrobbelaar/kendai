@@ -16,6 +16,8 @@ data class Entry(
     val size: Long,
     /** When it last changed, in milliseconds since the epoch. */
     val modified: Long,
+    /** What identifies a folder however it's reached, as [FileSystem.idOf] says, if it's known. */
+    val id: String? = null,
 )
 
 /**
@@ -26,6 +28,12 @@ data class Entry(
 interface FileSystem {
     /** What's in the folder at [path]. */
     suspend fun list(path: String): List<Entry>
+
+    /**
+     * What identifies the folder at [path] the same however it's reached, as through a link, or
+     * null if this file system can't say: an SMB server's file id, or an SFTP server's real path.
+     */
+    suspend fun idOf(path: String): String? = null
 
     /** Opens the file at [path], to read from anywhere in it. The caller closes it. */
     suspend fun open(path: String): Source

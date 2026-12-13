@@ -133,10 +133,11 @@ class ServerLibraryTest {
 
             nas.reachable = false
             nas.listed.clear()
+            nas.identified.clear()
             library.lookSoon(setOf("nas")).await()
 
             assertEquals(setOf("Moby-Dick", "Little Nemo"), library.titles())
-            assertEquals(1, nas.listed.size)
+            assertEquals(1, nas.listed.size + nas.identified.size)
         }
 
     @Test
@@ -240,6 +241,30 @@ class ServerLibraryTest {
             library.shelved.first { it.isNotEmpty() }
             assertEquals(setOf("Atlas"), library.titles())
         }
+
+    @Test
+    fun `a link back up to a folder it's in is walked through once`() = runTest {
+        book("/Books/Moby-Dick.epub")
+        nas.link("/Books/Sub/Up", "/Books")
+        val library = library()
+        library.addFolders(listOf("server:nas/Books"))
+
+        library.lookSoon(setOf("nas")).await()
+
+        assertEquals(setOf("server:nas/Books/Moby-Dick.epub"), library.shelvedPaths())
+    }
+
+    @Test
+    fun `a link to a folder elsewhere is followed`() = runTest {
+        book("/Elsewhere/Typee.epub", title = "Typee")
+        nas.link("/Books/Typee", "/Elsewhere")
+        val library = library()
+        library.addFolders(listOf("server:nas/Books"))
+
+        library.lookSoon(setOf("nas")).await()
+
+        assertEquals(setOf("server:nas/Books/Typee/Typee.epub"), library.shelvedPaths())
+    }
 
     @Test
     fun `a file that won't read is tried again each look, and the books after it are still read`() =

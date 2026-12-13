@@ -55,6 +55,16 @@ class Locations(
         }
     }
 
+    override suspend fun idOf(path: String): String? {
+        val serverId = serverIdOf(path) ?: return device.idOf(path)
+        val server = serverFor(serverId)
+        try {
+            return server.files.idOf(serverPathOf(path))
+        } finally {
+            server.release()
+        }
+    }
+
     override suspend fun open(path: String): Source {
         val serverId = serverIdOf(path) ?: return device.open(path)
         val server = serverFor(serverId)

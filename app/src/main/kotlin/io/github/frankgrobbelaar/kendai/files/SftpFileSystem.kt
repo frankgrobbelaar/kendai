@@ -60,6 +60,12 @@ class SftpFileSystem(
             }
         }
 
+    /** The folder's real path, with every link on the way followed. */
+    override suspend fun idOf(path: String): String =
+        withContext(io) {
+            sessions.use { session -> mapErrors(path) { session.sftp.canonicalize(path) } }
+        }
+
     override suspend fun open(path: String): Source =
         withContext(io) {
             sessions.use { session -> mapErrors(path) { SftpSource(session.sftp.open(path)) } }
@@ -140,11 +146,7 @@ class SftpFileSystem(
                 Response.StatusCode.PERMISSION_DENIED -> FileSystemException.AccessDenied(path)
                 Response.StatusCode.NO_SUCH_FILE,
                 Response.StatusCode.NO_SUCH_PATH -> FileSystemException.NotFound(path)
-                // sshj's word for a request that timed out or a channel that closed.
-                Response.StatusCode.UNKNOWN,
-                Response.StatusCode.NO_CONNECTION,
-                Response.StatusCode.CONNECITON_LOST ->
-                    FileSystemException.Unreachable(server.host, e)
+                in CONNECTION_GONE -> FileSystemException.Unreachable(server.host, e)
                 else -> FileSystemException.Unreadable(path, e)
             }
         } catch (e: TransportException) {
@@ -158,34 +160,43 @@ class SftpFileSystem(
         }
 
     /** An entry for [info]. A link shows as what it points to, so that's looked up. */
-    private fun entryOf(info: RemoteResourceInfo, sftp: SFTPClient): Entry? {
-        val listed = info.attributes
-        val target =
-            if (listed.type == FileMode.Type.SYMLINK) sftp.statExistence(info.path) else listed
-        return sftpEntryOf(info.name, info.path, listed, target)
-    }
+    private fun entryOf(info: RemoteResourceInfo, sftp: SFTPClient): Entry? =
+        sftpEntryOf(info.name, info.path, info.attributes, sftp::statExistence, sftp::canonicalize)
 }
 
 /**
- * The entry for the file listed as [name] at [path] with [listed] attributes, and [target]'s, those
- * of what a link points at. A link that leads nowhere is left out, and so is one to a folder, as it
- * can lead back up to a folder it's in, and a walk through it would go round for ever.
+ * The entry for the file listed as [name] at [path] with [listed] attributes. A link is what it
+ * leads to, as [stat] says: one to a folder is known by its real path, as [realPath] says, so a
+ * walk can tell a folder it's been through, and one that leads nowhere, or that kendai may not
+ * follow, is left out rather than failing the folder it's in.
  */
 internal fun sftpEntryOf(
     name: String,
     path: String,
     listed: FileAttributes,
-    target: FileAttributes?,
+    stat: (String) -> FileAttributes?,
+    realPath: (String) -> String,
 ): Entry? {
-    val isLink = listed.type == FileMode.Type.SYMLINK
-    if (target == null || (isLink && target.type == FileMode.Type.DIRECTORY)) return null
-    val isFolder = target.type == FileMode.Type.DIRECTORY
+    if (listed.type != FileMode.Type.SYMLINK) return sftpEntry(name, path, listed, id = null)
+    return try {
+        val target = stat(path) ?: return null
+        val id = if (target.type == FileMode.Type.DIRECTORY) realPath(path) else null
+        sftpEntry(name, path, target, id)
+    } catch (e: SFTPException) {
+        if (e.statusCode in CONNECTION_GONE) throw e
+        null
+    }
+}
+
+private fun sftpEntry(name: String, path: String, attributes: FileAttributes, id: String?): Entry {
+    val isFolder = attributes.type == FileMode.Type.DIRECTORY
     return Entry(
         name = name,
         path = path,
         isFolder = isFolder,
-        size = if (isFolder) 0 else target.size,
-        modified = target.mtime * MILLIS_PER_SECOND,
+        size = if (isFolder) 0 else attributes.size,
+        modified = attributes.mtime * MILLIS_PER_SECOND,
+        id = id,
     )
 }
 

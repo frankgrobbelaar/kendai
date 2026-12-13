@@ -28,6 +28,9 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     /** The folders it's been asked to list so far, in order, whether it answered or not. */
     val listed = CopyOnWriteArrayList<String>()
 
+    /** The folders asked what identifies them. */
+    val identified = CopyOnWriteArrayList<String>()
+
     /** The files it's been asked to open so far, in order, whether it answered or not. */
     val asked = CopyOnWriteArrayList<String>()
 
@@ -37,6 +40,30 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     /** How many bytes have been read from its files. */
     val read: Long
         get() = opened.sumOf { it.second.read }
+
+    /** The links on it, each to the folder it leads to. */
+    private val links = ConcurrentHashMap<String, String>()
+
+    /**
+     * Makes a link at [path] to the folder at [target], which it lists as a folder, as SFTP does.
+     */
+    fun link(path: String, target: String) {
+        links[path] = target
+        folder(parentOf(path))
+    }
+
+    /** Where [path] really is, with every link on the way followed. */
+    private fun real(path: String): String {
+        var real = path
+        repeat(LINKS_FOLLOWED) {
+            val link =
+                links.keys
+                    .filter { real == it || real.startsWith("$it/") }
+                    .maxByOrNull { it.length } ?: return real
+            real = links.getValue(link) + real.removePrefix(link)
+        }
+        return real
+    }
 
     /** Puts a file at [path], changed at [modified], with the folders it's in. */
     fun put(path: String, bytes: ByteArray, modified: Long = 1L) {
@@ -56,28 +83,41 @@ class FakeServer(private val host: String = "nas") : FileSystem {
 
     override suspend fun list(path: String): List<Entry> {
         listed += path
-        failureListing(path)?.let { throw it }
-        val inside = { entry: String -> entry != path && parentOf(entry).ifEmpty { "/" } == path }
-        return folders.filter(inside).sorted().map { Entry(nameOf(it), it, true, 0, 0) } +
+        val real = real(path)
+        failureListing(path, real)?.let { throw it }
+        val inside = { entry: String -> entry != real && parentOf(entry).ifEmpty { "/" } == real }
+        val folderEntries =
+            folders.filter(inside).map { Entry(nameOf(it), join(path, nameOf(it)), true, 0, 0) } +
+                links.keys.filter(inside).map {
+                    Entry(nameOf(it), join(path, nameOf(it)), true, 0, 0, id = real(it))
+                }
+        return folderEntries.sortedBy { it.name } +
             files.keys.filter(inside).sorted().map {
                 val (bytes, modified) = files.getValue(it)
-                Entry(nameOf(it), it, false, bytes.size.toLong(), modified)
+                Entry(nameOf(it), join(path, nameOf(it)), false, bytes.size.toLong(), modified)
             }
     }
 
-    /** What listing [path] fails with, if it does. */
-    private fun failureListing(path: String): FileSystemException? =
+    override suspend fun idOf(path: String): String {
+        identified += path
+        val real = real(path)
+        failureListing(path, real)?.let { throw it }
+        return real
+    }
+
+    /** What listing [path], really at [real], fails with, if it does. */
+    private fun failureListing(path: String, real: String): FileSystemException? =
         when {
             !reachable -> FileSystemException.Unreachable(host)
             path in locked -> FileSystemException.AccessDenied(path)
-            path !in folders -> FileSystemException.NotFound(path)
+            real !in folders -> FileSystemException.NotFound(path)
             else -> null
         }
 
     override suspend fun open(path: String): Source {
         asked += path
         if (!reachable || !opens) throw FileSystemException.Unreachable(host)
-        val (bytes, _) = files[path] ?: throw FileSystemException.NotFound(path)
+        val (bytes, _) = files[real(path)] ?: throw FileSystemException.NotFound(path)
         return CountingSource(bytes).also {
             it.failing = !answers
             it.failure = unreadable[path]
@@ -85,3 +125,6 @@ class FakeServer(private val host: String = "nas") : FileSystem {
         }
     }
 }
+
+/** How many links in a row a path can go through, as a server allows. */
+private const val LINKS_FOLLOWED = 40

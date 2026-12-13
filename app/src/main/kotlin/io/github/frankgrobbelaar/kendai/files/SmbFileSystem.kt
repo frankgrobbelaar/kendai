@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.files
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes
 import com.hierynomus.msfscc.fileinformation.FileIdBothDirectoryInformation
+import com.hierynomus.msfscc.fileinformation.FileInternalInformation
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2ImpersonationLevel
 import com.hierynomus.mssmb2.SMB2ShareAccess
@@ -66,6 +67,12 @@ class SmbFileSystem(
                 .list(smbPath(path))
                 .filter { it.fileName != "." && it.fileName != ".." }
                 .map { entryOf(path, it) }
+        }
+
+    override suspend fun idOf(path: String): String? =
+        onShare(path) { share ->
+            val info = share.getFileInformation(smbPath(path), FileInternalInformation::class.java)
+            smbFolderIdOf(info.indexNumber)
         }
 
     override suspend fun open(path: String): Source =
@@ -224,6 +231,8 @@ class SmbFileSystem(
             isFolder = isFolder,
             size = if (isFolder) 0 else info.endOfFile,
             modified = info.lastWriteTime.toEpochMillis(),
+            // Samba lists a link to a folder as the folder, with the folder's own id.
+            id = if (isFolder) smbFolderIdOf(info.fileId) else null,
         )
     }
 
@@ -285,6 +294,9 @@ private class SmbSource(private val file: SmbFile) : Source {
 
     override fun close() = smbIo { file.close() }
 }
+
+/** A folder's id from its SMB file id, unless the server gives none, as Samba can for a Mac. */
+internal fun smbFolderIdOf(fileId: Long): String? = fileId.takeIf { it != 0L }?.toString()
 
 /**
  * Runs smbj [block] on a file, turning its failures into I/O ones: [ConnectionLost] for the
