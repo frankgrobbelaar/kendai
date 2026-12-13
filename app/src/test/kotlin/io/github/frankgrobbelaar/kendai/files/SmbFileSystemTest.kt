@@ -64,7 +64,10 @@ class SmbFileSystemTest {
             assertEquals(5L, entries.getValue("hello.txt").size)
             assertEquals("/Books", entries.getValue("Books").path)
             assertTrue(entries.getValue("Books").isFolder)
-            assertEquals(1, runBlocking { files.list("/Books") }.size)
+            assertEquals(
+                setOf("a.epub", "big.bin"),
+                runBlocking { files.list("/Books") }.map { it.name }.toSet(),
+            )
         }
     }
 
