@@ -178,6 +178,12 @@
     <string name="fetch_getting">Getting the book from %1$s</string>
     <string name="fetch_progress">%1$s of %2$s · %3$d%%</string>
     <string name="fetch_try_again">Try again</string>
+    <string name="server_refused">%s turned kendai away</string>
+    <!-- Board 10.3: a server out of reach. %s is why, as the reader says it. -->
+    <string name="library_kept_still_open">%s Books kept offline still open.</string>
+    <string name="library_kept_offline">Kept offline</string>
+    <!-- Said of the tab of a server out of reach, which has a dot on it. -->
+    <string name="library_out_of_reach">Out of reach</string>
     <string name="fetch_edit_server">Edit server</string>
     <string name="fetch_out_of_reach_title">Can\'t reach %1$s</string>
     <string name="fetch_out_of_reach_body">It didn\'t answer. If you\'re away from home, check that Tailscale is on.</string>
@@ -585,7 +591,6 @@
         <item quantity="other">%d couldn\'t be kept</item>
     </plurals>
     <string name="job_keep_out_of_reach">Couldn\'t reach %s</string>
-    <string name="job_keep_refused">%s turned kendai away</string>
     <string name="job_keep_locked">%s won\'t let kendai read it</string>
     <string name="job_keep_unreadable">%s couldn\'t read it</string>
     <string name="job_keep_server_gone">%s isn\'t one of kendai\'s servers any more</string>

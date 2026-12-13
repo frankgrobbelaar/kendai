@@ -1,7 +1,9 @@
 package io.github.frankgrobbelaar.kendai.library
 
 import android.util.Log
+import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
+import io.github.frankgrobbelaar.kendai.books.failureOf
 import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
@@ -44,10 +46,10 @@ data class Looks(
     /** The look that couldn't finish, until one through the servers it was looking at does. */
     val failed: FailedLook? = null,
     /**
-     * The servers the last look through each found out of reach, or stopped answering, until a look
-     * reaches it.
+     * The servers the last look through each found out of reach, or stopped answering, and why,
+     * until a look reaches it.
      */
-    val outOfReach: Set<String> = emptySet(),
+    val outOfReach: Map<String, FetchFailure> = emptyMap(),
 )
 
 /**
@@ -199,7 +201,10 @@ class Library(
     private suspend fun forgetUnheld() {
         val held = withContext(io) { serversOf(dao.folderList()) }
         state.update {
-            it.copy(failed = it.failed?.within(held), outOfReach = it.outOfReach intersect held)
+            it.copy(
+                failed = it.failed?.within(held),
+                outOfReach = it.outOfReach.filterKeys { server -> server in held },
+            )
         }
     }
 
@@ -269,7 +274,8 @@ class Library(
                 finding = null,
                 failed =
                     looks.failed?.within(look.held)?.takeUnless { servers.containsAll(it.servers) },
-                outOfReach = (looks.outOfReach - servers + look.outOfReach) intersect look.held,
+                outOfReach =
+                    (looks.outOfReach - servers + look.outOfReach).filterKeys { it in look.held },
             )
         }
     }
@@ -309,7 +315,7 @@ class Library(
                 // A server that can't be reached isn't asked again this time.
                 if (server in look.outOfReach) null else files.idOf(folder)
             } catch (e: FileSystemException) {
-                if (server != null && e.meansOutOfReach) look.outOfReach += server
+                if (server != null && e.meansOutOfReach) look.outOfReach[server] = failureOf(e)
                 null
             }
         // One its server can't identify is known by its path there, as the folders in it are.
@@ -338,7 +344,7 @@ class Library(
                 // Out of reach for now, such as an SD card taken out or a server switched off:
                 // keep what it held. A server that can't be reached isn't asked again this time.
                 look.unread += "$path/"
-                if (server != null && e.meansOutOfReach) look.outOfReach += server
+                if (server != null && e.meansOutOfReach) look.outOfReach[server] = failureOf(e)
                 return
             }
         // A loop the server doesn't show as a link holds what the folder it leads back to does.
@@ -404,10 +410,12 @@ class Library(
             // Gone or locked since it was listed, a read that failed, or the connection lost. It's
             // read again next time, and until then it keeps what was known of it; a lost connection
             // keeps the server's other books for then too.
-            if (server != null && ahead?.dropped != null) look.outOfReach += server
+            if (server != null && ahead?.dropped != null) {
+                look.outOfReach[server] = FetchFailure.OutOfReach
+            }
         } catch (e: FileSystemException) {
             // Couldn't be opened: the same.
-            if (server != null && e.meansOutOfReach) look.outOfReach += server
+            if (server != null && e.meansOutOfReach) look.outOfReach[server] = failureOf(e)
         }
     }
 
@@ -482,8 +490,10 @@ class Library(
         val unread = mutableSetOf<String>()
         var new = 0
 
-        /** Servers out of reach or stopped answering, whose other folders and books wait. */
-        val outOfReach = mutableSetOf<String>()
+        /**
+         * Servers out of reach or stopped answering, and why, whose other folders and books wait.
+         */
+        val outOfReach = mutableMapOf<String, FetchFailure>()
 
         /** Servers with PDFs left to read once the reader has closed every PDF. */
         val waitingForPdfs = mutableSetOf<String>()

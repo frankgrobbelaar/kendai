@@ -193,7 +193,7 @@ private fun countOf(copies: List<ShelvedBook>): BookCount {
     return BookCount(books.size, books.map { it.kind }.distinct().singleOrNull())
 }
 
-private fun orderOf(sort: SortBy): Comparator<BookItem> =
+internal fun orderOf(sort: SortBy): Comparator<BookItem> =
     when (sort) {
         SortBy.Title -> compareBy(NaturalOrder) { it.title }
         // Books without an author go last.

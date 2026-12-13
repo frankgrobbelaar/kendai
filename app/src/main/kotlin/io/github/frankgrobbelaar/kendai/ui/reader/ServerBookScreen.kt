@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -38,12 +37,13 @@ import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
-import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
 import io.github.frankgrobbelaar.kendai.ui.kit.RuleButton
 import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
+import io.github.frankgrobbelaar.kendai.ui.servers.TryAgainOrEdit
+import io.github.frankgrobbelaar.kendai.ui.servers.refusalOf
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiDark
 import kotlinx.coroutines.delay
 
@@ -213,24 +213,8 @@ private fun NotFetched(
         body = body,
         modifier = modifier,
         iconTint = MaterialTheme.colorScheme.primary,
-        action = if (retry == null && edit == null) null else ({ FetchActions(retry, edit) }),
+        action = if (retry == null && edit == null) null else ({ TryAgainOrEdit(retry, edit) }),
     )
-}
-
-/** Try again and Edit server side by side, as on board 10.3; either alone is the main action. */
-@Composable
-private fun FetchActions(onRetry: (() -> Unit)?, onEdit: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val editServer = stringResource(R.string.fetch_edit_server)
-        if (onRetry != null) {
-            InkButton(stringResource(R.string.fetch_try_again), onRetry, Modifier.weight(1f))
-        }
-        when {
-            onEdit == null -> Unit
-            onRetry == null -> InkButton(editServer, onEdit, Modifier.weight(1f))
-            else -> RuleButton(editServer, onEdit, Modifier.weight(1f))
-        }
-    }
 }
 
 private fun iconFor(why: FetchFailure): ImageVector =
@@ -263,24 +247,6 @@ private fun wordsFor(why: FetchFailure, server: Server?, name: String): Pair<Str
             stringResource(R.string.reader_no_space_title) to
                 stringResource(R.string.fetch_no_room_body, name, on)
         else -> stringResource(R.string.fetch_refused_title, on) to refusalOf(why, server, name)
-    }
-}
-
-/** What went wrong, in Settings' own words where it has them. */
-@Composable
-private fun refusalOf(why: FetchFailure, server: Server?, name: String): String {
-    val on = server?.name.orEmpty()
-    return when (why) {
-        FetchFailure.LoginRefused -> stringResource(R.string.fail_login, on)
-        FetchFailure.GuestRefused -> stringResource(R.string.fail_guest, on)
-        FetchFailure.BadKey -> stringResource(R.string.fail_bad_key)
-        FetchFailure.SecurityKey -> stringResource(R.string.fail_security_key)
-        FetchFailure.Incompatible -> stringResource(R.string.fail_incompatible, on)
-        FetchFailure.ShareMissing ->
-            stringResource(R.string.fail_share, server?.share.orEmpty(), on)
-        FetchFailure.KeyUnknown -> stringResource(R.string.fetch_key_unknown_body, on)
-        FetchFailure.Locked -> stringResource(R.string.fail_locked, on)
-        else -> stringResource(R.string.fetch_unreadable_body, on, name)
     }
 }
 

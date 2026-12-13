@@ -165,7 +165,7 @@ object JobWords {
             FetchFailure.Unreadable -> resources.getString(R.string.job_keep_unreadable, from)
             FetchFailure.ServerGone -> resources.getString(R.string.job_keep_server_gone, from)
             FetchFailure.KeyChanged -> resources.getString(R.string.key_changed_title, from)
-            else -> resources.getString(R.string.job_keep_refused, from)
+            else -> resources.getString(R.string.server_refused, from)
         }
 
     /** What went wrong with a book, in a few words. */

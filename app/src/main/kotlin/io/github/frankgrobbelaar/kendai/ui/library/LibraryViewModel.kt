@@ -13,6 +13,7 @@ import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.SortBy
+import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.isServerTop
@@ -88,6 +89,10 @@ data class LibraryUiState(
     val lookFailed: LookFailed? = null,
     /** Where the library's folders are, a tab each in the folder view. */
     val places: List<Place> = emptyList(),
+    /** The servers the last look through each couldn't reach, and why. */
+    val outOfReach: Map<String, FetchFailure> = emptyMap(),
+    /** The server the folder view shows, while it's out of reach, with its books kept offline. */
+    val unreached: Unreached? = null,
 ) {
     /** The place the folder view shows, with what it shows of it, so they're never out of step. */
     val place: Place
@@ -100,6 +105,30 @@ data class LibraryUiState(
                 LibraryView.Home -> recent.orEmpty()
                 LibraryView.Folders -> shelf?.books.orEmpty()
             }
+}
+
+/**
+ * A [server] the last look couldn't reach, [why], and its books [kept] offline, which still open
+ * from this phone's own copy.
+ */
+@Immutable data class Unreached(val server: Server, val why: FetchFailure, val kept: List<BookItem>)
+
+/** The servers out of reach and [why], with the books [kept] offline from each, by server id. */
+private class Reach(
+    val why: Map<String, FetchFailure>,
+    val servers: Map<String, Server>,
+    val kept: Map<String, List<BookItem>>,
+)
+
+/** This state with the servers out of reach, and the one its folder view shows, if it's one. */
+private fun LibraryUiState.reaching(reach: Reach): LibraryUiState {
+    val id = place.serverId
+    val server = id?.let(reach.servers::get)
+    val why = id?.let(reach.why::get)
+    val unreached =
+        if (server == null || why == null) null
+        else Unreached(server, why, reach.kept[id].orEmpty().sortedWith(orderOf(folders.sort)))
+    return copy(outOfReach = reach.why, unreached = unreached)
 }
 
 /** The server called [name], just added, with the [books] found on it so far. */
@@ -124,7 +153,7 @@ private data class Wrong(val failed: FailedLook?, val outOfReach: Set<String>)
 /** What went wrong in [looks], or null if nothing did. */
 private fun wrongOf(looks: Looks): Wrong? =
     if (looks.failed == null && looks.outOfReach.isEmpty()) null
-    else Wrong(looks.failed, looks.outOfReach)
+    else Wrong(looks.failed, looks.outOfReach.keys)
 
 /**
  * What went wrong looking for books, as Home says it: a look that couldn't finish, named after its
@@ -178,6 +207,26 @@ class LibraryViewModel(
                 places,
                 places.find { it.serverId == id } ?: places.firstOrNull() ?: Place.Device,
             )
+        }
+
+    // The servers out of reach, and the books kept offline from each, which still open.
+    private val reach =
+        combine(
+            library.looks.map { it.outOfReach }.distinctUntilChanged(),
+            serverList,
+            library.shelved,
+            offline.fingerprints,
+        ) { why, servers, shelved, kept ->
+            val stranded =
+                shelved
+                    .filter { serverIdOf(it.path) in why && it.book.fingerprint in kept }
+                    .groupBy { serverIdOf(it.path).orEmpty() }
+                    .mapValues { (_, books) ->
+                        books
+                            .distinctBy { it.book.fingerprint }
+                            .map { itemOf(it, library::coverOf, null) }
+                    }
+            Reach(why, servers.filter { it.id in why }.associateBy { it.id }, stranded)
         }
 
     // The books kept offline, and those on their way in a job keeping them, by their fingerprints.
@@ -288,6 +337,7 @@ class LibraryViewModel(
             }
             .combine(placed) { state, placed -> state.copy(places = placed.places) }
             .combine(keeping) { state, (kept, coming) -> state.withOffline(kept, coming) }
+            .combine(reach) { state, reach -> state.reaching(reach) }
             .flowOn(compute)
             .stateIn(
                 viewModelScope,
@@ -436,7 +486,7 @@ class LibraryViewModel(
      */
     fun retryLook() {
         val looks = library.looks.value
-        ask(looks.failed?.servers.orEmpty() + looks.outOfReach)
+        ask(looks.failed?.servers.orEmpty() + looks.outOfReach.keys)
     }
 
     /**

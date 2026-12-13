@@ -751,7 +751,11 @@ second `FetchedBooks`), until the user frees its room.
   kendai couldn't finish looking through the server, or for books, with Try again, until a look
   through the servers it was looking at finishes; it still answers those waiting for it, and the
   next one runs. One that leaves a server out of reach says so the same way, "Can't
-  reach NAS", as the design's board 10.3 words it, until a look reaches it. Neither is said of a
+  reach NAS", as the design's board 10.3 words it, until a look reaches it. The library keeps why
+  for each server (`Looks.outOfReach`): it didn't answer, turned kendai away, or its key changed,
+  in the reader's words. Its tab in the folder view has a dot, and the tab shows board 10.3's card
+  with Try again (a look through it) and Edit server, over the books kept offline from it, which
+  still open, rather than folders whose books can't be fetched. Neither is said of a
   server once the library holds none of its folders, as there's nothing on it to look through. A
   look's progress and how the looks went are one state (`Library.looks`), which changes as one, so
   Home never shows a look done with what went wrong before it; a look is under way from when it's

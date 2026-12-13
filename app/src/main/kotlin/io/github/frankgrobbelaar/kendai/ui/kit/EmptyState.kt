@@ -42,20 +42,7 @@ fun EmptyState(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier =
-                Modifier.size(72.dp)
-                    .background(colors.surfaceContainer, WashiCorners.Tile)
-                    .border(Washi.ruleWidth, colors.outlineVariant, WashiCorners.Tile),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(32.dp),
-            )
-        }
+        IconTile(icon, tint = iconTint)
         Spacer(Modifier.height(16.dp))
         Text(
             text = title,
@@ -73,5 +60,25 @@ fun EmptyState(
             Spacer(Modifier.height(24.dp))
             action()
         }
+    }
+}
+
+/** [icon] on a 72 dp tile, as empty states and board 10.3's card show it. */
+@Composable
+fun IconTile(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier =
+            modifier
+                .size(72.dp)
+                .background(colors.surfaceContainer, WashiCorners.Tile)
+                .border(Washi.ruleWidth, colors.outlineVariant, WashiCorners.Tile),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(32.dp))
     }
 }

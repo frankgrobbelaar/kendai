@@ -330,6 +330,7 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
                     history.open(ReadBook(it.fingerprint, it.path, it.title), from = LibraryHome)
                 },
                 onAddServer = crossings.onAddServer,
+                onEditServer = crossings.onEditServer,
                 addedServer = crossings.addedServer(),
                 onAnnounce = crossings.onAnnounce,
             )

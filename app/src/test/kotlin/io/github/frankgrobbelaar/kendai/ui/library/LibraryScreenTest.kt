@@ -19,10 +19,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
+import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.Finding
+import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +41,8 @@ class LibraryScreenTest {
     @get:Rule val compose = createComposeRule()
 
     private val nas = Place.OnServer("nas", "NAS")
+    private val server =
+        Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
     private val picked = mutableListOf<Place>()
 
     private fun show(
@@ -224,7 +228,55 @@ class LibraryScreenTest {
         compose.onNodeWithContentDescription("Can't reach 2 servers").assertExists()
     }
 
+    @Test
+    fun `a server out of reach says why on its tab, over the books kept offline from it`() {
+        var retried = false
+        var edited: Server? = null
+        val kept = book(1).copy(path = "server:nas/Books/Book 1.epub")
+        show(
+            {
+                LibraryUiState(
+                    view = LibraryView.Folders,
+                    places = listOf(Place.Device, nas),
+                    shelf = Shelf(place = nas),
+                    outOfReach = mapOf("nas" to FetchFailure.OutOfReach),
+                    unreached = Unreached(server, FetchFailure.OutOfReach, listOf(kept)),
+                )
+            },
+            servers = ServerActions({}, {}, {}, {}, { retried = true }, {}, { edited = it }),
+        )
+
+        compose.onNodeWithContentDescription("Out of reach").assertExists()
+        compose.onNodeWithText("Can't reach NAS").assertExists()
+        compose.onNodeWithText("$NO_ANSWER Books kept offline still open.").assertExists()
+        compose.onNodeWithText("Kept offline").assertExists()
+        compose.onNodeWithText("Book 1").assertExists()
+        compose.onNodeWithText("Try again").performClick()
+        compose.onNodeWithText("Edit server").performClick()
+        assertTrue(retried)
+        assertEquals(server, edited)
+    }
+
+    @Test
+    fun `a server that turns kendai away says so, with no books kept offline to show`() {
+        show({
+            LibraryUiState(
+                view = LibraryView.Folders,
+                places = listOf(Place.Device, nas),
+                shelf = Shelf(place = nas),
+                outOfReach = mapOf("nas" to FetchFailure.LoginRefused),
+                unreached = Unreached(server, FetchFailure.LoginRefused, emptyList()),
+            )
+        })
+
+        compose.onNodeWithText("NAS turned kendai away").assertExists()
+        compose.onNodeWithText("Kept offline").assertDoesNotExist()
+        compose.onNodeWithText("Edit server").assertExists()
+    }
+
     private companion object {
+        const val NO_ANSWER =
+            "It didn't answer. If you're away from home, check that Tailscale is on."
         const val BOOKS = 30
         const val OFFER = "Read books from your NAS or another computer, at home or over Tailscale."
     }

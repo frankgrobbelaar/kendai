@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.SortBy
+import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FakeServer
@@ -490,6 +491,33 @@ class LibraryViewModelTest {
             assertEquals(OfflineChoice(free = listOf(nemo)), kept)
             screen.freeOffline()
             offline.fingerprints.first { it.isEmpty() }
+        }
+
+    @Test
+    fun `a server out of reach says why on its tab, with the books kept offline from it`() =
+        runTest {
+            servers.save(nas, Secret())
+            onNas("/Comics/Nemo.epub", "Little Nemo")
+            onNas("/Comics/Kokoro.epub", "Kokoro")
+            val screen = libraryScreen()
+            library.addFolders(listOf("server:nas/Comics"))
+            library.lookSoon(setOf("nas")).await()
+            offline.fetch("server:nas/Comics/Nemo.epub").close()
+            screen.show(LibraryView.Folders)
+            screen.showPlace(Place.OnServer("nas", "NAS"))
+            nasFiles.reachable = false
+
+            screen.refresh()
+
+            val state = screen.state.first { it.unreached != null }
+            assertEquals(mapOf("nas" to FetchFailure.OutOfReach), state.outOfReach)
+            assertEquals(nas, state.unreached?.server)
+            assertEquals(FetchFailure.OutOfReach, state.unreached?.why)
+            assertEquals(listOf("Little Nemo"), state.unreached?.kept?.map { it.title })
+
+            nasFiles.reachable = true
+            screen.retryLook()
+            screen.state.first { it.unreached == null && it.outOfReach.isEmpty() }
         }
 
     @Test

@@ -1,9 +1,11 @@
 package io.github.frankgrobbelaar.kendai.library
 
 import androidx.room.Room
+import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
@@ -156,16 +158,30 @@ class ServerLibraryTest {
             nas.reachable = false
 
             library.lookSoon(setOf("nas")).await()
-            assertEquals(setOf("nas"), library.looks.value.outOfReach)
+            assertEquals(mapOf("nas" to FetchFailure.OutOfReach), library.looks.value.outOfReach)
             assertEquals(setOf("server:nas/Books/Moby-Dick.epub"), library.shelvedPaths())
             // A look at the device alone doesn't say it's back.
             library.lookSoon().await()
-            assertEquals(setOf("nas"), library.looks.value.outOfReach)
+            assertEquals(mapOf("nas" to FetchFailure.OutOfReach), library.looks.value.outOfReach)
 
             nas.reachable = true
             library.lookSoon(setOf("nas")).await()
-            assertEquals(emptySet<String>(), library.looks.value.outOfReach)
+            assertEquals(emptyMap<String, FetchFailure>(), library.looks.value.outOfReach)
         }
+
+    @Test
+    fun `a server that turns kendai away is said to be out of reach, and why`() = runTest {
+        book("/Books/Moby-Dick.epub")
+        val library = library()
+        library.addFolders(listOf("server:nas/Books"))
+        library.lookSoon(setOf("nas")).await()
+        nas.bug = FileSystemException.AuthFailed("nas")
+
+        library.lookSoon(setOf("nas")).await()
+
+        assertEquals(mapOf("nas" to FetchFailure.LoginRefused), library.looks.value.outOfReach)
+        assertEquals(setOf("server:nas/Books/Moby-Dick.epub"), library.shelvedPaths())
+    }
 
     @Test
     fun `a server out of reach isn't said to be once the library holds none of its folders`() =
@@ -175,14 +191,14 @@ class ServerLibraryTest {
             library.addFolders(listOf("server:nas/Books"))
             nas.reachable = false
             library.lookSoon(setOf("nas")).await()
-            assertEquals(setOf("nas"), library.looks.value.outOfReach)
+            assertEquals(mapOf("nas" to FetchFailure.OutOfReach), library.looks.value.outOfReach)
 
             library.removeFolder("server:nas/Books")
-            assertEquals(emptySet<String>(), library.looks.value.outOfReach)
+            assertEquals(emptyMap<String, FetchFailure>(), library.looks.value.outOfReach)
 
             // Nor once the look that follows is done.
             library.lookSoon().await()
-            assertEquals(emptySet<String>(), library.looks.value.outOfReach)
+            assertEquals(emptyMap<String, FetchFailure>(), library.looks.value.outOfReach)
         }
 
     @Test
@@ -202,7 +218,7 @@ class ServerLibraryTest {
             library.lookSoon().await()
 
             assertEquals(listOf("/Books"), nas.listed)
-            assertEquals(emptySet<String>(), library.looks.value.outOfReach)
+            assertEquals(emptyMap<String, FetchFailure>(), library.looks.value.outOfReach)
         }
 
     @Test

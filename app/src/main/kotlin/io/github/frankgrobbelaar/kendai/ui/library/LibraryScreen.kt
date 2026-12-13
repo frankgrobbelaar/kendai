@@ -35,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,6 +70,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -78,18 +80,23 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.SortBy
+import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.files.openAllFilesAccess
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.BookTile
 import io.github.frankgrobbelaar.kendai.ui.kit.Chips
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
+import io.github.frankgrobbelaar.kendai.ui.kit.IconTile
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
+import io.github.frankgrobbelaar.kendai.ui.servers.TryAgainOrEdit
+import io.github.frankgrobbelaar.kendai.ui.servers.refusalOf
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 import kotlinx.coroutines.delay
@@ -100,6 +107,7 @@ fun LibraryRoute(
     onOpenBook: (BookItem) -> Unit,
     onAddServer: () -> Unit,
     modifier: Modifier = Modifier,
+    onEditServer: (Server) -> Unit = {},
     /** A server just added, whose books the library says it's finding, until it has. */
     addedServer: String? = null,
     onAnnounce: () -> Unit = {},
@@ -148,6 +156,7 @@ fun LibraryRoute(
                 onViewAdded = viewModel::viewAdded,
                 onRetryLook = viewModel::retryLook,
                 onShowLookFailed = viewModel::showLookFailed,
+                onEdit = onEditServer,
             ),
         onConvert = { into ->
             notifying()
@@ -446,7 +455,7 @@ private fun Views(
                 saved.SaveableStateProvider(
                     "folders/${state.place.serverId}/${state.shelf?.folder}"
                 ) {
-                    Folders(state, taps, folderTaps)
+                    Folders(state, taps, folderTaps, servers)
                 }
         }
     }
@@ -515,9 +524,9 @@ private fun Home(
 }
 
 /**
- * What can be done about servers from the library: add one, or not now, the one added, and a look
- * that couldn't finish, which is said for as many milliseconds as [onShowLookFailed] is told as it
- * first shows.
+ * What can be done about servers from the library: add one, or not now, the one added, a look that
+ * couldn't finish, which is said for as many milliseconds as [onShowLookFailed] is told as it first
+ * shows, and editing one out of reach.
  */
 class ServerActions(
     val onAdd: () -> Unit,
@@ -526,6 +535,7 @@ class ServerActions(
     val onViewAdded: () -> Unit,
     val onRetryLook: () -> Unit,
     val onShowLookFailed: (millis: Long) -> Unit,
+    val onEdit: (Server) -> Unit = {},
 )
 
 /**
@@ -758,13 +768,21 @@ private fun Folders(
     state: LibraryUiState,
     taps: BookTaps,
     folderTaps: FolderTaps,
+    servers: ServerActions,
     modifier: Modifier = Modifier,
 ) {
     val shelf = state.shelf ?: return
     val select = stringResource(R.string.select)
     val onOpenFolder = folderTaps.onOpenFolder
     Column(modifier.fillMaxSize()) {
-        Places(state.places, state.place, folderTaps.onPlace)
+        Places(state.places, state.place, state.outOfReach.keys, folderTaps.onPlace)
+        val unreached = state.unreached
+        if (unreached != null) {
+            Unreachable(unreached, servers) { book ->
+                BookRow(book, Modifier.taps(taps, book, state.selectionOf(book), select))
+            }
+            return@Column
+        }
         Crumbs(placeName(state.place), shelf, onOpenFolder)
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 96.dp),
@@ -831,14 +849,99 @@ private fun LazyGridScope.books(
 }
 
 /**
+ * A server out of reach, as on board 10.3: why, with Try again and Edit server, over its books kept
+ * offline, which still open, each a [row].
+ */
+@Composable
+private fun Unreachable(
+    unreached: Unreached,
+    servers: ServerActions,
+    modifier: Modifier = Modifier,
+    row: @Composable (BookItem) -> Unit,
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
+    ) {
+        item(key = "why") {
+            WhyUnreachable(unreached, servers.onRetryLook, { servers.onEdit(unreached.server) })
+        }
+        if (unreached.kept.isNotEmpty()) {
+            item(key = "kept") {
+                Section(stringResource(R.string.library_kept_offline), Modifier.padding(top = 8.dp))
+            }
+            items(unreached.kept, key = { "book/${it.path}" }) { row(it) }
+        }
+    }
+}
+
+/** Why a server can't be reached, its words as the reader's, on a hairline, with what to try. */
+@Composable
+private fun WhyUnreachable(
+    unreached: Unreached,
+    onRetry: () -> Unit,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val rule = colors.outlineVariant
+    val width = Washi.ruleWidth
+    val on = unreached.server.name
+    val (title, body) =
+        when (unreached.why) {
+            FetchFailure.OutOfReach ->
+                stringResource(R.string.fetch_out_of_reach_title, on) to
+                    stringResource(R.string.fetch_out_of_reach_body)
+            FetchFailure.KeyChanged ->
+                stringResource(R.string.key_changed_title, on) to
+                    stringResource(R.string.key_changed_body)
+            else ->
+                stringResource(R.string.server_refused, on) to
+                    refusalOf(unreached.why, unreached.server, name = "")
+        }
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    val y = size.height - width.toPx() / 2
+                    drawLine(rule, Offset(0f, y), Offset(size.width, y), width.toPx())
+                }
+                .padding(top = 24.dp, bottom = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val icon =
+            if (unreached.why == FetchFailure.OutOfReach) KendaiIcons.NasOff else KendaiIcons.Nas
+        IconTile(icon, tint = colors.primary)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        Text(
+            text =
+                if (unreached.kept.isEmpty()) body
+                else stringResource(R.string.library_kept_still_open, body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        TryAgainOrEdit(onRetry, onEdit, Modifier.padding(top = 16.dp))
+    }
+}
+
+/**
  * Where the library's folders are, a tab each, as on the design's folders board: the device, then
- * each server, named as it is now. The one [shown] has a seal rule under it, and they sit on a
- * hairline.
+ * each server, named as it is now. The one [shown] has a seal rule under it, they sit on a
+ * hairline, and a server [unreachable] has a seal dot, as on board 10.3.
  */
 @Composable
 private fun Places(
     places: List<Place>,
     shown: Place,
+    unreachable: Set<String>,
     onPlace: (Place) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -859,13 +962,10 @@ private fun Places(
                 .padding(start = 20.dp, end = 20.dp, top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
+        val outOfReach = stringResource(R.string.library_out_of_reach)
         places.forEach { place ->
             val selected = place.serverId == shown.serverId
-            Text(
-                text = placeName(place),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+            Row(
                 modifier =
                     Modifier.selectable(
                             selected = selected,
@@ -879,7 +979,23 @@ private fun Places(
                             }
                         }
                         .padding(top = 8.dp, bottom = 10.dp),
-            )
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = placeName(place),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                )
+                if (place.serverId in unreachable) {
+                    Box(
+                        Modifier.size(6.dp).background(seal, CircleShape).semantics {
+                            contentDescription = outOfReach
+                        }
+                    )
+                }
+            }
         }
     }
 }
