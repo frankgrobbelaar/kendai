@@ -23,6 +23,7 @@ import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.Searched
 import io.github.frankgrobbelaar.kendai.books.SectionsFrom
+import io.github.frankgrobbelaar.kendai.books.hasWords
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.places.Bookmark

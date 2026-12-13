@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.LONGEST_LINE
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.SampleGuides
+import io.github.frankgrobbelaar.kendai.books.hasWords
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals

@@ -902,6 +902,27 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   - **The rest of the page reader.** The read-aloud bar takes the footer's place under the pages,
     which keep room for it, and the bars go as reading starts. A page PDFium can't open has nothing
     on it to read.
+- **Guides** are read by the same speech reader, from a publication made in memory of the guide's
+  lines (`SpokenGuide`): its lines in parts of XHTML, each made as the speech reader comes to it.
+  The speech reader reads a part whole before it goes on into it, and finds the part each word is
+  in by going through them from the first, so a part holds 400 lines or 32 KB at most, about ten
+  screens, and the next one is read ahead in the background, which a jump or a stop cancels. A part
+  ends after a blank line near its end where there's one, so a paragraph isn't split between two;
+  where there isn't, as in a guide without line breaks, a sentence running over a part's edge is
+  read in two. Lines without words, as rules, blank lines and pictures drawn in symbols, aren't
+  read, and the lines with words make paragraphs, as a guide's lines are wrapped to its width: a
+  line carries on the one before if it starts in lower case, or, if neither has gaps between
+  columns, as a table's or the contents' dots, if the one before is full, three quarters of its
+  paragraph's width or more, rather than short, as a heading's or a list's line is. A paragraph is
+  as wide as its longest line, or half the guide at least, so a part wrapped narrower than the rest
+  runs on too, and in a guide without line breaks, whose lines are chunks of 4 KB or so, sentences
+  run on across them. Each paragraph is split into sentences as the speech reader splits them, a
+  long one in pieces of 500 letters at most, broken at a space, as the speech engine can't say more
+  than a few thousand at once. Each sentence is a paragraph of its part's XHTML, whose id names the
+  line and letter it starts at, so the speech reader can start at any sentence and kendai knows the
+  one it reads first; and each start and jump is a turn, which every id names too, so a sentence
+  Readium says it read before a jump isn't taken for one read since. The sentences of the four parts
+  read lately are kept. A guide doesn't say its language, so it's read in the phone's.
 - **The rest of the reader.** A jump, from the contents or the slider, holds the voice and reads on
   from the page it lands on. Leaving the book stops reading. The volume keys set the volume while a
   book is read, rather than turning pages, and a sleep timer pauses it after 15 to 60 minutes,

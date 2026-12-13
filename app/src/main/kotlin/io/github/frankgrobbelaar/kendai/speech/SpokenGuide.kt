@@ -1,0 +1,506 @@
+@file:OptIn(ExperimentalReadiumApi::class)
+
+package io.github.frankgrobbelaar.kendai.speech
+
+import android.util.Log
+import android.util.LruCache
+import io.github.frankgrobbelaar.kendai.books.Guide
+import io.github.frankgrobbelaar.kendai.books.GuideIndex
+import io.github.frankgrobbelaar.kendai.books.hasWords
+import io.github.frankgrobbelaar.kendai.convert.escape
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.publication.LocalizedString
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.Manifest
+import org.readium.r2.shared.publication.Metadata
+import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.html.cssSelector
+import org.readium.r2.shared.publication.services.content.Content
+import org.readium.r2.shared.publication.services.content.ContentService
+import org.readium.r2.shared.publication.services.content.DefaultContentService
+import org.readium.r2.shared.publication.services.content.iterators.HtmlResourceContentIterator
+import org.readium.r2.shared.util.Try
+import org.readium.r2.shared.util.Url
+import org.readium.r2.shared.util.data.Container
+import org.readium.r2.shared.util.mediatype.MediaType
+import org.readium.r2.shared.util.resource.Resource
+import org.readium.r2.shared.util.resource.StringResource
+import org.readium.r2.shared.util.tokenizer.DefaultTextContentTokenizer
+import org.readium.r2.shared.util.tokenizer.TextTokenizer
+import org.readium.r2.shared.util.tokenizer.TextUnit
+
+/**
+ * A sentence of a guide being read aloud: from [column] of [line] until [endColumn] of [endLine],
+ * counting lines and the letters of each from 0.
+ */
+data class GuideSentence(val line: Int, val column: Int, val endLine: Int, val endColumn: Int) {
+    /**
+     * Whether the sentence ends after [column] of [line], so it holds that letter or is past it.
+     */
+    fun endsAfter(line: Int, column: Int): Boolean =
+        endLine > line || endLine == line && endColumn > column
+}
+
+/**
+ * A plain-text guide as read-aloud reads it: a [publication] whose reading order is the guide's
+ * lines, in parts of XHTML holding their sentences, each made only once it's read, as a PDF's pages
+ * are. Readium's speech reader then reads the guide as it reads a book, saying where each sentence
+ * is, so kendai's read-aloud reads it as it reads a book ([ReadAloud]): its voices, its controls
+ * and its notification, where [title] names it. A guide doesn't say its language, so it's read in
+ * the phone's.
+ *
+ * A guide's lines are wrapped to its width, so a sentence runs on from one line to the next, and in
+ * a guide without line breaks, from one chunk of it to the next ([sentencesIn]). Lines without
+ * words, as rules, blank lines and pictures drawn in symbols are, aren't read.
+ *
+ * For each word it says, the speech reader finds the part it's in by going through the parts from
+ * the first, and it reads a part whole before it goes on into it, the voice waiting meanwhile. So a
+ * part holds [MOST_PART_LINES] lines or [MOST_PART_BYTES] of the guide at most, about ten screens,
+ * ending after a blank line where there's one near its end, so a paragraph isn't split between two;
+ * and as each part is first read, the next one is read in the background.
+ *
+ * Each sentence is a paragraph of its part, as Readium's speech reader starts only at a paragraph,
+ * whose id says where in the guide it starts: so reading can start at any sentence, as Back does,
+ * and the reader knows the sentence it reads first, which the speech reader doesn't say it reads.
+ * Each start and each jump is a turn ([newTurn]), from which the speech reader reads the guide
+ * afresh, every sentence's id saying that turn: the speech reader can say where it read on to after
+ * it was sent somewhere else, so a sentence from an earlier turn isn't found ([sentenceOn]).
+ */
+internal class SpokenGuide(
+    private val index: GuideIndex,
+    title: String,
+    /** Reads the guide's lines from the first until the second, counting from 0. */
+    private val read: suspend (from: Int, to: Int) -> List<String>,
+) {
+    constructor(guide: Guide, title: String) : this(guide.index, title, guide::lines)
+
+    /** The first line of each part, and then the guide's line count. */
+    private val partStarts = partsOf(index)
+
+    private val parts: List<Url> =
+        List(partStarts.size - 1) { checkNotNull(Url("part-${it + 1}.xhtml")) }
+
+    /** The sentences of the parts read lately, as a part is read again to find each sentence. */
+    private val spokenParts = LruCache<Int, List<Said>>(KEPT_PARTS)
+
+    /** Reads one part at a time, so a part being read ahead isn't read twice. */
+    private val reading = Mutex()
+
+    /** Whether reading stopped: every part is empty then. */
+    @Volatile private var stopped = false
+
+    /** How many times reading started, jumped or stopped ([newTurn]). */
+    @Volatile private var turn = 0
+
+    /** Where the part after the one being read is read ahead ([Parts]). */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** The part being read ahead, if one is. */
+    @Volatile private var readingAhead: Job? = null
+
+    val publication =
+        Publication(
+            manifest =
+                Manifest(
+                    metadata = Metadata(localizedTitle = LocalizedString(title)),
+                    readingOrder = parts.map { Link(it, mediaType = MediaType.XHTML) },
+                ),
+            container = Parts(from = null),
+            servicesBuilder = Publication.ServicesBuilder(content = { Starts(it) }),
+        )
+
+    /**
+     * The sentence reading starts at for [column] of [line], both counting from 0: the one holding
+     * that letter, which can start on a line before, or the first after it. Null if there's none to
+     * the guide's end.
+     */
+    suspend fun startAt(line: Int, column: Int = 0): GuideSentence? {
+        for (part in partOf(line) until parts.size) {
+            val found = sentencesOf(part).firstOrNull { it.where.endsAfter(line, column) }
+            if (found != null) return found.where
+        }
+        return null
+    }
+
+    /**
+     * Reading starts, or the reader jumps: a sentence the speech reader read before isn't found any
+     * more ([sentenceOn]), even one being found now, and a part read ahead for it isn't any more.
+     */
+    fun newTurn() {
+        turn++
+        readingAhead?.cancel()
+    }
+
+    /** Where the speech reader starts to read [sentence], in this turn. */
+    fun readFrom(sentence: GuideSentence): Locator {
+        stopped = false
+        val id = SentenceId(turn, sentence.line, sentence.column).id
+        return Locator(
+            href = parts[partOf(sentence.line)],
+            mediaType = MediaType.XHTML,
+            locations = Locator.Locations(otherLocations = mapOf(CSS_SELECTOR to "#$id")),
+        )
+    }
+
+    /**
+     * Reading stopped: every part is empty, so a speech reader still starting has nothing to read,
+     * and nothing read before is found.
+     */
+    fun stopReading() {
+        stopped = true
+        newTurn()
+    }
+
+    /**
+     * Where [sentence], the one Readium's speech reader is reading, is in the guide. Null if it's
+     * not one of the guide's sentences, or it's from an earlier turn than the one reading is in
+     * once it's found.
+     */
+    suspend fun sentenceOn(sentence: Locator): GuideSentence? {
+        val id = SentenceId.of(sentence) ?: return null
+        if (id.line !in 0 until index.lines) return null
+        val part = partOf(id.line)
+        if (parts[part] != sentence.href.removeFragment()) return null
+        val found =
+            sentencesOf(part)
+                .firstOrNull { it.where.line == id.line && it.where.column == id.column }
+                ?.where
+        // Looked at last, as reading can start again or jump while the part is read.
+        return found?.takeIf { id.turn == turn }
+    }
+
+    /** The part line [line] is in, counting from 0. */
+    private fun partOf(line: Int): Int {
+        val found = partStarts.binarySearch(line)
+        val part = if (found >= 0) found else -found - 2
+        return part.coerceIn(0, (parts.size - 1).coerceAtLeast(0))
+    }
+
+    /**
+     * [part]'s sentences, read from the guide unless they were lately; none if it can't be read.
+     */
+    private suspend fun sentencesOf(part: Int): List<Said> = reading.withLock {
+        spokenParts[part] ?: readPart(part)?.also { spokenParts.put(part, it) }.orEmpty()
+    }
+
+    /** [part]'s sentences, read from the guide; null if it can't be, as once it's closed. */
+    private suspend fun readPart(part: Int): List<Said>? {
+        val first = partStarts[part]
+        val lines =
+            try {
+                read(first, partStarts[part + 1])
+            } catch (e: IOException) {
+                Log.w(TAG, "Lines from ${first + 1} on can't be read aloud", e)
+                return null
+            }
+        return withContext(Dispatchers.Default) { sentencesIn(lines, first, index.columns) }
+    }
+
+    /**
+     * Readium's content of the publication from where the speech reader starts, or is sent: the
+     * parts read for it afresh ([Parts]), in the turn it started in.
+     */
+    private inner class Starts(private val context: Publication.Service.Context) : ContentService {
+        override fun content(start: Locator?): Content =
+            DefaultContentService(
+                    manifest = context.manifest,
+                    container = Parts(start?.let(SentenceId::of)),
+                    services = context.services,
+                    resourceContentIteratorFactories =
+                        listOf(HtmlResourceContentIterator.Factory()),
+                )
+                .content(start)
+    }
+
+    /**
+     * The guide's parts as Readium's speech reader reads them [from] the sentence it starts at,
+     * each made as it's read, its sentences saying the turn that start was made in, whenever
+     * they're read.
+     */
+    private inner class Parts(from: SentenceId?) : Container<Resource> {
+        private val readIn = from?.turn ?: NO_TURN
+
+        /** The last part read ahead ([readAhead]). */
+        @Volatile private var readAheadTo = -1
+
+        override val entries: Set<Url> = parts.toSet()
+
+        override fun get(url: Url): Resource? {
+            val part = parts.indexOf(url).takeIf { it >= 0 } ?: return null
+            return StringResource {
+                val sentences = if (stopped) emptyList() else sentencesOf(part)
+                readAhead(part + 1)
+                Try.success(xhtmlOf(sentences, readIn))
+            }
+        }
+
+        /**
+         * Reads [part] in the background, so the speech reader finds it read as it comes to it,
+         * rather than keeping the voice waiting while it's read; once for each part, while this
+         * start is the turn reading is in, which it isn't once reading stops.
+         */
+        private fun readAhead(part: Int) {
+            if (part >= parts.size || part <= readAheadTo || readIn != turn) return
+            readAheadTo = part
+            readingAhead?.cancel()
+            readingAhead = background.launch { sentencesOf(part) }
+        }
+
+        // The guide is the reader's to close.
+        override fun close() = Unit
+    }
+
+    /** A sentence as it's read aloud, its [text], and [where] it is in the guide. */
+    private class Said(val text: String, val where: GuideSentence)
+
+    /**
+     * A sentence as its paragraph's id names it: the [turn] its part was read in, and the [line]
+     * and [column] it starts at, counting from 0.
+     */
+    private data class SentenceId(val turn: Int, val line: Int, val column: Int) {
+        /** "t2l14c3", for a sentence starting at the fourth letter of line 15, in turn 2. */
+        val id: String
+            get() = "t${turn}l${line}c$column"
+
+        companion object {
+            private val ID = Regex("""#t(\d+)l(\d+)c(\d+)""")
+
+            /** The sentence [locator]'s CSS selector names, if it names one of a guide's. */
+            fun of(locator: Locator): SentenceId? {
+                val found = locator.locations.cssSelector?.let(ID::matchEntire) ?: return null
+                val (turn, line, column) = found.destructured
+                return SentenceId(turn.toInt(), line.toInt(), column.toInt())
+            }
+        }
+    }
+
+    /**
+     * A paragraph's text as Readium's speech reader reads it, and where each of its letters is in
+     * the guide: without zero-width spaces or soft hyphens, and with one space for each run of
+     * spaces and for each line break.
+     */
+    private class SpokenText {
+        private val text = StringBuilder()
+        private var lines = IntArray(ROOM)
+        private var columns = IntArray(ROOM)
+
+        /** Adds line [line] of the guide, whose [words] carry the paragraph on. */
+        fun add(line: Int, words: String) {
+            space(line, 0)
+            words.forEachIndexed { column, letter ->
+                when (letter) {
+                    in SPACES -> space(line, column)
+                    in UNSEEN -> Unit
+                    else -> append(letter, line, column)
+                }
+            }
+        }
+
+        /**
+         * The paragraph's sentences, as Readium's speech reader splits them with [sentences], and
+         * in [pieces] if they're too long to say at once; it starts again empty.
+         */
+        fun end(sentences: TextTokenizer): List<Said> {
+            val said =
+                sentences.tokenize(text.toString()).flatMap(::pieces).mapNotNull { piece ->
+                    val words = text.substring(piece.first, piece.last + 1)
+                    val where =
+                        GuideSentence(
+                            line = lines[piece.first],
+                            column = columns[piece.first],
+                            endLine = lines[piece.last],
+                            endColumn = columns[piece.last] + 1,
+                        )
+                    Said(words, where).takeIf { hasWords(words) }
+                }
+            text.clear()
+            return said
+        }
+
+        /**
+         * [sentence] in pieces of [MOST_LETTERS] at most, so the speech engine can say each, which
+         * it can't past a few thousand letters: broken at a space where there's one.
+         */
+        private fun pieces(sentence: IntRange): List<IntRange> = buildList {
+            var start = sentence.first
+            while (sentence.last + 1 - start > MOST_LETTERS) {
+                val space = text.lastIndexOf(' ', start + MOST_LETTERS)
+                val end =
+                    when {
+                        space > start -> space
+                        // Not between the halves of a letter outside Unicode's first plane.
+                        text[start + MOST_LETTERS - 1].isHighSurrogate() -> start + MOST_LETTERS - 1
+                        else -> start + MOST_LETTERS
+                    }
+                add(start until end)
+                start = if (end == space) end + 1 else end
+            }
+            add(start..sentence.last)
+        }
+
+        private fun space(line: Int, column: Int) {
+            if (text.isNotEmpty() && text.last() != ' ') append(' ', line, column)
+        }
+
+        private fun append(letter: Char, line: Int, column: Int) {
+            if (text.length == lines.size) {
+                lines = lines.copyOf(2 * lines.size)
+                columns = columns.copyOf(2 * columns.size)
+            }
+            lines[text.length] = line
+            columns[text.length] = column
+            text.append(letter)
+        }
+    }
+
+    companion object {
+        /**
+         * The most lines a part holds, and the most of the guide's bytes: as the speech reader
+         * reads a part whole before it's read, about ten screens of a guide.
+         */
+        const val MOST_PART_LINES = 400
+        const val MOST_PART_BYTES = 32 * 1024
+
+        /** The most letters read at once, as the speech engine says what it's given whole. */
+        const val MOST_LETTERS = 500
+
+        /** How many parts' sentences are kept: the one being read, those either side, and one. */
+        private const val KEPT_PARTS = 4
+
+        /** The turn of a sentence read from where reading didn't start, which is never found. */
+        private const val NO_TURN = -1
+
+        /** The most bytes a blank line takes, its line break. */
+        private const val BLANK_BYTES = 2
+
+        /** How many letters of a paragraph there's room for at first. */
+        private const val ROOM = 256
+
+        /** What Readium's speech reader reads as a space, and what it leaves out. */
+        private const val SPACES = " \t\n\u000C\r"
+        private const val UNSEEN = "​­"
+
+        /**
+         * A gap of spaces, or dots leading across, between the words of a line: the columns of a
+         * table, or a contents line's dots to its page.
+         */
+        private val COLUMN_GAPS = listOf("   ", "....")
+
+        /** The share of its paragraph's width a full line fills, at least. */
+        private const val FULL = 0.75
+
+        private const val TAG = "SpokenGuide"
+
+        /**
+         * The first line of each of [index]'s parts, and then its line count: each part holds as
+         * many lines as it can, up to [MOST_PART_LINES] and [MOST_PART_BYTES], but ends after the
+         * last blank line in its last quarter if there's one, so a paragraph isn't split between
+         * two parts.
+         */
+        private fun partsOf(index: GuideIndex): IntArray {
+            fun bytesOf(line: Int) = index.endOf(line) - index.startOf(line)
+            val starts = mutableListOf(0)
+            var start = 0
+            while (start < index.lines) {
+                var end = start + 1
+                var bytes = bytesOf(start)
+                while (
+                    end < index.lines &&
+                        end - start < MOST_PART_LINES &&
+                        bytes + bytesOf(end) <= MOST_PART_BYTES
+                ) {
+                    bytes += bytesOf(end++)
+                }
+                if (end < index.lines) {
+                    val lastQuarter = start + (end - start) * 3 / 4
+                    val blank =
+                        (end - 1 downTo lastQuarter).firstOrNull { bytesOf(it) <= BLANK_BYTES }
+                    if (blank != null) end = blank + 1
+                }
+                starts += end
+                start = end
+            }
+            return starts.toIntArray()
+        }
+
+        /**
+         * The sentences of a guide's [lines], the first of them line [first], in a guide [columns]
+         * wide, as they're read aloud. The lines with words, one after another, make paragraphs: a
+         * line carries on the one before if it starts in lower case, as a sentence carries on; or,
+         * if neither line has gaps between its columns, as a table's or the contents' lines do, if
+         * the line before is full, as wide as its paragraph nearly, as a paragraph wrapped to fit
+         * its width is, rather than short as a heading or a list's line is. A paragraph's width is
+         * its longest line's, or half the guide's at least, so a narrow paragraph's lines are full.
+         * Each paragraph is split into sentences as Readium's speech reader splits it.
+         */
+        private fun sentencesIn(lines: List<String>, first: Int, columns: Int): List<Said> {
+            val sentences = DefaultTextContentTokenizer(TextUnit.Sentence, language = null)
+            val paragraph = SpokenText()
+            val said = mutableListOf<Said>()
+            var start = 0
+            while (start < lines.size) {
+                if (!hasWords(lines[start])) {
+                    start++
+                    continue
+                }
+                var end = start + 1
+                while (end < lines.size && hasWords(lines[end])) end++
+                val width = maxOf(columns / 2, (start until end).maxOf { lines[it].trim().length })
+                for (line in start until end) {
+                    if (line > start && !carriesOn(lines[line - 1], lines[line], width)) {
+                        said += paragraph.end(sentences)
+                    }
+                    paragraph.add(first + line, lines[line])
+                }
+                said += paragraph.end(sentences)
+                start = end
+            }
+            return said
+        }
+
+        /**
+         * Whether [line], the line after [before] in a paragraph [width] letters wide, carries on
+         * its text ([sentencesIn]).
+         */
+        private fun carriesOn(before: String, line: String, width: Int): Boolean =
+            when {
+                line.trimStart().first().isLowerCase() -> true
+                hasColumns(before) || hasColumns(line) -> false
+                else -> before.trim().length >= width * FULL
+            }
+
+        /** Whether [line] has gaps between its columns, as a table's or the contents' lines do. */
+        private fun hasColumns(line: String): Boolean {
+            val words = line.trim()
+            return COLUMN_GAPS.any { it in words }
+        }
+
+        /**
+         * The XHTML Readium's speech reader reads for a part read in [turn]: each of its
+         * [sentences] a paragraph whose id says the turn and where the sentence starts
+         * ([SentenceId]), so a sentence's locator says which one it is. Readium unescapes the text
+         * it reads once more than an XML parser does, so ampersands are escaped twice.
+         */
+        private fun xhtmlOf(sentences: List<Said>, turn: Int): String = buildString {
+            append("""<?xml version="1.0" encoding="utf-8"?>""")
+            append(
+                """<html xmlns="http://www.w3.org/1999/xhtml"><head><title></title></head><body>"""
+            )
+            for (said in sentences) {
+                append("""<p id="${SentenceId(turn, said.where.line, said.where.column).id}">""")
+                append(escape(said.text).replace("&", "&amp;")).append("</p>")
+            }
+            append("</body></html>")
+        }
+    }
+}

@@ -295,6 +295,12 @@ internal constructor(
     }
 }
 
+/**
+ * Whether [line] says something in words: a letter or a digit at least, as a rule across the page
+ * or a picture drawn in symbols doesn't.
+ */
+internal fun hasWords(line: String): Boolean = line.any(Char::isLetterOrDigit)
+
 /** Where each of a guide's lines starts in its file, counting lines from 0. */
 internal fun interface LineStarts {
     fun startOf(line: Int): Int

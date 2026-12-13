@@ -106,9 +106,3 @@ class GuideLines internal constructor(private val guide: Guide) {
 
 /** How much room [lines] take: their letters, and one more for each. */
 private fun lettersIn(lines: List<String>): Int = lines.sumOf { it.length + 1 }
-
-/**
- * Whether [line] says something in words: a letter or a digit at least, as a rule across the page
- * or a picture drawn in symbols doesn't.
- */
-internal fun hasWords(line: String): Boolean = line.any(Char::isLetterOrDigit)
