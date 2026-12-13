@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.15.0 - 2026-12-13
+
+Servers: books from a NAS or another computer.
+
 - Servers, in Settings: add an SMB share or an SFTP server, at home or, through the Tailscale app,
   from anywhere. Kendai checks the details work before it saves them, and says what went wrong if
   they don't: a name it can't find, a login turned down, a key it can't use, a server that won't

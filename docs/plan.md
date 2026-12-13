@@ -20,7 +20,7 @@ lands on `main`:
 | 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | Done: version 0.1.0, the downloads page, updates in Settings, and books kept offline |
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | Done: FB2, in 0.2.0; the text-guide reader, in 0.10.0; Markdown and HTML, in 0.11.0 |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
-| 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | In progress: adding, editing and removing SMB and SFTP servers in Settings, and their books and folders in the library |
+| 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | In progress: adding, editing and removing SMB and SFTP servers in Settings, their books and folders in the library, and opening their books, in 0.15.0 |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
@@ -87,6 +87,8 @@ kendai"), starting with the reading tools. The order from there:
    3. Server folders everywhere: the Folders view, Settings › Library folders, and kendai's own
       folder chooser.
    4. Keeping books offline, and a server out of reach.
+
+   Done, in 0.15.0: the first three.
 5. **Organise**, iteration 9, with Continue reading on Home.
 6. **Manage books**, iteration 10.
 7. **Sync**, iteration 12.
@@ -106,6 +108,17 @@ EPUB to AZW3 stays on hold, as above.
   won't pick the Download folder itself or the top of the storage. Iteration 8 builds a folder
   chooser for servers; the device can use it too.
 - **Recently added's See all**, in iteration 9.
+- **Fetching a server's book, the small things**, from the review of 0.15.0, to come with keeping
+  books offline. Cancel is only noticed between pieces, so a fetch cancelled while the server is
+  slow to open the file still makes room for it, and one cancelled during a stall tries to
+  reconnect. A name longer than Android allows, 255 bytes, as a long Japanese title on a Windows
+  share can be, is fetched but can't be kept. The SFTP fetch picking up after a dropped connection
+  has no test against a real server. The fetch runs with the reader's screen rather than as a job,
+  as CLAUDE.md asks of downloads, so if Android ends kendai mid-fetch, the next open starts again.
+  Smaller: fetches running at once can go past 1 GB for a while; CBR, CB7 and CBT comics reopen
+  their copy by name, which Android may have cleared; a file rewritten on the server with the same
+  size and date keeps opening as it was; twins byte for byte with different extensions open in the
+  reader the newest name points to; and a server removed mid-fetch says the book's gone.
 - **Converting and moving a server's books.** Iteration 8 hides them for books on a server; they
   come once a job can read from and write to a server.
 - **Undo** after removing a library folder, with the Kit's snackbar, when Manage books brings Undo
