@@ -5,12 +5,6 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
-- A book coming from its server to be opened keeps coming when you switch away from kendai, with its
-  progress in a notification that takes you back to it.
-- A server out of reach has a dot on its tab in the library's folder view, and the tab says why, as
-  the reader does: it didn't answer, turned kendai away, or its key changed. Try again looks
-  through it again, Edit server opens its details, and its books kept offline are listed below,
-  ready to open.
 - Keep offline, in the actions sheet for books on a server, one or many: kendai downloads them as a
   job, saying how far it's got and how long is left in Jobs and in a notification, with Pause and
   Cancel, and carries on when kendai is left. A download paused, broken off or stopped with kendai
@@ -18,6 +12,12 @@ What changed in each version of kendai, newest first, in plain words. A release 
   which Android doesn't clear, until Remove the offline copy frees their room. A book that's gone
   from the server is passed over; a server out of reach stops the job, saying so, and Try again
   carries on.
+- A server out of reach has a dot on its tab in the library's folder view, and the tab says why, as
+  the reader does: it didn't answer, turned kendai away, or its key changed. Try again looks
+  through it again, Edit server opens its details, and its books kept offline are listed below,
+  ready to open.
+- A book coming from its server to be opened keeps coming when you switch away from kendai, with its
+  progress in a notification that takes you back to it.
 - A server's book whose name is longer than Android allows, as a long Japanese title on a Windows
   share can be, opens: its copy's name is cut short, keeping its extension. Cancelling a book while
   its server is slow to answer stops it there, without making room for it or connecting again; two
