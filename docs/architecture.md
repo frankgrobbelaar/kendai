@@ -917,9 +917,9 @@ previous and next go a sentence back or on (`SentencePlayer`).
   read. A part ends after a blank line near its end where there's one, so a paragraph isn't split
   between two. A sentence running over a part's edge is the part's it starts in. Each part reads the
   lines around it too, as far as a line without words, where a paragraph ends, or 1,000 letters and
-  a line more, twice as many as are said at once: so its first and last sentences are found as they
-  are in the whole guide, and a sentence running on past those lines, too long to say at once, is
-  broken at the edge, so the parts on either side find the same pieces of it wherever it starts.
+  two lines more, twice as many as are said at once: so its first and last sentences are found as
+  they are in the whole guide, and a sentence running on past those lines, too long to say at once,
+  is broken at the edge, so the parts on either side find the same pieces of it wherever it starts.
   Reading from a part's first lines looks in the part before for a sentence running on into them.
   Lines without a letter or a digit aren't read, as rules, blank lines and pictures drawn in symbols
   are, nor are banners drawn in letters and numbers: three lines or more in a row, half of whose
@@ -937,16 +937,18 @@ previous and next go a sentence back or on (`SentencePlayer`).
   do, even in lower case (a tab is seen as a gap, as the spaces it makes on the screen aren't always
   three); and a line carries on the one before if it starts in lower case, or if the one before is
   full, three quarters of its paragraph's width or more, rather than short, as a heading's or a
-  list's line is. A paragraph is as wide as its longest line, or half the guide at least, so a part
-  wrapped narrower than the rest runs on too. A word hyphenated at a line's end, a letter and a
-  hyphen before a line starting in lower case, is said whole, and marked on both lines. Each
-  paragraph is split into sentences as the speech reader splits them, a long one in pieces of 500
-  letters at most, broken at a space, as the speech engine can't say more than a few thousand at
-  once. Each sentence is a paragraph of its part's XHTML, whose id names the line and letter it
-  starts at, so the speech reader can start at any sentence and kendai knows the one it reads first;
-  and each start and jump is a turn, which every id names too, so a sentence Readium says it read
-  before a jump isn't taken for one read since. The sentences of the four parts read lately are
-  kept. A guide doesn't say its language, so it's read in the phone's.
+  list's line is. A line's paragraph is as wide as the widest line within two lines of it, or half
+  the guide at least, so a part wrapped narrower than the rest runs on too, and a long line far away
+  doesn't count: every part judges a line the same, whatever lines it reads around it. A word
+  hyphenated at a line's end, a letter and a hyphen before a line starting in lower case, is said
+  whole, and marked on both lines. Each paragraph is split into sentences as the speech reader
+  splits them, a long one in pieces of 500 letters at most, broken at a space, as the speech engine
+  can't say more than a few thousand at once. Each sentence is a paragraph of its part's XHTML,
+  whose id names the line and letter it starts at, so the speech reader can start at any sentence
+  and kendai knows the one it reads first; and each start and jump is a turn, which every id names
+  too, so a sentence Readium says it read before a jump isn't taken for one read since. The
+  sentences of the four parts read lately are kept. A guide doesn't say its language, so it's read
+  in the phone's.
   - **Where it starts.** Reading starts at the sentence holding the start of the line at the top of
     the screen, which can begin on a line above the screen, or the first after it; with none from
     there to the guide's end, it says so without starting a voice. A jump, from the sections, a

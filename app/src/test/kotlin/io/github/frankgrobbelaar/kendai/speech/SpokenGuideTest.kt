@@ -186,6 +186,34 @@ class SpokenGuideTest : SpokenGuideHarness() {
         }
 
     @Test
+    fun `a sentence over a part's edge is read once, though a long line far back in the part looks wide`() =
+        runTest {
+            readOnceOver(edge = 114, wide = 10)
+        }
+
+    @Test
+    fun `a sentence over a part's edge is read once, though a long line far on in the next part looks wide`() =
+        runTest {
+            readOnceOver(edge = 115, wide = 175)
+        }
+
+    /**
+     * Checks that in [prose] whose first part ends at line [edge], with a line twice as long at
+     * [wide], far from the edge, every word is read once, and reading from the edge, or the line
+     * before, starts at the sentence running over it.
+     */
+    private suspend fun readOnceOver(edge: Int, wide: Int) {
+        val lines = prose(edge, wide)
+        val spoken = spokenOf(lines)
+
+        assertEquals(2, spoken.publication.readingOrder.size)
+        assertEquals(lines.joinToString(" "), said(spoken).joinToString(" "))
+        val overTheEdge = GuideSentence(edge - 1, 0, edge, FERRY.indexOf('.') + 1)
+        assertEquals(overTheEdge, spoken.startAt(edge - 1))
+        assertEquals(overTheEdge, spoken.startAt(edge))
+    }
+
+    @Test
     fun `reading starts at the sentence holding the start of the top line, or the next one`() =
         runTest {
             val spoken = spokenOf(RIVERWOOD)
@@ -493,6 +521,30 @@ class SpokenGuideTest : SpokenGuideHarness() {
 
         /** The first line of the second part of [paragraphs], after 42 of them. */
         const val SECOND_PART = 42 * 7
+
+        /**
+         * 70 columns of prose without a blank line, each line a sentence of its own, but for one
+         * running over line [edge], where the first part ends as it holds 8 KB, and line [wide],
+         * twice as long as the rest.
+         */
+        fun prose(edge: Int, wide: Int): List<String> =
+            List(edge + 80) { line ->
+                when (line) {
+                    edge - 1 -> THANKED
+                    edge -> FERRY
+                    wide -> "${walk(line)} ${walk(line + 1)}"
+                    else -> walk(line)
+                }
+            }
+
+        /** A line of [prose] that's a sentence of its own, 70 columns wide. */
+        private fun walk(line: Int) =
+            "On day %03d we walked past the old mill, then down the lane to the sea."
+                .format(line % 1000)
+
+        /** The line of [prose] before its first part ends, and the sentence it starts. */
+        const val THANKED = "Late that night we came to the river, cold and wet, and we all thanked"
+        const val FERRY = "Tom, who led us down to the ferry. The ferry then left at first light."
 
         /**
          * How long a test waits, by the clock, for what's done on other threads: long, as only a

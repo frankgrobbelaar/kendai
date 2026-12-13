@@ -252,9 +252,10 @@ internal class SpokenGuide(
     /**
      * The lines before line [edge], a part's first, or from it on if [ahead], as the part before
      * ends there, that the sentences at that edge can run over: as far as a line without words,
-     * where a paragraph ends, or the guide's edge, or [LOOK_LETTERS] letters and a line more, so
-     * it's known if those lines are drawn ([drawnLines]). A sentence running on past them is too
-     * long to say at once, so it's broken at the edge ([SpokenText.end]), wherever it starts.
+     * where a paragraph ends, or the guide's edge, or [LOOK_LETTERS] letters and [AROUND] lines
+     * more, so it's known if those lines are drawn ([drawnLines]), and how wide their paragraph is
+     * ([sentencesIn]). A sentence running on past them is too long to say at once, so it's broken
+     * at the edge ([SpokenText.end]), wherever it starts.
      */
     private suspend fun linesAround(edge: Int, ahead: Boolean): List<String> {
         var count = LOOK_LINES
@@ -577,6 +578,12 @@ internal class SpokenGuide(
         /** How many lines a banner takes, at least. */
         private const val BANNER_LINES = 3
 
+        /**
+         * How many lines either side of a line are read to know it: how wide its paragraph is, and
+         * whether it's one of a banner's [BANNER_LINES].
+         */
+        private const val AROUND = BANNER_LINES - 1
+
         private const val LAST_ASCII = 0x7F
 
         private const val TAG = "SpokenGuide"
@@ -618,8 +625,11 @@ internal class SpokenGuide(
          * is of, as they're read aloud. The lines with words, but for banners ([drawnLines]), one
          * after another, make paragraphs: a line split from the one before as too long goes on from
          * it ([GuideIndex.continues]), and otherwise a line carries on the one before as
-         * [carriesOn] says. Each paragraph is split into sentences as Readium's speech reader
-         * splits it, and those too long to say at once where a part [startsPart] too.
+         * [carriesOn] says, in a paragraph as wide as the widest line within [AROUND] lines of the
+         * one before, or half the guide at least: so a narrow paragraph's lines are full, and every
+         * part judges a line the same, whatever lines it reads around it, as they hold those
+         * ([linesAround]). Each paragraph is split into sentences as Readium's speech reader splits
+         * it, and those too long to say at once where a part [startsPart] too.
          */
         private fun sentencesIn(
             lines: List<String>,
@@ -629,6 +639,7 @@ internal class SpokenGuide(
         ): List<Said> {
             val sentences = DefaultTextContentTokenizer(TextUnit.Sentence, language = null)
             val drawn = drawnLines(lines)
+            val lengths = lines.map { it.trim().length }
             fun isText(line: Int) = hasWords(lines[line]) && !drawn[line]
             val paragraph = SpokenText()
             val said = mutableListOf<Said>()
@@ -640,11 +651,17 @@ internal class SpokenGuide(
                 }
                 var end = start + 1
                 while (end < lines.size && isText(end)) end++
-                val longest = (start until end).maxOf { lines[it].trim().length }
-                val width = maxOf(index.columns / 2, longest)
+                fun widthAround(line: Int): Int {
+                    val near = maxOf(start, line - AROUND)..minOf(end - 1, line + AROUND)
+                    return maxOf(index.columns / 2, near.maxOf { lengths[it] })
+                }
                 for (line in start until end) {
                     val split = index.continues(first + line)
-                    if (line > start && !split && !carriesOn(lines[line - 1], lines[line], width)) {
+                    if (
+                        line > start &&
+                            !split &&
+                            !carriesOn(lines[line - 1], lines[line], widthAround(line - 1))
+                    ) {
                         said += paragraph.end(sentences, startsPart)
                     }
                     paragraph.add(first + line, lines[line], split)
@@ -657,8 +674,8 @@ internal class SpokenGuide(
 
         /**
          * How many of [lines], from a part's edge outward, the sentences at that edge can run over:
-         * those up to one without words, or past [LOOK_LETTERS] letters and one more; null if it
-         * takes more lines to say.
+         * those up to one without words, or past [LOOK_LETTERS] letters and [AROUND] more; null if
+         * it takes more lines to say.
          */
         private fun reachOf(lines: List<String>): Int? {
             var letters = 0
@@ -668,7 +685,7 @@ internal class SpokenGuide(
                 at++
             }
             return when {
-                letters >= LOOK_LETTERS -> (at + 1).takeIf { it <= lines.size }
+                letters >= LOOK_LETTERS -> (at + AROUND).takeIf { it <= lines.size }
                 at < lines.size -> at
                 else -> null
             }
@@ -680,8 +697,7 @@ internal class SpokenGuide(
          * lines do, even in lower case; and otherwise if it starts in lower case, as a sentence
          * carries on, or if the line before is full, as wide as its paragraph nearly, as a
          * paragraph wrapped to fit its width is, rather than short as a heading or a list's line
-         * is. A paragraph's width is its longest line's, or half the guide's at least, so a narrow
-         * paragraph's lines are full.
+         * is.
          */
         private fun carriesOn(before: String, line: String, width: Int): Boolean =
             when {
