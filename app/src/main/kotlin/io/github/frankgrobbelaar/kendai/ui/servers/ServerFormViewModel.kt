@@ -207,7 +207,8 @@ class ServerFormViewModel(
     private var savedSecret = Secret()
 
     /**
-     * Whether the server goes on to choosing its folders once it's saved, as Choose folders asked.
+     * Whether the server goes on to choosing its folders once it's saved, as Choose folders asked,
+     * until the check fails: Save after that just saves.
      */
     private var thenChoose = false
 
@@ -223,6 +224,7 @@ class ServerFormViewModel(
      */
     private val unforeseen = CoroutineExceptionHandler { _, e ->
         val what = listOfNotNull(e.javaClass.simpleName, e.message).joinToString(": ")
+        thenChoose = false
         _state.update {
             it.copy(
                 step = ServerFormUiState.Step.Filling,
@@ -277,6 +279,7 @@ class ServerFormViewModel(
         val server = serverOf(form)
         if (!homeNetwork && LocalNetwork.plainlyLocal(server.host)) {
             connecting?.cancel()
+            thenChoose = false
             _state.update {
                 it.copy(
                     step = ServerFormUiState.Step.Filling,
@@ -312,6 +315,9 @@ class ServerFormViewModel(
                         else emptyList()
                     ensureActive()
                     _state.update { it.withRefusal(e, server, found) }
+                    // A key to trust isn't a failure: trusted, it connects again, going on as
+                    // asked.
+                    if (_state.value.failure != null) thenChoose = false
                 }
             }
     }

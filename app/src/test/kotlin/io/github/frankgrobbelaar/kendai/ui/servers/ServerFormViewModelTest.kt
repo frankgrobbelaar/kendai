@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -332,6 +333,59 @@ class ServerFormViewModelTest {
             form.connect()
 
             assertEquals("seedbox.lan", servers.find("seedbox")?.host)
+            assertEquals("seedbox", form.state.value.toChoose)
+        }
+
+    @Test
+    fun `a check that fails forgets choosing folders once saved, so a later Save just saves`() =
+        runTest {
+            servers.save(sftpServer(), Secret(password = "test-password"))
+            val failures =
+                listOf<(ServerFormViewModel) -> Unit>(
+                    { form ->
+                        answer = { throw FileSystemException.AuthFailed("seedbox.lan") }
+                        form.connect()
+                    },
+                    { form ->
+                        answer = { error("A bug") }
+                        form.connect()
+                    },
+                    { form ->
+                        form.edit { it.copy(host = "10.0.2.2") }
+                        form.connect(homeNetwork = false)
+                    },
+                )
+            for (fail in failures) {
+                val form = form(Server.Kind.Sftp, serverId = "seedbox")
+                form.edit { it.copy(host = "seedbox.lan") }
+                form.chooseOnceSaved()
+                fail(form)
+                assertNotNull(form.state.value.failure)
+
+                answer = {}
+                form.edit { it.copy(host = "seedbox.lan") }
+                form.connect(homeNetwork = true)
+
+                assertTrue(form.state.value.done)
+                assertNull(form.state.value.toChoose)
+            }
+        }
+
+    @Test
+    fun `asked to choose folders once saved, trusting the server's key on the way goes on to them`() =
+        runTest {
+            val key = HostKey("ssh-ed25519", "SHA256:abc")
+            servers.save(sftpServer(), Secret(password = "test-password"))
+            answer = { server ->
+                if (server.trustedKey != key) throw FileSystemException.HostKeyUnknown(key)
+            }
+            val form = form(Server.Kind.Sftp, serverId = "seedbox")
+            form.edit { it.copy(host = "seedbox.lan") }
+            form.chooseOnceSaved()
+
+            form.connect()
+            form.trust()
+
             assertEquals("seedbox", form.state.value.toChoose)
         }
 
