@@ -253,24 +253,34 @@ class GuideReadAloudScreenTest : GuideScreenTesting() {
 
     @Test
     fun `a find on the screen picked from the search says so as it lands, for read-aloud`() {
-        val founds = mutableListOf<GuideFound?>()
-        open(SAID_GUIDE, onJump = { _, found -> founds += found })
+        val jumps = mutableListOf<Jump>()
+        open(SAID_GUIDE, onJump = { to, found, line -> jumps += Jump(to, found, line) })
 
         goToFind(ON_SCREEN)
 
-        // Read-aloud reads on from it.
-        assertEquals(ON_SCREEN, founds.single()?.line)
+        // Read-aloud reads on from it, the line it's on, rather than the one the screen's top
+        // lands on, above it.
+        val jump = jumps.single()
+        assertEquals(ON_SCREEN, jump.found?.line)
+        assertEquals(ON_SCREEN, jump.line)
+        assertTrue(jump.to.line < ON_SCREEN)
     }
 
     @Test
     fun `a find off the screen picked from the search says so as it jumps, for read-aloud`() {
-        val founds = mutableListOf<GuideFound?>()
-        open(SAID_GUIDE, onJump = { _, found -> founds += found })
+        val jumps = mutableListOf<Jump>()
+        open(SAID_GUIDE, onJump = { to, found, line -> jumps += Jump(to, found, line) })
 
         goToFind(FAR)
 
-        assertEquals(FAR, founds.single()?.line)
+        val jump = jumps.single()
+        assertEquals(FAR, jump.found?.line)
+        assertEquals(FAR, jump.line)
+        assertTrue(jump.to.line < FAR)
     }
+
+    /** A jump the screen made [to] a place, to words [found] or none, read aloud from [line]. */
+    private data class Jump(val to: GuidePlace, val found: GuideFound?, val line: Int)
 
     @Test
     fun `made anew after Android stopped kendai, the guide goes where it opened again`() {

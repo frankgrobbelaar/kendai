@@ -70,9 +70,10 @@ open class GuideScreenTesting {
     /**
      * [guide], the Starfall walkthrough unless it's another, open in the guide reader, on an e-ink
      * screen if [eink], with the app laid out in the language's [direction]; the reader, which
-     * opened it. Each place the screen says it's at goes to [onMove], and each jump to [onJump];
-     * [restoration] can turn the phone. The guide's lines are read through [guides]. The screen
-     * shows what the reader says, as [shown] has it: a test can say more, as that it's read aloud.
+     * opened it. Each place the screen says it's at goes to [onMove], and each jump to [onJump],
+     * with the line it's to, which read-aloud reads on from; [restoration] can turn the phone. The
+     * guide's lines are read through [guides]. The screen shows what the reader says, as [shown]
+     * has it: a test can say more, as that it's read aloud.
      */
     protected fun open(
         guide: String = SampleGuides.starfall(),
@@ -81,7 +82,7 @@ open class GuideScreenTesting {
         onMove: (GuidePlace) -> Unit = {},
         restoration: StateRestorationTester? = null,
         guides: Guides = app.container.guides,
-        onJump: (GuidePlace, GuideFound?) -> Unit = { _, _ -> },
+        onJump: (GuidePlace, GuideFound?, Int) -> Unit = { _, _, _ -> },
         shown: (GuideUiState.Reading) -> GuideUiState.Reading = { it },
     ): GuideViewModel {
         val file = SampleGuides.write(File(app.root, "Guide.txt"), guide)
@@ -206,7 +207,7 @@ open class GuideScreenTesting {
 private fun actionsOf(
     reader: GuideViewModel,
     onMove: (GuidePlace) -> Unit,
-    onJump: (GuidePlace, GuideFound?) -> Unit,
+    onJump: (GuidePlace, GuideFound?, Int) -> Unit,
 ) =
     GuideActions(
         onMove = { place, shown ->
@@ -217,7 +218,7 @@ private fun actionsOf(
         bookmarks =
             BookmarkActions(rename = reader.bookmarks::rename, remove = reader.bookmarks::remove),
         jumped = { to, found, line ->
-            onJump(to, found)
+            onJump(to, found, line)
             reader.jumped(to, found, line)
         },
         back = reader::back,
