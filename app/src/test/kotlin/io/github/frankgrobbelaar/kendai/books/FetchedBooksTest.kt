@@ -300,6 +300,101 @@ class FetchedBooksTest {
     }
 
     @Test
+    fun `a download carries on from what it had safely written when it stopped`() = runTest {
+        val bytes = put("/Books/Little Nemo.cbz", 3 * MB)
+        val partial = File(temporary.newFolder("job"), "1.partial")
+        val fetched = fetched()
+        var synced = 0L
+        lateinit var downloading: Job
+
+        downloading = launch {
+            fetched.download(
+                "server:nas/Books/Little Nemo.cbz",
+                partial,
+                from = 0,
+                progress = { done, _ -> if (done >= MB) downloading.cancel() },
+                synced = { synced = it },
+            )
+        }
+        downloading.join()
+        val firstRead = nas.read
+        val copy = fetched.download("server:nas/Books/Little Nemo.cbz", partial, from = synced)
+
+        assertEquals(firstRead, synced)
+        copy.use { assertArrayEquals(bytes, it.file.readBytes()) }
+        assertEquals(bytes.size.toLong(), nas.read)
+        assertFalse(partial.exists())
+        assertEquals(setOf(copy.fingerprint), fetched.fingerprints.value)
+    }
+
+    @Test
+    fun `a download of a file that's changed size since starts again`() = runTest {
+        put("/Books/Little Nemo.cbz", 3 * MB)
+        val partial = File(temporary.newFolder("job"), "1.partial")
+        val fetched = fetched()
+        var synced = 0L
+        lateinit var downloading: Job
+        downloading = launch {
+            fetched.download(
+                "server:nas/Books/Little Nemo.cbz",
+                partial,
+                from = 0,
+                progress = { done, _ -> if (done >= MB) downloading.cancel() },
+                synced = { synced = it },
+            )
+        }
+        downloading.join()
+
+        val bytes = put("/Books/Little Nemo.cbz", 4 * MB)
+        fetched.download("server:nas/Books/Little Nemo.cbz", partial, from = synced).use {
+            assertArrayEquals(bytes, it.file.readBytes())
+        }
+    }
+
+    @Test
+    fun `a download that fails keeps what it had for later`() = runTest {
+        put("/Books/Little Nemo.cbz", 3 * MB)
+        repeat(3) { nas.drops += MB + 1L }
+        val partial = File(temporary.newFolder("job"), "1.partial")
+        var synced = 0L
+
+        assertThrows(ConnectionLost::class.java) {
+            runBlocking {
+                fetched()
+                    .download(
+                        "server:nas/Books/Little Nemo.cbz",
+                        partial,
+                        from = 0,
+                        synced = { synced = it },
+                    )
+            }
+        }
+
+        assertEquals(MB.toLong(), synced)
+        assertEquals(3L * MB, partial.length())
+    }
+
+    @Test
+    fun `a copy kept can be removed, and what's kept is known from the start`() = runTest {
+        put("/Books/A.pdf", MB)
+        put("/Books/B.pdf", MB)
+        val fetched = fetched()
+        val a = fetched.fetchAndClose("/Books/A.pdf")
+        val b = fetched.fetchAndClose("/Books/B.pdf")
+        assertEquals(setOf(a, b), fetched.fingerprints.value)
+
+        fetched.remove(a)
+        val next = fetched().apply { clearLeftovers() }
+
+        assertNull(fetched.kept(a))
+        assertEquals(setOf(b), fetched.fingerprints.value)
+        assertEquals(setOf(b), next.fingerprints.value)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { fetched.remove("../fetched") }
+        }
+    }
+
+    @Test
     fun `a book there's no room for on the phone isn't fetched`() = runTest {
         put("/Books/Little Nemo.cbz", 3 * MB)
         val asked = mutableListOf<Long>()

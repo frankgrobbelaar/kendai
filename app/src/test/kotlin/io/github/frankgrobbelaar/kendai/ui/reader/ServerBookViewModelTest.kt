@@ -60,6 +60,9 @@ class ServerBookViewModelTest {
     private val fetched by lazy {
         FetchedBooks(File(folder.root, "fetched"), locations, allocate = { _, _ -> }, cap = cap)
     }
+    private val offline by lazy {
+        FetchedBooks(File(folder.root, "offline"), locations, allocate = { _, _ -> })
+    }
     private val settings = KendaiSettings(MemoryStore())
     private val readers = Readers()
     private var opened = 0
@@ -87,6 +90,7 @@ class ServerBookViewModelTest {
                 ServerBookViewModel(
                     book = book,
                     fetched = fetched,
+                    offline = offline,
                     serverOf = { id -> servers.find { it.id == id } },
                     settings = settings,
                     einkScreen = false,
@@ -148,6 +152,20 @@ class ServerBookViewModelTest {
             assertEquals(fingerprint, ready.book.fingerprint)
             assertEquals(emptyList<String>(), nas.asked + nas.listed)
         }
+
+    @Test
+    fun `a book kept offline opens from its copy, without asking its server`() = bookTest {
+        val bytes = put("/Comics/Little Nemo.cbz")
+        val kept = offline.fetch("server:nas/Comics/Little Nemo.cbz").use { it.file }
+        nas.reachable = false
+        val asked = nas.asked.size
+
+        val ready =
+            opening(ReadBook(fingerprintOf(bytes), "server:nas/Comics/Little Nemo.cbz")).ready()
+
+        assertEquals(kept.invariantSeparatorsPath, ready.book.path)
+        assertEquals(asked, nas.asked.size)
+    }
 
     @Test
     fun `a server out of reach says so, and Try again fetches the book once it's back`() =

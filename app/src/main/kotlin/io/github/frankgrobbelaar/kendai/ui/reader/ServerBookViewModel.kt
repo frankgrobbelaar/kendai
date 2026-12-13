@@ -74,18 +74,20 @@ sealed interface ServerBookUiState {
 }
 
 /**
- * Opens a book on a server. Its copy kept from before opens at once, without asking the server, so
- * a book opened lately opens even when its server is out of reach: the library reads a file's
- * fingerprint again whenever its size or date changes, so the copy kept for the fingerprint it
- * knows is the file as it was when it last looked. Otherwise the book's fetched, saying how far
- * it's got. A copy whose fingerprint isn't the one the library knows is a file changed since it
- * looked: it opens as the new book it is, as a changed file on the device would, and the library is
- * told ([onChanged]). The copy stays open, so it isn't dropped to make room, until the reader is
- * left.
+ * Opens a book on a server. Its copy kept offline, or kept from before, opens at once, without
+ * asking the server, so a book kept offline or opened lately opens even when its server is out of
+ * reach: the library reads a file's fingerprint again whenever its size or date changes, so the
+ * copy kept for the fingerprint it knows is the file as it was when it last looked. Otherwise the
+ * book's fetched, saying how far it's got. A copy whose fingerprint isn't the one the library knows
+ * is a file changed since it looked: it opens as the new book it is, as a changed file on the
+ * device would, and the library is told ([onChanged]). The copy stays open, so it isn't dropped to
+ * make room, until the reader is left.
  */
 class ServerBookViewModel(
     private val book: ReadBook,
     private val fetched: FetchedBooks,
+    /** The books kept offline. */
+    private val offline: FetchedBooks,
     /** The server with an id, or null if there's none. */
     private val serverOf: suspend (String) -> Server?,
     private val settings: KendaiSettings,
@@ -129,7 +131,10 @@ class ServerBookViewModel(
 
     private suspend fun open() {
         // Opened even if the reader is left meanwhile, so it can be closed again.
-        val kept = withContext(NonCancellable) { fetched.kept(book.fingerprint) }
+        val kept =
+            withContext(NonCancellable) {
+                offline.kept(book.fingerprint) ?: fetched.kept(book.fingerprint)
+            }
         if (kept != null) return ready(kept)
         val server = serverOf(serverId) ?: return fail(FetchFailure.ServerGone, server = null)
         mutableState.update {
@@ -191,6 +196,7 @@ class ServerBookViewModel(
                 ServerBookViewModel(
                     book = book,
                     fetched = container.fetched,
+                    offline = container.offline,
                     serverOf = container.servers::find,
                     settings = container.settings,
                     einkScreen = container.einkScreen,

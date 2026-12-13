@@ -94,6 +94,7 @@ class TestKendaiApplication : KendaiApplication() {
             openPdfs = OpenPdfs(),
             locations = locations,
             fetched = FetchedBooks(File(cacheDir, "fetched"), locations, allocate = { _, _ -> }),
+            offline = FetchedBooks(File(filesDir, "offline"), locations, allocate = { _, _ -> }),
             servers = servers,
             // No server is ever reached in tests: every one works, and has no other shares.
             serverCheck = ServerCheck { _, _ -> },

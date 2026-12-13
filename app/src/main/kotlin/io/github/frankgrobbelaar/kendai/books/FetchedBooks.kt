@@ -21,17 +21,21 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
 /**
- * Books on servers, fetched to be read: each copied whole into kendai's own storage, out of other
- * apps' reach, and kept there by its fingerprint, so it opens again at once, whether its server can
- * be reached or not, while the library knows its file by that fingerprint. A copy is written to a
- * partial file and takes its name only once it's whole, so a partial file never opens; one left by
- * a run of kendai that was stopped while fetching is cleared at the next start ([clearLeftovers]).
- * The copies stay within [cap], the least recently opened going first to make room for a new one,
- * never one that's open.
+ * Books on servers, fetched to be read or downloaded to keep offline: each copied whole into
+ * kendai's own storage, out of other apps' reach, and kept there by its fingerprint, so it opens
+ * again at once, whether its server can be reached or not, while the library knows its file by that
+ * fingerprint. A copy is written to a partial file and takes its name only once it's whole, so a
+ * partial file never opens; one left by a run of kendai that was stopped while fetching is cleared
+ * at the next start ([clearLeftovers]). The copies stay within [cap], the least recently opened
+ * going first to make room for a new one, never one that's open.
  */
 class FetchedBooks(
     private val folder: File,
@@ -55,6 +59,14 @@ class FetchedBooks(
      * so none is dropped as it's opened.
      */
     private val open = mutableMapOf<File, Int>()
+
+    private val keptNow = MutableStateFlow(emptySet<String>())
+
+    /**
+     * The fingerprints of the books with a copy kept, as they change, from when [clearLeftovers]
+     * has found those kept before.
+     */
+    val fingerprints: StateFlow<Set<String>> = keptNow.asStateFlow()
 
     /** The copy of the book with [fingerprint], opened, if one is kept. */
     suspend fun kept(fingerprint: String): FetchedCopy? =
@@ -83,19 +95,51 @@ class FetchedBooks(
         location: String,
         progress: (done: Long, size: Long) -> Unit = { _, _ -> },
     ): FetchedCopy {
+        val partial = File(folder, "$run-${partials.incrementAndGet()}$PARTIAL")
+        try {
+            return copy(location, partial, from = 0, progress, synced = {})
+        } finally {
+            // Gone already once it's kept.
+            withContext(NonCancellable + io) { partial.delete() }
+        }
+    }
+
+    /**
+     * Downloads the book at [location] to keep, as [fetch] does, into [partial], whoever's file
+     * that is, carrying on from its first [from] bytes if it holds them of a file as long as this
+     * one: a download paused, or broken off, picks up where it was. [synced] is told how many bytes
+     * are safely on the disk, every few megabytes and as it stops, for a download carried on later
+     * to start from. A download that stops part-way leaves [partial] as it is.
+     */
+    suspend fun download(
+        location: String,
+        partial: File,
+        from: Long,
+        progress: (done: Long, size: Long) -> Unit = { _, _ -> },
+        synced: (Long) -> Unit = {},
+    ): FetchedCopy = copy(location, partial, from, progress, synced)
+
+    /**
+     * Copies the book at [location] into [partial], from [from] on if that's still the file's, and
+     * keeps it, while whatever asked waits.
+     */
+    private suspend fun copy(
+        location: String,
+        partial: File,
+        from: Long,
+        progress: (done: Long, size: Long) -> Unit,
+        synced: (Long) -> Unit,
+    ): FetchedCopy {
         val asking = currentCoroutineContext().job
         return withContext(NonCancellable) {
             withContext(io) {
-                val partial = File(folder, "$run-${partials.incrementAndGet()}$PARTIAL")
-                try {
-                    Fetch(location, files.open(location), wanted = { asking.isActive }).use {
-                        it.into(partial, progress)
-                    }
-                    keep(partial, fitted(nameOf(location)))
-                } finally {
-                    // Gone already once it's kept.
-                    partial.delete()
+                val source = files.open(location)
+                val size = source.size
+                val start = if (from in 1..size && partial.length() == size) from else 0
+                Fetch(location, source, start, wanted = { asking.isActive }).use {
+                    it.into(partial, progress, synced)
                 }
+                keep(partial, fitted(nameOf(location)))
             }
         }
     }
@@ -111,8 +155,23 @@ class FetchedBooks(
                     // A folder is deleted only if it's empty.
                     if (file.isDirectory || !file.name.startsWith(run)) file.delete()
                 }
+                val kept = folder.listFiles().orEmpty().filter { it.isDirectory }.map { it.name }
+                keptNow.update { it + kept }
             }
         }
+
+    /** Deletes the copy kept of the book with [fingerprint], if there is one, freeing its room. */
+    suspend fun remove(fingerprint: String) {
+        require(fingerprint.isNotEmpty() && fingerprint.all { it.isLetterOrDigit() }) {
+            "Not a fingerprint: $fingerprint"
+        }
+        withContext(io) {
+            synchronized(open) {
+                File(folder, fingerprint).deleteRecursively()
+                keptNow.update { it - fingerprint }
+            }
+        }
+    }
 
     /** Keeps [partial], now whole, as the copy of the book it is, named [name], and opens it. */
     private fun keep(partial: File, name: String): FetchedCopy {
@@ -126,6 +185,7 @@ class FetchedBooks(
                 StandardCopyOption.REPLACE_EXISTING,
                 StandardCopyOption.ATOMIC_MOVE,
             )
+            keptNow.update { it + fingerprint }
             opened(copy, fingerprint)
         }
     }
@@ -161,7 +221,8 @@ class FetchedBooks(
                 held -= copy.length()
                 copy.delete()
                 // Its folder too, once it's empty.
-                copy.parentFile?.delete()
+                val folder = copy.parentFile
+                if (folder?.delete() == true) keptNow.update { it - folder.name }
             }
         }
     }
@@ -174,23 +235,28 @@ class FetchedBooks(
     private inner class Fetch(
         private val location: String,
         private var source: Source,
+        start: Long,
         private val wanted: () -> Boolean,
     ) : Closeable {
         private val size = source.size
-        private var done = 0L
+        private var done = start
 
         /** The file read through from where the fetch got to, on the connection it's on. */
-        private var input = source.inputStream()
+        private var input = source.inputStream(start)
 
         /** How many connections in a row were lost without getting anywhere. */
         private var lostInARow = 0
 
         /**
-         * Copies the file into [partial], telling [progress] how far it's got. It's as long as the
-         * file from the start, so it counts toward the cap, and its bytes are on the disk before
-         * it's done.
+         * Copies the rest of the file into [partial], telling [progress] how far it's got and
+         * [synced] how much of it is safely on the disk. It's as long as the file from the start,
+         * so it counts toward the cap, and all its bytes are on the disk before it's done.
          */
-        suspend fun into(partial: File, progress: (done: Long, size: Long) -> Unit) {
+        suspend fun into(
+            partial: File,
+            progress: (done: Long, size: Long) -> Unit,
+            synced: (Long) -> Unit,
+        ) {
             // Called off as the file opened: nothing's dropped to make room for it.
             checkWanted()
             makeRoom(size)
@@ -201,16 +267,51 @@ class FetchedBooks(
                     if (size > 0) allocate(out.fd, size)
                     out.setLength(size)
                 }
+                out.seek(done)
                 progress(done, size)
-                val buffer = ByteArray(minOf(CHUNK.toLong(), size).toInt())
-                while (done < size) {
-                    checkWanted()
-                    val read = next(buffer)
-                    write(out, buffer, read)
-                    done += read
-                    progress(done, size)
+                var whole = false
+                try {
+                    copyRest(out, progress, synced)
+                    writing { out.fd.sync() }
+                    whole = true
+                } finally {
+                    if (!whole) keepWritten(out, synced)
                 }
-                writing { out.fd.sync() }
+            }
+        }
+
+        private suspend fun copyRest(
+            out: RandomAccessFile,
+            progress: (done: Long, size: Long) -> Unit,
+            synced: (Long) -> Unit,
+        ) {
+            val buffer = ByteArray(minOf(CHUNK.toLong(), size).toInt())
+            var unsynced = 0L
+            while (done < size) {
+                checkWanted()
+                val read = next(buffer)
+                write(out, buffer, read)
+                done += read
+                progress(done, size)
+                unsynced += read
+                if (unsynced >= SYNC_EVERY) {
+                    writing { out.fd.sync() }
+                    synced(done)
+                    unsynced = 0
+                }
+            }
+        }
+
+        /**
+         * Syncs what's been written, for a download carried on later to start from, if it can: the
+         * trouble that stopped the copy is what's said.
+         */
+        private fun keepWritten(out: RandomAccessFile, synced: (Long) -> Unit) {
+            try {
+                out.fd.sync()
+                synced(done)
+            } catch (_: IOException) {
+                // It carries on from what was synced before.
             }
         }
 
@@ -284,6 +385,9 @@ class FetchedBooks(
 
         /** How many times in a row a lost connection is made again without getting anywhere. */
         const val RECONNECTS = 2
+
+        /** How much is written between syncs: what a download stopped by force fetches again. */
+        const val SYNC_EVERY = 16L * 1024 * 1024
 
         const val PARTIAL = ".partial"
     }

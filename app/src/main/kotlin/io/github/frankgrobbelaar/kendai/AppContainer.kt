@@ -99,6 +99,8 @@ class AppContainer(
     val locations: FileSystem,
     /** The books on servers fetched to be read, kept for a while. */
     val fetched: FetchedBooks,
+    /** The books on servers kept offline, until their room is freed again. */
+    val offline: FetchedBooks,
     /** The SMB and SFTP servers added, with their passwords and keys. */
     val servers: Servers,
     /** Checks a server's details work before it's saved. */
@@ -177,6 +179,7 @@ fun deviceContainer(application: Application): AppContainer {
         openPdfs = openPdfs,
         locations = locations,
         fetched = fetchedBooks(application, locations, scope),
+        offline = offlineBooks(application, locations, scope),
         servers = servers,
         serverCheck = LiveServerCheck(::fileSystemFor),
         serverShares = LiveServerShares(::fileSystemFor),
@@ -194,6 +197,22 @@ private fun fetchedBooks(
 ): FetchedBooks {
     val storage = application.getSystemService(StorageManager::class.java)
     return FetchedBooks(File(application.cacheDir, "fetched"), files, storage::allocateBytes).also {
+        scope.launch { it.clearLeftovers() }
+    }
+}
+
+/**
+ * The books on servers kept offline, for good, in kendai's own files, which Android leaves alone,
+ * found again in [scope].
+ */
+private fun offlineBooks(
+    application: Application,
+    files: FileSystem,
+    scope: CoroutineScope,
+): FetchedBooks {
+    val storage = application.getSystemService(StorageManager::class.java)
+    val folder = File(application.filesDir, "offline")
+    return FetchedBooks(folder, files, storage::allocateBytes, cap = Long.MAX_VALUE).also {
         scope.launch { it.clearLeftovers() }
     }
 }

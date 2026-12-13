@@ -34,14 +34,16 @@ anything else that fails there takes kendai down.
 
 A book is known by its fingerprint, and has one or more copies: a file on the device or on a
 server. A device file is opened where it is. A server's file is fetched first, into a copy of its
-own (`FetchedBooks`); "Keep offline" will keep such copies for good.
+own (`FetchedBooks`), unless it's kept offline: a copy kept for good, in a store of its own (a
+second `FetchedBooks`), until the user frees its room.
 
 - **Where the copies are:** in kendai's cache folder, out of other apps' reach, one folder for each
   fingerprint, holding the copy under its file's own name, which the readers go by, cut if need be
   to the 255 bytes a name can take on Android, keeping its extension. The cache,
   as every copy can be fetched again: Android takes the space back when the phone runs short,
   clearing kendai's cache in Android's settings empties it, and it's never backed up. Books kept
-  offline will need a folder Android leaves alone.
+  offline are in kendai's own files instead, which Android leaves alone and kendai doesn't back up,
+  with no cap: each stays until its room is freed.
 - **Never half a file:** a copy is written to a partial file, named after this run of kendai, as
   long as the file from the start, synced to the disk and moved into its fingerprint's folder only
   once it's whole, so a partial file never opens. A fetch called off, or that fails, deletes its
@@ -53,6 +55,10 @@ own (`FetchedBooks`); "Keep offline" will keep such copies for good.
   asked for more at once than a server sends, it drops the requests in flight, so it's asked for
   32 KB at a time, which every server sends whole. From an SMB server, smbj asks for a megabyte at
   once, as much as it reads at a time by default.
+- **A download to keep** writes to a partial file its job owns, syncing it every 16 MB and as it
+  stops, and carries on from the last byte synced, if the partial is still as long as the server's
+  file: a download paused, broken off or stopped with kendai picks up where it was, and one whose
+  file changed size starts again.
 - **A dropped connection** is made again, and the fetch carries on from the byte it got to, for as
   long as each new connection gets somewhere: two in a row that get nowhere fail it. Every call
   has the backends' timeouts (see Files).
@@ -63,7 +69,7 @@ own (`FetchedBooks`); "Keep offline" will keep such copies for good.
   `StorageManager.allocateBytes`, which clears other apps' caches if it must, or says there's no
   room.
 - **Opening one:** the reader's route sends a book on a server through `ServerBookViewModel` first.
-  The copy kept for the fingerprint the library knows opens at once, without asking the server, so a
+  The copy kept offline, or kept from before, for the fingerprint the library knows opens at once, without asking the server, so a
   book opened lately opens even when its server is out of reach: the library reads a file's
   fingerprint again whenever its size or date changes, so that copy is the file as it was when the
   library last looked, and a file changed since then opens as it was until the next look. Otherwise
