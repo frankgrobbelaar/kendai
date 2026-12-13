@@ -26,6 +26,7 @@ import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.ui.library.Conversion
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryView
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
+import io.github.frankgrobbelaar.kendai.ui.library.LookFailed
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
@@ -221,6 +222,27 @@ class LibraryViewModelTest {
             screen.up()
             // Back to the tab's top, where Back leaves the folder view.
             assertNull(screen.state.first { it.shelf?.folder == "server:nas" }.folder)
+        }
+
+    @Test
+    fun `a pull that can't finish says so, naming the server, until Try again finishes`() =
+        runTest {
+            servers.save(nas, Secret())
+            onNas("/Comics/Nemo.epub", "Little Nemo")
+            val screen = libraryScreen()
+            library.addFolders(listOf("server:nas/Comics"))
+            // The pull looks through the servers the screen knows of.
+            screen.state.first { it.places.size == 2 }
+            nasFiles.bug = IllegalStateException("A bug")
+
+            screen.refresh()
+
+            val failed = screen.state.first { it.lookFailed != null && !it.refreshing }
+            assertEquals(LookFailed("NAS"), failed.lookFailed)
+            nasFiles.bug = null
+            screen.retryLook()
+            screen.state.first { it.lookFailed == null }
+            assertTrue(library.shelved.first().any { it.book.title == "Little Nemo" })
         }
 
     @Test

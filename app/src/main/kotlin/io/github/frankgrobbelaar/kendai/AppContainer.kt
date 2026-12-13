@@ -120,9 +120,10 @@ fun deviceContainer(application: Application): AppContainer {
     val files = DeviceFileSystem()
     val root = deviceStorageRoot()
     val database = Room.databaseBuilder(application, LibraryDatabase::class.java, "library").build()
-    // Work in the background that fails is reported, rather than taking kendai down with it.
-    val reporting = CoroutineExceptionHandler { _, e -> Log.e(TAG, "Background work failed", e) }
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + reporting)
+    val scope = reportingScope()
+    // What keeps going for as long as kendai does, out of the handler's reach: should it fail,
+    // kendai does too, rather than it stopping without a word.
+    val lasting = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val opener = BookOpener(application)
     scope.launch { opener.clearLeftovers() }
     val store = { name: String ->
@@ -141,18 +142,18 @@ fun deviceContainer(application: Application): AppContainer {
             connect = { fileSystemFor(it, secrets) },
         )
     // A server changed or removed is let go of, rather than kept connected with what it was.
-    scope.launch { servers.all.collect { locations.keepOnly(it) } }
+    lasting.launch { servers.all.collect { locations.keepOnly(it) } }
     val openPdfs = OpenPdfs()
     val library =
         Library(
             dao = database.library(),
             files = locations,
             covers = Covers(File(application.filesDir, "covers")),
-            scope = scope,
+            scope = lasting,
             storageRoot = root,
             openPdfs = openPdfs,
         )
-    val jobs = jobsFor(application, scope, places, marks, library)
+    val jobs = jobsFor(application, lasting, places, marks, library)
     return AppContainer(
         scope = scope,
         settings = settings,
@@ -175,6 +176,18 @@ fun deviceContainer(application: Application): AppContainer {
         serverCheck = LiveServerCheck(::fileSystemFor),
         serverShares = LiveServerShares(::fileSystemFor),
     )
+}
+
+/**
+ * Where work in the background runs: one that fails is reported, as a last resort, rather than
+ * taking kendai down with it; a debug build is taken down, so the bug shows where it happened.
+ */
+private fun reportingScope(): CoroutineScope {
+    val reporting = CoroutineExceptionHandler { _, e ->
+        if (BuildConfig.DEBUG) throw e
+        Log.e(TAG, "Background work failed", e)
+    }
+    return CoroutineScope(SupervisorJob() + Dispatchers.Default + reporting)
 }
 
 /** Converting books, one job at a time, in the foreground service while there's one to do. */

@@ -146,6 +146,7 @@ fun LibraryRoute(
                 onDecline = viewModel::declineServerOffer,
                 onDismissAdded = viewModel::dismissAdded,
                 onViewAdded = viewModel::viewAdded,
+                onRetryLook = viewModel::retryLook,
             ),
         onConvert = { into ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -183,7 +184,7 @@ fun LibraryScreen(
     onClearSelection: () -> Unit,
     onConvert: (BookFormat) -> Unit,
     modifier: Modifier = Modifier,
-    servers: ServerActions = ServerActions({}, {}, {}, {}),
+    servers: ServerActions = ServerActions({}, {}, {}, {}, {}),
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
     var acting by rememberSaveable { mutableStateOf(false) }
@@ -210,15 +211,7 @@ fun LibraryScreen(
                 servers = servers,
             )
         }
-        state.added?.let { added ->
-            AddedSnackbar(
-                added = added,
-                finding = state.finding != null,
-                onView = servers.onViewAdded,
-                onDismiss = servers.onDismissAdded,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
+        LookSnackbar(state, servers, Modifier.align(Alignment.BottomCenter))
     }
     if (sorting) {
         SortSheet(
@@ -489,12 +482,16 @@ private fun Home(
     }
 }
 
-/** What can be done about servers from the library: add one, or not now, and the one added. */
+/**
+ * What can be done about servers from the library: add one, or not now, the one added, and a look
+ * that couldn't finish.
+ */
 class ServerActions(
     val onAdd: () -> Unit,
     val onDecline: () -> Unit,
     val onDismissAdded: () -> Unit,
     val onViewAdded: () -> Unit,
+    val onRetryLook: () -> Unit,
 )
 
 /**
@@ -552,6 +549,32 @@ private fun ServerOffer(servers: ServerActions, modifier: Modifier = Modifier) {
 }
 
 /**
+ * What the library says of its looks: one that couldn't finish, said over the server just added
+ * until the next starts, or how the server just added is going.
+ */
+@Composable
+private fun LookSnackbar(
+    state: LibraryUiState,
+    servers: ServerActions,
+    modifier: Modifier = Modifier,
+) {
+    val failed = state.lookFailed?.takeIf { state.finding == null }
+    val added = state.added
+    when {
+        failed != null ->
+            LookFailedSnackbar(failed, onRetry = servers.onRetryLook, modifier = modifier)
+        added != null ->
+            AddedSnackbar(
+                added = added,
+                finding = state.finding != null,
+                onView = servers.onViewAdded,
+                onDismiss = servers.onDismissAdded,
+                modifier = modifier,
+            )
+    }
+}
+
+/**
  * Says a server was added and how many of its books are found so far, as on the design's board. It
  * stays while books are being found, and goes a while after, or when it's seen. A screen reader is
  * told once that books are being found, and once how many were, not each one as it comes.
@@ -582,6 +605,45 @@ private fun AddedSnackbar(
                 added.books,
             )
         }
+    LibrarySnackbar(
+        text = pluralStringResource(R.plurals.server_added, added.books, added.name, added.books),
+        said = said,
+        action = stringResource(R.string.server_added_view),
+        onAction = onView,
+        modifier = modifier,
+    )
+}
+
+private const val ADDED_MILLIS = 10_000L
+
+/** Says a look couldn't finish, with Try again. */
+@Composable
+private fun LookFailedSnackbar(
+    failed: LookFailed,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val text =
+        if (failed.server == null) stringResource(R.string.look_failed)
+        else stringResource(R.string.look_failed_on, failed.server)
+    LibrarySnackbar(
+        text = text,
+        said = text,
+        action = stringResource(R.string.look_retry),
+        onAction = onRetry,
+        modifier = modifier,
+    )
+}
+
+/** A snackbar over the library, as the Kit's: [text], said as [said], and an [action]. */
+@Composable
+private fun LibrarySnackbar(
+    text: String,
+    said: String,
+    action: String,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier
@@ -594,8 +656,7 @@ private fun AddedSnackbar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text =
-                pluralStringResource(R.plurals.server_added, added.books, added.name, added.books),
+            text = text,
             style = MaterialTheme.typography.bodyMedium,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
@@ -606,15 +667,9 @@ private fun AddedSnackbar(
                     liveRegion = LiveRegionMode.Polite
                 },
         )
-        LinkButton(
-            text = stringResource(R.string.server_added_view),
-            onClick = onView,
-            color = colors.inversePrimary,
-        )
+        LinkButton(text = action, onClick = onAction, color = colors.inversePrimary)
     }
 }
-
-private const val ADDED_MILLIS = 10_000L
 
 /** A section's title, in Literata. */
 @Composable

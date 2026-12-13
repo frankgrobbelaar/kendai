@@ -23,6 +23,13 @@ UI → ViewModel → repository → data source, with one owner for each piece o
 | `updates/` | The update check and install, as in tansu |
 | `ui/` | One package per feature, and `ui/theme` |
 
+Work that outlives a screen runs in the app's scope, whose handler reports a failure as a last
+resort: a release build logs it rather than being taken down, and a debug build rethrows it, so a
+bug crashes where it's seen. What keeps going for as long as kendai does, the library's looks, the
+jobs and letting go of a server that's changed, runs in a scope of its own out of the handler's
+reach, so it can't stop without a word: the library catches a look's own failures and says so, and
+anything else that fails there takes kendai down.
+
 ## Opening a book
 
 A book is known by its fingerprint, and has one or more copies: a file on the device or on a
@@ -669,9 +676,11 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   only for the connection dropping or timing out, as `smbIo` and `sftpIo` sort them): its other
   folders and books aren't tried in the same look, as each would wait out the timeout. A file that
   won't read, as a locked or damaged one, or one sshj loses track of, is only that file's failure:
-  nothing read of it is kept, the books after it are read, and it's tried again next look. A look that fails is logged, as anything failing in kendai's
-  background is, rather than taking kendai down; it still answers those waiting for it, and the
-  next one runs.
+  nothing read of it is kept, the books after it are read, and it's tried again next look. A look
+  that fails any other way, as a bug would make it, is logged, and Home's snackbar says kendai
+  couldn't finish looking through the server, or for books, with Try again, until a look through
+  the servers it was looking at finishes (`Library.failed`); it still answers those waiting for it,
+  and the next one runs.
 - **Books on a server** are read where they are, through `Source`, a file read from anywhere in it:
   a `FileSource` on the device, and a server's file through `ReadAhead`, which keeps what's read in
   whole 16 KB pages and reads a page at a miss, then twice as much each time reads run on, so a

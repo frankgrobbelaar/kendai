@@ -75,6 +75,8 @@ data class LibraryUiState(
     val offerServer: Boolean = false,
     /** A server just added, with the books found on it so far, or null. */
     val added: ServerAdded? = null,
+    /** The look that couldn't finish, or null. */
+    val lookFailed: LookFailed? = null,
     /** Where the library's folders are, a tab each in the folder view. */
     val places: List<Place> = emptyList(),
 ) {
@@ -93,6 +95,9 @@ data class LibraryUiState(
 
 /** The server called [name], just added, with the [books] found on it so far. */
 @Immutable data class ServerAdded(val name: String, val books: Int)
+
+/** A look that couldn't finish, through the [server] with this name if it was through one. */
+@Immutable data class LookFailed(val server: String?)
 
 /** The [places] the folder view has a tab for, and the one [shown]. */
 private class Placed(val places: List<Place>, val shown: Place)
@@ -150,6 +155,14 @@ class LibraryViewModel(
             }
         }
 
+    // The look that couldn't finish, named after its server if it was looking through one.
+    private val lookFailed =
+        combine(library.failed, serverList) { failed, servers ->
+            failed?.let {
+                LookFailed(servers.find { s -> s.id == it.servers.singleOrNull() }?.name)
+            }
+        }
+
     private val offerServer =
         combine(serverList, settings.choices) { servers, choices ->
             servers.isEmpty() && !choices.serverOfferDeclined
@@ -198,8 +211,10 @@ class LibraryViewModel(
                 )
             }
             .combine(selection) { state, selection -> state.choosing(selection, jobs::targetOf) }
-            .combine(combine(offerServer, added, ::Pair)) { state, (offer, added) ->
-                state.copy(offerServer = offer, added = added)
+            .combine(combine(offerServer, added, lookFailed, ::Triple)) {
+                state,
+                (offer, added, failed) ->
+                state.copy(offerServer = offer, added = added, lookFailed = failed)
             }
             .combine(placed) { state, placed -> state.copy(places = placed.places) }
             .flowOn(compute)
@@ -310,6 +325,11 @@ class LibraryViewModel(
                 .filter { current == it || current.startsWith("$it/") }
                 .maxByOrNull { it.length }
         open(if (root == null || current == root) null else parentOf(current))
+    }
+
+    /** Looks again through what the look that couldn't finish was looking through. */
+    fun retryLook() {
+        library.lookSoon(library.failed.value?.servers.orEmpty())
     }
 
     /** Looks for books again, as a pull on the list asks. */

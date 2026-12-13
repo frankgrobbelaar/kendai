@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -298,7 +299,7 @@ class ServerLibraryTest {
     }
 
     @Test
-    fun `a look that fails is reported, still answers those waiting, and the next one runs`() =
+    fun `a look that fails says so, still answers those waiting, and the next one runs`() =
         runTest {
             book("/Books/Moby-Dick.epub")
             val reported = mutableListOf<Throwable>()
@@ -317,11 +318,17 @@ class ServerLibraryTest {
             library.addFolders(listOf("server:nas/Books"))
 
             library.lookSoon(setOf("nas")).await()
-            assertEquals(listOf("A bug"), reported.map { it.message })
+            assertEquals(FailedLook(setOf("nas")), library.failed.value)
+            // A look at the device alone doesn't clear the server's failure.
+            library.lookSoon().await()
+            assertEquals(FailedLook(setOf("nas")), library.failed.value)
 
             broken = false
             library.lookSoon(setOf("nas")).await()
             assertEquals(setOf("Moby-Dick"), library.titles())
+            assertNull(library.failed.value)
+            // The library dealt with it: nothing was left for the scope to report.
+            assertEquals(emptyList<Throwable>(), reported)
         }
 
     @Test

@@ -505,6 +505,9 @@
         <item quantity="other">%1$s added: %2$d books so far</item>
     </plurals>
     <string name="server_added_view">View</string>
+    <string name="look_failed">Couldn\'t finish looking for books</string>
+    <string name="look_failed_on">Couldn\'t finish looking through %1$s</string>
+    <string name="look_retry">Try again</string>
     <string name="server_adding_described">Finding books on %1$s</string>
     <plurals name="server_added_described">
         <item quantity="one">%1$s added: %2$d book</item>

@@ -41,7 +41,7 @@ class LibraryScreenTest {
 
     private fun show(
         state: () -> LibraryUiState,
-        servers: ServerActions = ServerActions({}, {}, {}, {}),
+        servers: ServerActions = ServerActions({}, {}, {}, {}, {}),
     ) {
         compose.setContent {
             KendaiTheme {
@@ -153,7 +153,7 @@ class LibraryScreenTest {
         var dismissed = false
         var state by
             mutableStateOf(LibraryUiState(finding = Finding(3, 3), added = ServerAdded("NAS", 3)))
-        show({ state }, servers = ServerActions({}, {}, { dismissed = true }, {}))
+        show({ state }, servers = ServerActions({}, {}, { dismissed = true }, {}, {}))
         compose.mainClock.autoAdvance = false
 
         compose.onNodeWithContentDescription("Finding books on NAS").assertExists()
@@ -167,6 +167,28 @@ class LibraryScreenTest {
         compose.onNodeWithContentDescription("NAS added: 7 books").assertExists()
         compose.mainClock.advanceTimeBy(11_000)
         assertTrue(dismissed)
+    }
+
+    @Test
+    fun `a look that can't finish says so, over the server just added, with Try again`() {
+        var retried = false
+        var state by
+            mutableStateOf(
+                LibraryUiState(added = ServerAdded("NAS", 7), lookFailed = LookFailed("NAS"))
+            )
+        show({ state }, servers = ServerActions({}, {}, {}, {}, { retried = true }))
+
+        compose.onNodeWithContentDescription("Couldn't finish looking through NAS").assertExists()
+        compose.onNodeWithContentDescription("NAS added: 7 books").assertDoesNotExist()
+        compose.onNodeWithText("Try again").performClick()
+        assertTrue(retried)
+
+        // While the next look runs, the snackbar says how it's going instead.
+        state = state.copy(finding = Finding(7, 7))
+        compose.onNodeWithContentDescription("Finding books on NAS").assertExists()
+        compose
+            .onNodeWithContentDescription("Couldn't finish looking through NAS")
+            .assertDoesNotExist()
     }
 
     private companion object {

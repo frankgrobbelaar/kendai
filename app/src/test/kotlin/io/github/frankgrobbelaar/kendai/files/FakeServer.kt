@@ -28,6 +28,9 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     /** The folders it's been asked to list so far, in order, whether it answered or not. */
     val listed = CopyOnWriteArrayList<String>()
 
+    /** What listing any folder fails with, as a bug in kendai would, if anything. */
+    @Volatile var bug: Exception? = null
+
     /** The folder whose listing finds the server stopped answering, from then on. */
     @Volatile var stopsAnsweringAt: String? = null
 
@@ -86,6 +89,7 @@ class FakeServer(private val host: String = "nas") : FileSystem {
 
     override suspend fun list(path: String): List<Entry> {
         listed += path
+        bug?.let { throw it }
         if (path == stopsAnsweringAt) reachable = false
         val real = real(path)
         failureListing(path, real)?.let { throw it }

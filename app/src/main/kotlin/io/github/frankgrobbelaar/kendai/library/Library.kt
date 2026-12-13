@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.library
 
+import android.util.Log
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
 import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSystem
@@ -10,12 +11,15 @@ import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.files.serverLocation
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,7 +43,10 @@ class Library(
     /** The device's files and the servers', by location. */
     private val files: FileSystem,
     private val covers: Covers,
-    /** Where looks run: the app's, since a look outlives any one screen. */
+    /**
+     * Where looks run, for as long as kendai does. The library catches a look's own failures, and
+     * says so, so the scope needn't.
+     */
     private val scope: CoroutineScope,
     /** The top of the device's storage, whose Android folder holds apps' data, not books. */
     private val storageRoot: String,
@@ -68,6 +75,11 @@ class Library(
     /** When a look at each server last finished. */
     private val looked = mutableMapOf<String, Long>()
 
+    private val failure = MutableStateFlow<FailedLook?>(null)
+
+    /** The look that couldn't finish, until one through the servers it was looking at does. */
+    val failed: StateFlow<FailedLook?> = failure.asStateFlow()
+
     /** The servers whose PDFs waited for the reader to close its own. */
     private val pdfsWaiting = MutableStateFlow(emptySet<String>())
 
@@ -82,13 +94,9 @@ class Library(
                             serversAsked.clear()
                         }
                     }
-                // A look that fails is the scope's to report: it still answers those waiting for
-                // it, and the next one runs.
-                val attempt = scope.launch { look(servers) }
-                attempt.join()
-                if (!attempt.isCancelled) {
-                    synchronized(waiting) { servers.forEach { looked[it] = clock() } }
-                }
+                // A look that fails says so: it still answers those waiting for it, and the next
+                // one runs.
+                note(finished = finishes(servers), servers)
                 answered.forEach { it.complete(Unit) }
             }
         }
@@ -179,6 +187,38 @@ class Library(
     fun freshen(serverId: String) {
         val last = synchronized(waiting) { looked[serverId] }
         if (last == null || clock() - last >= FRESH_MILLIS) lookSoon(setOf(serverId))
+    }
+
+    /**
+     * Looks through the device's folders and the [servers]', true if it finished. A look that fails
+     * any way but kendai closing, as a bug would make it, is logged.
+     */
+    private suspend fun finishes(servers: Set<String>): Boolean =
+        try {
+            look(servers)
+            true
+        } catch (_: CancellationException) {
+            // Kendai itself is closing: let it. Otherwise something within cut the look short.
+            currentCoroutineContext().ensureActive()
+            false
+        } catch (expected: Exception) {
+            Log.e(TAG, "Couldn't finish looking for books", expected)
+            false
+        }
+
+    /**
+     * Notes how the look through [servers] went: one that [finished] clears a failure it covered
+     * every server of, and one that didn't is a failure, with whatever failed before it.
+     */
+    private fun note(finished: Boolean, servers: Set<String>) {
+        if (finished) synchronized(waiting) { servers.forEach { looked[it] = clock() } }
+        failure.update { failed ->
+            when {
+                !finished -> FailedLook(servers + failed?.servers.orEmpty())
+                failed != null && servers.containsAll(failed.servers) -> null
+                else -> failed
+            }
+        }
     }
 
     private suspend fun look(servers: Set<String>) {
@@ -399,3 +439,8 @@ internal val FileSystemException.meansOutOfReach: Boolean
         this !is FileSystemException.NotFound &&
             this !is FileSystemException.AccessDenied &&
             this !is FileSystemException.Unreadable
+
+/** A look that couldn't finish, through the device and the [servers] with these ids. */
+data class FailedLook(val servers: Set<String>)
+
+private const val TAG = "Kendai"
