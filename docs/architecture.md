@@ -717,7 +717,7 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   `server:<id>/path/on/it`, the server's top folder being `server:<id>`, which is never shown: it's
   named after the server. `Locations` is the file system over both: it sends a path to the device or
   to the server's own file system, connected on first use and let go when the server is changed or
-  removed.
+  removed, then closed once no listing or file open on it needs it.
 
 ## Screens and navigation
 
