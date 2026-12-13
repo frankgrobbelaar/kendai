@@ -6,6 +6,7 @@ import android.util.Log
 import android.util.LruCache
 import io.github.frankgrobbelaar.kendai.books.Guide
 import io.github.frankgrobbelaar.kendai.books.GuideIndex
+import io.github.frankgrobbelaar.kendai.books.hasWords
 import io.github.frankgrobbelaar.kendai.convert.escape
 import java.io.IOException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -61,8 +62,8 @@ data class GuideSentence(val line: Int, val column: Int, val endLine: Int, val e
  *
  * A guide's lines are wrapped to its width, so a sentence runs on from one line to the next, and in
  * a guide without line breaks, from one chunk of it to the next ([sentencesIn]). Lines without
- * words, as rules, blank lines and pictures drawn in symbols or in letters and numbers are, aren't
- * read ([hasSpokenWords]).
+ * words, as rules, blank lines and pictures drawn in symbols are, aren't read, nor are banners
+ * drawn in letters and numbers ([drawnLines]); numbers and letters on their own are.
  *
  * For each word it says, the speech reader finds the part it's in by going through the parts from
  * the first, and it reads a part whole before it goes on into it, the voice waiting meanwhile, in a
@@ -85,7 +86,10 @@ internal class SpokenGuide(
     /** Reads the guide's lines from the first until the second, counting from 0. */
     private val read: suspend (from: Int, to: Int) -> List<String>,
 ) {
-    constructor(guide: Guide, title: String) : this(guide.index, title, guide::lines)
+    constructor(
+        guide: Guide,
+        title: String,
+    ) : this(guide.index, title, { from, to -> guide.lines(from, to, tabs = true) })
 
     /** The first line of each part, and then the guide's line count. */
     private val partStarts = partsOf(index)
@@ -398,7 +402,7 @@ internal class SpokenGuide(
                             endLine = lines[piece.last],
                             endColumn = columns[piece.last] + 1,
                         )
-                    Said(words, where).takeIf { hasSpokenWords(words) }
+                    Said(words, where).takeIf { hasWords(words) }
                 }
             text.clear()
             return said
@@ -471,34 +475,27 @@ internal class SpokenGuide(
         private const val UNSEEN = "​­"
 
         /**
-         * A gap of spaces, or dots leading across, between the words of a line: the columns of a
-         * table, or a contents line's dots to its page.
+         * A gap of spaces or a tab, dots leading across, close or spaced, or a bar, between the
+         * words of a line: the columns of a table, or a contents line's dots to its page.
          */
-        private val COLUMN_GAPS = listOf("   ", "....")
+        private val COLUMN_GAPS = listOf("   ", "\t", "....", ". . .", "|")
 
         /** The share of its paragraph's width a full line fills, at least. */
         private const val FULL = 0.75
 
-        /** Scripts written without spaces between words, as Chinese is: a letter can be a word. */
-        private val UNSPACED =
-            setOf(
-                Character.UnicodeScript.HAN,
-                Character.UnicodeScript.HIRAGANA,
-                Character.UnicodeScript.KATAKANA,
-                Character.UnicodeScript.HANGUL,
-                Character.UnicodeScript.THAI,
-                Character.UnicodeScript.LAO,
-                Character.UnicodeScript.KHMER,
-                Character.UnicodeScript.MYANMAR,
-            )
+        /** A double quote between letters or digits, as a banner's strokes have them. */
+        private val QUOTED = Regex("""[\p{L}\p{N}]"+[\p{L}\p{N}]""")
 
-        /** The marks a letter takes, as its accents, which are part of it. */
-        private val MARKS =
-            setOf(
-                Character.NON_SPACING_MARK,
-                Character.COMBINING_SPACING_MARK,
-                Character.ENCLOSING_MARK,
-            )
+        /** A capital after a small letter at the end, as a banner's dP stroke has. */
+        private val CAPITAL_LAST = Regex("""\p{Ll}\p{Lu}$""")
+
+        /** A number in hex, as a cheat code is written, which goes from digits to letters often. */
+        private val HEX = Regex("[0-9A-F]+")
+
+        /** How many times a letter or digit is drawn over and over in a stroke, at least. */
+        private const val REPEATS = 3
+
+        private const val LAST_ASCII = 0x7F
 
         private const val TAG = "SpokenGuide"
 
@@ -536,23 +533,26 @@ internal class SpokenGuide(
 
         /**
          * The sentences of a guide's [lines], the first of them line [first] of the guide [index]
-         * is of, as they're read aloud. The lines with words, one after another, make paragraphs: a
-         * line split from the one before as too long goes on from it ([GuideIndex.continues]), and
-         * otherwise a line carries on the one before as [carriesOn] says. Each paragraph is split
-         * into sentences as Readium's speech reader splits it.
+         * is of, as they're read aloud. The lines with words, but for banners ([drawnLines]), one
+         * after another, make paragraphs: a line split from the one before as too long goes on from
+         * it ([GuideIndex.continues]), and otherwise a line carries on the one before as
+         * [carriesOn] says. Each paragraph is split into sentences as Readium's speech reader
+         * splits it.
          */
         private fun sentencesIn(lines: List<String>, first: Int, index: GuideIndex): List<Said> {
             val sentences = DefaultTextContentTokenizer(TextUnit.Sentence, language = null)
+            val drawn = drawnLines(lines)
+            fun isText(line: Int) = hasWords(lines[line]) && !drawn[line]
             val paragraph = SpokenText()
             val said = mutableListOf<Said>()
             var start = 0
             while (start < lines.size) {
-                if (!hasSpokenWords(lines[start])) {
+                if (!isText(start)) {
                     start++
                     continue
                 }
                 var end = start + 1
-                while (end < lines.size && hasSpokenWords(lines[end])) end++
+                while (end < lines.size && isText(end)) end++
                 val longest = (start until end).maxOf { lines[it].trim().length }
                 val width = maxOf(index.columns / 2, longest)
                 for (line in start until end) {
@@ -591,24 +591,47 @@ internal class SpokenGuide(
         }
 
         /**
-         * Whether [text] has words to say: two letters in a row, a letter's marks, as its accents,
-         * part of it; or one letter of a script written without spaces, as Chinese is, where a
-         * letter can be a word. A banner drawn in letters and numbers, as "888 d88P Y88b", has
-         * none, nor has a rule, or a number on its own. Search still finds whatever has a letter or
-         * a digit ([io.github.frankgrobbelaar.kendai.books.hasWords]).
+         * Which of [lines] are drawn, as a banner is, in letters and numbers: those that look drawn
+         * ([looksDrawn]) next to another that does, as a banner is a block of them. A line on its
+         * own is read, as a code or a list of numbers can look drawn too, and a code lost is worse
+         * than a banner read aloud.
          */
-        private fun hasSpokenWords(text: String): Boolean {
-            var letters = 0
-            return text.codePoints().anyMatch { letter ->
-                when {
-                    Character.isLetter(letter) ->
-                        ++letters >= 2 || Character.UnicodeScript.of(letter) in UNSPACED
-                    Character.getType(letter).toByte() in MARKS -> false
-                    else -> {
-                        letters = 0
-                        false
-                    }
+        private fun drawnLines(lines: List<String>): BooleanArray {
+            val looks = BooleanArray(lines.size) { looksDrawn(lines[it]) }
+            return BooleanArray(lines.size) { line ->
+                looks[line] &&
+                    (looks.getOrElse(line - 1) { false } || looks.getOrElse(line + 1) { false })
+            }
+        }
+
+        /** Whether half of [line]'s words, its runs of letters and digits, or more are strokes. */
+        private fun looksDrawn(line: String): Boolean {
+            val words = line.split(' ', '\t').filter { word -> word.any(Char::isLetterOrDigit) }
+            return words.isNotEmpty() && words.count(::isStroke) * 2 >= words.size
+        }
+
+        /**
+         * Whether [word] is a stroke of a banner drawn in letters and numbers rather than a word:
+         * with a backtick, or a double quote between its letters, as `Ybo." and 88"Yb are; ending
+         * in a capital after a small letter, as dP does; going from letters to digits and back, or
+         * the other way, as d88P and 8bodP do, but for a number in hex, as a cheat code; or one
+         * letter or digit over and over, as 888 and ooooo are, and 8s even twice, as banners are
+         * mostly drawn in 8s. Banners are drawn in ASCII, so a word with other letters is written,
+         * as Japanese, which a line's chunk can be all one word of, its numbers and all.
+         */
+        private fun isStroke(word: String): Boolean {
+            if (word.any { it.isLetter() && it.code > LAST_ASCII }) return false
+            val core = word.trim { !it.isLetterOrDigit() }
+            val switches =
+                core.filter(Char::isLetterOrDigit).zipWithNext().count { (one, next) ->
+                    one.isDigit() != next.isDigit()
                 }
+            return when {
+                '`' in word || QUOTED.containsMatchIn(core) -> true
+                CAPITAL_LAST.containsMatchIn(core) -> true
+                switches >= 2 -> !HEX.matches(core)
+                core.all { it == '8' } -> core.length >= 2
+                else -> core.length >= REPEATS && core.all { it == core.first() }
             }
         }
 

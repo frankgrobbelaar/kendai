@@ -269,10 +269,11 @@ internal constructor(
     private val channel = FileChannel.open(file.toPath(), StandardOpenOption.READ)
 
     /**
-     * Lines [from] until [to], counting from 0, as the reader shows them. Throws an [IOException]
-     * if the file can't be read, or is shorter than it was.
+     * Lines [from] until [to], counting from 0, as the reader shows them, but with their [tabs]
+     * kept to be read aloud ([shownLine]). Throws an [IOException] if the file can't be read, or is
+     * shorter than it was.
      */
-    suspend fun lines(from: Int, to: Int): List<String> =
+    suspend fun lines(from: Int, to: Int, tabs: Boolean = false): List<String> =
         withContext(io) {
             val start = index.startOf(from)
             val bytes = ByteArray(index.startOf(to) - start)
@@ -287,6 +288,7 @@ internal constructor(
                     index.startOf(line) - start,
                     index.endOf(line) - start,
                     index.encoding,
+                    tabs,
                 )
             }
         }

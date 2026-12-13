@@ -918,19 +918,24 @@ previous and next go a sentence back or on (`SentencePlayer`).
   between two. In a guide without line breaks, a sentence running over a part's edge is the part's
   it starts in, which reads on into the next part's first line for it, and the next part starts
   after it; where a part ends in a paragraph of lines the guide's author broke, the paragraph is
-  read in two. Lines without words aren't read: words are two letters in a row, or one of a script
-  written without spaces, as Chinese, Japanese and Thai are, where a letter can be a word; so rules,
-  blank lines, pictures drawn in symbols and banners drawn in letters and numbers, as
-  "888 d88P Y88b", aren't, nor is a number on its own. The lines with words make paragraphs, as a
-  guide's lines are wrapped to its width. A line split from the one before as too long goes on from
-  it, without a space where it was split between letters, as in Japanese. Otherwise neither of two
-  lines carries on the other if either has gaps between columns, three spaces or four dots, as a
-  table's rows and the contents' lines do, even in lower case; and a line carries on the one before
-  if it starts in lower case, or if the one before is full, three quarters of its paragraph's width
-  or more, rather than short, as a heading's or a list's line is. A paragraph is as wide as its
-  longest line, or half the guide at least, so a part wrapped narrower than the rest runs on too. A
-  word hyphenated at a line's end, a letter and a hyphen before a line starting in lower case, is
-  said whole, and marked on both lines. Each paragraph is split into sentences as the speech reader
+  read in two. Lines without a letter or a digit aren't read, as rules, blank lines and pictures
+  drawn in symbols are, nor are banners drawn in letters and numbers: two lines or more in a row,
+  half of whose words or more are strokes in ASCII rather than words, with a backtick, or a double
+  quote between letters, as `88"Yb` has; ending in a capital after a small letter, as `dP`; going
+  from letters to digits and back, as `d88P`, but for a number in hex, as a cheat code; or one
+  letter or digit over and over, as `888` and `ooooo`, or 8s even twice. A line on its own is read
+  however it looks, as is every number, code and letter in a line of words, as a code lost is worse
+  than a banner read aloud. The lines with words make paragraphs, as a guide's lines are wrapped to
+  its width. A line split from the one before as too long goes on from it, without a space where it
+  was split between letters, as in Japanese. Otherwise neither of two lines carries on the other if
+  either has gaps between columns, three spaces, a tab, four dots or three spaced ones, or a bar, as
+  a table's rows and the contents' lines do, even in lower case (a tab is seen as a gap, as the
+  spaces it makes on the screen aren't always three); and a line carries on the one before if it
+  starts in lower case, or if the one before is full, three quarters of its paragraph's width or
+  more, rather than short, as a heading's or a list's line is. A paragraph is as wide as its longest
+  line, or half the guide at least, so a part wrapped narrower than the rest runs on too. A word
+  hyphenated at a line's end, a letter and a hyphen before a line starting in lower case, is said
+  whole, and marked on both lines. Each paragraph is split into sentences as the speech reader
   splits them, a long one in pieces of 500 letters at most, broken at a space, as the speech engine
   can't say more than a few thousand at once. Each sentence is a paragraph of its part's XHTML,
   whose id names the line and letter it starts at, so the speech reader can start at any sentence

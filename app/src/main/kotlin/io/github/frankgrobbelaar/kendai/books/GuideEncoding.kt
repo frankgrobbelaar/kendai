@@ -15,12 +15,19 @@ enum class GuideEncoding(val charset: Charset) {
 
 /**
  * Line [bytes] from [from] until [to], line break and all, as the reader shows it: decoded with
- * [encoding], without its line break, and with tabs and control characters as [shownLine] has them.
+ * [encoding], without its line break, and with tabs and control characters as [shownLine] has them,
+ * its [tabs] kept if it's to be read aloud.
  */
-internal fun lineOf(bytes: ByteArray, from: Int, to: Int, encoding: GuideEncoding): String {
+internal fun lineOf(
+    bytes: ByteArray,
+    from: Int,
+    to: Int,
+    encoding: GuideEncoding,
+    tabs: Boolean = false,
+): String {
     var end = to
     while (end > from && bytes[end - 1].isLineBreak()) end--
-    return shownLine(String(bytes, from, end - from, encoding.charset))
+    return shownLine(String(bytes, from, end - from, encoding.charset), tabs)
 }
 
 /**
@@ -54,14 +61,18 @@ internal fun StringBuilder.appendShown(
 /**
  * A line as the reader shows it, so its columns line up as the guide's author laid them out: a tab
  * as spaces to the next stop, every eight columns, and control characters, which would show as
- * boxes or as nothing at all, left out.
+ * boxes or as nothing at all, left out. To be read aloud, with [tabs], a tab stays as the first of
+ * its columns, the rest spaces, so it's seen as a gap between columns, as two spaces wouldn't be.
  */
-internal fun shownLine(line: String): String {
+internal fun shownLine(line: String, tabs: Boolean = false): String {
     if (line.none(Char::isControlCharacter)) return line
     val shown = StringBuilder(line.length + TAB_STOP)
     for (letter in line) {
         when {
-            letter == '\t' -> do shown.append(' ') while (shown.length % TAB_STOP != 0)
+            letter == '\t' -> {
+                shown.append(if (tabs) '\t' else ' ')
+                while (shown.length % TAB_STOP != 0) shown.append(' ')
+            }
             letter.isControlCharacter() -> Unit
             else -> shown.append(letter)
         }

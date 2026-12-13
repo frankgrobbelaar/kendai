@@ -201,6 +201,11 @@ class GuideScanTest {
             linesOf("Item${tab}Price\nKey$tab${tab}10"),
         )
         assertEquals(listOf("Bell"), linesOf("Be\u0007ll\u000C"))
+        // To be read aloud, a tab stays, as the first of its columns, so it's seen as a gap.
+        assertEquals(
+            "Item$tab" + " ".repeat(3) + "Price",
+            shownLine("Item${tab}Price", tabs = true),
+        )
     }
 
     @Test

@@ -301,23 +301,102 @@ class SpokenGuideTest {
     }
 
     @Test
-    fun `a banner drawn in letters and numbers isn't read, though one Chinese letter is`() =
+    fun `banners drawn in letters and numbers aren't read, though the words after them are`() =
+        runTest {
+            val banner =
+                """
+                888888 88  dP 888888    .dP"Y8 88  dP 88   88 88""Yb 88  dP 888888
+                  88   88odP  88__      `Ybo." 88odP  88   88 88__dP 88odP  88__
+                  88   88"Yb  88""      o.`Y8b 88"Yb  Y8   8P 88"Yb  88"Yb  88""
+                  88   88  Yb 888888    8bodP' 88  Yb `YbodP' 88  Yb 88  Yb 888888
+                """
+                    .trimIndent()
+                    .lines()
+            val spoken =
+                spokenOf(
+                    banner +
+                        listOf(
+                            "",
+                            "88888888888 888 .d8888b.",
+                            "    888     888 d88P  Y88b",
+                            "    888     888 Y88b.",
+                            "",
+                            "888     888 8888888888",
+                            "888     888 888",
+                            "8888888888  8888888",
+                            "888     888 8888888888",
+                            "The walkthrough starts here.",
+                            "",
+                            "猫",
+                        )
+                )
+
+            assertEquals(listOf("The walkthrough starts here.", "猫"), said(spoken))
+            assertEquals(GuideSentence(13, 0, 13, 28), spoken.startAt(0))
+        }
+
+    @Test
+    fun `numbers, codes and single letters are read, on their own or in a sentence`() = runTest {
+        val spoken =
+            spokenOf(
+                listOf(
+                    "1. Go to the mill.",
+                    "",
+                    "The code to the safe is",
+                    "4 8 15 16 23",
+                    "and it opens the vault.",
+                    "",
+                    "1998   2001",
+                    "",
+                    "1. 2. 3.",
+                    "",
+                    "A B A B X Y",
+                    "",
+                    "Infinite coins:",
+                    "8007F3A2 0063",
+                    "8007F3A4 0063",
+                )
+            )
+
+        assertEquals(
+            listOf(
+                "1.",
+                "Go to the mill.",
+                "The code to the safe is 4 8 15 16 23 and it opens the vault.",
+                "1998 2001",
+                "1.",
+                "2.",
+                "3.",
+                "A B A B X Y",
+                "Infinite coins: 8007F3A2 0063 8007F3A4 0063",
+            ),
+            said(spoken),
+        )
+    }
+
+    @Test
+    fun `rows with tabs, spaced dots or bars between their columns are read one at a time`() =
         runTest {
             val spoken =
                 spokenOf(
                     listOf(
-                        "88888888888 888 .d8888b.",
-                        "    888     888 d88P  Y88b",
-                        "    888     888 Y88b.",
+                        "potion\theals 50 HP",
+                        "elixir\theals all HP",
                         "",
-                        "The walkthrough starts here.",
+                        "The mill . . . . . . 4",
+                        "the ferry  . . . . . 9",
                         "",
-                        "猫",
+                        "| potion | heals 50 HP  |",
+                        "| elixir | heals all HP |",
                     )
                 )
 
-            assertEquals(listOf("The walkthrough starts here.", "猫"), said(spoken))
-            assertEquals(GuideSentence(4, 0, 4, 28), spoken.startAt(0))
+            val found = sentencesOf(spoken).map { checkNotNull(spoken.sentenceOn(it)) }
+
+            assertEquals(listOf("potion heals 50 HP", "elixir heals all HP"), said(spoken).take(2))
+            // No sentence runs on from one row to the next.
+            assertTrue(found.all { it.line == it.endLine })
+            assertEquals(listOf(0, 1, 3, 4, 6, 7), found.map { it.line }.distinct())
         }
 
     @Test
