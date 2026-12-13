@@ -18,7 +18,7 @@ lands on `main`:
 | 3 | Reading EPUB | Readium, the place saved as you read, contents, appearance, pages or scrolling | Done: reflowable EPUB on Readium's Compose navigator, the bars, contents and appearance sheets |
 | 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | Done: PDFs and comics on kendai's own page reader, and fixed-layout EPUBs on Readium's, in 0.6.0 |
 | 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | Done: version 0.1.0, the downloads page, updates in Settings, and books kept offline |
-| 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | In progress: FB2, in 0.2.0; the text-guide reader |
+| 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | In progress: FB2, in 0.2.0; the text-guide reader, in 0.10.0; Markdown and HTML |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | |
@@ -88,6 +88,8 @@ EPUB to AZW3 stays on hold, as above.
 
 ## Left for later
 
+- **A find already on the screen** in a guide still offers Back, to the line you're on, though
+  the guide didn't move. Polish.
 - **Choosing folders inside kendai.** "Add another folder" uses Android's folder picker, which
   won't pick the Download folder itself or the top of the storage. Iteration 8 builds a folder
   chooser for servers; the device can use it too.

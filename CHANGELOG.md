@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-13
+
+Text guides, such as games' walkthroughs, in a reader of their own.
+
 - Text guides: a .txt file, such as a game's walkthrough, opens in a reader of its own, in a
   fixed-width font sized so the guide's lines fit the screen, whatever the phone's font size, its
   maps and tables drawn in symbols lined up as their author drew them, in any window size and in
