@@ -152,9 +152,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     `iso-8859-9` as Windows-1254, `tis-620` as Windows-874, Latin-1 and ASCII as Windows-1252, and
     UTF-16 as UTF-8, as a page that says so in ASCII isn't UTF-16. Any other label, such as
     `utf-32` or `ibm037`, or the replacement encoding's, is passed over, and the bytes say. One
-    that doesn't say, and Markdown, is read as UTF-8 if it is, or if nearly all of it is, so a stray
-    byte shows as one replacement character rather than garbling every accent; else as
-    Windows-1252, as older files written on Windows are.
+    that doesn't say, and Markdown, is read as UTF-8 if it is, or if nearly all of it is, by the
+    guides' rule (`isMostlyUtf8`), so a stray byte shows as one replacement character rather than
+    garbling every accent; else as Windows-1252, as older files written on Windows are.
   - A document is read whole, so how much there can be of it is bounded before each step that would
     take more memory than Android gives kendai, and one past a bound is too big to convert: a file
     of more than 16 MB, as much as kendai reads of any one file of a book; Markdown that could make

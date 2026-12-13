@@ -44,4 +44,13 @@ class PlainTextTest {
     fun `a label is read whatever its case and the spaces around it`() {
         assertEquals("丂", read(" GB2312 ", 0x81, 0x40))
     }
+
+    @Test
+    fun `text is UTF-8 while its letters read as UTF-8 outnumber its stray bytes four to one`() {
+        // A Windows-1252 é, as a guide's own test has it.
+        val stray = byteArrayOf(0xE9.toByte())
+
+        assertEquals("éééé\uFFFD", PlainText.textOf("éééé".toByteArray() + stray))
+        assertEquals("Ã©Ã©Ã©é", PlainText.textOf("ééé".toByteArray() + stray))
+    }
 }

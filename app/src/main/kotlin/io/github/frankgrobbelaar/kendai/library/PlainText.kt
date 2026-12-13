@@ -98,17 +98,26 @@ internal object PlainText {
         }
 
     /**
-     * [bytes] as UTF-8 if four in five or more of their characters past ASCII are, or else null.
-     * One stray byte in a UTF-8 file, as an old editor can leave, then shows as a replacement
-     * character rather than garbling every accent, while Windows-1252's accents, single bytes UTF-8
-     * can't read, are left to it.
+     * [bytes] as UTF-8 if they're mostly UTF-8 ([isMostlyUtf8]), or else null. One stray byte in a
+     * UTF-8 file, as an old editor can leave, then shows as a replacement character rather than
+     * garbling every accent, while Windows-1252's accents, single bytes UTF-8 can't read, are left
+     * to it.
      */
     private fun nearlyUtf8Of(bytes: ByteArray): String? {
         val text = String(bytes, Charsets.UTF_8)
         val stray = text.count { it == REPLACEMENT }
         val read = text.count { it > LAST_ASCII } - stray
-        return text.takeIf { read >= stray * NEARLY_ALL }
+        return text.takeIf { isMostlyUtf8(read, stray) }
     }
+
+    /**
+     * Whether text is UTF-8, from how many of its letters beyond ASCII UTF-8 [read], and how many
+     * [stray] bytes it couldn't: it is while the letters outnumber the stray bytes four to one, as
+     * in a guide or a document written in UTF-8 that a few bytes of something else got into, each
+     * of which shows as a mark. Windows-1252's letters seldom read as UTF-8, so text in it has more
+     * stray bytes than that. Text with nothing beyond ASCII is either.
+     */
+    fun isMostlyUtf8(read: Int, stray: Int): Boolean = read >= stray * NEARLY_ALL
 
     /**
      * The encoding [label] names, as browsers take it ([LABELS]), under the first name for it this
@@ -215,7 +224,7 @@ internal object PlainText {
     private const val REPLACEMENT = '\uFFFD'
     private const val LAST_ASCII = '\u007F'
 
-    /** How many characters past ASCII read as UTF-8 make up for each byte that doesn't. */
+    /** How many letters read well there are, at the least, for each stray byte in UTF-8. */
     private const val NEARLY_ALL = 4
 
     /** Where an HTML page says what encoding it's in: a `<meta>` tag, or an XML declaration. */

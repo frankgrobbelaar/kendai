@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import io.github.frankgrobbelaar.kendai.library.PlainText
 import java.io.IOException
 import java.io.InputStream
 
@@ -71,7 +72,7 @@ private class LineScanner(private val mostLines: Int) {
         if (lines > 1 && starts[lines - 1] == at) lines--
         add(at)
         val encoding =
-            if (bom > 0 || isMostlyUtf8(utf8.read, utf8.stray)) GuideEncoding.Utf8
+            if (bom > 0 || PlainText.isMostlyUtf8(utf8.read, utf8.stray)) GuideEncoding.Utf8
             else GuideEncoding.Windows1252
         val widths = if (encoding == GuideEncoding.Utf8) utf8Widths else plainWidths
         return LineScan(encoding, starts.copyOf(lines), columnsOf(widths, nonBlank))
