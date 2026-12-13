@@ -169,6 +169,8 @@ class KendaiAppTest {
         app.serverFiles.put("/Media/Books/Moby-Dick.epub", byteArrayOf(1))
         compose.setContent { KendaiTheme { KendaiApp() } }
         place("Settings").performClick()
+        // The servers come from their store a moment after Settings opens.
+        compose.waitForText("NAS")
         compose.onNodeWithText("NAS").performScrollTo().performClick()
         val name = hasText("NAS") and hasSetTextAction()
         compose.waitUntil(timeoutMillis = 10_000) {
