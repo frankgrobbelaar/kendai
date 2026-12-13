@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
+import java.io.IOException
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -239,6 +240,37 @@ class ServerLibraryTest {
             library.shelved.first { it.isNotEmpty() }
             assertEquals(setOf("Atlas"), library.titles())
         }
+
+    @Test
+    fun `a file that won't read is tried again each look, and the books after it are still read`() =
+        runTest {
+            nas.put("/Books/A.epub", ByteArray(1000))
+            nas.unreadable["/Books/A.epub"] = IOException("Input/output error")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+
+            for (title in listOf("B", "C", "D")) {
+                book("/Books/$title.epub", title = title)
+                library.lookSoon(setOf("nas")).await()
+            }
+
+            assertEquals(setOf("B", "C", "D"), library.titles())
+            assertEquals(3, nas.asked.count { it == "/Books/A.epub" })
+        }
+
+    @Test
+    fun `a read that fails with a library's own error is that file's failure alone`() = runTest {
+        nas.put("/Books/A.epub", ByteArray(1000))
+        nas.unreadable["/Books/A.epub"] =
+            IllegalStateException("Could not retrieve data for pending read request")
+        book("/Books/B.epub", title = "B")
+        val library = library()
+        library.addFolders(listOf("server:nas/Books"))
+
+        library.lookSoon(setOf("nas")).await()
+
+        assertEquals(setOf("B"), library.titles())
+    }
 
     @Test
     fun `a look that fails is reported, still answers those waiting, and the next one runs`() =

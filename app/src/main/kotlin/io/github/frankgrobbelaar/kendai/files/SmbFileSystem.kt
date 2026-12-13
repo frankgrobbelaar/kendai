@@ -9,6 +9,7 @@ import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.protocol.commons.EnumWithValue.EnumUtils
 import com.hierynomus.protocol.commons.socket.ProxySocketFactory
+import com.hierynomus.protocol.transport.TransportException
 import com.hierynomus.security.bc.BCSecurityProvider
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
@@ -206,7 +207,7 @@ class SmbFileSystem(
                 "STATUS_ACCESS_DENIED" -> FileSystemException.AccessDenied(path)
                 in NOT_FOUND -> FileSystemException.NotFound(path)
                 // The server ended the session or the share: connect again.
-                in GONE -> FileSystemException.Unreachable(server.host, e)
+                in SESSION_GONE -> FileSystemException.Unreachable(server.host, e)
                 else -> FileSystemException.Unreadable(path, e)
             }
         } catch (e: SMBRuntimeException) {
@@ -240,12 +241,6 @@ class SmbFileSystem(
                 "STATUS_ACCOUNT_EXPIRED",
                 "STATUS_PASSWORD_EXPIRED",
                 "STATUS_PASSWORD_MUST_CHANGE",
-            )
-        val GONE =
-            setOf(
-                "STATUS_USER_SESSION_DELETED",
-                "STATUS_NETWORK_SESSION_EXPIRED",
-                "STATUS_NETWORK_NAME_DELETED",
             )
         val NOT_FOUND =
             setOf(
@@ -291,13 +286,32 @@ private class SmbSource(private val file: SmbFile) : Source {
     override fun close() = smbIo { file.close() }
 }
 
-/** Runs smbj [block], turning its runtime failures into I/O ones. */
-private inline fun <T> smbIo(block: () -> T): T =
+/**
+ * Runs smbj [block] on a file, turning its failures into I/O ones: [ConnectionLost] for the
+ * connection's, as when it drops, times out or the server ends the session, and the server saying
+ * no about the file itself, as to a lock or a disk error, as any other.
+ */
+internal inline fun <T> smbIo(block: () -> T): T =
     try {
         block()
     } catch (e: SMBRuntimeException) {
-        throw IOException(e)
+        throw smbReadFailureOf(e)
+    } catch (e: TransportException) {
+        throw ConnectionLost("The connection to the server was lost", e)
     }
+
+/** What smbj's failure [e] means for reading a file: the connection lost, or the file's own. */
+internal fun smbReadFailureOf(e: SMBRuntimeException): IOException =
+    if (e is SMBApiException && e.status.name !in SESSION_GONE) IOException(e)
+    else ConnectionLost("The connection to the server was lost", e)
+
+/** What the server says when it's ended the session or the share. */
+private val SESSION_GONE =
+    setOf(
+        "STATUS_USER_SESSION_DELETED",
+        "STATUS_NETWORK_SESSION_EXPIRED",
+        "STATUS_NETWORK_NAME_DELETED",
+    )
 
 /**
  * What smbj's own failure [e], not the server answering no, means for [server]. A server that signs

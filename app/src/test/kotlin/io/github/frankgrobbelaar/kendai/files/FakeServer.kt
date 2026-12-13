@@ -19,6 +19,9 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     /** Whether the files it opens answer reads, as they don't once it's dropped while reading. */
     @Volatile var answers = true
 
+    /** The files whose reads fail, and what with, as a file the server can't read. */
+    val unreadable: MutableMap<String, Exception> = ConcurrentHashMap()
+
     /** The folders it keeps out whoever asks, as a folder kept to its owner is. */
     val locked: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -77,6 +80,7 @@ class FakeServer(private val host: String = "nas") : FileSystem {
         val (bytes, _) = files[path] ?: throw FileSystemException.NotFound(path)
         return CountingSource(bytes).also {
             it.failing = !answers
+            it.failure = unreadable[path]
             opened += path to it
         }
     }

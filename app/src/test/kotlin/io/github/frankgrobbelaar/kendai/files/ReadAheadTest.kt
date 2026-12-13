@@ -7,6 +7,7 @@ import java.io.IOException
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -132,13 +133,25 @@ class ReadAheadTest {
     }
 
     @Test
+    fun `a read that fails any way is noted as the file's failure, not the connection's`() {
+        val server = CountingSource(bytes)
+        val ahead = ReadAhead(server)
+        server.failure = IllegalStateException("Could not retrieve data for pending read request")
+
+        val failure = assertThrows(IOException::class.java) { ahead.bytesAt(0, 10) }
+
+        assertSame(failure, ahead.failure)
+        assertNull(ahead.dropped)
+    }
+
+    @Test
     fun `a server that stops answering is noted, and closing twice closes its file once`() {
         val server = CountingSource(bytes)
         val ahead = ReadAhead(server)
         server.failing = true
 
         assertThrows(IOException::class.java) { ahead.bytesAt(0, 10) }
-        assertTrue(ahead.failure != null)
+        assertTrue(ahead.dropped is ConnectionLost)
         ahead.close()
         ahead.close()
         assertEquals(1, server.closes)

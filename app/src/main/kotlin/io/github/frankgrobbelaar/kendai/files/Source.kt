@@ -36,6 +36,12 @@ fun Source.readFully(position: Long, into: ByteArray, at: Int = 0, length: Int =
     }
 }
 
+/**
+ * The connection to a file's server was lost while reading it, or the server stopped answering in
+ * time: nothing to do with the file, so its server's other files can't be read either.
+ */
+class ConnectionLost(message: String, cause: Throwable? = null) : IOException(message, cause)
+
 /** At most [length] bytes from [position]: fewer only where the file ends. */
 fun Source.bytesAt(position: Long, length: Int): ByteArray {
     val count = minOf(length.toLong(), (size - position).coerceAtLeast(0)).toInt()

@@ -661,8 +661,11 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   the folder view (at most every five minutes) and once a new server's folders are chosen; the look
   when kendai opens walks only the device, and leaves every server's books as they were. A server
   that can't be reached keeps its books, and so does one that stops answering part-way, when a book
-  won't open or a read fails: its other folders and books aren't tried in the same look, as each
-  would wait out the timeout. A look that fails is logged, as anything failing in kendai's
+  won't open or the connection's lost reading one (`ConnectionLost`, which a server's file throws
+  only for the connection dropping or timing out, as `smbIo` and `sftpIo` sort them): its other
+  folders and books aren't tried in the same look, as each would wait out the timeout. A file that
+  won't read, as a locked or damaged one, or one sshj loses track of, is only that file's failure:
+  nothing read of it is kept, the books after it are read, and it's tried again next look. A look that fails is logged, as anything failing in kendai's
   background is, rather than taking kendai down; it still answers those waiting for it, and the
   next one runs.
 - **Books on a server** are read where they are, through `Source`, a file read from anywhere in it:

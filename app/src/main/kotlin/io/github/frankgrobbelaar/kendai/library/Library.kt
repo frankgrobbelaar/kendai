@@ -273,8 +273,9 @@ class Library(
             val source = if (server == null) opened else ReadAhead(opened).also { ahead = it }
             source.use { addCopy(it, entry, format, folder, look) }
         } catch (_: IOException) {
-            // Gone or locked since it was listed, or a server that stopped answering. It's read
-            // again next time, and until then it keeps what was known of it.
+            // Gone or locked since it was listed, a read that failed, or the connection lost. It's
+            // read again next time, and until then it keeps what was known of it; a lost connection
+            // keeps the server's other books for then too.
             if (server != null && ahead?.dropped != null) look.outOfReach += server
         } catch (e: FileSystemException) {
             // Couldn't be opened: the same.
@@ -305,14 +306,14 @@ class Library(
 
     /**
      * Whether the details [source] gave were cut short, as there was too much to read on a server
-     * without downloading the book: they're kept, for a copy read whole to complete. Fails if the
-     * server stopped answering instead, as the details read without it aren't to be trusted at all,
-     * so the book is read again another time.
+     * without downloading the book: they're kept, for a copy read whole to complete. Fails if a
+     * read failed instead, as the details read without it aren't to be trusted at all, so the book
+     * is read again next time.
      */
     private fun cutShort(source: Source): Boolean {
-        val ahead = source as? ReadAhead ?: return false
-        ahead.dropped?.let { throw it }
-        return ahead.failure is ReadAhead.TooMuch
+        val failure = (source as? ReadAhead)?.failure ?: return false
+        if (failure !is ReadAhead.TooMuch) throw failure
+        return true
     }
 
     /** The book [found], with its cover kept. */

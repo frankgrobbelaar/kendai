@@ -1,7 +1,5 @@
 package io.github.frankgrobbelaar.kendai.files
 
-import java.io.IOException
-
 /**
  * A file on a pretend server, read from [bytes]: it counts what's asked of it, can be made to fail,
  * and can refuse to be read at all while [refusing] says so.
@@ -23,6 +21,9 @@ class CountingSource(
     /** Whether reads fail, as when the server stops answering. */
     @Volatile var failing = false
 
+    /** What its reads fail with, if anything, as a file the server can't read does. */
+    @Volatile var failure: Exception? = null
+
     @Volatile
     var closes = 0
         private set
@@ -31,7 +32,8 @@ class CountingSource(
 
     override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
         check(!refusing()) { "Read from the server when it mustn't be" }
-        if (failing) throw IOException("The server stopped answering")
+        if (failing) throw ConnectionLost("The server stopped answering")
+        failure?.let { throw it }
         if (position >= size) return -1
         val count = minOf(length.toLong(), size - position).toInt()
         bytes.copyInto(into, at, position.toInt(), position.toInt() + count)

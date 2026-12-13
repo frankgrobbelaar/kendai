@@ -18,6 +18,7 @@ import net.schmizz.sshj.common.Buffer
 import net.schmizz.sshj.common.DisconnectReason
 import net.schmizz.sshj.common.KeyType
 import net.schmizz.sshj.common.SSHRuntimeException
+import net.schmizz.sshj.connection.ConnectionException
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.FileMode
 import net.schmizz.sshj.sftp.RemoteFile
@@ -261,16 +262,48 @@ fun hostKeyOf(key: PublicKey): HostKey {
     )
 }
 
+/**
+ * Runs sshj [block] on a file, turning its failures into I/O ones: [ConnectionLost] for the
+ * connection's, as when it drops or a request times out, and sshj's own runtime failures, such as a
+ * read it lost track of, as any other.
+ */
+internal inline fun <T> sftpIo(block: () -> T): T =
+    try {
+        block()
+    } catch (e: SFTPException) {
+        throw sftpReadFailureOf(e)
+    } catch (e: ConnectionException) {
+        throw ConnectionLost("The connection to the server was lost", e)
+    } catch (e: TransportException) {
+        throw ConnectionLost("The connection to the server was lost", e)
+    } catch (expected: RuntimeException) {
+        throw IOException(expected)
+    }
+
+/** What sshj's failure [e] means for reading a file: the connection lost, or the file's own. */
+internal fun sftpReadFailureOf(e: SFTPException): IOException =
+    if (e.statusCode in CONNECTION_GONE) ConnectionLost("The connection to the server was lost", e)
+    else e
+
+/** sshj's words for a request that timed out, or a channel that closed. */
+private val CONNECTION_GONE =
+    setOf(
+        Response.StatusCode.UNKNOWN,
+        Response.StatusCode.NO_CONNECTION,
+        Response.StatusCode.CONNECITON_LOST,
+    )
+
 /** A file on the server, read where it's asked, on the connection it was opened on. */
 private class SftpSource(private val file: RemoteFile) : Source {
-    override val size: Long = file.length()
+    override val size: Long = sftpIo { file.length() }
 
-    override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
-        if (length <= PACKET_BYTES) return file.read(position, into, at, length)
-        // A long read asks for all its packets at once, rather than one round trip after another.
-        return file
-            .ReadAheadRemoteFileInputStream(UNCONFIRMED_READS, position, length.toLong())
-            .use { input ->
+    override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int = sftpIo {
+        if (length <= PACKET_BYTES) {
+            file.read(position, into, at, length)
+        } else {
+            // A long read asks for all its packets at once, not one round trip after another.
+            file.ReadAheadRemoteFileInputStream(UNCONFIRMED_READS, position, length.toLong()).use {
+                input ->
                 var done = 0
                 while (done < length) {
                     val read = input.read(into, at + done, length - done)
@@ -279,9 +312,10 @@ private class SftpSource(private val file: RemoteFile) : Source {
                 }
                 if (done == 0) -1 else done
             }
+        }
     }
 
-    override fun close() = file.close()
+    override fun close() = sftpIo { file.close() }
 
     private companion object {
         /** What sshj asks for in one request. */

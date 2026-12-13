@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.files
 
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * A server's file read through memory, for a book's details. What's read is kept, a page at a time,
@@ -21,15 +22,16 @@ class ReadAhead(
         private set
 
     /**
-     * Why reading stopped short, if it has: [TooMuch], or the server failing to answer, which is
-     * noted over it, as then what's read isn't to be trusted as the whole book.
+     * Why reading stopped short, if it has: [TooMuch], or a read that failed, which is noted over
+     * it, as then what's read isn't to be trusted as the whole book: the connection lost
+     * ([ConnectionLost]), or the file's own failure.
      */
     var failure: IOException? = null
         private set
 
-    /** Why the server failed to answer, if it has. */
-    val dropped: IOException?
-        get() = failure?.takeUnless { it is TooMuch }
+    /** The connection to the server, lost, if it was: none of the server's files can be read. */
+    val dropped: ConnectionLost?
+        get() = failure as? ConnectionLost
 
     private var closed = false
 
@@ -165,13 +167,20 @@ class ReadAhead(
         if (asked + length > limitBytes) {
             throw tooMuch("More than $limitBytes bytes to read without downloading it")
         }
+        noting(read)
+        asked += length
+    }
+
+    /** Runs [read], noting how it failed, if it did, any way but being cancelled. */
+    private inline fun noting(read: () -> Unit) {
         try {
             read()
-        } catch (e: IOException) {
-            failure = e
+        } catch (e: CancellationException) {
             throw e
+        } catch (expected: Exception) {
+            // A source's own runtime failure fails the read as much as an I/O one does.
+            throw (expected as? IOException ?: IOException(expected)).also { failure = it }
         }
-        asked += length
     }
 
     /** [TooMuch], noted as the failure unless the server failed to answer first. */

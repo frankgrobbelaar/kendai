@@ -1,9 +1,15 @@
 package io.github.frankgrobbelaar.kendai.files
 
+import com.hierynomus.mserref.NtStatus
+import com.hierynomus.mssmb2.SMB2MessageCommandCode
+import com.hierynomus.mssmb2.SMBApiException
+import com.hierynomus.protocol.transport.TransportException
 import com.hierynomus.smbj.common.SMBRuntimeException
 import com.hierynomus.smbj.session.SMB2GuestSigningRequiredException
 import io.github.frankgrobbelaar.kendai.servers.Server
+import java.io.IOException
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,6 +26,26 @@ class SmbFailuresTest {
             username = "sam",
         )
     private val asGuest = nas.copy(username = "", signIn = Server.SignIn.Guest)
+
+    @Test
+    fun `a read that fails says whether the connection was lost, or only the file wouldn't read`() {
+        val gone = NtStatus.STATUS_NETWORK_NAME_DELETED.value
+        val locked = NtStatus.STATUS_FILE_LOCK_CONFLICT.value
+        val lost =
+            listOf(
+                SMBRuntimeException("Timeout"),
+                TransportException("Socket closed"),
+                SMBApiException(gone, SMB2MessageCommandCode.SMB2_READ, null),
+            )
+        for (failure in lost) assertTrue(readFailingWith(failure) is ConnectionLost)
+
+        val own = SMBApiException(locked, SMB2MessageCommandCode.SMB2_READ, null)
+        assertFalse(readFailingWith(own) is ConnectionLost)
+    }
+
+    /** What a read of a file fails with when smbj fails with [e]. */
+    private fun readFailingWith(e: Exception): IOException =
+        assertThrows(IOException::class.java) { smbIo { throw e } }
 
     @Test
     fun `a server that signs every connection turns a guest away, and a login let in as one`() {
