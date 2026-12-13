@@ -10,6 +10,7 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.security.PublicKey
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.SocketFactory
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -48,12 +49,19 @@ class SftpFileSystem(
 ) : FileSystem, Closeable {
 
     /** An SSH connection, signed in, with its SFTP channel open. */
-    private class Session(val ssh: SSHClient, val sftp: SFTPClient)
+    private class Session(val ssh: SSHClient, val sftp: SFTPClient) {
+        /**
+         * Whether a file's request on it was lost. sshj can't say: a request that broke as it was
+         * sent leaves the channel half-written, while sshj says it's connected until it reads the
+         * connection's end.
+         */
+        val lost = AtomicBoolean()
+    }
 
     private val sessions =
         Reconnecting(
             open = { connect(secretOf(secrets, server)) },
-            alive = { it.ssh.isConnected && it.ssh.isAuthenticated },
+            alive = { !it.lost.get() && it.ssh.isConnected && it.ssh.isAuthenticated },
             end = ::hangUp,
         )
 
@@ -72,7 +80,9 @@ class SftpFileSystem(
 
     override suspend fun open(path: String): Source =
         withContext(io) {
-            sessions.use { session -> mapErrors(path) { SftpSource(session.sftp.open(path)) } }
+            sessions.use { session ->
+                mapErrors(path) { SftpSource(session.sftp.open(path), session.lost) }
+            }
         }
 
     override fun close() = sessions.close()
@@ -285,9 +295,10 @@ fun hostKeyOf(key: PublicKey): HostKey {
 /**
  * Runs sshj [block] on a file, turning its failures into I/O ones: [ConnectionLost] for the
  * connection's, as when it drops or a request times out, and sshj's own runtime failures, such as a
- * read it lost track of, as any other.
+ * read it lost track of, as any other, unless the connection was [lost] already: then the request
+ * tripped over what the lost one left half-written.
  */
-internal inline fun <T> sftpIo(block: () -> T): T =
+internal inline fun <T> sftpIo(lost: () -> Boolean = { false }, block: () -> T): T =
     try {
         block()
     } catch (e: SFTPException) {
@@ -297,7 +308,8 @@ internal inline fun <T> sftpIo(block: () -> T): T =
         // phone moves from Wi-Fi to mobile data, which sshj says again for every request after.
         throw ConnectionLost("The connection to the server was lost", e)
     } catch (expected: RuntimeException) {
-        throw IOException(expected)
+        throw if (lost()) ConnectionLost("The connection to the server was lost", expected)
+        else IOException(expected)
     }
 
 /** What sshj's failure [e] means for reading a file: the connection lost, or the file's own. */
@@ -313,11 +325,14 @@ private val CONNECTION_GONE =
         Response.StatusCode.CONNECITON_LOST,
     )
 
-/** A file on the server, read where it's asked, on the connection it was opened on. */
-private class SftpSource(private val file: RemoteFile) : Source {
-    override val size: Long = sftpIo { file.length() }
+/**
+ * A file on the server, read where it's asked, on the connection it was opened on. A request that
+ * loses the connection marks it [lost], so it isn't used again.
+ */
+private class SftpSource(private val file: RemoteFile, private val lost: AtomicBoolean) : Source {
+    override val size: Long = io { file.length() }
 
-    override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int = sftpIo {
+    override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int = io {
         if (length <= PACKET_BYTES) {
             file.read(position, into, at, length)
         } else {
@@ -338,7 +353,16 @@ private class SftpSource(private val file: RemoteFile) : Source {
     override fun inputStream(start: Long): InputStream =
         Input(file.ReadAheadRemoteFileInputStream(UNCONFIRMED_READS, start))
 
-    override fun close() = sftpIo { file.close() }
+    override fun close() = io { file.close() }
+
+    /** Runs sshj [block] as [sftpIo] does, marking the connection [lost] if it was. */
+    private inline fun <T> io(block: () -> T): T =
+        try {
+            sftpIo(lost::get, block)
+        } catch (e: ConnectionLost) {
+            lost.set(true)
+            throw e
+        }
 
     /**
      * The file read through in turn, its next pieces asked for before they're read, so the server
@@ -346,10 +370,10 @@ private class SftpSource(private val file: RemoteFile) : Source {
      * flight. sshj asks for each piece as much as is read at once, and drops all those in flight
      * when the server sends one short, so it's read a packet at a time, which a server sends whole.
      */
-    private class Input(private val ahead: InputStream) : InputStream() {
-        override fun read(): Int = sftpIo { ahead.read() }
+    private inner class Input(private val ahead: InputStream) : InputStream() {
+        override fun read(): Int = io { ahead.read() }
 
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = sftpIo {
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = io {
             ahead.read(buffer, offset, minOf(length, PACKET_BYTES))
         }
     }

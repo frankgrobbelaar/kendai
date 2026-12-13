@@ -894,7 +894,9 @@ a file to read from anywhere in it (sshj reading ahead for longer reads). Each k
 opened on first use: one that fails at once is tried again for ten seconds, a little later each
 time, and a call that finds it dropped is tried once more on a new one (`Reconnecting`). Anything
 sshj throws that isn't the server answering counts as finding it dropped, as when a request trips
-over one that broke as it was sent, which sshj leaves half-written. Connecting
+over one that broke as it was sent, which sshj leaves half-written. A connection a file's request
+lost isn't used again, as sshj says it's connected until it reads its end, and a request on it
+that trips over what it left is lost with it. Connecting
 has 20 seconds and each answer 30, for a server waking up or reached through Tailscale. Only the
 network's failures are tried again. A login turned down, or let in only as a guest as Samba lets in
 a name it doesn't know, a damaged private key or one kept on a security key, a guest turned away by

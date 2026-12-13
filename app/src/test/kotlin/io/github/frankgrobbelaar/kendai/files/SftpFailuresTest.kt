@@ -41,4 +41,11 @@ class SftpFailuresTest {
             assertFalse(read is ConnectionLost)
         }
     }
+
+    @Test
+    fun `a read that trips over what a lost connection left is lost with it`() {
+        val tripped = ArrayIndexOutOfBoundsException("arraycopy: destination index -4")
+
+        assertThrows(ConnectionLost::class.java) { sftpIo(lost = { true }) { throw tripped } }
+    }
 }

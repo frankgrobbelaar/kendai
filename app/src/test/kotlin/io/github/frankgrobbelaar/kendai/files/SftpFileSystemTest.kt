@@ -212,6 +212,23 @@ class SftpFileSystemTest {
     }
 
     @Test
+    fun `a connection a read lost is lost to every file on it, and made anew for what's next`() {
+        val sockets = BreakingSockets()
+        sftp(sockets = sockets).use { files ->
+            val (notes, more) = runBlocking { files.open("/notes.txt") to files.open("/notes.txt") }
+            sockets.breakAll()
+
+            assertThrows(ConnectionLost::class.java) { notes.read(0, ByteArray(5), 0, 5) }
+            // A read that trips over what the lost one left half-written.
+            assertThrows(ConnectionLost::class.java) { more.read(0, ByteArray(5), 0, 5) }
+            assertEquals(
+                setOf("Books", "notes.txt"),
+                runBlocking { files.list("/") }.map { it.name }.toSet(),
+            )
+        }
+    }
+
+    @Test
     fun `lists a folder once the server's key is the one trusted`() {
         sftp().use { files ->
             val entries = runBlocking { files.list("/") }.associateBy { it.name }
