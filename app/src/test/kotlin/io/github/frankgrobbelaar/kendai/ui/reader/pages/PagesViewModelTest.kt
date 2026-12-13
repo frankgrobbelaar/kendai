@@ -463,6 +463,26 @@ class PagesViewModelTest {
         }
 
     @Test
+    fun `a wrong password's message goes as the next is tried, and comes back if it's wrong too`() =
+        readingTest {
+            val reader = reader(File(folder.root, "Taxes.pdf"), openPages = ::lockedPdf)
+            reader.state.first { it is PagesUiState.Password }
+            reader.unlock("letmein")
+            reader.state.first { it is PagesUiState.Password && it.wrong }
+
+            reader.unlock("opensesame")
+
+            assertEquals(
+                PagesUiState.Password("Taxes.pdf", PagesKind.Pdf, trying = true),
+                reader.state.value,
+            )
+            assertEquals(
+                PagesUiState.Password("Taxes.pdf", PagesKind.Pdf, wrong = true),
+                reader.state.first { it is PagesUiState.Password && !it.trying },
+            )
+        }
+
+    @Test
     fun `a PDF's password is kept nowhere, and it's asked for each time the PDF opens`() =
         readingTest {
             val book = File(folder.root, "Taxes.pdf")

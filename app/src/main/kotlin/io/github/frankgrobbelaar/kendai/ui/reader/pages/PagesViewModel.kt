@@ -557,7 +557,8 @@ class PagesViewModel(
     fun unlock(password: String) {
         val asking = mutableState.value as? PagesUiState.Password ?: return
         if (asking.trying) return
-        mutableState.value = asking.copy(trying = true)
+        // A wrong password's message goes as the next is tried, to come back if it's wrong too.
+        mutableState.value = asking.copy(wrong = false, trying = true)
         viewModelScope.launch { open(password) }
     }
 

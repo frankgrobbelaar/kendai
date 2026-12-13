@@ -321,7 +321,8 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   in a book, as kendai never goes online. PDFium says only which page a link goes to, so it goes to
   the top of that page.
 - **A PDF locked with a password** asks for it as it opens, in a sheet over its desk
-  (`PasswordSheet`), and says so if the one typed isn't it. The password goes from the field
+  (`PasswordSheet`), and says so if the one typed isn't it. That goes as the next is tried, and
+  comes back if it's wrong too, so TalkBack says it again. The password goes from the field
   straight to PDFium to open the PDF, and with it the outline, which is read from a second opening
   of the file; it isn't kept anywhere, not in the reader's state, its saved state or the
   database, nor logged, and the field isn't saved either, so it's empty again whenever the screen
