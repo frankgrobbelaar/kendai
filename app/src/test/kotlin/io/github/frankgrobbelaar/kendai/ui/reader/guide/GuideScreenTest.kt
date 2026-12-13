@@ -560,7 +560,7 @@ class GuideScreenTest : GuideScreenTesting() {
                 onMove = { _, _ -> },
                 bookmark = {},
                 bookmarks = BookmarkActions(rename = { _, _ -> }, remove = {}),
-                jumped = { _, _ -> },
+                jumped = { _, _, _ -> },
                 back = { null },
                 search = SearchActions(find = {}, stop = {}),
                 toggleNight = {},

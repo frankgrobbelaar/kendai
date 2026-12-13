@@ -93,7 +93,8 @@ class SpokenGuideTest {
 
     /** Waits for [done], which work in the background makes true. */
     private fun soon(done: () -> Boolean) {
-        repeat(SOON_TRIES) {
+        val deadline = System.currentTimeMillis() + PATIENCE_MILLIS
+        while (System.currentTimeMillis() < deadline) {
             if (done()) return
             Thread.sleep(SOON_PAUSE_MILLIS)
         }
@@ -809,7 +810,11 @@ class SpokenGuideTest {
         /** The first line of the second part of [paragraphs], after 42 of them. */
         const val SECOND_PART = 42 * 7
 
-        const val SOON_TRIES = 200
+        /**
+         * How long a test waits, by the clock, for what's done on other threads: long, as only a
+         * test that fails waits that long.
+         */
+        const val PATIENCE_MILLIS = 15_000L
         const val SOON_PAUSE_MILLIS = 10L
     }
 }

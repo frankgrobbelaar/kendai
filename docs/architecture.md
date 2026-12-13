@@ -949,9 +949,10 @@ previous and next go a sentence back or on (`SentencePlayer`).
     the screen, which can begin on a line above the screen, or the first after it; with none from
     there to the guide's end, it says so without starting a voice. A jump, from the sections, a
     search's find, a bookmark, the page bar or a section's code, holds the voice and reads on from
-    the line at the top of the screen where it lands, or from the sentence holding the words a
-    search found; with nothing to read from there, reading stops, saying so. Back reads on from the
-    sentence the voice was reading where the jump started.
+    the line it jumped to, though the screen can't bring that line to its top, as near the guide's
+    end, or from the sentence holding the words a search found; with nothing to read from there,
+    reading stops, saying so. Back reads on from the sentence the voice was reading where the jump
+    started.
   - **Following the voice.** The view model finds each sentence the speech reader says it reads,
     and counts the voice's moves to new ones, kept while Android stops kendai (`GuideVoice`); the
     sentence a jump starts at is marked, but isn't a move, as the jump has taken the guide there.
@@ -971,10 +972,11 @@ previous and next go a sentence back or on (`SentencePlayer`).
   - **The mark** is the one words a search found have, bold and underlined in e-ink, over the
     sentence's letters on each line it's on.
   - **The rest** is as a book's: the read-aloud bar under the guide in place of its strip, the
-    notification and the lock screen, the volume keys, from the moment reading starts, and the
-    sleep timer. Leaving the guide stops reading. Once the voice stops, from the notification or at
-    the guide's end, the guide stops being read for it, and a jump still finding where to read on
-    from is let go, so the voice isn't sent on, nor told there's nothing more to read.
+    notification and the lock screen, the volume keys, from the moment reading starts, and the sleep
+    timer. Leaving the guide stops reading. Once the voice stops, from the notification or at the
+    guide's end, the guide stops being read for it, and a jump still finding where to read on from
+    is let go, so the voice isn't sent on, nor told there's nothing more to read. Any book's voice
+    stopping, as from the notification, stops read-aloud starting too, so no voice starts after it.
 - **The rest of the reader.** A jump, from the contents or the slider, holds the voice and reads on
   from the page it lands on. Leaving the book stops reading. The volume keys set the volume while a
   book is read, rather than turning pages, and a sleep timer pauses it after 15 to 60 minutes,
@@ -991,7 +993,12 @@ previous and next go a sentence back or on (`SentencePlayer`).
   app, has half a minute to answer, as after a while unused it can take more than 10 seconds to
   start; read-aloud shows it's starting meanwhile (`Voices.open`). Starting it isn't cancelled
   part-way, even if the reader stops it, as it wouldn't let go of the speech engine; it's closed
-  once it has started instead.
+  once it has started instead. Nor does Readium let go of the engine it started for a speech reader
+  that then can't read, as when the text around where it starts can't be read, so kendai closes it
+  (`WatchedEngines.started`), and says there's nothing to read, rather than failing. What was being
+  read aloud falls silent as another book starts, but goes only once that one reads, or can't: so a
+  stop meanwhile, as from the notification, is one from outside, rather than kendai's own, and the
+  book starting doesn't read after it.
 
 ## Search
 

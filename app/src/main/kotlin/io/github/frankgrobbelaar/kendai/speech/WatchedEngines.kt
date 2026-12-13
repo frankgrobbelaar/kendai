@@ -26,7 +26,8 @@ internal class LastSentence {
 
 /**
  * The phone's speech engines as Readium's speech reader uses them, saying in [lastSentence] when
- * one fails.
+ * one fails, and keeping the one it [started]: Readium leaves it open if the speech reader can't
+ * start once it's made it.
  */
 internal class WatchedEngines(
     private val engines: AndroidTtsEngineProvider,
@@ -39,13 +40,17 @@ internal class WatchedEngines(
         AndroidTtsEngine.Error,
         AndroidTtsEngine.Voice,
     > by engines {
+    var started: PhoneEngine? = null
+        private set
+
     override suspend fun createEngine(
         publication: Publication,
         initialPreferences: AndroidTtsPreferences,
     ): Try<PhoneEngine, Error> =
-        engines.createEngine(publication, initialPreferences).map {
-            WatchedEngine(it, lastSentence)
-        }
+        engines
+            .createEngine(publication, initialPreferences)
+            .map { WatchedEngine(it, lastSentence) }
+            .onSuccess { started = it }
 }
 
 private typealias PhoneEngine =

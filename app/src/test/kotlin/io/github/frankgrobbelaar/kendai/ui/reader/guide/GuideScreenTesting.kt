@@ -216,9 +216,9 @@ private fun actionsOf(
         bookmark = reader::bookmark,
         bookmarks =
             BookmarkActions(rename = reader.bookmarks::rename, remove = reader.bookmarks::remove),
-        jumped = { to, found ->
+        jumped = { to, found, line ->
             onJump(to, found)
-            reader.jumped(to, found)
+            reader.jumped(to, found, line)
         },
         back = reader::back,
         search = SearchActions(find = reader.search::start, stop = reader.search::stop),

@@ -5,6 +5,7 @@ package io.github.frankgrobbelaar.kendai.speech
 import android.app.Application
 import android.util.Log
 import io.github.frankgrobbelaar.kendai.KendaiSettings
+import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -77,18 +78,33 @@ class ReadAloud(
     suspend fun start(publication: Publication, page: PageInView?): ReadAloudTrouble? =
         startAt(publication, page?.let { startOf(publication, it) })
 
-    /** Reads [publication] aloud [from] there, or its start, as [start] reads from a page. */
+    /**
+     * Reads [publication] aloud [from] there, or its start, as [start] reads from a page. What was
+     * being read aloud falls silent as this starts, but goes only once this reads, or can't: so if
+     * it's stopped meanwhile, that's from outside, as from the notification, and this doesn't read.
+     */
     suspend fun startAt(publication: Publication, from: Locator?): ReadAloudTrouble? {
         val voices = Voices.open(application) ?: return ReadAloudTrouble.NoEngine
-        stop()
-        var trouble: ReadAloudTrouble? = ReadAloudTrouble.NoEngine
+        val before = current.value?.apply { hold() }
+        var made: Try<Speech, ReadAloudTrouble>? = null
         try {
-            trouble = read(publication, from, voices)
+            made = speechOf(publication, from, voices)
         } finally {
-            // The voices are the speech's to close once it reads.
-            if (trouble != null) voices.close()
+            // The voices are the speech's to close once there's one.
+            if (made?.getOrNull() == null) voices.close()
         }
-        return trouble
+        return checkNotNull(made)
+            .fold(
+                onSuccess = { speech ->
+                    readInPlace(speech, before)
+                    null
+                },
+                onFailure = { trouble ->
+                    // As it would have, had this read.
+                    if (current.value === before) stop()
+                    trouble
+                },
+            )
     }
 
     /** Stops reading aloud: [publication], if it's the book being read, or any book for null. */
@@ -99,48 +115,57 @@ class ReadAloud(
         speech.close()
     }
 
-    /** Reads [publication] aloud [from] there in one of [voices]; or says why it can't. */
-    private suspend fun read(
+    /**
+     * [speech] reads aloud in place of [before], what was being read aloud as it started, unless
+     * that's been stopped meanwhile.
+     */
+    private fun readInPlace(speech: Speech, before: Speech?) {
+        if (current.value !== before) {
+            speech.close()
+            return
+        }
+        current.value = speech
+        before?.close()
+        ReadAloudService.start(application)
+        speech.play()
+    }
+
+    /** What reads [publication] aloud [from] there in one of [voices], once played; or why not. */
+    private suspend fun speechOf(
         publication: Publication,
         from: Locator?,
         voices: Voices,
-    ): ReadAloudTrouble? {
+    ): Try<Speech, ReadAloudTrouble> {
         val language = readingLanguage(publication.metadata.language)
         val chosen = settings.choices.first().readAloud
         val choices = voices.reading(language)
         val voice =
             choices.firstOrNull { it.id == chosen.voices[language.language] }
                 ?: voices.default(choices)
-                ?: return ReadAloudTrouble.NoVoice(language)
+                ?: return Try.failure(ReadAloudTrouble.NoVoice(language))
+        val preferences = preferencesOf(voice, chosen.speed)
         val lastSentence = LastSentence()
-        return navigatorFor(publication, from, preferencesOf(voice, chosen.speed), lastSentence)
-            .fold(
-                onSuccess = { navigator ->
-                    current.value =
-                        Speech(
-                            publication = publication,
-                            navigator = navigator,
-                            voices = voices,
-                            language = language,
-                            voice = voice,
-                            speed = chosen.speed,
-                            settings = settings,
-                            appScope = scope,
-                            onEnd = { stop(publication) },
-                            lastSentence = lastSentence,
-                        )
-                    ReadAloudService.start(application)
-                    navigator.play()
-                    null
-                },
-                onFailure = { it },
+        return navigatorFor(publication, from, preferences, lastSentence).map { navigator ->
+            Speech(
+                publication = publication,
+                navigator = navigator,
+                voices = voices,
+                language = language,
+                voice = voice,
+                speed = chosen.speed,
+                settings = settings,
+                appScope = scope,
+                onEnd = { stop(publication) },
+                lastSentence = lastSentence,
             )
+        }
     }
 
     /**
      * Readium's speech reader for [publication], starting [from] there; or why it can't start. It's
      * let finish starting even if reading aloud stops meanwhile, and closed then: cancelled while
-     * it starts, it wouldn't let go of the speech engine.
+     * it starts, it wouldn't let go of the speech engine. Nor does it once it's started the engine
+     * but can't read, as when the text around where it starts can't be read, so it's closed then.
      */
     private suspend fun navigatorFor(
         publication: Publication,
@@ -149,12 +174,15 @@ class ReadAloud(
         lastSentence: LastSentence,
     ): Try<AndroidTtsNavigator, ReadAloudTrouble> {
         val engines =
-            AndroidTtsEngineProvider(
-                application,
-                voiceSelector = AndroidTtsEngine.VoiceSelector(::voiceOnThePhone),
+            WatchedEngines(
+                AndroidTtsEngineProvider(
+                    application,
+                    voiceSelector = AndroidTtsEngine.VoiceSelector(::voiceOnThePhone),
+                ),
+                lastSentence,
             )
         val factory =
-            TtsNavigatorFactory(application, publication, WatchedEngines(engines, lastSentence))
+            TtsNavigatorFactory(application, publication, engines)
                 ?: return Try.failure(ReadAloudTrouble.NothingToRead)
         val listener =
             object : TtsNavigator.Listener {
@@ -172,11 +200,19 @@ class ReadAloud(
         } catch (e: CancellationException) {
             made?.getOrNull()?.close()
             throw e
+        } catch (e: IOException) {
+            // As where it starts can't be read: Readium lets what's thrown through as it starts.
+            Log.w(TAG, "Readium's speech reader couldn't read where it starts: ${e.javaClass.name}")
+            return Try.failure(ReadAloudTrouble.NothingToRead)
+        } finally {
+            if (made?.getOrNull() == null) engines.started?.close()
         }
         return checkNotNull(made).mapFailure { error ->
+            // Only what went wrong: what it says can hold the book's text.
             Log.w(
                 TAG,
-                "Readium's speech reader couldn't start: ${error.message} ${error.cause?.message}",
+                "Readium's speech reader couldn't start: ${error.javaClass.simpleName} " +
+                    "${error.cause?.javaClass?.simpleName}",
             )
             when (error) {
                 is TtsNavigatorFactory.Error.EngineInitialization -> ReadAloudTrouble.NoEngine

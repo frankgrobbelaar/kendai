@@ -216,10 +216,11 @@ class GuideActions(
     val bookmark: () -> Unit,
     val bookmarks: BookmarkActions,
     /**
-     * The reader jumped from the place being read, the top of the screen landing at [GuidePlace]:
-     * to words a search found, if it was a search's find.
+     * The reader jumped from the place being read, the top of the screen landing at [GuidePlace],
+     * to a line, which read-aloud reads on from, though the screen can't bring it to its top, as
+     * near the guide's end: to words a search found on it, if it was a search's find.
      */
-    val jumped: (to: GuidePlace, found: GuideFound?) -> Unit,
+    val jumped: (to: GuidePlace, found: GuideFound?, line: Int) -> Unit,
     /** Forgets the latest jump, saying the place it started, for Back to go to; null if none. */
     val back: () -> GuidePlace?,
     val search: SearchActions,
@@ -359,17 +360,24 @@ class GuideViewModel(
     }
 
     /**
-     * As the voice stops, from wherever, as from the notification, or once it's read to the end,
-     * the guide stops being read for it, its parts read ahead too, and a jump still finding where
-     * to read on from is let go: so the voice isn't sent on, nor is it said there's nothing more to
-     * read. Not as reading aloud starts afresh, which stops the voice before.
+     * As the guide's voice stops, from wherever, as from the notification, or once it's read to the
+     * end, or another book's starts, the guide stops being read for it, its parts read ahead too,
+     * and a jump still finding where to read on from is let go: so the voice isn't sent on, nor is
+     * it said there's nothing more to read. As any book's voice stops, as from the notification,
+     * read-aloud starting stops too, so it doesn't start after that: starting doesn't stop the
+     * voice before it, but lets it go only once it reads itself ([ReadAloud.startAt]).
      */
     private suspend fun stopWithTheVoice() {
-        var reading: Speech? = null
+        var before: Speech? = null
         readAloud.speech.collect { speech ->
-            val wasReading = reading != null
-            reading = speech?.takeIf { it.publication === spoken?.publication }
-            if (wasReading && reading == null && startingToRead?.isActive != true) {
+            val was = before
+            before = speech
+            if (was != null && speech == null) {
+                startingToRead?.cancel()
+                readAloudTrouble.update { if (it == ReadAloudUi.Starting) null else it }
+            }
+            val guide = spoken?.publication
+            if (was != null && was.publication === guide && speech?.publication !== guide) {
                 voiceJump?.cancel()
                 spoken?.stopReading()
             }
@@ -506,9 +514,10 @@ class GuideViewModel(
      * reads on five screens of lines, as long as the screens were as the jump was made: the phone
      * turning, or the bar hiding, doesn't forget it. One that leaves the top of the screen on the
      * line it was on, less than a row up or down it and a column across, went nowhere, and Back has
-     * nothing to go back to.
+     * nothing to go back to. Read aloud, the guide reads on from [line], the line jumped to, or the
+     * words [found] on it, though the screen can't bring it to its top.
      */
-    fun jumped(to: GuidePlace, found: GuideFound? = null) {
+    fun jumped(to: GuidePlace, found: GuideFound? = null, line: Int = found?.line ?: to.line) {
         val reading = mutableState.value as? GuideUiState.Reading ?: return
         val from = latest.value?.place ?: reading.start
         val said = reading.voice?.sentence
@@ -529,7 +538,7 @@ class GuideViewModel(
         // Only the sentences of the jumps Back can undo are kept.
         val froms = (mutableState.value as? GuideUiState.Reading)?.jumps?.made?.map { it.from }
         readBefore.keys.retainAll(froms.orEmpty().toSet())
-        readOnFrom(found?.line ?: to.line, found?.column ?: 0)
+        readOnFrom(line, found?.column ?: 0)
     }
 
     /**
@@ -572,7 +581,8 @@ class GuideViewModel(
                 return@launch
             }
             val trouble = readAloud.startAt(guide.publication, guide.readFrom(start))
-            if (trouble == null) heard(start, follow = true)
+            // Unless what was read aloud before was stopped meanwhile, so it didn't start.
+            if (trouble == null && speech() != null) heard(start, follow = true)
             readAloudTrouble.value = trouble?.let(ReadAloudUi::CantStart)
         }
     }

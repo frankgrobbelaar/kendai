@@ -12,8 +12,10 @@ import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
+import io.github.frankgrobbelaar.kendai.books.Guide
 import io.github.frankgrobbelaar.kendai.books.GuideFound
 import io.github.frankgrobbelaar.kendai.books.Guides
+import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.SampleGuides
 import io.github.frankgrobbelaar.kendai.books.Snippet
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
@@ -24,11 +26,19 @@ import io.github.frankgrobbelaar.kendai.places.toGuidePlace
 import io.github.frankgrobbelaar.kendai.speech.GuideSentence
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
+import io.github.frankgrobbelaar.kendai.speech.SpokenGuide
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import java.io.File
+import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -62,7 +72,9 @@ class GuideReadAloudTest {
     private lateinit var database: LibraryDatabase
     private lateinit var places: Places
     private val settings = KendaiSettings(MemoryStore())
-    private val guides by lazy { Guides(File(folder.root, "guides")) }
+    /** The guides' reads, which a test can hold. */
+    private val reads = HeldReads()
+    private val guides by lazy { Guides(File(folder.root, "guides"), io = reads) }
     private val readers = ViewModelStore()
     private var opened = 0
 
@@ -94,6 +106,13 @@ class GuideReadAloudTest {
 
     private fun gardenFile() =
         SampleGuides.write(File(folder.root, "The garden.txt"), GARDEN.joinToString("\n"))
+
+    private fun longWalkFile() =
+        SampleGuides.write(File(folder.root, "The long walk.txt"), LONG_WALK.joinToString("\n"))
+
+    /** [file] as a guide, to close once it's read. */
+    private suspend fun guideOf(file: File): Guide =
+        (guides.open(file.path, file.nameWithoutExtension) as Opening.Ready).book
 
     /**
      * A reader of [file], saving in the test's own scope, which the test waits for, reading aloud
@@ -173,6 +192,7 @@ class GuideReadAloudTest {
         aVoice()
         val reader = reader()
         reader.reading()
+        assertTrue(reader.now.volumeKeysTurnPages)
 
         reader.startReadingAloud()
         runCurrent()
@@ -317,39 +337,138 @@ class GuideReadAloudTest {
         }
 
     @Test
-    fun `reading aloud stopped from the notification as the reader jumps stays stopped`() =
+    fun `a jump to a line the screen can't bring to its top reads on from that line`() =
         readingTest {
             aVoice()
-            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
-            val reader = reader(readAloud = readAloud)
+            val reader = reader()
             reader.reading()
             startReading(reader)
 
-            // Stopped while the jump finds where to read on from.
-            reader.jumped(GuidePlace(line = 6), null)
-            readAloud.stop()
-            settle()
+            // The garden is too short for its seventh line to come to the top of the screen.
+            reader.jumped(GuidePlace(line = 0), null, line = 6)
 
-            // The voice isn't sent on from there.
-            assertNull(reader.now.voice)
-            assertNull(reader.now.readAloud)
+            readAloudUntil(readsOn = false) { reader.now.voice != null }
+            assertEquals(GARDEN_SENTENCES[3], reader.now.voice?.sentence)
         }
 
     @Test
-    fun `reading aloud stopped as the reader jumps past the last words says nothing more`() =
+    fun `reading aloud stopped from the notification as a jump finds where to read on stays stopped`() =
         readingTest {
             aVoice()
             val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
-            val reader = reader(readAloud = readAloud)
+            val reader = reader(file = longWalkFile(), readAloud = readAloud)
             reader.reading()
             startReading(reader)
+            readAloudUntil(readsOn = false) { reads.idle }
 
-            reader.jumped(GuidePlace(line = 9), null)
+            // Stopped while the jump waits for the part it lands in to be read.
+            reads.hold()
+            reader.jumped(GuidePlace(line = 750), null)
+            settle()
+            val saying = said()
             readAloud.stop()
+            reads.letGo()
+            readAloudUntil { reads.idle }
+            settle()
+
+            // The voice isn't sent on from there.
+            assertNull(readAloud.speech.value)
+            assertNull(reader.now.voice)
+            assertNull(reader.now.readAloud)
+            assertEquals(saying, said())
+        }
+
+    @Test
+    fun `reading aloud stopped as a jump past the last words finds where to read on says nothing more`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            val reader = reader(file = longWalkFile(), readAloud = readAloud)
+            reader.reading()
+            startReading(reader)
+            readAloudUntil(readsOn = false) { reads.idle }
+
+            reads.hold()
+            reader.jumped(GuidePlace(line = PICTURE), null)
+            settle()
+            readAloud.stop()
+            reads.letGo()
+            readAloudUntil(readsOn = false) { reads.idle }
             settle()
 
             // Not that there's nothing to read from there, as it's stopped already.
             assertNull(reader.now.readAloud)
+        }
+
+    @Test
+    fun `a guide starting to be read aloud doesn't start once the book read before is stopped from the notification`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            val garden = reader(readAloud = readAloud)
+            garden.reading()
+            startReading(garden)
+            val walk = reader(file = longWalkFile(), readAloud = readAloud)
+            walk.reading()
+
+            // Stopped while the long walk waits for the part it starts in to be read.
+            reads.hold()
+            walk.startReadingAloud()
+            settle()
+            readAloud.stop()
+            reads.letGo()
+            readAloudUntil(readsOn = false) {
+                reads.idle && walk.now.readAloud != ReadAloudUi.Starting
+            }
+
+            assertNull(readAloud.speech.value)
+            assertNull(walk.now.readAloud)
+        }
+
+    @Test
+    fun `a guide that can't be read as its voice starts says there's nothing to read`() =
+        readingTest {
+            aVoice()
+            guideOf(gardenFile()).use { guide ->
+                val spoken =
+                    SpokenGuide(guide.index, "The garden") { _, _ ->
+                        throw IOException("The guide is shorter than it was")
+                    }
+                val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+
+                val start = async {
+                    readAloud.startAt(spoken.publication, spoken.readFrom(GARDEN_SENTENCES[0]))
+                }
+                readAloudUntil(readsOn = false) { start.isCompleted }
+
+                assertEquals(ReadAloudTrouble.NothingToRead, start.await())
+                assertNull(readAloud.speech.value)
+            }
+        }
+
+    @Test
+    fun `the speech engines started for a guide whose voice can't start are let go`() =
+        readingTest {
+            aVoice()
+            guideOf(longWalkFile()).use { guide ->
+                // The part before the one the voice starts in can't be read, which Readium reads
+                // as it starts.
+                val spoken =
+                    SpokenGuide(guide.index, "The long walk") { from, to ->
+                        if (from == 0) throw IOException("The guide is shorter than it was")
+                        guide.lines(from, to, tabs = true)
+                    }
+                val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+                val first = checkNotNull(spoken.startAt(SECOND_PART))
+
+                val start = async { readAloud.startAt(spoken.publication, spoken.readFrom(first)) }
+                readAloudUntil(readsOn = false) { start.isCompleted }
+
+                assertEquals(ReadAloudTrouble.NothingToRead, start.await())
+                // Kendai's, to list the voices, and Readium's, to read.
+                assertEquals(2, engines.size)
+                assertTrue(engines.all { shadowOf(it).isShutdown })
+            }
         }
 
     @Test
@@ -429,7 +548,8 @@ class GuideReadAloudTest {
      * is.
      */
     private fun TestScope.readAloudUntil(readsOn: Boolean = true, done: () -> Boolean) {
-        repeat(READ_TRIES) {
+        val deadline = System.currentTimeMillis() + PATIENCE_MILLIS
+        while (System.currentTimeMillis() < deadline) {
             ShadowTextToSpeech.getLastTextToSpeechInstance()?.let { engine ->
                 if (engines.add(engine)) {
                     shadowOf(engine).onInitListener.onInit(TextToSpeech.SUCCESS)
@@ -453,7 +573,8 @@ class GuideReadAloudTest {
 
     /** Waits for a save the app's scope makes on the database's own threads. */
     private suspend fun TestScope.savedSoon(saved: suspend () -> Boolean) {
-        repeat(SAVE_TRIES) {
+        val deadline = System.currentTimeMillis() + PATIENCE_MILLIS
+        while (System.currentTimeMillis() < deadline) {
             if (saved()) return
             testScheduler.advanceUntilIdle()
             Thread.sleep(SAVE_PAUSE_MILLIS)
@@ -512,9 +633,65 @@ class GuideReadAloudTest {
                 snippet = Snippet(before = "painted the ", words = "lilies", after = " there"),
             )
 
-        const val READ_TRIES = 400
+        /**
+         * A guide of 300 paragraphs of two sentences each, and a picture: read aloud in parts of
+         * 100 paragraphs, the second from line [SECOND_PART], and the picture's own, from line
+         * [PICTURE].
+         */
+        val LONG_WALK =
+            (1..300).flatMap {
+                listOf("Paragraph $it starts here.", "Then paragraph $it ends here.", "")
+            } + listOf("   +-----+", "   |     |", "   +-----+")
+
+        const val SECOND_PART = 300
+        const val PICTURE = 900
+
+        /**
+         * How long a test waits, by the clock, for what's done on other threads, as the guide's
+         * reads are: long, as only a test that fails waits that long.
+         */
+        const val PATIENCE_MILLIS = 15_000L
         const val READ_PAUSE_MILLIS = 5L
-        const val SAVE_TRIES = 100
         const val SAVE_PAUSE_MILLIS = 10L
+    }
+}
+
+/**
+ * Runs the guide's reads on the IO threads, as kendai does, unless they're held ([hold]), until
+ * they're let go ([letGo]); and says when none is waiting or running ([idle]).
+ */
+private class HeldReads : CoroutineDispatcher() {
+    private val waiting = mutableListOf<Runnable>()
+    private var held = false
+    private val running = AtomicInteger()
+
+    /** Whether no read is waiting or running. */
+    val idle: Boolean
+        get() = running.get() == 0
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        running.incrementAndGet()
+        val read = Runnable {
+            try {
+                block.run()
+            } finally {
+                running.decrementAndGet()
+            }
+        }
+        val wait = synchronized(waiting) { held.also { if (it) waiting += read } }
+        if (!wait) Dispatchers.IO.dispatch(context, read)
+    }
+
+    fun hold() {
+        synchronized(waiting) { held = true }
+    }
+
+    fun letGo() {
+        val reads =
+            synchronized(waiting) {
+                held = false
+                waiting.toList().also { waiting.clear() }
+            }
+        reads.forEach { Dispatchers.IO.dispatch(EmptyCoroutineContext, it) }
     }
 }

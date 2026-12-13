@@ -821,7 +821,7 @@ private class GuideJumps(
      */
     fun jumpTo(place: GuidePlace, fromTop: Int = 0, found: GuideFound? = null) {
         landing = null
-        actions.jumped(scroll.topWith(place, fromTop), found)
+        actions.jumped(scroll.topWith(place, fromTop), found, place.line)
         scroll.goTo(place, fromTop)
         zoom.panTo(place.across)
     }
@@ -876,7 +876,9 @@ private class GuideJumps(
                 down = set.getLineTop(row) / layout.rowHeight,
                 across = layout.acrossAt(left, landing.fromLeft),
             )
-        if (!landing.jumped) actions.jumped(scroll.topWith(place, landing.fromTop), landing.found)
+        if (!landing.jumped) {
+            actions.jumped(scroll.topWith(place, landing.fromTop), landing.found, landing.line)
+        }
         scroll.goTo(place, landing.fromTop)
         zoom.panTo(place.across)
     }
