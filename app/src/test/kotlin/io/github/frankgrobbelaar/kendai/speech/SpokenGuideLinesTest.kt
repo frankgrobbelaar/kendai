@@ -1,0 +1,266 @@
+@file:OptIn(ExperimentalReadiumApi::class)
+
+package io.github.frankgrobbelaar.kendai.speech
+
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.robolectric.RobolectricTestRunner
+
+/** Which of a guide's lines are read aloud, and how they make its sentences. */
+// Readium's URLs are Android's.
+@RunWith(RobolectricTestRunner::class)
+class SpokenGuideLinesTest : SpokenGuideHarness() {
+    @Test
+    fun `a sentence runs on to a line in lower case, and across a narrow paragraph's lines`() =
+        runTest {
+            val rule = "=".repeat(80)
+            val spoken =
+                spokenOf(
+                    listOf(
+                        rule,
+                        rule,
+                        rule,
+                        "Light the lamp, then",
+                        "wait for the tide to turn.",
+                        "",
+                        // Wrapped narrower than the rest of the guide.
+                        " From the docks, head north past the",
+                        " Lantern Posts. The archive door opens",
+                        " only once all three are lit.",
+                        "",
+                        // Short lines are each their own, as a list's are.
+                        "Bring:",
+                        "Rope",
+                        "Lamp oil",
+                        "Two keys",
+                    )
+                )
+
+            assertEquals(
+                listOf(
+                    "Light the lamp, then wait for the tide to turn.",
+                    "From the docks, head north past the Lantern Posts.",
+                    "The archive door opens only once all three are lit.",
+                    "Bring:",
+                    "Rope",
+                    "Lamp oil",
+                    "Two keys",
+                ),
+                said(spoken),
+            )
+        }
+
+    @Test
+    fun `the contents are read a line at a time`() = runTest {
+        val spoken =
+            spokenOf(
+                listOf(
+                    "TABLE OF CONTENTS",
+                    "  [MIL01] The mill",
+                    "  [FER01] The ferry",
+                    "",
+                    "  The mill .......................................................... 4",
+                    "  The ferry ......................................................... 9",
+                    "  The ford                                                           12",
+                    "  The tower                                                          15",
+                )
+            )
+
+        val found = sentencesOf(spoken).map { checkNotNull(spoken.sentenceOn(it)) }
+
+        assertEquals(
+            listOf("TABLE OF CONTENTS", "[MIL01] The mill", "[FER01] The ferry"),
+            said(spoken).take(3),
+        )
+        assertTrue(found.all { it.line == it.endLine })
+        assertEquals((0..7).toList() - 3, found.map { it.line }.distinct())
+    }
+
+    @Test
+    fun `a table's rows are read one at a time, even rows in lower case, as dotted lines are`() =
+        runTest {
+            val spoken =
+                spokenOf(
+                    listOf(
+                        "Move            Input",
+                        "hadoken         d, df, f + P",
+                        "shoryuken       f, d, df + P",
+                        "",
+                        "Item            Where to find it",
+                        "bread           at the mill",
+                        "fish            at the ferry",
+                        "",
+                        "Chapters",
+                        "the mill ........................ 4",
+                        "the ferry ....................... 9",
+                    )
+                )
+
+            val found = sentencesOf(spoken).map { checkNotNull(spoken.sentenceOn(it)) }
+
+            assertEquals(
+                listOf("Move Input", "hadoken d, df, f + P", "shoryuken f, d, df + P"),
+                said(spoken).take(3),
+            )
+            // No sentence runs on from one row to the next.
+            assertTrue(found.all { it.line == it.endLine })
+            assertEquals(listOf(0, 1, 2, 4, 5, 6, 8, 9, 10), found.map { it.line }.distinct())
+        }
+
+    @Test
+    fun `banners drawn in letters and numbers aren't read, though the words after them are`() =
+        runTest {
+            val banner =
+                """
+                888888 88  dP 888888    .dP"Y8 88  dP 88   88 88""Yb 88  dP 888888
+                  88   88odP  88__      `Ybo." 88odP  88   88 88__dP 88odP  88__
+                  88   88"Yb  88""      o.`Y8b 88"Yb  Y8   8P 88"Yb  88"Yb  88""
+                  88   88  Yb 888888    8bodP' 88  Yb `YbodP' 88  Yb 88  Yb 888888
+                """
+                    .trimIndent()
+                    .lines()
+            val spoken =
+                spokenOf(
+                    banner +
+                        listOf(
+                            "",
+                            "88888888888 888 .d8888b.",
+                            "    888     888 d88P  Y88b",
+                            "    888     888 Y88b.",
+                            "",
+                            "888     888 8888888888",
+                            "888     888 888",
+                            "8888888888  8888888",
+                            "888     888 8888888888",
+                            "The walkthrough starts here.",
+                            "",
+                            "猫",
+                        )
+                )
+
+            assertEquals(listOf("The walkthrough starts here.", "猫"), said(spoken))
+            assertEquals(GuideSentence(13, 0, 13, 28), spoken.startAt(0))
+        }
+
+    @Test
+    fun `numbers, codes and single letters are read, on their own or in a sentence`() = runTest {
+        val spoken =
+            spokenOf(
+                listOf(
+                    "1. Go to the mill.",
+                    "",
+                    "The code to the safe is",
+                    "4 8 15 16 23",
+                    "and it opens the vault.",
+                    "",
+                    "1998   2001",
+                    "",
+                    "1. 2. 3.",
+                    "",
+                    "A B A B X Y",
+                    "",
+                    "Infinite coins:",
+                    "8007F3A2 0063",
+                    "8007F3A4 0063",
+                )
+            )
+
+        assertEquals(
+            listOf(
+                "1.",
+                "Go to the mill.",
+                "The code to the safe is 4 8 15 16 23 and it opens the vault.",
+                "1998 2001",
+                "1.",
+                "2.",
+                "3.",
+                "A B A B X Y",
+                "Infinite coins: 8007F3A2 0063 8007F3A4 0063",
+            ),
+            said(spoken),
+        )
+    }
+
+    @Test
+    fun `rows with tabs, spaced dots or bars between their columns are read one at a time`() =
+        runTest {
+            val spoken =
+                spokenOf(
+                    listOf(
+                        "potion\theals 50 HP",
+                        "elixir\theals all HP",
+                        "",
+                        "The mill . . . . . . 4",
+                        "the ferry  . . . . . 9",
+                        "",
+                        "| potion | heals 50 HP  |",
+                        "| elixir | heals all HP |",
+                    )
+                )
+
+            val found = sentencesOf(spoken).map { checkNotNull(spoken.sentenceOn(it)) }
+
+            assertEquals(listOf("potion heals 50 HP", "elixir heals all HP"), said(spoken).take(2))
+            // No sentence runs on from one row to the next.
+            assertTrue(found.all { it.line == it.endLine })
+            assertEquals(listOf(0, 1, 3, 4, 6, 7), found.map { it.line }.distinct())
+        }
+
+    @Test
+    fun `a word hyphenated at a line's end is read whole, and marked on both lines`() = runTest {
+        val spoken =
+            spokenOf(
+                listOf(
+                    "The ferryman keeps a careful record of every travel-",
+                    "ler who crosses the river at dawn, and of the Anglo-",
+                    "Saxon names they give him.",
+                )
+            )
+
+        val read = sentencesOf(spoken).single()
+
+        // Before a capital, the hyphen stays.
+        assertEquals(
+            "The ferryman keeps a careful record of every traveller who crosses the river at " +
+                "dawn, and of the Anglo- Saxon names they give him.",
+            read.text.highlight,
+        )
+        assertEquals(GuideSentence(0, 0, 2, 26), spoken.sentenceOn(read))
+    }
+
+    @Test
+    fun `a sentence too long to say at once is read in pieces, broken between words`() = runTest {
+        val words = (1..300).joinToString(" ") { "word$it" }
+        val spoken = spokenOf(listOf(words))
+
+        val pieces = said(spoken).map(::checkNotNull)
+
+        assertTrue(pieces.size > 1)
+        assertTrue(pieces.all { it.length <= 500 })
+        assertEquals(words, pieces.joinToString(" "))
+    }
+
+    @Test
+    fun `a guide's text is read as it's written, whatever its letters`() = runTest {
+        val spoken =
+            spokenOf(
+                listOf(
+                    "Fish & chips cost <2 coins> at \"The Anchor\" (R&amp;D).",
+                    "",
+                    "The light­house keep​ers sing.",
+                )
+            )
+
+        assertEquals(
+            listOf(
+                "Fish & chips cost <2 coins> at \"The Anchor\" (R&amp;D).",
+                "The lighthouse keepers sing.",
+            ),
+            said(spoken),
+        )
+    }
+}
