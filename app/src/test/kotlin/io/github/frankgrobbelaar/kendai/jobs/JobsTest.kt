@@ -504,6 +504,33 @@ class JobsTest {
     }
 
     @Test
+    fun `a download kendai was stopped in the middle of comes back paused, and carries on`() =
+        runTest {
+            lateinit var jobs: Jobs
+            var id = 0L
+            nasFiles = doingAt(MB.toLong()) { jobs.pause(id) }
+            jobs = jobs()
+            val nemo = onNas("Little Nemo.cbz", 3 * MB)
+            id = jobs.keepOffline(listOf(nemo), from = "NAS")
+            advanceUntilIdle()
+            // As if kendai was stopped while it ran, after the journal last took note.
+            val journal = File(kept, "jobs.json")
+            journal.writeText(journal.readText().replace("\"Paused\"", "\"Running\""))
+            assertTrue("\"Running\"" in journal.readText())
+
+            val after = jobs()
+            advanceUntilIdle()
+            assertEquals(Job.Status.Paused, after.job(id).status)
+            assertEquals(2L * MB, after.job(id).downloaded)
+            after.resume(id)
+            advanceUntilIdle()
+
+            assertEquals(Job.Status.Saved, after.job(id).status)
+            assertEquals(3L * MB, nas.read)
+            assertEquals(setOf(nemo.fingerprint), offline.fingerprints.value)
+        }
+
+    @Test
     fun `Try again carries on from what a download that stopped had safely written`() = runTest {
         val jobs = jobs()
         val nemo = onNas("Little Nemo.cbz", 3 * MB)
