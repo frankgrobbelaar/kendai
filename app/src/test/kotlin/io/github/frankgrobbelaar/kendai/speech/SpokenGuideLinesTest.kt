@@ -253,6 +253,42 @@ class SpokenGuideLinesTest : SpokenGuideHarness() {
         }
 
     @Test
+    fun `spaced dots or a bar in a sentence run on, unless they line up with the next line's`() =
+        runTest {
+            val spoken =
+                spokenOf(
+                    listOf(
+                        "Wait . . . what was that noise? Go and check the",
+                        "north gate, then come straight back to the hall.",
+                        "",
+                        "Press A | B to swap weapons, then press the",
+                        "shoulder button to throw.",
+                        "",
+                        "The ferry . . . 9",
+                        "the mill  . . . 4",
+                        "",
+                        "potion | heals 50 HP",
+                        "elixir | heals all HP",
+                    )
+                )
+
+            val found = sentencesOf(spoken).map { checkNotNull(spoken.sentenceOn(it)) }
+
+            assertEquals(
+                listOf(
+                    "Wait . . . what was that noise?",
+                    "Go and check the north gate, then come straight back to the hall.",
+                    "Press A | B to swap weapons, then press the shoulder button to throw.",
+                ),
+                said(spoken).take(3),
+            )
+            // The rows that line up are read one at a time.
+            val rows = found.filter { it.line > 4 }
+            assertTrue(rows.all { it.line == it.endLine })
+            assertEquals(listOf(6, 7, 9, 10), rows.map { it.line }.distinct())
+        }
+
+    @Test
     fun `a word hyphenated at a line's end is read whole, and marked on both lines`() = runTest {
         val spoken =
             spokenOf(

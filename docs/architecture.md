@@ -933,12 +933,14 @@ previous and next go a sentence back or on (`SentencePlayer`).
   make paragraphs, as a guide's lines are wrapped to its width. A line split from the one before as
   too long goes on from it, without a space where it was split between letters, as in Japanese.
   Otherwise neither of two lines carries on the other if either has gaps between columns, three
-  spaces, a tab, four dots or three spaced ones, or a bar, as a table's rows and the contents' lines
-  do, even in lower case (a tab is seen as a gap, as the spaces it makes on the screen aren't always
-  three); and a line carries on the one before if it starts in lower case, or if the one before is
-  full, three quarters of its paragraph's width or more, rather than short, as a heading's or a
-  list's line is. A line's paragraph is as wide as the widest line within two lines of it, or half
-  the guide at least, so a part wrapped narrower than the rest runs on too, and a long line far away
+  spaces, a tab or four dots, as a table's rows and the contents' lines do, even in lower case (a
+  tab is seen as a gap, as the spaces it makes on the screen aren't always three), or three spaced
+  dots or a bar in a line that looks like a table's row, with two or more of them, or one lined up
+  with one on the line before or after, as a sentence can have them too, as an ellipsis or a choice;
+  and a line carries on the one before if it starts in lower case, or if the one before is full,
+  three quarters of its paragraph's width or more, rather than short, as a heading's or a list's
+  line is. A line's paragraph is as wide as the widest line within two lines of it, or half the
+  guide at least, so a part wrapped narrower than the rest runs on too, and a long line far away
   doesn't count: every part judges a line the same, whatever lines it reads around it. A word
   hyphenated at a line's end, a letter and a hyphen before a line starting in lower case, is said
   whole, and marked on both lines. Each paragraph is split into sentences as the speech reader

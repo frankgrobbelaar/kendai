@@ -546,10 +546,17 @@ internal class SpokenGuide(
         private const val UNSEEN = "​­"
 
         /**
-         * A gap of spaces or a tab, dots leading across, close or spaced, or a bar, between the
-         * words of a line: the columns of a table, or a contents line's dots to its page.
+         * A gap of spaces or a tab, or dots leading across, between the words of a line: the
+         * columns of a table, or a contents line's dots to its page.
          */
-        private val COLUMN_GAPS = listOf("   ", "\t", "....", ". . .", "|")
+        private val COLUMN_GAPS = listOf("   ", "\t", "....")
+
+        /**
+         * Dots leading across spaced out, or a bar, between the words of a line, which a sentence
+         * can have too, as an ellipsis or a choice: so they're gaps only in a line that looks like
+         * a table's row, with two or more, or one lined up with one on the line before or after.
+         */
+        private val TABLE_GAPS = listOf(". . .", "|")
 
         /** The share of its paragraph's width a full line fills, at least. */
         private const val FULL = 0.75
@@ -657,11 +664,7 @@ internal class SpokenGuide(
                 }
                 for (line in start until end) {
                     val split = index.continues(first + line)
-                    if (
-                        line > start &&
-                            !split &&
-                            !carriesOn(lines[line - 1], lines[line], widthAround(line - 1))
-                    ) {
+                    if (line > start && !split && !carriesOn(lines, line, widthAround(line - 1))) {
                         said += paragraph.end(sentences, startsPart)
                     }
                     paragraph.add(first + line, lines[line], split)
@@ -692,24 +695,37 @@ internal class SpokenGuide(
         }
 
         /**
-         * Whether [line], the line after [before] in a paragraph [width] letters wide, carries on
-         * its text: not if either has gaps between its columns, as a table's rows or the contents'
-         * lines do, even in lower case; and otherwise if it starts in lower case, as a sentence
-         * carries on, or if the line before is full, as wide as its paragraph nearly, as a
-         * paragraph wrapped to fit its width is, rather than short as a heading or a list's line
-         * is.
+         * Whether line [at] of [lines] carries on the text of the line before, in a paragraph
+         * [width] letters wide: not if either has gaps between its columns ([hasColumns]), as a
+         * table's rows or the contents' lines do, even in lower case; and otherwise if it starts in
+         * lower case, as a sentence carries on, or if the line before is full, as wide as its
+         * paragraph nearly, as a paragraph wrapped to fit its width is, rather than short as a
+         * heading or a list's line is.
          */
-        private fun carriesOn(before: String, line: String, width: Int): Boolean =
+        private fun carriesOn(lines: List<String>, at: Int, width: Int): Boolean =
             when {
-                hasColumns(before) || hasColumns(line) -> false
-                line.trimStart().first().isLowerCase() -> true
-                else -> before.trim().length >= width * FULL
+                hasColumns(lines, at - 1) || hasColumns(lines, at) -> false
+                lines[at].trimStart().first().isLowerCase() -> true
+                else -> lines[at - 1].trim().length >= width * FULL
             }
 
-        /** Whether [line] has gaps between its columns, as a table's or the contents' lines do. */
-        private fun hasColumns(line: String): Boolean {
-            val words = line.trim()
-            return COLUMN_GAPS.any { it in words }
+        /**
+         * Whether line [at] of [lines] has gaps between its columns, as a table's or the contents'
+         * lines do ([COLUMN_GAPS]), or spaced dots or bars where it looks like a table's row
+         * ([TABLE_GAPS]).
+         */
+        private fun hasColumns(lines: List<String>, at: Int): Boolean {
+            val line = lines[at]
+            if (COLUMN_GAPS.any { it in line.trim() }) return true
+            return TABLE_GAPS.any { gap ->
+                val places = line.indices.filter { line.startsWith(gap, it) }
+                val apart = places.zipWithNext().any { (one, next) -> next - one >= gap.length }
+                apart ||
+                    places.any { place ->
+                        lines.getOrNull(at - 1)?.startsWith(gap, place) == true ||
+                            lines.getOrNull(at + 1)?.startsWith(gap, place) == true
+                    }
+            }
         }
 
         /**
