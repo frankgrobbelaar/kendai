@@ -138,14 +138,18 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     200 characters, else the file's name (`titleOf`). The library reads it the same way, from the
     whole file if it's 256 KB or less, so it's decoded as the book is and a saved page written on
     one line keeps its `<title>`; from a bigger one's first 256 KB, cut back to whole characters of
-    UTF-8, and a Markdown document's to whole lines. A bigger one's encoding is decided from those
-    256 KB, so one that only shows further on that it isn't UTF-8 can have its title read
-    differently than in the book, which is rare enough to leave. Front matter still open where they
-    end is read to its end, from the whole file, as the book reads it, so a `---` that never closes
-    is a rule to both. Only the start of a document is made into a page for its title, as far as
-    20,000 of Markdown's nodes, a megabyte of HTML and 20,000 elements, so 264 KB of list items or
-    a long link used again and again, which took 200 MB, can't take more than a few megabytes, and
-    running out of memory reading any book's details gives the file's name, as a damaged book does.
+    UTF-8, and a Markdown document's to whole lines, ended in a line feed, a carriage return or
+    both, as commonmark ends them. A bigger one's encoding is decided from those 256 KB, so one that
+    only shows further on that it isn't UTF-8 can have its title read differently than in the book,
+    which is rare enough to leave. Front matter still open where they end is read to its end, from
+    the whole file, as the book reads it, so a `---` that never closes is a rule to both. Only the
+    start of a document is made into a page for its title, as far as 20,000 of Markdown's nodes, a
+    megabyte of HTML and 20,000 elements, so 264 KB of list items or a long link used again and
+    again, which took 200 MB, can't take more than a few megabytes, and running out of memory
+    reading any book's details gives the file's name, as a damaged book does. The link reference
+    definitions further on, lines that start `[label]:`, as many as make 20,000 more nodes, come
+    after that start, so a heading such as `# [Kendai][k]` with its `[k]:` at the end of the
+    document still has the title it has in the book.
   - An HTML page is read in the encoding its byte order mark, `<meta>` tag or XML declaration says,
     if it's one of the WHATWG Encoding standard's labels, read as browsers read them: `gb2312` and
     `gbk` as GB18030, `euc-kr` as Windows-949, `shift_jis` as Windows-31J, `big5` as Big5-HKSCS,
@@ -215,12 +219,14 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   - The page's style sheets, apart from one for print alone, one in another language or one in a
     template, each go into a file of their own, which every chapter links after kendai's style sheet
     (`DocumentStyles`), so a page's own link colours still win. One for other media is kept for
-    them, in `@media`. A linked style sheet stays unread. `@import` rules go, and each `url()` but
-    one of those `data:` pictures or a place in the page becomes `none`, as a `data:` font does. A
-    sheet or a style attribute that would still fetch something goes whole, read as CSS reads it,
-    its escapes as `\75 rl(` is `url(` and its line breaks, so an escape before a CRLF can't hide
-    one. Every `url(` in it is judged on its own, in a string or a comment too, where it could start
-    a string that hides the next, and its target is read after CSS's own spaces only, not a vertical
+    them, in `@media`. A linked style sheet stays unread. The `@charset` rules a sheet starts with
+    go, which CSS drops anyway, as one at the start of a file of its own would have the WebView read
+    the file, which is UTF-8, in the encoding it names. `@import` rules go, and each `url()` but one
+    of those `data:` pictures or a place in the page becomes `none`, as a `data:` font does. A sheet
+    or a style attribute that would still fetch something goes whole, read as CSS reads it, its
+    escapes as `\75 rl(` is `url(` and its line breaks, so an escape before a CRLF can't hide one.
+    Every `url(` in it is judged on its own, in a string or a comment too, where it could start a
+    string that hides the next, and its target is read after CSS's own spaces only, not a vertical
     tab. An attribute's value, a style's or any of a drawing's, is read as XML will read it first,
     its tabs and line breaks as spaces, and what the book holds is what was checked. A sheet is read
     without the control characters XML refuses, as a drawing is written without them, so `u`,
@@ -233,13 +239,15 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     and a drawing's again in the drawing as it's written.
   - Each pass of a regular expression over a sheet, a page, a chapter or a drawing, and over a
     Kindle book's or a PDF page's text, is one Matcher that finds each match after the last
-    (`replaceIn`, `forEachIn`). Kotlin's `replace` with a function and `findAll` start a Matcher
-    for each match, and on Android each start copies the whole text, as ART's matcher reads a copy
-    of its own, so a pass over a big text with many matches took time in the square of its length:
-    a page whose 8 MB sheet had 200,000 `url(#g)` was still getting ready after minutes, and kept a
-    core busy after Back. As the matcher never reads the text through kendai, a pass tells how far
-    it's got between matches, every thousand of them or every 64K characters, and Cancel stops it
-    there.
+    (`replaceIn`, `forEachIn`). Kotlin's `replace` with a function and `findAll` start a Matcher for
+    each match, and on Android each start copies the whole text, as ART's matcher reads a copy of
+    its own, so a pass over a big text with many matches took time in the square of its length: a
+    page whose 8 MB sheet had 200,000 `url(#g)` was still getting ready after minutes, and kept a
+    core busy after Back. As the matcher never reads the text through kendai, a pass over a
+    document's sheet, page, chapter or drawing, or an older Kindle book's text, tells how far it's
+    got between matches, every thousand of them or every 64K characters, and Cancel stops it there.
+    The passes over a newer Kindle book's chapters don't, so Cancel stops it once they're done, as
+    it's packed, and nor do those over a PDF page's text, so Cancel stops after the page.
   - Each id is made one XHTML can have, on one element: an empty one goes, spaces become hyphens,
     and of ids alike the first keeps its name and the others are numbered after it, as `n-1`, each
     id's numbers carrying on where they got to, so thousands alike take no longer than thousands
@@ -467,21 +475,24 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   reader says politely, with a line as far as converting it has got, to a hundredth, or a tenth in
   e-ink mode so the screen redraws less, while it's being converted. Back stops the conversion.
   Readium's reader says nothing of a page it can't load, so the start of the page the book opens at
-  is read first: a book saved at a page that's missing or can't be read opens at its first page that
-  can, and one none of whose pages can be read says it's damaged; one whose page fails further in as
-  Readium loads it, as its files tell (`BookFiles`), does too, if that's before Readium has said
-  where it is. A garbled chapter can still leave Readium silent, as when the WebView shows an XML
-  error page in place of running Readium's scripts, so if Readium hasn't the page on the screen
-  after making it for 30 s while the reader is on the screen, the reader says it's taking longer
-  than it should and the book may be damaged, with Back, and goes on waiting: if the page comes, it
-  shows as usual. The reader's view model keeps the wait, counted a second at a time while the
-  screen is started (`LifecycleStartEffect`), so turning the phone doesn't start it again and time
-  in the background doesn't count. A big page can take ten seconds to lay out on a slow phone, so
-  that's no sooner. If the WebView's renderer dies, kendai goes with it: Readium doesn't handle
-  that. A converted book kept from before opens in Readium in tens of milliseconds, and its
-  positions take tens more; the contents look each line's chapter up rather than searching the
-  reading order, as a document's hundreds of chapters made that slow. The rest is the WebView
-  starting and Readium laying out the chapter.
+  is read first: a book saved at a page that's missing or can't be read opens at the nearest page
+  after it that can, or else before it, and one none of whose pages can be read says it's damaged.
+  Its saved place isn't saved over until the reader moves from the start of the page standing in for
+  it, so a page that fails once, as a huge one can on a phone short of memory, doesn't lose it for
+  good. One whose page fails further in as Readium loads it, as its files tell (`BookFiles`), does
+  too, if that's before Readium has said where it is. A garbled chapter can still leave Readium
+  silent, as when the WebView shows an XML error page in place of running Readium's scripts, so if
+  Readium hasn't the page on the screen after making it for 30 s while the reader is on the screen,
+  the reader says it's taking longer than it should and the book may be damaged, with Back, and goes
+  on waiting: if the page comes, it shows as usual. The reader's view model keeps the wait, counted
+  a second at a time while the screen is started (`LifecycleStartEffect`), so turning the phone
+  doesn't start it again and time in the background doesn't count. A big page can take ten seconds
+  to lay out on a slow phone, so that's no sooner. If the WebView's renderer dies, kendai goes with
+  it: Readium doesn't handle that. A converted book kept from before opens in Readium in tens of
+  milliseconds, and its positions take tens more, counted off the main thread, as they read every
+  chapter's size; the contents look each line's chapter up rather than searching the reading order,
+  as a document's hundreds of chapters made that slow. The rest is the WebView starting and Readium
+  laying out the chapter.
 - **Why Readium's Compose navigator:** kendai has one activity and is built in Compose. Readium's
   older navigators are fragments, which a single Compose activity can only host by working around
   fragments being restored before the book is open again. The Compose navigators are experimental
@@ -495,7 +506,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   one pass (`asServed`). A chapter is a file the book's manifest says is HTML, as Readium's reader
   tells which files to write into, or, if the manifest doesn't say what it is, one whose name does,
   so the changes wrap the container the publication is built with (`onCreatePublication`), where the
-  manifest is at hand. Each byte is read as a letter of Latin-1 and written back the same, so a
+  manifest is at hand. Its files' types are gathered from it once, as Readium's reader gathers its
+  own, and looked up by each file's address: Readium asks for every chapter as it counts the pages,
+  and again as it shows, searches and reads them aloud, and looking each one up in the manifest took
+  3.6 s for 2,000 chapters. Each byte is read as a letter of Latin-1 and written back the same, so a
   chapter in UTF-8, or any encoding that writes its tags in ASCII, keeps every other byte.
 - **Chapters without a head:** Readium 3.4.0 writes its look into a chapter's head as it serves
   it, and gives up on a chapter without one, so its page stays blank and never says where it is. A

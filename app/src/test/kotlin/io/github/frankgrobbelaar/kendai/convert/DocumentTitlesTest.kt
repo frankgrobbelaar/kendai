@@ -130,6 +130,38 @@ class DocumentTitlesTest {
     }
 
     @Test
+    fun `a heading's link defined past where the library stops counting still names the book`() {
+        // More items than the library makes a page of for a title, then the link's definition.
+        val markdown = buildString {
+            appendLine("# [Kendai][k]")
+            appendLine()
+            repeat(TITLE_ITEMS) { appendLine("- a") }
+            appendLine()
+            appendLine("[k]: https://example.com")
+        }
+
+        assertCalled("Kendai", file("Guide.md", markdown.toByteArray()))
+    }
+
+    @Test
+    fun `lines that end in carriage returns alone give the library the title they give the book`() {
+        val markdown = "# Starfall\r\r" + "- a\r".repeat(TITLE_ITEMS)
+
+        assertCalled("Starfall", file("Notes.md", markdown.toByteArray()))
+    }
+
+    @Test
+    fun `a heading cut short where the library stops reading isn't its title, however lines end`() {
+        // A long line, then a heading the library's 256 KB end in the middle of.
+        val markdown = "a".repeat(LIBRARY_READS - HEADING_BEFORE_END) + "\r# Starfall Tactics\r"
+
+        val library =
+            BookDetails.read(file("Notes.md", markdown.toByteArray()), BookFormat.Markdown)
+
+        assertEquals("Notes", library.details.title)
+    }
+
+    @Test
     fun `Markdown's title is the same in the library as in the book, however it's written`() {
         val mark = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
         val windows = Charset.forName("windows-1252")
@@ -190,3 +222,10 @@ class DocumentTitlesTest {
 
 /** The most memory the library takes to read the title of a document of a few kilobytes. */
 private const val MOST_BYTES_FOR_A_TITLE = 32L * 1024 * 1024
+
+/** More list items than the library makes a page of for a title, in less than it reads. */
+private const val TITLE_ITEMS = 60_000
+
+/** How much of a bigger document the library reads for its title, and how far before its end. */
+private const val LIBRARY_READS = 256 * 1024
+private const val HEADING_BEFORE_END = 14

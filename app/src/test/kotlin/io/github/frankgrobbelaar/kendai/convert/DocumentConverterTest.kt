@@ -345,6 +345,25 @@ and an equation <math display="block"><mi>x</mi><mo>=</mo><mn>2</mn></math></p><
     }
 
     @Test
+    fun `a sheet's @charset goes, as in a file of its own it would say how to read the file`() {
+        val web =
+            DocumentConverter.readHtml(
+                html(
+                    """<html><head><style>@charset "windows-1252";""" +
+                        "\np { color: red; }</style>" +
+                        """<style>  @CHARSET 'iso-8859-1'; h1 { color: blue; }</style>""" +
+                        """<style>@import "a.css";@charset "utf-8";@charset "windows-1252";""" +
+                        """em { color: green; }</style></head><body><h1>Café</h1></body></html>"""
+                )
+            )
+
+        assertEquals(
+            listOf("p { color: red; }", "h1 { color: blue; }", "em { color: green; }"),
+            web.sheets.map { it.trim() },
+        )
+    }
+
+    @Test
     fun `nothing in a page's styles, drawings or links fetches anything`() {
         val web =
             DocumentConverter.readHtml(

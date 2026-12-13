@@ -151,6 +151,11 @@ sealed interface ReaderUiState {
          * says the book may be damaged: Readium says nothing of a page it can't show.
          */
         val late: Boolean = false,
+        /**
+         * Where the book opened: its saved place, or the start of the page standing in for it, if
+         * that can't be read; null for its start.
+         */
+        val openedAt: Locator? = null,
     ) : ReaderUiState {
         /** Whether the book scrolls now: e-ink turns pages, whatever was chosen. */
         val scrolling: Boolean
@@ -253,6 +258,13 @@ class ReaderViewModel(
     /** Whether the reader has said where the book is yet: the first place says if it's the end. */
     private var located = false
 
+    /**
+     * The start of the page the book opened at in place of its saved one, which couldn't be read,
+     * while the reader is still there: the saved place stays saved until they move, so a page that
+     * fails once, as a huge one can on a phone short of memory, doesn't lose it for good.
+     */
+    @Volatile private var standIn: Locator? = null
+
     /** Whether the reader is on the screen, the only time the wait for Readium's page counts. */
     private val started = MutableStateFlow(false)
 
@@ -306,7 +318,11 @@ class ReaderViewModel(
             speaking
                 .mapNotNull { it?.sentence }
                 .distinctUntilChanged()
-                .collect { latest.value = it }
+                .collect { sentence ->
+                    // The voice reading on moves the reader on.
+                    standIn = null
+                    latest.value = sentence
+                }
         }
     }
 
@@ -320,16 +336,13 @@ class ReaderViewModel(
         if (opening is Opening.Failed) return fail(opening.why)
         val opened = (opening as Opening.Ready).book
         publication = opened
-        val bookPages = Pages(opened.positionsByReadingOrder())
+        // Counting the pages reads every chapter's size, which takes a while in a long book.
+        val bookPages = Pages(withContext(Dispatchers.IO) { opened.positionsByReadingOrder() })
         val resources = opened.readingOrder.map { it.url().removeFragment() }
         val saved = places.of(book.fingerprint)?.let { bookPages.placeOf(it, resources) }
         val start = startOf(opened, saved, resources)
-        val place =
-            if (start == null || start == saved?.href?.removeFragment()) saved
-            else
-                opened.readingOrder
-                    .firstOrNull { it.url().removeFragment() == start }
-                    ?.let(opened::locatorFromLink)
+        val place = startingPlace(opened, saved, start)
+        standIn = place.takeIf { saved != null && it != saved }
         val choices = settings.choices.first()
         val eink = choices.einkMode.isOn(einkScreen)
         val reflowable = ReflowableWebRenditionFactory(application, opened, ReaderConfiguration)
@@ -355,6 +368,7 @@ class ReaderViewModel(
                     eink = eink,
                     // Back still goes back after Android stopped kendai in the background.
                     jumps = jumpsKept(savedState[KEPT_JUMPS], ::locatorOf),
+                    openedAt = place,
                 )
                 .following(choices.defaults)
         if (start != null) viewModelScope.launch { failOnceUnreadable(start) }
@@ -371,12 +385,17 @@ class ReaderViewModel(
 
     /**
      * The page [opened] opens at: its [saved] place's, if that can be read ([canStart]), or else
-     * the first of its [pages] that can; null if none can, or it has none.
+     * the nearest of its [pages] after it that can, or else before it; the first that can if
+     * nothing's saved. Null if none can, or it has none.
      */
-    private suspend fun startOf(opened: Publication, saved: Locator?, pages: List<Url>): Url? =
-        (listOfNotNull(saved?.href?.removeFragment()) + pages).distinct().firstOrNull {
-            canStart(opened, it)
-        }
+    private suspend fun startOf(opened: Publication, saved: Locator?, pages: List<Url>): Url? {
+        val href = saved?.href?.removeFragment()
+        val at = href?.let(pages::indexOf) ?: -1
+        val tried =
+            if (at < 0) listOfNotNull(href) + pages
+            else pages.subList(at, pages.size) + pages.subList(0, at).asReversed()
+        return tried.distinct().firstOrNull { canStart(opened, it) }
+    }
 
     /**
      * Whether the start of the page at [url] can be read from [opened]. Readium's reader says
@@ -544,7 +563,7 @@ class ReaderViewModel(
     fun onLocation(location: Locator) {
         val bookPages = pages ?: return
         val publication = publication ?: return
-        latest.value = location
+        keep(location)
         // The last screen is read to the end, so it counts as the book's last page.
         val page =
             if ((location.locations.totalProgression ?: 0.0) >= 1.0) bookPages.total
@@ -746,7 +765,16 @@ class ReaderViewModel(
     }
 
     private suspend fun save(place: Locator) {
-        places.keep(book.fingerprint, place)
+        if (standIn == null) places.keep(book.fingerprint, place)
+    }
+
+    /**
+     * Keeps [place] as where the reader is, to be saved, and, if it's anywhere but the start of the
+     * page standing in for the saved place, as they've moved from it, lets places be saved again.
+     */
+    private fun keep(place: Locator) {
+        if (standIn?.let(place::isAtStartOf) != true) standIn = null
+        latest.value = place
     }
 
     private inline fun reading(transform: (ReaderUiState.Reading) -> ReaderUiState.Reading) {
@@ -906,6 +934,21 @@ private suspend fun waitedOnScreen(
     }
     return !there()
 }
+
+/**
+ * Where [opened] opens: at its [saved] place, if that's on the page it [start]s at, or else at the
+ * start of that page.
+ */
+private fun startingPlace(opened: Publication, saved: Locator?, start: Url?): Locator? =
+    if (start == null || start == saved?.href?.removeFragment()) saved
+    else
+        opened.readingOrder
+            .firstOrNull { it.url().removeFragment() == start }
+            ?.let(opened::locatorFromLink)
+
+/** Whether this place is at the start of [page]'s chapter, where a book opens at a page. */
+private fun Locator.isAtStartOf(page: Locator): Boolean =
+    href.removeFragment() == page.href.removeFragment() && (locations.progression ?: 0.0) <= 0.0
 
 /** The key the jumps Back can undo are kept under. */
 private const val KEPT_JUMPS = "jumps"

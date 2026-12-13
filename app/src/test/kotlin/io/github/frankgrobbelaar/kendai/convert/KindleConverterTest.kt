@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.library.KindleRecords
 import io.github.frankgrobbelaar.kendai.library.KindleSamples
 import java.io.File
 import java.util.zip.ZipFile
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -68,6 +69,27 @@ class KindleConverterTest {
             ),
             outline(book.contents),
         )
+    }
+
+    @Test
+    fun `an older MOBI book heeds Cancel as its long text is looked through for links`() {
+        val book = file("Long Tale.mobi")
+        KindleSamples.mobi(book, text = KindleSamples.mobiText(paragraphs = LONG_PARAGRAPHS))
+        var read = false
+
+        val stopped =
+            KindleFile.open(book).use { kindle ->
+                runCatching {
+                    MobiConverter(kindle, kindle.first, "Fallback").read { done ->
+                        // Cancelled once the whole text has been read.
+                        if (read) throw CancellationException("Cancelled")
+                        read = done == 1f
+                    }
+                }
+                    .exceptionOrNull()
+            }
+
+        assertTrue("$stopped", stopped is CancellationException)
     }
 
     @Test
@@ -411,3 +433,6 @@ class KindleConverterTest {
         assertEquals(ConvertFailure.Damaged, failure.why)
     }
 }
+
+/** As many of a sample MOBI's long paragraphs as make more than 64K characters to look through. */
+private const val LONG_PARAGRAPHS = 20

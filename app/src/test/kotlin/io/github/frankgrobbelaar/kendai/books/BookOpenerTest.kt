@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import io.github.frankgrobbelaar.kendai.convert.allocatedBy
 import io.github.frankgrobbelaar.kendai.library.KindleSamples
 import io.github.frankgrobbelaar.kendai.library.Samples
 import java.io.File
@@ -74,6 +75,23 @@ class BookOpenerTest {
         )
         publication.close()
     }
+
+    @Test
+    fun `a chapter Readium asks for is told by its type at once, however many the book has`() =
+        runTest {
+            val chapters = List(MANY_CHAPTERS) { "<p>Chapter ${it + 1}</p>" }
+            val book = Samples.epub(file("Long.epub"), chapters = chapters)
+            val publication = (opener.open(book.path) as Opening.Ready).book
+
+            // Readium asks for every chapter as it counts their pages, and again as it shows,
+            // searches and reads them aloud: looking through the manifest each time took seconds.
+            val made = allocatedBy {
+                for (chapter in publication.readingOrder) publication.get(chapter)?.close()
+            }
+
+            assertTrue("$made bytes made", made < MANY_CHAPTERS * MOST_BYTES_PER_CHAPTER)
+            publication.close()
+        }
 
     @Test
     fun `once a book is closed, a page still loading gets an error instead of a crash`() = runTest {
@@ -187,5 +205,13 @@ class BookOpenerTest {
         val broken = Samples.text(file("Broken.epub"), "this is not a zip")
 
         assertEquals(Opening.Failed(OpenFailure.Damaged), opener.open(broken.path))
+    }
+
+    private companion object {
+        /** As many chapters as a long document is split into. */
+        const val MANY_CHAPTERS = 2_000
+
+        /** Far less than looking through a manifest of them takes, and far more than a lookup. */
+        const val MOST_BYTES_PER_CHAPTER = 16 * 1024
     }
 }

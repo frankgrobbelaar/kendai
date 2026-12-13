@@ -131,9 +131,12 @@ internal object DocumentConverter {
         return Start(bytes.copyOf(end), whole = false)
     }
 
-    /** [text] up to its last whole line, so a heading isn't cut short, unless it has none. */
+    /**
+     * [text] up to its last whole line, ended as [linesUpTo] ends one, so a heading isn't cut
+     * short, unless it has none.
+     */
     private fun wholeLinesOf(text: String): String =
-        text.substring(0, text.lastIndexOf('\n') + 1).ifBlank { text }
+        text.substring(0, text.lastIndexOfAny(charArrayOf('\n', '\r')) + 1).ifBlank { text }
 
     /** The [bytes] of a file read from its start, and whether they're the [whole] of it. */
     private class Start(val bytes: ByteArray, val whole: Boolean)
@@ -241,17 +244,40 @@ internal object DocumentConverter {
         return nodes.atMost
     }
 
-    /** As many whole lines of [markdown] from its start as commonmark makes [most] nodes of. */
+    /**
+     * As many whole lines of [markdown] from its start as commonmark makes [most] nodes of, then
+     * the link reference definitions further down, which a heading up there can use, as many as
+     * make [most] nodes more. Lines end as commonmark ends them, in a line feed, a carriage return
+     * or both.
+     */
     private fun linesUpTo(markdown: String, most: Long): String {
         val nodes = MarkdownNodes()
         var end = 0
         while (end < markdown.length) {
-            val next = markdown.indexOf('\n', end).let { if (it < 0) markdown.length else it + 1 }
+            val next = lineEndAfter(markdown, end)
             nodes.add(markdown.substring(end, next).trimEnd('\n', '\r'))
             if (nodes.atMost > most) break
             end = next
         }
-        return markdown.substring(0, end)
+        if (end == markdown.length) return markdown
+        val kept = StringBuilder().append(markdown, 0, end).append("\n\n")
+        val definitions = MarkdownNodes()
+        DEFINITION.forEachIn(markdown.substring(end)) { definition ->
+            definitions.add(definition.value)
+            if (definitions.atMost <= most) kept.append(definition.value).append('\n')
+        }
+        return kept.toString()
+    }
+
+    /** Where the line of [text] from [start] ends: after its line feed, carriage return or both. */
+    private fun lineEndAfter(text: String, start: Int): Int {
+        var at = start
+        while (at < text.length && text[at] != '\n' && text[at] != '\r') at++
+        return when {
+            at == text.length -> at
+            text[at] == '\r' && at + 1 < text.length && text[at + 1] == '\n' -> at + 2
+            else -> at + 1
+        }
     }
 
     /**
@@ -347,6 +373,12 @@ internal object DocumentConverter {
     private const val TITLE_NODES = 20_000L
     private const val TITLE_PAGE_CHARS = 1024 * 1024
     private const val TITLE_ELEMENTS = 20_000
+
+    /**
+     * A link reference definition's first line, which a link anywhere in a document can use, as a
+     * heading's `# [Kendai][k]` can one at its end: up to three spaces, then a label on the line.
+     */
+    private val DEFINITION = Regex("""^ {0,3}\[[^\]\r\n]+\]:[^\r\n]*""", RegexOption.MULTILINE)
 
     /**
      * How many bytes can go on a character of UTF-8, and how they start: with their first two

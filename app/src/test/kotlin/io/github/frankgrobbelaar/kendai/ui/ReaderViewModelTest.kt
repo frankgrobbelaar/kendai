@@ -233,31 +233,59 @@ class ReaderViewModelTest {
         }
 
     @Test
-    fun `a book saved at a page that can't be read opens at its first page that can`() =
+    fun `a book saved at a page that can't be read opens at the nearest after it, or else before`() =
         readingTest {
-            val chapters =
+            for ((spoiltAt, opensAt) in
+                listOf(SECOND_CHAPTER to THIRD_CHAPTER, THIRD_CHAPTER to SECOND_CHAPTER)) {
+                val book = spoilt(threeChapters("At ${opensAt.last()}.epub"), spoiltAt)
+                places.keep("fingerprint", halfwayThrough(spoiltAt))
+
+                val opened = reader(book).reading().openedAt
+
+                assertEquals(Url(opensAt), opened?.href)
+                assertEquals(0.0, opened?.locations?.progression)
+            }
+        }
+
+    @Test
+    fun `a book opened at a page standing in for its saved one keeps that place until the reader moves`() =
+        readingTest {
+            places.keep("fingerprint", halfwayThrough(SECOND_CHAPTER))
+            val reader = reader(spoilt(threeChapters("Moby-Dick.epub"), SECOND_CHAPTER))
+            val start = checkNotNull(reader.reading().openedAt)
+
+            // Where Readium says it is once the page is on the screen, kept past the moment a move
+            // is saved, and as Android stops kendai in the background.
+            reader.onLocation(start)
+            delay(BEFORE_SAVE_MILLIS * 3)
+            reader.saveNow()
+            runCurrent()
+            Thread.sleep(LANDING_MILLIS)
+            assertEquals(Url(SECOND_CHAPTER), runBlocking { places.of("fingerprint") }?.href)
+            reader.onLocation(start.copy(locations = start.locations.copy(progression = 0.5)))
+
+            savedSoon { places.of("fingerprint")?.href == Url(THIRD_CHAPTER) }
+        }
+
+    /** A sample EPUB called [name], of three chapters. */
+    private fun threeChapters(name: String): File =
+        Samples.epub(
+            File(folder.root, name),
+            chapters =
                 listOf(
                     "<h1>Loomings</h1><p>Call me Ishmael.</p>",
                     "<h1>The Carpet-Bag</h1><p>I stuffed a shirt or two into my old carpet-bag.</p>",
-                )
-            val book =
-                spoilt(
-                    Samples.epub(File(folder.root, "Moby-Dick.epub"), chapters = chapters),
-                    SECOND_CHAPTER,
-                )
-            places.keep(
-                "fingerprint",
-                Locator(
-                    checkNotNull(Url(SECOND_CHAPTER)),
-                    MediaType.XHTML,
-                    locations = Locator.Locations(progression = 0.5),
+                    "<h1>The Spouter-Inn</h1><p>Entering that gable-ended Spouter-Inn.</p>",
                 ),
-            )
+        )
 
-            assertTrue(
-                reader(book).state.first { it !is ReaderUiState.Opening } is ReaderUiState.Reading
-            )
-        }
+    /** A place halfway through [chapter]. */
+    private fun halfwayThrough(chapter: String): Locator =
+        Locator(
+            checkNotNull(Url(chapter)),
+            MediaType.XHTML,
+            locations = Locator.Locations(progression = 0.5),
+        )
 
     @Test
     fun `in e-ink mode, how far a conversion has got goes up in tenths, so it redraws less`() =
@@ -712,9 +740,10 @@ class ReaderViewModelTest {
         const val MOMENT_MILLIS = 1_000L
         const val HALF_SECOND_MILLIS = 500L
 
-        /** Where a sample EPUB keeps its first chapter, and its second. */
+        /** Where a sample EPUB keeps its first chapter, its second and its third. */
         const val FIRST_CHAPTER = "OEBPS/text.xhtml"
         const val SECOND_CHAPTER = "OEBPS/text2.xhtml"
+        const val THIRD_CHAPTER = "OEBPS/text3.xhtml"
 
         /**
          * A ZIP file's local header: how it starts, how long it is, and where it says how long its

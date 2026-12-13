@@ -70,7 +70,7 @@ class ConvertedBooks(
          * Raised when the converters write books differently, so ones kept from before are
          * converted again.
          */
-        const val VERSION = 6
+        const val VERSION = 7
         const val KEPT = 5
     }
 }

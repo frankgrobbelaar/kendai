@@ -30,7 +30,8 @@ internal class MobiConverter(
         val ncx = contentsIndex()
         val targets =
             (buildList {
-                    FILEPOS.forEachIn(String(raw, Charsets.ISO_8859_1)) {
+                    // The text's been read, so the pass tells that, where Cancel can stop it.
+                    FILEPOS.forEachIn(String(raw, Charsets.ISO_8859_1), tick = { progress(1f) }) {
                         it[1].toIntOrNull()?.let(::add)
                     }
                 } + ncx?.entries.orEmpty().mapNotNull { it.value(OFFSET) })

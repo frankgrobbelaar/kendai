@@ -25,8 +25,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   in the background doesn't count. Books whose chapters have no head, or one not closed the usual
   way, which showed a blank page, open, whatever their chapters' files are called. A book that can't
   be opened keeps its title from the library, and a PDF or comic keeps it once it's open too. Books
-  with hundreds of chapters open sooner. A book saved at a page that can't be read opens at its
-  first page that can, rather than saying it's damaged.
+  with hundreds of chapters open sooner. A book saved at a page that can't be read opens at the
+  nearest page after it that can, or else before it, rather than saying it's damaged, and keeps its
+  place until you move from there.
 - On e-ink, progress lines are outlined, so they show how far they've got rather than a black bar.
 
 ## 0.10.0 - 2026-12-13

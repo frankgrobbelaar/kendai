@@ -169,14 +169,15 @@ class BookOpener(
     /**
      * The book with its chapters served as Readium needs them ([asServed]), told by the media types
      * its manifest gives them, as Readium's reader tells which files to write into; and its files
-     * safe to ask for once it's closed, those it doesn't have, or can't read, told to [failed].
+     * safe to ask for once it's closed, those it doesn't have, or can't read, told to [failed]. The
+     * types are looked up for every file Readium asks for, so they're gathered once, as Readium's
+     * reader gathers its own, rather than looked for through the manifest each time.
      */
     private fun Publication.Builder.served(failed: (Url) -> Unit) {
-        val manifest = manifest
+        val mediaTypes =
+            (manifest.readingOrder + manifest.resources).associate { it.url() to it.mediaType }
         val served =
-            TransformingContainer(container) { url, file ->
-                asServed(url, manifest.linkWithHref(url)?.mediaType, file)
-            }
+            TransformingContainer(container) { url, file -> asServed(url, mediaTypes[url], file) }
         container = BookFiles(served, failed)
     }
 

@@ -125,8 +125,8 @@ internal object DocumentStyles {
             in '\u0001'..'\u0008',
             '\u000B',
             in '\u000E'..'\u001F',
-            '￾',
-            '￿' -> true
+            '\uFFFE',
+            '\uFFFF' -> true
             else -> false
         }
 
@@ -135,10 +135,12 @@ internal object DocumentStyles {
         val media = read(style.attr("media"), tick).trim()
         if (!isCss(style.attr("type")) || !isShown(media)) return null
         val css = read(sheetIn(style), tick)
-        // Most sheets have no `@`, which is quick to tell, where a regular expression isn't.
-        val imported = if ('@' in css) IMPORT.replaceIn(css, tick) { "" } else css
+        // Most sheets have no `@`, which is quick to tell, where a regular expression isn't. The
+        // `@charset` rules go once the imports have, as those can come before them.
+        val bare =
+            if ('@' in css) IMPORT.replaceIn(css, tick) { "" }.replaceFirst(CHARSETS, "") else css
         val local =
-            URL.replaceIn(imported, tick) {
+            URL.replaceIn(bare, tick) {
                 if (isLocal(it.value, URL_START.length)) it.value else "none"
             }
         if (local.isBlank()) return null
@@ -231,6 +233,14 @@ internal object DocumentStyles {
             """url\([ \t\n\r\f]*(?:"[^"]*"|'[^']*'|[^)"']*)[ \t\n\r\f]*\)?""",
             RegexOption.IGNORE_CASE,
         )
+
+    /**
+     * The `@charset` rules a sheet starts with, after any spaces: CSS drops them, but at the start
+     * of a file of its own, as each sheet is written, one would have a browser read the whole file,
+     * which is UTF-8, in the encoding it names.
+     */
+    private val CHARSETS =
+        Regex("""^(?:\s*+@charset\s*+(?:"[^"]*+"|'[^']*+')\s*+;)++""", RegexOption.IGNORE_CASE)
 
     /** An `@import` rule, to its semicolon, past any in its quotes. */
     private val IMPORT =
