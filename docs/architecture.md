@@ -672,7 +672,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   stopped answering part-way leaves the book to be read next time.
 - **PDFs on a server:** PDFium serves one call at a time across kendai, so a server PDF's details
   never wait on the network inside it: its first and last megabyte are read first, then PDFium
-  reads only from memory, and what it missed is read before it tries again (`ReadAhead.fromHeld`).
+  reads only from memory, and what it missed is read before it tries again (`ReadAhead.fromHeld`),
+  with every page kept until it's done, so none is missed twice. The title and author are read
+  before the cover, each this way, so a cover that takes too much leaves the book partial with
+  them.
   While the page reader has a PDF open (`OpenPdfs`), the look leaves server PDFs alone, and looks
   at their servers again once it's closed.
 - **Details and covers** are read once per fingerprint: the EPUB package, FB2's description and

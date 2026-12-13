@@ -86,6 +86,40 @@ class ReadAheadTest {
     }
 
     @Test
+    fun `what's read for reading from what's held stays held until the tries end`() {
+        val ahead = ReadAhead(CountingSource(bytes), keptBytes = 4 * 16 * KB)
+        val places = (0 until 8).map { it * 256L * KB }
+        var tries = 0
+
+        val read = ahead.fromHeld { held ->
+            tries++
+            places.map { held.bytesAt(it, 10).toList() }
+        }
+
+        assertEquals(places.map { bytes.copyOfRange(it.toInt(), it.toInt() + 10).toList() }, read)
+        // Eight places, more than the four pages kept, each missed once, then none.
+        assertEquals(9, tries)
+    }
+
+    @Test
+    fun `a read of what's held too big to keep is copied, never asked of the server`() {
+        var inside = false
+        val server = CountingSource(bytes, refusing = { inside })
+        val ahead = ReadAhead(server, keptBytes = 4 * 16 * KB)
+
+        val read = ahead.fromHeld { held ->
+            inside = true
+            try {
+                held.bytesAt(1000, 48 * KB)
+            } finally {
+                inside = false
+            }
+        }
+
+        assertArrayEquals(bytes.copyOfRange(1000, 1000 + 48 * KB), read)
+    }
+
+    @Test
     fun `reading from what's held in too many places fails as too much, which is noted`() {
         val ahead = ReadAhead(CountingSource(bytes))
         var tries = 0

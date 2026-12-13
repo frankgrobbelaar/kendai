@@ -28,27 +28,37 @@ internal object PdfDetails {
         // PDFium is only asked about what really is a PDF.
         if (Container.of(source) != Container.Pdf) return Found(fallback)
         return when (source) {
-            is FileSource -> open(source.file).use { detailsOf(it, fallback) }
-            // PDFium holds a lock the reader needs while it reads, so a PDF on a server is read
-            // from memory only, never waiting on the network: its start and end, where most of
-            // what PDFium wants is, first, then whatever else it turns out to need.
-            is ReadAhead -> {
-                source.fetch(0, ENDS)
-                source.fetch((source.size - ENDS).coerceAtLeast(0), ENDS)
-                source.fromHeld { held -> open(held).use { detailsOf(it, fallback) } }
-            }
-            else -> open(source).use { detailsOf(it, fallback) }
+            is FileSource -> open(source.file).use { Found(detailsOf(it, fallback), coverOf(it)) }
+            is ReadAhead -> fromServer(source, fallback)
+            else -> open(source).use { Found(detailsOf(it, fallback), coverOf(it)) }
         }
     }
 
-    private fun detailsOf(pdf: PdfDocument, fallback: Details): Found {
+    /**
+     * PDFium holds a lock the reader needs while it reads, so a PDF on a server is read from memory
+     * only, never waiting on the network: its start and end, where most of what PDFium wants is,
+     * first, then whatever else it turns out to need. The cover can take far more than the title
+     * and author, which are kept if it's too much.
+     */
+    private fun fromServer(source: ReadAhead, fallback: Details): Found {
+        source.fetch(0, ENDS)
+        source.fetch((source.size - ENDS).coerceAtLeast(0), ENDS)
+        val details = source.fromHeld { held -> open(held).use { detailsOf(it, fallback) } }
+        val cover =
+            try {
+                source.fromHeld { held -> open(held).use { coverOf(it) } }
+            } catch (_: ReadAhead.TooMuch) {
+                null
+            }
+        return Found(details, cover)
+    }
+
+    private fun detailsOf(pdf: PdfDocument, fallback: Details): Details {
         val meta = pdf.getDocumentMeta()
-        val details =
-            fallback.copy(
-                title = pdfTitleOf(meta.title) ?: fallback.title,
-                author = meta.author?.trim().orEmpty(),
-            )
-        return Found(details, coverOf(pdf))
+        return fallback.copy(
+            title = pdfTitleOf(meta.title) ?: fallback.title,
+            author = meta.author?.trim().orEmpty(),
+        )
     }
 
     /** Opens the PDF [source] reads; a read that fails is no bytes, as PDFium has it. */

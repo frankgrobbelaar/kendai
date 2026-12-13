@@ -33,11 +33,17 @@ class ReadAhead(
 
     private var closed = false
 
+    /**
+     * Whether [fromHeld] is reading, which keeps every page: one let go would be missed again on
+     * the next try. What's asked of the server stays within [limitBytes] all the same.
+     */
+    @Volatile private var holding = false
+
     private val keptPages = keptBytes / PAGE
     private val pages =
         object : LinkedHashMap<Long, ByteArray>(INITIAL_PAGES, LOAD, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>) =
-                size > keptPages
+                !holding && size > keptPages
         }
     private var ahead = FIRST_PAGES
     private var lastEnd = -1L
@@ -56,12 +62,7 @@ class ReadAhead(
         while (done < count) {
             val here = position + done
             val page = pages[here / PAGE] ?: fetchFrom(here / PAGE, position + count)
-            val from = (here % PAGE).toInt()
-            val part = minOf(count - done, page.size - from)
-            // Pages are kept whole, all but the file's last, so each one read gives something.
-            check(part > 0) { "Page ${here / PAGE} holds ${page.size} bytes, not byte $here" }
-            page.copyInto(into, at + done, from, from + part)
-            done += part
+            done += copy(page, here, into, at + done, count - done)
         }
         return count
     }
@@ -83,17 +84,22 @@ class ReadAhead(
      * nothing. PDFium reads this way, as it holds a lock the reader needs for as long as it reads.
      */
     fun <T> fromHeld(read: (Source) -> T): T {
-        repeat(ROUNDS) {
-            val held = Held(this)
-            try {
-                val value = read(held)
-                if (held.missed.isEmpty()) return value
-            } catch (e: IOException) {
-                if (held.missed.isEmpty()) throw e
+        holding = true
+        try {
+            repeat(ROUNDS) {
+                val held = Held(this)
+                try {
+                    val value = read(held)
+                    if (held.missed.isEmpty()) return value
+                } catch (e: IOException) {
+                    if (held.missed.isEmpty()) throw e
+                }
+                held.missed.forEach { (position, length) -> fetch(position, length) }
             }
-            held.missed.forEach { (position, length) -> fetch(position, length) }
+            throw tooMuch("Read in too many places to read without downloading it")
+        } finally {
+            holding = false
         }
-        throw tooMuch("Read in too many places to read without downloading it")
     }
 
     /** Closes the server's file, once however often it's asked, as a reader may close it too. */
@@ -110,8 +116,22 @@ class ReadAhead(
         val first = position / PAGE
         val last = (position + length - 1) / PAGE
         if ((first..last).any { it !in pages }) return false
-        read(position, into, at, length)
+        var done = 0
+        while (done < length) {
+            val here = position + done
+            done += copy(pages.getValue(here / PAGE), here, into, at + done, length - done)
+        }
         return true
+    }
+
+    /** Copies [page]'s bytes from [here] on to [into], at most [most]; returns how many. */
+    private fun copy(page: ByteArray, here: Long, into: ByteArray, at: Int, most: Int): Int {
+        val from = (here % PAGE).toInt()
+        val part = minOf(most, page.size - from)
+        // Pages are kept whole, all but the file's last, so each one read gives something.
+        check(part > 0) { "Page ${here / PAGE} holds ${page.size} bytes, not byte $here" }
+        page.copyInto(into, at, from, from + part)
+        return part
     }
 
     /**
