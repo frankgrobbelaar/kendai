@@ -82,6 +82,14 @@ class Library(
     /** The look that couldn't finish, until one through the servers it was looking at does. */
     val failed: StateFlow<FailedLook?> = failure.asStateFlow()
 
+    private val unreached = MutableStateFlow(emptySet<String>())
+
+    /**
+     * The servers the last look through each found out of reach, or stopped answering, until a look
+     * reaches it.
+     */
+    val outOfReach: StateFlow<Set<String>> = unreached.asStateFlow()
+
     /** The servers whose PDFs waited for the reader to close its own. */
     private val pdfsWaiting = MutableStateFlow(emptySet<String>())
 
@@ -97,8 +105,13 @@ class Library(
                         }
                     }
                 // A look that fails says so: it still answers those waiting for it, and the next
-                // one runs.
-                note(finished = finishes(servers), servers)
+                // one runs. How it went is noted before it's done, so it's never done with what
+                // went wrong before it.
+                try {
+                    note(look(servers), servers)
+                } finally {
+                    looking.value = null
+                }
                 answered.forEach { it.complete(Unit) }
             }
         }
@@ -163,6 +176,7 @@ class Library(
         withContext(io) {
             dao.folderList().filter { serverIdOf(it) == serverId }.forEach { dao.removeFolder(it) }
         }
+        unreached.update { it - serverId }
         lookSoon()
     }
 
@@ -192,68 +206,63 @@ class Library(
     }
 
     /**
-     * Looks through the device's folders and the [servers]', true if it finished. A look that fails
-     * any way but kendai closing, as a bug would make it, is logged.
+     * Looks through the device's folders and the [servers]': the servers it found out of reach, or
+     * null if it couldn't finish. A look that fails any way but kendai closing, as a bug would make
+     * it, is logged.
      */
-    private suspend fun finishes(servers: Set<String>): Boolean =
+    private suspend fun look(servers: Set<String>): Set<String>? =
         try {
-            look(servers)
-            true
-        } catch (_: CancellationException) {
+            val look = withContext(io) { lookThrough(servers) }
+            pdfsWaiting.update { it + look.waitingForPdfs }
+            look.outOfReach.toSet()
+        } catch (expected: CancellationException) {
             // Kendai itself is closing: let it. Otherwise something within cut the look short.
             currentCoroutineContext().ensureActive()
-            false
+            Log.e(TAG, "Something cut a look for books short", expected)
+            null
         } catch (expected: Exception) {
             Log.e(TAG, "Couldn't finish looking for books", expected)
-            false
+            null
         }
 
     /**
-     * Notes how the look through [servers] went: one that [finished] clears a failure it covered
-     * every server of, and one that didn't is a failure, with whatever failed before it.
+     * Notes how the look through [servers] went: the servers it found [outOfReach], or null if it
+     * couldn't finish. One that finished clears a failure it covered every server of, and says
+     * which servers it couldn't reach, until a look does; one that didn't is a failure, with
+     * whatever failed before it.
      */
-    private fun note(finished: Boolean, servers: Set<String>) {
-        if (finished) synchronized(waiting) { servers.forEach { looked[it] = clock() } }
-        failure.update { failed ->
-            when {
-                !finished -> FailedLook(servers + failed?.servers.orEmpty())
-                failed != null && servers.containsAll(failed.servers) -> null
-                else -> failed
-            }
+    private fun note(outOfReach: Set<String>?, servers: Set<String>) {
+        if (outOfReach == null) {
+            failure.update { failed -> FailedLook(servers + failed?.servers.orEmpty()) }
+            return
         }
-    }
-
-    private suspend fun look(servers: Set<String>) {
-        val look = withContext(io) { lookThrough(servers) }
-        pdfsWaiting.update { it + look.waitingForPdfs }
+        synchronized(waiting) { servers.forEach { looked[it] = clock() } }
+        failure.update { failed -> failed?.takeUnless { servers.containsAll(it.servers) } }
+        unreached.update { it - servers + outOfReach }
     }
 
     private suspend fun lookThrough(servers: Set<String>): Look {
         val known = dao.copies().associateBy { it.path }
         val look = Look(known, dao.wholeFingerprints().toMutableSet())
         looking.value = Finding(0, 0)
-        try {
-            val folders = dao.folderList()
-            for (folder in folders) {
-                val server = serverIdOf(folder)
-                if (server == null || server in servers) {
-                    walkFrom(folder, look)
-                } else {
-                    // Not looked at this time, so it keeps what it held.
-                    look.unread += "$folder/"
-                }
+        val folders = dao.folderList()
+        for (folder in folders) {
+            val server = serverIdOf(folder)
+            if (server == null || server in servers) {
+                walkFrom(folder, look)
+            } else {
+                // Not looked at this time, so it keeps what it held.
+                look.unread += "$folder/"
             }
-            // A folder that couldn't be read keeps what was found in it before.
-            val gone =
-                known.values.filter { copy ->
-                    copy.path !in look.seen &&
-                        (copy.folder !in folders || look.unread.none { copy.path.startsWith(it) })
-                }
-            // In batches, within the most values SQLite takes in one statement.
-            gone.map { it.path }.chunked(BATCH).forEach { dao.removeCopies(it) }
-        } finally {
-            looking.value = null
         }
+        // A folder that couldn't be read keeps what was found in it before.
+        val gone =
+            known.values.filter { copy ->
+                copy.path !in look.seen &&
+                    (copy.folder !in folders || look.unread.none { copy.path.startsWith(it) })
+            }
+        // In batches, within the most values SQLite takes in one statement.
+        gone.map { it.path }.chunked(BATCH).forEach { dao.removeCopies(it) }
         return look
     }
 

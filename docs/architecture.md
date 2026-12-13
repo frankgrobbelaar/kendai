@@ -685,9 +685,14 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   in the same look, as each would wait out the timeout. A file that won't read, as a locked or
   damaged one, or one sshj loses track of, is only that file's failure: nothing read of it is kept,
   the books after it are read, and it's tried again next look. A look that fails any other way, as a
-  bug would make it, is logged, and Home's snackbar says kendai couldn't finish looking through the
-  server, or for books, with Try again, until a look through the servers it was looking at finishes
-  (`Library.failed`); it still answers those waiting for it, and the next one runs.
+  bug would make it, or that something cuts short from within, is logged, and Home's snackbar says
+  kendai couldn't finish looking through the server, or for books, with Try again, until a look
+  through the servers it was looking at finishes (`Library.failed`); it still answers those waiting
+  for it, and the next one runs. One that leaves a server out of reach says so the same way, "Can't
+  reach NAS", as the design's board 10.3 words it, until a look reaches it (`Library.outOfReach`).
+  How a look went is noted before it's done, so Home never shows it done with what went wrong
+  before. The snackbar goes after ten seconds, longer if the phone's accessibility settings ask, and
+  isn't said again until what went wrong changes, the list is pulled down or Try again is tapped.
 - **Books on a server** are read where they are, through `Source`, a file read from anywhere in it:
   a `FileSource` on the device, and a server's file through `ReadAhead`, which keeps what's read in
   whole 16 KB pages and reads a page at a miss, then twice as much each time reads run on, so a

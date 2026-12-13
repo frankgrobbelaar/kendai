@@ -10,11 +10,15 @@ import java.io.File
 import java.io.IOException
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -29,6 +33,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowLog
 
 /** The library's folders on a server, looked through over the network. */
 @RunWith(RobolectricTestRunner::class)
@@ -139,6 +144,27 @@ class ServerLibraryTest {
 
             assertEquals(setOf("Moby-Dick", "Little Nemo"), library.titles())
             assertEquals(1, nas.listed.size + nas.identified.size)
+        }
+
+    @Test
+    fun `a server out of reach is said to be, keeping its books, until a look reaches it`() =
+        runTest {
+            book("/Books/Moby-Dick.epub")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            library.lookSoon(setOf("nas")).await()
+            nas.reachable = false
+
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(setOf("nas"), library.outOfReach.value)
+            assertEquals(setOf("server:nas/Books/Moby-Dick.epub"), library.shelvedPaths())
+            // A look at the device alone doesn't say it's back.
+            library.lookSoon().await()
+            assertEquals(setOf("nas"), library.outOfReach.value)
+
+            nas.reachable = true
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(emptySet<String>(), library.outOfReach.value)
         }
 
     @Test
@@ -374,6 +400,41 @@ class ServerLibraryTest {
             assertNull(library.failed.value)
             // The library dealt with it: nothing was left for the scope to report.
             assertEquals(emptyList<Throwable>(), reported)
+        }
+
+    @Test
+    fun `a look cut short from within is a failure, and logged`() = runTest {
+        book("/Books/Moby-Dick.epub")
+        val library = library()
+        library.addFolders(listOf("server:nas/Books"))
+        nas.bug = CancellationException("Cut short")
+
+        library.lookSoon(setOf("nas")).await()
+
+        assertEquals(FailedLook(setOf("nas")), library.failed.value)
+        assertTrue(ShadowLog.getLogsForTag("Kendai").any { it.throwable is CancellationException })
+    }
+
+    @Test
+    fun `how a look went is noted before it's done, so it's never done with an old failure`() =
+        runTest {
+            book("/Books/Moby-Dick.epub")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            nas.bug = IllegalStateException("A bug")
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(FailedLook(setOf("nas")), library.failed.value)
+            nas.bug = null
+            val failedWhenDone = mutableListOf<FailedLook?>()
+            backgroundScope.launch(Dispatchers.Unconfined) {
+                library.finding.drop(1).collect {
+                    if (it == null) failedWhenDone += library.failed.value
+                }
+            }
+
+            library.lookSoon(setOf("nas")).await()
+
+            assertEquals(listOf<FailedLook?>(null), failedWhenDone)
         }
 
     @Test

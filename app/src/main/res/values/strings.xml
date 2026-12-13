@@ -510,6 +510,11 @@
     <string name="server_added_view">View</string>
     <string name="look_failed">Couldn\'t finish looking for books</string>
     <string name="look_failed_on">Couldn\'t finish looking through %1$s</string>
+    <string name="look_out_of_reach_on">Can\'t reach %1$s</string>
+    <plurals name="look_out_of_reach">
+        <item quantity="one">Can\'t reach %d server</item>
+        <item quantity="other">Can\'t reach %d servers</item>
+    </plurals>
     <string name="look_retry">Try again</string>
     <string name="server_adding_described">Finding books on %1$s</string>
     <plurals name="server_added_described">

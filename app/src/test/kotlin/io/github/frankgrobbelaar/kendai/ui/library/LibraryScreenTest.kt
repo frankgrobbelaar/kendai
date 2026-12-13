@@ -43,7 +43,7 @@ class LibraryScreenTest {
 
     private fun show(
         state: () -> LibraryUiState,
-        servers: ServerActions = ServerActions({}, {}, {}, {}, {}),
+        servers: ServerActions = ServerActions({}, {}, {}, {}, {}, {}),
     ) {
         compose.setContent {
             KendaiTheme {
@@ -155,7 +155,7 @@ class LibraryScreenTest {
         var dismissed = false
         var state by
             mutableStateOf(LibraryUiState(finding = Finding(3, 3), added = ServerAdded("NAS", 3)))
-        show({ state }, servers = ServerActions({}, {}, { dismissed = true }, {}, {}))
+        show({ state }, servers = ServerActions({}, {}, { dismissed = true }, {}, {}, {}))
         compose.mainClock.autoAdvance = false
 
         compose.onNodeWithContentDescription("Finding books on NAS").assertExists()
@@ -182,9 +182,12 @@ class LibraryScreenTest {
         var retried = false
         var state by
             mutableStateOf(
-                LibraryUiState(added = ServerAdded("NAS", 7), lookFailed = LookFailed("NAS"))
+                LibraryUiState(
+                    added = ServerAdded("NAS", 7),
+                    lookFailed = LookFailed.Unfinished("NAS"),
+                )
             )
-        show({ state }, servers = ServerActions({}, {}, {}, {}, { retried = true }))
+        show({ state }, servers = ServerActions({}, {}, {}, {}, { retried = true }, {}))
 
         compose.onNodeWithContentDescription("Couldn't finish looking through NAS").assertExists()
         compose.onNodeWithContentDescription("NAS added: 7 books").assertDoesNotExist()
@@ -197,6 +200,32 @@ class LibraryScreenTest {
         compose
             .onNodeWithContentDescription("Couldn't finish looking through NAS")
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun `a server out of reach is said, with Try again, and goes after a while`() {
+        var retried = false
+        var dismissed = false
+        show(
+            { LibraryUiState(lookFailed = LookFailed.OutOfReach("NAS")) },
+            servers = ServerActions({}, {}, {}, {}, { retried = true }, { dismissed = true }),
+        )
+        compose.mainClock.autoAdvance = false
+
+        compose.onNodeWithContentDescription("Can't reach NAS").assertExists()
+        compose.onNodeWithText("Try again").performClick()
+        assertTrue(retried)
+        compose.mainClock.advanceTimeBy(9_000)
+        assertFalse(dismissed)
+        compose.mainClock.advanceTimeBy(2_000)
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun `servers out of reach are counted`() {
+        show({ LibraryUiState(lookFailed = LookFailed.OutOfReach(server = null, count = 2)) })
+
+        compose.onNodeWithContentDescription("Can't reach 2 servers").assertExists()
     }
 
     private companion object {

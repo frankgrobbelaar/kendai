@@ -20,6 +20,7 @@ import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.FailedLook
 import io.github.frankgrobbelaar.kendai.library.Finding
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -75,7 +77,7 @@ data class LibraryUiState(
     val offerServer: Boolean = false,
     /** A server just added, with the books found on it so far, or null. */
     val added: ServerAdded? = null,
-    /** The look that couldn't finish, or null. */
+    /** What went wrong looking for books, or null. */
     val lookFailed: LookFailed? = null,
     /** Where the library's folders are, a tab each in the folder view. */
     val places: List<Place> = emptyList(),
@@ -96,8 +98,38 @@ data class LibraryUiState(
 /** The server called [name], just added, with the [books] found on it so far. */
 @Immutable data class ServerAdded(val name: String, val books: Int)
 
-/** A look that couldn't finish, through the [server] with this name if it was through one. */
-@Immutable data class LookFailed(val server: String?)
+/** Something that went wrong looking for books, as Home says it, with Try again. */
+@Immutable
+sealed interface LookFailed {
+    /** A look that couldn't finish, through the server called [server] if it was through one. */
+    data class Unfinished(val server: String?) : LookFailed
+
+    /** Servers a look couldn't reach: the one called [server], if it's one, or [count] of them. */
+    data class OutOfReach(val server: String?, val count: Int = 1) : LookFailed
+}
+
+/**
+ * What went wrong looking for books, as Home says it: a look that couldn't finish, named after its
+ * server if it was looking through one, or else those of the [servers] a look couldn't reach.
+ */
+private fun lookFailedOf(
+    failed: FailedLook?,
+    unreached: Set<String>,
+    servers: List<Server>,
+): LookFailed? =
+    servers
+        .filter { it.id in unreached }
+        .let { reachless ->
+            when {
+                failed != null ->
+                    LookFailed.Unfinished(
+                        servers.find { it.id == failed.servers.singleOrNull() }?.name
+                    )
+                reachless.isNotEmpty() ->
+                    LookFailed.OutOfReach(reachless.singleOrNull()?.name, reachless.size)
+                else -> null
+            }
+        }
 
 /** The [places] the folder view has a tab for, and the one [shown]. */
 private class Placed(val places: List<Place>, val shown: Place)
@@ -155,13 +187,18 @@ class LibraryViewModel(
             }
         }
 
-    // The look that couldn't finish, named after its server if it was looking through one.
+    // What went wrong that's been said a while: it isn't said again until a look is asked for, or
+    // it's put right and goes wrong again.
+    private val said = MutableStateFlow<LookFailed?>(null)
+
+    // What went wrong looking for books, until a look puts it right.
+    private val wentWrong =
+        combine(library.failed, library.outOfReach, serverList, ::lookFailedOf)
+            .onEach { if (it == null) said.value = null }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val lookFailed =
-        combine(library.failed, serverList) { failed, servers ->
-            failed?.let {
-                LookFailed(servers.find { s -> s.id == it.servers.singleOrNull() }?.name)
-            }
-        }
+        combine(wentWrong, said) { wrong, shown -> wrong.takeIf { it != shown } }
 
     private val offerServer =
         combine(serverList, settings.choices) { servers, choices ->
@@ -327,13 +364,23 @@ class LibraryViewModel(
         open(if (root == null || current == root) null else parentOf(current))
     }
 
-    /** Looks again through what the look that couldn't finish was looking through. */
+    /**
+     * Looks again through what the look that couldn't finish was looking through, and the servers
+     * out of reach.
+     */
     fun retryLook() {
-        library.lookSoon(library.failed.value?.servers.orEmpty())
+        said.value = null
+        library.lookSoon(library.failed.value?.servers.orEmpty() + library.outOfReach.value)
     }
 
-    /** Looks for books again, as a pull on the list asks. */
+    /** Stops saying what went wrong, once it's been said a while, until a look is asked for. */
+    fun dismissLookFailed() {
+        said.value = wentWrong.value
+    }
+
+    /** Looks for books again, as a pull on the list asks, saying how it went. */
     fun refresh() {
+        said.value = null
         refreshing.value = true
         // A pull looks through the servers too, unlike a look when kendai opens.
         val servers = roots.value.mapNotNull(::serverIdOf).toSet()

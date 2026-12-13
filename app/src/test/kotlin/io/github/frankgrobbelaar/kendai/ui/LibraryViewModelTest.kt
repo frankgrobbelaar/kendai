@@ -238,8 +238,36 @@ class LibraryViewModelTest {
             screen.refresh()
 
             val failed = screen.state.first { it.lookFailed != null && !it.refreshing }
-            assertEquals(LookFailed("NAS"), failed.lookFailed)
+            assertEquals(LookFailed.Unfinished("NAS"), failed.lookFailed)
             nasFiles.bug = null
+            screen.retryLook()
+            screen.state.first { it.lookFailed == null }
+            assertTrue(library.shelved.first().any { it.book.title == "Little Nemo" })
+        }
+
+    @Test
+    fun `a pull with a server out of reach says so, keeping its books, until it's reached`() =
+        runTest {
+            servers.save(nas, Secret())
+            onNas("/Comics/Nemo.epub", "Little Nemo")
+            val screen = libraryScreen()
+            library.addFolders(listOf("server:nas/Comics"))
+            screen.state.first { it.places.size == 2 }
+            library.lookSoon(setOf("nas")).await()
+            nasFiles.reachable = false
+
+            screen.refresh()
+
+            val failed = screen.state.first { it.lookFailed != null && !it.refreshing }
+            assertEquals(LookFailed.OutOfReach("NAS"), failed.lookFailed)
+            assertTrue(library.shelved.first().any { it.book.title == "Little Nemo" })
+            // Once it's been said a while, it's said again only when asked, as by a pull.
+            screen.dismissLookFailed()
+            screen.state.first { it.lookFailed == null }
+            screen.refresh()
+            screen.state.first { it.lookFailed != null && !it.refreshing }
+
+            nasFiles.reachable = true
             screen.retryLook()
             screen.state.first { it.lookFailed == null }
             assertTrue(library.shelved.first().any { it.book.title == "Little Nemo" })

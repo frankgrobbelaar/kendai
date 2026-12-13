@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -148,6 +149,7 @@ fun LibraryRoute(
                 onDismissAdded = viewModel::dismissAdded,
                 onViewAdded = viewModel::viewAdded,
                 onRetryLook = viewModel::retryLook,
+                onDismissLookFailed = viewModel::dismissLookFailed,
             ),
         onConvert = { into ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -185,7 +187,7 @@ fun LibraryScreen(
     onClearSelection: () -> Unit,
     onConvert: (BookFormat) -> Unit,
     modifier: Modifier = Modifier,
-    servers: ServerActions = ServerActions({}, {}, {}, {}, {}),
+    servers: ServerActions = ServerActions({}, {}, {}, {}, {}, {}),
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
     var acting by rememberSaveable { mutableStateOf(false) }
@@ -493,6 +495,7 @@ class ServerActions(
     val onDismissAdded: () -> Unit,
     val onViewAdded: () -> Unit,
     val onRetryLook: () -> Unit,
+    val onDismissLookFailed: () -> Unit,
 )
 
 /**
@@ -563,7 +566,12 @@ private fun LookSnackbar(
     val added = state.added
     when {
         failed != null ->
-            LookFailedSnackbar(failed, onRetry = servers.onRetryLook, modifier = modifier)
+            LookFailedSnackbar(
+                failed = failed,
+                onRetry = servers.onRetryLook,
+                onDismiss = servers.onDismissLookFailed,
+                modifier = modifier,
+            )
         added != null ->
             AddedSnackbar(
                 added = added,
@@ -616,17 +624,45 @@ private fun AddedSnackbar(
 }
 
 private const val ADDED_MILLIS = 10_000L
+private const val LOOK_FAILED_MILLIS = 10_000L
 
-/** Says a look couldn't finish, with Try again. */
+/**
+ * Says what went wrong looking for books, with Try again: a look that couldn't finish, or a server
+ * out of reach, as the design's board 10.3 words it. It goes after a while, longer if the phone's
+ * accessibility settings ask for more time to act.
+ */
 @Composable
 private fun LookFailedSnackbar(
     failed: LookFailed,
     onRetry: () -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dismiss by rememberUpdatedState(onDismiss)
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(failed) {
+        delay(
+            accessibility?.calculateRecommendedTimeoutMillis(
+                LOOK_FAILED_MILLIS,
+                containsIcons = false,
+                containsText = true,
+                containsControls = true,
+            ) ?: LOOK_FAILED_MILLIS
+        )
+        dismiss()
+    }
     val text =
-        if (failed.server == null) stringResource(R.string.look_failed)
-        else stringResource(R.string.look_failed_on, failed.server)
+        when (failed) {
+            is LookFailed.Unfinished ->
+                if (failed.server == null) stringResource(R.string.look_failed)
+                else stringResource(R.string.look_failed_on, failed.server)
+            is LookFailed.OutOfReach ->
+                if (failed.server == null) {
+                    pluralStringResource(R.plurals.look_out_of_reach, failed.count, failed.count)
+                } else {
+                    stringResource(R.string.look_out_of_reach_on, failed.server)
+                }
+        }
     LibrarySnackbar(
         text = text,
         said = text,
