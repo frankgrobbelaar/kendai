@@ -336,11 +336,61 @@ class PagesScreenTest {
     }
 
     @Test
+    fun `turned pages in e-ink follow the voice once a swipe has turned them`() {
+        var reading by mutableStateOf(pdf(ReadAloudUi.On(speech)).copy(eink = true))
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+        compose.waitForIdle()
+
+        // The voice moves on to the next page as the reader swipes to it, which turns it once.
+        compose.onRoot().performTouchInput {
+            down(center)
+            moveBy(Offset(-DRAG, 0f))
+        }
+        reading = reading.copy(voice = VoiceAt(PdfSentence(1, 0, emptyList()), move = 1))
+        compose.waitForIdle()
+        assertEquals(0, moves.last().page)
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        assertEquals(1, moves.last().page)
+    }
+
+    @Test
+    fun `scrolling pages follow the voice once a double tap has zoomed them`() {
+        var reading by mutableStateOf(scrollingPdf(ReadAloudUi.On(speech)))
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+        compose.waitForIdle()
+
+        // The voice moves on while the pages zoom in.
+        compose.mainClock.autoAdvance = false
+        compose.onRoot().performTouchInput { doubleClick(center) }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        reading = reading.copy(voice = VoiceAt(PdfSentence(5, 0, emptyList()), move = 1))
+        compose.mainClock.advanceTimeBy(ZOOM_MILLIS)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        assertEquals(5, moves.last().page)
+        assertTrue(moves.last().zoom > 1f)
+        // They followed once the zoom had finished, not on the way.
+        assertEquals(moves.last().zoom, moves.first { it.page == 5 }.zoom)
+    }
+
+    @Test
     fun `a PDF that can't be read aloud says why`() {
+        var trouble: ReadAloudTrouble by mutableStateOf(ReadAloudTrouble.NothingToRead)
         compose.setContent {
             KendaiTheme {
                 PagesScreen(
-                    state = pdf(ReadAloudUi.CantStart(ReadAloudTrouble.NothingToRead)),
+                    state = pdf(ReadAloudUi.CantStart(trouble)),
                     actions = actions,
                     leaving = false,
                     onBack = {},
@@ -349,6 +399,13 @@ class PagesScreenTest {
         }
 
         compose.onNodeWithText("Nothing to read aloud").assertIsDisplayed()
+        // A scan, from its fifth page; and reading on, after the second page.
+        trouble = ReadAloudTrouble.NoTextOn(4..23)
+        compose
+            .onNodeWithText("There's no text on pages 5 to 24", substring = true)
+            .assertIsDisplayed()
+        trouble = ReadAloudTrouble.NoTextAfter(page = 1)
+        compose.onNodeWithText("Read-aloud stopped after page 2").assertIsDisplayed()
     }
 
     /** Taps the middle of the page, which brings the bars once it's not a double tap. */
@@ -462,6 +519,9 @@ class PagesScreenTest {
 
         /** Longer than a double tap takes. */
         const val DOUBLE_TAP_MILLIS = 500L
+
+        /** Longer than a double tap's zoom takes. */
+        const val ZOOM_MILLIS = 1_000L
 
         const val SCROLLING_PAGES = 10
 

@@ -78,8 +78,12 @@ class Voices private constructor(private val engine: TextToSpeech) {
 
         private const val SAMPLE = "sample"
 
-        /** How long the speech engine has to answer: it's another app, which may be starting. */
-        private const val OPEN_MILLIS = 10_000L
+        /**
+         * How long the speech engine has to answer: it's another app, which can take more than 10
+         * seconds to start after a while unused, as on a slow e-ink reader. A missing one fails at
+         * once.
+         */
+        private const val OPEN_MILLIS = 30_000L
     }
 }
 

@@ -118,11 +118,11 @@ class PagesReadAloudTest {
         get() = state.value as PagesUiState.Reading
 
     @Test
-    fun `a PDF without text says there's nothing to read aloud, until that's put away`() =
+    fun `a scanned PDF says which pages have no text to read aloud, until that's put away`() =
         readingTest {
             // A voice for the phone's language, so it's the text that's missing.
             aVoice()
-            val scan = FakePdf(listOf(emptyList(), emptyList()))
+            val scan = FakePdf(List(25) { emptyList() })
             val reader = reader(scan)
             reader.reading()
             val engine = ShadowTextToSpeech.getLastTextToSpeechInstance()
@@ -134,7 +134,7 @@ class PagesReadAloudTest {
                     (it as? PagesUiState.Reading)?.readAloud is ReadAloudUi.CantStart
                 }
             assertEquals(
-                ReadAloudUi.CantStart(ReadAloudTrouble.NothingToRead),
+                ReadAloudUi.CantStart(ReadAloudTrouble.NoTextOn(0..19)),
                 (trouble as PagesUiState.Reading).readAloud,
             )
             // That's known without starting a speech engine.
@@ -305,7 +305,8 @@ class PagesReadAloudTest {
     fun `a sentence the voice went to before a jump isn't marked once the jump is made`() =
         readingTest {
             aVoice()
-            val reader = reader(longPage())
+            val pdf = longPage()
+            val reader = reader(pdf)
             reader.reading()
             reader.onMove(PagePlace(page = 1), showing = 1..1)
             reader.startReadingAloud()
@@ -313,15 +314,17 @@ class PagesReadAloudTest {
             pause(reader)
             val move = checkNotNull(reader.now.voice).move
             val said = (reader.now.readAloud as ReadAloudUi.On).speech.sentence
+            val readsOfTheSecond = pdf.reads.count { it == 1 }
 
-            // Readium's speech reader says where a skip took it only after the jump is made.
+            // Readium's speech reader says where a skip took it only after the jump is made, and
+            // that's looked for on its page, the second.
             reader.nextSentence()
             reader.jumped(0, null)
             readAloudUntil {
                 (reader.now.readAloud as? ReadAloudUi.On)?.speech?.sentence != said &&
-                    reader.now.voice != null
+                    reader.now.voice != null &&
+                    pdf.reads.count { it == 1 } > readsOfTheSecond
             }
-            aMoment()
 
             // The voice reads on from the page jumped to, where the pages are already.
             assertEquals(0 to 0, reader.now.voice?.sentence?.let { it.page to it.index })
@@ -433,7 +436,7 @@ class PagesReadAloudTest {
     }
 
     @Test
-    fun `reading aloud on into 20 pages without text stops, saying there's nothing to read`() =
+    fun `reading aloud on into 20 pages without text stops, saying after which page`() =
         readingTest {
             aVoice()
             val photos =
@@ -449,10 +452,43 @@ class PagesReadAloudTest {
 
             readAloudUntil { reader.now.readAloud is ReadAloudUi.CantStart }
             assertEquals(
-                ReadAloudUi.CantStart(ReadAloudTrouble.NothingToRead),
+                ReadAloudUi.CantStart(ReadAloudTrouble.NoTextAfter(page = 0)),
                 reader.now.readAloud,
             )
             assertEquals(listOf("The photographs follow."), said())
+        }
+
+    @Test
+    fun `reading aloud stopped from outside kendai before pages without text says nothing`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            val photos =
+                FakePdf(
+                    listOf(
+                        listOf(
+                            line("The sage grew tall. The gate was shut. The path was", 0),
+                            line("long. The house was quiet. The photographs follow.", 1, SHORT),
+                        )
+                    ) +
+                        List(25) { emptyList() } +
+                        listOf(listOf(line("The end.", 0, right = SHORT)))
+                )
+            val reader = reader(photos, readAloud)
+            reader.reading()
+            reader.startReadingAloud()
+            readAloudUntil { reader.now.readAloud is ReadAloudUi.On && reader.now.voice != null }
+            pause(reader)
+            // To the last sentence before the pages without text, by when Readium's speech reader
+            // has read on to them, and given up.
+            repeat(4 - checkNotNull(reader.now.voice).sentence.index) { reader.nextSentence() }
+            readAloudUntil { reader.now.voice?.sentence?.index == 4 }
+
+            // As a stop from the notification, the lock screen or a headset does.
+            readAloud.stop()
+            runCurrent()
+
+            assertNull(reader.now.readAloud)
         }
 
     /** A PDF of six pages to read aloud, the fifth a picture's, without text. */
@@ -571,15 +607,6 @@ class PagesReadAloudTest {
     }
 
     /**
-     * Lets read-aloud carry on a moment, for the sentences the speech reader said it read to be
-     * looked for on their pages.
-     */
-    private fun TestScope.aMoment() {
-        var steps = 0
-        readAloudUntil { ++steps == MOMENT_STEPS }
-    }
-
-    /**
      * Lets read-aloud read, on the test's thread, the main thread, which the speech engine tells
      * when it's said a sentence, and the threads the PDF is read on, until [done]. Robolectric's
      * speech engine waits to be told it's ready, so each one started is.
@@ -603,8 +630,5 @@ class PagesReadAloudTest {
     private companion object {
         const val READ_TRIES = 400
         const val READ_PAUSE_MILLIS = 5L
-
-        /** How many of read-aloud's steps a moment is ([aMoment]). */
-        const val MOMENT_STEPS = 20
     }
 }

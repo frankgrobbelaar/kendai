@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
+import io.github.frankgrobbelaar.kendai.speech.SpokenPdf
 import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
@@ -150,7 +152,7 @@ private fun VoiceRow(
 
 /**
  * Why the book can't be read aloud: no voice on the phone for its language or a speech engine that
- * didn't answer, with the way to Android's text-to-speech settings; or nothing left to read.
+ * didn't answer, with the way to Android's text-to-speech settings; or no text to read, and where.
  */
 @Composable
 internal fun ReadAloudTroubleSheet(
@@ -170,6 +172,20 @@ internal fun ReadAloudTroubleSheet(
             ReadAloudTrouble.NothingToRead ->
                 stringResource(R.string.read_aloud_nothing_title) to
                     stringResource(R.string.read_aloud_nothing_body)
+            is ReadAloudTrouble.NoTextOn ->
+                stringResource(R.string.read_aloud_nothing_title) to
+                    stringResource(
+                        R.string.read_aloud_no_text_on_body,
+                        why.pages.first + 1,
+                        why.pages.last + 1,
+                    )
+            is ReadAloudTrouble.NoTextAfter ->
+                stringResource(R.string.read_aloud_stopped_title, why.page + 1) to
+                    pluralStringResource(
+                        R.plurals.read_aloud_stopped_body,
+                        SpokenPdf.MOST_EMPTY_PAGES,
+                        SpokenPdf.MOST_EMPTY_PAGES,
+                    )
         }
     KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
         Column(
@@ -183,7 +199,7 @@ internal fun ReadAloudTroubleSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (why != ReadAloudTrouble.NothingToRead) {
+            if (why is ReadAloudTrouble.NoVoice || why == ReadAloudTrouble.NoEngine) {
                 InkButton(
                     text = stringResource(R.string.read_aloud_open_settings),
                     onClick = {

@@ -795,16 +795,18 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   speech reader splits them (Readium's `DefaultTextContentTokenizer`), and each sentence is a
   paragraph of its part's XHTML, whose id names its page and its place there, as the speech reader
   only starts at a paragraph: so it can start at any sentence, and kendai knows the sentence it
-  reads first, which Readium doesn't say after a jump. Half of a letter outside Unicode's first plane on its own, as a broken glyph's
-  can be, is left out, as Readium would read it as a question mark, which ends a sentence. Readium
-  unescapes the text it reads once more than XML does, so the pages' ampersands are escaped twice. A
-  PDF doesn't say its language, so it's read in the phone's. The notification names it but shows
+  reads first, which Readium doesn't say after a jump. Half of a letter outside Unicode's first
+  plane on its own, as a broken glyph's can be, is left out, as Readium would read it as a question
+  mark, which ends a sentence. Readium unescapes the text it reads once more than XML does, so the
+  pages' ampersands are escaped twice. A PDF doesn't say its language, so it's read in the
+  phone's. The notification names it but shows
   no cover: Media3 keeps a copy of the cover for each page, which for a long PDF would be tens of
   megabytes.
   - **Where it starts.** Reading starts at the top of the page on the screen, the first of two, or
     of the first page after it with text, the 20th at most (`SpokenPdf.MOST_EMPTY_PAGES`: a
     book's photographs take 8 or 16 pages, with a blank page or two around them). Without text
-    there, as in a scan, it says there's nothing to read aloud, without starting a voice. A jump
+    there, as in a scan, it says which pages have none (`ReadAloudTrouble.NoTextOn`), or that
+    there's none to the end of the PDF, without starting a voice. A jump
     while it reads holds the voice, and it reads on from the top of the page jumped to from the
     contents, a bookmark or the slider; from the start of the paragraph that holds a search's find,
     found by its letters as a sentence is (`saidRange`); and after Back, from the sentence it was
@@ -813,9 +815,12 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
     PDFium, and before it starts it reads back to the sentence before where it starts, so a scan's
     hundreds of pages would each be read before the first word, or before it gave up. Pages more
     than 20 before where it starts read as empty, and so do those after 20 in a row without text as
-    it reads on: it stops there, and says there's nothing to read aloud, as a start does
-    (`SpokenPdf.gaveUp`). Once reading stops every page reads as empty, so a speech reader still
-    starting, which isn't cancelled part-way, gives up at once.
+    it reads on: it stops there, and says the page it stopped after, and to turn to where the text
+    starts and read aloud again (`SpokenPdf.gaveUpAfter`, `ReadAloudTrouble.NoTextAfter`). That's
+    said only once the voice has read to the end (`Speech.ended`): the speech reader reads a
+    sentence ahead, so it gives up a sentence early, and a stop from the notification, the lock
+    screen or a headset in that sentence says nothing. Once reading stops every page reads as
+    empty, so a speech reader still starting, which isn't cancelled part-way, gives up at once.
   - **Marking and following.** Each sentence's locator names its page and sentence, where it's
     found after the text that comes before it, and then in PDFium's text of the page by its letters
     and digits alone (`drawnRange`), as that's what's alike between the two: read aloud, words
@@ -830,8 +835,9 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
     line a third of the way down the screen, with as many of its lines after it as fit
     (`PageColumn.toFollow`), so a sentence that runs on into the next column is followed where it
     starts, unless that's on the screen already (`PageColumn.shows`); turned, they turn to its page
-    unless it's shown. A move the reader is making finishes first: a drag, a fling, a pinch, or a
-    turn sliding. The screen keeps the last move it followed as it's made anew, so turning the phone
+    unless it's shown. A move the reader is making finishes first: a finger on the pages, from the
+    first down until the last is up (`Zoomable.touching`), as in e-ink a swipe turns the page only
+    as it lifts; a fling; a double tap's zoom; or a turn sliding. The screen keeps the last move it followed as it's made anew, so turning the phone
     doesn't take the pages back to it; a move made while kendai was out of sight is followed as it
     comes back. The place follows the voice's page too, zoomed in as the reader had it, so it's
     kept even if Android stops kendai in the background meanwhile: pages made anew for another
@@ -845,11 +851,14 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
     are kept for the few pages marked lately, so PDFium is only asked where each sentence is drawn.
   - **Its cost.** For each word it says, Readium works out where it is on the main thread, going
     through the publication's parts from the first to the word's: read a page to a part, a word on
-    page 5,000 took 2.2 ms of the main thread on the emulator, against 15 µs on page 1. So a PDF is
-    read in a hundred parts at most, and a word takes a hundred steps at most, wherever it is: on a
-    computer, 40 µs at the end of 5,000 pages, against 2 ms read a page to a part. kendai finds a
-    sentence's part from its page at once. A long PDF's parts are long, though: in a PDF of
-    thousands of pages, reading starts or jumps once the 50 or so pages of its part are read.
+    page 5,000 took 2.2 ms of the main thread on the emulator, against 15 µs on page 1. And it
+    reads a part whole before it goes on into it, the voice silent meanwhile. So a PDF is read in a
+    hundred parts, or, past 1,000 pages, in parts of 10 (`SpokenPdf.MOST_PART_PAGES`): each part
+    before a word's costs it about 0.44 µs on the emulator, so a word at the end of 5,000 pages, in
+    the 500th part, costs about 0.2 ms. As each part is first read, the next one's pages are read
+    in the background, as far as reading would go, so the voice goes on into it at once; a jump or
+    a stop cancels that. Reading starts or jumps once the 10 pages at most of its part are read.
+    kendai finds a sentence's part from its page at once.
   - **The rest of the page reader.** The read-aloud bar takes the footer's place under the pages,
     which keep room for it, and the bars go as reading starts. A page PDFium can't open has nothing
     on it to read.
@@ -857,7 +866,9 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   from the page it lands on. Leaving the book stops reading. The volume keys set the volume while a
   book is read, rather than turning pages, and a sleep timer pauses it after 15 to 60 minutes,
   counting on if it's paused sooner. A voice that fails stops reading, and Play tries again. The
-  speech reader splits the sentences itself, ending one at "Mr." too. Starting it isn't cancelled
+  speech reader splits the sentences itself, ending one at "Mr." too. The speech engine, another
+  app, has half a minute to answer, as after a while unused it can take more than 10 seconds to
+  start; read-aloud shows it's starting meanwhile (`Voices.open`). Starting it isn't cancelled
   part-way, even if the reader stops it, as it wouldn't let go of the speech engine; it's closed
   once it has started instead.
 

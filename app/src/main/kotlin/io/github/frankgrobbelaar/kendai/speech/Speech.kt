@@ -75,9 +75,21 @@ internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val tuning = MutableStateFlow(Tuning(voice, speed))
     private val minutesLeft = MutableStateFlow<Int?>(null)
-    private val skips = MutableStateFlow(0)
+    private val skipCount = MutableStateFlow(0)
     private val choices = MutableStateFlow(voices.reading(language))
     private var sleeping: Job? = null
+
+    /**
+     * How many times the voice was skipped a sentence back or on ([SpeechState.skips]), as soon as
+     * it is, before [state] says so.
+     */
+    val skips: Int
+        get() = skipCount.value
+
+    /** Whether the voice read to the end of what it reads, rather than being stopped before it. */
+    @Volatile
+    var ended = false
+        private set
 
     /** Whether a voice's sample paused the book, which then reads on once the samples stop. */
     private var pausedForSample = false
@@ -95,7 +107,7 @@ internal constructor(
                 navigator.playback,
                 navigator.location,
                 tuning,
-                combine(minutesLeft, skips, ::Pair),
+                combine(minutesLeft, skipCount, ::Pair),
                 choices,
             ) { playback, location, tuning, (minutes, skipped), choices ->
                 SpeechState(
@@ -116,6 +128,7 @@ internal constructor(
         // At the end of the book, reading aloud ends.
         scope.launch {
             navigator.playback.first { it.state is TtsNavigator.State.Ended }
+            ended = true
             onEnd()
         }
     }
@@ -130,7 +143,7 @@ internal constructor(
             voices = choices.value,
             language = language,
             failed = false,
-            skips = skips.value,
+            skips = skipCount.value,
         )
 
     fun playOrPause() {
@@ -145,12 +158,12 @@ internal constructor(
     }
 
     fun previous() {
-        skips.update { it + 1 }
+        skipCount.update { it + 1 }
         navigator.skipToPreviousUtterance()
     }
 
     fun next() {
-        skips.update { it + 1 }
+        skipCount.update { it + 1 }
         navigator.skipToNextUtterance()
     }
 

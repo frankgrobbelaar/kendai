@@ -171,6 +171,8 @@ EPUB to AZW3 stays on hold, as above.
   to try.
 - **Split screen:** where Android keeps its bars on the screen, the page runs under the navigation
   bar, and the read-aloud bar covers the page's last lines. Iteration 13.
+- **The read-aloud bar in landscape** takes almost half a phone's screen, a PDF's as a book's, as
+  they share it. Iteration 13.
 - **A book read aloud, after a jump while paused,** keeps marking the sentence it was on until it
   plays again, as Readium's speech reader says where it is only once it speaks. A PDF's mark moves
   at once, as kendai knows the sentence it reads first there; a book's could too. Polish.
@@ -178,6 +180,3 @@ EPUB to AZW3 stays on hold, as above.
   after the one it was reading, until it has read the first sentence where it jumped: Readium's
   speech reader can say the sentence it read on to after the jump is made. A PDF tells that one
   apart by the turn in each sentence's id, which a book's own pages don't have. Polish.
-- **A PDF read aloud gives up after 20 pages without text,** as a scan's or a long run of
-  photographs, where it starts or as it reads on, saying there's no text from the page to the
-  end, which there may be further on. Polish: a message of its own.

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
@@ -51,10 +52,10 @@ internal class TurningPagesState(
     var offset by mutableStateOf(Offset.Zero)
         private set
 
-    override var pinching by mutableStateOf(false)
+    override var touching by mutableStateOf(false)
 
-    /** Whether the reader is dragging the zoomed spread across ([dragToPan]). */
-    var panning by mutableStateOf(false)
+    /** How many double taps' zooms are under way, which following the voice waits for. */
+    private var zooms by mutableIntStateOf(0)
 
     /** The size of a spread on the screen. */
     var box = IntSize.Zero
@@ -111,7 +112,7 @@ internal class TurningPagesState(
     override fun goTo(place: PagePlace) = goTo(place.page)
 
     override suspend fun follow(page: Int, lines: List<PageBox>) {
-        snapshotFlow { pager.isScrollInProgress || pinching || panning }.first { !it }
+        snapshotFlow { pager.isScrollInProgress || touching || zooms > 0 }.first { !it }
         val shown = spreads?.indexOf(page) == pager.currentPage
         if (!shown) goTo(page)
     }
@@ -128,7 +129,11 @@ internal class TurningPagesState(
         if (eink) {
             zoomBy(to / from, focus)
         } else {
-            scope.launch { animate(from, to) { value, _ -> zoomBy(value / zoom, focus) } }
+            // Counted from the tap, before the zoom's first frame, for following to wait from then.
+            zooms++
+            scope
+                .launch { animate(from, to) { value, _ -> zoomBy(value / zoom, focus) } }
+                .invokeOnCompletion { zooms-- }
         }
     }
 

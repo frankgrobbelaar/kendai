@@ -37,6 +37,18 @@ sealed interface ReadAloudTrouble {
 
     /** There's no text to read from the page to the end of the book. */
     data object NothingToRead : ReadAloudTrouble
+
+    /**
+     * A PDF has no text on [pages], counting from 0: as many as read-aloud looks through for text
+     * from where it starts, as a scanned PDF has none.
+     */
+    data class NoTextOn(val pages: IntRange) : ReadAloudTrouble
+
+    /**
+     * Reading a PDF aloud stopped after [page], counting from 0, as the pages after it that
+     * read-aloud looks through for text have none, as a book's photographs don't.
+     */
+    data class NoTextAfter(val page: Int) : ReadAloudTrouble
 }
 
 /**

@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.SHORT
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.line
 import io.github.frankgrobbelaar.kendai.books.PdfSearch
 import io.github.frankgrobbelaar.kendai.convert.PdfLine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -69,6 +70,22 @@ class SpokenPdfTest {
     private suspend fun SpokenPdf.marked(pdf: FakePdf, sentence: Locator): Pair<Int, String?> =
         pdf.marked(checkNotNull(sentenceOn(sentence)))
 
+    /** A PDF of [count] pages, each a sentence of its own, a line further down than the last's. */
+    private fun numbered(count: Int) =
+        pdfOf(*Array(count) { listOf(line(sentenceOf(it), 10 + it % 50, right = SHORT)) })
+
+    /** The sentence of page [index] of a [numbered] PDF: letters, as a page's number isn't read. */
+    private fun sentenceOf(index: Int) = "Its words are ${'a' + index / 26}${'a' + index % 26}."
+
+    /** Waits for [done], which work in the background makes true. */
+    private fun soon(done: () -> Boolean) {
+        repeat(SOON_TRIES) {
+            if (done()) return
+            Thread.sleep(SOON_PAUSE_MILLIS)
+        }
+        throw AssertionError("It never happened")
+    }
+
     private fun FakePdf.marked(sentence: PdfSentence): Pair<Int, String?> {
         val text = textOf(sentence.page)
         return sentence.page to
@@ -100,15 +117,14 @@ class SpokenPdfTest {
     }
 
     @Test
-    fun `a long PDF is read in 100 parts at most, so a word's place costs as little at its end`() {
-        // Readium's speech reader finds the part each word it says is in by going through the
-        // parts from the first, on the main thread, for every word.
+    fun `a long PDF is read in parts of 10 pages at most, so the voice never waits long for one`() {
+        // Readium's speech reader reads a part whole before it goes on into it.
         val spoken = SpokenPdf(pdfOf(*Array(5_000) { emptyList() }), "A PDF")
         val parts = spoken.publication.readingOrder
 
         val last = spoken.readFrom(PdfSentence(page = 4_999, index = 0, boxes = emptyList()))
 
-        assertEquals(100, parts.size)
+        assertEquals(500, parts.size)
         assertEquals(parts.last().url(), last.href)
         assertEquals("#t0p4999s0", last.locations.cssSelector)
     }
@@ -147,6 +163,78 @@ class SpokenPdfTest {
         )
         assertEquals(words.drop(4), fromTheFifth.map { it.text.highlight })
         assertEquals(listOf(4, 5), fromTheFifth.map { spoken.sentenceOn(it)?.page })
+    }
+
+    @Test
+    fun `as a part is read, the next one's pages are read ahead, in the background`() = runTest {
+        // A thousand pages, ten to a part, the first with text.
+        val pdf = pdfOf(text, *Array(999) { emptyList() })
+        val spoken = SpokenPdf(pdf, "A PDF")
+        val start = spoken.readFrom(checkNotNull(spoken.startAt(0)))
+
+        // The speech reader reads the first part, its pages found with those to the 13th.
+        assertTrue(checkNotNull(spoken.publication.content(start)).iterator().hasNext())
+
+        // The second part's are found too, to the 20th, and no more.
+        soon { 19 in pdf.reads }
+        assertEquals(19, pdf.reads.max())
+    }
+
+    @Test
+    fun `reading ahead stops as reading stops or jumps`() = runTest {
+        readingAheadStops { it.stopReading() }
+        readingAheadStops { it.newTurn() }
+    }
+
+    /** Checks that reading the next part ahead stops once [stop] is done to the PDF. */
+    private suspend fun readingAheadStops(stop: (SpokenPdf) -> Unit) {
+        val pdf = pdfOf(text, *Array(999) { emptyList() })
+        val spoken = SpokenPdf(pdf, "A PDF")
+        // Reading the second part ahead waits at the 16th page.
+        val held = CompletableDeferred<Unit>()
+        pdf.beforeRead = { if (it == 15) held.await() }
+        val start = spoken.readFrom(checkNotNull(spoken.startAt(0)))
+        checkNotNull(spoken.publication.content(start)).iterator().hasNext()
+        soon { 15 in pdf.reads }
+
+        stop(spoken)
+        held.complete(Unit)
+
+        Thread.sleep(SETTLE_MILLIS)
+        assertEquals(15, pdf.reads.max())
+    }
+
+    @Test
+    fun `a PDF is read across the edges of its parts, whatever their size`() = runTest {
+        // Two pages to a part, the last of one; then three to a part, the last of one.
+        val pages101 = SpokenPdf(numbered(101), "A PDF")
+        val pages250 = SpokenPdf(numbered(250), "A PDF")
+
+        assertEquals(listOf("Some text."), said(SpokenPdf(pdfOf(text), "A PDF")))
+        assertEquals(51, pages101.publication.readingOrder.size)
+        assertEquals((98..100).map(::sentenceOf), said(pages101, from = 98))
+        assertEquals(listOf(sentenceOf(100)), said(pages101, from = 100))
+        assertEquals(84, pages250.publication.readingOrder.size)
+        assertEquals((248..249).map(::sentenceOf), said(pages250, from = 248))
+    }
+
+    @Test
+    fun `reading on gives up at the 20th page without text in a row, across parts`() = runTest {
+        val none = emptyList<PdfLine>()
+        // 150 pages, two to a part: 20 without text after the first, the next with text the
+        // second of its part, or the first; and 19 without.
+        val gap = SpokenPdf(pdfOf(text, *Array(20) { none }, text, *Array(128) { none }), "A PDF")
+        val gapToAPart =
+            SpokenPdf(pdfOf(none, text, *Array(20) { none }, text, *Array(127) { none }), "A PDF")
+        val shorter =
+            SpokenPdf(pdfOf(text, *Array(19) { none }, text, *Array(129) { none }), "A PDF")
+
+        assertEquals(listOf("Some text."), said(gap))
+        assertEquals(0, gap.gaveUpAfter())
+        assertEquals(listOf("Some text."), said(gapToAPart, from = 1))
+        assertEquals(1, gapToAPart.gaveUpAfter())
+        assertEquals(listOf("Some text.", "Some text."), said(shorter))
+        assertEquals(20, shorter.gaveUpAfter())
     }
 
     @Test
@@ -205,6 +293,7 @@ class SpokenPdfTest {
         val spoken = SpokenPdf(pdfOf(emptyList(), emptyList()), "A PDF")
 
         assertNull(spoken.startAt(0))
+        assertEquals(ReadAloudTrouble.NothingToRead, spoken.nothingFrom(0))
         assertEquals(emptyList<String>(), saidFrom(spoken, null))
     }
 
@@ -218,6 +307,7 @@ class SpokenPdfTest {
 
         assertEquals(20, spoken.startAt(1)?.page)
         assertNull(gap.startAt(1))
+        assertEquals(ReadAloudTrouble.NoTextOn(1..20), gap.nothingFrom(1))
     }
 
     @Test
@@ -352,14 +442,14 @@ class SpokenPdfTest {
         val gap = SpokenPdf(pdf, "A PDF")
 
         assertEquals(listOf("Some text.", "Some text."), said(spoken))
-        assertFalse(spoken.gaveUp())
+        assertNull(spoken.gaveUpAfter())
         assertEquals(listOf("Some text."), said(gap))
-        assertTrue(gap.gaveUp())
+        assertEquals(0, gap.gaveUpAfter())
         // The pages after the 20th without text aren't read at all.
         assertEquals(20, pdf.reads.max())
         // Starting again, or jumping, starts looking anew.
         gap.newTurn()
-        assertFalse(gap.gaveUp())
+        assertNull(gap.gaveUpAfter())
     }
 
     @Test
@@ -373,10 +463,10 @@ class SpokenPdfTest {
 
         // Where reading jumped, it reads on and gives up; then the speech reader from before does.
         said(spoken)
-        assertTrue(spoken.gaveUp())
+        assertEquals(0, spoken.gaveUpAfter())
         while (before.hasNext()) before.next()
 
-        assertTrue(spoken.gaveUp())
+        assertEquals(0, spoken.gaveUpAfter())
     }
 
     @Test
@@ -531,5 +621,13 @@ class SpokenPdfTest {
         val sentence = sentencesOf(spoken).single()
 
         assertNull(spoken.sentenceOn(sentence.copy(href = checkNotNull(Url("part-9.xhtml")))))
+    }
+
+    private companion object {
+        const val SOON_TRIES = 300
+        const val SOON_PAUSE_MILLIS = 10L
+
+        /** Longer than reading on would take, had it not stopped. */
+        const val SETTLE_MILLIS = 300L
     }
 }

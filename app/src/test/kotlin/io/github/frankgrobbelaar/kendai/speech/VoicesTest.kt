@@ -3,12 +3,22 @@ package io.github.frankgrobbelaar.kendai.speech
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import java.util.Locale
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowTextToSpeech
 
 @RunWith(RobolectricTestRunner::class)
 class VoicesTest {
@@ -96,5 +106,23 @@ class VoicesTest {
         assertEquals(false, online.isUsable)
         assertEquals(false, missing.isUsable)
         assertEquals(true, voices.first().isUsable)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a speech engine starting slowly is waited for, half a minute at most`() = runTest {
+        // It's another app, which can take that long to start after a while unused.
+        val slow = async { Voices.open(RuntimeEnvironment.getApplication()) }
+        runCurrent()
+        advanceTimeBy(29_000)
+        shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
+            .onInitListener
+            .onInit(TextToSpeech.SUCCESS)
+        val silent = async { Voices.open(RuntimeEnvironment.getApplication()) }
+        runCurrent()
+        advanceTimeBy(30_001)
+
+        assertNotNull(slow.await()?.also { it.close() })
+        assertNull(silent.await())
     }
 }

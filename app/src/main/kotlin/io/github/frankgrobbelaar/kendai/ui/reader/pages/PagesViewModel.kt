@@ -74,7 +74,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -365,17 +364,23 @@ class PagesViewModel(
                 .collect { readAloud -> reading { it.copy(readAloud = readAloud) } }
         }
         viewModelScope.launch { followTheVoice() }
-        viewModelScope.launch {
-            // Reading aloud on into a long run of pages without text ends there, as starting does.
-            speaking
-                .map { it != null }
-                .distinctUntilChanged()
-                .collect { reading ->
-                    if (!reading && spoken?.gaveUp() == true) {
-                        readAloudTrouble.value =
-                            ReadAloudUi.CantStart(ReadAloudTrouble.NothingToRead)
-                    }
-                }
+        viewModelScope.launch { sayWhereReadingGaveUp() }
+    }
+
+    /**
+     * Reading aloud on into a long run of pages without text ends there, as starting does, saying
+     * which page it stopped after: once the voice has read to it, and not if it's stopped before,
+     * as from the notification, as Readium's speech reader gives up a sentence early.
+     */
+    private suspend fun sayWhereReadingGaveUp() {
+        var reading: Speech? = null
+        readAloud.speech.collect { speech ->
+            val ended = reading?.takeIf { it !== speech }?.ended == true
+            reading = speech?.takeIf { it.publication === spoken?.publication }
+            val after = spoken?.gaveUpAfter()
+            if (ended && after != null) {
+                readAloudTrouble.value = ReadAloudUi.CantStart(ReadAloudTrouble.NoTextAfter(after))
+            }
         }
     }
 
@@ -511,7 +516,7 @@ class PagesViewModel(
         // Only the sentences of the jumps Back can undo are kept.
         val froms = (mutableState.value as? PagesUiState.Reading)?.jumps?.made?.map { it.from }
         readBefore.keys.retainAll(froms.orEmpty().toSet())
-        readOnFrom { if (found != null) startAt(found) else startAt(page) }
+        readOnFrom(page, found = found)
     }
 
     /**
@@ -523,7 +528,7 @@ class PagesViewModel(
         val from = reading.jumps.latest?.from ?: return null
         reading { it.copy(jumps = it.jumps.back().arrived(from.page + 1)) }
         val said = readBefore.remove(from)
-        readOnFrom { if (said != null) startAt(said.page, said.index) else startAt(from.page) }
+        if (said != null) readOnFrom(said.page, said.index) else readOnFrom(from.page)
         return from
     }
 
@@ -552,13 +557,14 @@ class PagesViewModel(
      */
     fun startReadingAloud() {
         val reading = mutableState.value as? PagesUiState.Reading ?: return
-        startReadingAloud { startAt(reading.page) }
+        startReadingAloud(reading.page)
     }
 
     /**
-     * Reads the PDF aloud from where [from] finds in it, the pages following its first sentence.
+     * Reads the PDF aloud from [sentence] of [page], or the paragraph there holding words [found],
+     * the pages following it; or says why it can't, without starting a voice.
      */
-    private fun startReadingAloud(from: suspend SpokenPdf.() -> PdfSentence?) {
+    private fun startReadingAloud(page: Int, sentence: Int = 0, found: PdfFound? = null) {
         val pdf = spoken ?: return
         startingToRead?.cancel()
         voiceJump?.cancel()
@@ -567,9 +573,9 @@ class PagesViewModel(
         skipsSeen = 0
         readAloudTrouble.value = ReadAloudUi.Starting
         startingToRead = viewModelScope.launch {
-            val start = pdf.from()
+            val start = pdf.startAt(page, sentence, found)
             if (start == null) {
-                readAloudTrouble.value = ReadAloudUi.CantStart(ReadAloudTrouble.NothingToRead)
+                readAloudTrouble.value = ReadAloudUi.CantStart(pdf.nothingFrom(page))
                 return@launch
             }
             val trouble = readAloud.startAt(pdf.publication, pdf.readFrom(start))
@@ -590,27 +596,27 @@ class PagesViewModel(
     }
 
     /**
-     * Reads on from where the reader jumped, as [to] finds it in the PDF, if it's being read aloud,
-     * or starts reading there if read-aloud is still starting. The voice holds meanwhile, so the
-     * pages aren't taken back to the sentences it reads, and the mark goes until the sentence it
-     * reads first there is found; a jump made before that is passed over. With nothing to read from
-     * there, reading aloud stops, saying so.
+     * Reads on from [sentence] of [page], where the reader jumped, or the paragraph there holding
+     * words [found], if the PDF is being read aloud, or starts reading there if read-aloud is still
+     * starting. The voice holds meanwhile, so the pages aren't taken back to the sentences it
+     * reads, and the mark goes until the sentence it reads first there is found; a jump made before
+     * that is passed over. With nothing to read from there, reading aloud stops, saying so.
      */
-    private fun readOnFrom(to: suspend SpokenPdf.() -> PdfSentence?) {
-        if (startingToRead?.isActive == true) return startReadingAloud(to)
+    private fun readOnFrom(page: Int, sentence: Int = 0, found: PdfFound? = null) {
+        if (startingToRead?.isActive == true) return startReadingAloud(page, sentence, found)
         val pdf = spoken ?: return
         val speech = speech() ?: return
         speech.hold()
         voiceJump?.cancel()
         pdf.newTurn()
         movedTo = null
-        skipsSeen = speech.state.value.skips
+        skipsSeen = speech.skips
         reading { it.copy(voice = null) }
         voiceJump = viewModelScope.launch {
-            val start = pdf.to()
+            val start = pdf.startAt(page, sentence, found)
             if (start == null) {
                 stopReadingAloud()
-                readAloudTrouble.value = ReadAloudUi.CantStart(ReadAloudTrouble.NothingToRead)
+                readAloudTrouble.value = ReadAloudUi.CantStart(pdf.nothingFrom(page))
             } else {
                 heard(start, follow = false)
                 speech.readOn(pdf.readFrom(start))
@@ -793,3 +799,7 @@ private const val KEPT_JUMPS = "jumps"
 
 /** The key the voice's moves are counted under. */
 private const val VOICE_MOVES = "voiceMoves"
+
+/** The sentence reading starts at for [sentence] of [page], or for words [found] there. */
+private suspend fun SpokenPdf.startAt(page: Int, sentence: Int, found: PdfFound?): PdfSentence? =
+    if (found != null) startAt(found) else startAt(page, sentence)

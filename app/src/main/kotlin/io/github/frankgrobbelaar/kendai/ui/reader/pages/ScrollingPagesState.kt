@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
@@ -44,7 +45,10 @@ internal class ScrollingPagesState(
     override var zoom by mutableFloatStateOf(1f)
         private set
 
-    override var pinching by mutableStateOf(false)
+    override var touching by mutableStateOf(false)
+
+    /** How many double taps' zooms are under way, which following the voice waits for. */
+    private var zooms by mutableIntStateOf(0)
 
     var panX by mutableFloatStateOf(0f)
         private set
@@ -115,7 +119,13 @@ internal class ScrollingPagesState(
         val most = column?.maxZoom ?: return
         val from = zoom
         val to = if (from > ZOOMED) 1f else minOf(DOUBLE_TAP_ZOOM, most)
-        scope.launch { animate(from, to) { value, _ -> zoomTo(value, focus) } }
+        // Counted from the tap, before the zoom's first frame, for following to wait from then.
+        zooms++
+        scope
+            .launch { animate(from, to) { value, _ -> zoomTo(value, focus) } }
+            .invokeOnCompletion {
+                zooms--
+            }
     }
 
     private fun zoomTo(target: Float, focus: Offset) {
@@ -161,10 +171,10 @@ internal class ScrollingPagesState(
      * Scrolls to the sentence in [lines] on [page], unless as much of it as fits on the screen
      * ([PageColumn.toFollow]) is on it, bringing its top a third of the way down; or to the top of
      * the page, if it isn't on the screen at all, when where the sentence is on it isn't known. A
-     * drag, fling or pinch the reader is making, or a turn's scroll, finishes first.
+     * finger on the pages, a fling, a double tap's zoom or a turn's scroll finishes first.
      */
     override suspend fun follow(page: Int, lines: List<PageBox>) {
-        snapshotFlow { drag.isScrollInProgress || list.isScrollInProgress || pinching }
+        snapshotFlow { drag.isScrollInProgress || list.isScrollInProgress || touching || zooms > 0 }
             .first { !it }
         val column = column ?: return goTo(page)
         val sentence = column.toFollow(page, lines, zoom)
