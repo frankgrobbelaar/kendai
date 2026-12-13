@@ -152,6 +152,7 @@ class Library(
      */
     suspend fun removeFolder(path: String) {
         withContext(io) { dao.removeFolder(path) }
+        forgetUnheld()
         lookSoon()
     }
 
@@ -176,8 +177,18 @@ class Library(
         withContext(io) {
             dao.folderList().filter { serverIdOf(it) == serverId }.forEach { dao.removeFolder(it) }
         }
-        unreached.update { it - serverId }
+        forgetUnheld()
         lookSoon()
+    }
+
+    /**
+     * Forgets what went wrong on servers the library holds none of the folders of any more, as
+     * there's nothing on them to look through.
+     */
+    private suspend fun forgetUnheld() {
+        val held = withContext(io) { serversOf(dao.folderList()) }
+        failure.update { it?.within(held) }
+        unreached.update { it intersect held }
     }
 
     /**
@@ -206,15 +217,13 @@ class Library(
     }
 
     /**
-     * Looks through the device's folders and the [servers]': the servers it found out of reach, or
-     * null if it couldn't finish. A look that fails any way but kendai closing, as a bug would make
-     * it, is logged.
+     * Looks through the device's folders and the [servers]': how it went, or null if it couldn't
+     * finish. A look that fails any way but kendai closing, as a bug would make it, is logged.
      */
-    private suspend fun look(servers: Set<String>): Set<String>? =
+    private suspend fun look(servers: Set<String>): Look? =
         try {
-            val look = withContext(io) { lookThrough(servers) }
-            pdfsWaiting.update { it + look.waitingForPdfs }
-            look.outOfReach.toSet()
+            withContext(io) { lookThrough(servers) }
+                .also { look -> pdfsWaiting.update { it + look.waitingForPdfs } }
         } catch (expected: CancellationException) {
             // Kendai itself is closing: let it. Otherwise something within cut the look short.
             currentCoroutineContext().ensureActive()
@@ -226,26 +235,31 @@ class Library(
         }
 
     /**
-     * Notes how the look through [servers] went: the servers it found [outOfReach], or null if it
-     * couldn't finish. One that finished clears a failure it covered every server of, and says
-     * which servers it couldn't reach, until a look does; one that didn't is a failure, with
-     * whatever failed before it.
+     * Notes how the [look] through [servers] went, null if it couldn't finish. One that finished
+     * clears a failure it covered every server of, and says which servers it couldn't reach, until
+     * a look does; one that didn't is a failure, with whatever failed before it. Neither is said of
+     * a server the library holds none of the folders of, as there's nothing on it to look through.
      */
-    private fun note(outOfReach: Set<String>?, servers: Set<String>) {
-        if (outOfReach == null) {
+    private fun note(look: Look?, servers: Set<String>) {
+        if (look == null) {
             failure.update { failed -> FailedLook(servers + failed?.servers.orEmpty()) }
             return
         }
-        synchronized(waiting) { servers.forEach { looked[it] = clock() } }
-        failure.update { failed -> failed?.takeUnless { servers.containsAll(it.servers) } }
-        unreached.update { it - servers + outOfReach }
+        // One found out of reach is looked through again as soon as one of its folders is opened.
+        synchronized(waiting) {
+            servers.forEach { if (it in look.outOfReach) looked -= it else looked[it] = clock() }
+        }
+        failure.update { failed ->
+            failed?.within(look.held)?.takeUnless { servers.containsAll(it.servers) }
+        }
+        unreached.update { (it - servers + look.outOfReach) intersect look.held }
     }
 
     private suspend fun lookThrough(servers: Set<String>): Look {
         val known = dao.copies().associateBy { it.path }
-        val look = Look(known, dao.wholeFingerprints().toMutableSet())
-        looking.value = Finding(0, 0)
         val folders = dao.folderList()
+        val look = Look(known, dao.wholeFingerprints().toMutableSet(), serversOf(folders))
+        looking.value = Finding(0, 0)
         for (folder in folders) {
             val server = serverIdOf(folder)
             if (server == null || server in servers) {
@@ -434,8 +448,12 @@ class Library(
         val trail = Trail()
     }
 
-    /** One look's working notes. */
-    private class Look(val known: Map<String, CopyEntity>, val fingerprints: MutableSet<String>) {
+    /** One look's working notes, with the servers the library [held] folders on as it started. */
+    private class Look(
+        val known: Map<String, CopyEntity>,
+        val fingerprints: MutableSet<String>,
+        val held: Set<String>,
+    ) {
         val seen = mutableSetOf<String>()
         val unread = mutableSetOf<String>()
         var new = 0
@@ -469,5 +487,12 @@ internal val FileSystemException.meansOutOfReach: Boolean
 
 /** A look that couldn't finish, through the device and the [servers] with these ids. */
 data class FailedLook(val servers: Set<String>)
+
+/** The look that couldn't finish, as far as it was looking through the [held] servers. */
+private fun FailedLook.within(held: Set<String>) = FailedLook(servers intersect held)
+
+/** The servers [folders] are on. */
+private fun serversOf(folders: List<String>): Set<String> =
+    folders.mapNotNullTo(HashSet(), ::serverIdOf)
 
 private const val TAG = "Kendai"

@@ -695,7 +695,8 @@ own (`FetchedBooks`); "Keep offline" will keep such copies for good.
   meanwhile is never missed. A file whose size and modified time haven't changed isn't read again, a
   gone one is dropped, and a folder that can't be read, such as an SD card taken out, keeps what was
   found in it. Folders on a server are looked through when the list is pulled down, when one is
-  opened in the folder view (at most every five minutes) and once a new server's folders are chosen;
+  opened in the folder view (at most every five minutes, but at once after a look found the server
+  out of reach) and once a new server's folders are chosen;
   the look when kendai opens walks only the device, and leaves every server's books as they were. A
   server that can't be reached keeps its books, and so does one that stops answering part-way, when
   a book won't open or the connection's lost reading one (`ConnectionLost`, which a server's file
@@ -710,6 +711,8 @@ own (`FetchedBooks`); "Keep offline" will keep such copies for good.
   through the servers it was looking at finishes (`Library.failed`); it still answers those waiting
   for it, and the next one runs. One that leaves a server out of reach says so the same way, "Can't
   reach NAS", as the design's board 10.3 words it, until a look reaches it (`Library.outOfReach`).
+  Neither is said of a server once the library holds none of its folders, as there's nothing on it
+  to look through.
   How a look went is noted before it's done, so Home never shows it done with what went wrong
   before. The snackbar goes after ten seconds, longer if the phone's accessibility settings ask, and
   isn't said again until what went wrong changes, the list is pulled down or Try again is tapped.

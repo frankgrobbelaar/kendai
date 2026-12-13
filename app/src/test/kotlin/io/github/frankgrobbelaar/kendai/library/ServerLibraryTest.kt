@@ -168,6 +168,44 @@ class ServerLibraryTest {
         }
 
     @Test
+    fun `a server out of reach isn't said to be once the library holds none of its folders`() =
+        runTest {
+            book("/Books/Moby-Dick.epub")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            nas.reachable = false
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(setOf("nas"), library.outOfReach.value)
+
+            library.removeFolder("server:nas/Books")
+            assertEquals(emptySet<String>(), library.outOfReach.value)
+
+            // Nor once the look that follows is done.
+            library.lookSoon().await()
+            assertEquals(emptySet<String>(), library.outOfReach.value)
+        }
+
+    @Test
+    fun `a server found out of reach is looked through again as soon as a folder of it opens`() =
+        runTest {
+            book("/Books/Moby-Dick.epub")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            library.lookSoon(setOf("nas")).await()
+            now += 60_000
+            nas.reachable = false
+            library.lookSoon(setOf("nas")).await()
+
+            nas.reachable = true
+            nas.listed.clear()
+            library.freshen("nas")
+            library.lookSoon().await()
+
+            assertEquals(listOf("/Books"), nas.listed)
+            assertEquals(emptySet<String>(), library.outOfReach.value)
+        }
+
+    @Test
     fun `a server that stops answering while its books are read isn't asked for the rest`() =
         runTest {
             val books = listOf("One", "Two", "Three", "More/Four")
@@ -400,6 +438,22 @@ class ServerLibraryTest {
             assertNull(library.failed.value)
             // The library dealt with it: nothing was left for the scope to report.
             assertEquals(emptyList<Throwable>(), reported)
+        }
+
+    @Test
+    fun `a look that couldn't finish on a server is forgotten once the server's removed`() =
+        runTest {
+            book("/Books/Moby-Dick.epub")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            nas.bug = IllegalStateException("A bug")
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(FailedLook(setOf("nas")), library.failed.value)
+
+            library.removeServer("nas")
+            library.lookSoon().await()
+
+            assertNull(library.failed.value)
         }
 
     @Test
