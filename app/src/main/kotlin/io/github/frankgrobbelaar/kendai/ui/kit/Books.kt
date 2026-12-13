@@ -278,22 +278,29 @@ fun TickBox(ticked: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** How many books there are, saying comics, guides or documents when they're all one kind. */
+/**
+ * How many books there are, saying comics, guides or documents when they're all one kind, and that
+ * there may be more when counting stopped short.
+ */
 @Composable
 fun bookCountLabel(count: BookCount): String =
-    if (count.books == 0) {
-        stringResource(R.string.no_books_here)
-    } else {
-        val plurals =
-            when (count.kind) {
-                BookKind.Comic -> R.plurals.count_comics
-                BookKind.Guide -> R.plurals.count_guides
-                BookKind.Document -> R.plurals.count_documents
-                BookKind.Book,
-                null -> R.plurals.count_books
-            }
-        pluralStringResource(plurals, count.books, count.books)
+    when {
+        count.books > 0 -> pluralStringResource(pluralsOf(count), count.books, count.books)
+        count.atLeast -> stringResource(R.string.count_too_many_folders)
+        else -> stringResource(R.string.no_books_here)
     }
+
+private fun pluralsOf(count: BookCount): Int {
+    val (exact, more) =
+        when (count.kind) {
+            BookKind.Comic -> R.plurals.count_comics to R.plurals.count_comics_more
+            BookKind.Guide -> R.plurals.count_guides to R.plurals.count_guides_more
+            BookKind.Document -> R.plurals.count_documents to R.plurals.count_documents_more
+            BookKind.Book,
+            null -> R.plurals.count_books to R.plurals.count_books_more
+        }
+    return if (count.atLeast) more else exact
+}
 
 /** A row in a list: at least 70 dp tall, above a hairline, as the design's rows are. */
 @Composable

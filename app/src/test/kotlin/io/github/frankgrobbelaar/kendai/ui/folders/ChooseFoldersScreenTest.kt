@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -169,5 +170,48 @@ class ChooseFoldersScreenTest {
         assertFalse(left)
         compose.onNodeWithContentDescription("Back").performClick()
         assertTrue(left)
+    }
+
+    @Test
+    fun `a folder with more books than are counted says so`() {
+        repeat(1000) { app.serverFiles.put("/Media/Comics/$it.cbz", byteArrayOf(5)) }
+        show()
+        compose.waitForText("999+ books")
+
+        compose.onNodeWithText("Media").performClick()
+
+        compose.waitForText("999+ comics")
+    }
+
+    @Test
+    fun `a folder with more folders than are counted can still be opened`() {
+        repeat(200) { app.serverFiles.folder("/Media/Archive/$it") }
+        show()
+        compose.waitForText("Too many folders to count")
+        compose.onNodeWithText("Media").performClick()
+        compose.waitForText("Books in Media")
+        compose.waitForText("Too many folders to count")
+
+        compose.onNodeWithText("Archive").performClick()
+
+        // Its first folder, as only Archive holds folders named so.
+        compose.waitForText("0")
+    }
+
+    @Test
+    fun `once the server stops answering, the folders after aren't asked about`() {
+        app.serverFiles.put("/Media/Comics/Nemo.cbz", byteArrayOf(5))
+        show()
+        compose.waitForText("4 books")
+        app.serverFiles.listed.clear()
+        app.serverFiles.stopsAnsweringAt = "/Media/Books"
+
+        compose.onNodeWithText("Media").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Couldn't look inside").fetchSemanticsNodes().size == 3
+        }
+        assertFalse("/Media/Comics" in app.serverFiles.listed)
+        assertFalse("/Media/Films" in app.serverFiles.listed)
     }
 }

@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.library
 
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.FakeServer
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.test.runTest
@@ -44,6 +45,28 @@ class FolderSuggestionsTest {
             ),
             found,
         )
+    }
+
+    @Test
+    fun `counting stops past 999 books, saying there are more`() = runTest {
+        val nas = FakeServer()
+        repeat(999) { nas.put("/Full/$it.epub", byteArrayOf(1)) }
+        repeat(1000) { nas.put("/Fuller/$it.epub", byteArrayOf(1)) }
+        val counter = FolderSuggestions(nas, root = "")
+
+        assertEquals(BookCount(999, BookKind.Book), counter.count("/Full"))
+        assertEquals(BookCount(999, BookKind.Book, atLeast = true), counter.count("/Fuller"))
+    }
+
+    @Test
+    fun `counting stops at 200 folders listed, saying there may be more`() = runTest {
+        val nas = FakeServer()
+        repeat(250) { nas.put("/Books/$it/Book.epub", byteArrayOf(1)) }
+
+        val count = FolderSuggestions(nas, root = "").count("/Books")
+
+        assertEquals(BookCount(199, BookKind.Book, atLeast = true), count)
+        assertEquals(200, nas.listed.size)
     }
 
     @Test

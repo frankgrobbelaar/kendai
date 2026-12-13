@@ -81,6 +81,23 @@
         <item quantity="one">%d document</item>
         <item quantity="other">%d documents</item>
     </plurals>
+    <plurals name="count_books_more">
+        <item quantity="one">%d+ books</item>
+        <item quantity="other">%d+ books</item>
+    </plurals>
+    <plurals name="count_comics_more">
+        <item quantity="one">%d+ comics</item>
+        <item quantity="other">%d+ comics</item>
+    </plurals>
+    <plurals name="count_guides_more">
+        <item quantity="one">%d+ guides</item>
+        <item quantity="other">%d+ guides</item>
+    </plurals>
+    <plurals name="count_documents_more">
+        <item quantity="one">%d+ documents</item>
+        <item quantity="other">%d+ documents</item>
+    </plurals>
+    <string name="count_too_many_folders">Too many folders to count</string>
     <plurals name="count_folders">
         <item quantity="one">%d folder</item>
         <item quantity="other">%d folders</item>

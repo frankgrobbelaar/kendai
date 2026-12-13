@@ -28,6 +28,9 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     /** The folders it's been asked to list so far, in order, whether it answered or not. */
     val listed = CopyOnWriteArrayList<String>()
 
+    /** The folder whose listing finds the server stopped answering, from then on. */
+    @Volatile var stopsAnsweringAt: String? = null
+
     /** The folders asked what identifies them. */
     val identified = CopyOnWriteArrayList<String>()
 
@@ -83,6 +86,7 @@ class FakeServer(private val host: String = "nas") : FileSystem {
 
     override suspend fun list(path: String): List<Entry> {
         listed += path
+        if (path == stopsAnsweringAt) reachable = false
         val real = real(path)
         failureListing(path, real)?.let { throw it }
         val inside = { entry: String -> entry != real && parentOf(entry).ifEmpty { "/" } == real }
