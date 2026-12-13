@@ -48,7 +48,8 @@ class FetchedBooksTest {
         cap: Long = 1L shl 30,
         allocate: (FileDescriptor, Long) -> Unit = { _, _ -> },
         files: FileSystem = locations,
-    ) = FetchedBooks(folder, files, allocate, cap = cap, clock = { now })
+        onBusy: () -> Unit = {},
+    ) = FetchedBooks(folder, files, allocate, cap = cap, clock = { now }, onBusy = onBusy)
 
     /** A file on the server of [size] made-up bytes, at [path]: its bytes. */
     private fun put(path: String, size: Int): ByteArray =
@@ -86,6 +87,29 @@ class FetchedBooksTest {
         assertEquals(told.sortedBy { it.first }, told)
         assertEquals(emptyList<String>(), leftovers())
     }
+
+    @Test
+    fun `a book on its way to be opened is said to be, with how far it's got, until it's come`() =
+        runTest {
+            put("/Books/Kokoro.epub", 2 * MB)
+            var busy = 0
+            val books = fetched(onBusy = { busy++ })
+            val seen = mutableListOf<List<FetchedBooks.Opening>>()
+
+            books
+                .fetch("server:nas/Books/Kokoro.epub") { _, _ -> seen += books.opening.value }
+                .close()
+
+            assertEquals(1, busy)
+            val size = 2L * MB
+            assertEquals(listOf(FetchedBooks.Opening(1, "Kokoro.epub", size, size)), seen.last())
+            assertEquals(emptyList<FetchedBooks.Opening>(), books.opening.value)
+            // Nor once one fails.
+            assertThrows(FileSystemException.NotFound::class.java) {
+                runBlocking { books.fetch("server:nas/Books/Gone.epub") }
+            }
+            assertEquals(emptyList<FetchedBooks.Opening>(), books.opening.value)
+        }
 
     @Test
     fun `a book is read a megabyte at a time, as much as an SMB server is asked for at once`() =

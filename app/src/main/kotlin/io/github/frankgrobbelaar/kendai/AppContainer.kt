@@ -196,9 +196,14 @@ private fun fetchedBooks(
     scope: CoroutineScope,
 ): FetchedBooks {
     val storage = application.getSystemService(StorageManager::class.java)
-    return FetchedBooks(File(application.cacheDir, "fetched"), files, storage::allocateBytes).also {
-        scope.launch { it.clearLeftovers() }
-    }
+    return FetchedBooks(
+            File(application.cacheDir, "fetched"),
+            files,
+            storage::allocateBytes,
+            // Kendai keeps going while a book comes, as the user may switch away meanwhile.
+            onBusy = { JobService.start(application) },
+        )
+        .also { scope.launch { it.clearLeftovers() } }
 }
 
 /**

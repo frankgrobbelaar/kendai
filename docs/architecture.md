@@ -76,7 +76,10 @@ second `FetchedBooks`), until the user frees its room.
   the book's fetched. Its screen shows only the book's title and Back for a second, so a book that
   comes quickly shows nothing more, then that it's getting the book from the server, said by a
   screen reader, how far it's got in bytes and as a share, and Cancel, which leaves as Back does and
-  stops the fetch. It's in the reading look, or a comic's dark one, as the reader that takes over
+  stops the fetch. The fetch is the reader's, as the book's only wanted while it waits for it, and
+  it doesn't wait behind jobs; but while it runs, `JobService` keeps kendai going, with the book's
+  progress in a notification that goes back to it, so switching away doesn't stall it. It's in the
+  reading look, or a comic's dark one, as the reader that takes over
   is, so the page doesn't flash. A copy whose fingerprint isn't the one the library knows is a file
   changed since the library looked: it opens as the new book it is, as a changed file on the device
   would, and the library looks through the server soon. A fetch that fails on a server removed
@@ -930,7 +933,8 @@ join them.
   Jobs are numbered by the clock, so a number is never given twice, even across restarts.
 - **`JobService`**, a data sync foreground service as in tansu, keeps kendai running while a job
   runs, waits or is being saved, with the running job's progress in a notification with Pause and
-  Cancel, changed at most once a second. It stops once nothing is left to do, leaving a
+  Cancel, changed at most once a second; and while a book comes from its server to be opened, with
+  its progress, when no job is running. It stops once nothing is left to do, leaving a
   notification saying how the last job ended, unless kendai is on the screen; there, the Jobs
   tab's badge counts every job that isn't saved yet. Each job's notification opens that job, and
   goes once the job is saved or thrown away. A job started just as the service stops keeps it

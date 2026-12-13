@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -14,24 +15,29 @@ import androidx.core.app.NotificationCompat
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.MainActivity
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobWords
+import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Keeps kendai running while jobs run or are saved, with their progress in a notification: Android
- * lets a foreground service carry on after the app leaves the screen. It stops once nothing's left
- * to do, leaving word of how the last job ended unless kendai is in front saying so itself.
+ * Keeps kendai running while jobs run or are saved, or a book comes from its server to be opened,
+ * with their progress in a notification: Android lets a foreground service carry on after the app
+ * leaves the screen. It stops once nothing's left to do, leaving word of how the last job ended
+ * unless kendai is in front saying so itself.
  */
 class JobService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val container by lazy { (application as KendaiApplication).container }
     private val jobs: Jobs by lazy { container.jobs }
+    private val opening by lazy { container.fetched.opening }
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private var watcher: kotlinx.coroutines.Job? = null
 
@@ -55,7 +61,9 @@ class JobService : Service() {
         channel(this)
         startForeground(
             NOTIFICATION_ID,
-            inHand(jobs.all.value)?.let(::progressNotification) ?: quietNotification(),
+            inHand(jobs.all.value)?.let(::progressNotification)
+                ?: opening.value.firstOrNull()?.let(::openingNotification)
+                ?: quietNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
         if (watcher?.isActive != true) {
@@ -79,14 +87,22 @@ class JobService : Service() {
         super.onDestroy()
     }
 
-    /** Shows the job in hand until there's none, then how the last one ended, and stops. */
+    /**
+     * Shows the job in hand, or else the book on its way to be opened, until there's neither, then
+     * how the last job ended, and stops.
+     */
     private suspend fun watch() {
         // Android limits how often a notification may change. A slow StateFlow collector skips to
         // the latest state.
-        val idle =
-            jobs.all.first { all ->
-                val job = inHand(all) ?: return@first true
-                notifications.notify(NOTIFICATION_ID, progressNotification(job))
+        val (idle, _) =
+            combine(jobs.all, opening, ::Pair).first { (all, books) ->
+                val job = inHand(all)
+                val book = books.firstOrNull()
+                when {
+                    job != null -> notifications.notify(NOTIFICATION_ID, progressNotification(job))
+                    book != null -> notifications.notify(NOTIFICATION_ID, openingNotification(book))
+                    else -> return@first true
+                }
                 delay(NOTIFY_EVERY_MILLIS)
                 false
             }
@@ -133,6 +149,41 @@ class JobService : Service() {
             .setAutoCancel(true)
             .build()
 
+    /**
+     * A book on its way to be opened, and how far it's got; tapping it goes back to kendai, where
+     * the reader waits for it with Cancel.
+     */
+    private fun openingNotification(book: FetchedBooks.Opening): Notification {
+        val fraction = if (book.size > 0) book.done.toFloat() / book.size else 0f
+        val back =
+            Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this,
+                    0,
+                    back,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            )
+            .setContentTitle(getString(R.string.fetch_opening, book.name))
+            .setContentText(
+                getString(
+                    R.string.fetch_progress,
+                    sizeLabel(book.done),
+                    sizeLabel(book.size),
+                    (fraction * PERCENT).toInt(),
+                )
+            )
+            .setProgress(PROGRESS_MAX, (fraction * PROGRESS_MAX).toInt(), book.size == 0L)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
     private fun quietNotification(): Notification =
         base(job = null).setContentTitle(getString(R.string.job_getting_ready)).build()
 
@@ -168,6 +219,7 @@ class JobService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val ENDING_ID = 2
         private const val PROGRESS_MAX = 1000
+        private const val PERCENT = 100
         private const val NOTIFY_EVERY_MILLIS = 1_000L
         private const val ACTION_PAUSE = "pause"
         private const val ACTION_CANCEL = "cancel"

@@ -108,9 +108,10 @@ EPUB to AZW3 stays on hold, as above.
   won't pick the Download folder itself or the top of the storage. Iteration 8 builds a folder
   chooser for servers; the device can use it too.
 - **Recently added's See all**, in iteration 9.
-- **Fetching a server's book, the small things**, from the review of 0.15.0, to come with keeping
-  books offline. The fetch runs with the reader's screen rather than as a job, as CLAUDE.md asks of
-  downloads, so if Android ends kendai mid-fetch, the next open starts again. Smaller: CBR, CB7 and
+- **Fetching a server's book, the small things**, from the review of 0.15.0. The fetch runs with
+  the reader's screen rather than as a job, as CLAUDE.md asks of downloads, for the owner to
+  decide: the job service keeps kendai going meanwhile, but if Android ends kendai mid-fetch anyway,
+  the next open starts again, and the notification has no Cancel of its own. Smaller: CBR, CB7 and
   CBT comics reopen their copy by name, which Android may have cleared; a file rewritten on the
   server with the same size and date keeps opening as it was; and twins byte for byte with
   different extensions open in the reader the newest name points to.

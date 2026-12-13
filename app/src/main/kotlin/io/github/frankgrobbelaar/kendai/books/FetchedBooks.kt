@@ -35,7 +35,8 @@ import kotlinx.coroutines.withContext
  * fingerprint. A copy is written to a partial file and takes its name only once it's whole, so a
  * partial file never opens; one left by a run of kendai that was stopped while fetching is cleared
  * at the next start ([clearLeftovers]). The copies stay within [cap], the least recently opened
- * going first to make room for a new one, never one that's open.
+ * going first to make room for a new one, never one that's open. [onBusy] is told as a book starts
+ * on its way to be opened, so kendai is kept going until it's come ([opening]).
  */
 class FetchedBooks(
     private val folder: File,
@@ -49,6 +50,7 @@ class FetchedBooks(
     private val cap: Long = CAP,
     private val clock: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val onBusy: () -> Unit = {},
 ) {
     /** This run of kendai's partial files start with it, so those of earlier runs can go. */
     private val run = UUID.randomUUID().toString()
@@ -61,6 +63,11 @@ class FetchedBooks(
     private val open = mutableMapOf<File, Int>()
 
     private val keptNow = MutableStateFlow(emptySet<String>())
+
+    private val openingNow = MutableStateFlow(emptyList<Opening>())
+
+    /** The books on their way to be opened ([fetch]), and how far each has got. */
+    val opening: StateFlow<List<Opening>> = openingNow.asStateFlow()
 
     /**
      * The fingerprints of the books with a copy kept, as they change, from when [clearLeftovers]
@@ -95,14 +102,29 @@ class FetchedBooks(
         location: String,
         progress: (done: Long, size: Long) -> Unit = { _, _ -> },
     ): FetchedCopy {
-        val partial = File(folder, "$run-${partials.incrementAndGet()}$PARTIAL")
+        val number = partials.incrementAndGet()
+        val partial = File(folder, "$run-$number$PARTIAL")
+        openingNow.update { it + Opening(number, nameOf(location)) }
+        onBusy()
         try {
-            return copy(location, partial, from = 0, progress, synced = {})
+            val told = { done: Long, size: Long ->
+                openingNow.update { all ->
+                    all.map { if (it.id == number) it.copy(done = done, size = size) else it }
+                }
+                progress(done, size)
+            }
+            return copy(location, partial, from = 0, told, synced = {})
         } finally {
+            openingNow.update { all -> all.filterNot { it.id == number } }
             // Gone already once it's kept.
             withContext(NonCancellable + io) { partial.delete() }
         }
     }
+
+    /**
+     * A book on its way to be opened, by its file's [name], with [done] of its [size] bytes come.
+     */
+    data class Opening(val id: Int, val name: String, val done: Long = 0, val size: Long = 0)
 
     /**
      * Downloads the book at [location] to keep, as [fetch] does, into [partial], whoever's file

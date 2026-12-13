@@ -177,6 +177,8 @@
     <string name="reader_too_big_body">Kendai turns %s into an EPUB to open it, and the book is too big to do that on this device.</string>
     <string name="fetch_getting">Getting the book from %1$s</string>
     <string name="fetch_progress">%1$s of %2$s · %3$d%%</string>
+    <!-- The notification while a book comes from its server to be opened. -->
+    <string name="fetch_opening">Opening %s</string>
     <string name="fetch_try_again">Try again</string>
     <string name="server_refused">%s turned kendai away</string>
     <!-- Board 10.3: a server out of reach. %s is why, as the reader says it. -->
