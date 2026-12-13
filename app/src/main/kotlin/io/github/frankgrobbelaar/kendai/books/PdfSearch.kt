@@ -2,6 +2,8 @@ package io.github.frankgrobbelaar.kendai.books
 
 import io.github.frankgrobbelaar.kendai.convert.PdfLine
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.flow.Flow
@@ -50,9 +52,10 @@ internal fun linesOf(boxes: List<PageBox>): List<PageBox> {
 
 /**
  * Words found on a PDF's [page], counting from 0, [at] that many letters into its text as search
- * reads it: drawn in [boxes], one for each line they're on, and shown as [snippet].
+ * reads it, which are [pageRange] of the page's own text, shown as [snippet]. Where they're drawn
+ * is read once the reader goes to them, so a search needs nothing of PDFium but the text.
  */
-data class PdfFound(val page: Int, val at: Int, val boxes: List<PageBox>, val snippet: Snippet)
+data class PdfFound(val page: Int, val at: Int, val pageRange: IntRange, val snippet: Snippet)
 
 /** A PDF page's [text], as PDFium reads it, while the page is open. */
 internal interface PdfPageText {
@@ -89,11 +92,19 @@ internal interface PdfText {
  * Finds words in a [pdf]'s text, a page at a time, whatever their case or accents, as [locale]'s
  * language compares letters. Words are found across lines as if the lines ran on, and a word broken
  * across two lines is found whole ([searchTextOf]).
+ *
+ * Reading a page's text is most of a search's work, and PDFium does one thing at a time, so each
+ * page's text is kept once it's read, for the searches after: they don't wait for PDFium. Up to
+ * [mostKept] letters are kept, the pages read first, as a long PDF's text could fill the memory.
  */
 internal class PdfSearch(
     private val pdf: PdfText,
     private val locale: Locale = Locale.getDefault(),
+    private val mostKept: Int = MOST_KEPT,
 ) {
+    private val kept = ConcurrentHashMap<Int, String>()
+    private val keptLetters = AtomicInteger()
+
     /**
      * Looks for [words], which mustn't be blank, from the first page to the last, stopping once it
      * has found [most], or the PDF is closed. A page PDFium can't open stops it with an
@@ -103,8 +114,9 @@ internal class PdfSearch(
         val pages = pdf.pageCount
         var left = most
         for (page in 0 until pages) {
+            val text = textOf(page) ?: return@flow
             // One more than are wanted says whether there are more.
-            val found = pdf.readText(page) { findOn(page, it, words, left + 1) } ?: return@flow
+            val found = findOn(page, text, words, left + 1)
             val full = found.size > left
             emit(Searched(found.take(left), (page + 1f) / pages, full))
             if (full) return@flow
@@ -112,14 +124,30 @@ internal class PdfSearch(
         }
     }
 
-    private fun findOn(page: Int, text: PdfPageText, words: String, most: Int): List<PdfFound> {
-        val searched = searchTextOf(text.text)
-        val ranges = rangesOf(words, searched.text, locale, most)
-        if (ranges.isEmpty()) return emptyList()
-        val boxes = text.boxesOf(ranges.map(searched::pageRange))
-        return ranges.mapIndexed { found, range ->
-            PdfFound(page, range.first, boxes[found], snippetOf(searched.text, range))
+    /** Page [page]'s text, kept or read now; null once the PDF is closed. */
+    private suspend fun textOf(page: Int): String? =
+        kept[page] ?: pdf.readText(page) { it.text }?.also { keep(page, it) }
+
+    private fun keep(page: Int, text: String) {
+        // Two searches can read the same page: one stopped, finishing it, and the one after.
+        if (keptLetters.get() + text.length <= mostKept && kept.putIfAbsent(page, text) == null) {
+            keptLetters.addAndGet(text.length)
         }
+    }
+
+    private fun findOn(page: Int, text: String, words: String, most: Int): List<PdfFound> {
+        val searched = searchTextOf(text)
+        return rangesOf(words, searched.text, locale, most).map { range ->
+            PdfFound(page, range.first, searched.pageRange(range), snippetOf(searched.text, range))
+        }
+    }
+
+    private companion object {
+        /**
+         * The most letters of a PDF's text kept: some 8 MB at most, which holds a 650-page guide of
+         * small type, dense with words, or many more pages of a usual book.
+         */
+        const val MOST_KEPT = 4_000_000
     }
 }
 

@@ -25,9 +25,11 @@ import io.github.frankgrobbelaar.kendai.savedSoon
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.ui.Readers
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
+import io.github.frankgrobbelaar.kendai.ui.reader.SearchProgress
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -135,6 +137,12 @@ class PagesViewModelTest {
 
     private val PagesViewModel.now
         get() = state.value as PagesUiState.Reading
+
+    /** The search for [words], once it has looked through the whole PDF. */
+    private suspend fun PagesViewModel.searched(words: String) =
+        state
+            .mapNotNull { (it as? PagesUiState.Reading)?.search }
+            .first { it.words == words && it.progress == SearchProgress.Done }
 
     /** The PDF, once a password has opened it. */
     private suspend fun PagesViewModel.unlocked() =
@@ -264,6 +272,21 @@ class PagesViewModelTest {
                 reader.highlights.actions.export().split("\n"),
             )
         }
+
+    @Test
+    fun `a second search in a PDF finds its words without reading its pages again`() = readingTest {
+        val pdf = FakePdf(listOf(listOf(line("Call me Ishmael.", 0)), listOf(line("Ahab.", 0))))
+        val reader = reader(File(folder.root, "Moby-Dick.pdf"), openPages = openAt(pdf))
+        reader.reading()
+        reader.search.start("ishmael")
+        reader.searched("ishmael")
+        pdf.reads.clear()
+
+        reader.search.start("ahab")
+
+        assertEquals(listOf(1), reader.searched("ahab").found.map { it.at.page })
+        assertEquals(emptyList<Int>(), pdf.reads)
+    }
 
     @Test
     fun `the ribbon shows and takes away a bookmark on either of two pages side by side`() =

@@ -14,6 +14,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   Export saves or shares a PDF's highlights with their pages. Highlights show in pages and
   scrolling, zoomed in and in spreads; tap one to open its note. With TalkBack, a long press
   selects the page's text. A PDF's bookmarks now show the first words on their page.
+- Searching a PDF again is much quicker: its text is kept while it's open, so only the first
+  search reads its pages. In a long guide, a search after the first takes a sixth of the time or
+  less.
 
 ## 0.12.0 - 2026-12-13
 

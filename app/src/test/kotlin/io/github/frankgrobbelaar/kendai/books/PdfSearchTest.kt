@@ -13,13 +13,16 @@ import org.robolectric.RobolectricTestRunner
 class PdfSearchTest {
     /**
      * A PDF of [pages] of text, as PDFium reads them; a missing page is where the PDF was closed.
-     * Each range's box says which of the page's letters it was: from its left to its right.
+     * Each page whose text is read is kept in [reads]. Search doesn't ask where words are drawn.
      */
     private class FakePdf(private val pages: List<String?>) : PdfText {
         override val pageCount = pages.size
 
+        val reads = mutableListOf<Int>()
+
         override suspend fun <T> readText(index: Int, read: (PdfPageText) -> T): T? {
             val page = pages[index] ?: return null
+            reads += index
             return read(
                 object : PdfPageText {
                     override val text = page
@@ -28,9 +31,8 @@ class PdfSearchTest {
 
                     override val links = emptyList<PageLink>()
 
-                    override fun boxesOf(ranges: List<IntRange>) = ranges.map {
-                        listOf(PageBox(it.first.toFloat(), 0f, it.last.toFloat(), 1f))
-                    }
+                    override fun boxesOf(ranges: List<IntRange>) =
+                        error("Search asked where words are drawn")
                 }
             )
         }
@@ -54,7 +56,7 @@ class PdfSearchTest {
         val found = searched.flatMap { it.found }
         assertEquals(listOf(0, 2), found.map { it.page })
         assertEquals(listOf(8, 12), found.map { it.at })
-        assertEquals(PageBox(12f, 0f, 18f, 1f), found[1].boxes.single())
+        assertEquals(12..18, found[1].pageRange)
         assertEquals(Snippet("No, call me ", "ISHMAËL", ", said he."), found[1].snippet)
     }
 
@@ -65,8 +67,7 @@ class PdfSearchTest {
 
         assertEquals(listOf(0, 17), found.map { it.at })
         // The page's own letters, line breaks and the hyphen among them.
-        val boxes = found.flatMap { it.boxes }
-        assertEquals(listOf(PageBox(0f, 0f, 12f, 1f), PageBox(20f, 0f, 30f, 1f)), boxes)
+        assertEquals(listOf(0..12, 20..30), found.map { it.pageRange })
     }
 
     @Test
@@ -77,6 +78,30 @@ class PdfSearchTest {
 
         val closed = search("a", null, "a").find("a").toList()
         assertEquals(listOf(1f / 3), closed.map { it.done })
+    }
+
+    @Test
+    fun `a search after the first finds words without reading the pages again`() = runTest {
+        val pdf = FakePdf(listOf(page("Call me Ishmael."), page("No, call me Ahab.")))
+        val search = PdfSearch(pdf, Locale.ENGLISH)
+        search.find("ishmael").toList()
+
+        val found = search.find("call me").toList().flatMap { it.found }
+
+        assertEquals(listOf(0, 1), pdf.reads)
+        assertEquals(listOf(0, 1), found.map { it.page })
+    }
+
+    @Test
+    fun `keeps no more of the pages' text than it can hold`() = runTest {
+        val pdf = FakePdf(listOf("Call", "me", "Ishmael"))
+        val search = PdfSearch(pdf, Locale.ENGLISH, mostKept = 6)
+        search.find("ahab").toList()
+
+        search.find("ahab").toList()
+
+        // The first two pages' six letters are kept, and the last page is read again.
+        assertEquals(listOf(0, 1, 2, 2), pdf.reads)
     }
 
     @Test

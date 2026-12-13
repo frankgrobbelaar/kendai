@@ -78,8 +78,9 @@ kendai"), starting with the reading tools. The order from there:
    PDFs. The guide reader, Markdown and HTML, and read-aloud for PDFs are built; read-aloud for
    guides follows.
 3. **PDFs, the rest**: links, selecting text and highlights, asking for a password, fast search.
-   In progress: a PDF locked with a password asks for it, its links are followed, and its words
-   can be selected, highlighted and noted, and its bookmarks have their page's first words.
+   Built: a PDF locked with a password asks for it, its links are followed, its words can be
+   selected, highlighted and noted, its bookmarks have their page's first words, and a search
+   after the first doesn't wait for PDFium.
 4. **Servers**, iteration 8.
 5. **Organise**, iteration 9, with Continue reading on Home.
 6. **Manage books**, iteration 10.

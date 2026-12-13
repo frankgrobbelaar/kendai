@@ -10,28 +10,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import io.github.frankgrobbelaar.kendai.books.DrawnText
 import io.github.frankgrobbelaar.kendai.books.PageBox
-import io.github.frankgrobbelaar.kendai.books.PdfText
 import io.github.frankgrobbelaar.kendai.ui.reader.SelectionLook
-import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-
-/** The text on a [pdf]'s pages, read as words are selected on them; a comic has none. */
-@Stable
-class PageTexts internal constructor(private val pdf: PdfText?) {
-    /**
-     * Page [page]'s text, counting from 0, with where each of its letters is drawn; null if it has
-     * none, as a scanned page hasn't, or PDFium can't open the page.
-     */
-    internal suspend fun drawnOn(page: Int): DrawnText? =
-        try {
-            pdf?.readText(page) { it.drawnText }
-        } catch (_: IOException) {
-            null
-        }
-}
 
 /** Words selected on a PDF's [page], counting from 0: [range] of its [text]. */
 @Immutable

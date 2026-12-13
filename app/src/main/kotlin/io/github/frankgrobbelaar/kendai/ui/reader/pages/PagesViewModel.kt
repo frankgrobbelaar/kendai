@@ -20,7 +20,6 @@ import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import io.github.frankgrobbelaar.kendai.books.PagedBook
-import io.github.frankgrobbelaar.kendai.books.PdfBook
 import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.books.PdfSearch
 import io.github.frankgrobbelaar.kendai.books.PdfText
@@ -325,6 +324,9 @@ class PagesViewModel(
     /** The PDF as read-aloud reads it, once it's open; a comic has no text to read. */
     private var spoken: SpokenPdf? = null
 
+    /** The PDF's search, which keeps its text while it's open; a comic has no text to search. */
+    private var pdfSearch: PdfSearch? = null
+
     /** Whether the pages have said where they are yet: the first place says if it's the end. */
     private var located = false
 
@@ -563,6 +565,7 @@ class PagesViewModel(
     private suspend fun read(pagedBook: PagedBook) {
         opened = pagedBook
         spoken = (pagedBook as? PdfText)?.let { SpokenPdf(it, title, compute) }
+        pdfSearch = (pagedBook as? PdfText)?.let(::PdfSearch)
         val pages = pagedBook.pageCount
         val start =
             places.of(book.fingerprint)?.toPagePlace()?.let {
@@ -705,9 +708,9 @@ class PagesViewModel(
 
     /** Looks for [words] through a PDF, once it's open, each find as the search lists it. */
     private fun find(words: String): Flow<Searched<FoundRow<PdfFound>>>? {
-        val pdf = opened as? PdfBook ?: return null
+        val search = pdfSearch ?: return null
         val outline = (mutableState.value as? PagesUiState.Reading)?.outline ?: return null
-        return PdfSearch(pdf)
+        return search
             .find(words)
             .map { searched ->
                 Searched(

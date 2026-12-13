@@ -936,10 +936,16 @@ converted to them, PDFs and text guides. Comics have no text to search.
 - **A PDF** (`PdfSearch`) is searched a page at a time through PDFium's text, read as pdf.js reads
   it: lines run on with a space, and a word broken across two lines with a hyphen is whole again
   (`searchTextOf`). The hyphen goes too if it's a soft one or the next line starts with a small
-  letter, and stays otherwise, as in "1990-2000" or "Jean-Pierre". Each find keeps where PDFium
-  draws its words on the page, a box for each line they're on. PDFium does one thing at a time,
-  so the search takes turns with the pages being drawn. A page PDFium can't open stops the search
-  there, as an unreadable chapter does.
+  letter, and stays otherwise, as in "1990-2000" or "Jean-Pierre". PDFium does one thing at a
+  time, so the search takes turns with the pages being drawn. A page PDFium can't open stops the
+  search there, as an unreadable chapter does. Reading the text is most of a search's work, some
+  85% of it in a guide of 486 dense pages, so each page's text is kept once a search has read it,
+  while the PDF is open, and the searches after the first don't wait for PDFium: on a desktop PC,
+  the guide took 1.1 s to search through the first time and 0.17 s after. Up to 4 million letters
+  are kept, some 8 MB at most, the pages read first: 650 pages of that guide, or many more of a
+  usual book. Each find keeps which of its page's letters its words are, and where PDFium draws
+  them, a box for each line they're on, is read as the reader goes to it: opening each page of
+  finds again for them would cost a later search for a common word as much as reading the text.
 - **A guide** (`GuideSearch`) is read from its file a thousand lines at a time, or as many as make
   some 64,000 letters if they're long, its lines run on with the next few's, so words split across
   two lines are found; nothing else of it is kept. The lines go into one piece of text, used again
@@ -984,10 +990,11 @@ converted to them, PDFs and text guides. Comics have no text to search.
   are drawn over its page in the same colour, multiplied into the white paper, or underlined in
   e-ink, until their page has come onto the screen and then left it (`PageMover.onScreen`), which
   a page too short to cross the middle of the screen, as the last can be, does too; they stay as
-  the phone turns, found again in the search. The jump brings them a third of the way down the
-  screen, keeping their page across its middle, as the page being read is, and moves a zoomed-in
-  page across so they're on the screen (`PageColumn.scrollToSee`); a page turned to shows whole,
-  the one being read too. Going to them is a jump, so Back returns to where the reader was.
+  the phone turns, keeping where they're drawn. The jump waits for PDFium to say where that is,
+  opening their page for a moment, and brings them a third of the way down the screen, keeping
+  their page across its middle, as the page being read is, and moves a zoomed-in page across so
+  they're on the screen (`PageColumn.scrollToSee`); a page turned to shows whole, the one being
+  read too. Going to them is a jump, so Back returns to where the reader was.
 - **The search page** lies over the book's, so it keeps the search while it's closed and opened
   again, and its list where it was scrolled to. A new search opens with the keyboard up; one with finds shows them, until the field is
   touched or cleared. The field has the keys either way, so none turn or scroll the page under it,

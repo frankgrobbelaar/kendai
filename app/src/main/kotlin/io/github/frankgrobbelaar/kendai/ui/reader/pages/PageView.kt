@@ -52,7 +52,6 @@ import androidx.core.net.toUri
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.books.PageLink
-import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.speech.PdfSentence
 import io.github.frankgrobbelaar.kendai.ui.reader.WhitePageMark
 import io.github.frankgrobbelaar.kendai.ui.reader.WhitePageNoteLine
@@ -361,12 +360,18 @@ private suspend fun sharpPart(
 }
 
 /**
+ * Words a search found that the reader went to: on [page], counting from 0, drawn in [boxes], one
+ * for each line they're on.
+ */
+@Immutable internal data class FoundWords(val page: Int, val boxes: List<PageBox>)
+
+/**
  * What's marked on a PDF's pages: the words [found] that the reader went to, the [sentence] being
  * read aloud, the reader's [highlights], by page, and the words [selected].
  */
 @Immutable
 internal data class PageMarks(
-    val found: PdfFound? = null,
+    val found: FoundWords? = null,
     val sentence: PdfSentence? = null,
     val highlights: ImmutableMap<Int, ImmutableList<PageHighlight>> = persistentMapOf(),
     val selected: SelectedWords? = null,

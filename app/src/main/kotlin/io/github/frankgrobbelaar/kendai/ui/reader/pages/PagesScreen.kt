@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -72,7 +73,6 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ExportHighlights
 import io.github.frankgrobbelaar.kendai.ui.reader.FOOTER_ROOM
 import io.github.frankgrobbelaar.kendai.ui.reader.Failed
 import io.github.frankgrobbelaar.kendai.ui.reader.Footer
-import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightsList
 import io.github.frankgrobbelaar.kendai.ui.reader.ImmersiveBars
@@ -101,9 +101,10 @@ import io.github.frankgrobbelaar.kendai.ui.reader.rememberFindsScroll
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiDark
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiEink
 import kotlin.math.roundToInt
-import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @Composable
 fun PagesRoute(
@@ -227,8 +228,13 @@ private fun Reading(
     val foot = if (state.readAloud is ReadAloudUi.On) maxOf(barHeight, FOOTER_ROOM) else FOOTER_ROOM
     PagesEffects(state, mover, barsShown, leaving, searching = sheet == PagesSheet.Search)
     val jumps = rememberPageJumps(mover, actions, canGoBack = state.jumps.latest != null)
-    var found by rememberFoundOnPage(mover, state.search.found)
+    val found = rememberFoundOnPage(mover, state.texts, jumps)
     val highlighter = rememberPageHighlighter(state.texts, pdf = state.kind == PagesKind.Pdf)
+    // The pages show with the read-aloud bar under them, as it starts.
+    fun startReadingAloud() {
+        barsShown = false
+        actions.readAloud.start(null)
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val twoPages = state.layout.twoPages ?: (maxWidth > maxHeight)
         Column(Modifier.fillMaxSize()) {
@@ -236,7 +242,7 @@ private fun Reading(
                 state = state,
                 mover = mover,
                 twoPages = twoPages,
-                found = found,
+                found = found.words,
                 leaving = leaving,
                 actions = actions,
                 jumps = jumps,
@@ -266,26 +272,26 @@ private fun Reading(
             onBack = onBack,
             onSheet = { sheet = it },
             onSeek = { progression -> jumps.jumpTo(pageAt(progression, state.pages) - 1) },
-            // The pages show with the read-aloud bar under them, as it starts.
-            onReadAloud = {
-                barsShown = false
-                actions.readAloud.start(null)
-            },
+            onReadAloud = ::startReadingAloud,
         )
         if (highlighter != null) PageHighlighting(highlighter, state, actions.highlights)
     }
-    // A search's find is marked on its page.
-    fun goFromSheet(page: Int, find: PdfFound?, words: PageBox?) {
+    fun goFromSheet(page: Int, words: PageBox?) {
         sheet = PagesSheet.None
         barsShown = false
-        find?.let { found = it }
-        jumps.jumpTo(page, find, words)
+        jumps.jumpTo(page, words = words)
+    }
+    fun goToFind(find: PdfFound) {
+        sheet = PagesSheet.None
+        barsShown = false
+        found.goTo(find)
     }
     PagesSheets(
         sheet = sheet,
         state = state,
         actions = actions,
         onGo = ::goFromSheet,
+        onFind = ::goToFind,
         onDismiss = { sheet = PagesSheet.None },
     )
 }
@@ -395,16 +401,16 @@ private enum class PagesSheet {
 /**
  * What's open over the pages, if anything: the contents, bookmarks and highlights, a PDF's search,
  * which is a page of its own over the book's, or the voices to read it aloud in; or why it can't be
- * read aloud. What's chosen in them goes to its page, counting from 0, with [onGo]: with the [find]
- * it is, if it's a search's, and the [words] drawn there to have in view, a find's or a
- * highlight's.
+ * read aloud. What's chosen in them goes to its page, counting from 0, with [onGo], with the
+ * [words] drawn there to have in view, a highlight's; a search's find goes to [onFind].
  */
 @Composable
 private fun PagesSheets(
     sheet: PagesSheet,
     state: PagesUiState.Reading,
     actions: PagesActions,
-    onGo: (page: Int, find: PdfFound?, words: PageBox?) -> Unit,
+    onGo: (page: Int, words: PageBox?) -> Unit,
+    onFind: (PdfFound) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val finds = rememberFindsScroll(state.search.words)
@@ -414,8 +420,8 @@ private fun PagesSheets(
             PageContents(
                 state = state,
                 actions = actions,
-                onGo = { onGo(it, null, null) },
-                onHighlight = { onGo(it.page - 1, null, it.locator.boxes().firstOrNull()) },
+                onGo = { onGo(it, null) },
+                onHighlight = { onGo(it.page - 1, it.locator.boxes().firstOrNull()) },
                 onDismiss = onDismiss,
             )
         PagesSheet.Search ->
@@ -423,7 +429,7 @@ private fun PagesSheets(
                 search = state.search,
                 actions = actions.search,
                 finds = finds,
-                onGo = { onGo(it.at.page, it.at, it.at.boxes.firstOrNull()) },
+                onGo = { onFind(it.at) },
                 onClose = onDismiss,
             )
         PagesSheet.Voices ->
@@ -440,37 +446,69 @@ private fun PagesSheets(
 }
 
 /**
- * The words found in a PDF that the reader goes to, marked until their page has come onto the
- * screen, as [mover] moves the pages, and then left it. A page too short to be the one across the
- * middle of the screen, as the last can be, goes the same way. The mark stays as the phone turns,
- * found again among the search's [finds].
+ * The words found in a PDF that the reader goes to with [jumps], once [texts] has said where
+ * they're drawn, marked until their page has come onto the screen, as [mover] moves the pages, and
+ * then left it. A page too short to be the one across the middle of the screen, as the last can be,
+ * goes the same way. The mark stays as the phone turns.
  */
 @Composable
-private fun rememberFoundOnPage(
-    mover: PageMover,
-    finds: ImmutableList<FoundRow<PdfFound>>,
-): MutableState<PdfFound?> {
-    val found = rememberSaveable(saver = markSaver(finds)) { mutableStateOf<PdfFound?>(null) }
-    val words = found.value
+private fun rememberFoundOnPage(mover: PageMover, texts: PageTexts, jumps: PageJumps): FoundOnPage {
+    val mark = rememberSaveable(saver = FoundSaver) { mutableStateOf<FoundWords?>(null) }
+    val scope = rememberCoroutineScope()
+    val words = mark.value
     LaunchedEffect(words, mover) {
         if (words != null) {
             snapshotFlow { mover.onScreen()?.contains(words.page) == true }
                 .dropWhile { !it }
                 .first { !it }
-            found.value = null
+            mark.value = null
         }
     }
-    return found
+    return remember(mark, scope, texts, jumps) { FoundOnPage(mark, scope, texts, jumps) }
 }
 
-/** Keeps the words marked by where they are, and finds them again among the search's [finds]. */
-private fun markSaver(finds: List<FoundRow<PdfFound>>) =
-    Saver<MutableState<PdfFound?>, List<Int>>(
-        save = { mark -> mark.value?.let { listOf(it.page, it.at) } },
-        restore = { (page, at) ->
-            mutableStateOf(finds.firstOrNull { it.at.page == page && it.at.at == at }?.at)
+/** The words a search found that the reader goes to, and those marked on their page, [words]. */
+@Stable
+private class FoundOnPage(
+    private val mark: MutableState<FoundWords?>,
+    private val scope: CoroutineScope,
+    private val texts: PageTexts,
+    private val jumps: PageJumps,
+) {
+    val words: FoundWords? by mark
+
+    /**
+     * Goes to [found]'s page, its words marked and in view, once PDFium says where they're drawn.
+     */
+    fun goTo(found: PdfFound) {
+        scope.launch {
+            val boxes = texts.boxesOf(found)
+            mark.value = FoundWords(found.page, boxes)
+            jumps.jumpTo(found.page, found, boxes.firstOrNull())
+        }
+    }
+}
+
+/** Keeps the words marked by their page and where they're drawn on it, a box's sides at a time. */
+private val FoundSaver =
+    Saver<MutableState<FoundWords?>, List<Float>>(
+        save = { mark ->
+            mark.value?.let { found ->
+                listOf(found.page.toFloat()) +
+                    found.boxes.flatMap { listOf(it.left, it.top, it.right, it.bottom) }
+            }
+        },
+        restore = { kept ->
+            val boxes =
+                kept.drop(1).chunked(SIDES).map { (left, top, right, bottom) ->
+                    PageBox(left, top, right, bottom)
+                }
+            mutableStateOf(FoundWords(kept.first().toInt(), boxes))
         },
     )
+
+/** A box's sides. */
+private const val SIDES = 4
 
 /** The reader's jumps to a page, counting from 0, which [mover] makes and [actions] keeps. */
 @Stable
@@ -516,7 +554,7 @@ private fun Pages(
     state: PagesUiState.Reading,
     mover: PageMover,
     twoPages: Boolean,
-    found: PdfFound?,
+    found: FoundWords?,
     leaving: Boolean,
     actions: PagesActions,
     jumps: PageJumps,
