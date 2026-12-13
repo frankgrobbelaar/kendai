@@ -256,7 +256,7 @@ ${hero(latest, repository)}
     <li>Finds the books in the folders you choose and shows them with their covers, newest first or by folder.</li>
     <li>Reads EPUB, FB2 and Kindle books and Markdown and HTML documents with your choice of theme, font and size, in pages or scrolling, and PDFs and comics (CBZ, CBR, CB7 and CBT) with zoom and two pages side by side on a wide screen.</li>
     <li>Opens text guides, such as games' walkthroughs, in a reader of their own, with their maps and tables lined up as their authors drew them.</li>
-    <li>Reads books aloud in your device's voices, keeps bookmarks, and searches every book with text. EPUB, FB2 and Kindle books and documents take highlights and notes, and words can be looked up in your device's dictionary.</li>
+    <li>Reads books and PDFs aloud in your device's voices, keeps bookmarks, and searches every book with text. EPUB, FB2 and Kindle books and documents take highlights and notes, and words can be looked up in your device's dictionary.</li>
     <li>Opens every book where you left it, saved as you read, even after a book is moved or renamed.</li>
     <li>Works on phones, tablets and e-ink readers, with an e-ink mode in black and white that turns pages instead of scrolling.</li>
     <li>No sign-in, no accounts, no ads and no tracking: it talks only to GitHub, to look for a new version, and you can turn that off.</li>

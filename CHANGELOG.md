@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.12.0 - 2026-12-13
+
+PDFs, read aloud.
+
 - PDFs are read aloud: the page bar's Read aloud button reads a PDF from the page on the screen, in
   the voice and at the speed chosen, with each sentence marked on the page and the pages turning or
   scrolling to follow it. The controls under the page, the voices, the sleep timer and the
