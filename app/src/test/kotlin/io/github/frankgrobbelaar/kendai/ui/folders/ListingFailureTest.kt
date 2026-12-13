@@ -19,7 +19,7 @@ class ListingFailureTest {
             listingFailureOf(FileSystemException.NotFound("/Books")),
         )
         assertEquals(
-            ListingFailure.Missing,
+            ListingFailure.ShareGone("Media"),
             listingFailureOf(FileSystemException.ShareMissing("Media")),
         )
         assertEquals(
@@ -27,6 +27,10 @@ class ListingFailureTest {
             listingFailureOf(FileSystemException.AccessDenied("/Books")),
         )
         assertEquals(ListingFailure.SetUp, listingFailureOf(FileSystemException.AuthFailed("nas")))
+        assertEquals(
+            ListingFailure.SetUp,
+            listingFailureOf(FileSystemException.Incompatible("nas")),
+        )
         assertEquals(
             ListingFailure.SetUp,
             listingFailureOf(FileSystemException.HostKeyChanged(key, key)),

@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -645,8 +646,11 @@ private fun LibrarySnackbar(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    // Coming into sight is said as a pane is, as a live region says only how it changes.
+    val title = remember { said }
     Row(
         modifier
+            .semantics { paneTitle = title }
             .padding(12.dp)
             .fillMaxWidth()
             .heightIn(min = 52.dp)

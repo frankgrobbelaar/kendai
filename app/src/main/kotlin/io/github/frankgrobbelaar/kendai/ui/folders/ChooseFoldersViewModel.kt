@@ -50,38 +50,45 @@ sealed interface Holding {
 }
 
 /** Why the folder open couldn't be listed, as the chooser puts it. */
-enum class ListingFailure {
+@Immutable
+sealed interface ListingFailure {
     /** The server didn't answer, or nothing it said could be read. */
-    NoAnswer,
+    data object NoAnswer : ListingFailure
 
     /** The folder isn't on the server any more. */
-    Missing,
+    data object Missing : ListingFailure
+
+    /** The SMB [share] the server's folders are in isn't on it any more. */
+    data class ShareGone(val share: String) : ListingFailure
 
     /** The server keeps kendai out of the folder. */
-    Locked,
+    data object Locked : ListingFailure
 
-    /** The server turned kendai away as it's set up: its login, its key, or the server's own. */
-    SetUp,
+    /**
+     * The server turned kendai away as it's set up: its login, its key, the server's own, or a way
+     * of connecting they have in common.
+     */
+    data object SetUp : ListingFailure
 
     /** The server isn't one of kendai's any more. */
-    Gone,
+    data object Gone : ListingFailure
 }
 
 /** How the chooser puts [e], an error listing a folder. */
 internal fun listingFailureOf(e: FileSystemException): ListingFailure =
     when (e) {
         is FileSystemException.Unreachable,
-        is FileSystemException.Unreadable,
-        is FileSystemException.Incompatible -> ListingFailure.NoAnswer
-        is FileSystemException.NotFound,
-        is FileSystemException.ShareMissing -> ListingFailure.Missing
+        is FileSystemException.Unreadable -> ListingFailure.NoAnswer
+        is FileSystemException.NotFound -> ListingFailure.Missing
+        is FileSystemException.ShareMissing -> ListingFailure.ShareGone(e.share)
         is FileSystemException.AccessDenied -> ListingFailure.Locked
         is FileSystemException.AuthFailed,
         is FileSystemException.BadKey,
         is FileSystemException.SecurityKeyNeeded,
         is FileSystemException.GuestRefused,
         is FileSystemException.HostKeyUnknown,
-        is FileSystemException.HostKeyChanged -> ListingFailure.SetUp
+        is FileSystemException.HostKeyChanged,
+        is FileSystemException.Incompatible -> ListingFailure.SetUp
     }
 
 @Immutable
@@ -111,7 +118,14 @@ data class ChooseFoldersUiState(
      * already, or in a folder that's chosen or in the library, which chooses it too.
      */
     fun fixed(location: String): Boolean =
-        location in held || (chosen + held).any { location.startsWith("$it/") }
+        inLibrary(location) || chosen.any { location.startsWith("$it/") }
+
+    /**
+     * Whether the folder at [location] is in the library already, itself or in a folder that is.
+     */
+    fun inLibrary(location: String): Boolean = held.any {
+        location == it || location.startsWith("$it/")
+    }
 }
 
 /**

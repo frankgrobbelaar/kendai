@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -94,7 +95,10 @@ fun ChooseFoldersScreen(
 ) {
     Column(modifier.fillMaxSize()) {
         KendaiTopBar(
-            title = stringResource(R.string.choose_server_title, state.server),
+            // A server that's gone has no name to put in the title.
+            title =
+                if (state.server.isEmpty()) stringResource(R.string.choose_title)
+                else stringResource(R.string.choose_server_title, state.server),
             onBack = actions.onBack,
         )
         Column(
@@ -144,6 +148,8 @@ private fun Failure(failure: ListingFailure, server: String, onRetry: () -> Unit
         when (failure) {
             ListingFailure.NoAnswer -> stringResource(R.string.choose_server_failed_body, server)
             ListingFailure.Missing -> stringResource(R.string.choose_server_missing_body, server)
+            is ListingFailure.ShareGone ->
+                stringResource(R.string.choose_server_share_gone_body, server, failure.share)
             ListingFailure.Locked -> stringResource(R.string.choose_server_locked_body, server)
             ListingFailure.SetUp -> stringResource(R.string.choose_server_set_up_body, server)
             ListingFailure.Gone -> stringResource(R.string.choose_server_gone_body)
@@ -251,6 +257,13 @@ private fun Choice(
     ) {
         if (holding is Holding.Books && holding.count.books > 0) {
             val choose = stringResource(R.string.choose_tick, name)
+            // TalkBack says why a tick can't be taken off.
+            val why =
+                when {
+                    !fixed -> null
+                    state.inLibrary(choice.location) -> stringResource(R.string.choose_in_library)
+                    else -> stringResource(R.string.choose_with_folder)
+                }
             Box(
                 Modifier.minimumInteractiveComponentSize()
                     .toggleable(
@@ -259,7 +272,10 @@ private fun Choice(
                         role = Role.Checkbox,
                         onValueChange = { actions.onToggle(choice.location) },
                     )
-                    .semantics { contentDescription = choose },
+                    .semantics {
+                        contentDescription = choose
+                        if (why != null) stateDescription = why
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 TickBox(ticked)

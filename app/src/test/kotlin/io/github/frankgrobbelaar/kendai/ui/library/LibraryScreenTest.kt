@@ -3,6 +3,8 @@ package io.github.frankgrobbelaar.kendai.ui.library
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -157,6 +159,12 @@ class LibraryScreenTest {
         compose.mainClock.autoAdvance = false
 
         compose.onNodeWithContentDescription("Finding books on NAS").assertExists()
+        // Coming into sight is said too, as a live region says only how it changes.
+        compose
+            .onNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Finding books on NAS")
+            )
+            .assertExists()
         state = state.copy(added = ServerAdded("NAS", 7))
         compose.mainClock.advanceTimeBy(30_000)
         compose.onNodeWithContentDescription("Finding books on NAS").assertExists()

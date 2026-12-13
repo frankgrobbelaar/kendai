@@ -49,6 +49,43 @@ data class BookEntity(
     @ColumnInfo(defaultValue = "0") val partial: Boolean = false,
 )
 
+/**
+ * A book's details, as [BookEntity] has them but for when it was found: what completes a book known
+ * only in part.
+ */
+data class CompletedBook(
+    val fingerprint: String,
+    val title: String,
+    val author: String,
+    val series: String,
+    val seriesIndex: Double?,
+    val format: BookFormat,
+    val kind: BookKind,
+    val size: Long,
+    val hasCover: Boolean,
+    val excerpt: String,
+    val partial: Boolean,
+) {
+    companion object {
+        fun of(book: BookEntity) =
+            with(book) {
+                CompletedBook(
+                    fingerprint = fingerprint,
+                    title = title,
+                    author = author,
+                    series = series,
+                    seriesIndex = seriesIndex,
+                    format = format,
+                    kind = kind,
+                    size = size,
+                    hasCover = hasCover,
+                    excerpt = excerpt,
+                    partial = partial,
+                )
+            }
+    }
+}
+
 /** Where one of a book's files is, and the library folder it was found in. */
 @Entity(tableName = "copies", indices = [Index("fingerprint")])
 data class CopyEntity(
@@ -129,21 +166,22 @@ abstract class LibraryDao {
      */
     @Transaction
     open suspend fun putBook(book: BookEntity): Boolean {
-        val partial = partialAddedAt(book.fingerprint)
-        if (partial != null) {
-            updateBook(book.copy(addedAt = partial))
+        if (isPartial(book.fingerprint)) {
+            completeBook(CompletedBook.of(book))
             return false
         }
         return addBook(book) != -1L
     }
 
-    @Query("SELECT addedAt FROM books WHERE fingerprint = :fingerprint AND partial")
-    protected abstract suspend fun partialAddedAt(fingerprint: String): Long?
+    @Query("SELECT EXISTS (SELECT 1 FROM books WHERE fingerprint = :fingerprint AND partial)")
+    protected abstract suspend fun isPartial(fingerprint: String): Boolean
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun addBook(book: BookEntity): Long
 
-    @Update protected abstract suspend fun updateBook(book: BookEntity)
+    /** Writes [book]'s details over those read in part, and only them. */
+    @Update(entity = BookEntity::class)
+    protected abstract suspend fun completeBook(book: CompletedBook)
 
     @Upsert abstract suspend fun putCopy(copy: CopyEntity)
 

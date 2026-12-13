@@ -73,7 +73,7 @@ class LibraryDatabaseTest {
         }
 
     @Test
-    fun `0_10_0's database keeps its books, each of them read whole`() = runTest {
+    fun `0_9_0's database keeps its books, each of them read whole`() = runTest {
         databaseAt(version = 6).use { old ->
             old.execSQL(
                 "INSERT INTO books (fingerprint, title, author, series, seriesIndex, format, " +

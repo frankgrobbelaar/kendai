@@ -1,5 +1,8 @@
 package io.github.frankgrobbelaar.kendai.ui.folders
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -72,9 +75,13 @@ class ChooseFoldersScreenTest {
         compose.onNodeWithText("No books here").assertExists()
         compose.onNodeWithContentDescription("Choose Films").assertDoesNotExist()
 
-        // Choosing Media chooses the folders in it too.
+        // Choosing Media chooses the folders in it too, as TalkBack says.
         compose.onNodeWithContentDescription("Choose Books in Media").performClick()
-        compose.onNodeWithContentDescription("Choose Books").assertIsOn().assertIsNotEnabled()
+        compose
+            .onNodeWithContentDescription("Choose Books")
+            .assertIsOn()
+            .assertIsNotEnabled()
+            .assert(said("Chosen with the folder it's in"))
         compose.onNodeWithText("Add 1 folder").performClick()
 
         // Compose is let run while waiting, as nothing on screen says the chooser is done.
@@ -96,7 +103,11 @@ class ChooseFoldersScreenTest {
         compose.onNodeWithText("Media").performClick()
         compose.waitForText("2 books")
 
-        compose.onNodeWithContentDescription("Choose Books").assertIsOn().assertIsNotEnabled()
+        compose
+            .onNodeWithContentDescription("Choose Books")
+            .assertIsOn()
+            .assertIsNotEnabled()
+            .assert(said("Already in the library"))
         compose.onNodeWithContentDescription("Choose Books in Media").performClick()
         compose.onNodeWithText("Add 1 folder").performClick()
 
@@ -156,6 +167,8 @@ class ChooseFoldersScreenTest {
 
         compose.waitForText("This server isn't in kendai any more.")
         compose.onNodeWithText("Try again").assertDoesNotExist()
+        // With no name to put in it, the title doesn't leave a gap.
+        compose.onNodeWithText("Choose folders").assertExists()
     }
 
     @Test
@@ -214,4 +227,30 @@ class ChooseFoldersScreenTest {
         assertFalse("/Media/Comics" in app.serverFiles.listed)
         assertFalse("/Media/Films" in app.serverFiles.listed)
     }
+
+    @Test
+    fun `a share that's gone says so, naming it`() {
+        compose.setContent {
+            KendaiTheme {
+                ChooseFoldersScreen(
+                    state =
+                        ChooseFoldersUiState(
+                            server = "NAS",
+                            failure = ListingFailure.ShareGone("Media"),
+                        ),
+                    actions = ChooseFoldersActions({}, {}, {}, {}, {}),
+                )
+            }
+        }
+
+        compose
+            .onNodeWithText(
+                "NAS doesn't have the share Media any more. Open it in Settings to pick another."
+            )
+            .assertExists()
+    }
+
+    /** What TalkBack says of a tick's state. */
+    private fun said(state: String) =
+        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)
 }

@@ -716,7 +716,8 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   its first book: a home page at its top moves up to show it, and one scrolled down stays put. Once
   a server's folders are chosen, a snackbar counts its books as they're found, each book once
   however many folders it's in, and stays until ten seconds after the look ends. A screen reader
-  hears it twice: that books are being found, then how many were.
+  hears it twice: that books are being found, as it comes into sight (its pane title, as a live
+  region says only how it changes), then how many were.
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to
@@ -726,9 +727,10 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   the books the library would find, but stops past 999 books or 200 folders listed, showing "999+
   books", or "Too many folders to count" with none found yet; once the server stops answering, the
   folders still to count aren't asked about. One that can't be looked in says so rather than that
-  it has no books, and a folder that can't be listed says why (`ListingFailure`): the server didn't answer,
-  the folder's gone or locked, or the server turned kendai away as it's set up, which Settings can
-  show. Those the library holds already are ticked and can't be put back there. It opens after a
+  it has no books, and a folder that can't be listed says why (`ListingFailure`): the server didn't
+  answer, the folder's gone or locked, the share it's on is gone, or the server turned kendai away
+  as it's set up, which Settings can show. Those the library holds already are ticked and can't be
+  put back there, and TalkBack says why, as for those in a folder chosen. It opens after a
   new server is saved, or one moves to a new share, from Choose folders on a server's edit screen,
   and from Settings › Library folders, whose folders are grouped by place, as on the design's board,
   with one Add a folder after them all: it asks where the folder is, on the device or on any
