@@ -215,7 +215,7 @@ class Library(
                 // Out of reach for now, such as an SD card taken out or a server switched off:
                 // keep what it held. A server that can't be reached isn't asked again this time.
                 look.unread += "$path/"
-                if (server != null && !e.isAboutTheFolder) look.outOfReach += server
+                if (server != null && e.meansOutOfReach) look.outOfReach += server
                 return
             }
         for (entry in entries) {
@@ -243,34 +243,46 @@ class Library(
     /** Reads a new or changed file: its fingerprint, and the book's details if it's a new book. */
     private suspend fun read(entry: Entry, format: BookFormat, folder: String, look: Look) {
         val server = serverIdOf(entry.path)
+        // A server that stopped answering isn't asked for its other books: each would wait it out.
+        if (server in look.outOfReach) return
         if (server != null && format == BookFormat.Pdf && openPdfs.count.value > 0) {
             // PDFium's lock is the reader's while a PDF is open, so this one waits for it to close.
             look.waitingForPdfs += server
             return
         }
+        var ahead: ReadAhead? = null
         try {
             val opened = files.open(entry.path)
-            val source = if (server == null) opened else ReadAhead(opened)
-            source.use {
-                val fingerprint = Fingerprint.of(it)
-                if (fingerprint !in look.fingerprints) {
-                    val found = BookDetails.read(it, entry.name, format)
-                    checkWholeRead(it)
-                    val hasCover = found.cover?.let { cover -> covers.keep(fingerprint, cover) }
-                    dao.addBook(
-                        bookOf(fingerprint, found.details, format, entry.size, hasCover == true)
-                    )
-                    look.fingerprints += fingerprint
-                    look.new++
-                }
-                dao.putCopy(CopyEntity(entry.path, fingerprint, folder, entry.size, entry.modified))
-            }
+            val source = if (server == null) opened else ReadAhead(opened).also { ahead = it }
+            source.use { addCopy(it, entry, format, folder, look) }
         } catch (_: IOException) {
             // Gone or locked since it was listed, or a server that stopped answering. It's read
             // again next time, and until then it keeps what was known of it.
-        } catch (_: FileSystemException) {
+            if (server != null && ahead?.failure != null) look.outOfReach += server
+        } catch (e: FileSystemException) {
             // Couldn't be opened: the same.
+            if (server != null && e.meansOutOfReach) look.outOfReach += server
         }
+    }
+
+    /** Adds the copy [source] reads, with its book's details if it's a new book. */
+    private suspend fun addCopy(
+        source: Source,
+        entry: Entry,
+        format: BookFormat,
+        folder: String,
+        look: Look,
+    ) {
+        val fingerprint = Fingerprint.of(source)
+        if (fingerprint !in look.fingerprints) {
+            val found = BookDetails.read(source, entry.name, format)
+            checkWholeRead(source)
+            val hasCover = found.cover?.let { cover -> covers.keep(fingerprint, cover) }
+            dao.addBook(bookOf(fingerprint, found.details, format, entry.size, hasCover == true))
+            look.fingerprints += fingerprint
+            look.new++
+        }
+        dao.putCopy(CopyEntity(entry.path, fingerprint, folder, entry.size, entry.modified))
     }
 
     /**
@@ -308,7 +320,7 @@ class Library(
         val unread = mutableSetOf<String>()
         var new = 0
 
-        /** Servers that couldn't be reached, whose other folders aren't tried this time. */
+        /** Servers out of reach or stopped answering, whose other folders and books wait. */
         val outOfReach = mutableSetOf<String>()
 
         /** Servers with PDFs left to read once the reader has closed every PDF. */
@@ -322,9 +334,9 @@ class Library(
     }
 }
 
-/** Whether this is about a folder, rather than its server being out of reach. */
-private val FileSystemException.isAboutTheFolder: Boolean
+/** Whether this means the server is out of reach, rather than being about the file asked for. */
+private val FileSystemException.meansOutOfReach: Boolean
     get() =
-        this is FileSystemException.NotFound ||
-            this is FileSystemException.AccessDenied ||
-            this is FileSystemException.Unreadable
+        this !is FileSystemException.NotFound &&
+            this !is FileSystemException.AccessDenied &&
+            this !is FileSystemException.Unreadable

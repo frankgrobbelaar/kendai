@@ -131,6 +131,34 @@ class ServerLibraryTest {
         }
 
     @Test
+    fun `a server that stops answering while its books are read isn't asked for the rest`() =
+        runTest {
+            val books = listOf("One", "Two", "Three", "More/Four")
+            books.forEach { book("/Books/$it.epub", title = it.substringAfter('/')) }
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            library.lookSoon(setOf("nas")).await()
+            books.forEach {
+                book("/Books/$it.epub", title = it.substringAfter('/') + ", again", modified = 2L)
+            }
+            val before = setOf("One", "Two", "Three", "Four")
+
+            // Gone between listing a folder and opening its first book, then while reading it.
+            for (drop in listOf({ nas.opens = false }, { nas.answers = false })) {
+                drop()
+                nas.asked.clear()
+                library.lookSoon(setOf("nas")).await()
+                assertEquals(1, nas.asked.size)
+                assertEquals(before, library.titles())
+                nas.opens = true
+                nas.answers = true
+            }
+
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(before.map { "$it, again" }.toSet(), library.titles())
+        }
+
+    @Test
     fun `a server's PDF waits until the reader has no PDF open, then joins the library`() =
         runTest {
             nas.put("/Books/Atlas.pdf", "Not really a PDF".toByteArray())

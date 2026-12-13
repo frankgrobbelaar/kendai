@@ -11,8 +11,19 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     /** Whether it answers; one that doesn't is out of reach. */
     @Volatile var reachable = true
 
+    /**
+     * Whether it opens files: one that lists its folders but won't open them dropped in between.
+     */
+    @Volatile var opens = true
+
+    /** Whether the files it opens answer reads, as they don't once it's dropped while reading. */
+    @Volatile var answers = true
+
     /** The folders it's been asked to list so far, in order, whether it answered or not. */
     val listed = CopyOnWriteArrayList<String>()
+
+    /** The files it's been asked to open so far, in order, whether it answered or not. */
+    val asked = CopyOnWriteArrayList<String>()
 
     /** The files opened so far, each as it was read. */
     val opened = CopyOnWriteArrayList<Pair<String, CountingSource>>()
@@ -50,8 +61,12 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     }
 
     override suspend fun open(path: String): Source {
-        if (!reachable) throw FileSystemException.Unreachable(host)
+        asked += path
+        if (!reachable || !opens) throw FileSystemException.Unreachable(host)
         val (bytes, _) = files[path] ?: throw FileSystemException.NotFound(path)
-        return CountingSource(bytes).also { opened += path to it }
+        return CountingSource(bytes).also {
+            it.failing = !answers
+            opened += path to it
+        }
     }
 }

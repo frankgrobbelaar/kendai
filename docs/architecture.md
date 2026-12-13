@@ -656,7 +656,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   it. Folders on a server are looked through when the list is pulled down, when one is opened in
   the folder view (at most every five minutes) and once a new server's folders are chosen; the look
   when kendai opens walks only the device, and leaves every server's books as they were. A server
-  that can't be reached keeps its books, and its other folders aren't tried in the same look.
+  that can't be reached keeps its books, and so does one that stops answering part-way, when a book
+  won't open or a read fails: its other folders and books aren't tried in the same look, as each
+  would wait out the timeout.
 - **Books on a server** are read where they are, through `Source`, a file read from anywhere in it:
   a `FileSource` on the device, and a server's file through `ReadAhead`, which keeps what's read in
   whole 16 KB pages and reads ahead, more each time reads run on, so a book's details take a few
