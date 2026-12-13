@@ -119,10 +119,13 @@ EPUB to AZW3 stays on hold, as above.
   different extensions open in the reader the newest name points to.
 - **Books kept offline from a server that's removed** stay on the phone, out of sight, once its
   books leave the library. Removing the server, or Clean up, should free their room.
-- **A download carried on after its file changed on the server** keeps what it had if the size is
-  the same, so it ends as neither file. Its copy then matches no book in the library, which opens
-  from the server as before, but it takes room. Checking the file's date before carrying on would
-  catch it.
+- **Keeping books offline, the small things**, from the review of slice 4: Pause and Cancel wait
+  for a file to open on a link that's gone bad; a job keeps one `Job.downloaded`, for the book on
+  its way; its progress goes by books, not bytes; Keep offline downloads a book already in the
+  fetch cache again; removing an offline copy doesn't check whether it's open; Back on a server's
+  card walks up the folders it hides; a local error, such as the phone's storage failing, passes a
+  book over rather than stopping the job; and the journal saves its enums by name, so renaming one
+  loses the jobs that use it.
 - **Converting and moving a server's books.** Iteration 8 hides them for books on a server; they
   come once a job can read from and write to a server.
 - **Undo** after removing a library folder, with the Kit's snackbar, when Manage books brings Undo
