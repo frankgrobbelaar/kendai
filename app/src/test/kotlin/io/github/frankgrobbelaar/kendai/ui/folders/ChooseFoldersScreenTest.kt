@@ -96,6 +96,17 @@ class ChooseFoldersScreenTest {
     }
 
     @Test
+    fun `counting the folders in one asks the server what identifies only the one they're in`() {
+        show()
+        compose.waitForText("1 folder")
+        compose.onNodeWithText("Media").performClick()
+
+        compose.waitForText("2 books")
+        compose.waitForText("No books here")
+        assertEquals(listOf("/", "/Media"), app.serverFiles.identified)
+    }
+
+    @Test
     fun `a folder already in the library is ticked, and only folders chosen now are added`() {
         runBlocking { app.container.library.addFolders(listOf("server:nas/Media/Books")) }
         show()

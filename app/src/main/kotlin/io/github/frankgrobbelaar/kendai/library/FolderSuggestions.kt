@@ -38,13 +38,15 @@ class FolderSuggestions(
             .sortedWith(compareByDescending<Suggestion> { it.count.books }.thenBy { it.name })
 
     /**
-     * The books in [path] and the folders inside it. A folder inside that can't be read has none,
-     * but [FileSystemException] says when [path] can't be read, or its server stopped answering.
+     * The books in [path] and the folders inside it, [id] being what identifies it, as
+     * [FileSystem.idOf] says, which its file system is asked if it isn't known. A folder inside
+     * that can't be read has none, but [FileSystemException] says when [path] can't be read, or its
+     * server stopped answering.
      */
-    suspend fun count(path: String): BookCount {
+    suspend fun count(path: String, id: String? = null): BookCount {
         val entries = files.list(path)
         val tally = Tally()
-        tally.add(path, files.idOf(path) ?: pathWithin(path), entries, depth = 0)
+        tally.add(path, id ?: files.idOf(path) ?: pathWithin(path), entries, depth = 0)
         return BookCount(tally.books.size, tally.kinds.singleOrNull(), atLeast = tally.stopped)
     }
 

@@ -770,14 +770,18 @@ own (`FetchedBooks`); "Keep offline" will keep such copies for good.
   it. A server's folders are chosen in kendai's own chooser (`ChooseFoldersScreen`): the folders
   where you are, each counted as it's listed, and, when the folder holds books itself, a first row
   to choose it with everything in it. Counting goes as deep as the library looks, so a folder shows
-  the books the library would find, each once however it's reached and never round a loop, as a walk
-  goes (`Trail`), a folder's own books before the folders in it. On a server it stops past 999 books
-  or 200 folders listed, showing "999+ books", or "Too many folders to count" with none found yet;
-  the device's folders, quick to list, are all counted. Once the server stops answering, the folders
-  still to count aren't asked about. One that can't be looked in says so rather than that it has no
-  books, and a folder that can't be listed says why (`ListingFailure`): the server didn't answer,
-  the folder's gone or locked, the share it's on is gone, or the server turned kendai away as it's
-  set up, which Settings can show. Those the library holds already are ticked and can't be put back
+  the book files the library would find, each once however it's reached and never round a loop, as a
+  walk goes (`Trail`), a folder's own books before the folders in it. It counts files, without
+  reading them, while the library counts a book once however many copies of it there are, by its
+  fingerprint, so the library can find fewer. What identifies each folder shown comes from its
+  listing, or from what identifies the folder it's in, which the server is asked once for each
+  listing rather than once for each folder. On a server it stops past 999 books or 200 folders
+  listed, showing "999+ books", or "Too many folders to count" with none found yet; the device's
+  folders, quick to list, are all counted. Once the server stops answering, the folders still to
+  count aren't asked about. One that can't be looked in says so rather than that it has no books,
+  and a folder that can't be listed says why (`ListingFailure`): the server didn't answer, the
+  folder's gone or locked, the share it's on is gone, or the server turned kendai away as it's set
+  up, which Settings can show. Those the library holds already are ticked and can't be put back
   there, and TalkBack says why, as for those in a folder chosen. It opens after a new server is
   saved, or one moves to a new share, from Choose folders on a server's edit screen, which asks to
   save what's typed first if it would reach the server another way, as the chooser looks at the

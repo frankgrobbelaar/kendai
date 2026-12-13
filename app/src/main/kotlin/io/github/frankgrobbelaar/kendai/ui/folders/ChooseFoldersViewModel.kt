@@ -10,9 +10,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.KendaiApplication
+import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.join
 import io.github.frankgrobbelaar.kendai.files.parentOf
+import io.github.frankgrobbelaar.kendai.files.pathWithin
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.files.serverLocation
 import io.github.frankgrobbelaar.kendai.files.serverPathOf
@@ -218,9 +221,10 @@ class ChooseFoldersViewModel(
             )
         }
         listing = viewModelScope.launch {
-            val entries =
+            val (entries, ids) =
                 try {
-                    files.list(location).filterNot { it.name.startsWith(".") }
+                    val entries = files.list(location).filterNot { it.name.startsWith(".") }
+                    entries to idsOf(location, entries.filter { it.isFolder })
                 } catch (e: FileSystemException) {
                     mutableState.update { it.copy(failure = listingFailureOf(e)) }
                     return@launch
@@ -243,19 +247,31 @@ class ChooseFoldersViewModel(
                     .sortedBy { it.name.lowercase() }
                     .map { FolderChoice(it.path, it.name, Holding.Counting) }
             mutableState.update { it.copy(here = here, folders = folders) }
-            count(folders)
+            count(folders, ids)
         }
     }
 
     /**
-     * Counts the books in [folders] one at a time, each shown as it's known. Once the server stops
-     * answering, the rest aren't asked about, as each would wait out the timeout.
+     * What identifies each of [folders], in the one at [location], to count it from: what its
+     * listing says, or else its path from what identifies the folder it's in, which the server's
+     * asked once, rather than once for each of them.
      */
-    private suspend fun count(folders: List<FolderChoice>) {
+    private suspend fun idsOf(location: String, folders: List<Entry>): Map<String, String> {
+        val inside =
+            if (folders.all { it.id != null }) "" else files.idOf(location) ?: pathWithin(location)
+        return folders.associate { it.path to (it.id ?: join(inside, it.name)) }
+    }
+
+    /**
+     * Counts the books in [folders], known by their [ids], one at a time, each shown as it's known.
+     * Once the server stops answering, the rest aren't asked about, as each would wait out the
+     * timeout.
+     */
+    private suspend fun count(folders: List<FolderChoice>, ids: Map<String, String>) {
         for (folder in folders) {
             val holding =
                 try {
-                    Holding.Books(counter.count(folder.location))
+                    Holding.Books(counter.count(folder.location, ids[folder.location]))
                 } catch (e: FileSystemException) {
                     if (e.meansOutOfReach) {
                         show { it.holding == Holding.Counting }
