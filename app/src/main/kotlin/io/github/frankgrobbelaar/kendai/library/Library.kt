@@ -7,6 +7,8 @@ import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.ReadAhead
 import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.files.join
+import io.github.frankgrobbelaar.kendai.files.pathWithin
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.files.serverLocation
 import java.io.File
@@ -256,8 +258,8 @@ class Library(
     }
 
     /**
-     * Walks the library's folder [folder]. A folder reached again through a link, known by what
-     * identifies it however it's reached, isn't walked again.
+     * Walks the library's folder [folder]. A folder the walk is inside, reached again through a
+     * link, isn't walked again ([Trail]).
      */
     private suspend fun walkFrom(folder: String, look: Look) {
         val server = serverIdOf(folder)
@@ -269,13 +271,14 @@ class Library(
                 if (server != null && e.meansOutOfReach) look.outOfReach += server
                 null
             }
-        walk(folder, id ?: folder, Walking(folder, look), depth = 0)
+        // One its server can't identify is known by its path there, as the folders in it are.
+        walk(folder, id ?: pathWithin(folder), Walking(folder, look), depth = 0)
     }
 
     private suspend fun walk(path: String, id: String, walking: Walking, depth: Int) {
-        // A link can lead back up to a folder it's in: one walked already isn't walked again, and
-        // no walk goes deeper than this.
-        if (depth > DEEPEST || !walking.walked.add(id)) return
+        // A link can lead back up to a folder the walk is inside, which isn't walked again, and no
+        // walk goes deeper than this.
+        if (depth > DEEPEST || id in walking.trail) return
         val look = walking.look
         val server = serverIdOf(path)
         if (server in look.outOfReach) {
@@ -292,14 +295,31 @@ class Library(
                 if (server != null && e.meansOutOfReach) look.outOfReach += server
                 return
             }
+        // A loop the server doesn't show as a link holds what the folder it leads back to does.
+        if (!walking.trail.enter(id, entries)) return
+        try {
+            walkThrough(entries, id, walking, depth)
+        } finally {
+            walking.trail.leave()
+        }
+    }
+
+    /** Walks what the folder known by [id], [depth] folders down, holds: [entries]. */
+    private suspend fun walkThrough(
+        entries: List<Entry>,
+        id: String,
+        walking: Walking,
+        depth: Int,
+    ) {
         for (entry in entries) {
             when {
                 entry.name.startsWith(".") -> Unit
                 entry.isFolder ->
                     if (entry.path != "$storageRoot/Android") {
-                        walk(entry.path, entry.id ?: "$id/${entry.name}", walking, depth + 1)
+                        walk(entry.path, entry.id ?: join(id, entry.name), walking, depth + 1)
                     }
-                else -> BookFormat.of(entry.name)?.let { take(entry, it, walking.folder, look) }
+                else ->
+                    BookFormat.of(entry.name)?.let { take(entry, it, walking.folder, walking.look) }
             }
         }
     }
@@ -400,11 +420,9 @@ class Library(
         )
     }
 
-    /**
-     * A walk through the library's folder [folder] in [look], and the folders it's been through.
-     */
+    /** A walk through the library's folder [folder] in [look], and the folders it's inside. */
     private class Walking(val folder: String, val look: Look) {
-        val walked = mutableSetOf<String>()
+        val trail = Trail()
     }
 
     /** One look's working notes. */

@@ -25,6 +25,10 @@ fun serverIdOf(location: String): String? =
 fun serverPathOf(location: String): String =
     "/" + location.removePrefix(ON_SERVER).substringAfter('/', missingDelimiterValue = "")
 
+/** Where [location] is to the file system it's on: on the device, or on its server. */
+fun pathWithin(location: String): String =
+    if (serverIdOf(location) == null) location else serverPathOf(location)
+
 /** Whether [location] is a server's top folder, `server:<id>`, which is named after the server. */
 fun isServerTop(location: String): Boolean = location.startsWith(ON_SERVER) && '/' !in location
 

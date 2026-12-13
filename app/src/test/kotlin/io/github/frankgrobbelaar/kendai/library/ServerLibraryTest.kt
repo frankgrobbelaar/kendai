@@ -256,6 +256,51 @@ class ServerLibraryTest {
     }
 
     @Test
+    fun `a link back up to the server's top folder is walked through once`() = runTest {
+        book("/Books/Moby-Dick.epub")
+        nas.link("/Books/Again", "/Books")
+        val library = library()
+        library.addFolders(listOf("server:nas"))
+
+        library.lookSoon(setOf("nas")).await()
+
+        assertEquals(setOf("server:nas/Books/Moby-Dick.epub"), library.shelvedPaths())
+    }
+
+    @Test
+    fun `a loop the server doesn't show as a link is walked through once`() = runTest {
+        book("/Books/Moby-Dick.epub")
+        book("/Books/Novels/Typee.epub", title = "Typee")
+        nas.junction("/Books/Novels/Back to Books", "/Books")
+        val library = library()
+        library.addFolders(listOf("server:nas/Books"))
+
+        library.lookSoon(setOf("nas")).await()
+
+        assertEquals(
+            setOf("server:nas/Books/Moby-Dick.epub", "server:nas/Books/Novels/Typee.epub"),
+            library.shelvedPaths(),
+        )
+    }
+
+    @Test
+    fun `a link beside the folder it leads to shelves its books both ways, and keeps them`() =
+        runTest {
+            book("/Books/A/Dune.epub", title = "Dune")
+            nas.link("/Books/0-Dune", "/Books/A")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            val both = setOf("server:nas/Books/A/Dune.epub", "server:nas/Books/0-Dune/Dune.epub")
+
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(both, library.shelvedPaths())
+
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(both, library.shelvedPaths())
+            assertEquals(1, library.countOn("nas").first())
+        }
+
+    @Test
     fun `a link to a folder elsewhere is followed`() = runTest {
         book("/Elsewhere/Typee.epub", title = "Typee")
         nas.link("/Books/Typee", "/Elsewhere")

@@ -50,6 +50,9 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     /** The links on it, each to the folder it leads to. */
     private val links = ConcurrentHashMap<String, String>()
 
+    /** The junctions on it, each to the folder it leads to. */
+    private val junctions = ConcurrentHashMap<String, String>()
+
     /**
      * Makes a link at [path] to the folder at [target], which it lists as a folder, as SFTP does.
      */
@@ -58,15 +61,28 @@ class FakeServer(private val host: String = "nas") : FileSystem {
         folder(parentOf(path))
     }
 
-    /** Where [path] really is, with every link on the way followed. */
-    private fun real(path: String): String {
+    /**
+     * Makes a junction at [path] to the folder at [target]: a loop the server doesn't show as a
+     * link, as a Windows junction or a bind mount. It lists it as a plain folder, and knows what's
+     * through it by the path it's reached by.
+     */
+    fun junction(path: String, target: String) {
+        junctions[path] = target
+        folder(parentOf(path))
+    }
+
+    /**
+     * Where [path] really is, with every link on the way followed, and every junction too unless
+     * it's [named], as the server names what's through one.
+     */
+    private fun real(path: String, named: Boolean = false): String {
+        val ways = if (named) links else links + junctions
         var real = path
         repeat(LINKS_FOLLOWED) {
-            val link =
-                links.keys
-                    .filter { real == it || real.startsWith("$it/") }
-                    .maxByOrNull { it.length } ?: return real
-            real = links.getValue(link) + real.removePrefix(link)
+            val way =
+                ways.keys.filter { real == it || real.startsWith("$it/") }.maxByOrNull { it.length }
+                    ?: return real
+            real = ways.getValue(way) + real.removePrefix(way)
         }
         return real
     }
@@ -95,7 +111,9 @@ class FakeServer(private val host: String = "nas") : FileSystem {
         failureListing(path, real)?.let { throw it }
         val inside = { entry: String -> entry != real && parentOf(entry).ifEmpty { "/" } == real }
         val folderEntries =
-            folders.filter(inside).map { Entry(nameOf(it), join(path, nameOf(it)), true, 0, 0) } +
+            (folders.filter(inside) + junctions.keys.filter(inside)).map {
+                Entry(nameOf(it), join(path, nameOf(it)), true, 0, 0)
+            } +
                 links.keys.filter(inside).map {
                     Entry(nameOf(it), join(path, nameOf(it)), true, 0, 0, id = real(it))
                 }
@@ -108,9 +126,8 @@ class FakeServer(private val host: String = "nas") : FileSystem {
 
     override suspend fun idOf(path: String): String {
         identified += path
-        val real = real(path)
-        failureListing(path, real)?.let { throw it }
-        return real
+        failureListing(path, real(path))?.let { throw it }
+        return real(path, named = true)
     }
 
     /** What listing [path], really at [real], fails with, if it does. */

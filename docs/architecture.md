@@ -658,29 +658,35 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   their iterations land. Each version of the schema is kept in `app/schemas`, so later ones can be
   migrated to.
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
-  when the list is pulled down, skipping hidden folders and the storage's `Android` folder, and going
-  at most 32 folders deep. A link can lead back up to a folder it's in, so each walk keeps the
-  folders it's been through by what identifies them however they're reached (`FileSystem.idOf`,
-  `Entry.id`), and doesn't go through one twice: an SMB server's file id, as Samba lists a link to a
-  folder as the folder, or an SFTP server's real path, asked only of the walk's top folder and of
-  links. SFTP follows a link to a folder, and leaves out one that leads nowhere or that kendai may
-  not follow, rather than failing its folder (`sftpEntryOf`); a link to a file is the file. One
-  look runs at a time; asking during one queues one more, so a folder added meanwhile is never
-  missed. A file whose size and modified time haven't changed isn't read again, a gone one is
-  dropped, and a folder that can't be read, such as an SD card taken out, keeps what was found in
-  it. Folders on a server are looked through when the list is pulled down, when one is opened in
-  the folder view (at most every five minutes) and once a new server's folders are chosen; the look
-  when kendai opens walks only the device, and leaves every server's books as they were. A server
-  that can't be reached keeps its books, and so does one that stops answering part-way, when a book
-  won't open or the connection's lost reading one (`ConnectionLost`, which a server's file throws
-  only for the connection dropping, being reset or timing out, as `smbIo` and `sftpIo` sort them;
-  once it's lost, `ReadAhead` asks nothing more of the server, each later read failing the same way,
-  and it notes one lost as the file closes too): its other folders and books aren't tried in the
-  same look, as each would wait out the timeout. A file that won't read, as a locked or damaged one,
-  or one sshj loses track of, is only that file's failure: nothing read of it is kept, the books
-  after it are read, and it's tried again next look. A look that fails any other way, as a bug would
-  make it, is logged, and Home's snackbar says kendai couldn't finish looking through the server, or
-  for books, with Try again, until a look through the servers it was looking at finishes
+  when the list is pulled down, skipping hidden folders and the storage's `Android` folder, and
+  going at most 32 folders deep. A link can lead back up to a folder it's in, so a walk keeps the
+  folders it's inside, from its top down to where it is (`Trail`), each by what identifies it
+  however it's reached (`FileSystem.idOf`, `Entry.id`), and doesn't go into one of them again: an
+  SMB server's file id, as Samba lists a link to a folder as the folder, or an SFTP server's real
+  path, asked only of the walk's top folder and of links, the folders in each known by their path
+  from it. A loop a server doesn't show as a link, as a Windows junction or a bind mount, has a new
+  path and no id each time round, so a folder holding exactly what one the walk is inside holds,
+  each entry's name, size and date alike, is that folder reached again, unless it holds only one
+  entry: nested folders of one name, each holding only the next, can be alike, and hold no books. A
+  folder reached two ways that aren't a loop, as through a link beside it, is walked both ways, and
+  its books are in both places. SFTP follows a link to a folder, and leaves out one that leads
+  nowhere or that kendai may not follow, rather than failing its folder (`sftpEntryOf`); a link to a
+  file is the file. One look runs at a time; asking during one queues one more, so a folder added
+  meanwhile is never missed. A file whose size and modified time haven't changed isn't read again, a
+  gone one is dropped, and a folder that can't be read, such as an SD card taken out, keeps what was
+  found in it. Folders on a server are looked through when the list is pulled down, when one is
+  opened in the folder view (at most every five minutes) and once a new server's folders are chosen;
+  the look when kendai opens walks only the device, and leaves every server's books as they were. A
+  server that can't be reached keeps its books, and so does one that stops answering part-way, when
+  a book won't open or the connection's lost reading one (`ConnectionLost`, which a server's file
+  throws only for the connection dropping, being reset or timing out, as `smbIo` and `sftpIo` sort
+  them; once it's lost, `ReadAhead` asks nothing more of the server, each later read failing the
+  same way, and it notes one lost as the file closes too): its other folders and books aren't tried
+  in the same look, as each would wait out the timeout. A file that won't read, as a locked or
+  damaged one, or one sshj loses track of, is only that file's failure: nothing read of it is kept,
+  the books after it are read, and it's tried again next look. A look that fails any other way, as a
+  bug would make it, is logged, and Home's snackbar says kendai couldn't finish looking through the
+  server, or for books, with Try again, until a look through the servers it was looking at finishes
   (`Library.failed`); it still answers those waiting for it, and the next one runs.
 - **Books on a server** are read where they are, through `Source`, a file read from anywhere in it:
   a `FileSource` on the device, and a server's file through `ReadAhead`, which keeps what's read in
