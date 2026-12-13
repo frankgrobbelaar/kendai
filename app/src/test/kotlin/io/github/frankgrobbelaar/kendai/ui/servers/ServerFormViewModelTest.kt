@@ -286,6 +286,24 @@ class ServerFormViewModelTest {
     }
 
     @Test
+    fun `an edited server is looked through again, so what was wrong with it goes`() = runTest {
+        val adding = form(Server.Kind.Smb)
+        adding.fillSmb()
+        adding.connect()
+        assertTrue(adding.state.value.done)
+        // A new server's folders aren't chosen yet, so there's nothing on it to look through.
+        assertEquals(emptyList<String>(), library.looked)
+
+        val saved = servers.all.first().single()
+        val editing = form(Server.Kind.Smb, serverId = saved.id)
+        editing.setPassword("another-password")
+        editing.connect()
+
+        assertTrue(editing.state.value.done)
+        assertEquals(listOf(saved.id), library.looked)
+    }
+
+    @Test
     fun `editing, the form knows when what's typed would reach the server another way`() = runTest {
         servers.save(sftpServer(), Secret(password = "test-password"))
         val form = form(Server.Kind.Sftp, serverId = "seedbox")

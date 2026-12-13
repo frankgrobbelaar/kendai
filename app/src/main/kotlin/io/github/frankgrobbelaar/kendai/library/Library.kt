@@ -182,6 +182,11 @@ class Library(
         )
     }
 
+    /** Looks through the server with [serverId] soon, as how kendai reaches it has changed. */
+    override fun lookThrough(serverId: String) {
+        lookSoon(setOf(serverId))
+    }
+
     /**
      * Takes every folder on the server with [serverId] out of the library, as when the server is
      * removed. Its books' places, bookmarks and highlights stay, should they turn up again.

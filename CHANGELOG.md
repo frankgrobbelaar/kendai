@@ -16,8 +16,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   changed meanwhile starts over.
 - A server out of reach has a dot on its tab in the library's folder view, and the tab says why, as
   the reader does: it didn't answer, turned kendai away, or its key changed. Try again looks
-  through it again, showing that it's looking, Edit server opens its details, and its books kept
-  offline are listed below, ready to open or to choose.
+  through it again, showing that it's looking, Edit server opens its details, saving them looks
+  through it again, and its books kept offline are listed below, ready to open or to choose.
 - A book coming from its server to be opened keeps coming when you switch away from kendai, with its
   progress in a notification that takes you back to it.
 - A server's book whose name is longer than Android allows, as a long Japanese title on a Windows

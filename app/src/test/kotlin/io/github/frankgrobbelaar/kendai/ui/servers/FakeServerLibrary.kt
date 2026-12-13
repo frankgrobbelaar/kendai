@@ -9,10 +9,15 @@ class FakeServerLibrary(
     var held: ServerLibrary.Held = ServerLibrary.Held(folders = 0, books = 0, leaving = 0)
 ) : ServerLibrary {
     val removed = mutableListOf<String>()
+    val looked = mutableListOf<String>()
 
     override suspend fun heldOn(serverId: String) = held
 
     override suspend fun removeServer(serverId: String) {
         removed += serverId
+    }
+
+    override fun lookThrough(serverId: String) {
+        looked += serverId
     }
 }

@@ -303,8 +303,7 @@ class ServerFormViewModel(
                     check.check(server, secret)
                     // A check can't be stopped part-way: one that was cancelled may still finish.
                     ensureActive()
-                    if (newShare) library.removeServer(server.id)
-                    servers.save(server, secret)
+                    save(server, secret, edited = before != null, newShare = newShare)
                     _state.update {
                         val next = !it.editing || newShare || thenChoose
                         it.copy(done = true, toChoose = if (next) server.id else null)
@@ -348,6 +347,17 @@ class ServerFormViewModel(
         pinned = Pinned(trust.key, trust.host, trust.port)
         _state.update { it.copy(step = ServerFormUiState.Step.Filling) }
         connect()
+    }
+
+    /**
+     * Saves [server] with its [secret]. On a [newShare], its folders leave the library first; else,
+     * [edited], it's looked through again, so what was wrong with it, such as a refused login,
+     * isn't said once it's put right.
+     */
+    private suspend fun save(server: Server, secret: Secret, edited: Boolean, newShare: Boolean) {
+        if (newShare) library.removeServer(server.id)
+        servers.save(server, secret)
+        if (edited && !newShare) library.lookThrough(server.id)
     }
 
     /** Stops connecting, or turns down the key or the new share, and goes back to the fields. */
