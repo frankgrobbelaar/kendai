@@ -4,8 +4,6 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
@@ -27,6 +25,7 @@ import io.github.frankgrobbelaar.kendai.speech.GuideSentence
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
 import io.github.frankgrobbelaar.kendai.speech.SpokenGuide
+import io.github.frankgrobbelaar.kendai.ui.Readers
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import java.io.File
@@ -75,7 +74,7 @@ class GuideReadAloudTest {
     /** The guides' reads, which a test can hold. */
     private val reads = HeldReads()
     private val guides by lazy { Guides(File(folder.root, "guides"), io = reads) }
-    private val readers = ViewModelStore()
+    private val readers = Readers()
     private var opened = 0
 
     @Before
@@ -100,7 +99,7 @@ class GuideReadAloudTest {
         try {
             body()
         } finally {
-            readers.clear()
+            readers.leave()
         }
     }
 
@@ -139,8 +138,7 @@ class GuideReadAloudTest {
                 )
             }
         }
-        return ViewModelProvider.create(readers, factory)[
-                "reader ${++opened}", GuideViewModel::class]
+        return readers.open("reader ${++opened}", factory, GuideViewModel::class)
     }
 
     private suspend fun GuideViewModel.reading() =
@@ -514,7 +512,7 @@ class GuideReadAloudTest {
         reader.reading()
         startReading(reader)
 
-        readers.clear()
+        readers.leave()
 
         assertNull(readAloud.speech.value)
     }

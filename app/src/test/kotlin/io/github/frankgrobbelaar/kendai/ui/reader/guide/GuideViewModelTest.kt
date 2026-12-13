@@ -1,9 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.guide
 
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
@@ -23,13 +20,13 @@ import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.toGuidePlace
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
+import io.github.frankgrobbelaar.kendai.ui.Readers
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchProgress
 import io.github.frankgrobbelaar.kendai.ui.reader.excerptOf
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -62,7 +59,7 @@ class GuideViewModelTest {
     private lateinit var marks: Marks
     private val settings = KendaiSettings(MemoryStore())
     private val guides by lazy { Guides(File(folder.root, "guides")) }
-    private val readers = ViewModelStore()
+    private val readers = Readers()
     private var opened = 0
 
     private val starfall = SampleGuides.starfall()
@@ -91,7 +88,7 @@ class GuideViewModelTest {
         try {
             body()
         } finally {
-            readers.clear()
+            readers.leave()
         }
     }
 
@@ -137,8 +134,7 @@ class GuideViewModelTest {
                 )
             }
         }
-        return ViewModelProvider.create(readers, factory)[
-                "reader ${++opened}", GuideViewModel::class]
+        return readers.open("reader ${++opened}", factory, GuideViewModel::class)
     }
 
     private suspend fun GuideViewModel.reading() =
@@ -205,7 +201,7 @@ class GuideViewModelTest {
 
         reader.onMove(place, shown = 120..150)
 
-        readers.clear()
+        readers.leave()
         savedSoon { places.of("fingerprint") != null }
         val again = reader(file).reading()
         assertEquals(place, again.start)
@@ -254,7 +250,7 @@ class GuideViewModelTest {
         reader.onMove(GuidePlace(line = archive), shown = archive..archive + 3)
 
         reader.bookmark()
-        readers.clear()
+        readers.leave()
 
         val marked = marks.bookmarks("fingerprint").first { it.isNotEmpty() }
         assertEquals(archive, marked.single().locator.toGuidePlace()?.line)
@@ -465,10 +461,8 @@ class GuideViewModelTest {
         readingTest {
             val reader = reader(hugeFile())
             reader.state.first { it !is GuideUiState.Opening || (it.done ?: 0f) > 0f }
-            val reading = reader.viewModelScope.coroutineContext.job
 
-            readers.clear()
-            reading.join()
+            readers.leave()
 
             assertFalse(File(folder.root, "guides/fingerprint.index").exists())
         }
