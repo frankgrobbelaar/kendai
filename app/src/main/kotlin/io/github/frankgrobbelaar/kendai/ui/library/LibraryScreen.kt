@@ -512,12 +512,10 @@ private fun ServerOffer(servers: ServerActions, modifier: Modifier = Modifier) {
             .padding(start = 16.dp, top = 16.dp, end = 10.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        Row(Modifier.padding(end = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.size(40.dp).background(colors.primaryContainer, WashiCorners.Tile),
+                Modifier.size(40.dp)
+                    .background(colors.primaryContainer, MaterialTheme.shapes.small),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -527,20 +525,22 @@ private fun ServerOffer(servers: ServerActions, modifier: Modifier = Modifier) {
                     modifier = Modifier.size(22.dp),
                 )
             }
-            Text(
-                text = stringResource(R.string.server_offer_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontSize = 18.sp,
-                modifier = Modifier.semantics { heading() },
-            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.server_offer_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = 18.sp,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = stringResource(R.string.server_offer_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontSize = 14.sp,
+                    color = colors.onSurfaceVariant,
+                )
+            }
         }
-        Text(
-            text = stringResource(R.string.server_offer_body),
-            style = MaterialTheme.typography.bodyMedium,
-            fontSize = 14.sp,
-            color = colors.onSurfaceVariant,
-        )
-        Row(Modifier.align(Alignment.End)) {
+        Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             LinkButton(
                 text = stringResource(R.string.server_offer_not_now),
                 onClick = servers.onDecline,

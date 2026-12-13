@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
@@ -131,6 +134,18 @@ class LibraryScreenTest {
 
         compose.onNodeWithText("Book ${BOOKS / 2 - 1}").assertIsDisplayed()
         compose.onNodeWithText(OFFER).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the offer's words sit beside its icon, as on the board`() {
+        show({ LibraryUiState(recent = emptyList(), offerServer = true) })
+
+        val title =
+            compose.onNode(hasText("Add a server") and hasClickAction().not()).getBoundsInRoot()
+        val body = compose.onNodeWithText(OFFER).getBoundsInRoot()
+
+        assertEquals(title.left, body.left)
+        assertTrue(body.top < title.top + 40.dp)
     }
 
     @Test
