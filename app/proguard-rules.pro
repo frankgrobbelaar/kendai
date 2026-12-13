@@ -1,18 +1,21 @@
 # R8 rules for kendai's release build. Libraries that need keep rules get them here, with a line on
-# why. These come from tansu, which uses the same server libraries.
+# why. These began as tansu's, which uses the same server libraries.
 
 # BouncyCastle's JCA provider registers its algorithms by class name, and sshj and smbj look them up
-# through it, so R8 can't see which ones are used.
--keep class org.bouncycastle.** { *; }
+# through it, so R8 can't see which ones are used. Only the provider is kept whole: the rest of
+# BouncyCastle stays as far as the provider and the libraries reach it in code.
+-keep class org.bouncycastle.jcajce.provider.** { *; }
+-keep class org.bouncycastle.jce.provider.** { *; }
 -dontwarn org.bouncycastle.**
 
-# sshj builds its ciphers, MACs, key exchanges and key formats from factories found by name;
-# ed25519 comes from the EdDSA library the same way.
--keep class net.schmizz.sshj.** { *; }
--keep class com.hierynomus.sshj.** { *; }
--keep class net.i2p.crypto.eddsa.** { *; }
+# sshj looks this up by name to learn whether it can decrypt passphrase-protected PEM keys.
+-keep class org.bouncycastle.openssl.PEMDecryptor
 
-# smbj wires its connection with an event bus (mbassador) that finds handlers by annotation.
+# sshj builds its ciphers, MACs, key exchanges and key formats from factories found by name.
+-keep class net.schmizz.sshj.** { *; }
+
+# smbj wires its connection with an event bus (mbassador) that finds handlers by annotation. This
+# keeps sshj's own com.hierynomus.sshj classes too.
 -keep class com.hierynomus.** { *; }
 -keep class net.engio.mbassy.** { *; }
 

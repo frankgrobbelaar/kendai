@@ -108,8 +108,6 @@ EPUB to AZW3 stays on hold, as above.
 - **Recently added's See all**, in iteration 9.
 - **Converting and moving a server's books.** Iteration 8 hides them for books on a server; they
   come once a job can read from and write to a server.
-- **A smaller APK.** The SMB and SFTP libraries bring BouncyCastle, kept whole for now; narrower
-  keep rules could save a few MB.
 - **Undo** after removing a library folder, with the Kit's snackbar, when Manage books brings Undo
   in iteration 10. Adding the folder again brings its books back meanwhile.
 - **E-ink, the rest of the way:** Material's own motion (the sheets rising, pull to refresh)

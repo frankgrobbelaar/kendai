@@ -1356,7 +1356,9 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
   the trusted kind first, as OpenSSH does for a host it knows, so a server that adds a newer kind
   of key, as an upgrade or `ssh-keygen -A` can, still sends the one trusted. Changing the host or
   port forgets the pinned key. Android's own BouncyCastle is replaced by the whole one when kendai
-  starts, for SSH's key exchanges.
+  starts, for SSH's key exchanges. Its provider names each algorithm's class as a string, so R8
+  keeps the provider whole, and the class sshj looks up by name to know it can decrypt an old PEM
+  key; the rest of BouncyCastle shrinks to what they use (`proguard-rules.pro`).
 - **SMB shares:** a share that isn't there is answered with the shares the server has, asked for
   over its `srvsvc` pipe (`Srvsvc`), to pick from. A share the server has but won't open says so.
 - **The home network:** on Android 17, Connect asks for local network access first, whatever the
