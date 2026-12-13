@@ -5,6 +5,13 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Keep offline, in the actions sheet for books on a server, one or many: kendai downloads them as a
+  job, saying how far it's got and how long is left in Jobs and in a notification, with Pause and
+  Cancel, and carries on when kendai is left. A download paused, broken off or stopped with kendai
+  carries on where it was. Books kept offline open without a connection, from kendai's own files,
+  which Android doesn't clear, until Remove the offline copy frees their room. A book that's gone
+  from the server is passed over; a server out of reach stops the job, saying so, and Try again
+  carries on.
 - A server's book whose name is longer than Android allows, as a long Japanese title on a Windows
   share can be, opens: its copy's name is cut short, keeping its extension. Cancelling a book while
   its server is slow to answer stops it there, without making room for it or connecting again; two

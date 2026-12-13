@@ -13,6 +13,7 @@ import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.SortBy
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.isServerTop
 import io.github.frankgrobbelaar.kendai.files.parentOf
@@ -77,6 +78,8 @@ data class LibraryUiState(
     val chosen: List<BookItem> = emptyList(),
     /** What the chosen books can be converted into, and which of them can. */
     val conversions: List<Conversion> = emptyList(),
+    /** What Keep offline can do with the chosen books on servers. */
+    val offline: OfflineChoice = OfflineChoice(),
     /** Whether Home offers to add a server: there's none yet, and the offer wasn't turned down. */
     val offerServer: Boolean = false,
     /** A server just added, with the books found on it so far, or null. */
@@ -152,6 +155,8 @@ class LibraryViewModel(
     private val jobs: Jobs,
     servers: Servers,
     private val saved: SavedStateHandle,
+    /** The books kept offline. */
+    private val offline: FetchedBooks,
     compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     // No list until the servers are read, so Home doesn't offer to add one while they are.
@@ -173,6 +178,13 @@ class LibraryViewModel(
                 places,
                 places.find { it.serverId == id } ?: places.firstOrNull() ?: Place.Device,
             )
+        }
+
+    // The books kept offline, and those on their way in a job keeping them, by their fingerprints.
+    private val keeping =
+        combine(offline.fingerprints, jobs.all) { kept, all ->
+            val coming = all.filter { it.keepsOffline && it.active }.flatMap { it.left }
+            kept to coming.mapTo(HashSet()) { it.fingerprint }
         }
 
     private val recent =
@@ -275,6 +287,7 @@ class LibraryViewModel(
                 state.copy(offerServer = offer, added = added, lookFailed = failed)
             }
             .combine(placed) { state, placed -> state.copy(places = placed.places) }
+            .combine(keeping) { state, (kept, coming) -> state.withOffline(kept, coming) }
             .flowOn(compute)
             .stateIn(
                 viewModelScope,
@@ -367,6 +380,31 @@ class LibraryViewModel(
 
     fun clearSelection() {
         choose(emptyList())
+    }
+
+    /**
+     * Keeps the chosen books on servers that aren't kept yet offline, as a job for each server, and
+     * stops choosing.
+     */
+    fun keepOffline() {
+        val state = state.value
+        val names =
+            state.places.filterIsInstance<Place.OnServer>().associate { it.serverId to it.name }
+        val byServer = state.offline.keep.groupBy { serverIdOf(it.path).orEmpty() }
+        clearSelection()
+        viewModelScope.launch {
+            byServer.forEach { (serverId, books) ->
+                val asked = books.map { JobBook(it.path, it.title, it.fingerprint, it.size) }
+                jobs.keepOffline(asked, from = names[serverId].orEmpty())
+            }
+        }
+    }
+
+    /** Frees the room the chosen books kept offline take, and stops choosing. */
+    fun freeOffline() {
+        val books = state.value.offline.free
+        clearSelection()
+        viewModelScope.launch { books.forEach { offline.remove(it.fingerprint) } }
     }
 
     /** Converts the chosen books that can become [into], as a job, and stops choosing. */
@@ -485,6 +523,7 @@ class LibraryViewModel(
                     storageAccess = container.storageAccess,
                     jobs = container.jobs,
                     servers = container.servers,
+                    offline = container.offline,
                     saved = createSavedStateHandle(),
                 )
             }
@@ -516,6 +555,32 @@ internal fun LibraryUiState.choosing(
         selected = chosen.mapTo(mutableSetOf()) { it.path },
         chosen = chosen,
         conversions = conversions,
+    )
+}
+
+/**
+ * What Keep offline can do with the chosen books on servers: [keep] those not kept or on their way
+ * yet, on the [servers] with these names, or [free] the room of those kept.
+ */
+@Immutable
+data class OfflineChoice(
+    val keep: List<BookItem> = emptyList(),
+    val servers: List<String> = emptyList(),
+    val free: List<BookItem> = emptyList(),
+)
+
+/**
+ * This state with what Keep offline can do with the chosen books, each once, as the books with
+ * these fingerprints are [kept] offline or [coming], in a job keeping them.
+ */
+internal fun LibraryUiState.withOffline(kept: Set<String>, coming: Set<String>): LibraryUiState {
+    if (chosen.isEmpty()) return this
+    val onServers = chosen.filter { serverIdOf(it.path) != null }.distinctBy { it.fingerprint }
+    val keep = onServers.filter { it.fingerprint !in kept && it.fingerprint !in coming }
+    val names = places.filterIsInstance<Place.OnServer>().associate { it.serverId to it.name }
+    val servers = keep.mapNotNull { serverIdOf(it.path) }.distinct().map { names[it].orEmpty() }
+    return copy(
+        offline = OfflineChoice(keep, servers, free = onServers.filter { it.fingerprint in kept })
     )
 }
 

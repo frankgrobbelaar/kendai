@@ -160,8 +160,8 @@ EPUB to AZW3 stays on hold, as above.
   with polish.
 - **Time left in a chapter** is estimated from Readium's pages, about a thousand characters each,
   read at an average pace. Learning each reader's own pace can come with polish.
-- **The actions sheet** only offers converting for now; adding to a group, marking finished,
-  favourites, hiding, details, renaming, moving, keeping offline, sharing and deleting join it
+- **The actions sheet** only offers keeping offline and converting for now; adding to a group,
+  marking finished, favourites, hiding, details, renaming, moving, sharing and deleting join it
   with their iterations, and the selecting bar's group and finished buttons with them.
 - **A pull that finds a folder or book sorting before the first one on the screen** adds it above,
   out of sight, since the list keeps its first item where it was. Scrolling up shows it. Polish.

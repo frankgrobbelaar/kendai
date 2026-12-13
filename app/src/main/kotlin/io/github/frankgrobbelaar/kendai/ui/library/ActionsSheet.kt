@@ -28,14 +28,18 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 
 /**
  * What can be done with the chosen [books], as on the design's Every action board: one sheet for
- * one book or many, split by what each action touches. For now that's converting them, under Files;
- * kendai's own records come with groups, statuses and favourites.
+ * one book or many, split by what each action touches. For now that's keeping them offline, or
+ * freeing their room again, and converting them, under Files; kendai's own records come with
+ * groups, statuses and favourites.
  */
 @Composable
 fun ActionsSheet(
     books: List<BookItem>,
     conversions: List<Conversion>,
+    offline: OfflineChoice,
     onConvert: (BookFormat) -> Unit,
+    onKeepOffline: () -> Unit,
+    onFreeOffline: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -62,7 +66,7 @@ fun ActionsSheet(
                     name = stringResource(R.string.actions_files),
                     note = stringResource(R.string.actions_files_body),
                 )
-                if (conversions.isEmpty()) {
+                if (conversions.isEmpty() && offline.keep.isEmpty() && offline.free.isEmpty()) {
                     Text(
                         text = stringResource(R.string.actions_none),
                         style = MaterialTheme.typography.bodyMedium,
@@ -70,6 +74,7 @@ fun ActionsSheet(
                         modifier = Modifier.padding(vertical = 8.dp),
                     )
                 }
+                OfflineActions(offline, onKeep = onKeepOffline, onFree = onFreeOffline)
                 conversions.forEach { conversion ->
                     Action(
                         icon = KendaiIcons.Convert,
@@ -79,6 +84,34 @@ fun ActionsSheet(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Keep offline for the chosen books not kept yet, and freeing the room of those kept. */
+@Composable
+private fun OfflineActions(
+    offline: OfflineChoice,
+    onKeep: () -> Unit,
+    onFree: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        if (offline.keep.isNotEmpty()) {
+            Action(
+                icon = KendaiIcons.KeepOffline,
+                label = stringResource(R.string.action_keep_offline),
+                detail = keepingDetail(offline),
+                onClick = onKeep,
+            )
+        }
+        if (offline.free.isNotEmpty()) {
+            Action(
+                icon = KendaiIcons.Close,
+                label = pluralStringResource(R.plurals.action_free_offline, offline.free.size),
+                detail = sizeLabel(offline.free.sumOf { it.size }),
+                onClick = onFree,
+            )
         }
     }
 }
@@ -150,6 +183,21 @@ private fun namesOf(books: List<BookItem>): String =
             pluralStringResource(R.plurals.actions_many, more, books[0].title, books[1].title, more)
         }
     }
+
+/** "2 on NAS", or "3 on 2 servers": the books Keep offline would keep, and where they are. */
+@Composable
+private fun keepingDetail(offline: OfflineChoice): String {
+    val count = offline.keep.size
+    return offline.servers.singleOrNull()?.let {
+        pluralStringResource(R.plurals.action_keep_offline_on, count, count, it)
+    }
+        ?: pluralStringResource(
+            R.plurals.action_keep_offline_servers,
+            count,
+            count,
+            offline.servers.size,
+        )
+}
 
 /** "1 FB2 book", or how many books when they're in different formats. */
 @Composable

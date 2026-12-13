@@ -697,6 +697,20 @@
     </plurals>
     <string name="actions_files">Files</string>
     <string name="actions_files_body">Asks before changing them</string>
+    <string name="action_keep_offline">Keep offline</string>
+    <!-- "2 on NAS": how many of the chosen books Keep offline keeps, and their server. -->
+    <plurals name="action_keep_offline_on">
+        <item quantity="one">%1$d on %2$s</item>
+        <item quantity="other">%1$d on %2$s</item>
+    </plurals>
+    <plurals name="action_keep_offline_servers">
+        <item quantity="one">%1$d on %2$d servers</item>
+        <item quantity="other">%1$d on %2$d servers</item>
+    </plurals>
+    <plurals name="action_free_offline">
+        <item quantity="one">Remove the offline copy</item>
+        <item quantity="other">Remove the offline copies</item>
+    </plurals>
     <string name="action_convert">Convert to %s</string>
     <plurals name="action_convert_detail">
         <item quantity="one">%1$d %2$s book</item>

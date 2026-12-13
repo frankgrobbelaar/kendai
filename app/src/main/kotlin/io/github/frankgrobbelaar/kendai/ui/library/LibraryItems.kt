@@ -33,6 +33,8 @@ data class BookItem(
     /** A plain-text guide's first lines, for its drawn cover. */
     val excerpt: String,
     val addedAt: Long,
+    /** Its file's size, in bytes. */
+    val size: Long = 0,
 )
 
 /** Where the library's folders are: the device, or a server, each a tab in the folder view. */
@@ -178,6 +180,7 @@ internal fun itemOf(shelved: ShelvedBook, coverOf: (String) -> File, where: Stri
         kind = book.kind,
         excerpt = book.excerpt,
         addedAt = book.addedAt,
+        size = book.size,
     )
 }
 

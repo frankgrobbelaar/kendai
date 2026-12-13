@@ -838,7 +838,10 @@ its own Navigation 3 back stack, saved with the state of its screens and ViewMod
 from a place, such as Settings › Reading defaults, covers the bar or rail; back from a place's first
 screen goes to the library. The folder view's tab and way down are the library screen's own state,
 so back goes up a folder before it leaves. A long press on a book starts choosing books, held in the
-library's view model; while choosing, Back stops choosing first.
+library's view model; while choosing, Back stops choosing first. The actions sheet offers what suits
+the books chosen: Keep offline for those on servers that aren't kept or on their way yet, a job for
+each server; Remove the offline copy for those kept, at once, as the server keeps the book; and
+converting.
 
 The keyboard resizes the window rather than panning it (`adjustResize`), so a screen with a text
 field makes room for it: the server forms pad for the keyboard, and the reader's search keeps to the

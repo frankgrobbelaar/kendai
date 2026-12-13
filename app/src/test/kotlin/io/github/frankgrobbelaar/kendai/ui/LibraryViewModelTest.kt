@@ -12,6 +12,8 @@ import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
+import io.github.frankgrobbelaar.kendai.jobs.Job
+import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Covers
@@ -29,6 +31,7 @@ import io.github.frankgrobbelaar.kendai.ui.library.LibraryUiState
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryView
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
 import io.github.frankgrobbelaar.kendai.ui.library.LookFailed
+import io.github.frankgrobbelaar.kendai.ui.library.OfflineChoice
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
@@ -143,6 +146,7 @@ class LibraryViewModelTest {
                 jobs = jobs,
                 servers = servers,
                 saved = SavedStateHandle(),
+                offline = offline,
                 // On the test's scheduler, so none of its queries outlives the test's database.
                 compute = StandardTestDispatcher(testScheduler),
             )
@@ -445,6 +449,47 @@ class LibraryViewModelTest {
             val job = jobs.all.first { it.isNotEmpty() }.single()
             assertEquals(listOf(valley.path), job.books.map { it.path })
             assertEquals(BookFormat.Epub, job.into)
+        }
+
+    @Test
+    fun `the server books chosen are kept offline as a job, and their room freed again`() =
+        runTest {
+            servers.save(nas, Secret())
+            onNas("/Comics/Nemo.epub", "Little Nemo")
+            val screen = libraryScreen()
+            library.addFolders(listOf("server:nas/Comics"))
+            library.lookSoon(setOf("nas")).await()
+            val recent =
+                screen.state
+                    .first { state -> state.recent.orEmpty().any { it.title == "Little Nemo" } }
+                    .recent
+                    .orEmpty()
+            val nemo = recent.single { it.title == "Little Nemo" }
+            val moby = recent.single { it.title == "Moby-Dick" }
+
+            screen.toggle(nemo)
+            screen.toggle(moby)
+            val choosing = screen.state.first { it.selected.size == 2 && it.places.size == 2 }
+            assertEquals(
+                OfflineChoice(keep = listOf(nemo), servers = listOf("NAS")),
+                choosing.offline,
+            )
+            screen.keepOffline()
+
+            assertEquals(OfflineChoice(), screen.state.first { it.selected.isEmpty() }.offline)
+            val job = jobs.all.first { all -> all.any { it.status == Job.Status.Saved } }.single()
+            assertEquals(
+                listOf(JobBook(nemo.path, nemo.title, nemo.fingerprint, nemo.size)),
+                job.books,
+            )
+            assertEquals("NAS", job.from)
+            assertEquals(setOf(nemo.fingerprint), offline.fingerprints.value)
+
+            screen.toggle(nemo)
+            val kept = screen.state.first { it.selected.size == 1 }.offline
+            assertEquals(OfflineChoice(free = listOf(nemo)), kept)
+            screen.freeOffline()
+            offline.fingerprints.first { it.isEmpty() }
         }
 
     @Test

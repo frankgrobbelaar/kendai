@@ -18,7 +18,10 @@ object KendaiIcons {
         )
     }
 
-    val Jobs: ImageVector by lazy { line("jobs", "M12 4v10M8 10l4 4 4-4M5 19.5h14") }
+    val Jobs: ImageVector by lazy { line("jobs", DOWN) }
+
+    /** Keep offline, drawn as the Jobs tab is: an arrow down onto the phone. */
+    val KeepOffline: ImageVector by lazy { line("keep-offline", DOWN) }
 
     val Folder: ImageVector by lazy {
         line(
@@ -218,6 +221,8 @@ object KendaiIcons {
         )
     }
 }
+
+private const val DOWN = "M12 4v10M8 10l4 4 4-4M5 19.5h14"
 
 private const val NAS = "M4.5 4.5h15v6h-15zM4.5 13.5h15v6h-15zM8 7.5h.01M8 16.5h.01"
 

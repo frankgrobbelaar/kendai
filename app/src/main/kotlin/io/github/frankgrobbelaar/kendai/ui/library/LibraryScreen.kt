@@ -125,9 +125,7 @@ fun LibraryRoute(
     }
     // While choosing books, Back stops choosing first.
     BackHandler(enabled = state.selected.isNotEmpty(), onBack = viewModel::clearSelection)
-    // A job says how it's going in a notification, which Android asks about the first time.
-    val askToNotify =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val notifying = rememberAskToNotify()
     LibraryScreen(
         state = state,
         onView = viewModel::show,
@@ -152,17 +150,37 @@ fun LibraryRoute(
                 onShowLookFailed = viewModel::showLookFailed,
             ),
         onConvert = { into ->
+            notifying()
+            viewModel.convert(into)
+        },
+        modifier = modifier,
+        onKeepOffline = {
+            notifying()
+            viewModel.keepOffline()
+        },
+        onFreeOffline = viewModel::freeOffline,
+    )
+}
+
+/**
+ * Asks Android to let kendai notify, unless it does already: a job says how it's going in a
+ * notification, which Android asks about the first time.
+ */
+@Composable
+private fun rememberAskToNotify(): () -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    return remember(context, launcher) {
+        {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val notify = Manifest.permission.POST_NOTIFICATIONS
                 val granted = PackageManager.PERMISSION_GRANTED
                 if (ContextCompat.checkSelfPermission(context, notify) != granted) {
-                    askToNotify.launch(notify)
+                    launcher.launch(notify)
                 }
             }
-            viewModel.convert(into)
-        },
-        modifier = modifier,
-    )
+        }
+    }
 }
 
 /**
@@ -188,6 +206,8 @@ fun LibraryScreen(
     onConvert: (BookFormat) -> Unit,
     modifier: Modifier = Modifier,
     servers: ServerActions = ServerActions({}, {}, {}, {}, {}, {}),
+    onKeepOffline: () -> Unit = {},
+    onFreeOffline: () -> Unit = {},
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
     var acting by rememberSaveable { mutableStateOf(false) }
@@ -228,9 +248,18 @@ fun LibraryScreen(
         ActionsSheet(
             books = state.chosen,
             conversions = state.conversions,
+            offline = state.offline,
             onConvert = {
                 acting = false
                 onConvert(it)
+            },
+            onKeepOffline = {
+                acting = false
+                onKeepOffline()
+            },
+            onFreeOffline = {
+                acting = false
+                onFreeOffline()
             },
             onDismiss = { acting = false },
         )
