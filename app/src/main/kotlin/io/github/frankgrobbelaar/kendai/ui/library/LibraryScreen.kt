@@ -149,7 +149,7 @@ fun LibraryRoute(
                 onDismissAdded = viewModel::dismissAdded,
                 onViewAdded = viewModel::viewAdded,
                 onRetryLook = viewModel::retryLook,
-                onDismissLookFailed = viewModel::dismissLookFailed,
+                onShowLookFailed = viewModel::showLookFailed,
             ),
         onConvert = { into ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -487,7 +487,8 @@ private fun Home(
 
 /**
  * What can be done about servers from the library: add one, or not now, the one added, and a look
- * that couldn't finish.
+ * that couldn't finish, which is said for as many milliseconds as [onShowLookFailed] is told as it
+ * first shows.
  */
 class ServerActions(
     val onAdd: () -> Unit,
@@ -495,7 +496,7 @@ class ServerActions(
     val onDismissAdded: () -> Unit,
     val onViewAdded: () -> Unit,
     val onRetryLook: () -> Unit,
-    val onDismissLookFailed: () -> Unit,
+    val onShowLookFailed: (millis: Long) -> Unit,
 )
 
 /**
@@ -569,7 +570,7 @@ private fun LookSnackbar(
             LookFailedSnackbar(
                 failed = failed,
                 onRetry = servers.onRetryLook,
-                onDismiss = servers.onDismissLookFailed,
+                onShow = servers.onShowLookFailed,
                 modifier = modifier,
             )
         added != null ->
@@ -628,20 +629,20 @@ private const val LOOK_FAILED_MILLIS = 10_000L
 
 /**
  * Says what went wrong looking for books, with Try again: a look that couldn't finish, or a server
- * out of reach, as the design's board 10.3 words it. It goes after a while, longer if the phone's
- * accessibility settings ask for more time to act.
+ * out of reach, as the design's board 10.3 words it. It's said for a while, longer if the phone's
+ * accessibility settings ask for more time to act, from when it first shows, as [onShow] is told.
  */
 @Composable
 private fun LookFailedSnackbar(
     failed: LookFailed,
     onRetry: () -> Unit,
-    onDismiss: () -> Unit,
+    onShow: (millis: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val dismiss by rememberUpdatedState(onDismiss)
+    val show by rememberUpdatedState(onShow)
     val accessibility = LocalAccessibilityManager.current
     LaunchedEffect(failed) {
-        delay(
+        show(
             accessibility?.calculateRecommendedTimeoutMillis(
                 LOOK_FAILED_MILLIS,
                 containsIcons = false,
@@ -649,7 +650,6 @@ private fun LookFailedSnackbar(
                 containsControls = true,
             ) ?: LOOK_FAILED_MILLIS
         )
-        dismiss()
     }
     val text =
         when (failed) {

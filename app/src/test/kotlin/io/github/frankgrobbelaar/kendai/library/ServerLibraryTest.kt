@@ -156,15 +156,15 @@ class ServerLibraryTest {
             nas.reachable = false
 
             library.lookSoon(setOf("nas")).await()
-            assertEquals(setOf("nas"), library.outOfReach.value)
+            assertEquals(setOf("nas"), library.looks.value.outOfReach)
             assertEquals(setOf("server:nas/Books/Moby-Dick.epub"), library.shelvedPaths())
             // A look at the device alone doesn't say it's back.
             library.lookSoon().await()
-            assertEquals(setOf("nas"), library.outOfReach.value)
+            assertEquals(setOf("nas"), library.looks.value.outOfReach)
 
             nas.reachable = true
             library.lookSoon(setOf("nas")).await()
-            assertEquals(emptySet<String>(), library.outOfReach.value)
+            assertEquals(emptySet<String>(), library.looks.value.outOfReach)
         }
 
     @Test
@@ -175,14 +175,14 @@ class ServerLibraryTest {
             library.addFolders(listOf("server:nas/Books"))
             nas.reachable = false
             library.lookSoon(setOf("nas")).await()
-            assertEquals(setOf("nas"), library.outOfReach.value)
+            assertEquals(setOf("nas"), library.looks.value.outOfReach)
 
             library.removeFolder("server:nas/Books")
-            assertEquals(emptySet<String>(), library.outOfReach.value)
+            assertEquals(emptySet<String>(), library.looks.value.outOfReach)
 
             // Nor once the look that follows is done.
             library.lookSoon().await()
-            assertEquals(emptySet<String>(), library.outOfReach.value)
+            assertEquals(emptySet<String>(), library.looks.value.outOfReach)
         }
 
     @Test
@@ -202,7 +202,7 @@ class ServerLibraryTest {
             library.lookSoon().await()
 
             assertEquals(listOf("/Books"), nas.listed)
-            assertEquals(emptySet<String>(), library.outOfReach.value)
+            assertEquals(emptySet<String>(), library.looks.value.outOfReach)
         }
 
     @Test
@@ -427,15 +427,15 @@ class ServerLibraryTest {
             library.addFolders(listOf("server:nas/Books"))
 
             library.lookSoon(setOf("nas")).await()
-            assertEquals(FailedLook(setOf("nas")), library.failed.value)
+            assertEquals(FailedLook(setOf("nas")), library.looks.value.failed)
             // A look at the device alone doesn't clear the server's failure.
             library.lookSoon().await()
-            assertEquals(FailedLook(setOf("nas")), library.failed.value)
+            assertEquals(FailedLook(setOf("nas")), library.looks.value.failed)
 
             broken = false
             library.lookSoon(setOf("nas")).await()
             assertEquals(setOf("Moby-Dick"), library.titles())
-            assertNull(library.failed.value)
+            assertNull(library.looks.value.failed)
             // The library dealt with it: nothing was left for the scope to report.
             assertEquals(emptyList<Throwable>(), reported)
         }
@@ -448,12 +448,12 @@ class ServerLibraryTest {
             library.addFolders(listOf("server:nas/Books"))
             nas.bug = IllegalStateException("A bug")
             library.lookSoon(setOf("nas")).await()
-            assertEquals(FailedLook(setOf("nas")), library.failed.value)
+            assertEquals(FailedLook(setOf("nas")), library.looks.value.failed)
 
             library.removeServer("nas")
             library.lookSoon().await()
 
-            assertNull(library.failed.value)
+            assertNull(library.looks.value.failed)
         }
 
     @Test
@@ -465,7 +465,7 @@ class ServerLibraryTest {
 
         library.lookSoon(setOf("nas")).await()
 
-        assertEquals(FailedLook(setOf("nas")), library.failed.value)
+        assertEquals(FailedLook(setOf("nas")), library.looks.value.failed)
         assertTrue(ShadowLog.getLogsForTag("Kendai").any { it.throwable is CancellationException })
     }
 
@@ -477,12 +477,12 @@ class ServerLibraryTest {
             library.addFolders(listOf("server:nas/Books"))
             nas.bug = IllegalStateException("A bug")
             library.lookSoon(setOf("nas")).await()
-            assertEquals(FailedLook(setOf("nas")), library.failed.value)
+            assertEquals(FailedLook(setOf("nas")), library.looks.value.failed)
             nas.bug = null
             val failedWhenDone = mutableListOf<FailedLook?>()
             backgroundScope.launch(Dispatchers.Unconfined) {
-                library.finding.drop(1).collect {
-                    if (it == null) failedWhenDone += library.failed.value
+                library.looks.drop(1).collect {
+                    if (it.finding == null) failedWhenDone += it.failed
                 }
             }
 

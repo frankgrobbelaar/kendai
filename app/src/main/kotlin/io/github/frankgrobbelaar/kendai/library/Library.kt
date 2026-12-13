@@ -26,14 +26,29 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** How far a look for books has got: files found so far, and how many of them are new books. */
 data class Finding(val found: Int, val new: Int)
+
+/** How looking for books is going: the look under way, and what went wrong with those before. */
+data class Looks(
+    /** The look for books under way, or null when there's none. */
+    val finding: Finding? = null,
+    /** The look that couldn't finish, until one through the servers it was looking at does. */
+    val failed: FailedLook? = null,
+    /**
+     * The servers the last look through each found out of reach, or stopped answering, until a look
+     * reaches it.
+     */
+    val outOfReach: Set<String> = emptySet(),
+)
 
 /**
  * The library: the folders it holds, on the device and on servers, the books found in them, and
@@ -63,10 +78,16 @@ class Library(
 
     val shelved: Flow<List<ShelvedBook>> = dao.shelved()
 
-    private val looking = MutableStateFlow<Finding?>(null)
+    private val state = MutableStateFlow(Looks())
+
+    /**
+     * How looking for books is going: the look under way and how those before it went change
+     * together, so a look is never seen done with what went wrong before it.
+     */
+    val looks: StateFlow<Looks> = state.asStateFlow()
 
     /** The look for books under way, or null when there's none. */
-    val finding: StateFlow<Finding?> = looking.asStateFlow()
+    val finding: Flow<Finding?> = looks.map { it.finding }.distinctUntilChanged()
 
     // Asking while a look is under way queues one more, however often it's asked: it may have
     // started before a folder was added. It looks at every server any of the asks named.
@@ -76,19 +97,6 @@ class Library(
 
     /** When a look at each server last finished. */
     private val looked = mutableMapOf<String, Long>()
-
-    private val failure = MutableStateFlow<FailedLook?>(null)
-
-    /** The look that couldn't finish, until one through the servers it was looking at does. */
-    val failed: StateFlow<FailedLook?> = failure.asStateFlow()
-
-    private val unreached = MutableStateFlow(emptySet<String>())
-
-    /**
-     * The servers the last look through each found out of reach, or stopped answering, until a look
-     * reaches it.
-     */
-    val outOfReach: StateFlow<Set<String>> = unreached.asStateFlow()
 
     /** The servers whose PDFs waited for the reader to close its own. */
     private val pdfsWaiting = MutableStateFlow(emptySet<String>())
@@ -104,13 +112,16 @@ class Library(
                             serversAsked.clear()
                         }
                     }
-                // A look that fails says so: it still answers those waiting for it, and the next
-                // one runs. How it went is noted before it's done, so it's never done with what
-                // went wrong before it.
+                // Under way from here, before the database is read. A look that fails says so: it
+                // still answers those waiting for it, and the next one runs. How it went is noted
+                // as it's done, in the same change, so it's never done with what went wrong before
+                // it.
+                state.update { it.copy(finding = Finding(0, 0)) }
                 try {
                     note(look(servers), servers)
                 } finally {
-                    looking.value = null
+                    // Done, even as kendai closes.
+                    state.update { it.copy(finding = null) }
                 }
                 answered.forEach { it.complete(Unit) }
             }
@@ -187,8 +198,9 @@ class Library(
      */
     private suspend fun forgetUnheld() {
         val held = withContext(io) { serversOf(dao.folderList()) }
-        failure.update { it?.within(held) }
-        unreached.update { it intersect held }
+        state.update {
+            it.copy(failed = it.failed?.within(held), outOfReach = it.outOfReach intersect held)
+        }
     }
 
     /**
@@ -235,31 +247,37 @@ class Library(
         }
 
     /**
-     * Notes how the [look] through [servers] went, null if it couldn't finish. One that finished
-     * clears a failure it covered every server of, and says which servers it couldn't reach, until
-     * a look does; one that didn't is a failure, with whatever failed before it. Neither is said of
-     * a server the library holds none of the folders of, as there's nothing on it to look through.
+     * Notes how the [look] through [servers] went, null if it couldn't finish, and that it's done.
+     * One that finished clears a failure it covered every server of, and says which servers it
+     * couldn't reach, until a look does; one that didn't is a failure, with whatever failed before
+     * it. Neither is said of a server the library holds none of the folders of, as there's nothing
+     * on it to look through.
      */
     private fun note(look: Look?, servers: Set<String>) {
         if (look == null) {
-            failure.update { failed -> FailedLook(servers + failed?.servers.orEmpty()) }
+            state.update {
+                it.copy(finding = null, failed = FailedLook(servers + it.failed?.servers.orEmpty()))
+            }
             return
         }
         // One found out of reach is looked through again as soon as one of its folders is opened.
         synchronized(waiting) {
             servers.forEach { if (it in look.outOfReach) looked -= it else looked[it] = clock() }
         }
-        failure.update { failed ->
-            failed?.within(look.held)?.takeUnless { servers.containsAll(it.servers) }
+        state.update { looks ->
+            Looks(
+                finding = null,
+                failed =
+                    looks.failed?.within(look.held)?.takeUnless { servers.containsAll(it.servers) },
+                outOfReach = (looks.outOfReach - servers + look.outOfReach) intersect look.held,
+            )
         }
-        unreached.update { (it - servers + look.outOfReach) intersect look.held }
     }
 
     private suspend fun lookThrough(servers: Set<String>): Look {
         val known = dao.copies().associateBy { it.path }
         val folders = dao.folderList()
         val look = Look(known, dao.wholeFingerprints().toMutableSet(), serversOf(folders))
-        looking.value = Finding(0, 0)
         for (folder in folders) {
             val server = serverIdOf(folder)
             if (server == null || server in servers) {
@@ -356,7 +374,7 @@ class Library(
             // Found through a folder that took the place of the one it was found in before.
             copy.folder != folder -> dao.putCopy(copy.copy(folder = folder))
         }
-        looking.value = Finding(look.seen.size, look.new)
+        state.update { it.copy(finding = Finding(look.seen.size, look.new)) }
     }
 
     /** Reads a new or changed file: its fingerprint, and the book's details if it's a new book. */

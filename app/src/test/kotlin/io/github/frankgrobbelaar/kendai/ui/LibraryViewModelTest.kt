@@ -24,20 +24,24 @@ import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.ui.library.Conversion
+import io.github.frankgrobbelaar.kendai.ui.library.LibraryUiState
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryView
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
 import io.github.frankgrobbelaar.kendai.ui.library.LookFailed
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -50,7 +54,8 @@ import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class LibraryViewModelTest {
-    @get:Rule val main = MainDispatcherRule()
+    // Queued, as the main thread is on a device, so what the screen sees in between shows.
+    @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
     @get:Rule val folder = TemporaryFolder()
 
     private lateinit var database: LibraryDatabase
@@ -63,6 +68,8 @@ class LibraryViewModelTest {
     private val nasFiles = FakeServer()
     private val nas =
         Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
+    private val box =
+        Server(id = "box", name = "Box", kind = Server.Kind.Sftp, host = "box", port = 22)
 
     private val root
         get() = folder.root.toPath().invariantSeparatorsPathString
@@ -241,7 +248,11 @@ class LibraryViewModelTest {
             assertEquals(LookFailed.Unfinished("NAS"), failed.lookFailed)
             nasFiles.bug = null
             screen.retryLook()
+            // Not said while Try again's look is on its way, nor once it's finished.
             screen.state.first { it.lookFailed == null }
+            library.lookSoon().await()
+            delay(1)
+            assertNull(screen.state.value.lookFailed)
             assertTrue(library.shelved.first().any { it.book.title == "Little Nemo" })
         }
 
@@ -262,7 +273,8 @@ class LibraryViewModelTest {
             assertEquals(LookFailed.OutOfReach("NAS"), failed.lookFailed)
             assertTrue(library.shelved.first().any { it.book.title == "Little Nemo" })
             // Once it's been said a while, it's said again only when asked, as by a pull.
-            screen.dismissLookFailed()
+            screen.showLookFailed(10_000)
+            delay(10_001)
             screen.state.first { it.lookFailed == null }
             screen.refresh()
             screen.state.first { it.lookFailed != null && !it.refreshing }
@@ -272,6 +284,107 @@ class LibraryViewModelTest {
             screen.state.first { it.lookFailed == null }
             assertTrue(library.shelved.first().any { it.book.title == "Little Nemo" })
         }
+
+    /** A screen with NAS's folder in the library, which a pull has found out of reach. */
+    private suspend fun TestScope.nasOutOfReach(): LibraryViewModel {
+        servers.save(nas, Secret())
+        onNas("/Comics/Nemo.epub", "Little Nemo")
+        val screen = libraryScreen()
+        library.addFolders(listOf("server:nas/Comics"))
+        screen.state.first { it.places.size == 2 }
+        nasFiles.reachable = false
+        screen.refresh()
+        screen.state.first { it.lookFailed != null && !it.refreshing }
+        return screen
+    }
+
+    @Test
+    fun `what went wrong isn't shown once a look that puts it right is done`() = runTest {
+        val screen = nasOutOfReach()
+        val seen = mutableListOf<LibraryUiState>()
+        backgroundScope.launch { screen.state.collect { seen += it } }
+        yield()
+
+        nasFiles.reachable = true
+        library.lookSoon(setOf("nas")).await()
+        screen.state.first { it.finding == null && it.lookFailed == null }
+
+        val done = seen.dropWhile { it.finding == null }.filter { it.finding == null }
+        assertTrue(done.isNotEmpty())
+        assertEquals(listOf<LookFailed?>(null), done.map { it.lookFailed }.distinct())
+    }
+
+    @Test
+    fun `what went wrong and was said isn't shown again as a pull starts`() = runTest {
+        val screen = nasOutOfReach()
+        screen.showLookFailed(10_000)
+        delay(10_001)
+        screen.state.first { it.lookFailed == null }
+        val shown = mutableListOf<LookFailed>()
+        backgroundScope.launch {
+            screen.state.collect { state ->
+                if (state.finding == null) state.lookFailed?.let { shown += it }
+            }
+        }
+        yield()
+        nasFiles.reachable = true
+
+        screen.refresh()
+        library.lookSoon().await()
+        screen.state.first { !it.refreshing }
+        yield()
+
+        assertEquals(emptyList<LookFailed>(), shown)
+    }
+
+    @Test
+    fun `once said, what went wrong isn't said again by a look or a new name, but is once it changes`() =
+        runTest {
+            val screen = nasOutOfReach()
+            screen.showLookFailed(10_000)
+            delay(10_001)
+            screen.state.first { it.lookFailed == null }
+
+            library.lookSoon(setOf("nas")).await()
+            servers.save(nas.copy(name = "Attic"), Secret())
+            screen.state.first { Place.OnServer("nas", "Attic") in it.places }
+            delay(1)
+            assertNull(screen.state.value.lookFailed)
+
+            // A second server out of reach is something new wrong.
+            servers.save(box, Secret())
+            library.addFolders(listOf("server:box/Novels"))
+            library.lookSoon(setOf("nas", "box")).await()
+            val both = screen.state.first { it.lookFailed != null }.lookFailed
+            assertEquals(LookFailed.OutOfReach(server = null, count = 2), both)
+        }
+
+    @Test
+    fun `what went wrong is said for its time from when it shows, however the screen turns`() =
+        runTest {
+            val screen = nasOutOfReach()
+
+            screen.showLookFailed(10_000)
+            delay(6_000)
+            // Shown again, as the screen turns.
+            screen.showLookFailed(10_000)
+            delay(3_000)
+            assertNotNull(screen.state.value.lookFailed)
+            delay(1_001)
+            assertNull(screen.state.value.lookFailed)
+        }
+
+    @Test
+    fun `a look starting cuts short what went wrong being said`() = runTest {
+        val screen = nasOutOfReach()
+        screen.showLookFailed(10_000)
+        delay(1_000)
+
+        library.lookSoon(setOf("nas")).await()
+        delay(1)
+
+        assertNull(screen.state.value.lookFailed)
+    }
 
     @Test
     fun `View on a server just added shows its tab`() = runTest {

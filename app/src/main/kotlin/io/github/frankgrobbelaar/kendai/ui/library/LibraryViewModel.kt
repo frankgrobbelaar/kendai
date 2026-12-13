@@ -23,11 +23,15 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.FailedLook
 import io.github.frankgrobbelaar.kendai.library.Finding
 import io.github.frankgrobbelaar.kendai.library.Library
+import io.github.frankgrobbelaar.kendai.library.Looks
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,9 +41,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** The library's ways in, as its chips show them. Groups, Authors and Series come later. */
@@ -77,7 +81,7 @@ data class LibraryUiState(
     val offerServer: Boolean = false,
     /** A server just added, with the books found on it so far, or null. */
     val added: ServerAdded? = null,
-    /** What went wrong looking for books, or null. */
+    /** What went wrong looking for books, while it's said, or null. */
     val lookFailed: LookFailed? = null,
     /** Where the library's folders are, a tab each in the folder view. */
     val places: List<Place> = emptyList(),
@@ -109,27 +113,29 @@ sealed interface LookFailed {
 }
 
 /**
+ * What went wrong looking for books, by what it's about: the servers by id, so a server renamed
+ * isn't something new.
+ */
+private data class Wrong(val failed: FailedLook?, val outOfReach: Set<String>)
+
+/** What went wrong in [looks], or null if nothing did. */
+private fun wrongOf(looks: Looks): Wrong? =
+    if (looks.failed == null && looks.outOfReach.isEmpty()) null
+    else Wrong(looks.failed, looks.outOfReach)
+
+/**
  * What went wrong looking for books, as Home says it: a look that couldn't finish, named after its
  * server if it was looking through one, or else those of the [servers] a look couldn't reach.
  */
-private fun lookFailedOf(
-    failed: FailedLook?,
-    unreached: Set<String>,
-    servers: List<Server>,
-): LookFailed? =
-    servers
-        .filter { it.id in unreached }
-        .let { reachless ->
-            when {
-                failed != null ->
-                    LookFailed.Unfinished(
-                        servers.find { it.id == failed.servers.singleOrNull() }?.name
-                    )
-                reachless.isNotEmpty() ->
-                    LookFailed.OutOfReach(reachless.singleOrNull()?.name, reachless.size)
-                else -> null
-            }
-        }
+private fun lookFailedOf(wrong: Wrong, servers: List<Server>): LookFailed? {
+    val failed = wrong.failed
+    if (failed != null) {
+        return LookFailed.Unfinished(servers.find { it.id == failed.servers.singleOrNull() }?.name)
+    }
+    val reachless = servers.filter { it.id in wrong.outOfReach }
+    return if (reachless.isEmpty()) null
+    else LookFailed.OutOfReach(reachless.singleOrNull()?.name, reachless.size)
+}
 
 /** The [places] the folder view has a tab for, and the one [shown]. */
 private class Placed(val places: List<Place>, val shown: Place)
@@ -187,18 +193,33 @@ class LibraryViewModel(
             }
         }
 
-    // What went wrong that's been said a while: it isn't said again until a look is asked for, or
-    // it's put right and goes wrong again.
-    private val said = MutableStateFlow<LookFailed?>(null)
+    // What went wrong that's been said: it isn't said again until it's put right and something
+    // goes wrong, or a pull or Try again asks. Held here, so the screen turning doesn't say it
+    // again.
+    private val heard = MutableStateFlow<Wrong?>(null)
 
-    // What went wrong looking for books, until a look puts it right.
-    private val wentWrong =
-        combine(library.failed, library.outOfReach, serverList, ::lookFailedOf)
-            .onEach { if (it == null) said.value = null }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    // Whether what was heard is still being said, for the snackbar's time from when it first
+    // showed, which a look starting cuts short, as the look may put it right.
+    private val saying = MutableStateFlow(false)
+    private var sayingFor: Job? = null
 
+    // How many looks a pull or Try again asked for are on their way. What went wrong isn't said
+    // until they're done, then it's said again if it's still wrong.
+    private val asking = MutableStateFlow(0)
+
+    // What went wrong, from the same look as the state's progress, so a look is never shown done
+    // with what went wrong before it.
     private val lookFailed =
-        combine(wentWrong, said) { wrong, shown -> wrong.takeIf { it != shown } }
+        combine(library.looks, serverList, heard, saying, asking) {
+            looks,
+            servers,
+            heard,
+            saying,
+            asking ->
+            val wrong = wrongOf(looks)
+            val said = looks.finding == null && asking == 0 && (wrong != heard || saying)
+            if (wrong != null && said) lookFailedOf(wrong, servers) else null
+        }
 
     private val offerServer =
         combine(serverList, settings.choices) { servers, choices ->
@@ -264,6 +285,13 @@ class LibraryViewModel(
     init {
         // Kendai looks for new, changed and gone books each time it opens.
         library.lookSoon()
+        viewModelScope.launch {
+            library.looks.collect { looks ->
+                if (looks.finding != null) stopSaying()
+                // Whatever goes wrong next is something new.
+                if (wrongOf(looks) == null) heard.value = null
+            }
+        }
     }
 
     fun show(view: LibraryView) {
@@ -369,25 +397,60 @@ class LibraryViewModel(
      * out of reach.
      */
     fun retryLook() {
-        said.value = null
-        library.lookSoon(library.failed.value?.servers.orEmpty() + library.outOfReach.value)
+        val looks = library.looks.value
+        ask(looks.failed?.servers.orEmpty() + looks.outOfReach)
     }
 
-    /** Stops saying what went wrong, once it's been said a while, until a look is asked for. */
-    fun dismissLookFailed() {
-        said.value = wentWrong.value
+    /**
+     * Says what went wrong for [millis] from when the snackbar first shows it. Shown again as the
+     * screen turns, it's said for the time it has left.
+     */
+    fun showLookFailed(millis: Long) {
+        val wrong = wrongOf(library.looks.value) ?: return
+        if (wrong == heard.value && saying.value) return
+        sayingFor?.cancel()
+        // Still said as it's heard.
+        saying.value = true
+        heard.value = wrong
+        sayingFor = viewModelScope.launch {
+            delay(millis)
+            saying.value = false
+        }
     }
 
     /** Looks for books again, as a pull on the list asks, saying how it went. */
     fun refresh() {
-        said.value = null
         refreshing.value = true
         // A pull looks through the servers too, unlike a look when kendai opens.
-        val servers = roots.value.mapNotNull(::serverIdOf).toSet()
+        val asked = ask(roots.value.mapNotNull(::serverIdOf).toSet())
         viewModelScope.launch {
-            library.lookSoon(servers).await()
+            asked.await()
             refreshing.value = false
         }
+    }
+
+    /**
+     * Looks through the device and [servers], as a pull or Try again asks. What went wrong isn't
+     * said meanwhile, then it's said again if it's still wrong.
+     */
+    private fun ask(servers: Set<String>): Deferred<Unit> {
+        stopSaying()
+        asking.update { it + 1 }
+        val look = library.lookSoon(servers)
+        viewModelScope.launch {
+            try {
+                look.await()
+            } finally {
+                heard.value = null
+                asking.update { it - 1 }
+            }
+        }
+        return look
+    }
+
+    private fun stopSaying() {
+        sayingFor?.cancel()
+        saying.value = false
     }
 
     /** Whether kendai can still read the device, as Android's settings may have changed it. */

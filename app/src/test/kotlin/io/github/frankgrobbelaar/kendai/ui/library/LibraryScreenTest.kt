@@ -203,22 +203,18 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun `a server out of reach is said, with Try again, and goes after a while`() {
+    fun `a server out of reach is said, with Try again, for as long as the phone's settings ask`() {
         var retried = false
-        var dismissed = false
+        var saidFor: Long? = null
         show(
             { LibraryUiState(lookFailed = LookFailed.OutOfReach("NAS")) },
-            servers = ServerActions({}, {}, {}, {}, { retried = true }, { dismissed = true }),
+            servers = ServerActions({}, {}, {}, {}, { retried = true }, { saidFor = it }),
         )
-        compose.mainClock.autoAdvance = false
 
         compose.onNodeWithContentDescription("Can't reach NAS").assertExists()
+        assertEquals(10_000L, saidFor)
         compose.onNodeWithText("Try again").performClick()
         assertTrue(retried)
-        compose.mainClock.advanceTimeBy(9_000)
-        assertFalse(dismissed)
-        compose.mainClock.advanceTimeBy(2_000)
-        assertTrue(dismissed)
     }
 
     @Test

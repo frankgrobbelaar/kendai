@@ -708,14 +708,17 @@ own (`FetchedBooks`); "Keep offline" will keep such copies for good.
   the books after it are read, and it's tried again next look. A look that fails any other way, as a
   bug would make it, or that something cuts short from within, is logged, and Home's snackbar says
   kendai couldn't finish looking through the server, or for books, with Try again, until a look
-  through the servers it was looking at finishes (`Library.failed`); it still answers those waiting
-  for it, and the next one runs. One that leaves a server out of reach says so the same way, "Can't
-  reach NAS", as the design's board 10.3 words it, until a look reaches it (`Library.outOfReach`).
-  Neither is said of a server once the library holds none of its folders, as there's nothing on it
-  to look through.
-  How a look went is noted before it's done, so Home never shows it done with what went wrong
-  before. The snackbar goes after ten seconds, longer if the phone's accessibility settings ask, and
-  isn't said again until what went wrong changes, the list is pulled down or Try again is tapped.
+  through the servers it was looking at finishes; it still answers those waiting for it, and the
+  next one runs. One that leaves a server out of reach says so the same way, "Can't
+  reach NAS", as the design's board 10.3 words it, until a look reaches it. Neither is said of a
+  server once the library holds none of its folders, as there's nothing on it to look through. A
+  look's progress and how the looks went are one state (`Library.looks`), which changes as one, so
+  Home never shows a look done with what went wrong before it; a look is under way from when it's
+  picked up, before the database is read. The snackbar is said for ten seconds from when it first
+  shows, longer if the phone's accessibility settings ask, timed by the screen's ViewModel, so the
+  screen turning doesn't add to it, and a look starting cuts it short. Once it's gone, it isn't said
+  again until what went wrong changes (a server renamed is the same thing), or the list is pulled
+  down or Try again is tapped, which hide it until their look is done.
 - **Books on a server** are read where they are, through `Source`, a file read from anywhere in it:
   a `FileSource` on the device, and a server's file through `ReadAhead`, which keeps what's read in
   whole 16 KB pages and reads a page at a miss, then twice as much each time reads run on, so a
