@@ -180,3 +180,8 @@ EPUB to AZW3 stays on hold, as above.
   after the one it was reading, until it has read the first sentence where it jumped: Readium's
   speech reader can say the sentence it read on to after the jump is made. A PDF tells that one
   apart by the turn in each sentence's id, which a book's own pages don't have. Polish.
+- **A jump made while paused, after the voice failed on the last sentence,** still shows that the
+  voice stopped until Play, as Readium's speech reader says nothing of a jump made while paused
+  until it plays. Polish.
+- **Play pressed while Readium's speech reader is still parsing a jump's target** can start its
+  first sentence twice. Polish.
