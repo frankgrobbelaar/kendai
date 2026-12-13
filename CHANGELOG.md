@@ -5,6 +5,12 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- A server's book whose name is longer than Android allows, as a long Japanese title on a Windows
+  share can be, opens: its copy's name is cut short, keeping its extension. Cancelling a book while
+  its server is slow to answer stops it there, without making room for it or connecting again; two
+  books fetched at once make room for each other; and a server removed while one of its books is on
+  its way says so.
+
 ## 0.15.0 - 2026-12-13
 
 Servers: books from a NAS or another computer.

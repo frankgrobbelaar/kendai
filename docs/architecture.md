@@ -37,14 +37,16 @@ server. A device file is opened where it is. A server's file is fetched first, i
 own (`FetchedBooks`); "Keep offline" will keep such copies for good.
 
 - **Where the copies are:** in kendai's cache folder, out of other apps' reach, one folder for each
-  fingerprint, holding the copy under its file's own name, which the readers go by. The cache,
+  fingerprint, holding the copy under its file's own name, which the readers go by, cut if need be
+  to the 255 bytes a name can take on Android, keeping its extension. The cache,
   as every copy can be fetched again: Android takes the space back when the phone runs short,
   clearing kendai's cache in Android's settings empties it, and it's never backed up. Books kept
   offline will need a folder Android leaves alone.
-- **Never half a file:** a copy is written to a partial file, named after this run of kendai,
-  synced to the disk and moved into its fingerprint's folder only once it's whole, so a partial
-  file never opens. A fetch called off, or that fails, deletes its partial file. One left by a run
-  Android stopped is cleared at the next start, which leaves its own run's alone.
+- **Never half a file:** a copy is written to a partial file, named after this run of kendai, as
+  long as the file from the start, synced to the disk and moved into its fingerprint's folder only
+  once it's whole, so a partial file never opens. A fetch called off, or that fails, deletes its
+  partial file; one called off is stopped before it makes room, sets any aside or connects again.
+  One left by a run Android stopped is cleared at the next start, which leaves its own run's alone.
 - **Fast:** the file is read through as a stream (`Source.inputStream`), each of its bytes asked
   for once. From an SFTP server, sshj keeps sixteen 32 KB requests in flight ahead of what's read,
   to the file's end: asked for a stretch that ends sooner, its last requests run past the end, and
@@ -54,8 +56,9 @@ own (`FetchedBooks`); "Keep offline" will keep such copies for good.
 - **A dropped connection** is made again, and the fetch carries on from the byte it got to, for as
   long as each new connection gets somewhere: two in a row that get nowhere fail it. Every call
   has the backends' timeouts (see Files).
-- **The cap:** the copies stay within 1 GB, about ten comics or hundreds of EPUBs. The least
-  recently opened go first to make room for a new one, never one that's open; a copy's date is
+- **The cap:** the copies stay within 1 GB, about ten comics or hundreds of EPUBs, counting those
+  on their way. The least recently opened go first to make room for a new one, never one that's
+  open; a copy's date is
   when it was last opened. A fetch sets the book's room aside first with Android's
   `StorageManager.allocateBytes`, which clears other apps' caches if it must, or says there's no
   room.
@@ -70,7 +73,8 @@ own (`FetchedBooks`); "Keep offline" will keep such copies for good.
   stops the fetch. It's in the reading look, or a comic's dark one, as the reader that takes over
   is, so the page doesn't flash. A copy whose fingerprint isn't the one the library knows is a file
   changed since the library looked: it opens as the new book it is, as a changed file on the device
-  would, and the library looks through the server soon. The copy is read as a book on the device is,
+  would, and the library looks through the server soon. A fetch that fails on a server removed
+  meanwhile says the server's gone. The copy is read as a book on the device is,
   under the same name, by its fingerprint, so a book's place, bookmarks, highlights, read-aloud and
   search are the same wherever its copy is, and a book converted to read is converted from the copy.
   It stays open until the reader is left, so it isn't dropped to make room.

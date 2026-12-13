@@ -251,6 +251,23 @@ class ServerBookViewModelTest {
     }
 
     @Test
+    fun `a server removed while its book's on its way says it's no longer kendai's`() = bookTest {
+        val fingerprint = fingerprintOf(put("/Comics/Little Nemo.cbz", 4 * MB))
+        val gate = CountDownLatch(1)
+        connect = { Held(nas, gate, from = MB.toLong()) }
+        val opening = opening(ReadBook(fingerprint, "server:nas/Comics/Little Nemo.cbz"))
+        opening.state.first { it is ServerBookUiState.Fetching && it.done >= MB }
+
+        servers = emptyList()
+        nas.opened.single().second.failing = true
+        gate.countDown()
+        val failed = opening.failed()
+
+        assertEquals(FetchFailure.ServerGone, failed.why)
+        assertNull(failed.server)
+    }
+
+    @Test
     fun `a book changed since the library looked opens as the book it is now, and it looks again`() =
         bookTest {
             val now = fingerprintOf(put("/Books/Kokoro.epub"))

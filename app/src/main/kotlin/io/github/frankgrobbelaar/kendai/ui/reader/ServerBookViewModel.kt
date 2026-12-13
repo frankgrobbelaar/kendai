@@ -182,9 +182,9 @@ class ServerBookViewModel(
             try {
                 fetched.fetch(book.path, ::fetching)
             } catch (e: FileSystemException) {
-                return fail(failureOf(e), server)
+                return failFetching(failureOf(e))
             } catch (e: IOException) {
-                return fail(failureOf(e), server)
+                return failFetching(failureOf(e))
             }
         if (fetchedCopy.fingerprint != book.fingerprint) onChanged(serverId)
         ready(fetchedCopy)
@@ -199,6 +199,12 @@ class ServerBookViewModel(
         this.copy = copy
         val read = ReadBook(copy.fingerprint, copy.file.invariantSeparatorsPath, book.title)
         mutableState.update { ServerBookUiState.Ready(read, it.look, it.eink) }
+    }
+
+    /** Says [why] the fetch failed, or that the server was removed meanwhile, if it was. */
+    private suspend fun failFetching(why: FetchFailure) {
+        val server = serverOf(serverId) ?: return fail(FetchFailure.ServerGone, server = null)
+        fail(why, server)
     }
 
     private fun fail(why: FetchFailure, server: Server?) {

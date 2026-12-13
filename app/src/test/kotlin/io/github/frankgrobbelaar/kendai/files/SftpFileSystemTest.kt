@@ -52,6 +52,9 @@ class SftpFileSystemTest {
     /** How many bytes the server has read out of its files, to send. */
     private val served = AtomicLong()
 
+    /** How many bytes it serves before it drops the connection, once, if it's to. */
+    private val dropsAt = AtomicLong(NEVER)
+
     private class OneSecret(val secret: Secret) : Secrets {
         override suspend fun read(serverId: String) = secret
 
@@ -80,7 +83,9 @@ class SftpFileSystemTest {
                 user == "sam" && hostKeyOf(key) == hostKeyOf(clientKeys.public)
             }
             subsystemFactories =
-                listOf(SftpSubsystemFactory().apply { addSftpEventListener(Serving(served)) })
+                listOf(
+                    SftpSubsystemFactory().apply { addSftpEventListener(Serving(served, dropsAt)) }
+                )
             fileSystemFactory = VirtualFileSystemFactory(folder.root.toPath())
         }
 
@@ -155,6 +160,22 @@ class SftpFileSystemTest {
             runBlocking { fetched.fetch("/Books/Typee.epub") }
                 .use { copy -> assertArrayEquals(bytes, copy.file.readBytes()) }
             assertEquals(WHOLE.toLong(), served.get())
+        }
+    }
+
+    @Test
+    fun `a fetch whose connection drops carries on where it got to on a new one`() {
+        val bytes = Random(7).nextBytes(WHOLE)
+        File(folder.root, "Books/Omoo.epub").writeBytes(bytes)
+        dropsAt.set(MEGABYTE.toLong())
+        sftp().use { files ->
+            val fetched = FetchedBooks(folder.newFolder("fetched"), files, allocate = { _, _ -> })
+
+            runBlocking { fetched.fetch("/Books/Omoo.epub") }
+                .use { copy -> assertArrayEquals(bytes, copy.file.readBytes()) }
+            assertEquals(NEVER, dropsAt.get())
+            // Only what was on its way as the connection dropped was asked for again.
+            assertTrue(served.get() < WHOLE + MEGABYTE)
         }
     }
 
@@ -308,8 +329,12 @@ class SftpFileSystemTest {
         )
     }
 
-    /** Counts the bytes the server reads out of its files into [served], to send. */
-    private class Serving(private val served: AtomicLong) : SftpEventListener {
+    /**
+     * Counts the bytes the server reads out of its files into [served], to send, and drops the
+     * connection once they reach [dropsAt].
+     */
+    private class Serving(private val served: AtomicLong, private val dropsAt: AtomicLong) :
+        SftpEventListener {
         override fun read(
             session: ServerSession,
             remoteHandle: String,
@@ -323,11 +348,16 @@ class SftpFileSystemTest {
         ) {
             // Less than none at the file's end.
             if (readLen > 0) served.addAndGet(readLen.toLong())
+            val drop = dropsAt.get()
+            if (drop != NEVER && served.get() >= drop && dropsAt.compareAndSet(drop, NEVER)) {
+                session.close(true)
+            }
         }
     }
 
     private companion object {
         const val BIG = 300 * 1024
+        const val NEVER = -1L
         const val MEGABYTE = 1024 * 1024
 
         /** Three megabytes and a little, so the last piece the server sends is a short one. */

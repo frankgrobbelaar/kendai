@@ -3,14 +3,17 @@ package io.github.frankgrobbelaar.kendai.books
 import io.github.frankgrobbelaar.kendai.files.ConnectionLost
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.Locations
+import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -44,7 +47,8 @@ class FetchedBooksTest {
     private fun fetched(
         cap: Long = 1L shl 30,
         allocate: (FileDescriptor, Long) -> Unit = { _, _ -> },
-    ) = FetchedBooks(folder, locations, allocate, cap = cap, clock = { now })
+        files: FileSystem = locations,
+    ) = FetchedBooks(folder, files, allocate, cap = cap, clock = { now })
 
     /** A file on the server of [size] made-up bytes, at [path]: its bytes. */
     private fun put(path: String, size: Int): ByteArray =
@@ -84,13 +88,14 @@ class FetchedBooksTest {
     }
 
     @Test
-    fun `a book is fetched a megabyte at a time, so a server keeps reads in flight`() = runTest {
-        put("/Books/Router manual.pdf", 9 * MB)
+    fun `a book is read a megabyte at a time, as much as an SMB server is asked for at once`() =
+        runTest {
+            put("/Books/Router manual.pdf", 9 * MB)
 
-        fetched().fetchAndClose("/Books/Router manual.pdf")
+            fetched().fetchAndClose("/Books/Router manual.pdf")
 
-        assertEquals(9, nas.opened.single().second.reads)
-    }
+            assertEquals(9, nas.opened.single().second.reads)
+        }
 
     @Test
     fun `a partial file never opens, and a kept copy opens without fetching`() = runTest {
@@ -129,6 +134,64 @@ class FetchedBooksTest {
         assertTrue(nas.read < 4 * MB)
         assertEquals(emptyList<String>(), leftovers())
         assertEquals(emptyList<String>(), folder.list().orEmpty().toList())
+    }
+
+    @Test
+    fun `a fetch called off as its file opens drops nothing to make room, and sets none aside`() =
+        runTest {
+            put("/Books/A.pdf", MB)
+            put("/Books/B.pdf", 2 * MB)
+            val allocated = mutableListOf<Long>()
+            var fetching: Job? = null
+            val callingOff =
+                object : FileSystem by locations {
+                    override suspend fun open(path: String): Source =
+                        locations.open(path).also { fetching?.cancel() }
+                }
+            val fetched =
+                fetched(
+                    cap = 2L * MB + MB / 2,
+                    allocate = { _, size -> allocated += size },
+                    files = callingOff,
+                )
+            val a = fetched.fetchAndClose("/Books/A.pdf")
+
+            fetching =
+                launch(start = CoroutineStart.LAZY) { fetched.fetch("server:nas/Books/B.pdf") }
+            fetching.join()
+
+            assertTrue(fetching.isCancelled)
+            assertEquals(listOf(MB.toLong()), allocated)
+            fetched.kept(a).use { assertNotNull(it) }
+        }
+
+    @Test
+    fun `a fetch called off as its connection drops doesn't connect again`() = runTest {
+        put("/Books/Little Nemo.cbz", 3 * MB)
+        nas.drops += MB + 1L
+        var fetching: Job? = null
+        val fetched = fetched(files = droppingCallsOff { fetching })
+
+        fetching =
+            launch(start = CoroutineStart.LAZY) {
+                fetched.fetch("server:nas/Books/Little Nemo.cbz")
+            }
+        fetching.join()
+
+        assertTrue(fetching.isCancelled)
+        assertEquals(1, nas.asked.size)
+        assertEquals(emptyList<String>(), folder.list().orEmpty().toList())
+    }
+
+    @Test
+    fun `a copy's name is cut to the 255 bytes a name can take, keeping its extension`() = runTest {
+        val name = "Kokoro " + "心".repeat(100) + ".epub"
+        val bytes = put("/Books/$name", 1000)
+
+        fetched().fetch("server:nas/Books/$name").use {
+            assertArrayEquals(bytes, it.file.readBytes())
+            assertEquals("Kokoro " + "心".repeat(81) + ".epub", it.file.name)
+        }
     }
 
     @Test
@@ -221,6 +284,22 @@ class FetchedBooksTest {
     }
 
     @Test
+    fun `a copy on its way counts toward the cap as another makes room`() = runTest {
+        for (name in listOf("A", "B", "C")) put("/Books/$name.pdf", MB)
+        val fetched = fetched(cap = 2L * MB + MB / 2)
+        val a = fetched.fetchAndClose("/Books/A.pdf")
+        now++
+
+        fetched
+            .fetch("server:nas/Books/B.pdf") { done, _ ->
+                if (done == 0L) runBlocking { fetched.fetchAndClose("/Books/C.pdf") }
+            }
+            .close()
+
+        assertNull(fetched.kept(a))
+    }
+
+    @Test
     fun `a book there's no room for on the phone isn't fetched`() = runTest {
         put("/Books/Little Nemo.cbz", 3 * MB)
         val asked = mutableListOf<Long>()
@@ -275,6 +354,28 @@ class FetchedBooksTest {
             assertEquals(emptyList<String>(), leftovers())
             assertFalse(File(folder, "an-emptied-copy").exists())
             next.kept(a).use { assertNotNull(it) }
+        }
+
+    /** The NAS, whose files call off what [fetching] gives as their connection drops. */
+    private fun droppingCallsOff(fetching: () -> Job?): FileSystem =
+        object : FileSystem by locations {
+            override suspend fun open(path: String): Source {
+                val source = locations.open(path)
+                // Not by delegation, which would pass its stream on to the source's.
+                return object : Source {
+                    override val size = source.size
+
+                    override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int =
+                        try {
+                            source.read(position, into, at, length)
+                        } catch (e: ConnectionLost) {
+                            fetching()?.cancel()
+                            throw e
+                        }
+
+                    override fun close() = source.close()
+                }
+            }
         }
 
     private companion object {

@@ -9,9 +9,8 @@ import java.io.Closeable
 import java.io.EOFException
 import java.io.File
 import java.io.FileDescriptor
-import java.io.FileFilter
-import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
@@ -89,10 +88,10 @@ class FetchedBooks(
             withContext(io) {
                 val partial = File(folder, "$run-${partials.incrementAndGet()}$PARTIAL")
                 try {
-                    Fetch(location, files.open(location)).use { fetch ->
-                        fetch.into(partial, progress, wanted = { asking.isActive })
+                    Fetch(location, files.open(location), wanted = { asking.isActive }).use {
+                        it.into(partial, progress)
                     }
-                    keep(partial, nameOf(location))
+                    keep(partial, fitted(nameOf(location)))
                 } finally {
                     // Gone already once it's kept.
                     partial.delete()
@@ -149,15 +148,13 @@ class FetchedBooks(
 
     /**
      * Drops the least recently opened copies, never one that's open, until [size] more bytes fit
-     * within the cap, as far as they can.
+     * within the cap, as far as they can, counting the copies on their way.
      */
     private fun makeRoom(size: Long) {
         synchronized(open) {
-            val copies =
-                folder.listFiles(FileFilter { it.isDirectory }).orEmpty().flatMap {
-                    it.listFiles().orEmpty().asList()
-                }
-            var held = copies.sumOf { it.length() }
+            val (folders, partials) = folder.listFiles().orEmpty().partition { it.isDirectory }
+            val copies = folders.flatMap { it.listFiles().orEmpty().asList() }
+            var held = copies.sumOf { it.length() } + partials.sumOf { it.length() }
             val dropped = copies.filterNot { it in open }.sortedBy { it.lastModified() }.iterator()
             while (held + size > cap && dropped.hasNext()) {
                 val copy = dropped.next()
@@ -170,11 +167,15 @@ class FetchedBooks(
     }
 
     /**
-     * One fetch of the file at [location], read through [source]: where it's got to, and on which
-     * connection. A connection lost is made again, until two in a row get nowhere.
+     * One fetch of the file at [location], read through [source], while it's [wanted]: where it's
+     * got to, and on which connection. A connection lost is made again, until two in a row get
+     * nowhere.
      */
-    private inner class Fetch(private val location: String, private var source: Source) :
-        Closeable {
+    private inner class Fetch(
+        private val location: String,
+        private var source: Source,
+        private val wanted: () -> Boolean,
+    ) : Closeable {
         private val size = source.size
         private var done = 0L
 
@@ -185,23 +186,25 @@ class FetchedBooks(
         private var lostInARow = 0
 
         /**
-         * Copies the file into [partial], telling [progress] how far it's got, while it's [wanted].
-         * Its bytes are on the disk before it's done.
+         * Copies the file into [partial], telling [progress] how far it's got. It's as long as the
+         * file from the start, so it counts toward the cap, and its bytes are on the disk before
+         * it's done.
          */
-        suspend fun into(
-            partial: File,
-            progress: (done: Long, size: Long) -> Unit,
-            wanted: () -> Boolean,
-        ) {
+        suspend fun into(partial: File, progress: (done: Long, size: Long) -> Unit) {
+            // Called off as the file opened: nothing's dropped to make room for it.
+            checkWanted()
             makeRoom(size)
             folder.mkdirs()
-            FileOutputStream(partial).use { out ->
-                // Allocating nothing is an error.
-                if (size > 0) writing { allocate(out.fd, size) }
+            RandomAccessFile(partial, "rw").use { out ->
+                writing {
+                    // Allocating nothing is an error.
+                    if (size > 0) allocate(out.fd, size)
+                    out.setLength(size)
+                }
                 progress(done, size)
                 val buffer = ByteArray(minOf(CHUNK.toLong(), size).toInt())
                 while (done < size) {
-                    if (!wanted()) throw CancellationException("Nothing's waiting for $location")
+                    checkWanted()
                     val read = next(buffer)
                     write(out, buffer, read)
                     done += read
@@ -234,12 +237,17 @@ class FetchedBooks(
         private suspend fun reconnect(lost: ConnectionLost) {
             closeLost()
             if (++lostInARow > RECONNECTS) throw lost
+            checkWanted()
             source = files.open(location)
             if (source.size != size) throw IOException("$location changed while it was fetched")
             input = source.inputStream(done)
         }
 
-        private fun write(out: FileOutputStream, buffer: ByteArray, count: Int) = writing {
+        private fun checkWanted() {
+            if (!wanted()) throw CancellationException("Nothing's waiting for $location")
+        }
+
+        private fun write(out: RandomAccessFile, buffer: ByteArray, count: Int) = writing {
             out.write(buffer, 0, count)
         }
 
@@ -301,3 +309,31 @@ internal constructor(
 /** There's no room on the phone for a book of [size] bytes, even with older copies dropped. */
 class NoRoom(val size: Long, cause: Throwable? = null) :
     IOException("No room for $size bytes", cause)
+
+/** The most bytes a file's name can take on Android's file systems. */
+private const val NAME_BYTES = 255
+
+/** The longest extension a name keeps as it's cut: a book's, such as ".epub", is short. */
+private const val EXTENSION_CHARS = 16
+
+/**
+ * [name], cut to the bytes a file's name can take, keeping its extension and every character whole:
+ * a book's copy is named as its file is, and names on servers can be longer.
+ */
+internal fun fitted(name: String): String {
+    if (name.toByteArray().size <= NAME_BYTES) return name
+    val dot = name.lastIndexOf('.')
+    val tail = if (dot > 0 && name.length - dot <= EXTENSION_CHARS) name.substring(dot) else ""
+    val head = name.dropLast(tail.length)
+    var room = NAME_BYTES - tail.toByteArray().size
+    val stem = StringBuilder()
+    var at = 0
+    while (at < head.length) {
+        val point = head.codePointAt(at)
+        room -= String(Character.toChars(point)).toByteArray().size
+        if (room < 0) break
+        stem.appendCodePoint(point)
+        at += Character.charCount(point)
+    }
+    return stem.toString() + tail
+}

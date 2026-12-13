@@ -109,16 +109,11 @@ EPUB to AZW3 stays on hold, as above.
   chooser for servers; the device can use it too.
 - **Recently added's See all**, in iteration 9.
 - **Fetching a server's book, the small things**, from the review of 0.15.0, to come with keeping
-  books offline. Cancel is only noticed between pieces, so a fetch cancelled while the server is
-  slow to open the file still makes room for it, and one cancelled during a stall tries to
-  reconnect. A name longer than Android allows, 255 bytes, as a long Japanese title on a Windows
-  share can be, is fetched but can't be kept. The SFTP fetch picking up after a dropped connection
-  has no test against a real server. The fetch runs with the reader's screen rather than as a job,
-  as CLAUDE.md asks of downloads, so if Android ends kendai mid-fetch, the next open starts again.
-  Smaller: fetches running at once can go past 1 GB for a while; CBR, CB7 and CBT comics reopen
-  their copy by name, which Android may have cleared; a file rewritten on the server with the same
-  size and date keeps opening as it was; twins byte for byte with different extensions open in the
-  reader the newest name points to; and a server removed mid-fetch says the book's gone.
+  books offline. The fetch runs with the reader's screen rather than as a job, as CLAUDE.md asks of
+  downloads, so if Android ends kendai mid-fetch, the next open starts again. Smaller: CBR, CB7 and
+  CBT comics reopen their copy by name, which Android may have cleared; a file rewritten on the
+  server with the same size and date keeps opening as it was; and twins byte for byte with
+  different extensions open in the reader the newest name points to.
 - **Converting and moving a server's books.** Iteration 8 hides them for books on a server; they
   come once a job can read from and write to a server.
 - **Undo** after removing a library folder, with the Kit's snackbar, when Manage books brings Undo
