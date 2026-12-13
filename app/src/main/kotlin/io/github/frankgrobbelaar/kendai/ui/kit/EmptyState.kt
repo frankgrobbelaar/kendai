@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -23,8 +24,8 @@ import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
 /**
- * A place with nothing in it yet, or that can't show what it has: an icon tile, what it is, what
- * will be here or what to do, and the [action] that does it.
+ * A place with nothing in it yet, or that can't show what it has: an icon tile, its icon in
+ * [iconTint], what it is, what will be here or what to do, and the [action] that does it.
  */
 @Composable
 fun EmptyState(
@@ -32,6 +33,7 @@ fun EmptyState(
     title: String,
     body: String,
     modifier: Modifier = Modifier,
+    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     action: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -50,7 +52,7 @@ fun EmptyState(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = colors.onSurfaceVariant,
+                tint = iconTint,
                 modifier = Modifier.size(32.dp),
             )
         }

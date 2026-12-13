@@ -26,7 +26,13 @@ What changed in each version of kendai, newest first, in plain words. A release 
   asks where; a server's edit screen has Choose folders too, which asks to save any changes first.
   Removing a server, or changing its share, takes its folders out of the library, after saying how
   many books leave with them; a book that's also in another library folder stays, and a new share
-  goes on to choosing folders on it. Opening a server's book comes next.
+  goes on to choosing folders on it. Tapping a server's book opens it in the reader, whatever its
+  format: kendai copies it whole into its own storage first, and after a second says how far it's
+  got, with Cancel. It opens as any copy of the book does, with its place, bookmarks and highlights.
+  A book opened lately opens again at once, even with its server out of reach: kendai keeps up to
+  1 GB of them, dropping the one opened longest ago to make room, and Android may clear them when
+  the phone runs short of space. A server out of reach says so, with Try again and Edit server; one
+  that turns kendai away says why, as Settings does; and a book that's gone from the server says so.
 - Folders and Settings › Library folders count each book once, however many copies of it a
   folder holds.
 

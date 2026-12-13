@@ -138,9 +138,10 @@ object KendaiIcons {
     val Add: ImageVector by lazy { line("add", "M12 5v14M5 12h14") }
 
     /** An SMB server: a NAS's two drives. */
-    val Nas: ImageVector by lazy {
-        line("nas", "M4.5 4.5h15v6h-15zM4.5 13.5h15v6h-15zM8 7.5h.01M8 16.5h.01")
-    }
+    val Nas: ImageVector by lazy { line("nas", NAS) }
+
+    /** A server out of reach: its drives, struck through. */
+    val NasOff: ImageVector by lazy { line("nas-off", "${NAS}M3 3l18 18") }
 
     /** An SFTP server: a terminal's prompt. */
     val Terminal: ImageVector by lazy {
@@ -217,6 +218,8 @@ object KendaiIcons {
         )
     }
 }
+
+private const val NAS = "M4.5 4.5h15v6h-15zM4.5 13.5h15v6h-15zM8 7.5h.01M8 16.5h.01"
 
 private const val EYE =
     "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 " +

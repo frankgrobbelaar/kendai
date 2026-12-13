@@ -13,6 +13,7 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -158,6 +159,34 @@ class KendaiAppTest {
         }
         compose.onNode(hasText("nas") and isSelectable()).assertIsSelected()
         compose.onNode(hasText("Device") and isSelectable()).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
+    fun `a server's book opens from the library, and out of reach, Edit server opens the server`() {
+        val app = RuntimeEnvironment.getApplication() as TestKendaiApplication
+        val nas = Server(id = "nas", name = "NAS", kind = Server.Kind.Smb, host = "nas", port = 445)
+        val book = Samples.epub(File(app.root, "staging/Moby-Dick.epub"))
+        app.serverFiles.put("/Media/Books/Moby-Dick.epub", book.readBytes())
+        runBlocking {
+            app.container.servers.save(nas.copy(share = "Media"), Secret())
+            app.container.library.addFolders(listOf("server:nas/Media/Books"))
+            app.container.library.lookSoon(setOf("nas")).await()
+        }
+        app.serverFiles.reachable = false
+        compose.setContent { KendaiTheme { KendaiApp() } }
+
+        compose.waitForText("Moby-Dick")
+        compose.onAllNodes(hasText("Moby-Dick") and hasClickAction()).onFirst().performClick()
+
+        // Board 10.3's words, not Home's snackbar about the server.
+        compose.waitForText(
+            "It didn't answer. If you're away from home, check that Tailscale is on."
+        )
+        compose.onNodeWithText("This book isn't where it was").assertDoesNotExist()
+        compose.onNodeWithText("Edit server").performClick()
+        compose.waitForText("SMB server")
+        compose.onNodeWithText("Save").assertExists()
     }
 
     @Test

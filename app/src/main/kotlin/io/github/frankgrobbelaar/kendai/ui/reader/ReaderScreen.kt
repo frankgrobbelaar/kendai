@@ -63,7 +63,9 @@ import io.github.frankgrobbelaar.kendai.ReadingFont
 import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.Spacing
 import io.github.frankgrobbelaar.kendai.files.nameOf
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.speech.PageInView
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
@@ -113,6 +115,10 @@ data class ReadBook(val fingerprint: String, val path: String, val title: String
     /** Whether the book is a plain-text guide, read in its own fixed-width layout. */
     val isGuide: Boolean
         get() = BookFormat.of(name) == BookFormat.Txt
+
+    /** Whether the book's file is on a server, and is fetched to be read. */
+    val onServer: Boolean
+        get() = serverIdOf(path) != null
 }
 
 /**
@@ -179,11 +185,34 @@ class ReadAloudActions(
 )
 
 /**
- * The reader for [book]: the page reader for a PDF or a comic, the guide reader for a plain-text
- * guide, Readium's for the rest.
+ * The reader for [book]. One on a server is fetched first, and read from its copy; if it can't be,
+ * the server can be edited ([onEditServer]).
  */
 @Composable
-fun ReaderRoute(book: ReadBook, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun ReaderRoute(
+    book: ReadBook,
+    onBack: () -> Unit,
+    onEditServer: (Server) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (book.onServer) {
+        ServerBookRoute(
+            book = book,
+            onBack = onBack,
+            onEditServer = onEditServer,
+            modifier = modifier,
+        )
+    } else {
+        BookRoute(book = book, onBack = onBack, modifier = modifier)
+    }
+}
+
+/**
+ * The reader for [book], a file on the phone: the page reader for a PDF or a comic, the guide
+ * reader for a plain-text guide, Readium's for the rest.
+ */
+@Composable
+internal fun BookRoute(book: ReadBook, onBack: () -> Unit, modifier: Modifier = Modifier) {
     when {
         book.hasPages -> PagesRoute(book = book, onBack = onBack, modifier = modifier)
         book.isGuide -> GuideRoute(book = book, onBack = onBack, modifier = modifier)

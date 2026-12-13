@@ -226,6 +226,8 @@ private fun ShowRequestedJobs(onShow: () -> Unit) {
 private class Crossings(
     val onChooseFolders: () -> Unit,
     val onAddServer: () -> Unit,
+    /** Opens the server's form in Settings, to put right what kept a book from coming. */
+    val onEditServer: (Server) -> Unit,
     /** The server with this id was added, with folders for the library to look through. */
     val onServerAdded: (String) -> Unit,
     val addedServer: () -> String?,
@@ -244,6 +246,11 @@ private fun crossingsOf(histories: Histories, goTo: (Place) -> Unit, added: Muta
             goTo(Place.Settings)
             histories.settings.retainAll(listOf(SettingsHome))
             histories.settings.add(AddServerPage)
+        },
+        onEditServer = { server ->
+            goTo(Place.Settings)
+            histories.settings.retainAll(listOf(SettingsHome))
+            histories.settings.add(ServerFormPage(server.kind, server.id))
         },
         onServerAdded = { serverId ->
             goTo(Place.Library)
@@ -328,7 +335,11 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
             )
         }
         entry<ReadBook>(keyIn) { book ->
-            ReaderRoute(book = book, onBack = { history.leave(book) })
+            ReaderRoute(
+                book = book,
+                onBack = { history.leave(book) },
+                onEditServer = crossings.onEditServer,
+            )
         }
         entry<JobsHome>(keyIn) { JobsRoute() }
         entry<SettingsHome>(keyIn) {

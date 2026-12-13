@@ -55,6 +55,26 @@ own (`FetchedBooks`); "Keep offline" will keep such copies for good.
   when it was last opened. A fetch sets the book's room aside first with Android's
   `StorageManager.allocateBytes`, which clears other apps' caches if it must, or says there's no
   room.
+- **Opening one:** the reader's route sends a book on a server through `ServerBookViewModel` first.
+  The copy kept for the fingerprint the library knows opens at once, without asking the server, so a
+  book opened lately opens even when its server is out of reach: the library reads a file's
+  fingerprint again whenever its size or date changes, so that copy is the file as it was when the
+  library last looked, and a file changed since then opens as it was until the next look. Otherwise
+  the book's fetched. Its screen shows only the book's title and Back for a second, so a book that
+  comes quickly shows nothing more, then that it's getting the book from the server, said by a
+  screen reader, how far it's got in bytes and as a share, and Cancel, which leaves as Back does and
+  stops the fetch. It's in the reading look, or a comic's dark one, as the reader that takes over
+  is, so the page doesn't flash. A copy whose fingerprint isn't the one the library knows is a file
+  changed since the library looked: it opens as the new book it is, as a changed file on the device
+  would, and the library looks through the server soon. The copy is read as a book on the device is,
+  under the same name, by its fingerprint, so a book's place, bookmarks, highlights, read-aloud and
+  search are the same wherever its copy is, and a book converted to read is converted from the copy.
+  It stays open until the reader is left, so it isn't dropped to make room.
+- **When it can't come:** a server out of reach, or a connection that kept dropping, says so in the
+  words of the design's board 10.3, with Try again and Edit server, which opens the server's form in
+  Settings; a server that turns kendai away says why in Settings' words, with Edit server; a file
+  the server says isn't there is gone from it, never that the book isn't where it was; a server
+  removed meanwhile says so; and a phone without room says that, with Try again (`FetchFailure`).
 
 | Format | How it's read |
 | --- | --- |

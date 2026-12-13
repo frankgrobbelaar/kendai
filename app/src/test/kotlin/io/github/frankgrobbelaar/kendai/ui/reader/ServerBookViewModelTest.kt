@@ -1,0 +1,307 @@
+package io.github.frankgrobbelaar.kendai.ui.reader
+
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.frankgrobbelaar.kendai.KendaiSettings
+import io.github.frankgrobbelaar.kendai.MainDispatcherRule
+import io.github.frankgrobbelaar.kendai.MemoryStore
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.files.CountingSource
+import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.Entry
+import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.HostKey
+import io.github.frankgrobbelaar.kendai.files.Locations
+import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.library.Fingerprint
+import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.ui.Readers
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.random.Random
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** Opening a book on a server: fetched, or kept from before, then read from its copy. */
+class ServerBookViewModelTest {
+    // Queued, as the main thread is on a device.
+    @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
+    @get:Rule val folder = TemporaryFolder()
+
+    private val nas = FakeServer()
+    private val server =
+        Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas.lan", port = 22)
+    private var servers = listOf(server)
+
+    /** What connecting to the server gets: its files, unless a test has it otherwise. */
+    private var connect: () -> FileSystem = { nas }
+    private val locations =
+        Locations(
+            device = DeviceFileSystem(),
+            serverOf = { id -> servers.find { it.id == id } },
+            connect = { connect() },
+        )
+    private var cap = 1L shl 30
+    private val fetched by lazy {
+        FetchedBooks(File(folder.root, "fetched"), locations, allocate = { _, _ -> }, cap = cap)
+    }
+    private val settings = KendaiSettings(MemoryStore())
+    private val readers = Readers()
+    private var opened = 0
+
+    /** The servers the library was told had a file that changed since it last looked. */
+    private val changed = mutableListOf<String>()
+
+    private fun bookTest(body: suspend TestScope.() -> Unit) = runTest {
+        try {
+            body()
+        } finally {
+            readers.leave()
+        }
+    }
+
+    /** Puts a file of [size] bytes on the NAS at [path]: its bytes. */
+    private fun put(path: String, size: Int = 3 * MB): ByteArray =
+        Random(path.hashCode()).nextBytes(size).also { nas.put(path, it) }
+
+    private fun fingerprintOf(bytes: ByteArray) = Fingerprint.of(CountingSource(bytes))
+
+    private fun opening(book: ReadBook): ServerBookViewModel {
+        val factory = viewModelFactory {
+            initializer {
+                ServerBookViewModel(
+                    book = book,
+                    fetched = fetched,
+                    serverOf = { id -> servers.find { it.id == id } },
+                    settings = settings,
+                    einkScreen = false,
+                    onChanged = { changed += it },
+                )
+            }
+        }
+        return readers.open("book ${++opened}", factory, ServerBookViewModel::class)
+    }
+
+    private suspend fun ServerBookViewModel.ready() =
+        state.first { it !is ServerBookUiState.Fetching } as ServerBookUiState.Ready
+
+    private suspend fun ServerBookViewModel.failed() =
+        state.first { it !is ServerBookUiState.Fetching } as ServerBookUiState.Failed
+
+    /** What's left in the copies' folder: files only. */
+    private fun leftovers(): List<String> =
+        File(folder.root, "fetched").walk().filter { it.isFile }.map { it.name }.toList()
+
+    @Test
+    fun `a server's book is fetched, saying how far it's got, then read from its copy`() =
+        bookTest {
+            val bytes = put("/Comics/Little Nemo.cbz")
+            val fingerprint = fingerprintOf(bytes)
+            val gate = CountDownLatch(1)
+            connect = { Held(nas, gate, from = MB.toLong()) }
+            val opening =
+                opening(ReadBook(fingerprint, "server:nas/Comics/Little Nemo.cbz", "Little Nemo"))
+
+            val fetching =
+                opening.state.first { it is ServerBookUiState.Fetching && it.done >= MB }
+                    as ServerBookUiState.Fetching
+            gate.countDown()
+            val ready = opening.ready()
+
+            assertEquals("Little Nemo", fetching.title)
+            assertEquals("NAS", fetching.server)
+            assertEquals(MB.toLong() to 3L * MB, fetching.done to fetching.size)
+            assertEquals(fingerprint, ready.book.fingerprint)
+            assertEquals("Little Nemo", ready.book.title)
+            assertEquals("Little Nemo.cbz", ready.book.name)
+            assertArrayEquals(bytes, File(ready.book.path).readBytes())
+            assertEquals(emptyList<String>(), changed)
+        }
+
+    @Test
+    fun `a copy kept from before opens at once, without asking its server, reached or not`() =
+        bookTest {
+            val fingerprint = fingerprintOf(put("/Books/Kokoro.epub"))
+            val book = ReadBook(fingerprint, "server:nas/Books/Kokoro.epub", "Kokoro")
+            opening(book).ready()
+            nas.reachable = false
+            nas.asked.clear()
+            nas.listed.clear()
+
+            val ready = opening(book).ready()
+
+            assertEquals(fingerprint, ready.book.fingerprint)
+            assertEquals(emptyList<String>(), nas.asked + nas.listed)
+        }
+
+    @Test
+    fun `a server out of reach says so, and Try again fetches the book once it's back`() =
+        bookTest {
+            val fingerprint = fingerprintOf(put("/Books/Kokoro.epub"))
+            nas.reachable = false
+            val opening = opening(ReadBook(fingerprint, "server:nas/Books/Kokoro.epub", "Kokoro"))
+
+            val failed = opening.failed()
+            assertEquals(FetchFailure.OutOfReach, failed.why)
+            assertEquals(server, failed.server)
+            assertEquals("Kokoro", failed.title)
+
+            nas.reachable = true
+            opening.retry()
+            assertEquals(fingerprint, opening.ready().book.fingerprint)
+        }
+
+    @Test
+    fun `a dropped connection is made again, and the book opens`() = bookTest {
+        val fingerprint = fingerprintOf(put("/Books/Kokoro.epub"))
+        nas.drops += MB.toLong()
+
+        val ready = opening(ReadBook(fingerprint, "server:nas/Books/Kokoro.epub")).ready()
+
+        assertEquals(fingerprint, ready.book.fingerprint)
+        assertEquals(2, nas.asked.size)
+    }
+
+    @Test
+    fun `a connection that keeps dropping is out of reach, and leaves nothing behind`() = bookTest {
+        val fingerprint = fingerprintOf(put("/Books/Kokoro.epub"))
+        repeat(3) { nas.drops += MB.toLong() }
+
+        val opening = opening(ReadBook(fingerprint, "server:nas/Books/Kokoro.epub"))
+
+        assertEquals(FetchFailure.OutOfReach, opening.failed().why)
+        assertEquals(emptyList<String>(), leftovers())
+    }
+
+    @Test
+    fun `leaving while the book's on its way stops it, leaving nothing behind`() = bookTest {
+        val fingerprint = fingerprintOf(put("/Comics/Little Nemo.cbz", 4 * MB))
+        val gate = CountDownLatch(1)
+        connect = { Held(nas, gate, from = MB.toLong()) }
+        val opening = opening(ReadBook(fingerprint, "server:nas/Comics/Little Nemo.cbz"))
+        opening.state.first { it is ServerBookUiState.Fetching && it.done >= MB }
+
+        val leaving = launch { readers.leave() }
+        // Left before the server answers again.
+        yield()
+        gate.countDown()
+        leaving.join()
+
+        assertTrue(nas.read < 4 * MB)
+        assertEquals(emptyList<String>(), leftovers())
+    }
+
+    @Test
+    fun `a server that turns kendai away says why, with the server to edit`() = bookTest {
+        val fingerprint = fingerprintOf(put("/Books/Kokoro.epub"))
+        val refusals =
+            listOf(
+                FileSystemException.AuthFailed("nas.lan") to FetchFailure.LoginRefused,
+                FileSystemException.GuestRefused("nas.lan") to FetchFailure.GuestRefused,
+                FileSystemException.BadKey() to FetchFailure.BadKey,
+                FileSystemException.SecurityKeyNeeded() to FetchFailure.SecurityKey,
+                FileSystemException.Incompatible("nas.lan") to FetchFailure.Incompatible,
+                FileSystemException.ShareMissing("Books") to FetchFailure.ShareMissing,
+                FileSystemException.HostKeyUnknown(KEY) to FetchFailure.KeyUnknown,
+                FileSystemException.HostKeyChanged(KEY, KEY) to FetchFailure.KeyChanged,
+                FileSystemException.AccessDenied("/Books/Kokoro.epub") to FetchFailure.Locked,
+            )
+        for ((refusal, why) in refusals) {
+            connect = { Refusing(refusal) }
+            locations.keepOnly(emptyList())
+
+            val failed = opening(ReadBook(fingerprint, "server:nas/Books/Kokoro.epub")).failed()
+
+            assertEquals(why, failed.why)
+            assertEquals(server, failed.server)
+        }
+    }
+
+    @Test
+    fun `a book the server says is gone is gone from it`() = bookTest {
+        val failed = opening(ReadBook("gone", "server:nas/Books/Gone.epub", "Gone")).failed()
+
+        assertEquals(FetchFailure.Gone, failed.why)
+        assertEquals("Gone.epub", failed.name)
+        assertEquals(server, failed.server)
+    }
+
+    @Test
+    fun `a book on a server that's no longer kendai's says so`() = bookTest {
+        servers = emptyList()
+
+        val failed = opening(ReadBook("any", "server:nas/Books/Kokoro.epub")).failed()
+
+        assertEquals(FetchFailure.ServerGone, failed.why)
+        assertNull(failed.server)
+    }
+
+    @Test
+    fun `a book changed since the library looked opens as the book it is now, and it looks again`() =
+        bookTest {
+            val now = fingerprintOf(put("/Books/Kokoro.epub"))
+
+            val ready = opening(ReadBook("before", "server:nas/Books/Kokoro.epub")).ready()
+
+            assertEquals(now, ready.book.fingerprint)
+            assertEquals(listOf("nas"), changed)
+        }
+
+    @Test
+    fun `leaving a server's book lets go of its copy, so it can make room`() = bookTest {
+        cap = 4L * MB
+        val first = fingerprintOf(put("/Comics/One.cbz"))
+        val second = fingerprintOf(put("/Comics/Two.cbz"))
+        opening(ReadBook(first, "server:nas/Comics/One.cbz")).ready()
+        readers.leave()
+
+        fetched.fetch("server:nas/Comics/Two.cbz").close()
+
+        assertNull(fetched.kept(first))
+        fetched.kept(second).use { assertEquals(second, it?.fingerprint) }
+    }
+
+    /** A server that turns kendai away with [refusal], whatever's asked of it. */
+    private class Refusing(private val refusal: FileSystemException) : FileSystem {
+        override suspend fun list(path: String): List<Entry> = throw refusal
+
+        override suspend fun open(path: String): Source = throw refusal
+    }
+
+    /** [server], whose files hold back reads [from] a byte on until [gate] opens. */
+    private class Held(
+        private val server: FileSystem,
+        private val gate: CountDownLatch,
+        private val from: Long,
+    ) : FileSystem by server {
+        override suspend fun open(path: String): Source {
+            val source = server.open(path)
+            return object : Source by source {
+                override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
+                    if (position >= from) gate.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                    return source.read(position, into, at, length)
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val MB = 1024 * 1024
+        const val WAIT_SECONDS = 10L
+        val KEY = HostKey("ssh-ed25519", "SHA256:test-key")
+    }
+}
