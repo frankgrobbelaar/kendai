@@ -198,18 +198,19 @@ internal class SpokenPdf(
     fun gaveUpAfter(): Int? = gaveUp?.takeIf { it.turn == turn }?.after
 
     /**
-     * Whether the PDF has text after the pages without text that reading gave up in after page
-     * [index] ([gaveUpAfter]), a letter or a digit, as reading has it. It's looked for once the
-     * voice has stopped, in each page's text alone, so the pages kept for reading stay, to the end
-     * of the PDF if that's [MOST_PAGES_AFTER] pages on at most; a PDF that goes on further is taken
-     * to have some.
+     * Whether the PDF has text to read after the pages without text that reading gave up in after
+     * page [index] ([gaveUpAfter]), as reading finds it: a page's number, its running head and its
+     * tiny print aren't. It's looked for once the voice has stopped, in pages found for it alone,
+     * so the pages kept for reading stay, to the end of the PDF if that's [MOST_PAGES_AFTER] pages
+     * on at most; a PDF that goes on further is taken to have some.
      */
     suspend fun goesOnAfter(index: Int): Boolean {
         val first = index + MOST_EMPTY_PAGES + 1
-        return pdf.pageCount - first > MOST_PAGES_AFTER ||
-            (first until pdf.pageCount).any { page ->
-                readPage(pdf, page) { it.text.any(Char::isLetterOrDigit) } == true
-            }
+        if (pdf.pageCount - first > MOST_PAGES_AFTER) return true
+        // A page's sentences are needed once, but its lines are kept for the pages after it,
+        // which are found with them, so each page is read about once.
+        val pages = SpokenPages(pdf, kept = 1, compute)
+        return (first until pdf.pageCount).any { pages.on(it).sentences.isNotEmpty() }
     }
 
     /**

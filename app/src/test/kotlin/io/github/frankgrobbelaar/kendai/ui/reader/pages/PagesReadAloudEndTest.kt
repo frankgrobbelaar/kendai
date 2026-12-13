@@ -92,20 +92,60 @@ class PagesReadAloudEndTest : PagesReadAloudHarness() {
         }
 
     @Test
+    fun `reading aloud on into pages without text, then plates, ends there quietly`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            // After the 20 pages without text reading looks through, plates: pictures, each only
+            // saying its page's number, which isn't read.
+            val plates = List(10) { listOf(line("${it + 22}", 0, right = SHORT)) }
+            val photos = FakePdf(listOf(photographsFollow) + List(20) { emptyList() } + plates)
+            val reader = reader(photos, readAloud)
+            reader.reading()
+
+            reader.startReadingAloud()
+            readAloudUntil { said().isNotEmpty() && readAloud.speech.value == null }
+            runCurrent()
+
+            assertNull(reader.now.readAloud)
+            assertTrue(30 in photos.reads)
+        }
+
+    @Test
     fun `reading aloud started again while text is looked for after where it stopped starts`() =
         readingTest {
             aVoice()
             val held = CompletableDeferred<Unit>()
-            val reader = lookingForText(held)
+            val photos = photographs()
+            val reader = lookingForText(held, photos)
 
             reader.startReadingAloud()
             runCurrent()
             held.complete(Unit)
             settle()
 
-            // It's opening its voice still, and then reads.
+            // The look stopped there. The voice is opening still, and then reads.
+            assertEquals(22, photos.reads.max())
             assertEquals(ReadAloudUi.Starting, reader.now.readAloud)
             readAloudUntil { said().size == 2 }
+        }
+
+    @Test
+    fun `a jump while text is looked for after where reading aloud stopped stops the look`() =
+        readingTest {
+            aVoice()
+            val held = CompletableDeferred<Unit>()
+            val photos = photographs()
+            val reader = lookingForText(held, photos)
+
+            reader.jumped(26, null)
+            runCurrent()
+            held.complete(Unit)
+            settle()
+
+            // The reader has gone on from where it stopped, so that isn't said.
+            assertEquals(22, photos.reads.max())
+            assertNull(reader.now.readAloud)
         }
 
     @Test
@@ -128,7 +168,7 @@ class PagesReadAloudEndTest : PagesReadAloudHarness() {
         }
 
     @Test
-    fun `a page after pages without text that can't be read says nothing, but how in the log`() =
+    fun `a look for text after pages without text that fails says nothing, but how in the log`() =
         readingTest {
             aVoice()
             val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
@@ -238,6 +278,32 @@ class PagesReadAloudEndTest : PagesReadAloudHarness() {
         }
 
     @Test
+    fun `after a voice fails on the last sentence and is paused, a jump waits there for Play`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            val garden = listOf(line("The garden was quiet.", 0, right = SHORT))
+            val reader = reader(FakePdf(listOf(garden, fiveSentences())), readAloud)
+            reader.reading()
+            failOnTheLastSentence(reader)
+            // As headphones unplugged, a call, the sleep timer or a headset's pause does.
+            checkNotNull(readAloud.speech.value).player.pause()
+            runCurrent()
+            val before = said().size
+
+            reader.jumped(0, null)
+            settle()
+
+            // The speech reader is sent there, but waits, paused, until it's played, and then
+            // reads from there.
+            assertEquals(false, (reader.now.readAloud as? ReadAloudUi.On)?.speech?.playing)
+            assertEquals(before, said().size)
+            reader.playOrPause()
+            readAloudUntil { reader.now.readAloud == null }
+            assertEquals("The garden was quiet.", said().getOrNull(before))
+        }
+
+    @Test
     fun `after a voice fails on the last sentence, Play from outside kendai shows it plays`() =
         readingTest {
             aVoice()
@@ -270,12 +336,14 @@ class PagesReadAloudEndTest : PagesReadAloudHarness() {
         )
 
     /**
-     * A reader of [photographs] whose voice has read on into the pages without text, and stopped,
-     * and which is looking for text after them: at the 23rd page, which only that reads, it waits
-     * for [held].
+     * A reader of [photos], as [photographs] makes, whose voice has read on into the pages without
+     * text, and stopped, and which is looking for text after them: at the 23rd page, which only
+     * that reads, it waits for [held].
      */
-    private suspend fun TestScope.lookingForText(held: CompletableDeferred<Unit>): PagesViewModel {
-        val photos = photographs()
+    private suspend fun TestScope.lookingForText(
+        held: CompletableDeferred<Unit>,
+        photos: FakePdf = photographs(),
+    ): PagesViewModel {
         photos.beforeRead = { if (it == 22) held.await() }
         val reader = reader(photos)
         reader.reading()

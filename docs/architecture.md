@@ -823,14 +823,15 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
     there. That's said only once the voice has read to the end (`Speech.ended`): the speech reader
     reads a sentence ahead, so it gives up a sentence early, and a stop from the notification, the
     lock screen or a headset in that sentence says nothing. The text is looked for then
-    (`SpokenPdf.goesOnAfter`), a page at a time to the end, in each page's text alone, for a letter
-    or a digit, as reading has it, so the pages kept for reading stay. PDFium opens each page,
-    keeping the pages and search waiting, so it looks through 200 pages at most, and a PDF with
-    more after them is taken to go on; it stops looking once reading aloud starts again, jumps or
-    stops, and says nothing if read-aloud has said something else meanwhile. A page that can't be
-    read stops the look, and only the kind of failure is logged. However the voice stops, reading
-    stops, pages read ahead too: every page reads as empty then, so a speech reader still starting,
-    which isn't cancelled part-way, gives up at once.
+    (`SpokenPdf.goesOnAfter`), a page at a time to the end, by reading's own rules, so plates that
+    only say their pages' numbers have none; the look finds its pages apart from reading's, so the
+    pages kept for reading stay. PDFium opens each page, keeping the pages and search waiting, so it
+    looks through 200 pages at most, and a PDF with more after them is taken to go on; it stops
+    looking once reading aloud starts again, jumps or stops, and says nothing if read-aloud has said
+    something else meanwhile. A page PDFium can't open has no text, as for reading; anything else
+    going wrong stops the look, and only the kind of failure is logged. However the voice stops,
+    reading stops, pages read ahead too: every page reads as empty then, so a speech reader still
+    starting, which isn't cancelled part-way, gives up at once.
   - **Marking and following.** Each sentence's locator names its page and sentence, where it's
     found after the text that comes before it, and then in PDFium's text of the page by its letters
     and digits alone (`drawnRange`), as that's what's alike between the two: read aloud, words
@@ -888,7 +889,8 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   (`WatchedEngines`). Read-aloud shows it failed for as long as the speech reader stays at that
   end, however it's played again, from kendai, the notification, the lock screen or a headset,
   and a jump reads on from where it lands, as at its end the speech reader reads from where it's
-  sent only once it's played. The speech reader is played before it's sent somewhere, as sent
+  sent only once it's played; paused since, as by headphones unplugged, a call or the sleep timer,
+  it waits there to be played. The speech reader is played before it's sent somewhere, as sent
   first it would start the sentence there twice. The
   speech reader splits the sentences itself, ending one at "Mr." too. The speech engine, another
   app, has half a minute to answer, as after a while unused it can take more than 10 seconds to

@@ -151,8 +151,8 @@ internal constructor(
 
     /**
      * Whether the voice failed on the last sentence: Readium's speech reader is at its end then,
-     * still meaning to play, until it plays again, which says the sentence again ([play]), or reads
-     * from where it's sent ([readOn]).
+     * paused or still meaning to play, until it plays again, which says the sentence again
+     * ([play]), or reads from where it's sent ([readOn]).
      */
     private val TtsNavigator.Playback.failedAtEnd: Boolean
         get() = state is TtsNavigator.State.Ended && lastSentence.failed
@@ -211,11 +211,13 @@ internal constructor(
 
     /**
      * Reads on from [start], where the reader jumped to, or where it was for null; it plays again
-     * if the jump paused it, or if the voice had failed on the last sentence, as at its end the
-     * speech reader plays from where it's sent only once it's played.
+     * if the jump paused it, or if the voice had failed on the last sentence and still means to
+     * play, as at its end the speech reader plays from where it's sent only once it's played.
+     * Paused there since, it reads from where it's sent once it's played.
      */
     fun readOn(start: Locator?) {
-        val failedAtEnd = start != null && navigator.playback.value.failedAtEnd
+        val playback = navigator.playback.value
+        val failedAtEnd = start != null && playback.playWhenReady && playback.failedAtEnd
         // Played before it's sent, the speech reader starts where it's sent once, rather than
         // starting there and then again as it's played.
         if (heldForJump || failedAtEnd) play()

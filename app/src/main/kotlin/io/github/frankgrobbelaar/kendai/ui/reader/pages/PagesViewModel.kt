@@ -312,8 +312,8 @@ class PagesViewModel(
     private var lookingForText: Job? = null
 
     /**
-     * The look for text after reading aloud stops ends at a page that can't be read, as one PDFium
-     * can't make sense of, logging only how.
+     * The look for text after reading aloud stops ends if it goes wrong, logging only how. A page
+     * PDFium can't open doesn't end it, but has no text, as reading has it.
      */
     private val failedLookingForText = CoroutineExceptionHandler { _, e ->
         // Only what went wrong: what it says can hold the page's text.
