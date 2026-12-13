@@ -16,7 +16,7 @@ lands on `main`:
 | 1 | Foundation | The Gradle project, linting and formatting, CI, the theme, and the app shell, with phone, tablet and e-ink layouts | Done |
 | 2 | The library on the device | All files access, picking folders, finding books, their details and covers, the home page, list and grid | Done: the first run, Home and Folders, Settings › Library folders, and Navigation 3 |
 | 3 | Reading EPUB | Readium, the place saved as you read, contents, appearance, pages or scrolling | Done: reflowable EPUB on Readium's Compose navigator, the bars, contents and appearance sheets |
-| 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | Done: PDFs and comics on kendai's own page reader, and fixed-layout EPUBs on Readium's, in 0.6.0 |
+| 4 | PDF and comics | PDFium with zoom, fit and spreads; CBZ, CBR, CB7 and CBT; fixed-layout EPUBs | Done: PDFs and comics on kendai's own page reader, and fixed-layout EPUBs on Readium's, in 0.6.0; passwords, links, highlights and notes, and quicker search, in 0.13.0 |
 | 5 | Releases and updates | The `release` branch and its workflow, signing, the downloads page, and the in-app update | Done: version 0.1.0, the downloads page, updates in Settings, and books kept offline |
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | Done: FB2, in 0.2.0; the text-guide reader, in 0.10.0; Markdown and HTML, in 0.11.0 |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0. In progress: read-aloud for guides |
@@ -78,7 +78,7 @@ kendai"), starting with the reading tools. The order from there:
    PDFs. The guide reader, Markdown and HTML, and read-aloud for PDFs are built; read-aloud for
    guides follows.
 3. **PDFs, the rest**: links, selecting text and highlights, asking for a password, fast search.
-   Built: a PDF locked with a password asks for it, its links are followed, its words can be
+   Done, in 0.13.0: a PDF locked with a password asks for it, its links are followed, its words can be
    selected, highlighted and noted, its bookmarks have their page's first words, and a search
    after the first doesn't wait for PDFium.
 4. **Servers**, iteration 8.

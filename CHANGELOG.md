@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.13.0 - 2026-12-13
+
+PDFs: passwords, links, highlights and notes, and quicker search.
+
 - A PDF locked with a password asks for it as it opens, and says so if it's wrong; Back leaves.
   Kendai doesn't keep the password anywhere, so the PDF asks again each time it's opened.
 - A PDF's links work: a link to another page goes there, and Back comes back. Links to the web go
