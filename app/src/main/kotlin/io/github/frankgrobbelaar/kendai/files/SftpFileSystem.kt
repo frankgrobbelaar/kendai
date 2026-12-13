@@ -18,6 +18,7 @@ import net.schmizz.sshj.common.Buffer
 import net.schmizz.sshj.common.DisconnectReason
 import net.schmizz.sshj.common.KeyType
 import net.schmizz.sshj.common.SSHRuntimeException
+import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.FileMode
 import net.schmizz.sshj.sftp.RemoteFile
 import net.schmizz.sshj.sftp.RemoteResourceInfo
@@ -54,7 +55,7 @@ class SftpFileSystem(
     override suspend fun list(path: String): List<Entry> =
         withContext(io) {
             sessions.use { session ->
-                mapErrors(path) { session.sftp.ls(path).map { entryOf(it, session.sftp) } }
+                mapErrors(path) { session.sftp.ls(path).mapNotNull { entryOf(it, session.sftp) } }
             }
         }
 
@@ -156,23 +157,38 @@ class SftpFileSystem(
         }
 
     /** An entry for [info]. A link shows as what it points to, so that's looked up. */
-    private fun entryOf(info: RemoteResourceInfo, sftp: SFTPClient): Entry {
-        val isLink = info.attributes.type == FileMode.Type.SYMLINK
-        val attributes = (if (isLink) sftp.statExistence(info.path) else null) ?: info.attributes
-        val isFolder = attributes.type == FileMode.Type.DIRECTORY
-        return Entry(
-            name = info.name,
-            path = info.path,
-            isFolder = isFolder,
-            size = if (isFolder) 0 else attributes.size,
-            modified = attributes.mtime * MILLIS_PER_SECOND,
-        )
-    }
-
-    private companion object {
-        const val MILLIS_PER_SECOND = 1000L
+    private fun entryOf(info: RemoteResourceInfo, sftp: SFTPClient): Entry? {
+        val listed = info.attributes
+        val target =
+            if (listed.type == FileMode.Type.SYMLINK) sftp.statExistence(info.path) else listed
+        return sftpEntryOf(info.name, info.path, listed, target)
     }
 }
+
+/**
+ * The entry for the file listed as [name] at [path] with [listed] attributes, and [target]'s, those
+ * of what a link points at. A link that leads nowhere is left out, and so is one to a folder, as it
+ * can lead back up to a folder it's in, and a walk through it would go round for ever.
+ */
+internal fun sftpEntryOf(
+    name: String,
+    path: String,
+    listed: FileAttributes,
+    target: FileAttributes?,
+): Entry? {
+    val isLink = listed.type == FileMode.Type.SYMLINK
+    if (target == null || (isLink && target.type == FileMode.Type.DIRECTORY)) return null
+    val isFolder = target.type == FileMode.Type.DIRECTORY
+    return Entry(
+        name = name,
+        path = path,
+        isFolder = isFolder,
+        size = if (isFolder) 0 else target.size,
+        modified = target.mtime * MILLIS_PER_SECOND,
+    )
+}
+
+private const val MILLIS_PER_SECOND = 1000L
 
 /** What [read] gives of a private key file, any way it fails meaning the key can't be read. */
 private inline fun <T> readingKey(read: () -> T): T =

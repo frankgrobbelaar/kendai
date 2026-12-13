@@ -209,6 +209,19 @@ class ServerLibraryTest {
         }
 
     @Test
+    fun `folders are looked through 32 deep, so a walk round and round still ends`() = runTest {
+        book("/Books/1/2/3/Near.epub", title = "Near")
+        book("/Books" + (1..40).joinToString("") { "/$it" } + "/Far.epub", title = "Far")
+        val library = library()
+        library.addFolders(listOf("server:nas/Books"))
+
+        library.lookSoon(setOf("nas")).await()
+
+        assertEquals(setOf("Near"), library.titles())
+        assertEquals(33, nas.listed.size)
+    }
+
+    @Test
     fun `a server's PDF waits until the reader has no PDF open, then joins the library`() =
         runTest {
             nas.put("/Books/Atlas.pdf", "Not really a PDF".toByteArray())

@@ -182,7 +182,7 @@ class Library(
             for (folder in folders) {
                 val server = serverIdOf(folder)
                 if (server == null || server in servers) {
-                    walk(folder, folder, look)
+                    walk(folder, folder, look, depth = 0)
                 } else {
                     // Not looked at this time, so it keeps what it held.
                     look.unread += "$folder/"
@@ -202,7 +202,9 @@ class Library(
         return look
     }
 
-    private suspend fun walk(path: String, folder: String, look: Look) {
+    private suspend fun walk(path: String, folder: String, look: Look, depth: Int) {
+        // A link can lead back up to a folder it's in, so no walk goes deeper than this.
+        if (depth > DEEPEST) return
         val server = serverIdOf(path)
         if (server in look.outOfReach) {
             look.unread += "$path/"
@@ -222,7 +224,9 @@ class Library(
             when {
                 entry.name.startsWith(".") -> Unit
                 entry.isFolder ->
-                    if (entry.path != "$storageRoot/Android") walk(entry.path, folder, look)
+                    if (entry.path != "$storageRoot/Android") {
+                        walk(entry.path, folder, look, depth + 1)
+                    }
                 else -> BookFormat.of(entry.name)?.let { take(entry, it, folder, look) }
             }
         }
@@ -340,6 +344,9 @@ class Library(
         const val RECENT = 20
         const val BATCH = 500
         const val FRESH_MILLIS = 5 * 60_000L
+
+        /** The most folders deep a walk goes below a library folder. */
+        const val DEEPEST = 32
     }
 }
 

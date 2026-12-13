@@ -649,7 +649,9 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   their iterations land. Each version of the schema is kept in `app/schemas`, so later ones can be
   migrated to.
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
-  when the list is pulled down, skipping hidden folders and the storage's `Android` folder. One
+  when the list is pulled down, skipping hidden folders and the storage's `Android` folder, and going
+  at most 32 folders deep, as a link can lead back up to a folder it's in. SFTP leaves out links to
+  folders altogether, and links that lead nowhere (`sftpEntryOf`); a link to a file is the file. One
   look runs at a time; asking during one queues one more, so a folder added meanwhile is never
   missed. A file whose size and modified time haven't changed isn't read again, a gone one is
   dropped, and a folder that can't be read, such as an SD card taken out, keeps what was found in
