@@ -5,6 +5,9 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
@@ -17,10 +20,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.core.content.getSystemService
 import io.github.frankgrobbelaar.kendai.books.FakePdf
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.line
 import io.github.frankgrobbelaar.kendai.places.HighlightColour.Sage
+import io.github.frankgrobbelaar.kendai.speech.PdfSentence
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import kotlinx.collections.immutable.persistentListOf
@@ -109,6 +114,48 @@ class PageHighlighterTest : PagesScreenHarness() {
         compose.onNodeWithContentDescription("Contents").assertDoesNotExist()
         compose.runOnIdle { back.onBackPressed() }
         assertEquals(1, left)
+    }
+
+    @Test
+    fun `words selected are put away as the page turns, so a tap turns it on and Back leaves`() {
+        var left = 0
+        lateinit var back: OnBackPressedDispatcher
+        showText {
+            back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            BackHandler { left++ }
+        }
+        longPress(letter(10))
+        passTime(MENU_MILLIS)
+
+        compose.onRoot().performTouchInput { swipeLeft() }
+        passTime(MENU_MILLIS)
+        compose.onRoot().performTouchInput { click(Offset(width * RIGHT_SIDE, centerY)) }
+        passTime(MENU_MILLIS)
+        compose.runOnIdle { back.onBackPressed() }
+
+        assertEquals(listOf(0, 1, 2), moves.map { it.page }.distinct())
+        assertEquals(1, left)
+    }
+
+    @Test
+    fun `words selected are put away as the voice reading aloud turns the page`() {
+        var reading by mutableStateOf(textState())
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+        passTime(MENU_MILLIS)
+        longPress(letter(10))
+        passTime(MENU_MILLIS)
+
+        reading = reading.copy(voice = VoiceAt(PdfSentence(1, 0, emptyList()), move = 1))
+        passTime(MENU_MILLIS)
+        compose.onRoot().performTouchInput { click(Offset(width * RIGHT_SIDE, centerY)) }
+        passTime(MENU_MILLIS)
+
+        assertEquals(listOf(0, 1, 2), moves.map { it.page }.distinct())
     }
 
     @Test

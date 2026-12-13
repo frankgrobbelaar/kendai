@@ -1112,7 +1112,10 @@ have no highlights, no menu for them and no Highlights tab in their Sections she
     touch is the selection's from the start, so the pages don't scroll, pan, turn or follow a link
     under it (`wordTouches`). A tap, or Back, puts the words away; with none, a tap on a highlight
     opens its note. TalkBack has no handles to drag, so its long click selects the page's text
-    whole. The menu looks at the words as it does a book's, where their page is on the screen.
+    whole. The menu looks at the words as it does a book's, where their page is on the screen; a
+    page scrolled away goes from it, but one turned from stays laid out beside the one shown, so
+    turning the page puts the words away, however it's turned: a swipe, a key, a jump or the voice
+    reading aloud (`TurningPages`).
   - **Kept** as a book's highlights, the same columns: the locator names the page, as a place in
     the PDF does, with how far through the page's text the words start, and the boxes PDFium draws
     them in, a box for each line, so they're drawn without asking PDFium again; the chapter is the

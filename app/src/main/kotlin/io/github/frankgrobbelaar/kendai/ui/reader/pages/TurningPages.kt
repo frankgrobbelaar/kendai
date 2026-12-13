@@ -36,7 +36,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * page alone or two side by side, with the cover alone; right to left for manga. Swiping turns, or
  * in e-ink, where pages don't slide, a swipe turns at once. Pinching or double-tapping zooms.
  * What's over the pages is as their [overlay] has it: a tap on a link or on a PDF's words is
- * theirs, not [onTap]'s, and a finger the PDF's selection holds doesn't pan.
+ * theirs, not [onTap]'s, a finger the PDF's selection holds doesn't pan, and words selected are put
+ * away as the spread turns.
  */
 @Composable
 internal fun TurningPages(
@@ -60,18 +61,22 @@ internal fun TurningPages(
         state.eink = eink
     }
     val move by rememberUpdatedState(onMove)
+    val selection = overlay.selection
+    val selected by rememberUpdatedState(selection)
     LaunchedEffect(state, spreads) {
         snapshotFlow { state.pager.currentPage }
             .distinctUntilChanged()
             .collect { spread ->
-                // Each spread is shown whole as it's turned to, so that's the place kept.
+                // Each spread is shown whole as it's turned to, so that's the place kept. Words
+                // selected go with the spread turned from, which stays laid out beside the one
+                // shown, however it was turned: a swipe, a key, a jump or the voice reading aloud.
                 state.resetZoom()
+                selected?.putAway()
                 val pages = spreads.pagesOf(spread)
                 move(PagePlace(page = pages.first), pages)
             }
     }
     val swipe = if (eink) state::turn else null
-    val selection = overlay.selection
     val canPan =
         remember(state, selection) {
             { drag: Offset -> selection?.holding != true && state.canPan(drag) }
