@@ -151,18 +151,23 @@ EPUB to AZW3 stays on hold, as above.
   shows its first throughout. Finding those lines on the page can come with polish.
 - **A PDF read aloud has no cover in its notification,** as Media3 would keep a copy of it for each
   page. Handing Media3 the cover's address instead of the picture would mend it. Polish.
-- **Read-aloud in guides** says the symbols in a line of words as the speech engine says them, as
-  a row of dots or arrows beside a table's words, and joins a guide's lines into paragraphs by how
+- **Read-aloud in guides** says the symbols in a line of words as the speech engine says them, as a
+  row of dots or arrows beside a table's words, and joins a guide's lines into paragraphs by how
   full they are and breaks them at gaps of three spaces, which a guide laid out in its own way can
-  fool, as one justified with runs of spaces between its words is. Polish, with real guides.
+  fool, as one justified with runs of spaces between its words is. Polish, with real guides. In a
+  window half the screen's height, the read-aloud bar leaves about six of the guide's lines, and
+  Back's chip can cover the sentence being read: a smaller bar for a short window, and the chip kept
+  off the sentence, are for the design.
 - **Guides, the rest:** guides in UTF-16 say kendai can't read them yet. Chinese, Japanese and
-  Korean letters are twice as wide as others but count as one column, so such guides' tables
-  don't line up; Japanese guides in Shift-JIS read as Windows-1252, garbled; and the boxes DOS
-  guides draw in code page 437 read as Windows-1252's accented letters. Each could be read as it
-  was written, if guides kendai's readers have need it. A story or other prose in a .txt file
-  opens in the guide reader too, where it could switch to the reflowed reader by being converted
-  as Markdown is. Board 12.2's sections beside the guide are the Sections sheet for now. The
-  search page says "the book" for a guide where it couldn't be read, and as it searches, to a
+  Korean letters are twice as wide as others but count as one column, so such guides' tables don't
+  line up; Japanese guides in Shift-JIS read as Windows-1252, garbled; and the boxes DOS guides draw
+  in code page 437 read as Windows-1252's accented letters. Each could be read as it was written, if
+  guides kendai's readers have need it. A short line in a right-to-left script, as a Hebrew guide's
+  heading, is set at the guide's left, as each line is set on its own, left to right but for its
+  letters; a right-to-left guide's could be set to its right edge. A story or other prose in a .txt
+  file opens in the guide reader too, where it could switch to the reflowed reader by being
+  converted as Markdown is. Board 12.2's sections beside the guide are the Sections sheet for now.
+  The search page says "the book" for a guide where it couldn't be read, and as it searches, to a
   screen reader. Board 6.4, a guide that's a PDF, is the PDF reader's, with the rest of the PDF
   tools.
 - **Read-aloud starts at a paragraph:** Readium's speech reader can't start part-way through one,
