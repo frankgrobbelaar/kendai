@@ -4,8 +4,6 @@ package io.github.frankgrobbelaar.kendai.ui
 
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
@@ -80,7 +78,7 @@ class ReaderViewModelTest {
     private lateinit var places: Places
     private lateinit var marks: Marks
     private val settings = KendaiSettings(MemoryStore())
-    private val readers = ViewModelStore()
+    private val readers = Readers()
     private var opened = 0
 
     @Before
@@ -109,7 +107,7 @@ class ReaderViewModelTest {
         try {
             body()
         } finally {
-            readers.clear()
+            readers.leave()
         }
     }
 
@@ -146,8 +144,7 @@ class ReaderViewModelTest {
                 )
             }
         }
-        return ViewModelProvider.create(readers, factory)[
-                "reader ${++opened}", ReaderViewModel::class]
+        return readers.open("reader ${++opened}", factory, ReaderViewModel::class)
     }
 
     private suspend fun ReaderViewModel.reading() =
@@ -393,7 +390,7 @@ class ReaderViewModelTest {
         reader.onLocation(start.at(0.5))
 
         // Before the moment a move waits to be saved.
-        readers.clear()
+        readers.leave()
 
         savedSoon { places.of("fingerprint") != null }
         assertEquals(0.5, places.of("fingerprint")?.locations?.totalProgression)

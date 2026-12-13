@@ -10,8 +10,11 @@ import io.github.frankgrobbelaar.kendai.convert.PdfLine
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -191,20 +194,22 @@ class SpokenPdfTest {
         assertEquals(20, pdf.reads.max())
     }
 
+    // The test scheduler's advanceUntilIdle, to let the pages read ahead on the test's thread.
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `reading ahead goes on through a part without text to the next part with text`() = runTest {
         // Ten pages to a part: the second part's have no text, as a book's photographs don't.
         val pdf =
             pdfOf(*Array(1000) { if (it < 10 || it in 20..29) numberedPage(it) else emptyList() })
-        val spoken = SpokenPdf(pdf, "A PDF")
+        // Its pages are read on the test's thread, so they've all been read once it's idle.
+        val spoken = SpokenPdf(pdf, "A PDF", StandardTestDispatcher(testScheduler))
         val start = spoken.readFrom(checkNotNull(spoken.startAt(0)))
 
         assertTrue(checkNotNull(spoken.publication.content(start)).iterator().hasNext())
+        advanceUntilIdle()
 
         // The speech reader reads the third part before the first part's last sentence is said,
         // and the pages its last page's paragraphs are found with, three after it; and no further.
-        soon { 29 in pdf.reads }
-        Thread.sleep(SETTLE_MILLIS)
         assertEquals(32, pdf.reads.max())
     }
 

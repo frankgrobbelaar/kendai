@@ -1,8 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
@@ -20,6 +18,7 @@ import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.savedSoon
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
+import io.github.frankgrobbelaar.kendai.ui.Readers
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,7 +54,7 @@ class PagesViewModelTest {
     private lateinit var places: Places
     private lateinit var marks: Marks
     private val settings = KendaiSettings(MemoryStore())
-    private val readers = ViewModelStore()
+    private val readers = Readers()
     private var opened = 0
 
     @Before
@@ -81,7 +80,7 @@ class PagesViewModelTest {
         try {
             body()
         } finally {
-            readers.clear()
+            readers.leave()
         }
     }
 
@@ -117,8 +116,7 @@ class PagesViewModelTest {
                 )
             }
         }
-        return ViewModelProvider.create(readers, factory)[
-                "reader ${++opened}", PagesViewModel::class]
+        return readers.open("reader ${++opened}", factory, PagesViewModel::class)
     }
 
     private suspend fun PagesViewModel.reading() =
@@ -159,7 +157,7 @@ class PagesViewModelTest {
 
         assertEquals(1, reader.now.page)
         assertEquals(100, reader.now.percent)
-        readers.clear()
+        readers.leave()
         savedSoon { places.of("fingerprint") != null }
         val again = reader(book).reading()
         assertEquals(place, again.start)

@@ -4,8 +4,6 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
@@ -18,6 +16,7 @@ import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
+import io.github.frankgrobbelaar.kendai.ui.Readers
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import java.util.Locale
@@ -53,7 +52,7 @@ open class PagesReadAloudHarness {
             .build()
     protected val places = Places(database.places())
     protected val settings = KendaiSettings(MemoryStore())
-    private val readers = ViewModelStore()
+    private val readers = Readers()
 
     /** The speech engines read-aloud started, each told it's ready. */
     private val engines = mutableSetOf<TextToSpeech>()
@@ -68,13 +67,14 @@ open class PagesReadAloudHarness {
         try {
             body()
         } finally {
-            readers.clear()
+            readers.leave()
         }
     }
 
     /**
      * A reader of [pdf], which PDFium can't open in a test, saving in the test's own scope, which
-     * the test waits for, and reading aloud with [readAloud].
+     * the test waits for, and reading aloud with [readAloud]. It works through the PDF's text on
+     * the test's thread too, so the voice can't overtake it.
      */
     internal fun TestScope.reader(
         pdf: FakePdf,
@@ -92,10 +92,11 @@ open class PagesReadAloudHarness {
                     appScope = this@reader,
                     readAloud = readAloud,
                     savedState = SavedStateHandle(),
+                    compute = StandardTestDispatcher(testScheduler),
                 )
             }
         }
-        return ViewModelProvider.create(readers, factory)[PagesViewModel::class]
+        return readers.open("reader", factory, PagesViewModel::class)
     }
 
     protected suspend fun PagesViewModel.reading() =
@@ -140,8 +141,8 @@ open class PagesReadAloudHarness {
 
     /**
      * Lets read-aloud read, on the test's thread, the main thread, which the speech engine tells
-     * when it's said a sentence, and the threads the PDF is read on, until [done]. Robolectric's
-     * speech engine waits to be told it's ready, so each one started is.
+     * when it's said a sentence, and the threads Readium reads the PDF's parts on, until [done].
+     * Robolectric's speech engine waits to be told it's ready, so each one started is.
      */
     protected fun TestScope.readAloudUntil(done: () -> Boolean) {
         repeat(READ_TRIES) {

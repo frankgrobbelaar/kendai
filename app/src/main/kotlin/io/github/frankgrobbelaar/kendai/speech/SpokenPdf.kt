@@ -15,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.convert.PdfPart
 import io.github.frankgrobbelaar.kendai.convert.escape
 import io.github.frankgrobbelaar.kendai.convert.isAllowedInXml
 import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,7 +84,11 @@ data class PdfSentence(val page: Int, val index: Int, val boxes: List<PageBox>)
  * that past the last page with text before it gives up ([gaveUpAfter]); and once reading stops,
  * every page is empty at once, so a speech reader still starting gives up straight away.
  */
-internal class SpokenPdf(private val pdf: PdfText, title: String) {
+internal class SpokenPdf(
+    private val pdf: PdfText,
+    title: String,
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
+) {
     /** How many of the PDF's pages each part holds. */
     private val partSize = ((pdf.pageCount + PARTS - 1) / PARTS).coerceIn(1, MOST_PART_PAGES)
 
@@ -96,7 +101,7 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
      * The pages found lately: the part's being read, and those read ahead after it, as many pages
      * without text as reading looks through and the part with text after them.
      */
-    private val spokenPages = SpokenPages(pdf, kept = 2 * partSize + MOST_EMPTY_PAGES)
+    private val spokenPages = SpokenPages(pdf, kept = 2 * partSize + MOST_EMPTY_PAGES, compute)
 
     /** Whether reading stopped: every page is empty then. */
     @Volatile private var stopped = false
@@ -108,7 +113,7 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
     @Volatile private var gaveUp: GaveUp? = null
 
     /** Where the pages of the part after the one being read are read ahead ([Parts]). */
-    private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val background = CoroutineScope(SupervisorJob() + compute)
 
     /** The pages being read ahead, if they are. */
     @Volatile private var readingAhead: Job? = null
@@ -148,7 +153,7 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
         val spoken = spokenPages.on(found.page)
         val said =
             spokenPages.lettersOn(found.page)?.let { letters ->
-                withContext(Dispatchers.Default) {
+                withContext(compute) {
                     val words = found.at until found.at + found.snippet.words.length
                     val drawn = searchTextOf(letters.drawn.source).pageRange(words)
                     saidRange(letters.drawn, drawn, letters.said)
@@ -257,7 +262,7 @@ internal class SpokenPdf(private val pdf: PdfText, title: String) {
     private suspend fun boxesOf(index: Int, said: IntRange): List<PageBox> {
         val letters = spokenPages.lettersOn(index) ?: return emptyList()
         val drawn =
-            withContext(Dispatchers.Default) { drawnRange(letters.said, said, letters.drawn) }
+            withContext(compute) { drawnRange(letters.said, said, letters.drawn) }
                 ?: return emptyList()
         return readPage(pdf, index) { it.boxesOf(listOf(drawn)).single() }.orEmpty()
     }
@@ -473,7 +478,11 @@ private data class SentenceId(val turn: Int, val page: Int, val index: Int) {
  * pages read lately, as a page is read again to start reading at it, and to find each sentence on
  * it, and a page's letters ([lettersOn]) for the few marked lately.
  */
-internal class SpokenPages(private val pdf: PdfText, kept: Int) {
+internal class SpokenPages(
+    private val pdf: PdfText,
+    kept: Int,
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
+) {
     private val turns = Mutex()
     private val lines = LruCache<Int, List<PdfLine>>(KEPT_LINES)
     private val pages = LruCache<Int, SpokenPage>(kept)
@@ -498,14 +507,14 @@ internal class SpokenPages(private val pdf: PdfText, kept: Int) {
     private suspend fun readLetters(index: Int): PageLetters? {
         val said = on(index).text
         val drawn = readPage(pdf, index) { it.text } ?: return null
-        return withContext(Dispatchers.Default) { PageLetters(Letters.of(said), Letters.of(drawn)) }
+        return withContext(compute) { PageLetters(Letters.of(said), Letters.of(drawn)) }
     }
 
     private suspend fun find(index: Int): SpokenPage {
         if (linesOf(index).isEmpty()) return SpokenPage(emptyList())
         val around = pagesAround(index, pdf.pageCount)
         val pages = around.map { linesOf(it) }
-        return withContext(Dispatchers.Default) {
+        return withContext(compute) {
             val sentences = DefaultTextContentTokenizer(TextUnit.Sentence, language = null)
             val paragraphs =
                 PdfParagraphs(pages, acrossPages = false, shows = { false })

@@ -12,10 +12,13 @@ import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,7 +31,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.shadows.ShadowTextToSpeech
 
-// The test scheduler's runCurrent, to let the reader's main thread catch up.
+// The test scheduler's runCurrent, to let the reader's main thread catch up, and its unconfined
+// dispatcher, to be told of each voice as it's marked.
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PagesReadAloudTest : PagesReadAloudHarness() {
@@ -67,15 +71,16 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
             val reader = reader(garden())
             reader.reading()
             reader.onMove(PagePlace(page = 1, zoom = 2f, x = 0.25f, y = 0.5f), showing = 1..1)
+            val marked = voices(reader)
 
             reader.startReadingAloud()
             readAloudUntil { reader.now.readAloud is ReadAloudUi.On && reader.now.voice != null }
 
             // The first sentence is marked, and the pages follow it, as they do each after it.
-            val first = checkNotNull(reader.now.voice)
+            val first = marked.first()
             assertEquals(1 to 0, first.sentence.page to first.sentence.index)
             assertEquals(1, first.move)
-            assertEquals(first.sentence, reader.now.marked)
+            assertEquals(reader.now.voice?.sentence, reader.now.marked)
             // The volume keys set the voice's volume.
             assertFalse(reader.now.volumeKeysTurnPages)
             // The last sentence is found on its page as reading ends, or soon after.
@@ -118,9 +123,11 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
             // soon as its first sentence is found. The pages are there already, so they don't
             // follow it.
             assertNull(reader.now.marked)
+            val marked = voices(reader)
             readAloudUntil { reader.now.voice != null }
-            assertEquals(3 to 0, reader.now.voice?.sentence?.let { it.page to it.index })
-            assertEquals(move, reader.now.voice?.move)
+            val first = marked.first()
+            assertEquals(3 to 0, first.sentence.page to first.sentence.index)
+            assertEquals(move, first.move)
             // The voice reads the page, each sentence once, and on to the end, where its last
             // sentence is found.
             readAloudUntil { reader.now.readAloud == null && reader.now.voice?.sentence?.page == 5 }
@@ -147,9 +154,10 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
         val found = PdfSearch(pdf).find("supper").toList().flatMap { it.found }.single()
 
         reader.jumped(found.page, found)
+        val marked = voices(reader)
 
         readAloudUntil { reader.now.voice != null }
-        assertEquals(3 to 1, reader.now.voice?.sentence?.let { it.page to it.index })
+        assertEquals(3 to 1, marked.first().sentence.let { it.page to it.index })
         readAloudUntil { reader.now.readAloud == null }
         assertEquals(
             listOf(
@@ -211,10 +219,11 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
         readAloudUntil { waiting }
 
         reader.jumped(3, null)
+        val marked = voices(reader)
         held.complete(Unit)
 
         readAloudUntil { reader.now.voice != null }
-        assertEquals(3, reader.now.voice?.sentence?.page)
+        assertEquals(3, marked.first().sentence.page)
     }
 
     @Test
@@ -416,15 +425,16 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
         )
 
     /**
-     * Each voice the reader marks from now on, in order, as the screen is told of it, which the
-     * test scheduler lets it be told of before the next.
+     * Each voice the reader marks from now on, in order, each as it's marked: Robolectric's speech
+     * engine says a sentence at once, so the voice can be sentences on by the time the test looks.
      */
     private fun TestScope.voices(reader: PagesViewModel): List<VoiceAt> {
         val marked = mutableListOf<VoiceAt>()
-        backgroundScope.launch {
-            reader.state.collect { state ->
-                (state as? PagesUiState.Reading)?.voice?.let(marked::add)
-            }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            reader.state
+                .mapNotNull { (it as? PagesUiState.Reading)?.voice }
+                .distinctUntilChanged()
+                .toList(marked)
         }
         return marked
     }

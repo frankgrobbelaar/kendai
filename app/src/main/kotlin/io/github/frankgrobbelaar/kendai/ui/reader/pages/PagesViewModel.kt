@@ -61,6 +61,7 @@ import kotlin.random.Random
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -262,6 +263,7 @@ class PagesViewModel(
     private val readAloud: ReadAloud,
     /** Where the jumps are kept while Android stops kendai in the background. */
     private val savedState: SavedStateHandle,
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val format = BookFormat.of(book.name)
     private val kind = if (format == BookFormat.Pdf) PagesKind.Pdf else PagesKind.Comic
@@ -476,7 +478,7 @@ class PagesViewModel(
         }
         val pagedBook = (opening as Opening.Ready).book
         opened = pagedBook
-        spoken = (pagedBook as? PdfText)?.let { SpokenPdf(it, title) }
+        spoken = (pagedBook as? PdfText)?.let { SpokenPdf(it, title, compute) }
         val pages = pagedBook.pageCount
         val start =
             places.of(book.fingerprint)?.toPagePlace()?.let {
@@ -582,7 +584,7 @@ class PagesViewModel(
             }
             // Reading the pages, and finding each find's line in a long outline, is work for a
             // background thread.
-            .flowOn(Dispatchers.Default)
+            .flowOn(compute)
     }
 
     /**

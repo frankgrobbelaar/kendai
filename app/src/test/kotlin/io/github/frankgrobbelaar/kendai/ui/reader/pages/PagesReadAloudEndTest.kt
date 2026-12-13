@@ -301,15 +301,14 @@ class PagesReadAloudEndTest : PagesReadAloudHarness() {
     }
 
     /**
-     * Lets read-aloud go on a while, on the test's thread, the main thread and the threads the PDF
-     * is read on, as it would if it hadn't stopped: nothing it does then can be waited for. A
-     * speech engine started meanwhile isn't told it's ready, so it's still starting after.
+     * Lets read-aloud go on, on the test's thread and the main thread, as far as it would if it
+     * hadn't stopped: nothing it does then can be waited for. A speech engine started meanwhile
+     * isn't told it's ready, so it's still starting after, and Readium reads nothing for it.
      */
     private fun TestScope.settle() {
         repeat(SETTLE_STEPS) {
             testScheduler.runCurrent()
             shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(SETTLE_PAUSE_MILLIS)
         }
     }
 
@@ -347,7 +346,6 @@ class PagesReadAloudEndTest : PagesReadAloudHarness() {
 
     private companion object {
         /** As many of read-aloud's steps as reading pages would go on for ([settle]). */
-        const val SETTLE_STEPS = 60
-        const val SETTLE_PAUSE_MILLIS = 5L
+        const val SETTLE_STEPS = 10
     }
 }
