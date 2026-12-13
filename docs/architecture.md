@@ -753,11 +753,11 @@ Converting books runs as jobs; downloads, file changes and Clean up will join th
 
 Readium's speech reader (`AndroidTtsNavigator`) reads the Readium formats aloud, EPUB (fixed-layout
 ones too) and the FB2 and Kindle books converted to it, driving Android's `TextToSpeech` a sentence
-at a time, and PDFs through a book made of their text (below). Comics have no text to read, and the
-guide reader comes later. `ReadAloud` keeps the one book being read (`Speech`) for
-all of kendai, and `ReadAloudService`, Media3's session service around the speech reader, keeps it
-going while kendai is out of sight, with its controls in a notification, on the lock screen and on
-headphones, where previous and next go a sentence back or on (`SentencePlayer`).
+at a time, and PDFs and guides through books made of their text (below). Comics have no text to
+read. `ReadAloud` keeps the one book being read (`Speech`) for all of kendai, and
+`ReadAloudService`, Media3's session service around the speech reader, keeps it going while kendai
+is out of sight, with its controls in a notification, on the lock screen and on headphones, where
+previous and next go a sentence back or on (`SentencePlayer`).
 
 - **Voices** are the device's own (`Voices`): those that read the book's language on the phone
   itself. A voice that needs the internet, or whose data isn't on the phone yet, is left out, so a
@@ -923,6 +923,33 @@ headphones, where previous and next go a sentence back or on (`SentencePlayer`).
   one it reads first; and each start and jump is a turn, which every id names too, so a sentence
   Readium says it read before a jump isn't taken for one read since. The sentences of the four parts
   read lately are kept. A guide doesn't say its language, so it's read in the phone's.
+  - **Where it starts.** Reading starts at the line at the top of the screen, or the first with
+    words after it; with none from there to the guide's end, it says so without starting a voice.
+    A jump, from the sections, a search's find, a bookmark, the page bar or a section's code, holds
+    the voice and reads on from the line at the top of the screen where it lands, or from the
+    sentence holding the words a search found; with nothing to read from there, reading stops,
+    saying so. Back reads on from the sentence the voice was reading where the jump started.
+  - **Following the voice.** The view model finds each sentence the speech reader says it reads,
+    and counts the voice's moves to new ones, kept while Android stops kendai (`GuideVoice`); the
+    sentence a jump starts at is marked, but isn't a move, as the jump has taken the guide there.
+    The screen follows each move once, keeping the last it followed as it's made anew
+    (`GuideFollower`). A sentence all on the screen stays where it is; otherwise its first row
+    comes to the top, unless it's there already, the sentence longer than the screen. One on the
+    screen, if only in part, is slid to, or moved to at once in e-ink; one elsewhere is gone to at
+    once, as near as how many letters a row holds tells, and then exactly, once its line is set, as
+    the screen keeps how each of its lines is set (`SetLines`). Zoomed in, the zoom stays, and the
+    guide pans to the sentence's start if that's off the screen, bringing it to the left margin, or
+    to the right edge in words that run right to left, which start at their right. Following waits
+    while a finger is on the guide, seen before what's under it takes it, and for a fling or a turn
+    to finish. While kendai is out of sight, the place follows the voice to a line that isn't on the
+    screen, zoomed in and across as it was, so the guide opens there again, even after Android
+    stopped kendai: the screen made anew for another opening of the guide goes where it opened, not
+    back to where it was (`GuideScroll.saver`).
+  - **The mark** is the one words a search found have, a black underline in e-ink, over the
+    sentence's letters on each line it's on.
+  - **The rest** is as a book's: the read-aloud bar under the guide in place of its strip, the
+    notification and the lock screen, the volume keys and the sleep timer. Leaving the guide stops
+    reading.
 - **The rest of the reader.** A jump, from the contents or the slider, holds the voice and reads on
   from the page it lands on. Leaving the book stops reading. The volume keys set the volume while a
   book is read, rather than turning pages, and a sleep timer pauses it after 15 to 60 minutes,

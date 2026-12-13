@@ -22,6 +22,7 @@ import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.toGuidePlace
 import io.github.frankgrobbelaar.kendai.places.toLocator
+import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchProgress
 import io.github.frankgrobbelaar.kendai.ui.reader.excerptOf
@@ -130,6 +131,8 @@ class GuideViewModelTest {
                     settings = settings,
                     einkScreen = false,
                     appScope = this@reader,
+                    readAloud =
+                        ReadAloud(RuntimeEnvironment.getApplication(), settings, this@reader),
                     savedState = savedState,
                 )
             }

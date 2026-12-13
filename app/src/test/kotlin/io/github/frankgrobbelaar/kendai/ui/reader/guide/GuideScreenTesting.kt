@@ -31,10 +31,12 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.TestKendaiApplication
+import io.github.frankgrobbelaar.kendai.books.GuideFound
 import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.SampleGuides
 import io.github.frankgrobbelaar.kendai.places.GuidePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudActions
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
@@ -67,9 +69,10 @@ open class GuideScreenTesting {
 
     /**
      * [guide], the Starfall walkthrough unless it's another, open in the guide reader, on an e-ink
-     * screen if [eink], with the app laid out in the language's [direction]. Each place the screen
-     * says it's at goes to [onMove]; [restoration] can turn the phone. The guide's lines are read
-     * through [guides].
+     * screen if [eink], with the app laid out in the language's [direction]; the reader, which
+     * opened it. Each place the screen says it's at goes to [onMove], and each jump to [onJump];
+     * [restoration] can turn the phone. The guide's lines are read through [guides]. The screen
+     * shows what the reader says, as [shown] has it: a test can say more, as that it's read aloud.
      */
     protected fun open(
         guide: String = SampleGuides.starfall(),
@@ -78,7 +81,9 @@ open class GuideScreenTesting {
         onMove: (GuidePlace) -> Unit = {},
         restoration: StateRestorationTester? = null,
         guides: Guides = app.container.guides,
-    ) {
+        onJump: (GuidePlace, GuideFound?) -> Unit = { _, _ -> },
+        shown: (GuideUiState.Reading) -> GuideUiState.Reading = { it },
+    ): GuideViewModel {
         val file = SampleGuides.write(File(app.root, "Guide.txt"), guide)
         val container = app.container
         val factory = viewModelFactory {
@@ -91,6 +96,7 @@ open class GuideScreenTesting {
                     settings = container.settings,
                     einkScreen = eink,
                     appScope = container.scope,
+                    readAloud = container.readAloud,
                     savedState = SavedStateHandle(),
                 )
             }
@@ -100,9 +106,9 @@ open class GuideScreenTesting {
             KendaiTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides direction) {
                     val state by reader.state.collectAsState()
-                    val actions = remember(reader) { actionsOf(reader, onMove) }
+                    val actions = remember(reader) { actionsOf(reader, onMove, onJump) }
                     GuideScreen(
-                        state = state,
+                        state = (state as? GuideUiState.Reading)?.let(shown) ?: state,
                         actions = actions,
                         leaving = false,
                         onBack = {},
@@ -119,6 +125,7 @@ open class GuideScreenTesting {
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
+        return reader
     }
 
     /**
@@ -194,9 +201,13 @@ open class GuideScreenTesting {
 
 /**
  * What the guide reader's screen asks [reader] for, as the route connects them, and each place it
- * says it's at to [onMove] as well.
+ * says it's at to [onMove] as well, and each jump to [onJump].
  */
-private fun actionsOf(reader: GuideViewModel, onMove: (GuidePlace) -> Unit = {}) =
+private fun actionsOf(
+    reader: GuideViewModel,
+    onMove: (GuidePlace) -> Unit,
+    onJump: (GuidePlace, GuideFound?) -> Unit,
+) =
     GuideActions(
         onMove = { place, shown ->
             onMove(place)
@@ -205,8 +216,27 @@ private fun actionsOf(reader: GuideViewModel, onMove: (GuidePlace) -> Unit = {})
         bookmark = reader::bookmark,
         bookmarks =
             BookmarkActions(rename = reader.bookmarks::rename, remove = reader.bookmarks::remove),
-        jumped = reader::jumped,
+        jumped = { to, found ->
+            onJump(to, found)
+            reader.jumped(to, found)
+        },
         back = reader::back,
         search = SearchActions(find = reader.search::start, stop = reader.search::stop),
         toggleNight = reader::toggleNight,
+        readAloud =
+            ReadAloudActions(
+                start = { reader.startReadingAloud() },
+                stop = reader::stopReadingAloud,
+                playOrPause = reader::playOrPause,
+                previous = reader::previousSentence,
+                next = reader::nextSentence,
+                setSpeed = reader::setReadingSpeed,
+                sleepIn = reader::sleepIn,
+                choose = reader::chooseVoice,
+                sample = reader::sampleVoice,
+                stopSample = reader::stopSample,
+                refreshVoices = reader::refreshVoices,
+                hold = {},
+                from = {},
+            ),
     )

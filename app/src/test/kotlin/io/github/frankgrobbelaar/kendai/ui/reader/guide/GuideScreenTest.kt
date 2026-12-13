@@ -32,6 +32,7 @@ import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.places.GuidePlace
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import io.github.frankgrobbelaar.kendai.ui.waitForText
@@ -559,10 +560,26 @@ class GuideScreenTest : GuideScreenTesting() {
                 onMove = { _, _ -> },
                 bookmark = {},
                 bookmarks = BookmarkActions(rename = { _, _ -> }, remove = {}),
-                jumped = {},
+                jumped = { _, _ -> },
                 back = { null },
                 search = SearchActions(find = {}, stop = {}),
                 toggleNight = {},
+                readAloud =
+                    ReadAloudActions(
+                        start = {},
+                        stop = {},
+                        playOrPause = {},
+                        previous = {},
+                        next = {},
+                        setSpeed = {},
+                        sleepIn = {},
+                        choose = {},
+                        sample = {},
+                        stopSample = {},
+                        refreshVoices = {},
+                        hold = {},
+                        from = {},
+                    ),
             )
 
         const val CODE_MIDDLE = 5.5f

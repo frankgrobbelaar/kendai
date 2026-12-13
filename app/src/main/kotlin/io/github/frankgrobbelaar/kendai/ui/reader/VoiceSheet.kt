@@ -152,13 +152,15 @@ private fun VoiceRow(
 
 /**
  * Why the book can't be read aloud: no voice on the phone for its language or a speech engine that
- * didn't answer, with the way to Android's text-to-speech settings; or no text to read, and where.
+ * didn't answer, with the way to Android's text-to-speech settings; or no text to read, and where,
+ * as [nothingToRead] says when there's none from where it starts to the end.
  */
 @Composable
 internal fun ReadAloudTroubleSheet(
     why: ReadAloudTrouble,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    nothingToRead: String = stringResource(R.string.read_aloud_nothing_body),
 ) {
     val context = LocalContext.current
     val (title, body) =
@@ -170,8 +172,7 @@ internal fun ReadAloudTroubleSheet(
                 stringResource(R.string.read_aloud_no_engine_title) to
                     stringResource(R.string.read_aloud_no_engine_body)
             ReadAloudTrouble.NothingToRead ->
-                stringResource(R.string.read_aloud_nothing_title) to
-                    stringResource(R.string.read_aloud_nothing_body)
+                stringResource(R.string.read_aloud_nothing_title) to nothingToRead
             is ReadAloudTrouble.NoTextOn ->
                 stringResource(R.string.read_aloud_nothing_title) to
                     stringResource(

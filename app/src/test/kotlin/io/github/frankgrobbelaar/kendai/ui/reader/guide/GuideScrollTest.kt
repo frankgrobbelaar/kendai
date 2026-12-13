@@ -29,7 +29,7 @@ class GuideScrollTest {
         var row by mutableIntStateOf(ROWS.first())
         lateinit var scroll: GuideScroll
         compose.setContent {
-            scroll = rememberGuideScroll(place)
+            scroll = rememberGuideScroll(place, opened = 1L)
             // As the guide's page does, each time the type is fitted to a new width.
             SideEffect { scroll.layOut(row) }
             val height = with(LocalDensity.current) { row.toDp() }

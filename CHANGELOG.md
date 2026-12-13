@@ -5,6 +5,12 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Guides are read aloud: Read aloud on the page bar reads a guide from the top of the screen, in
+  the phone's language, passing over rules and pictures drawn in symbols, with the sentence being
+  read marked and the guide following it, zoomed in too. The controls are a book's: under the guide,
+  in the notification and on the lock screen, with the volume keys setting the volume. A jump reads
+  on from where it lands, a search's find from its sentence, and Back from where the voice was.
+
 ## 0.13.0 - 2026-12-13
 
 PDFs: passwords, links, highlights and notes, and quicker search.

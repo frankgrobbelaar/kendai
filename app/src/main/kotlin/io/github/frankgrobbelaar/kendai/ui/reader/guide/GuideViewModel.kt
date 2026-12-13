@@ -33,11 +33,20 @@ import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.places.toGuidePlace
 import io.github.frankgrobbelaar.kendai.places.toLocator
+import io.github.frankgrobbelaar.kendai.speech.GuideSentence
+import io.github.frankgrobbelaar.kendai.speech.ReadAloud
+import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
+import io.github.frankgrobbelaar.kendai.speech.Speech
+import io.github.frankgrobbelaar.kendai.speech.SpeechState
+import io.github.frankgrobbelaar.kendai.speech.SpokenGuide
+import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Bookmarking
 import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Jumps
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudActions
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchUi
@@ -46,20 +55,27 @@ import io.github.frankgrobbelaar.kendai.ui.reader.excerptOf
 import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
 import io.github.frankgrobbelaar.kendai.ui.reader.keptJumps
 import kotlin.math.abs
+import kotlin.random.Random
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
@@ -108,6 +124,12 @@ sealed interface GuideUiState {
         /** Where the guide opened. */
         val start: GuidePlace,
         /**
+         * This opening of the guide, which differs once Android stopped kendai in the background
+         * and it opened again: the screen, made anew, goes to [start] then, where the voice can
+         * have read on to meanwhile, not back to where it was.
+         */
+        val opened: Long,
+        /**
          * The lines on the screen, if only in part, counting from 0: from the first with half a row
          * of it or more on the screen.
          */
@@ -125,6 +147,10 @@ sealed interface GuideUiState {
         val screenOn: Boolean = false,
         /** Whether the volume keys turn a screen, as Settings chose. */
         val volumeTurnsPages: Boolean = true,
+        /** Reading the guide aloud, while it's starting, reading, or can't start. */
+        val readAloud: ReadAloudUi? = null,
+        /** The sentence read aloud last, which the guide follows and marks. */
+        val voice: GuideVoice? = null,
     ) : GuideUiState {
         /** How many lines the guide has. */
         val total: Int
@@ -145,8 +171,28 @@ sealed interface GuideUiState {
         /** How far through the guide the screen is, in whole percent, as [readOf] says. */
         val percent: Int
             get() = (readOf(shown, total) * PERCENT).toInt()
+
+        /** The sentence the guide marks: the voice's, while the guide is read aloud. */
+        val marked: GuideSentence?
+            get() = voice?.sentence?.takeIf { readAloud is ReadAloudUi.On }
+
+        /**
+         * Whether the volume keys turn a screen: as Settings says, but not while the guide is read
+         * aloud, when they set its volume.
+         */
+        val volumeKeysTurnPages: Boolean
+            get() = volumeTurnsPages && readAloud !is ReadAloudUi.On
     }
 }
+
+/**
+ * The [sentence] of a guide read aloud last, and the [move] the voice made to it, counting from 1:
+ * the guide follows each move once, as the voice reads on, or the reader skips a sentence. A
+ * sentence the voice was jumped to is no move, as the reader's jump takes the guide there, so it
+ * keeps the voice's last move. A move isn't followed again as the screen is made anew, and one made
+ * while kendai was out of sight is followed as it comes back.
+ */
+@Immutable data class GuideVoice(val sentence: GuideSentence, val move: Int)
 
 /**
  * How far through a guide of [total] lines the lines [shown] on the screen are, from 0 to 1: the
@@ -167,21 +213,23 @@ class GuideActions(
     val bookmark: () -> Unit,
     val bookmarks: BookmarkActions,
     /**
-     * The reader jumped from the place being read, the top of the screen landing at [GuidePlace].
+     * The reader jumped from the place being read, the top of the screen landing at [GuidePlace]:
+     * to words a search found, if it was a search's find.
      */
-    val jumped: (to: GuidePlace) -> Unit,
+    val jumped: (to: GuidePlace, found: GuideFound?) -> Unit,
     /** Forgets the latest jump, saying the place it started, for Back to go to; null if none. */
     val back: () -> GuidePlace?,
     val search: SearchActions,
     val toggleNight: () -> Unit,
+    val readAloud: ReadAloudActions,
 )
 
 /**
  * Opens a plain-text guide and keeps its place: it opens where it was left, and the place is saved
  * a moment after each move, as kendai goes into the background, and as the guide is left, which
- * then closes.
+ * then closes. It reads the guide aloud, too, as [ReadAloud] reads a book ([SpokenGuide]).
  */
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class GuideViewModel(
     private val book: ReadBook,
     private val guides: Guides,
@@ -191,7 +239,11 @@ class GuideViewModel(
     private val einkScreen: Boolean,
     /** Where a place still being saved as the reader closes finishes saving. */
     private val appScope: CoroutineScope,
-    /** Where the jumps are kept while Android stops kendai in the background. */
+    private val readAloud: ReadAloud,
+    /**
+     * Where the jumps, and how many moves the voice made, are kept while Android stops kendai in
+     * the background.
+     */
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
     private val mutableState =
@@ -216,6 +268,42 @@ class GuideViewModel(
     /** Where the screen is now, and how far through the guide that's read. */
     private val latest = MutableStateFlow<Moved?>(null)
 
+    /** The guide as read-aloud reads it, once it's open. */
+    private var spoken: SpokenGuide? = null
+
+    /** Read-aloud starting, or why it can't; null while it reads, and once that's put away. */
+    private val readAloudTrouble = MutableStateFlow<ReadAloudUi?>(null)
+
+    /** Read-aloud starting, until it reads or says why it can't. */
+    private var startingToRead: Job? = null
+
+    /** The voice being sent where the reader jumped, until it's there. */
+    private var voiceJump: Job? = null
+
+    /**
+     * How many moves the voice has made for the guide to follow, kept while Android stops kendai in
+     * the background, as the screen keeps the last it followed.
+     */
+    private var voiceMoves: Int = savedState[VOICE_MOVES] ?: 0
+
+    /**
+     * The sentence the voice moved to last, since it started or jumped: said again, as the first is
+     * by Readium once the voice has started there, it's no move.
+     */
+    private var movedTo: GuideSentence? = null
+
+    /** The sentence the voice was reading where each jump started, for Back to read on from. */
+    private val readBefore = mutableMapOf<GuidePlace, GuideSentence>()
+
+    /** This opening of the guide, for the screen to tell from the one before Android stopped it. */
+    private val thisOpening = Random.nextLong()
+
+    /** This guide being read aloud, while it is. */
+    private val speaking: Flow<SpeechState?> =
+        readAloud.speech.flatMapLatest { speech ->
+            speech?.takeIf { it.publication === spoken?.publication }?.state ?: flowOf(null)
+        }
+
     init {
         // The look follows Settings and the other readers' night button.
         viewModelScope.launch {
@@ -239,6 +327,57 @@ class GuideViewModel(
         viewModelScope.launch {
             latest.filterNotNull().debounce(SAVE_AFTER_MILLIS).collect { save(it) }
         }
+        viewModelScope.launch {
+            combine(speaking, readAloudTrouble) { speech, trouble ->
+                    speech?.let(ReadAloudUi::On) ?: trouble
+                }
+                .collect { readAloud -> reading { it.copy(readAloud = readAloud) } }
+        }
+        viewModelScope.launch { followTheVoice() }
+    }
+
+    /**
+     * Finds each sentence Readium's speech reader says it reads, for the guide to mark and follow
+     * wherever the voice goes: as it reads on, or is skipped a sentence back or on, from the
+     * reader, the notification or a headset, playing or paused. Once the voice starts again or
+     * jumps, Readium doesn't say the first sentence it reads, which the reader finds itself, and it
+     * can still say one it read before: one from before isn't found ([SpokenGuide.sentenceOn]). The
+     * last is found even once reading ends, so the guide shows where it ended.
+     */
+    private suspend fun followTheVoice() {
+        speaking
+            .filterNotNull()
+            .distinctUntilChangedBy { it.sentence }
+            .collectLatest { speech ->
+                val sentence = spoken?.sentenceOn(speech.sentence) ?: return@collectLatest
+                heard(sentence, follow = true)
+            }
+    }
+
+    /**
+     * The voice reads [sentence]: the guide marks it, and as a move to it, unless it's the last
+     * move's, [follow]s it. The guide follows the voice only while kendai is on the screen, so the
+     * place follows a move to a line that isn't on the screen too, zoomed in and across as it was,
+     * to be kept when the guide is listened to out of sight.
+     */
+    private fun heard(sentence: GuideSentence, follow: Boolean) {
+        if (follow && sentence != movedTo) {
+            movedTo = sentence
+            voiceMoves++
+            savedState[VOICE_MOVES] = voiceMoves
+            val reading = mutableState.value as? GuideUiState.Reading
+            if (reading != null && sentence.line !in reading.shown) {
+                val moved = latest.value ?: Moved(reading.start, reading.shown.last)
+                val last = sentence.line + moved.last - moved.place.line
+                latest.value =
+                    Moved(
+                        moved.place.copy(line = sentence.line, down = 0f),
+                        last = last.coerceAtMost(reading.total - 1),
+                    )
+            }
+        }
+        val voice = GuideVoice(sentence, voiceMoves)
+        reading { it.copy(voice = voice) }
     }
 
     /** Changes the state while the guide is opening, as [change] says, and not once it's open. */
@@ -273,6 +412,7 @@ class GuideViewModel(
         }
         val guide = (opening as Opening.Ready).book
         opened = guide
+        spoken = SpokenGuide(guide, BookDetails.titleFromName(book.name))
         val index = guide.index
         val start =
             places.of(book.fingerprint)?.toGuidePlace()?.let {
@@ -289,6 +429,7 @@ class GuideViewModel(
                     sections = index.sections.toImmutableList(),
                     sectionsFrom = index.sectionsFrom,
                     start = start,
+                    opened = thisOpening,
                     shown = start.line..start.line,
                     look = choices.reading,
                     eink = choices.einkMode.isOn(einkScreen),
@@ -345,9 +486,12 @@ class GuideViewModel(
      * line it was on, less than a row up or down it and a column across, went nowhere, and Back has
      * nothing to go back to.
      */
-    fun jumped(to: GuidePlace) {
+    fun jumped(to: GuidePlace, found: GuideFound? = null) {
+        val reading = mutableState.value as? GuideUiState.Reading ?: return
+        val from = latest.value?.place ?: reading.start
+        val said = reading.voice?.sentence
+        if (said != null && speech() != null) readBefore[from] = said else readBefore.remove(from)
         reading {
-            val from = latest.value?.place ?: it.start
             val readOn = Jumps.READ_ON_PAGES * it.shown.count()
             val jumping = it.jumps.jumping(from, it.line, readOn)
             val elsewhere =
@@ -360,15 +504,139 @@ class GuideViewModel(
                     else jumping.arrived(it.line)
             )
         }
+        // Only the sentences of the jumps Back can undo are kept.
+        val froms = (mutableState.value as? GuideUiState.Reading)?.jumps?.made?.map { it.from }
+        readBefore.keys.retainAll(froms.orEmpty().toSet())
+        readOnFrom(found?.line ?: to.line, found?.column ?: 0)
     }
 
-    /** Forgets the latest jump, saying the place it started, for Back to go to; null if none. */
+    /**
+     * Forgets the latest jump, saying the place it started, for Back to go to; null if none. A
+     * guide read aloud reads on from the sentence it was reading there, or the top of the screen.
+     */
     fun back(): GuidePlace? {
         val reading = mutableState.value as? GuideUiState.Reading ?: return null
         val from = reading.jumps.latest?.from ?: return null
         reading { it.copy(jumps = it.jumps.back().arrived(from.line)) }
+        val said = readBefore.remove(from)
+        if (said != null) readOnFrom(said.line, said.column) else readOnFrom(from.line)
         return from
     }
+
+    /**
+     * Reads the guide aloud from the line at the top of the screen; or says there's nothing to
+     * read, without starting a voice, if there are no words from there to the guide's end.
+     */
+    fun startReadingAloud() {
+        val reading = mutableState.value as? GuideUiState.Reading ?: return
+        startReadingAloud(reading.line)
+    }
+
+    /**
+     * Reads the guide aloud from the sentence holding [column] of [line], the guide following it;
+     * or says why it can't, without starting a voice.
+     */
+    private fun startReadingAloud(line: Int, column: Int = 0) {
+        val guide = spoken ?: return
+        startingToRead?.cancel()
+        voiceJump?.cancel()
+        guide.newTurn()
+        movedTo = null
+        readAloudTrouble.value = ReadAloudUi.Starting
+        startingToRead = viewModelScope.launch {
+            val start = guide.startAt(line, column)
+            if (start == null) {
+                readAloudTrouble.value = ReadAloudUi.CantStart(ReadAloudTrouble.NothingToRead)
+                return@launch
+            }
+            val trouble = readAloud.startAt(guide.publication, guide.readFrom(start))
+            if (trouble == null) heard(start, follow = true)
+            readAloudTrouble.value = trouble?.let(ReadAloudUi::CantStart)
+        }
+    }
+
+    /** Stops reading aloud, or starting to, or saying why it couldn't. */
+    fun stopReadingAloud() {
+        startingToRead?.cancel()
+        voiceJump?.cancel()
+        readAloudTrouble.value = null
+        spoken?.let {
+            it.stopReading()
+            readAloud.stop(it.publication)
+        }
+    }
+
+    /**
+     * Reads on from the sentence holding [column] of [line], where the reader jumped, if the guide
+     * is being read aloud, or starts reading there if read-aloud is still starting. The voice holds
+     * meanwhile, so the guide isn't taken back to the sentences it reads, and the mark goes until
+     * the sentence it reads first there is found; a jump made before that is passed over. With
+     * nothing to read from there, reading aloud stops, saying so.
+     */
+    private fun readOnFrom(line: Int, column: Int = 0) {
+        if (startingToRead?.isActive == true) return startReadingAloud(line, column)
+        val guide = spoken ?: return
+        val speech = speech() ?: return
+        speech.hold()
+        voiceJump?.cancel()
+        guide.newTurn()
+        movedTo = null
+        reading { it.copy(voice = null) }
+        voiceJump = viewModelScope.launch {
+            val start = guide.startAt(line, column)
+            if (start == null) {
+                stopReadingAloud()
+                readAloudTrouble.value = ReadAloudUi.CantStart(ReadAloudTrouble.NothingToRead)
+            } else {
+                heard(start, follow = false)
+                // Said by Readium after all, it's no move either.
+                movedTo = start
+                speech.readOn(guide.readFrom(start))
+            }
+        }
+    }
+
+    fun playOrPause() {
+        speech()?.playOrPause()
+    }
+
+    fun previousSentence() {
+        speech()?.previous()
+    }
+
+    fun nextSentence() {
+        speech()?.next()
+    }
+
+    fun setReadingSpeed(speed: Double) {
+        speech()?.setSpeed(speed)
+    }
+
+    /** Pauses reading aloud [minutes] from now, or not at all for null. */
+    fun sleepIn(minutes: Int?) {
+        speech()?.sleepIn(minutes)
+    }
+
+    fun chooseVoice(voice: VoiceChoice) {
+        speech()?.choose(voice)
+    }
+
+    /** Says the sentence being read in [voice], to hear it before choosing it. */
+    fun sampleVoice(voice: VoiceChoice) {
+        speech()?.sample(voice)
+    }
+
+    fun stopSample() {
+        speech()?.stopSample()
+    }
+
+    fun refreshVoices() {
+        speech()?.refreshVoices()
+    }
+
+    /** What's reading this guide aloud, if anything is. */
+    private fun speech(): Speech? =
+        readAloud.speech.value?.takeIf { it.publication === spoken?.publication }
 
     /** Night, or back from it to the day theme, as the night button on the bar asks. */
     fun toggleNight() {
@@ -427,6 +695,11 @@ class GuideViewModel(
     override fun onCleared() {
         val moved = latest.value
         val guide = opened
+        // Read-aloud reads the guide, so it stops before the guide is closed.
+        spoken?.let {
+            it.stopReading()
+            readAloud.stop(it.publication)
+        }
         // The last place is saved, and only then is the guide closed, whether or not that works,
         // once a search has stopped reading it.
         appScope.launch {
@@ -456,6 +729,7 @@ class GuideViewModel(
                     settings = container.settings,
                     einkScreen = container.einkScreen,
                     appScope = container.scope,
+                    readAloud = container.readAloud,
                     savedState = createSavedStateHandle(),
                 )
             }
@@ -493,3 +767,6 @@ private fun hereOf(bookmarks: List<BookmarkRow>, shown: IntRange): ImmutableList
 
 /** The key the jumps Back can undo are kept under. */
 private const val KEPT_JUMPS = "jumps"
+
+/** The key how many moves the voice made is kept under ([GuideVoice]). */
+private const val VOICE_MOVES = "voiceMoves"

@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.frankgrobbelaar.kendai.books.GuideFound
 import io.github.frankgrobbelaar.kendai.books.GuideIndex
 import io.github.frankgrobbelaar.kendai.books.GuideSection
 import io.github.frankgrobbelaar.kendai.books.hasWords
@@ -243,10 +245,10 @@ internal data class FoundWords(
 }
 
 /**
- * Words found that a jump is bringing onto the screen, at [column] of line [line], counting from 0,
- * to come [fromTop] pixels down the screen and [fromLeft] across it, once the line is set and where
- * they are in it can be told. The jump is [jumped] already, or, to a line on the screen, set
- * already, it's made as they land.
+ * Words a search [found] that a jump is bringing onto the screen, at [column] of line [line],
+ * counting from 0, to come [fromTop] pixels down the screen and [fromLeft] across it, once the line
+ * is set and where they are in it can be told. The jump is [jumped] already, or, to a line on the
+ * screen, set already, it's made as they land.
  */
 @Immutable
 internal data class Landing(
@@ -255,14 +257,16 @@ internal data class Landing(
     val fromTop: Int,
     val fromLeft: Float,
     val jumped: Boolean,
+    val found: GuideFound,
 )
 
 /**
  * A guide's lines, as [scroll] scrolls them and [zoom] zooms and pans them, set as [layout] says.
- * Each is read from the guide as it comes onto the screen. A section's code in the text is a link
- * to it, which goes to [onLink]; [found] words are marked. Once the line words are [landing] on is
- * set, [onLanding] hears how. TalkBack reads the lines with words in them, and offers [actions] on
- * each, and passes over the rest, rules and pictures drawn in symbols.
+ * Each is read from the guide as it comes onto the screen, and [set] keeps how it's set while it's
+ * there. A section's code in the text is a link to it, which goes to [onLink]; [found] words, and
+ * the sentence [spoken] aloud, are marked. Once the line words are [landing] on is set, [onLanding]
+ * hears how. TalkBack reads the lines with words in them, and offers [actions] on each, and passes
+ * over the rest, rules and pictures drawn in symbols.
  */
 @Composable
 internal fun GuidePage(
@@ -270,8 +274,10 @@ internal fun GuidePage(
     scroll: GuideScroll,
     zoom: GuideZoom,
     layout: GuideLayout,
+    set: SetLines,
     eink: Boolean,
     found: FoundWords?,
+    spoken: FoundWords?,
     landing: Landing?,
     onLink: (GuideSection) -> Unit,
     onLanding: (Landing, TextLayoutResult) -> Unit,
@@ -321,7 +327,9 @@ internal fun GuidePage(
                         line = line,
                         lines = lines,
                         layout = layout,
+                        set = set,
                         found = found?.takeIf { line in it.line..it.endLine },
+                        spoken = spoken?.takeIf { line in it.line..it.endLine },
                         landing = landing?.takeIf { it.line == line },
                         onLink = onLink,
                         onLanding = onLanding,
@@ -345,15 +353,18 @@ private fun Modifier.panned(zoom: GuideZoom, width: Int): Modifier = layout { li
 
 /**
  * Line [line] of the guide: a section's first in the seal, other headings in bold, and the codes of
- * sections in the rest as links. TalkBack reads it, offering [actions], if it has words in it.
- * Words [landing] on it hear, through [onLanding], how it's set once it's set with its text.
+ * sections in the rest as links, with words [found] and the sentence [spoken] aloud marked.
+ * TalkBack reads it, offering [actions], if it has words in it. Words [landing] on it hear, through
+ * [onLanding], how it's set once it's set with its text, as [set] does while it's on the screen.
  */
 @Composable
 private fun GuideLine(
     line: Int,
     lines: GuideLines,
     layout: GuideLayout,
+    set: SetLines,
     found: FoundWords?,
+    spoken: FoundWords?,
     landing: Landing?,
     onLink: (GuideSection) -> Unit,
     onLanding: (Landing, TextLayoutResult) -> Unit,
@@ -368,8 +379,9 @@ private fun GuideLine(
     val seal = MaterialTheme.colorScheme.primary
     val mark = foundMark()
     val shown =
-        remember(text, found, seal, mark, onLink) {
-            shownLine(line, text.orEmpty(), lines.index, found, seal, mark, onLink)
+        remember(text, found, spoken, seal, mark, onLink) {
+            val marked = listOfNotNull(found, spoken)
+            shownLine(line, text.orEmpty(), lines.index, marked, seal, mark, onLink)
         }
     val read = text?.let(::hasWords) == true
     // How the line was last set, for words found in it to land where wrapping put them.
@@ -384,10 +396,14 @@ private fun GuideLine(
             onLanding(landing, set)
         }
     }
+    DisposableEffect(set, line) { onDispose { set.remove(line) } }
     Text(
         shown,
         style = layout.style,
-        onTextLayout = { laidOut = it },
+        onTextLayout = {
+            laidOut = it
+            if (text != null) set.put(line, it)
+        },
         modifier =
             modifier
                 .padding(start = layout.margin, end = GUTTER)
@@ -402,7 +418,7 @@ private fun shownLine(
     line: Int,
     text: String,
     index: GuideIndex,
-    found: FoundWords?,
+    marked: List<FoundWords>,
     seal: Color,
     mark: SpanStyle,
     onLink: (GuideSection) -> Unit,
@@ -428,7 +444,9 @@ private fun shownLine(
             }
         }
     }
-    found?.on(line, text.length)?.let { words -> addStyle(mark, words.first, words.last + 1) }
+    for (words in marked) {
+        words.on(line, text.length)?.let { addStyle(mark, it.first, it.last + 1) }
+    }
 }
 
 /**

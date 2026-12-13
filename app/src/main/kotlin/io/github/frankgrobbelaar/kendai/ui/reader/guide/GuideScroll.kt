@@ -32,10 +32,15 @@ import kotlinx.coroutines.sync.withLock
  * A guide's lines scrolling down the screen, in rows of text all as tall as each other: a line that
  * wraps takes more than one. A screen turned forward brings the first row that isn't all on the
  * screen to its top, and one turned back the row at its top to just under its foot, so nothing is
- * missed or read twice. The place is kept across a new activity, as when the phone turns.
+ * missed or read twice. The place is kept across a new activity, as when the phone turns, for the
+ * guide's opening it's made in ([opened]).
  */
 @Stable
-internal class GuideScroll(start: GuidePlace, private val scope: CoroutineScope) {
+internal class GuideScroll(
+    start: GuidePlace,
+    private val opened: Long,
+    private val scope: CoroutineScope,
+) {
     val list = LazyListState(firstVisibleItemIndex = start.line)
 
     /** How tall a row of text is, in pixels, once it's known: the place counts in rows. */
@@ -124,6 +129,21 @@ internal class GuideScroll(start: GuidePlace, private val scope: CoroutineScope)
     val height: Int
         get() = viewport()
 
+    /** How far down the screen line [line]'s top is, in pixels, if it's on the screen. */
+    fun topOf(line: Int): Int? =
+        list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == line }?.offset
+
+    /**
+     * Scrolls [by] pixels, as a turn does: after one being made, and at once if turns are [instant]
+     * or it's not to [slide].
+     */
+    suspend fun scrollBy(by: Int, slide: Boolean = true) {
+        turning.withLock {
+            if (instant || !slide) list.scrollBy(by.toFloat())
+            else list.animateScrollBy(by.toFloat())
+        }
+    }
+
     /**
      * Rows of text are [height] pixels tall, as they are once the guide is set, and again when the
      * window changes size or the guide is zoomed: the screen stays at the same place in the guide,
@@ -209,31 +229,48 @@ internal class GuideScroll(start: GuidePlace, private val scope: CoroutineScope)
     private class Went(val place: GuidePlace, val line: Int, val offset: Int)
 
     companion object {
-        /** Keeps the line, as a whole number, and how far down it the screen's top is. */
-        fun saver(scope: CoroutineScope) =
+        /**
+         * Keeps the line, as a whole number, and how far down it the screen's top is. A scroll made
+         * anew for another opening of the guide, [opened] once Android stopped kendai in the
+         * background, goes to its [start] instead, where the voice can have read on to meanwhile.
+         */
+        fun saver(start: GuidePlace, opened: Long, scope: CoroutineScope) =
             Saver<GuideScroll, Bundle>(
                 save = { scroll ->
                     (scroll.pending ?: scroll.where()?.place)?.let { place ->
                         Bundle().apply {
+                            putLong(OPENED, scroll.opened)
                             putInt(LINE, place.line)
                             putFloat(DOWN, place.down)
                         }
                     }
                 },
                 restore = { kept ->
-                    GuideScroll(GuidePlace(kept.getInt(LINE), kept.getFloat(DOWN)), scope)
+                    val place =
+                        if (kept.getLong(OPENED) == opened) {
+                            GuidePlace(kept.getInt(LINE), kept.getFloat(DOWN))
+                        } else {
+                            start
+                        }
+                    GuideScroll(place, opened, scope)
                 },
             )
 
+        private const val OPENED = "opened"
         private const val LINE = "line"
         private const val DOWN = "down"
         private const val MOST_OF_A_SCREEN = 0.9f
     }
 }
 
-/** The guide's scroll, opening at [start], or where it was before a new activity. */
+/**
+ * The guide's scroll, opening at [start], or where it was before a new activity, if that was for
+ * the same opening of the guide, [opened].
+ */
 @Composable
-internal fun rememberGuideScroll(start: GuidePlace): GuideScroll {
+internal fun rememberGuideScroll(start: GuidePlace, opened: Long): GuideScroll {
     val scope = rememberCoroutineScope()
-    return rememberSaveable(saver = GuideScroll.saver(scope)) { GuideScroll(start, scope) }
+    return rememberSaveable(saver = GuideScroll.saver(start, opened, scope)) {
+        GuideScroll(start, opened, scope)
+    }
 }
