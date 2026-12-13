@@ -4,8 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -70,9 +72,17 @@ fun SealButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier)
     }
 }
 
-/** Something to do that isn't the main thing: ink on paper inside a rule. */
+/**
+ * Something to do that isn't the main thing: ink on paper inside a rule, after an [icon] if it has
+ * one, as Add a folder has its plus.
+ */
 @Composable
-fun RuleButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun RuleButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+) {
     val colors = MaterialTheme.colorScheme
     OutlinedButton(
         onClick = onClick,
@@ -85,6 +95,10 @@ fun RuleButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier)
                 contentColor = colors.onSurface,
             ),
     ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+        }
         Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp))
     }
 }

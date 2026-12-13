@@ -1,12 +1,15 @@
 package io.github.frankgrobbelaar.kendai.ui
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.ui.library.FolderItem
@@ -97,6 +100,14 @@ class LibraryFoldersScreenTest {
         compose.onNodeWithText("This device").performClick()
 
         assertEquals(listOf("box", "device"), added)
+    }
+
+    @Test
+    fun `Add a folder spans the screen, as on the board`() {
+        show(LibraryFoldersUiState(places = emptyList()))
+
+        // The screen's 360 dp, less its margins.
+        assertEquals(320.dp, compose.onNodeWithText("Add a folder").getBoundsInRoot().width)
     }
 
     @Test

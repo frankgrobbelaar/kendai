@@ -37,6 +37,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
+import io.github.frankgrobbelaar.kendai.ui.kit.RuleButton
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
 import io.github.frankgrobbelaar.kendai.ui.library.FolderItem
 import io.github.frankgrobbelaar.kendai.ui.library.Place
@@ -104,11 +105,11 @@ fun LibraryFoldersScreen(
             )
             if (places != null) {
                 Sections(places, onRemove)
-                LinkButton(
+                RuleButton(
                     text = stringResource(R.string.folders_add),
                     onClick = { if (state.servers.isEmpty()) onAdd() else asking = true },
                     icon = KendaiIcons.Add,
-                    modifier = Modifier.padding(top = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
                 )
             }
             if (state.notOnDevice) {

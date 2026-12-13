@@ -218,6 +218,8 @@ class KendaiAppTest {
         place("Settings").performClick()
         compose.onNodeWithText("Folders").performScrollTo().performClick()
 
+        // Add a folder comes once the library's folders are read.
+        compose.waitForText("Add a folder")
         compose.onNodeWithText("Add a folder").performClick()
         compose.onNodeWithText("NAS").performClick()
         compose.waitForText("Media")
