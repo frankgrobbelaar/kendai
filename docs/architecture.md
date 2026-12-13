@@ -892,7 +892,9 @@ The file-system interface and its backends come from tansu, with their timeouts,
 errors the UI can explain. The SMB backend (smbj) and the SFTP backend (sshj) list a folder and open
 a file to read from anywhere in it (sshj reading ahead for longer reads). Each keeps one connection,
 opened on first use: one that fails at once is tried again for ten seconds, a little later each
-time, and a call that finds it dropped is tried once more on a new one (`Reconnecting`). Connecting
+time, and a call that finds it dropped is tried once more on a new one (`Reconnecting`). Anything
+sshj throws that isn't the server answering counts as finding it dropped, as when a request trips
+over one that broke as it was sent, which sshj leaves half-written. Connecting
 has 20 seconds and each answer 30, for a server waking up or reached through Tailscale. Only the
 network's failures are tried again. A login turned down, or let in only as a guest as Samba lets in
 a name it doesn't know, a damaged private key or one kept on a security key, a guest turned away by

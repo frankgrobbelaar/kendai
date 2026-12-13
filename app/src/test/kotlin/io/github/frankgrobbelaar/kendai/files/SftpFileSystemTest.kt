@@ -6,11 +6,18 @@ import io.github.frankgrobbelaar.kendai.servers.Secrets
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FilterOutputStream
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.Socket
+import java.net.SocketException
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
+import javax.net.SocketFactory
 import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import net.schmizz.sshj.common.Buffer
@@ -55,6 +62,9 @@ class SftpFileSystemTest {
     /** How many bytes it serves before it drops the connection, once, if it's to. */
     private val dropsAt = AtomicLong(NEVER)
 
+    /** How it drops the connection: it hangs up, unless a test breaks it some other way. */
+    @Volatile private var drops: (ServerSession) -> Unit = { it.close(true) }
+
     private class OneSecret(val secret: Secret) : Secrets {
         override suspend fun read(serverId: String) = secret
 
@@ -84,7 +94,9 @@ class SftpFileSystemTest {
             }
             subsystemFactories =
                 listOf(
-                    SftpSubsystemFactory().apply { addSftpEventListener(Serving(served, dropsAt)) }
+                    SftpSubsystemFactory().apply {
+                        addSftpEventListener(Serving(served, dropsAt) { drops(it) })
+                    }
                 )
             fileSystemFactory = VirtualFileSystemFactory(folder.root.toPath())
         }
@@ -98,6 +110,7 @@ class SftpFileSystemTest {
         pinned: HostKey? = hostKey,
         secret: Secret = Secret(password = password),
         signIn: Server.SignIn = Server.SignIn.Password,
+        sockets: SocketFactory = SocketFactory.getDefault(),
     ) =
         SftpFileSystem(
             Server(
@@ -111,6 +124,7 @@ class SftpFileSystemTest {
                 trustedKey = pinned,
             ),
             OneSecret(secret),
+            sockets = sockets,
         )
 
     /** Lists [path], or does [what] with it, expecting [T] to be thrown. */
@@ -176,6 +190,24 @@ class SftpFileSystemTest {
             assertEquals(NEVER, dropsAt.get())
             // Only what was on its way as the connection dropped was asked for again.
             assertTrue(served.get() < WHOLE + MEGABYTE)
+        }
+    }
+
+    @Test
+    fun `a fetch whose connection breaks before sshj sees it end carries on on a new one`() {
+        val bytes = Random(8).nextBytes(WHOLE)
+        File(folder.root, "Books/Mardi.epub").writeBytes(bytes)
+        // What kendai sends fails, while what the server sent still comes in: sshj says it's
+        // connected until it reads the connection's end.
+        val sockets = BreakingSockets()
+        drops = { sockets.breakAll() }
+        dropsAt.set(MEGABYTE.toLong())
+        sftp(sockets = sockets).use { files ->
+            val fetched = FetchedBooks(folder.newFolder("fetched"), files, allocate = { _, _ -> })
+
+            runBlocking { fetched.fetch("/Books/Mardi.epub") }
+                .use { copy -> assertArrayEquals(bytes, copy.file.readBytes()) }
+            assertEquals(NEVER, dropsAt.get())
         }
     }
 
@@ -331,10 +363,13 @@ class SftpFileSystemTest {
 
     /**
      * Counts the bytes the server reads out of its files into [served], to send, and drops the
-     * connection once they reach [dropsAt].
+     * connection, as [drop] does, once they reach [dropsAt].
      */
-    private class Serving(private val served: AtomicLong, private val dropsAt: AtomicLong) :
-        SftpEventListener {
+    private class Serving(
+        private val served: AtomicLong,
+        private val dropsAt: AtomicLong,
+        private val drop: (ServerSession) -> Unit,
+    ) : SftpEventListener {
         override fun read(
             session: ServerSession,
             remoteHandle: String,
@@ -349,9 +384,69 @@ class SftpFileSystemTest {
             // Less than none at the file's end.
             if (readLen > 0) served.addAndGet(readLen.toLong())
             val drop = dropsAt.get()
-            if (drop != NEVER && served.get() >= drop && dropsAt.compareAndSet(drop, NEVER)) {
-                session.close(true)
+            val at = dropsAt.get()
+            if (at != NEVER && served.get() >= at && dropsAt.compareAndSet(at, NEVER)) {
+                drop(session)
             }
+        }
+    }
+
+    /**
+     * Makes sockets as the system does, whose writes [breakAll] makes fail, as a connection's do
+     * once the server's gone, while what was on its way still comes in.
+     */
+    private class BreakingSockets : SocketFactory() {
+        private val made = CopyOnWriteArrayList<BreakingSocket>()
+
+        /** Breaks the sockets made so far; the next ones are whole. */
+        fun breakAll() = made.forEach { it.broken = true }
+
+        override fun createSocket(): Socket = BreakingSocket().also { made += it }
+
+        // sshj makes its sockets unconnected, and connects them itself.
+        override fun createSocket(host: String?, port: Int): Socket = unconnectedOnly()
+
+        override fun createSocket(host: InetAddress?, port: Int): Socket = unconnectedOnly()
+
+        override fun createSocket(
+            host: String?,
+            port: Int,
+            localHost: InetAddress?,
+            localPort: Int,
+        ): Socket = unconnectedOnly()
+
+        override fun createSocket(
+            address: InetAddress?,
+            port: Int,
+            localAddress: InetAddress?,
+            localPort: Int,
+        ): Socket = unconnectedOnly()
+
+        private fun unconnectedOnly(): Nothing =
+            throw UnsupportedOperationException("Only unconnected sockets are made")
+    }
+
+    /** A socket whose writes fail once it's [broken]. */
+    private class BreakingSocket : Socket() {
+        @Volatile var broken = false
+
+        override fun getOutputStream(): OutputStream {
+            val sending = super.getOutputStream()
+            return object : FilterOutputStream(sending) {
+                override fun write(b: Int) {
+                    checkWhole()
+                    out.write(b)
+                }
+
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    checkWhole()
+                    out.write(b, off, len)
+                }
+            }
+        }
+
+        private fun checkWhole() {
+            if (broken) throw SocketException("Broken pipe")
         }
     }
 

@@ -10,6 +10,7 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.security.PublicKey
 import java.util.Base64
+import javax.net.SocketFactory
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,7 +20,6 @@ import net.schmizz.sshj.common.Buffer
 import net.schmizz.sshj.common.DisconnectReason
 import net.schmizz.sshj.common.KeyType
 import net.schmizz.sshj.common.SSHException
-import net.schmizz.sshj.common.SSHRuntimeException
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.FileMode
 import net.schmizz.sshj.sftp.RemoteFile
@@ -37,11 +37,14 @@ import net.schmizz.sshj.userauth.password.PasswordUtils
  * An SFTP server through sshj, with one SSH connection kept open and reused. The server's key must
  * match the one trusted when it was added; a server never seen before is refused until its key is
  * trusted. Ported from tansu, which writes through it too; kendai only lists and reads.
+ *
+ * @param sockets makes the connections' sockets: the system's, or a test's that breaks them.
  */
 class SftpFileSystem(
     private val server: Server,
     private val secrets: Secrets,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val sockets: SocketFactory = SocketFactory.getDefault(),
 ) : FileSystem, Closeable {
 
     /** An SSH connection, signed in, with its SFTP channel open. */
@@ -78,6 +81,7 @@ class SftpFileSystem(
         val verifier = PinnedKey(server.trustedKey)
         val client =
             SSHClient(DefaultConfig()).apply {
+                socketFactory = sockets
                 connectTimeout = CONNECT_TIMEOUT_MILLIS
                 timeout = ANSWER_TIMEOUT_MILLIS
                 // The key exchange and each request wait this long too.
@@ -155,9 +159,10 @@ class SftpFileSystem(
             else FileSystemException.Unreachable(server.host, e)
         } catch (e: IOException) {
             throw FileSystemException.Unreachable(server.host, e)
-        } catch (e: SSHRuntimeException) {
-            // sshj's own failures that aren't the server answering no: a broken connection.
-            throw FileSystemException.Unreachable(server.host, e)
+        } catch (expected: RuntimeException) {
+            // sshj's own failures, not the server answering no: a broken connection, as when a
+            // request trips over one that broke as it was sent, which sshj leaves half-written.
+            throw FileSystemException.Unreachable(server.host, expected)
         }
 
     /** An entry for [info]. A link shows as what it points to, so that's looked up. */
@@ -224,13 +229,16 @@ private fun noneInCommon(e: TransportException): Boolean =
         // sshj's words when its list and the server's have nothing in common.
         e.message.orEmpty().startsWith("Unable to reach a settlement")
 
-/** Ends what's left of a connection; one that's already gone is ended enough. */
+/**
+ * Ends what's left of a connection; one that's already gone is ended enough, however sshj trips
+ * over what it left behind.
+ */
 private inline fun quietly(block: () -> Unit) {
     try {
         block()
     } catch (_: IOException) {
         // Gone already.
-    } catch (_: SSHRuntimeException) {
+    } catch (_: RuntimeException) {
         // Gone already.
     }
 }

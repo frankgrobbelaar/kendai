@@ -25,6 +25,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   its server is slow to answer stops it there, without making room for it or connecting again; two
   books fetched at once make room for each other; and a server removed while one of its books is on
   its way says so.
+- A book coming from an SFTP server whose connection breaks just as kendai asks it for more carries
+  on over a new connection, where it could stop, or close kendai.
 
 ## 0.15.0 - 2026-12-13
 
