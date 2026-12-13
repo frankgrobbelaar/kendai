@@ -222,7 +222,9 @@ private fun JobCard(
     }
 }
 
-/** How far a running job has got, or a paused one got with the books it converted. */
+/**
+ * How far a running job has got, or a paused one got: the books it converted, or the bytes kept.
+ */
 @Composable
 private fun Progress(job: Job) {
     val colors = MaterialTheme.colorScheme
@@ -236,7 +238,12 @@ private fun Progress(job: Job) {
             )
         Job.Status.Paused ->
             ProgressLine(
-                fraction = job.made.size.toFloat() / job.books.size,
+                fraction =
+                    if (job.keepsOffline && job.bytes > 0) {
+                        (job.madeBytes + job.downloaded).toFloat() / job.bytes
+                    } else {
+                        job.made.size.toFloat() / job.books.size
+                    },
                 track = colors.outlineVariant,
                 fill = colors.onSurfaceVariant,
                 modifier = Modifier.padding(end = 6.dp),
@@ -286,11 +293,16 @@ private fun CardButton(icon: ImageVector, description: String, onClick: () -> Un
     }
 }
 
-/** Under a stopped job: that kendai left the books alone, and a way to clear the job away. */
+/**
+ * Under a stopped job: that kendai left the books alone, or that a download carries on from where
+ * it stopped, and a way to clear the job away.
+ */
 @Composable
 private fun Stopped(job: Job, onDismiss: () -> Unit) {
     Text(
-        text = pluralStringResource(R.plurals.job_stopped_body, job.books.size),
+        text =
+            if (job.keepsOffline) stringResource(R.string.job_keep_stopped_body)
+            else pluralStringResource(R.plurals.job_stopped_body, job.books.size),
         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

@@ -1,12 +1,16 @@
 package io.github.frankgrobbelaar.kendai.ui
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
+import io.github.frankgrobbelaar.kendai.jobs.Made
 import io.github.frankgrobbelaar.kendai.jobs.Progress
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobsScreen
@@ -69,5 +73,54 @@ class JobsScreenTest {
         compose.onNodeWithText("Dismiss").performClick()
 
         assertEquals(listOf("pause 1", "retry 2", "cancel 2"), asked)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h1600dp")
+    fun `a download says what it fetches and from where, where it paused, and what it kept`() {
+        val nemo = JobBook("server:nas/Nemo.cbz", "Little Nemo, vol. 2", "n", size = 64_000_000)
+        val kokoro = JobBook("server:nas/Kokoro.epub", "Kokoro", "k", size = 640_000)
+        val next = Job(1, null, listOf(nemo), from = "NAS")
+        val paused =
+            Job(2, null, listOf(nemo), Job.Status.Paused, from = "NAS", downloaded = 18_000_000)
+        val kept =
+            Job(
+                3,
+                null,
+                listOf(kokoro),
+                Job.Status.Saved,
+                made = mapOf(kokoro.path to Made("/offline/k/Kokoro.epub", 640_000)),
+                finishedAt = System.currentTimeMillis(),
+                from = "NAS",
+            )
+        val stopped =
+            Job(
+                4,
+                null,
+                listOf(kokoro),
+                Job.Status.Stopped,
+                notKept = mapOf(kokoro.path to FetchFailure.OutOfReach),
+                from = "NAS",
+            )
+        compose.setContent {
+            KendaiTheme {
+                JobsScreen(
+                    state = JobsUiState(sectionsOf(listOf(next, paused, kept, stopped))),
+                    onPause = {},
+                    onResume = {},
+                    onCancel = {},
+                    onRetry = {},
+                    onOpen = {},
+                )
+            }
+        }
+
+        compose.onAllNodesWithText("Downloading Little Nemo, vol. 2").assertCountEquals(2)
+        compose.onNodeWithText("Starts next · 64 MB from NAS").assertExists()
+        compose.onNodeWithText("Paused at 18 of 64 MB").assertExists()
+        compose.onNodeWithText("Kept offline: Kokoro").assertExists()
+        compose.onNodeWithText("640 KB from NAS · today").assertExists()
+        compose.onNodeWithText("Couldn't reach NAS").assertExists()
+        compose.onNodeWithText("Try again carries on from where it stopped.").assertExists()
     }
 }

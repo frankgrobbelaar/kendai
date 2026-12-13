@@ -573,6 +573,23 @@
     <!-- Jobs: converting books, on their cards and in their notifications. -->
     <string name="job_converting">Converting %1$s to %2$s</string>
     <string name="job_converted">Converted %1$s to %2$s</string>
+    <string name="job_keeping">Downloading %s</string>
+    <string name="job_kept">Kept offline: %s</string>
+    <!-- "64 MB from NAS": how much a download fetches, and from which server. -->
+    <string name="job_from">%1$s from %2$s</string>
+    <!-- "Paused at 18 of 64 MB". -->
+    <string name="job_paused_at">Paused at %s</string>
+    <string name="job_part_of">%1$s of %2$s</string>
+    <plurals name="job_not_kept_some">
+        <item quantity="one">%d couldn\'t be kept</item>
+        <item quantity="other">%d couldn\'t be kept</item>
+    </plurals>
+    <string name="job_keep_out_of_reach">Couldn\'t reach %s</string>
+    <string name="job_keep_refused">%s turned kendai away</string>
+    <string name="job_keep_locked">%s won\'t let kendai read it</string>
+    <string name="job_keep_unreadable">%s couldn\'t read it</string>
+    <string name="job_keep_server_gone">%s isn\'t one of kendai\'s servers any more</string>
+    <string name="job_keep_stopped_body">Try again carries on from where it stopped.</string>
     <plurals name="job_books">
         <item quantity="one">%d book</item>
         <item quantity="other">%d books</item>

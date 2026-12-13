@@ -100,9 +100,11 @@ class JobsViewModel(private val jobs: Jobs, private val saved: SavedStateHandle)
         viewModelScope.launch {
             val job = jobs.find(id)?.takeIf { it.status == Job.Status.Ready } ?: return@launch
             if (sheet.value?.id == id) return@launch
+            // Only a conversion waits to be saved.
+            val into = checkNotNull(job.into) { "Job $id has nothing to save" }
             val one = job.books.singleOrNull { it.path in job.made }
             val name = one?.let {
-                "${File(it.path).nameWithoutExtension}.${job.into.extensions.first()}"
+                "${File(it.path).nameWithoutExtension}.${into.extensions.first()}"
             }
             sheet.value =
                 Sheet(id, name = name.orEmpty(), folder = one?.let { File(it.path).parent })

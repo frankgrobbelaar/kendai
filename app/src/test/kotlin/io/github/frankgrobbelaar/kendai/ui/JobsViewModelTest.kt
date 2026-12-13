@@ -2,7 +2,9 @@ package io.github.frankgrobbelaar.kendai.ui
 
 import androidx.lifecycle.SavedStateHandle
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
 import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
@@ -51,6 +53,9 @@ class JobsViewModelTest {
     private val books by lazy { temporary.newFolder("Books") }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val resources = RuntimeEnvironment.getApplication().resources
+    private val offline by lazy {
+        FetchedBooks(temporary.newFolder("offline"), DeviceFileSystem(), allocate = { _, _ -> })
+    }
 
     @After
     fun stop() {
@@ -63,7 +68,7 @@ class JobsViewModelTest {
     }
 
     private fun jobs(shelf: Shelf = Shelf { _, _ -> }) =
-        Jobs(scope, temporary.newFolder("jobs"), FakeConverter(), shelf = shelf)
+        Jobs(scope, temporary.newFolder("jobs"), FakeConverter(), shelf = shelf, offline = offline)
 
     /** A job for [books] converted, waiting to be saved. */
     private suspend fun Jobs.converted(vararg books: JobBook): Long {
@@ -175,6 +180,7 @@ class JobsViewModelTest {
                 folder,
                 FakeConverter(),
                 shelf = { _, _ -> },
+                offline = offline,
                 io = StandardTestDispatcher(testScheduler),
             )
         }
@@ -216,6 +222,7 @@ class JobsViewModelTest {
                 temporary.newFolder("jobs"),
                 FakeConverter(),
                 shelf = { _, _ -> going.await() },
+                offline = offline,
                 io = StandardTestDispatcher(testScheduler),
             )
         val kokoro = jobs.converted(book("Kokoro.fb2"), book("Botchan.fb2"))

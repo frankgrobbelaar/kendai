@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.SortBy
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.Locations
@@ -61,6 +62,7 @@ class LibraryViewModelTest {
     private lateinit var database: LibraryDatabase
     private lateinit var jobs: Jobs
     private lateinit var library: Library
+    private lateinit var offline: FetchedBooks
     private var granted = true
 
     private val servers =
@@ -109,15 +111,17 @@ class LibraryViewModelTest {
     }
 
     private suspend fun TestScope.libraryScreen(): LibraryViewModel {
+        val locations =
+            Locations(
+                device = DeviceFileSystem(),
+                serverOf = { servers.find(it) },
+                connect = { nasFiles },
+            )
+        offline = FetchedBooks(File(folder.root, ".offline"), locations, allocate = { _, _ -> })
         library =
             Library(
                 dao = database.library(),
-                files =
-                    Locations(
-                        device = DeviceFileSystem(),
-                        serverOf = { servers.find(it) },
-                        connect = { nasFiles },
-                    ),
+                files = locations,
                 covers = Covers(File(folder.root, ".covers")),
                 scope = backgroundScope,
                 storageRoot = root,
@@ -129,6 +133,7 @@ class LibraryViewModelTest {
                 folder = File(folder.root, ".jobs"),
                 converter = FakeConverter(),
                 shelf = { _, _ -> },
+                offline = offline,
             )
         val screen =
             LibraryViewModel(

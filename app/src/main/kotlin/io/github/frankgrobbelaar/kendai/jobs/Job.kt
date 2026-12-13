@@ -1,29 +1,41 @@
 package io.github.frankgrobbelaar.kendai.jobs
 
+import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
 /**
- * Converting one or more books [into] another format. Jobs are immutable: [Jobs] replaces a job
- * with its next state as it runs. The converted books wait in kendai's own storage until they're
- * saved.
+ * Converting one or more books [into] another format, or keeping books on a server offline, when
+ * [into] is null. Jobs are immutable: [Jobs] replaces a job with its next state as it runs. The
+ * converted books wait in kendai's own storage until they're saved; books kept offline are kept as
+ * each one comes.
  */
 @Serializable
 data class Job(
     val id: Long,
-    val into: BookFormat,
+    /** The format a conversion makes its books into, or null for keeping them offline. */
+    val into: BookFormat?,
     val books: List<JobBook>,
     val status: Status = Status.Queued,
-    /** What each book became, by its path, until it's saved. */
+    /** What each book became, by its path: converted, until it's saved, or kept offline. */
     val made: Map<String, Made> = emptyMap(),
     /** The books that couldn't be converted, by their paths. */
     val failures: Map<String, ConvertFailure> = emptyMap(),
     /** Where the converted books were saved. */
     val saved: List<String> = emptyList(),
-    /** When it was converted, stopped or saved. */
+    /** When it was converted, stopped, saved or kept. */
     val finishedAt: Long? = null,
+    /** The books that couldn't be kept offline, by their paths. */
+    val notKept: Map<String, FetchFailure> = emptyMap(),
+    /** The server whose books it keeps offline, by name as it was when it began. */
+    val from: String = "",
+    /**
+     * How many bytes of the book it's keeping offline are safely on the phone, for a download
+     * carried on later to start from.
+     */
+    val downloaded: Long = 0,
     @Transient val progress: Progress = Progress(),
     /** Whether what it converted is being saved now. */
     @Transient val saving: Boolean = false,
@@ -38,28 +50,47 @@ data class Job(
         /** Converted, waiting to be saved. */
         Ready,
 
-        /** None of its books could be converted. */
+        /** None of its books could be converted or kept offline, or a download couldn't go on. */
         Stopped,
+
+        /** Saved, or its books kept offline. */
         Saved,
     }
+
+    /** Whether it keeps books offline, rather than converting them. */
+    val keepsOffline: Boolean
+        get() = into == null
 
     /** Still to finish: queued, running or paused. */
     val active: Boolean
         get() = status == Status.Queued || status == Status.Running || status == Status.Paused
 
-    /** The books still to convert, which a resumed job carries on with. */
+    /** The books still to convert or keep, which a resumed job carries on with. */
     val left: List<JobBook>
-        get() = books.filter { it.path !in made && it.path !in failures }
+        get() = books.filter { it.path !in made && it.path !in failures && it.path !in notKept }
 
-    /** The converted books' size, in bytes. */
+    /** The converted or kept books' size, in bytes. */
     val madeBytes: Long
         get() = made.values.sumOf { it.size }
+
+    /** Its books' size, in bytes, as the library knew it. */
+    val bytes: Long
+        get() = books.sumOf { it.size }
 }
 
-/** A book a job converts: its file, its title and its fingerprint, which keeps its place. */
-@Serializable data class JobBook(val path: String, val title: String, val fingerprint: String)
+/**
+ * A book a job converts or keeps offline: its file, its title and its fingerprint, which keeps its
+ * place, and its [size] in bytes, as the library knew it, which a download says it fetches.
+ */
+@Serializable
+data class JobBook(
+    val path: String,
+    val title: String,
+    val fingerprint: String,
+    val size: Long = 0,
+)
 
-/** A converted [file] in kendai's own storage, waiting to be saved, and its [size]. */
+/** A converted or kept [file] in kendai's own storage, and its [size]. */
 @Serializable data class Made(val file: String, val size: Long)
 
 /**

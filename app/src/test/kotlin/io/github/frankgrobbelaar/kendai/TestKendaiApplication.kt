@@ -60,6 +60,7 @@ class TestKendaiApplication : KendaiApplication() {
                 serverOf = servers::find,
                 connect = { serverFiles },
             )
+        val offline = FetchedBooks(File(filesDir, "offline"), locations, allocate = { _, _ -> })
         AppContainer(
             scope = scope,
             settings = settings,
@@ -89,12 +90,13 @@ class TestKendaiApplication : KendaiApplication() {
                     folder = File(filesDir, "jobs"),
                     converter = BookConverter(),
                     shelf = { _, _ -> },
+                    offline = offline,
                 ),
             readAloud = ReadAloud(this, settings, scope),
             openPdfs = OpenPdfs(),
             locations = locations,
             fetched = FetchedBooks(File(cacheDir, "fetched"), locations, allocate = { _, _ -> }),
-            offline = FetchedBooks(File(filesDir, "offline"), locations, allocate = { _, _ -> }),
+            offline = offline,
             servers = servers,
             // No server is ever reached in tests: every one works, and has no other shares.
             serverCheck = ServerCheck { _, _ -> },

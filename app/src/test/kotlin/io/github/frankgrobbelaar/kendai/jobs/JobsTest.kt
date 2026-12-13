@@ -1,9 +1,19 @@
 package io.github.frankgrobbelaar.kendai.jobs
 
+import io.github.frankgrobbelaar.kendai.books.FetchFailure
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.files.CountingSource
+import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.Locations
+import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
+import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
+import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,6 +45,57 @@ class JobsTest {
     private var busy = 0
     private var now = 1_000_000L
 
+    private val nas = FakeServer()
+    private val server =
+        Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
+
+    /** What connecting to the NAS gets: its files, unless a test has it otherwise. */
+    private var nasFiles: FileSystem = nas
+    private val locations by lazy {
+        Locations(device = DeviceFileSystem(), serverOf = { server }, connect = { nasFiles })
+    }
+    private val offlineFolder by lazy { temporary.newFolder("offline") }
+
+    /** The books kept offline, as the latest [jobs] keep them. */
+    private lateinit var offline: FetchedBooks
+
+    /** A book on the NAS of [size] made-up bytes, to keep offline. */
+    private fun onNas(name: String, size: Int = MB): JobBook {
+        val bytes = Random(name.hashCode()).nextBytes(size)
+        nas.put("/Books/$name", bytes)
+        val fingerprint = Fingerprint.of(CountingSource(bytes))
+        return JobBook(
+            "server:nas/Books/$name",
+            name.substringBeforeLast('.'),
+            fingerprint,
+            size.toLong(),
+        )
+    }
+
+    /** The NAS, whose files do [what] once, as a read first reaches byte [byte] of one. */
+    private fun doingAt(byte: Long, what: () -> Unit): FileSystem =
+        object : FileSystem by nas {
+            private var done = false
+
+            override suspend fun open(path: String): Source {
+                val source = nas.open(path)
+                // Not by delegation, which would pass its stream on to the source's.
+                return object : Source {
+                    override val size = source.size
+
+                    override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
+                        if (position >= byte && !done) {
+                            done = true
+                            what()
+                        }
+                        return source.read(position, into, at, length)
+                    }
+
+                    override fun close() = source.close()
+                }
+            }
+        }
+
     private fun book(name: String, text: String = name): JobBook {
         val file = File(books, name).apply { writeText(text) }
         return JobBook(file.path, name.substringBeforeLast('.'), Fingerprint.of(file))
@@ -47,17 +108,21 @@ class JobsTest {
     private fun TestScope.jobs(
         scope: CoroutineScope = scopeOf(this),
         shelf: Shelf = Shelf { book, file -> shelved += book to file },
-    ): Jobs =
-        Jobs(
+    ): Jobs {
+        val io = StandardTestDispatcher(testScheduler)
+        offline = FetchedBooks(offlineFolder, locations, allocate = { _, _ -> }, io = io)
+        return Jobs(
             scope = scope,
             folder = kept,
             converter = converter,
             shelf = shelf,
+            offline = offline,
             onBusy = { busy++ },
             onGone = { gone += it },
-            io = StandardTestDispatcher(testScheduler),
+            io = io,
             clock = { now },
         )
+    }
 
     private fun Jobs.job(id: Long): Job = all.value.single { it.id == id }
 
@@ -371,6 +436,110 @@ class JobsTest {
     }
 
     @Test
+    fun `a job keeps a server's books offline, one by one`() = runTest {
+        val jobs = jobs()
+        val kokoro = onNas("Kokoro.epub")
+        val nemo = onNas("Little Nemo.cbz", 3 * MB)
+
+        val id = jobs.keepOffline(listOf(kokoro, nemo), from = "NAS")
+        advanceUntilIdle()
+
+        val job = jobs.job(id)
+        assertEquals(Job.Status.Saved, job.status)
+        assertEquals(setOf(kokoro.fingerprint, nemo.fingerprint), offline.fingerprints.value)
+        assertEquals(4L * MB, job.madeBytes)
+        assertEquals(now, job.finishedAt)
+        assertEquals("NAS", job.from)
+        assertTrue(busy > 0)
+    }
+
+    @Test
+    fun `a paused download carries on where it stopped, after kendai closes too`() = runTest {
+        lateinit var jobs: Jobs
+        var id = 0L
+        nasFiles = doingAt(MB.toLong()) { jobs.pause(id) }
+        jobs = jobs()
+        val nemo = onNas("Little Nemo.cbz", 3 * MB)
+
+        id = jobs.keepOffline(listOf(nemo), from = "NAS")
+        advanceUntilIdle()
+        assertEquals(Job.Status.Paused, jobs.job(id).status)
+        assertEquals(2L * MB, jobs.job(id).downloaded)
+
+        val after = jobs()
+        advanceUntilIdle()
+        after.resume(id)
+        advanceUntilIdle()
+
+        assertEquals(Job.Status.Saved, after.job(id).status)
+        assertEquals(3L * MB, nas.read)
+        assertEquals(setOf(nemo.fingerprint), offline.fingerprints.value)
+    }
+
+    @Test
+    fun `a download that can't reach its server stops, and Try again carries on`() = runTest {
+        val jobs = jobs()
+        val kokoro = onNas("Kokoro.epub")
+        val nemo = onNas("Little Nemo.cbz")
+        nas.reachable = false
+
+        val id = jobs.keepOffline(listOf(kokoro, nemo), from = "NAS")
+        advanceUntilIdle()
+        assertEquals(Job.Status.Stopped, jobs.job(id).status)
+        assertEquals(mapOf(kokoro.path to FetchFailure.OutOfReach), jobs.job(id).notKept)
+
+        nas.reachable = true
+        jobs.retry(id)
+        advanceUntilIdle()
+        assertEquals(Job.Status.Saved, jobs.job(id).status)
+        assertEquals(setOf(kokoro.path, nemo.path), jobs.job(id).made.keys)
+        assertTrue(jobs.job(id).notKept.isEmpty())
+    }
+
+    @Test
+    fun `a book gone from its server is passed over, and the others are kept`() = runTest {
+        val jobs = jobs()
+        val gone = JobBook("server:nas/Books/Gone.epub", "Gone", "0123", size = 1000)
+        val kokoro = onNas("Kokoro.epub")
+
+        val id = jobs.keepOffline(listOf(gone, kokoro), from = "NAS")
+        advanceUntilIdle()
+
+        assertEquals(Job.Status.Saved, jobs.job(id).status)
+        assertEquals(mapOf(gone.path to FetchFailure.Gone), jobs.job(id).notKept)
+        assertEquals(setOf(kokoro.path), jobs.job(id).made.keys)
+    }
+
+    @Test
+    fun `cancelling a download keeps the books it kept, and lets go of the rest`() = runTest {
+        lateinit var jobs: Jobs
+        var id = 0L
+        nasFiles = doingAt(MB.toLong()) { jobs.cancel(id) }
+        jobs = jobs()
+        val kokoro = onNas("Kokoro.epub")
+        val nemo = onNas("Little Nemo.cbz", 3 * MB)
+
+        id = jobs.keepOffline(listOf(kokoro, nemo), from = "NAS")
+        advanceUntilIdle()
+
+        assertNull(jobs.all.value.find { it.id == id })
+        assertEquals(setOf(kokoro.fingerprint), offline.fingerprints.value)
+        assertFalse(File(kept, id.toString()).exists())
+    }
+
+    @Test
+    fun `a download carried on guesses the time left from this run's pace`() {
+        var time = 0L
+        val book = JobBook("server:nas/a", "A", "1", size = 100)
+        val clock = ProgressClock(Job(1, null, listOf(book), downloaded = 50), clock = { time })
+
+        assertEquals(Progress(0, 0.5f, null), clock.at(0, 0.5f))
+        time = 10_000
+        // A quarter more took ten seconds, so the quarter left takes ten more.
+        assertEquals(Progress(0, 0.75f, 10L), clock.at(0, 0.75f))
+    }
+
+    @Test
     fun `progress comes once a percent, with the time left once there's a pace`() {
         var time = 0L
         val job = Job(1, BookFormat.Epub, listOf(JobBook("a", "A", "1"), JobBook("b", "B", "2")))
@@ -387,5 +556,6 @@ class JobsTest {
 
     private companion object {
         const val DAY = 24 * 60 * 60 * 1000L
+        const val MB = 1024 * 1024
     }
 }

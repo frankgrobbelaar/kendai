@@ -129,7 +129,7 @@ private fun Heading(state: SaveSheetState) {
                     R.string.save_book_line,
                     books.singleOrNull()?.title
                         ?: pluralStringResource(R.plurals.job_books, books.size, books.size),
-                    state.job.into.label,
+                    state.job.into?.label.orEmpty(),
                     sizeLabel(state.bytes),
                 ),
             style = MaterialTheme.typography.bodySmall,

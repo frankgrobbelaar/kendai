@@ -8,8 +8,11 @@ internal class ProgressClock(job: Job, private val clock: () -> Long) {
     private val books = job.books.size
     private val startedAt = clock()
 
-    /** How much was done before this run began: the books converted before it was paused. */
-    private val startedFrom = (books - job.left.size).toFloat() / books
+    /**
+     * How much was done before this run began: the books done before it was paused, and as much of
+     * the book it was keeping offline as it had.
+     */
+    private val startedFrom = (books - job.left.size + carriedOn(job)) / books
 
     private var shown = -1
 
@@ -35,6 +38,13 @@ internal class ProgressClock(job: Job, private val clock: () -> Long) {
         val done = whole - startedFrom
         if (spent < SETTLING_MILLIS || done < SETTLING_SHARE) return null
         return ((1 - whole) / done * spent / MILLIS).toLong()
+    }
+
+    /** How much of the first book left a job had downloaded before, as a share of it. */
+    private fun carriedOn(job: Job): Float {
+        val size = job.left.firstOrNull()?.size ?: 0
+        return if (!job.keepsOffline || size <= 0) 0f
+        else (job.downloaded.toFloat() / size).coerceIn(0f, 1f)
     }
 
     private companion object {

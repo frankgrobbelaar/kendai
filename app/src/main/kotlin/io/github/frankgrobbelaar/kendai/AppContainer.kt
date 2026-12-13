@@ -159,7 +159,7 @@ fun deviceContainer(application: Application): AppContainer {
             storageRoot = root,
             openPdfs = openPdfs,
         )
-    val jobs = jobsFor(application, lasting, places, marks, library)
+    val offline = offlineBooks(application, locations, scope)
     return AppContainer(
         scope = scope,
         settings = settings,
@@ -174,12 +174,12 @@ fun deviceContainer(application: Application): AppContainer {
         version = version,
         updates = Updates(version, application.cacheDir, settings, scope),
         webViews = OfflineWebViews(),
-        jobs = jobs,
+        jobs = jobsFor(application, lasting, places, marks, library, offline),
         readAloud = ReadAloud(application, settings, scope),
         openPdfs = openPdfs,
         locations = locations,
         fetched = fetchedBooks(application, locations, scope),
-        offline = offlineBooks(application, locations, scope),
+        offline = offline,
         servers = servers,
         serverCheck = LiveServerCheck(::fileSystemFor),
         serverShares = LiveServerShares(::fileSystemFor),
@@ -229,13 +229,17 @@ private fun reportingScope(): CoroutineScope {
     return CoroutineScope(SupervisorJob() + Dispatchers.Default + reporting)
 }
 
-/** Converting books, one job at a time, in the foreground service while there's one to do. */
+/**
+ * Converting books and keeping books [offline], one job at a time, in the foreground service while
+ * there's one to do.
+ */
 private fun jobsFor(
     application: Application,
     scope: CoroutineScope,
     places: Places,
     marks: Marks,
     library: Library,
+    offline: FetchedBooks,
 ) =
     Jobs(
         scope = scope,
@@ -249,6 +253,7 @@ private fun jobsFor(
             marks.carryOver(from = book.fingerprint, to = fingerprint)
             library.lookSoon()
         },
+        offline = offline,
         onBusy = { JobService.start(application) },
         onGone = { JobService.clearEnding(application, it) },
     )

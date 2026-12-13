@@ -897,13 +897,24 @@ the original only once it's whole.
 
 ## Jobs
 
-Converting books runs as jobs; downloads, file changes and Clean up will join them.
+Converting books and keeping books on servers offline run as jobs; file changes and Clean up will
+join them.
 
 - **`Jobs`** runs one job at a time, in the order they were started, converting a job's books one
-  after another into a folder of its own in kendai's files. A job can be paused, resumed and
+  after another into a folder of its own in kendai's files, or downloading them into the books kept
+  offline (see Opening a book). A job can be paused, resumed and
   cancelled, and one that stopped can be tried again; each book that failed says why. A book
   paused halfway is converted again from its start, and cancelling throws away what the job made;
   a pause tapped after a cancel, while the job stops, doesn't take the cancel back.
+- **Keeping books offline** is a job for one server's books (`Job.into` is null, `Job.from` names
+  the server). Each book downloads into a partial file in the job's folder and is kept as soon as
+  it's whole, so cancelling stops what's left and keeps what's kept. How much of the book on its way
+  is safely on the phone (`Job.downloaded`) goes in the journal every 16 MB and as it stops, so a
+  pause, Try again or a job brought back after a restart carries on from there, and the time left
+  is guessed from this run's pace. A book that's gone from the server, or that it can't read or
+  won't let kendai read, is passed over; anything else, such as the server out of reach or the
+  phone out of room, stops the job, saying why, as the rest would fail the same way. A job that
+  kept some books ends as Saved, saying how many couldn't be kept.
 - **The journal**, `jobs.json` beside the jobs' folders, is written after each change, synced to
   the disk before it takes the old one's place, and read as kendai starts, off the main thread. A job kendai was closed in the middle of comes back
   paused, keeping the books it had converted whole (each is synced to the disk before the journal

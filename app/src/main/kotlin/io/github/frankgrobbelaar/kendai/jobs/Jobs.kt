@@ -1,9 +1,13 @@
 package io.github.frankgrobbelaar.kendai.jobs
 
+import io.github.frankgrobbelaar.kendai.books.FetchFailure
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.books.failureOf
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.Converter
 import io.github.frankgrobbelaar.kendai.convert.noSpace
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.File
 import java.io.FileOutputStream
@@ -30,10 +34,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * The jobs: converting books, one job at a time in the order they were started. A job can be
- * paused, resumed or cancelled, and one that stopped can be tried again. A converted job waits for
- * [save]. [onBusy] is told whenever there's work, so kendai can stay alive for it, and [onGone]
- * when a job is saved or thrown away.
+ * The jobs: converting books, or keeping books on servers [offline], one job at a time in the order
+ * they were started. A job can be paused, resumed or cancelled, and one that stopped can be tried
+ * again. A converted job waits for [save]; a book kept offline is kept as it comes. [onBusy] is
+ * told whenever there's work, so kendai can stay alive for it, and [onGone] when a job is saved or
+ * thrown away.
  *
  * Jobs are kept in [folder] with the books they made, so a job kendai was closed in the middle of
  * comes back paused, and one waiting to be saved still waits. Finished ones are kept for a week.
@@ -43,6 +48,8 @@ class Jobs(
     private val folder: File,
     private val converter: Converter,
     private val shelf: Shelf,
+    /** Where books kept offline go. */
+    private val offline: FetchedBooks,
     private val onBusy: () -> Unit = {},
     private val onGone: (Long) -> Unit = {},
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -100,13 +107,27 @@ class Jobs(
      */
     suspend fun convert(books: List<JobBook>, into: BookFormat): Long {
         require(books.isNotEmpty()) { "A job converts at least one book" }
+        return add { id -> Job(id, into, books) }
+    }
+
+    /**
+     * Keeps [books], all on the server called [from], offline, after the jobs before it, once the
+     * jobs kendai had are back.
+     */
+    suspend fun keepOffline(books: List<JobBook>, from: String): Long {
+        require(books.isNotEmpty()) { "A job keeps at least one book offline" }
+        return add { id -> Job(id, into = null, books = books, from = from) }
+    }
+
+    /** Adds the job made with its id after the others, once the jobs kendai had are back. */
+    private suspend fun add(job: (id: Long) -> Job): Long {
         loaded.await()
         // Ids follow the clock, so none is given to a second job, even after kendai restarts.
-        val job = Job(ids.updateAndGet { maxOf(it + 1, clock()) }, into, books)
-        jobs.update { it + job }
+        val added = job(ids.updateAndGet { maxOf(it + 1, clock()) })
+        jobs.update { it + added }
         keep()
         nudge()
-        return job.id
+        return added.id
     }
 
     fun pause(id: Long) {
@@ -139,11 +160,16 @@ class Jobs(
         stop(id, Stop.Cancel) { null }
     }
 
-    /** Converts a stopped job's books again. */
+    /** Converts or keeps a stopped job's books again; a download carries on where it stopped. */
     fun retry(id: Long) {
         change(id) {
             if (it.status == Job.Status.Stopped) {
-                it.copy(status = Job.Status.Queued, failures = emptyMap(), finishedAt = null)
+                it.copy(
+                    status = Job.Status.Queued,
+                    failures = emptyMap(),
+                    notKept = emptyMap(),
+                    finishedAt = null,
+                )
             } else {
                 it
             }
@@ -277,16 +303,21 @@ class Jobs(
         }
     }
 
-    /** Converts what's [left] of a job, book by book, writing down each one done. */
     private suspend fun run(start: Job): Job {
+        val into = start.into
+        return if (into == null) runDownload(start) else runConversion(start, into)
+    }
+
+    /** Converts what's [left] of a job [into] its format, book by book, writing down each one. */
+    private suspend fun runConversion(start: Job, into: BookFormat): Job {
         var job = start.copy(status = Job.Status.Running)
         val files = filesOf(job.id).apply { mkdirs() }
         val progress = ProgressClock(start, clock)
         for (book in start.left) {
             val index = job.books.indexOf(book)
-            val made = File(files, "${index + 1}.${job.into.extensions.first()}")
+            val made = File(files, "${index + 1}.${into.extensions.first()}")
             val failure =
-                convertOne(book, job.into, made) { fraction ->
+                convertOne(book, into, made) { fraction ->
                     progress.at(index, fraction)?.let { now ->
                         show(start.id) { it.copy(progress = now) }
                     }
@@ -304,6 +335,74 @@ class Jobs(
         val status = if (job.made.isEmpty()) Job.Status.Stopped else Job.Status.Ready
         return job.copy(status = status, finishedAt = clock(), progress = Progress())
     }
+
+    /**
+     * Keeps what's [left] of a job's books offline, book by book, writing down each one kept, and
+     * how much of the one on its way is safely on the phone. A book that's gone from the server, or
+     * can't be read there, is passed over; any other trouble stops the job, leaving what it got of
+     * the book for Try again or a resume to carry on from.
+     */
+    private suspend fun runDownload(start: Job): Job {
+        var job = start.copy(status = Job.Status.Running)
+        val files = filesOf(job.id).apply { mkdirs() }
+        val progress = ProgressClock(start, clock)
+        for (book in start.left) {
+            val index = job.books.indexOf(book)
+            val partial = File(files, "${index + 1}$PARTIAL")
+            val why = fetchFailureOf {
+                val made =
+                    downloadOne(job, index, partial, progress) { job = job.copy(downloaded = it) }
+                job = job.copy(made = job.made + (book.path to made), downloaded = 0)
+            }
+            if (why != null) {
+                job = job.copy(notKept = job.notKept + (book.path to why))
+                if (!why.aboutTheFile) {
+                    return job.copy(
+                        status = Job.Status.Stopped,
+                        finishedAt = clock(),
+                        progress = Progress(),
+                    )
+                }
+                partial.delete()
+                job = job.copy(downloaded = 0)
+            }
+            val done = job.copy(progress = progress.done(index))
+            show(start.id) { done }
+            keep()
+        }
+        val status = if (job.made.isEmpty()) Job.Status.Stopped else Job.Status.Saved
+        return job.copy(status = status, finishedAt = clock(), progress = Progress())
+    }
+
+    /**
+     * Downloads [job]'s book at [index] into [partial] to keep, carrying on from what's
+     * [Job.downloaded], and shows how far it's got: what it's kept as. [synced] is told how much is
+     * safely on the phone, as is the journal.
+     */
+    private suspend fun downloadOne(
+        job: Job,
+        index: Int,
+        partial: File,
+        progress: ProgressClock,
+        synced: (Long) -> Unit,
+    ): Made =
+        offline
+            .download(
+                job.books[index].path,
+                partial,
+                from = job.downloaded,
+                progress = { done, size ->
+                    val fraction = if (size == 0L) 1f else done.toFloat() / size
+                    progress.at(index, fraction)?.let { now ->
+                        show(job.id) { it.copy(progress = now) }
+                    }
+                },
+                synced = { bytes ->
+                    synced(bytes)
+                    change(job.id) { it.copy(downloaded = bytes) }
+                },
+            )
+            .use { Made(it.file.path, it.file.length()) }
 
     /** Converts [book] [into] [made]: null if that went well, else why it didn't. */
     private suspend fun convertOne(
@@ -381,8 +480,10 @@ class Jobs(
 
         private suspend fun saveBooks(job: Job, saving: Saving): SaveOutcome {
             val books = job.books.filter { it.path in job.made }
+            // Only a conversion waits to be saved.
+            val into = checkNotNull(job.into) { "Job ${job.id} has nothing to save" }
             val places =
-                when (val planned = SavedFiles.plan(books, job.into, saving)) {
+                when (val planned = SavedFiles.plan(books, into, saving)) {
                     is Planned.Failed -> return SaveOutcome.Failed(planned.why)
                     is Planned.Ready -> planned.places
                 }
@@ -439,8 +540,29 @@ class Jobs(
     private companion object {
         const val JOURNAL = "jobs.json"
         const val KEPT_MILLIS = 7 * 24 * 60 * 60 * 1000L
+        const val PARTIAL = ".partial"
     }
 }
+
+/** Why [block], fetching a server's book, failed, or null if it didn't. */
+private inline fun fetchFailureOf(block: () -> Unit): FetchFailure? =
+    try {
+        block()
+        null
+    } catch (e: FileSystemException) {
+        failureOf(e)
+    } catch (e: IOException) {
+        failureOf(e)
+    }
+
+/**
+ * Whether this is trouble with the one file, so a job keeping books offline goes on with its
+ * others; anything else, as the server out of reach or the phone out of room, would stop them all
+ * too.
+ */
+private val FetchFailure.aboutTheFile: Boolean
+    get() =
+        this == FetchFailure.Gone || this == FetchFailure.Locked || this == FetchFailure.Unreadable
 
 /** What saving a converted book tells the rest of kendai. */
 fun interface Shelf {

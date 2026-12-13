@@ -1,6 +1,5 @@
 package io.github.frankgrobbelaar.kendai.ui.settings
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,8 +34,8 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.Segmented
+import io.github.frankgrobbelaar.kendai.ui.kit.dayOf
 import io.github.frankgrobbelaar.kendai.updates.Update
-import kotlin.math.abs
 
 @Composable
 fun SettingsRoute(
@@ -260,23 +259,6 @@ private fun updatesDetail(state: SettingsUiState): String {
         is Update.Ready -> stringResource(R.string.updates_new, update.release.version)
         is Update.DownloadFailed -> stringResource(R.string.updates_new, update.release.version)
     }
-}
-
-/** "today", "yesterday" or the date, for "Checked today". */
-private fun dayOf(millis: Long): String {
-    val now = System.currentTimeMillis()
-    val said =
-        DateUtils.getRelativeTimeSpanString(
-                millis,
-                now,
-                DateUtils.DAY_IN_MILLIS,
-                DateUtils.FORMAT_ABBREV_MONTH,
-            )
-            .toString()
-    // "Today" reads "today" mid-line; a date, given after a week, keeps its capital: "Dec 3".
-    return if (abs(now - millis) < DateUtils.WEEK_IN_MILLIS)
-        said.replaceFirstChar { it.lowercase() }
-    else said
 }
 
 /** Light, dark, or as the device is. */
