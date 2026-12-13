@@ -188,30 +188,28 @@ internal class Kf8Converter(
         val inlined =
             if (!inline) page
             else
-                SVG_PICTURE.replace(page) { match ->
-                    val number = base32(match.groupValues[1])
+                SVG_PICTURE.replaceIn(page) { match ->
+                    val number = base32(match[1])
                     val svg = flows.getOrNull(number)?.toString(Charsets.UTF_8)
                     // Only once over: an SVG that shows itself isn't put in again and again.
                     if (number == 0 || svg == null) match.value
                     else linked(XML_DECLARATION.replace(svg, ""), links, flows, inline = false)
                 }
         val pointed =
-            POS.replace(inlined) { match ->
-                links[Position(base32(match.groupValues[1]), base32(match.groupValues[2]))] ?: "#"
+            POS.replaceIn(inlined) { match ->
+                links[Position(base32(match[1]), base32(match[2]))] ?: "#"
             }
         val embedded =
-            EMBED.replace(pointed) { match ->
-                resources.numbered(base32(match.groupValues[1]))?.name ?: match.value
+            EMBED.replaceIn(pointed) { match ->
+                resources.numbered(base32(match[1]))?.name ?: match.value
             }
         val flowed =
-            FLOW.replace(embedded) { match ->
-                val number = base32(match.groupValues[1])
-                if (number !in 1 until flows.size) return@replace match.value
-                linkedFlows
-                    .getOrPut(number) { Flow.of(match.groupValues[2], flows[number]) }
-                    .name(number)
+            FLOW.replaceIn(embedded) { match ->
+                val number = base32(match[1])
+                if (number !in 1 until flows.size) return@replaceIn match.value
+                linkedFlows.getOrPut(number) { Flow.of(match[2], flows[number]) }.name(number)
             }
-        return TAG.replace(flowed) { it.value.replace(AID, "") }
+        return TAG.replaceIn(flowed) { it.value.replace(AID, "") }
     }
 
     /** The flow numbered [number] as a file of the book, its own links made paths. */
@@ -269,12 +267,12 @@ internal class Kf8Converter(
         Regex("""(^|\s)${Regex.escape(attribute.substringBefore('='))}=""").containsMatchIn(this)
 
     /** What a chapter's head keeps of its file's: its styles, and the size of a fixed page. */
-    private fun kept(head: String): String =
-        HEAD_KEPT.findAll(head)
-            .map { it.value }
-            .filter { !it.startsWith("<link", ignoreCase = true) || STYLESHEET.containsMatchIn(it) }
-            .filter { !it.startsWith("<meta", ignoreCase = true) || VIEWPORT.containsMatchIn(it) }
-            .joinToString("\n")
+    private fun kept(head: String): String = buildList {
+        HEAD_KEPT.forEachIn(head) { add(it.value) }
+    }
+        .filter { !it.startsWith("<link", ignoreCase = true) || STYLESHEET.containsMatchIn(it) }
+        .filter { !it.startsWith("<meta", ignoreCase = true) || VIEWPORT.containsMatchIn(it) }
+        .joinToString("\n")
 
     private fun keepInHead(element: Element): Boolean =
         when (element.normalName()) {
@@ -410,10 +408,11 @@ internal class KindleFileText(private val bytes: ByteArray, val starts: Map<Int,
     private val ids = sortedMapOf<Int, String>()
 
     /** The places in other files and this one that this file's links point at. */
-    fun positions(): List<Position> =
-        LINK.findAll(String(bytes, Charsets.ISO_8859_1))
-            .map { Position(base32(it.groupValues[1]), base32(it.groupValues[2])) }
-            .toList()
+    fun positions(): List<Position> = buildList {
+        LINK.forEachIn(String(bytes, Charsets.ISO_8859_1)) {
+            add(Position(base32(it[1]), base32(it[2])))
+        }
+    }
 
     /**
      * The id of the element whose tag starts at [at], or at the tag before it: its own, or

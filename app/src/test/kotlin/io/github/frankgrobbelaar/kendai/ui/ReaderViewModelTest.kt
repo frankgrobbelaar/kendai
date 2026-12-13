@@ -60,6 +60,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.Url
+import org.readium.r2.shared.util.mediatype.MediaType
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
@@ -192,6 +194,33 @@ class ReaderViewModelTest {
                     reader(book).state.first { it !is ReaderUiState.Opening },
                 )
             }
+        }
+
+    @Test
+    fun `a book saved at a page that can't be read opens at its first page that can`() =
+        readingTest {
+            val chapters =
+                listOf(
+                    "<h1>Loomings</h1><p>Call me Ishmael.</p>",
+                    "<h1>The Carpet-Bag</h1><p>I stuffed a shirt or two into my old carpet-bag.</p>",
+                )
+            val book =
+                spoilt(
+                    Samples.epub(File(folder.root, "Moby-Dick.epub"), chapters = chapters),
+                    SECOND_CHAPTER,
+                )
+            places.keep(
+                "fingerprint",
+                Locator(
+                    checkNotNull(Url(SECOND_CHAPTER)),
+                    MediaType.XHTML,
+                    locations = Locator.Locations(progression = 0.5),
+                ),
+            )
+
+            assertTrue(
+                reader(book).state.first { it !is ReaderUiState.Opening } is ReaderUiState.Reading
+            )
         }
 
     @Test
@@ -597,9 +626,9 @@ class ReaderViewModelTest {
         }
 
     /** [epub] with its first chapter's bytes spoilt where they're kept, so it can't be read. */
-    private fun spoilt(epub: File): File {
+    private fun spoilt(epub: File, chapter: String = FIRST_CHAPTER): File {
         val bytes = epub.readBytes()
-        val name = FIRST_CHAPTER.toByteArray()
+        val name = chapter.toByteArray()
         // The chapter's local header: its signature, 26 bytes about it, its name, a field of
         // extras, then its deflated bytes.
         val header =
@@ -642,8 +671,9 @@ class ReaderViewModelTest {
         /** In tenths. */
         const val TENTHS = 10f
 
-        /** Where a sample EPUB keeps its first chapter. */
+        /** Where a sample EPUB keeps its first chapter, and its second. */
         const val FIRST_CHAPTER = "OEBPS/text.xhtml"
+        const val SECOND_CHAPTER = "OEBPS/text2.xhtml"
 
         /**
          * A ZIP file's local header: how it starts, how long it is, and where it says how long its

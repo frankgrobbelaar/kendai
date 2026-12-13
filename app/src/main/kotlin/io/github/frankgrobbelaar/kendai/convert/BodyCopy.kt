@@ -396,9 +396,12 @@ private class DocumentPictures(folder: File, private val tick: () -> Unit) {
                 }
         }
         if (!picture.extension.equals("svg", ignoreCase = true)) return null
+        // Written no bigger than what's left, a drawing past the budget isn't made in full only
+        // to be left out.
+        val left = minOf(MAX_KEPT_DRAWING_BYTES - kept, MAX_ENTRY_BYTES.toLong()).toInt()
+        if (left <= 0) return null
         val drawing =
-            bytesIn(picture)?.let { drawingOf(PlainText.htmlTextOf(it), tick) } ?: return null
-        if (kept + drawing.size > MAX_KEPT_DRAWING_BYTES) return null
+            bytesIn(picture)?.let { drawingOf(PlainText.htmlTextOf(it), left, tick) } ?: return null
         kept += drawing.size
         return DRAWING to { drawing }
     }
@@ -432,44 +435,45 @@ private class DocumentPictures(folder: File, private val tick: () -> Unit) {
  * The drawing an SVG file's [text] holds, as a book can take it: parsed as a page is, but with no
  * more than [MAX_DRAWING_ELEMENTS] elements, and copied through the same allow-list as a page's
  * drawings, with the file's own styles, as far as [DocumentStyles] keeps them, but no pictures from
- * files; then written as [writtenDrawing] writes it. Null if it holds none, or can't be written.
- * Tells [tick] as it goes, every step of the way, so Cancel holds even for a big one.
+ * files, each sheet in a `<style>` of its own; then written as [writtenDrawing] writes it, in
+ * [most] bytes at most. Null if it holds none, or can't be written so. Tells [tick] as it goes,
+ * every step of the way, so Cancel holds even for a big one.
  */
-private fun drawingOf(text: String, tick: () -> Unit): ByteArray? {
+private fun drawingOf(text: String, most: Int, tick: () -> Unit): ByteArray? {
     val file =
         try {
             DocumentConverter.pageOf(text, most = MAX_DRAWING_ELEMENTS) { tick() }
         } catch (_: ConvertException) {
             return null
         }
-    val styles = DocumentStyles.of(file, tick = tick)
+    val sheets = DocumentStyles.of(file, tick)
     // The drawing alone is copied, as a page's body is, so nothing else in the file comes with it.
     val svg = file.body().selectFirst("svg") ?: return null
     val copy = BodyCopy(null, "") { tick() }.of(Element("div").appendChild(svg))
-    if (styles.isNotEmpty()) {
+    for (sheet in sheets.asReversed()) {
         val style =
             Element(Tag.valueOf("style", Markup.SVG.namespace, ParseSettings.preserveCase), "")
-        copy.child(0).prependChild(style.appendChild(TextNode(styles)))
+        copy.child(0).prependChild(style.appendChild(TextNode(sheet)))
     }
-    return writtenDrawing(copy, tick)
+    return writtenDrawing(copy, most, tick)
 }
 
 /**
- * The drawing [copy] holds, written as UTF-8, if it's no bigger than a book's file can be, and XML
- * a reader's parser reads, as a page has to be, whose sheets, as that parser reads them, fetch
- * nothing; else null. Tells [tick] as it goes.
+ * The drawing [copy] holds, written as UTF-8, if it's no more than [most] bytes, and XML a reader's
+ * parser reads, as a page has to be, whose sheets, as that parser reads them, fetch nothing; else
+ * null. Tells [tick] as it goes.
  */
-private fun writtenDrawing(copy: Element, tick: () -> Unit): ByteArray? {
-    val written = BoundedText(MAX_ENTRY_BYTES, tick)
+private fun writtenDrawing(copy: Element, most: Int, tick: () -> Unit): ByteArray? {
+    val written = BoundedText(most, tick)
     try {
         copy.html(written)
     } catch (_: BoundedText.Full) {
         return null
     }
     val drawing = Xhtml.withoutRefused(written.toString(), tick)
-    // Its sheets are checked as they're written, as joined sheets could make what neither had.
+    // Its sheets are checked again as that parser reads them.
     val safe = Xhtml.sheetsIn(drawing, tick)?.none { DocumentStyles.fetches(it, tick) } == true
-    return if (safe) drawing.toByteArray().takeIf { it.size <= MAX_ENTRY_BYTES } else null
+    return if (safe) drawing.toByteArray().takeIf { it.size <= most } else null
 }
 
 /**

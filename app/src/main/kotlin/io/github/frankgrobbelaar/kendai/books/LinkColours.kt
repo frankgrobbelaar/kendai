@@ -16,15 +16,18 @@ package io.github.frankgrobbelaar.kendai.books
 internal fun withLinkColours(html: ByteArray): ByteArray {
     val text = String(html, Charsets.ISO_8859_1)
     val body = BODY.find(text) ?: return html
+    // Only the body's tag is searched, as a search through the chapter copies it for each match.
+    val tag = body.value
     val style =
-        ATTRIBUTE.findAll(text, body.range.first + BODY_OPENS.length)
-            .takeWhile { it.range.last < body.range.last }
+        ATTRIBUTE.findAll(tag, BODY_OPENS.length)
+            .takeWhile { it.range.last < tag.lastIndex }
             .firstOrNull { it.groupValues[1].equals("style", ignoreCase = true) }
     val value = style?.groups?.get(2)
     val (at, words) =
         when {
             style == null -> body.range.first + BODY_OPENS.length to " style=\"$LINK_COLOURS\""
-            value != null && value.value.first() in QUOTES -> value.range.first + 1 to LINK_COLOURS
+            value != null && value.value.first() in QUOTES ->
+                body.range.first + value.range.first + 1 to LINK_COLOURS
             // A style with no quotes, or none at all, is left alone rather than spoilt.
             else -> return html
         }

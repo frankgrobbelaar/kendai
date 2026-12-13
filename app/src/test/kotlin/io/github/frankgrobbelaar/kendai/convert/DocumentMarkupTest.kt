@@ -159,7 +159,7 @@ class DocumentMarkupTest {
             )
 
         val svg = file.resources.single().read().decodeToString()
-        for (styles in listOf(page.style, svg)) {
+        for (styles in listOf(page.styles, svg)) {
             assertFalse(styles, styles.contains("display: none"))
             assertTrue(styles, styles.contains(".land { fill: green; }"))
             assertTrue(styles, styles.contains(".sea { fill: blue; }"))
@@ -200,7 +200,7 @@ class DocumentMarkupTest {
             )
 
         assertEquals("<p>x &lt; y &amp; z</p>", web.chapters.single().body)
-        assertTrue(web.style, web.style.contains("p > b { color: red; }"))
+        assertTrue(web.styles, web.styles.contains("p > b { color: red; }"))
     }
 
     @Test

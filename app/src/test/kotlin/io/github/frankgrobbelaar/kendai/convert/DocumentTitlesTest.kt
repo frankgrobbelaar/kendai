@@ -1,10 +1,8 @@
 package io.github.frankgrobbelaar.kendai.convert
 
-import com.sun.management.ThreadMXBean
 import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.File
-import java.lang.management.ManagementFactory
 import java.nio.charset.Charset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -75,6 +73,40 @@ class DocumentTitlesTest {
                 .joinToString("\n", postfix = "\n")
 
         assertCalled("Long front", file("Front.md", markdown.toByteArray()))
+    }
+
+    @Test
+    fun `front matter still open where the library stops reading, which never closes, is none`() {
+        val notes = (1..20_000).joinToString("\n") { "  - note $it, written at some length" }
+        val markdown =
+            listOf("---", "title: Not front", "# Heading", "notes:", notes)
+                .joinToString("\n", postfix = "\n")
+
+        assertCalled("Heading", file("Open.md", markdown.toByteArray()))
+    }
+
+    @Test
+    fun `the library reads a title in little memory, however many items or links it starts with`() {
+        val documents =
+            listOf(
+                "- a\n".repeat(66_000),
+                listOf(
+                        "# Links",
+                        "[a]: <https://example.com/${"x".repeat(8_000)}>",
+                        "[a] ".repeat(1_800),
+                        "Words. ".repeat(37_000),
+                    )
+                    .joinToString("\n\n"),
+            )
+        // Classes are loaded, and Robolectric's made, on the first read.
+        BookDetails.read(file("First.md", "# First".toByteArray()), BookFormat.Markdown)
+
+        for (markdown in documents) {
+            val file = file("Big.md", markdown.toByteArray())
+            val allocated = allocatedBy { BookDetails.read(file, BookFormat.Markdown) }
+
+            assertTrue("$allocated bytes", allocated < MOST_BYTES_FOR_A_TITLE)
+        }
     }
 
     @Test
@@ -154,14 +186,6 @@ class DocumentTitlesTest {
             ),
         )
     }
-}
-
-/** How many bytes [work] takes from the heap on this thread, as it goes. */
-private fun allocatedBy(work: () -> Unit): Long {
-    val threads = ManagementFactory.getThreadMXBean() as ThreadMXBean
-    val before = threads.currentThreadAllocatedBytes
-    work()
-    return threads.currentThreadAllocatedBytes - before
 }
 
 /** The most memory the library takes to read the title of a document of a few kilobytes. */

@@ -138,11 +138,14 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     200 characters, else the file's name (`titleOf`). The library reads it the same way, from the
     whole file if it's 256 KB or less, so it's decoded as the book is and a saved page written on
     one line keeps its `<title>`; from a bigger one's first 256 KB, cut back to whole characters of
-    UTF-8, and a Markdown document's to whole lines, where front matter still open at the end gives
-    the title its lines so far say. The page it makes of Markdown is bounded at 64 times the bytes
-    read, so a few kilobytes of links used again and again can't take hundreds of megabytes, and
-    running out of memory reading any book's details gives the file's name, as a damaged book
-    does.
+    UTF-8, and a Markdown document's to whole lines. A bigger one's encoding is decided from those
+    256 KB, so one that only shows further on that it isn't UTF-8 can have its title read
+    differently than in the book, which is rare enough to leave. Front matter still open where they
+    end is read to its end, from the whole file, as the book reads it, so a `---` that never closes
+    is a rule to both. Only the start of a document is made into a page for its title, as far as
+    20,000 of Markdown's nodes, a megabyte of HTML and 20,000 elements, so 264 KB of list items or
+    a long link used again and again, which took 200 MB, can't take more than a few megabytes, and
+    running out of memory reading any book's details gives the file's name, as a damaged book does.
   - An HTML page is read in the encoding its byte order mark, `<meta>` tag or XML declaration says,
     if it's one of the WHATWG Encoding standard's labels, read as browsers read them: `gb2312` and
     `gbk` as GB18030, `euc-kr` as Windows-949, `shift_jis` as Windows-31J, `big5` as Big5-HKSCS,
@@ -200,16 +203,17 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     same lists as a page's drawings, without pictures from files, with its own styles kept as a
     page's are, and written as XML a reader's parser reads, of 16 MB at most, whose sheets, as that
     parser reads them, fetch nothing. It's made once, as it's found, and kept until it's packed,
-    up to 32 MB of drawings in all. One that draws nothing, as one whose `<svg>` is only in a
+    up to 32 MB of drawings in all, each written no bigger than what's left of those, so one past
+    them isn't made in full only to be left out. One that draws nothing, as one whose `<svg>` is only in a
     comment, or is bigger, or past those 32 MB, leaves its words. A `data:` picture stays if it's a
     PNG, JPEG, GIF, WebP or BMP, which only show themselves, but not an SVG one, which could fetch
     others. Any other, as one on the web or one that can't be found, leaves its words.
   - Kendai's own style colours links in the seal's colour, as on the light themes, where Readium
     colours links only while it overrides a book's colours, on dark pages and in e-ink.
-  - The page's style sheets follow kendai's in the book's (`DocumentStyles`), so a page's own link
-    colours still win, but not one for print
-    alone, one in another language or one in a template; one for other media is kept for them, in
-    `@media`. A linked style sheet stays unread. `@import` rules go, and each `url()` but one of
+  - The page's style sheets, apart from one for print alone, one in another language or one in a
+    template, each go into a file of their own, which every chapter links after kendai's style
+    sheet (`DocumentStyles`), so a page's own link colours still win. One for other media is kept
+    for them, in `@media`. A linked style sheet stays unread. `@import` rules go, and each `url()` but one of
     those `data:` pictures or a place in the page becomes `none`, as a `data:` font does. A sheet or
     a style attribute that would still fetch something goes whole, read as CSS reads it, its
     escapes as `\75 rl(` is `url(` and its line breaks, so an escape before a CRLF can't hide one.
@@ -220,13 +224,20 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     read without the control characters XML refuses, as a drawing is written without them, so
     `u`, U+0001, `rl(` can't become `url(` once it's written. A drawing's sheet is its text and
     CDATA, as XML reads it, without its comments.
-  - Sheets are kept apart where they're joined, so pieces that each pass can't make `url(`
-    together, as `\75` at the end of one and `rl(` at the start of the next would: each is ended
-    where it's written, an escape at its end taking a space, and no more, and an unclosed comment,
-    string, `url()`, block or bracket closed, then a rule left open given an empty block. The
-    book's whole sheet, kendai's and the page's, is checked again as it's written, and if it would
-    fetch anything after all, only kendai's is kept. A drawing's sheets are checked again in the
-    drawing as it's written.
+  - Each sheet being a file of its own, or a `<style>` of its own in a drawing, none can run into
+    the next, so pieces that each pass can't make `url(` together, as `\75` at the end of one and
+    `rl(` at the start of the next would, and an unclosed comment, string or block, or a `url(`
+    in a name, as `#url(`, can't take in the sheets after it. Each sheet is checked on its own,
+    and a drawing's again in the drawing as it's written.
+  - Each pass of a regular expression over a sheet, a page, a chapter or a drawing, and over a
+    Kindle book's or a PDF page's text, is one Matcher that finds each match after the last
+    (`replaceIn`, `forEachIn`). Kotlin's `replace` with a function and `findAll` start a Matcher
+    for each match, and on Android each start copies the whole text, as ART's matcher reads a copy
+    of its own, so a pass over a big text with many matches took time in the square of its length:
+    a page whose 8 MB sheet had 200,000 `url(#g)` was still getting ready after minutes, and kept a
+    core busy after Back. As the matcher never reads the text through kendai, a pass tells how far
+    it's got between matches, every thousand of them or every 64K characters, and Cancel stops it
+    there.
   - Each id is made one XHTML can have, on one element: an empty one goes, spaces become hyphens,
     and of ids alike the first keeps its name and the others are numbered after it, as `n-1`, each
     id's numbers carrying on where they got to, so thousands alike take no longer than thousands
@@ -247,15 +258,21 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
     characters for a title or a line of the contents. The headings to the third level make the
     contents, with the ids GitHub gives them, letters, marks and numbers of any script kept, cut to
     200 characters, so links written for GitHub land.
-  - Reading a document tells how far it's got before it reads the file, once it has, as commonmark
-    reads Markdown and writes it as HTML, every thousand elements as jsoup parses the page, as it's
-    copied and as its ids are made, every ten thousand parts of each chapter as it's checked as
+  - Reading a document tells how far it's got before it reads the file, once it has, and once it's
+    decoded it, as commonmark reads Markdown, every 64K characters of paragraphs as it reads their
+    words, and as it writes it as HTML, every thousand elements as jsoup parses the page, as it's copied and
+    as its ids are made, every thousand steps as its headings, leaves and links are gone through,
+    every ten thousand parts of each chapter as it's checked as
     XML, every 64K characters of a style sheet, a drawing, a chapter or the attributes being
     copied, and every megabyte as the book is packed, so a long one shows its progress, and Cancel
     stops it within a second or so: each report is a moment it can stop at. A 12 MB drawing of
-    20,000 paths and a page with a 9 MB style sheet do at most 140 ms of work between reports on
-    the JVM the first time, and about 30 ms after, and a cancelled conversion lets go of the
-    converted books' lock as soon. The tests count the converting thread's own time, so a busy
+    20,000 paths, a page with a 9 MB style sheet, 12 MB of Markdown in paragraphs of a thousand
+    characters, a page of 110,000 links to a place in it and one of 25,000 sections whose links
+    lead nowhere each do at most about 100 ms of work between reports on the JVM the first time,
+    where the last three did up to 300 ms before their walks reported, and a cancelled conversion
+    lets go of the converted books' lock as soon. A big sheet is read a character at a time, and
+    looked through for what fetches with `indexOf`, as a regular expression that finds nothing in
+    megabytes takes a while and can't tell how far it's got. The tests count the converting thread's own time, so a busy
     machine or the JVM collecting garbage doesn't fail them.
 - **The page reader** shows a book of fixed pages, a PDF's or a comic's pictures, behind one
   interface (`PagedBook`): its pages counted from 0, each drawn to the size it's shown at, whole or
@@ -448,7 +465,8 @@ with progress and Cancel, and kept there; "Keep offline" pins it.
   politely, with a line as far as converting it has got, to a hundredth, or a tenth in e-ink mode
   so the screen redraws less, while it's being converted. Back stops the conversion. Readium's
   reader says nothing of a page it can't load, so the start of the page the book opens at is read
-  first, and a book whose page is missing or can't be read says it's damaged; one whose page fails
+  first: a book saved at a page that's missing or can't be read opens at its first page that can,
+  and one none of whose pages can be read says it's damaged; one whose page fails
   further in as Readium loads it, as its files tell (`BookFiles`), does too, if that's before
   Readium has said where it is. A garbled chapter can still leave Readium silent, as when the
   WebView shows an XML error page in place of running Readium's scripts, so if Readium hasn't the

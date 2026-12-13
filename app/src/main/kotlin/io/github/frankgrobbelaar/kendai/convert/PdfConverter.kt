@@ -121,9 +121,11 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
         val count = text.textPageCountChars()
         if (count <= 0) return emptyList()
         val chars = PdfiumText.of(text, count)
-        return LINE.findAll(chars.text)
-            .mapNotNull { lineOf(text, chars, it.range, height) }
-            .toList()
+        return buildList {
+            LINE.forEachIn(chars.text) { line ->
+                lineOf(text, chars, line.range, height)?.let(::add)
+            }
+        }
     }
 
     /**

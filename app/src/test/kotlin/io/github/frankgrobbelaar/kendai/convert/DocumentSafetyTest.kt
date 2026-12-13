@@ -39,7 +39,7 @@ class DocumentSafetyTest {
     /** All the book the HTML page [text] makes holds as text: its styles and its chapters. */
     private fun everythingIn(text: String): String {
         val web = DocumentConverter.readHtml(html(text))
-        return web.style + web.chapters.joinToString("") { it.body }
+        return web.styles + web.chapters.joinToString("") { it.body }
     }
 
     /** All the book a page with the style sheet [sheet] makes holds as text. */
@@ -65,7 +65,7 @@ class DocumentSafetyTest {
     }
 
     @Test
-    fun `sheets are kept apart, so pieces that pass alone can't join into a fetch`() {
+    fun `sheets are files of their own, so pieces that pass alone can't join into a fetch`() {
         val pieces =
             listOf(
                 """\75""" to "rl(https://evil.example/joined.png)",
@@ -75,20 +75,41 @@ class DocumentSafetyTest {
         for ((start, rest) in pieces) {
             val web = withSheets("p { background-image: $start", "$rest }")
 
-            assertFalse(web.style, fetchesAsCss(web.style))
-            // Both pieces are kept: neither fetches on its own.
-            assertTrue(web.style, web.style.contains(rest))
+            // Both pieces are kept, as neither fetches on its own, each in a file of its own.
+            assertEquals(listOf("p { background-image: $start", "$rest }"), web.sheets)
         }
     }
 
     @Test
-    fun `a sheet's unclosed comment or block ends with it, so the next sheet is its own`() {
-        val web =
-            withSheets("p { color: blue", "h1 { color: red }", "/* a note", "h2 { color: green }")
+    fun `a sheet's unclosed comment, block or string, or url( in a name, ends with it`() {
+        val first =
+            listOf(
+                "p { color: blue",
+                "/* a note",
+                """p { content: "open""",
+                "#url( p { color: blue }",
+                "@url( p { color: blue }",
+                """\31 url( p { color: blue }""",
+            )
+        for (sheet in first) {
+            val web = withSheets(sheet, "h1 { color: red }")
 
-        val css = web.style
-        assertEquals(css, 0 to false, whereIn(css, css.indexOf("h1 { color: red }")))
-        assertEquals(css, 0 to false, whereIn(css, css.indexOf("h2 { color: green }")))
+            assertEquals(web.sheets.toString(), "h1 { color: red }", web.sheets.last())
+            assertEquals(stylesWith(web.sheets.size), web.chapters.single().head)
+        }
+    }
+
+    @Test
+    fun `a sheet that fetches through an escape goes, and only it`() {
+        for (url in listOf("""u\rl(""", """\75rl(""")) {
+            val web =
+                withSheets(
+                    "p { background: ${url}https://evil.example/escaped.png) }",
+                    "h1 { color: red }",
+                )
+
+            assertEquals(listOf("h1 { color: red }"), web.sheets)
+        }
     }
 
     @Test
@@ -114,6 +135,7 @@ class DocumentSafetyTest {
 
         assertFalse(drawing, fetchesAsCss(drawing))
         assertTrue(drawing, drawing.contains("<rect"))
+        assertEquals(drawing, 2, drawing.split("<style").size - 1)
     }
 
     @Test
@@ -177,7 +199,7 @@ class DocumentSafetyTest {
                 )
             )
 
-        assertFalse(web.style, web.style.contains("evil.example"))
+        assertFalse(web.styles, web.styles.contains("evil.example"))
     }
 
     @Test
@@ -189,7 +211,7 @@ class DocumentSafetyTest {
                 html("<html><head><style>$sheet</style></head><body><q>x</q></body></html>")
             )
 
-        assertFalse(web.style, web.style.contains("evil.example"))
+        assertFalse(web.styles, web.styles.contains("evil.example"))
     }
 
     @Test
@@ -256,10 +278,10 @@ class DocumentSafetyTest {
         val why = refusal({ DocumentConverter.readMarkdown(it) { told += it } }, markdown(table))
 
         assertEquals(ConvertFailure.TooBig, why)
-        // Refused as soon as the file is read, by the count of what commonmark could make of it.
-        // Parsed, the table's 700,000 cells would make too many elements too, but only once
-        // commonmark held them all, telling how far the page had got as it went.
-        assertEquals(told.toString(), 2, told.size)
+        // Refused as soon as the file is read and decoded, by the count of what commonmark could
+        // make of it. Parsed, the table's 700,000 cells would make too many elements too, but only
+        // once commonmark held them all, telling how far the page had got as it went.
+        assertEquals(listOf(0f, 0.1f, 0.1f), told)
     }
 
     @Test
@@ -328,8 +350,8 @@ class DocumentSafetyTest {
 
         val body = web.chapters.single().body
         assertFalse(body, body.contains("svg+xml"))
-        assertFalse(web.style, web.style.contains("svg+xml"))
-        assertTrue(web.style, web.style.contains("p { background: none; }"))
+        assertFalse(web.styles, web.styles.contains("svg+xml"))
+        assertTrue(web.styles, web.styles.contains("p { background: none; }"))
         assertTrue(
             body,
             body.contains("""<p>Drawn <img src="data:image/png;base64,AAAA" alt="Dot" /></p>"""),

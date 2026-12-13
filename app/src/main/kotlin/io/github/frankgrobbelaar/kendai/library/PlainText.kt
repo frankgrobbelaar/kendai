@@ -22,17 +22,23 @@ internal object PlainText {
      * generators and notes apps write it: YAML between `---` lines, the second of which can be
      * `...`, or TOML between `+++` lines. Front matter starts with a key, or ends at once, and each
      * of its lines reads as its language's ([FrontMatter]), so a document that starts with a rule
-     * keeps it, and what follows. Its title is a `title` on a line of its own, plain or quoted. If
-     * the document [goesOn] past [text], as when only its start is read, front matter that isn't
-     * closed in it may be later, so it counts, with nothing after it yet.
+     * keeps it, and what follows. Its title is a `title` on a line of its own, plain or quoted.
      */
-    fun markdownOf(text: String, goesOn: Boolean = false): Markdown {
-        val found = FrontMatter.YAML.at(text, goesOn) ?: FrontMatter.TOML.at(text, goesOn)
+    fun markdownOf(text: String): Markdown {
+        val found = FrontMatter.YAML.at(text) ?: FrontMatter.TOML.at(text)
         if (found == null) return Markdown(null, text)
         val (lines, end) = found
         val title = TITLE_KEY.find(lines)?.groupValues?.get(1)?.let(::scalarOf)
         return Markdown(title, text.substring(end))
     }
+
+    /**
+     * Whether [text], the start of a Markdown document, ends in the front matter it starts with
+     * ([markdownOf]): each of its lines so far reads as front matter, and none has closed it yet,
+     * so whether it's front matter at all depends on what follows.
+     */
+    fun opensFrontMatter(text: String): Boolean =
+        FrontMatter.YAML.isOpenIn(text) || FrontMatter.TOML.isOpenIn(text)
 
     /**
      * The words a front matter's [written] value says, if they're on its line: quoted as YAML or
@@ -264,6 +270,9 @@ private class FrontMatter(
             at = next
         }
     }
+
+    /** Whether [text] starts with front matter of this language that's still open at its end. */
+    fun isOpenIn(text: String): Boolean = at(text) == null && at(text, goesOn = true) != null
 
     companion object {
         /**

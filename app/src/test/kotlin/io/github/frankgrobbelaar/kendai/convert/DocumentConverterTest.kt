@@ -294,14 +294,34 @@ and an equation <math display="block"><mi>x</mi><mo>=</mo><mn>2</mn></math></p><
                 )
             )
 
-        assertFalse(web.style, web.style.contains("display: none"))
-        assertFalse(web.style, web.style.contains("@c"))
-        assertFalse(web.style, web.style.contains("visibility"))
+        assertFalse(web.styles, web.styles.contains("display: none"))
+        assertFalse(web.styles, web.styles.contains("@c"))
+        assertFalse(web.styles, web.styles.contains("visibility"))
         assertTrue(
-            web.style,
-            web.style.contains("@media screen and (min-width: 40em) {\np { margin: 2em; }"),
+            web.styles,
+            web.styles.contains("@media screen and (min-width: 40em) {\np { margin: 2em; }"),
         )
-        assertTrue(web.style, web.style.contains("p { color: teal; }"))
+        assertTrue(web.styles, web.styles.contains("p { color: teal; }"))
+    }
+
+    @Test
+    fun `a page's style sheets are each a file of their own, linked in order after kendai's`() {
+        val web =
+            DocumentConverter.readHtml(
+                html(
+                    "<html><head><style>p { color: teal; }</style>" +
+                        "<style>h1 { color: navy; }</style></head><body><p>x</p></body></html>"
+                )
+            )
+
+        assertEquals(listOf("p { color: teal; }", "h1 { color: navy; }"), web.sheets)
+        assertEquals("p { color: teal; }", entryOf(web, "OEBPS/style-1.css"))
+        assertEquals("h1 { color: navy; }", entryOf(web, "OEBPS/style-2.css"))
+        val head = web.chapters.single().head
+        assertTrue(head, head.indexOf("style.css") < head.indexOf("style-1.css"))
+        assertTrue(head, head.indexOf("style-1.css") < head.indexOf("style-2.css"))
+        val manifest = entryOf(web, "OEBPS/content.opf")
+        assertTrue(manifest, manifest.contains("href=\"style-2.css\""))
     }
 
     @Test
@@ -317,10 +337,10 @@ and an equation <math display="block"><mi>x</mi><mo>=</mo><mn>2</mn></math></p><
             )
 
         val seal = "a { color: #a9402b; }"
-        assertTrue(notes.style, notes.style.contains(seal))
+        assertTrue(notes.styles, notes.styles.contains(seal))
         // The page's own colour comes after kendai's, so it's the one that counts.
-        val own = page.style.indexOf("a { color: green; }")
-        assertTrue(page.style, page.style.indexOf(seal) in 0 until own)
+        val own = page.styles.indexOf("a { color: green; }")
+        assertTrue(page.styles, page.styles.indexOf(seal) in 0 until own)
     }
 
     @Test
@@ -341,11 +361,11 @@ circle { fill: url(#paint); }</style>
                 )
             )
 
-        assertFalse(web.style, web.style.contains("example.com"))
-        assertFalse(web.style, web.style.contains("@import", ignoreCase = true))
-        assertFalse(web.style, web.style.contains("q {"))
-        assertTrue(web.style, web.style.contains("p { background: none; }"))
-        assertTrue(web.style, web.style.contains("circle { fill: url(#paint); }"))
+        assertFalse(web.styles, web.styles.contains("example.com"))
+        assertFalse(web.styles, web.styles.contains("@import", ignoreCase = true))
+        assertFalse(web.styles, web.styles.contains("q {"))
+        assertTrue(web.styles, web.styles.contains("p { background: none; }"))
+        assertTrue(web.styles, web.styles.contains("circle { fill: url(#paint); }"))
         val body = web.chapters.single().body
         val link = """<a href="https://example.com/">Four</a>"""
         assertTrue(body, body.contains(link))
@@ -505,7 +525,7 @@ Done.
 
         assertEquals("Handbuch", web.details.title)
         assertEquals("de", web.details.language)
-        assertTrue(web.style, web.style.contains("p { color: teal; }"))
+        assertTrue(web.styles, web.styles.contains("p { color: teal; }"))
         assertEquals(listOf("Erste", "Zweite"), web.chapters.map { it.title })
         assertEquals("""<h1 id="erste">Erste</h1><p>Eins &amp; zwei</p>""", web.chapters[0].body)
         val second = web.chapters[1].body

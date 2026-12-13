@@ -23,6 +23,11 @@ internal class WebBook(
     coverPage: Boolean = cover != null,
     /** The book's own styles, after kendai's few. */
     val style: String = "",
+    /**
+     * Style sheets of the book's own, each a file of its own ([sheetName]) that its chapters link
+     * after kendai's ([stylesWith]), so none can run into the next.
+     */
+    val sheets: List<String> = emptyList(),
 ) {
     /**
      * Whether the cover gets a page of its own before the chapters: not if they show it already,
@@ -86,6 +91,16 @@ internal class ContentsLine(
 /** What a chapter's head holds when its book brings no styles of its own: kendai's. */
 internal const val KENDAI_STYLES = """<link rel="stylesheet" type="text/css" href="style.css"/>"""
 
+/** A chapter's head that links kendai's style sheet and then [count] of the book's own. */
+internal fun stylesWith(count: Int): String =
+    KENDAI_STYLES +
+        (0 until count).joinToString("") {
+            """<link rel="stylesheet" type="text/css" href="${sheetName(it)}"/>"""
+        }
+
+/** The file the book's own style sheet numbered [index] from 0 is in. */
+internal fun sheetName(index: Int): String = "style-${index + 1}.css"
+
 /** Packs a [WebBook] as an EPUB 3, with an EPUB 2 table of contents for older readers. */
 internal object EpubPacker {
     /**
@@ -123,6 +138,9 @@ internal object EpubPacker {
             zip.deflated("$ROOT/nav.xhtml", navigation(book), again)
             zip.deflated("$ROOT/toc.ncx", ncx(book), again)
             zip.deflated("$ROOT/style.css", STYLE + book.style, again)
+            book.sheets.forEachIndexed { i, sheet ->
+                zip.deflated("$ROOT/${sheetName(i)}", sheet, again)
+            }
             if (book.cover != null && book.coverPage) {
                 zip.deflated("$ROOT/$COVER_PAGE", coverPage(book.cover, book.details), again)
             }
@@ -201,6 +219,7 @@ ${spine(book)}</spine>
         item("nav", "nav.xhtml", XHTML, properties = "nav")
         item("ncx", "toc.ncx", "application/x-dtbncx+xml")
         item("style", "style.css", "text/css")
+        book.sheets.indices.forEach { item("style-${it + 1}", sheetName(it), "text/css") }
         if (book.cover != null && book.coverPage) item("cover-page", COVER_PAGE, XHTML)
         book.chapters.forEachIndexed { i, chapter ->
             item("chapter-${i + 1}", chapter.name, XHTML, properties = chapter.properties)

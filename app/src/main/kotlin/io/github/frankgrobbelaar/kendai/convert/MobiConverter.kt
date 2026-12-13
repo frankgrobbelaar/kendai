@@ -29,8 +29,10 @@ internal class MobiConverter(
         val raw = KindleText.read(kindle, part, progress)
         val ncx = contentsIndex()
         val targets =
-            (FILEPOS.findAll(String(raw, Charsets.ISO_8859_1)).mapNotNull {
-                    it.groupValues[1].toIntOrNull()
+            (buildList {
+                    FILEPOS.forEachIn(String(raw, Charsets.ISO_8859_1)) {
+                        it[1].toIntOrNull()?.let(::add)
+                    }
                 } + ncx?.entries.orEmpty().mapNotNull { it.value(OFFSET) })
                 .toSortedSet()
         val html = String(withAnchors(raw, targets), part.encoding)
@@ -127,7 +129,7 @@ internal class MobiConverter(
      */
     private fun forParsing(html: String): String =
         Xhtml.asHtml(
-            PAGE_BREAK_TAG.replace(html) {
+            PAGE_BREAK_TAG.replaceIn(html) {
                 if (it.value.startsWith("</")) "" else "<$PAGE_BREAK></$PAGE_BREAK>"
             }
         )

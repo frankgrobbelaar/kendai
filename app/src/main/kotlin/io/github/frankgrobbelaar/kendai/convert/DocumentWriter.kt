@@ -7,9 +7,11 @@ import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
+import org.jsoup.select.Evaluator
 import org.jsoup.select.NodeFilter
 import org.jsoup.select.NodeTraversor
 import org.jsoup.select.NodeVisitor
+import org.jsoup.select.QueryParser
 
 /**
  * Writes up a document read as an HTML [page], from [file], as a book, telling [report] how far it
@@ -41,22 +43,26 @@ internal class DocumentWriter(
     /** How many characters the copies of wrappers the chapters have been given come to. */
     private var wrapped = 0
 
+    /** How many steps of the walks through the page there have been, as [step] counts them. */
+    private var steps = 0
+
     fun write(): WebBook {
-        // The page's own styles go into the book's style sheet, after kendai's, checked as they're
-        // written there.
-        val style = DocumentStyles.of(page, before = DOCUMENT_STYLE, tick = ::tick)
+        // The page's own style sheets each go into a file of their own, after kendai's, so none
+        // can run into the next.
+        val sheets = DocumentStyles.of(page, ::tick)
+        val head = stylesWith(sheets.size)
         val folder = file.absoluteFile.parentFile ?: File(".")
         val copy = BodyCopy(folder, file.name) { told(COPIED * it) }
         val body = copy.of(page.body())
         told(COPIED)
         val renamed = UniqueIds.of(body, ::tick)
-        val headings = headingsIn(body)
+        val headings = headingsIn(body, ::step)
         nameHeadings(headings, body)
         val parts = partsOf(body, headings)
         val names = parts.indices.map(::chapterName)
-        relink(body, renamed, targetsOf(parts), names)
+        relink(body, renamed, targetsOf(parts, ::step), names)
         val byElement = headings.associateBy { it.element }
-        val inParts = parts.map { headingsIn(it, byElement) }
+        val inParts = parts.map { headingsIn(it, byElement, ::step) }
         val direction = directionIn(page)
         val attributes = bodyAttributesOf(page, direction)
         val chapters = parts.mapIndexed { i, part ->
@@ -65,7 +71,8 @@ internal class DocumentWriter(
             Chapter(
                 names[i],
                 chapterTitle ?: if (i == 0) title else "${i + 1}",
-                xhtmlOf(part, body, attributes),
+                xhtmlOf(part, body, attributes, head),
+                head = head,
                 bodyAttributes = attributes,
             )
         }
@@ -74,7 +81,8 @@ internal class DocumentWriter(
             chapters = chapters,
             resources = copy.pictures,
             contents = contentsOf(parts, inParts, names, title),
-            style = style,
+            style = DOCUMENT_STYLE,
+            sheets = sheets,
         )
     }
 
@@ -88,6 +96,14 @@ internal class DocumentWriter(
     private fun tick() = report(done)
 
     /**
+     * Counts a step of a walk through the page, telling again how far the writing has got every
+     * [REPORT_EVERY] steps, so Cancel holds through a page of many headings or links.
+     */
+    private fun step() {
+        if (++steps % REPORT_EVERY == 0) tick()
+    }
+
+    /**
      * Gives every heading without an id one, as GitHub does, so links and the contents can point at
      * it: its words, and a number after them for the second with the same words and on, past any id
      * in [body] already.
@@ -96,6 +112,7 @@ internal class DocumentWriter(
         val taken = body.select("[id]").mapTo(mutableSetOf()) { it.id() }
         val counts = mutableMapOf<String, Int>()
         for (heading in headings.filter { it.element.id().isEmpty() }) {
+            step()
             val base = slugOf(heading.words).ifEmpty { "heading" }
             var count = counts[base] ?: 0
             var id = if (count == 0) base else "$base-$count"
@@ -114,7 +131,7 @@ internal class DocumentWriter(
      */
     private fun partsOf(body: Element, headings: List<Heading>): List<List<Leaf>> {
         val leaves = mutableListOf<Leaf>()
-        addLeaves(body, null, holdersOf(headings), leaves)
+        addLeaves(body, null, holdersOf(headings, ::step), leaves, ::step)
         val tag =
             SPLIT_AT.firstOrNull { tag -> leaves.count { it.node.isElement(tag) } > 1 }
                 ?: return listOf(leaves)
@@ -133,6 +150,7 @@ internal class DocumentWriter(
         var held = mutableListOf<Leaf>()
         var shows = false
         for (leaf in leaves) {
+            step()
             if (shows && leaf.node.isElement(tag)) {
                 parts += held
                 held = mutableListOf()
@@ -158,6 +176,7 @@ internal class DocumentWriter(
         names: List<String>,
     ) {
         for (link in body.select("a[href^=#]")) {
+            step()
             val given = link.attr("href").drop(1)
             val id =
                 listOf(given, percentDecoded(given)).firstNotNullOfOrNull {
@@ -176,12 +195,12 @@ internal class DocumentWriter(
      * [part] as its chapter's XHTML, put into [body] in copies of its wrappers, or as its words if
      * it won't make XML however it's written.
      */
-    private fun xhtmlOf(part: List<Leaf>, body: Element, attributes: String): String {
+    private fun xhtmlOf(part: List<Leaf>, body: Element, attributes: String, head: String): String {
         fill(body, part)
         // Written and read as it goes, a big chapter's every few thousand characters.
         val written = BoundedText(Int.MAX_VALUE, ::tick).also { body.html(it) }
         val xhtml = Xhtml.withoutRefused(written.toString(), ::tick)
-        return if (Xhtml.isWellFormed(PageParts(KENDAI_STYLES, attributes, xhtml), ::tick)) xhtml
+        return if (Xhtml.isWellFormed(PageParts(head, attributes, xhtml), ::tick)) xhtml
         else "<p>${escape(body.text().trim())}</p>"
     }
 
@@ -394,10 +413,11 @@ private fun firstTopHeadingIn(body: Element): Element? {
 }
 
 /** [body]'s headings, but not one inside another, which isn't one, in order. */
-private fun headingsIn(body: Element): List<Heading> {
+private fun headingsIn(body: Element, step: () -> Unit): List<Heading> {
     val headings = mutableListOf<Heading>()
     NodeTraversor.filter(
         { node, _ ->
+            step()
             if (node.isHeading()) {
                 headings += Heading(node as Element)
                 NodeFilter.FilterResult.SKIP_CHILDREN
@@ -411,11 +431,16 @@ private fun headingsIn(body: Element): List<Heading> {
 }
 
 /** The headings in [part], in order, as [headings] has them for their elements. */
-private fun headingsIn(part: List<Leaf>, headings: Map<Element, Heading>): List<Heading> {
+private fun headingsIn(
+    part: List<Leaf>,
+    headings: Map<Element, Heading>,
+    step: () -> Unit,
+): List<Heading> {
     val found = mutableListOf<Heading>()
     for (leaf in part) {
         NodeTraversor.filter(
             { node, _ ->
+                step()
                 val heading = headings[node]?.also { found += it }
                 if (heading != null) NodeFilter.FilterResult.SKIP_CHILDREN
                 else NodeFilter.FilterResult.CONTINUE
@@ -427,9 +452,10 @@ private fun headingsIn(part: List<Leaf>, headings: Map<Element, Heading>): List<
 }
 
 /** The elements that hold a heading a document can be split at. */
-private fun holdersOf(headings: List<Heading>): Set<Element> {
+private fun holdersOf(headings: List<Heading>, step: () -> Unit): Set<Element> {
     val holders = mutableSetOf<Element>()
     for (heading in headings.filter { it.element.normalName() in SPLIT_AT }) {
+        step()
         var parent = heading.element.parent()
         while (parent != null && holders.add(parent)) parent = parent.parent()
     }
@@ -445,10 +471,12 @@ private fun addLeaves(
     wrapper: Wrapper?,
     holders: Set<Element>,
     leaves: MutableList<Leaf>,
+    step: () -> Unit,
 ) {
     for (node in element.childNodes()) {
+        step()
         if (node is Element && node in holders && node.normalName() in WRAPPERS) {
-            addLeaves(node, Wrapper(node, wrapper), holders, leaves)
+            addLeaves(node, Wrapper(node, wrapper), holders, leaves, step)
         } else {
             leaves += Leaf(node, wrapper)
         }
@@ -456,11 +484,14 @@ private fun addLeaves(
 }
 
 /** Which chapter each id is in: the first it's in, as a wrapper's copies are in several. */
-private fun targetsOf(parts: List<List<Leaf>>): Map<String, Int> {
+private fun targetsOf(parts: List<List<Leaf>>, step: () -> Unit): Map<String, Int> {
     val targets = mutableMapOf<String, Int>()
     val seen = mutableSetOf<Wrapper>()
     for ((i, part) in parts.withIndex()) {
-        for (leaf in part) idsAt(leaf, seen).forEach { targets.putIfAbsent(it, i) }
+        for (leaf in part) {
+            step()
+            idsAt(leaf, seen).forEach { targets.putIfAbsent(it, i) }
+        }
     }
     return targets
 }
@@ -510,8 +541,8 @@ private fun repoint(drawing: Element, changed: Map<String, String>) {
                 if (value.startsWith("#")) {
                     changed[value.drop(1)]?.let { "#$it" } ?: value
                 } else {
-                    LOCAL_URL.replace(value) { match ->
-                        changed[match.groupValues[2]]?.let { "url(#$it)" } ?: match.value
+                    LOCAL_URL.replaceIn(value) { match ->
+                        changed[match[2]]?.let { "url(#$it)" } ?: match.value
                     }
                 }
             if (now != value) attribute.setValue(now)
@@ -524,7 +555,8 @@ private fun repoint(drawing: Element, changed: Map<String, String>) {
  * isn't left a link, as Readium takes a tap on any `<a>` for a link's, so it wouldn't turn the
  * page.
  */
-internal fun Element.deadLinkName(): String = if (selectFirst(BLOCKS) != null) "div" else "span"
+internal fun Element.deadLinkName(): String =
+    if (selectFirst(BLOCK_ELEMENTS) != null) "div" else "span"
 
 /** Whether this is a [tag] element. */
 private fun Node.isElement(tag: String): Boolean = this is Element && normalName() == tag
@@ -617,6 +649,9 @@ private const val BLOCKS =
     "address, article, aside, blockquote, details, dd, div, dl, dt, figcaption, figure, footer, " +
         "h1, h2, h3, h4, h5, h6, header, hgroup, hr, li, main, menu, nav, ol, p, pre, section, " +
         "summary, table, ul"
+
+/** [BLOCKS] parsed once, as a page can have thousands of links that lead nowhere. */
+private val BLOCK_ELEMENTS: Evaluator = QueryParser.parse(BLOCKS)
 
 private val SPACES = Regex("\\s+")
 

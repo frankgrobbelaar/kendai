@@ -127,17 +127,48 @@ class DocumentLimitsTest {
         val documents =
             listOf(Samples.text(File(guide, "Guide.md"), "![Map](map.svg)"), html(bigSheetPage()))
         for (document in documents) {
-            val told = mutableListOf<Long>()
+            val gap = longestGapIn(document)
 
-            runBlocking {
-                BookConverter().convert(document, BookFormat.Epub, File(folder.root, "Out.epub")) {
-                    told += workTime()
-                }
-            }
-
-            val gaps = told.zipWithNext { before, after -> (after - before) / NANOS_PER_MILLI }
-            assertTrue("${document.name}: $gaps", gaps.max() < MOST_MILLIS_BETWEEN_REPORTS)
+            assertTrue("${document.name}: $gap ms", gap < MOST_MILLIS_BETWEEN_REPORTS)
         }
+    }
+
+    @Test
+    fun `long pages say how far they've got often, so Cancel holds`() {
+        val paragraph = "word ".repeat(PARAGRAPH_WORDS).trim()
+        val documents =
+            listOf(
+                Samples.text(File(folder.root, "Long.md"), "$paragraph\n\n".repeat(12_000)),
+                Samples.text(
+                    File(folder.root, "Links.html"),
+                    """<p id="top">Top</p>""" + """<a href="#top">Up</a> """.repeat(110_000),
+                ),
+                Samples.text(File(folder.root, "Sections.html"), sections(5_000)),
+                Samples.text(File(folder.root, "More sections.html"), sections(25_000)),
+            )
+        for (document in documents) {
+            val gap = longestGapIn(document)
+
+            assertTrue("${document.name}: $gap ms", gap < MOST_MILLIS_BETWEEN_REPORTS)
+        }
+    }
+
+    /** A page of [count] sections, each a heading and a link to a place the page doesn't have. */
+    private fun sections(count: Int): String =
+        (1..count).joinToString("") { """<h2>Part $it</h2><p><a href="#gone$it">Gone</a></p>""" }
+
+    /**
+     * The most work, in milliseconds of its thread's own time ([workTime]), that converting
+     * [document] does between two reports of how far it's got.
+     */
+    private fun longestGapIn(document: File): Long {
+        val told = mutableListOf<Long>()
+        runBlocking {
+            BookConverter().convert(document, BookFormat.Epub, File(folder.root, "Out.epub")) {
+                told += workTime()
+            }
+        }
+        return told.zipWithNext { before, after -> (after - before) / NANOS_PER_MILLI }.max()
     }
 
     @Test
@@ -184,6 +215,30 @@ class DocumentLimitsTest {
         }
 
     @Test
+    fun `a drawing past what a document keeps leaves its words, without being made in full`() {
+        val guide = folder.newFolder()
+        // Each & is written as &amp;, so a few megabytes make drawings of 15 MB, and one of 12 MB.
+        File(guide, "a.svg").writeText(ampersands(3_000_000))
+        File(guide, "b.svg").writeText(ampersands(3_000_000))
+        File(guide, "c.svg").writeText(ampersands(2_400_000))
+        fun read(markdown: String) =
+            DocumentConverter.readMarkdown(Samples.text(File(guide, "Guide.md"), markdown))
+
+        val alone = allocatedBy { read("![Coastline](c.svg)") }
+        val two = allocatedBy { read("![A](a.svg) ![B](b.svg)") }
+        lateinit var web: WebBook
+        val three = allocatedBy { web = read("![A](a.svg) ![B](b.svg) ![Coastline](c.svg)") }
+
+        assertEquals(2, web.resources.size)
+        assertTrue(web.chapters.single().body, web.chapters.single().body.contains("Coastline"))
+        assertTrue("${three - two} bytes, of $alone", three - two < alone / 2)
+    }
+
+    /** A drawing of [count] ampersands. */
+    private fun ampersands(count: Int): String =
+        """<svg xmlns="http://www.w3.org/2000/svg"><text y="10">${"&".repeat(count)}</text></svg>"""
+
+    @Test
     fun `a drawing with more elements than a drawing can have leaves its words`() {
         val svg = "<svg>" + "<rect/>".repeat(MAX_DRAWING_ELEMENTS) + "</svg>"
 
@@ -224,6 +279,9 @@ class DocumentLimitsTest {
  * for one: a second, as a phone is slower, for what takes a few hundredths of that here.
  */
 private const val MOST_MILLIS_BETWEEN_REPORTS = 1000L
+
+/** How many words are in a paragraph of a thousand characters. */
+private const val PARAGRAPH_WORDS = 200
 
 /**
  * How much work the thread it's called on has done, in nanoseconds of its own time: a machine busy

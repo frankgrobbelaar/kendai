@@ -125,14 +125,17 @@ internal object Xhtml {
      * form feed: a reader shows nothing of a page that holds one. Tells [tick] as it reads a big
      * one.
      */
-    fun withoutRefused(markup: String, tick: () -> Unit = {}): String =
-        CHARACTER_REFERENCE.replace(
-            TickingText(TickingText(markup, tick).filter { it.isAllowedInXml() }, tick)
-        ) { match ->
-            val (hex, decimal) = match.destructured
-            val code = if (hex.isEmpty()) decimal.toIntOrNull() else hex.toIntOrNull(HEX)
-            if (code != null && isAllowedInXml(code)) match.value else ""
+    fun withoutRefused(markup: String, tick: () -> Unit = {}): String {
+        val allowed =
+            if (markup.all { it.isAllowedInXml() }) markup
+            else markup.filter { it.isAllowedInXml() }
+        tick()
+        return CHARACTER_REFERENCE.replaceIn(allowed, tick) { reference ->
+            val hex = reference[1]
+            val code = if (hex.isEmpty()) reference[2].toIntOrNull() else hex.toIntOrNull(HEX)
+            if (code != null && isAllowedInXml(code)) reference.value else ""
         }
+    }
 
     private fun isAllowedInXml(code: Int): Boolean =
         Character.isValidCodePoint(code) &&
@@ -148,12 +151,11 @@ internal object Xhtml {
      */
     fun asHtml(markup: String, tick: () -> Unit = {}): String {
         val opened =
-            SELF_CLOSED.replace(TickingText(withCdataAsText(markup), tick)) { match ->
-                val name = match.groupValues[1]
-                if (name.lowercase() in EMPTY) match.value
-                else "<$name${match.groupValues[2]}></$name>"
+            SELF_CLOSED.replaceIn(withCdataAsText(markup), tick) { tag ->
+                val name = tag[1]
+                if (name.lowercase() in EMPTY) tag.value else "<$name${tag[2]}></$name>"
             }
-        return CLOSED_BREAK.replace(TickingText(opened, tick), "<br/>")
+        return CLOSED_BREAK.replaceIn(opened, tick) { "<br/>" }
     }
 
     /**

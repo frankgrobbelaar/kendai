@@ -313,16 +313,22 @@ class ReaderViewModel(
         publication = opened
         val bookPages = Pages(opened.positionsByReadingOrder())
         val resources = opened.readingOrder.map { it.url().removeFragment() }
-        val place = places.of(book.fingerprint)?.let { bookPages.placeOf(it, resources) }
-        val start = place?.href?.removeFragment() ?: resources.firstOrNull()
+        val saved = places.of(book.fingerprint)?.let { bookPages.placeOf(it, resources) }
+        val start = startOf(opened, saved, resources)
+        val place =
+            if (start == null || start == saved?.href?.removeFragment()) saved
+            else
+                opened.readingOrder
+                    .firstOrNull { it.url().removeFragment() == start }
+                    ?.let(opened::locatorFromLink)
         val choices = settings.choices.first()
         val eink = choices.einkMode.isOn(einkScreen)
         val reflowable = ReflowableWebRenditionFactory(application, opened, ReaderConfiguration)
         val fixed = FixedWebRenditionFactory(application, opened, FixedConfiguration)
         val rendition =
             when {
-                // The page the book opens at never shows if it can't be read.
-                start != null && !canStart(opened, start) -> null
+                // A book none of whose pages can be read never shows one.
+                start == null && resources.isNotEmpty() -> null
                 reflowable != null -> reflowed(reflowable, place, choices, eink)
                 fixed != null -> fixed(fixed, place, opened)
                 else -> return fail(OpenFailure.NotYet)
@@ -348,6 +354,15 @@ class ReaderViewModel(
 
     /** Keeps [url] as a file of the book that Readium couldn't find or read. */
     private fun unreadableAt(url: Url) = unreadable.update { it + url.removeFragment() }
+
+    /**
+     * The page [opened] opens at: its [saved] place's, if that can be read ([canStart]), or else
+     * the first of its [pages] that can; null if none can, or it has none.
+     */
+    private suspend fun startOf(opened: Publication, saved: Locator?, pages: List<Url>): Url? =
+        (listOfNotNull(saved?.href?.removeFragment()) + pages).distinct().firstOrNull {
+            canStart(opened, it)
+        }
 
     /**
      * Whether the start of the page at [url] can be read from [opened]. Readium's reader says

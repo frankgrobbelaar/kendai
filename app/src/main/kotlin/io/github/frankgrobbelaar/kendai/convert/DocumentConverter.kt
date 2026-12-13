@@ -13,9 +13,11 @@ import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension
 import org.commonmark.ext.gfm.tables.TablesExtension
 import org.commonmark.ext.task.list.items.TaskListItemMarker
 import org.commonmark.ext.task.list.items.TaskListItemsExtension
+import org.commonmark.internal.InlineParserImpl
 import org.commonmark.node.AbstractVisitor
 import org.commonmark.node.CustomNode
 import org.commonmark.node.Paragraph
+import org.commonmark.parser.InlineParser
 import org.commonmark.parser.Parser as MarkdownParser
 import org.commonmark.parser.PostProcessor
 import org.commonmark.renderer.html.HtmlRenderer
@@ -47,7 +49,9 @@ internal object DocumentConverter {
         report(0f)
         val bytes = bytesOf(file)
         report(READ)
-        val markdown = PlainText.markdownOf(PlainText.textOf(bytes))
+        val text = PlainText.textOf(bytes)
+        report(READ)
+        val markdown = PlainText.markdownOf(text)
         val html = htmlOf(markdown.body) { report(READ + (MARKED - READ) * it) }
         val page = pageOf(html) { report(MARKED + (PARSED - MARKED) * it) }
         report(PARSED)
@@ -78,28 +82,34 @@ internal object DocumentConverter {
     /**
      * The title of the Markdown document in [file], as its book has it ([titleOf]): read the same
      * way, from as much of it as the library reads ([startOf]), up to its last whole line if it
-     * goes on, where front matter that isn't closed yet still gives its title. Its page is written
-     * no longer than [TITLE_PAGE_PER_BYTE] times what's read, so a few kilobytes whose links say
-     * again and again where they lead can't take the memory a book's page can. Throws a
-     * ConvertException if that's too big to read.
+     * goes on. Front matter still open there is read to its end, from the whole file, as the book
+     * reads it, so a `---` that never closes is a rule to both. Only the start of what follows is
+     * made into a page, where a title is: [TITLE_NODES] of Markdown's nodes, [TITLE_PAGE_CHARS] of
+     * HTML and [TITLE_ELEMENTS] elements at most, so the many items or links of a few hundred
+     * kilobytes can't take the memory a book's page can. Throws a ConvertException if the file is
+     * too big to read whole when it has to be.
      */
     fun markdownTitleOf(file: File): String? {
         val start = startOf(file)
-        val text = PlainText.textOf(start.bytes)
-        val markdown =
-            if (start.whole) PlainText.markdownOf(text)
-            else PlainText.markdownOf(wholeLinesOf(text), goesOn = true)
-        val page = pageOf(htmlOf(markdown.body, most = TITLE_PAGE_PER_BYTE * start.bytes.size))
-        return titleOf(markdown.title, page)
+        val begun = PlainText.textOf(start.bytes)
+        val text =
+            when {
+                start.whole -> begun
+                PlainText.opensFrontMatter(wholeLinesOf(begun)) -> PlainText.textOf(bytesOf(file))
+                else -> wholeLinesOf(begun)
+            }
+        val markdown = PlainText.markdownOf(text)
+        val html = htmlStartOf(linesUpTo(markdown.body, TITLE_NODES), TITLE_PAGE_CHARS)
+        return titleOf(markdown.title, pageStartOf(html, TITLE_ELEMENTS))
     }
 
     /**
      * The title of the HTML page in [file], as its book has it ([titleOf]): read the same way, from
-     * as much of it as the library reads ([startOf]). Throws a ConvertException if that's too big
-     * to read.
+     * as much of it as the library reads ([startOf]), as far as its first [TITLE_ELEMENTS]
+     * elements, where a title is.
      */
     fun htmlTitleOf(file: File): String? {
-        val page = pageOf(htmlIn(file, startOf(file).bytes))
+        val page = pageStartOf(htmlIn(file, startOf(file).bytes), TITLE_ELEMENTS)
         return titleOf(page.title(), page)
     }
 
@@ -162,41 +172,86 @@ internal object DocumentConverter {
         most: Int = MAX_PAGE_CHARS,
         read: (Float) -> Unit = {},
     ): String {
-        if (nodesAtMost(markdown) > MAX_MARKDOWN_NODES) {
+        if (nodesAtMost(markdown) { read(0f) } > MAX_MARKDOWN_NODES) {
             throw ConvertException(ConvertFailure.TooBig)
         }
         val html = BoundedText(most) { read(1f) }
         try {
-            RENDERER.render(MARKDOWN.parseReader(TextReader(markdown, read)), html)
+            RENDERER.render(
+                markdownParser { read(1f) }.parseReader(TextReader(markdown, read)),
+                html,
+            )
         } catch (e: BoundedText.Full) {
             throw ConvertException(ConvertFailure.TooBig, e)
         }
         return html.toString()
     }
 
+    /** The start of [markdown]'s page, as [htmlOf] writes it, up to [most] characters of it. */
+    private fun htmlStartOf(markdown: String, most: Int): String {
+        val html = BoundedText(most)
+        try {
+            RENDERER.render(markdownParser {}.parse(markdown), html)
+        } catch (_: BoundedText.Full) {
+            // The page is cut there, as its start is all that's wanted.
+        }
+        return html.toString()
+    }
+
     /**
-     * At most how many nodes commonmark makes of [markdown]. Each node but the document and a
-     * table's cells starts at a mark: a line's start, or ASCII punctuation, as `-`, `*`, `[` and
-     * `|` are, each of which starts two at most, as a line starts a paragraph and its words, or a
-     * `-` a list item and its paragraph. A table's rows each have as many cells as its head,
-     * however few they're written with: at most as many as a line of it with a `-` divides, until a
-     * blank line.
+     * A parser of Markdown as GitHub writes it, which tells [tick] each time it has read the words
+     * of [TICK_CHARS] more characters of paragraphs and headings, as it does after reading the
+     * whole document's blocks. They're read as commonmark reads them itself, by its own parser.
      */
-    private fun nodesAtMost(markdown: String): Long {
-        var marks = 0L
-        var cells = 0L
-        var width = 0L
+    private fun markdownParser(tick: () -> Unit): MarkdownParser =
+        MarkdownParser.builder()
+            .extensions(EXTENSIONS)
+            .postProcessor(BOXES_IN_PARAGRAPHS)
+            .inlineParserFactory { context ->
+                val words = InlineParserImpl(context)
+                var read = 0L
+                var ticked = 0L
+                InlineParser { lines, block ->
+                    words.parse(lines, block)
+                    read += lines.lines.sumOf { it.content.length }
+                    if (read - ticked >= TICK_CHARS) {
+                        ticked = read
+                        tick()
+                    }
+                }
+            }
+            .build()
+
+    /**
+     * At most how many nodes commonmark makes of [markdown] ([MarkdownNodes]), telling [tick] each
+     * time it has counted [TICK_CHARS] more characters.
+     */
+    private fun nodesAtMost(markdown: String, tick: () -> Unit): Long {
+        val nodes = MarkdownNodes()
+        var counted = 0L
+        var ticked = 0L
         for (line in markdown.lineSequence()) {
-            marks +=
-                1 + line.count { it.code < ASCII && !it.isLetterOrDigit() && !it.isWhitespace() }
-            if (line.all { it == ' ' || it == '\t' }) {
-                width = 0
-            } else {
-                if ('-' in line) width = maxOf(width, line.count { it == '|' } + 1L)
-                cells += width
+            nodes.add(line)
+            counted += line.length + 1
+            if (counted - ticked >= TICK_CHARS) {
+                ticked = counted
+                tick()
             }
         }
-        return 2 * marks + cells + 2
+        return nodes.atMost
+    }
+
+    /** As many whole lines of [markdown] from its start as commonmark makes [most] nodes of. */
+    private fun linesUpTo(markdown: String, most: Long): String {
+        val nodes = MarkdownNodes()
+        var end = 0
+        while (end < markdown.length) {
+            val next = markdown.indexOf('\n', end).let { if (it < 0) markdown.length else it + 1 }
+            nodes.add(markdown.substring(end, next).trimEnd('\n', '\r'))
+            if (nodes.atMost > most) break
+            end = next
+        }
+        return markdown.substring(0, end)
     }
 
     /**
@@ -216,6 +271,14 @@ internal object DocumentConverter {
             parser.document()
         }
     }
+
+    /** The start of the page [html] makes, as [pageOf] parses it, as far as its [most] elements. */
+    private fun pageStartOf(html: String, most: Int): Document =
+        StreamParser(Parser.htmlParser()).use { parser ->
+            // Each element is in the page once it's parsed.
+            parser.parse(html, "").iterator().asSequence().take(most).forEach { _ -> }
+            parser.document()
+        }
 
     /**
      * A page's language: as its root says it in HTML or in XML, or else its body, as Word's does;
@@ -258,8 +321,6 @@ internal object DocumentConverter {
         )
         document
     }
-    private val MARKDOWN =
-        MarkdownParser.builder().extensions(EXTENSIONS).postProcessor(BOXES_IN_PARAGRAPHS).build()
     private val RENDERER = HtmlRenderer.builder().extensions(EXTENSIONS).build()
 
     /**
@@ -270,8 +331,6 @@ internal object DocumentConverter {
     private const val MARKED = 0.25f
     private const val PARSED = 0.4f
 
-    private const val ASCII = 0x80
-
     /**
      * How much of a document the library reads for its title: all of nearly every one, as a saved
      * web page written on one line or a long front matter can hold the title past its first few
@@ -280,11 +339,14 @@ internal object DocumentConverter {
     private const val TITLE_BYTES = 256 * 1024
 
     /**
-     * How many times as long as what the library reads for a title the page it makes of it can be:
-     * a link that says where it leads again and again can make a page hundreds of times as long as
-     * the few kilobytes it's written in.
+     * How much of what follows a Markdown document's front matter the library makes a page of for
+     * its title, at most, and how much of the page it reads: a title is at the start, and a few
+     * hundred kilobytes of list items can make a page of a hundred thousand elements, or a link
+     * used again and again one hundreds of times as long as what it's written in.
      */
-    private const val TITLE_PAGE_PER_BYTE = 64
+    private const val TITLE_NODES = 20_000L
+    private const val TITLE_PAGE_CHARS = 1024 * 1024
+    private const val TITLE_ELEMENTS = 20_000
 
     /**
      * How many bytes can go on a character of UTF-8, and how they start: with their first two
@@ -367,29 +429,34 @@ private class TextReader(private val text: String, private val told: (Float) -> 
 }
 
 /**
- * [text] as a regular expression reads it, telling [tick] each time it's read [TICK_CHARS] more of
- * its characters, so going through a big text, as a style sheet of megabytes, can be stopped as it
- * goes.
+ * At most how many nodes commonmark makes of the lines of Markdown [add]ed so far. Each node but
+ * the document and a table's cells starts at a mark: a line's start, or ASCII punctuation, as `-`,
+ * `*`, `[` and `|` are, each of which starts two at most, as a line starts a paragraph and its
+ * words, or a `-` a list item and its paragraph. A table's rows each have as many cells as its
+ * head, however few they're written with: at most as many as a line of it with a `-` divides, until
+ * a blank line.
  */
-internal class TickingText(private val text: CharSequence, private val tick: () -> Unit) :
-    CharSequence {
-    private var read = 0
+private class MarkdownNodes {
+    private var marks = 0L
+    private var cells = 0L
+    private var width = 0L
 
-    override val length: Int
-        get() = text.length
+    val atMost: Long
+        get() = 2 * marks + cells + 2
 
-    override fun get(index: Int): Char {
-        if (++read == TICK_CHARS) {
-            read = 0
-            tick()
+    fun add(line: String) {
+        marks += 1 + line.count { it.code < ASCII && !it.isLetterOrDigit() && !it.isWhitespace() }
+        if (line.all { it == ' ' || it == '\t' }) {
+            width = 0
+        } else {
+            if ('-' in line) width = maxOf(width, line.count { it == '|' } + 1L)
+            cells += width
         }
-        return text[index]
     }
 
-    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
-        text.subSequence(startIndex, endIndex)
-
-    override fun toString(): String = text.toString()
+    private companion object {
+        const val ASCII = 0x80
+    }
 }
 
 /**

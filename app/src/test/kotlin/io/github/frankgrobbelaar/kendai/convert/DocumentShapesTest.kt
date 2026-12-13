@@ -438,9 +438,9 @@ class DocumentShapesTest {
                     """role="img" aria-label="Done"></span> Book</li>"""
             ),
         )
-        assertTrue(web.style, web.style.contains(".kendai-task {"))
-        assertTrue(web.style, web.style.contains(".kendai-task-done::after {"))
-        assertTrue(web.style, web.style.contains(".kendai-task-item { list-style-type: none; }"))
+        assertTrue(web.styles, web.styles.contains(".kendai-task {"))
+        assertTrue(web.styles, web.styles.contains(".kendai-task-done::after {"))
+        assertTrue(web.styles, web.styles.contains(".kendai-task-item { list-style-type: none; }"))
         // An author's own characters are as they wrote them.
         assertTrue(body, body.contains("Packed ☑, and back ↩."))
         assertFalse(body, body.contains(Char(0xFE0E)))
@@ -560,6 +560,6 @@ class DocumentShapesTest {
             body.contains("<pre>&lt;i&gt;all&lt;/i&gt;&lt;/body&gt;&lt;/html&gt;</pre>"),
         )
         assertFalse(body, body.contains("never"))
-        assertTrue(web.style, web.style.contains(".kendai-centre"))
+        assertTrue(web.styles, web.styles.contains(".kendai-centre"))
     }
 }
