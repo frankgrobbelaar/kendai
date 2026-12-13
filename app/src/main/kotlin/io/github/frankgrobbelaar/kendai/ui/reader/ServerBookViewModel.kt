@@ -9,10 +9,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.ReadingLook
+import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.books.FetchedCopy
-import io.github.frankgrobbelaar.kendai.books.NoRoom
-import io.github.frankgrobbelaar.kendai.files.ConnectionLost
+import io.github.frankgrobbelaar.kendai.books.failureOf
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.isOn
@@ -71,49 +71,6 @@ sealed interface ServerBookUiState {
         override val look: ReadingLook = ReadingLook(),
         override val eink: Boolean = false,
     ) : ServerBookUiState
-}
-
-/** Why a server's book couldn't be fetched. */
-enum class FetchFailure {
-    /** The server didn't answer, or stopped answering, or its connection kept dropping. */
-    OutOfReach,
-
-    /** The server says the file isn't there. */
-    Gone,
-
-    /** The server isn't one of kendai's any more. */
-    ServerGone,
-    LoginRefused,
-
-    /** The server doesn't let guests in. */
-    GuestRefused,
-
-    /** Kendai can't open the private key. */
-    BadKey,
-
-    /** The private key signs only with a security key plugged in, which kendai can't ask for. */
-    SecurityKey,
-
-    /** Kendai and the server have no way of connecting in common. */
-    Incompatible,
-
-    /** The SMB share the server's books are on isn't there any more. */
-    ShareMissing,
-
-    /** The server's key isn't the one trusted. */
-    KeyChanged,
-
-    /** The server's key was never checked. */
-    KeyUnknown,
-
-    /** The server won't let this login open the book. */
-    Locked,
-
-    /** The server couldn't read the file. */
-    Unreadable,
-
-    /** There's no room for the book on the phone. */
-    NoRoom,
 }
 
 /**
@@ -256,32 +213,4 @@ private fun ServerBookUiState.inLook(look: ReadingLook, eink: Boolean): ServerBo
         is ServerBookUiState.Fetching -> copy(look = look, eink = eink)
         is ServerBookUiState.Ready -> copy(look = look, eink = eink)
         is ServerBookUiState.Failed -> copy(look = look, eink = eink)
-    }
-
-/** What [e], fetching a book, says went wrong. */
-private fun failureOf(e: FileSystemException): FetchFailure =
-    when (e) {
-        is FileSystemException.Unreachable -> FetchFailure.OutOfReach
-        is FileSystemException.NotFound -> FetchFailure.Gone
-        is FileSystemException.AuthFailed -> FetchFailure.LoginRefused
-        is FileSystemException.GuestRefused -> FetchFailure.GuestRefused
-        is FileSystemException.BadKey -> FetchFailure.BadKey
-        is FileSystemException.SecurityKeyNeeded -> FetchFailure.SecurityKey
-        is FileSystemException.Incompatible -> FetchFailure.Incompatible
-        is FileSystemException.ShareMissing -> FetchFailure.ShareMissing
-        is FileSystemException.HostKeyChanged -> FetchFailure.KeyChanged
-        is FileSystemException.HostKeyUnknown -> FetchFailure.KeyUnknown
-        is FileSystemException.AccessDenied -> FetchFailure.Locked
-        is FileSystemException.Unreadable -> FetchFailure.Unreadable
-    }
-
-/**
- * What [e], reading the book from its server, says went wrong: the connection kept dropping, the
- * phone has no room for it, or the server couldn't read it.
- */
-private fun failureOf(e: IOException): FetchFailure =
-    when (e) {
-        is ConnectionLost -> FetchFailure.OutOfReach
-        is NoRoom -> FetchFailure.NoRoom
-        else -> FetchFailure.Unreadable
     }
