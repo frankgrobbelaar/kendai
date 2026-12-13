@@ -998,7 +998,8 @@ previous and next go a sentence back or on (`SentencePlayer`).
   (`WatchedEngines.started`), and says there's nothing to read, rather than failing. What was being
   read aloud falls silent as another book starts, but goes only once that one reads, or can't: so a
   stop meanwhile, as from the notification, is one from outside, rather than kendai's own, and the
-  book starting doesn't read after it, nor does a PDF or a guide mark where it would have started.
+  book starting doesn't read after it. A PDF or a guide stops starting at once then, nor marks
+  where it would have started.
 
 ## Search
 

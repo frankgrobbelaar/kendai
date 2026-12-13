@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import android.speech.tts.TextToSpeech
 import io.github.frankgrobbelaar.kendai.books.FakePdf
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.SHORT
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.line
@@ -32,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowTextToSpeech
 
 // The test scheduler's runCurrent, to let the reader's main thread catch up, and its unconfined
@@ -299,10 +301,7 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
             aVoice()
             val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
             // Another book is being read aloud, paused, as one left in the notification.
-            val other = SpokenPdf(longPage(), "Another PDF", StandardTestDispatcher(testScheduler))
-            val start = checkNotNull(other.startAt(0))
-            val before = async { readAloud.startAt(other.publication, other.readFrom(start)) }
-            readAloudUntil { before.isCompleted }
+            readAloudUntilItReads(readAloud, SpokenPdf(longPage(), "Another PDF", compute()))
             checkNotNull(readAloud.speech.value).playOrPause()
             val reader = reader(garden(), readAloud)
             reader.reading()
@@ -318,6 +317,71 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
             assertNull(readAloud.speech.value)
             assertNull(reader.now.readAloud)
             assertNull(reader.now.voice)
+        }
+
+    @Test
+    fun `a PDF stops starting to be read aloud as soon as the book read before is stopped`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            readAloudUntilItReads(readAloud, SpokenPdf(longPage(), "Another PDF", compute()))
+            val reader = reader(garden(), readAloud)
+            reader.reading()
+
+            // It's stopped from the notification as kendai's engine lists the voices for this PDF,
+            // while what was being read is held for it.
+            reader.startReadingAloud()
+            readAloudUntilAnEngineWaits(ready = 2)
+            readAloud.stop()
+            testScheduler.runCurrent()
+
+            // The PDF stops saying it's starting at once, and doesn't start once the voices are
+            // listed.
+            assertNull(reader.now.readAloud)
+            readAloudUntil { true }
+            assertNull(readAloud.speech.value)
+            assertNull(reader.now.readAloud)
+        }
+
+    @Test
+    fun `a book read aloud falls silent as another starts, which doesn't read once the first is stopped`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            readAloudUntilItReads(readAloud, SpokenPdf(longPage(), "A PDF", compute()))
+            val other = SpokenPdf(garden(), "Another PDF", compute())
+            val start = checkNotNull(other.startAt(0))
+
+            // It's stopped, as from the notification, as kendai's engine lists the voices for the
+            // other.
+            val starting = async { readAloud.startAt(other.publication, other.readFrom(start)) }
+            readAloudUntilAnEngineWaits(ready = 2)
+            assertFalse(checkNotNull(readAloud.speech.value).state.value.playing)
+            readAloud.stop()
+            readAloudUntil { starting.isCompleted }
+
+            // The other doesn't read, though there's no trouble to say.
+            assertNull(starting.await())
+            assertNull(readAloud.speech.value)
+        }
+
+    @Test
+    fun `a book that can't be read aloud for want of a speech engine stops the book read before`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            readAloudUntilItReads(readAloud, SpokenPdf(longPage(), "A PDF", compute()))
+            val other = SpokenPdf(garden(), "Another PDF", compute())
+            val start = checkNotNull(other.startAt(0))
+
+            val starting = async { readAloud.startAt(other.publication, other.readFrom(start)) }
+            readAloudUntilAnEngineWaits(ready = 2)
+            val engine = checkNotNull(ShadowTextToSpeech.getLastTextToSpeechInstance())
+            shadowOf(engine).onInitListener.onInit(TextToSpeech.ERROR)
+            readAloudUntil { starting.isCompleted }
+
+            assertEquals(ReadAloudTrouble.NoEngine, starting.await())
+            assertNull(readAloud.speech.value)
         }
 
     @Test
@@ -388,6 +452,17 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
 
         assertEquals(listOf(6, 7), marked.drop(before).map { it.sentence.page }.distinct())
         assertEquals(move + 1, reader.now.voice?.move)
+    }
+
+    /** Where a PDF read aloud without a reader works through its text: the test's thread. */
+    private fun TestScope.compute() = StandardTestDispatcher(testScheduler)
+
+    /** Starts reading [pdf] aloud with [readAloud], from its start, until it reads. */
+    private suspend fun TestScope.readAloudUntilItReads(readAloud: ReadAloud, pdf: SpokenPdf) {
+        val start = checkNotNull(pdf.startAt(0))
+        val reading = async { readAloud.startAt(pdf.publication, pdf.readFrom(start)) }
+        readAloudUntil { reading.isCompleted }
+        checkNotNull(readAloud.speech.value)
     }
 
     /** A PDF of six pages to read aloud, the fifth a picture's, without text. */

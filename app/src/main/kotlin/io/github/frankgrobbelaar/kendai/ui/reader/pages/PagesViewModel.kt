@@ -444,11 +444,20 @@ class PagesViewModel(
      * As the voice stops, from wherever, the PDF stops being read for it, its pages read ahead too.
      * If it read on into a long run of pages without text, it says which page it stopped after
      * ([sayWhereReadingStopped]): once the voice has read to them, not if it's stopped before, as
-     * from the notification, as Readium's speech reader gives up a sentence early.
+     * from the notification, as Readium's speech reader gives up a sentence early. As any book's
+     * voice stops, read-aloud starting stops too, so it doesn't start, nor say it's starting, after
+     * that: starting holds the voice before it, which goes only once the PDF reads
+     * ([ReadAloud.startAt]).
      */
     private suspend fun stopWithTheVoice() {
+        var voice: Speech? = null
         var reading: Speech? = null
         readAloud.speech.collect { speech ->
+            if (voice != null && speech == null) {
+                startingToRead?.cancel()
+                readAloudTrouble.update { if (it == ReadAloudUi.Starting) null else it }
+            }
+            voice = speech
             val stopped = reading?.takeIf { speech?.publication !== it.publication }
             reading = speech?.takeIf { it.publication === spoken?.publication }
             val pdf = spoken

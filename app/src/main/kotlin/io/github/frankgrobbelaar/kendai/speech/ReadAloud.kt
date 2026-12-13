@@ -85,14 +85,16 @@ class ReadAloud(
      * though there's no trouble to say; [speech] says whether it reads.
      */
     suspend fun startAt(publication: Publication, from: Locator?): ReadAloudTrouble? {
-        val voices = Voices.open(application) ?: return ReadAloudTrouble.NoEngine
         val before = current.value?.apply { hold() }
+        val voices = Voices.open(application)
         var made: Try<Speech, ReadAloudTrouble>? = null
         try {
-            made = speechOf(publication, from, voices)
+            made =
+                if (voices == null) Try.failure(ReadAloudTrouble.NoEngine)
+                else speechOf(publication, from, voices)
         } finally {
             // The voices are the speech's to close once there's one.
-            if (made?.getOrNull() == null) voices.close()
+            if (made?.getOrNull() == null) voices?.close()
         }
         return checkNotNull(made)
             .fold(
