@@ -64,6 +64,7 @@
     <string name="library_continue">Continue reading</string>
     <string name="library_pinned">Pinned groups</string>
     <string name="see_all">See all</string>
+    <string name="see_all_described">See all in %1$s</string>
     <string name="reading_page">Page %1$d · %2$d%%</string>
     <string name="reading_none_title">Nothing being read</string>
     <string name="reading_none_body">The books you\'ve started show here, the one you read last first.</string>
@@ -960,8 +961,6 @@
         <item quantity="one">Move %d book to a group</item>
         <item quantity="other">Move %d books to a group</item>
     </plurals>
-    <string name="move_to_group_note">Out of the groups it\'s in, into the one you choose. Files don\'t move.</string>
-    <string name="move_to_group_note_books">Out of the groups they\'re in, into the one you choose. Files don\'t move.</string>
     <string name="move_to_group_note_from">Out of %s, into the group you choose. Files don\'t move.</string>
     <string name="names_three">%1$s, %2$s and %3$s</string>
     <plurals name="names_more">

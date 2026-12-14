@@ -8,10 +8,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import io.github.frankgrobbelaar.kendai.library.BookCount
@@ -116,7 +116,8 @@ class OrganiseScreenTest {
         compose.onNodeWithText("61%").assertIsDisplayed()
         compose.onNodeWithText("1 group · 22 guides").assertIsDisplayed()
         compose.onNodeWithText("Games").performClick()
-        compose.onAllNodesWithText("See all")[0].performClick()
+        // TalkBack hears which list See all is for.
+        compose.onNodeWithContentDescription("See all in Continue reading").performClick()
 
         assertEquals(listOf("open pinned games", "see all ContinueReading"), calls)
     }
@@ -161,7 +162,8 @@ class OrganiseScreenTest {
             .onNodeWithContentDescription("Inside The top of Groups. Choose another group")
             .performClick()
         compose.onNode(hasText("Starfall Tactics") and hasAnyAncestor(isDialog())).performClick()
-        compose.onNodeWithText("Create").performClick()
+        // The keyboard's Done creates it, as the button does.
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performImeAction()
 
         assertEquals(listOf("make Tidewater in starfall for null"), calls)
     }
@@ -240,6 +242,25 @@ class OrganiseScreenTest {
 
         assertEquals(listOf("chosen in starfall true", "chosen in to-read false"), calls)
         assertTrue(stoppedChoosing)
+    }
+
+    @Test
+    fun `away from a group, the books chosen are only added to groups, from a named list`() {
+        val kokoro = book("Kokoro")
+        show {
+            LibraryUiState(
+                recent = listOf(kokoro),
+                groups = lines,
+                selected = setOf(kokoro.path),
+                chosen = listOf(kokoro),
+            )
+        }
+        compose.onNodeWithText("Recently added · 1 book").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("More options").performClick()
+
+        compose.onNodeWithText("Add to group").assertIsDisplayed()
+        compose.onNodeWithText("Move to group").assertDoesNotExist()
     }
 
     @Test

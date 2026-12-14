@@ -101,7 +101,10 @@ fun ActionsSheet(
     }
 }
 
-/** Putting the books in groups, as [grouping] asks, or taking them out of the [group] open. */
+/**
+ * Putting the books in groups, as [grouping] asks, and in the [group] open, moving them out of it
+ * into another or taking them out of it.
+ */
 @Composable
 private fun GroupActions(group: String?, grouping: Grouping) {
     Column {
@@ -114,12 +117,12 @@ private fun GroupActions(group: String?, grouping: Grouping) {
             label = stringResource(R.string.action_add_to_group),
             onClick = grouping.onAdd,
         )
-        Action(
-            icon = KendaiIcons.MoveToGroup,
-            label = stringResource(R.string.action_move_to_group),
-            onClick = grouping.onMove,
-        )
         if (group != null) {
+            Action(
+                icon = KendaiIcons.MoveToGroup,
+                label = stringResource(R.string.action_move_to_group),
+                onClick = grouping.onMove,
+            )
             Action(
                 icon = KendaiIcons.Close,
                 label = stringResource(R.string.action_remove_from_group, group),

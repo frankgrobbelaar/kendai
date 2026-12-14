@@ -60,11 +60,7 @@ data class Progress(
      * guide, which has no pages, or when it isn't said.
      */
     val page: Int? = null,
-) {
-    /** Whether it's been read to the end. */
-    val finished: Boolean
-        get() = fraction >= 1f
-}
+)
 
 /** Where the library's folders are: the device, or a server, each a tab in the folder view. */
 @Immutable
@@ -234,12 +230,21 @@ internal fun progressOf(book: LibraryBook, page: Boolean): Progress? {
     val progression = book.progression?.coerceIn(0.0, 1.0) ?: return null
     val guide = book.book.format == BookFormat.Txt
     val percent = progression * PERCENT
+    val whole = if (guide) floor(percent).toInt() else percent.roundToInt()
     return Progress(
         fraction = progression.toFloat(),
-        percent = if (guide) floor(percent).toInt() else percent.roundToInt(),
+        // Only the end is 100%, so a book a few lines short of it isn't rounded up to read.
+        percent = if (book.finished) whole else whole.coerceAtMost(PERCENT - 1),
         page = if (page && !guide) book.locator?.let(::locatorOf)?.locations?.position else null,
     )
 }
+
+/**
+ * Whether [this] book has been read to the end, as its reader counts its last screen or page:
+ * Continue reading leaves it out.
+ */
+internal val LibraryBook.finished: Boolean
+    get() = (progression ?: 0.0) >= 1.0
 
 /** The name of the folder a book's file is in, which recently added shows. */
 internal fun folderNameOf(path: String): String = nameOf(parentOf(path))

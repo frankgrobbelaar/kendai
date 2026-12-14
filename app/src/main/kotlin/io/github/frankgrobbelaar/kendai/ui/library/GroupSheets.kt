@@ -357,28 +357,30 @@ private fun MenuRow(
 private fun RenameDialog(group: GroupItem, onRename: (String) -> Unit, onDone: () -> Unit) {
     val typed = rememberTextFieldState(group.name, TextRange(0, group.name.length))
     val name = typed.text.trim().toString()
+    val changed = name.isNotEmpty() && name != group.name
+    val save = {
+        if (changed) {
+            onRename(name)
+            onDone()
+        }
+    }
     KendaiDialog(
         title = stringResource(R.string.group_rename_title),
         onDismiss = onDone,
         buttons = {
             LinkButton(text = stringResource(R.string.cancel), onClick = onDone)
-            InkButton(
-                text = stringResource(R.string.save),
-                onClick = {
-                    onRename(name)
-                    onDone()
-                },
-                enabled = name.isNotEmpty() && name != group.name,
-            )
+            InkButton(text = stringResource(R.string.save), onClick = save, enabled = changed)
         },
     ) {
-        NameField(typed)
+        NameField(typed, onDone = save)
     }
 }
 
-/** A group's name, ready for typing as it opens. */
+/**
+ * A group's name, ready for typing as it opens; the keyboard's Done does as the dialog's button.
+ */
 @Composable
-private fun NameField(typed: TextFieldState, modifier: Modifier = Modifier) {
+private fun NameField(typed: TextFieldState, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(focus) { focus.requestFocus() }
     KendaiField(
@@ -390,6 +392,7 @@ private fun NameField(typed: TextFieldState, modifier: Modifier = Modifier) {
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = ImeAction.Done,
             ),
+        onKeyboardAction = { onDone() },
     )
 }
 
@@ -410,6 +413,7 @@ private fun NewGroupDialog(
     // A group that's gone while the dialog was open makes a group at the top.
     val insideGroup = groups.find { it.group.id == inside }?.group
     val name = typed.text.trim().toString()
+    val create = { if (name.isNotEmpty()) onCreate(name, insideGroup?.id) }
     val back = { if (choosing) choosing = false else onCancel() }
     KendaiDialog(
         title = stringResource(R.string.groups_new),
@@ -419,7 +423,7 @@ private fun NewGroupDialog(
             if (!choosing) {
                 InkButton(
                     text = stringResource(R.string.group_create),
-                    onClick = { onCreate(name, insideGroup?.id) },
+                    onClick = create,
                     enabled = name.isNotEmpty(),
                 )
             }
@@ -441,7 +445,7 @@ private fun NewGroupDialog(
                 },
             )
         } else {
-            NameField(typed)
+            NameField(typed, onDone = create)
             InsidePicker(
                 name = insideGroup?.name ?: stringResource(R.string.group_move_top),
                 onClick = { choosing = true },
@@ -679,20 +683,16 @@ private fun MoveToGroupSheet(
     onAsk: (Asking?) -> Unit,
 ) {
     val books = state.chosen.distinctBy { it.fingerprint }
+    // Moving is from the group open, the only place it's offered.
     val from = state.group
-    val note =
-        when {
-            from != null -> stringResource(R.string.move_to_group_note_from, from.name)
-            books.size == 1 -> stringResource(R.string.move_to_group_note)
-            else -> stringResource(R.string.move_to_group_note_books)
-        }
+    val note = from?.let { stringResource(R.string.move_to_group_note_from, it.name) }
     GroupSheet(
         title = pluralStringResource(R.plurals.move_to_group_title, books.size, books.size),
         subtitle = firstAndMore(books),
         onDismiss = { onAsk(null) },
         footer = {
             NewGroupLink(onClick = { onAsk(Asking.NewGroup(from?.id, ForChosen.Move)) })
-            SheetNote(note)
+            if (note != null) SheetNote(note)
         },
     ) {
         state.groups

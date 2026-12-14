@@ -392,6 +392,16 @@ Organise comes in slices, each released on its own:
   beside Recently added, come with iteration 13.
 - **A book row's More button**, on the design's boards, isn't there yet: a long press chooses a
   book, and More in the selecting bar acts on it. Manage books, iteration 10.
+- **Save as new puts the book in Continue reading twice:** the original and the new file both show
+  there, at the same place, as the place carried over keeps when it was read. Organise's second
+  slice, with Mark finished or a rule for it, can settle which stays.
+- **Kendai closed behind the library's back closes its sheets:** the actions sheet and the sheets
+  for the books chosen go, though the books chosen come back. Polish.
+- **Every opened book's locator** is read with the library's books each time they change, for
+  Continue reading's page. Measure it with thousands of opened books, and read the page only for
+  the books shown if it's slow. Polish.
+- **Groups nested very deep** run out of room in a phone's group sheets, each level indented 33 dp,
+  past about nine levels. Polish.
 - **A missing book,** one whose every file has gone, stays in its groups, by its fingerprint, but
   isn't shown or counted there until a file of it turns up again. The design's Missing rows and
   sheet, with Find it and Remove from library, come with Manage books, iteration 10, when a book

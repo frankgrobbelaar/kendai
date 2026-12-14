@@ -92,14 +92,12 @@ class GroupsTest {
     }
 
     @Test
-    fun `a group never goes inside itself`() = runTest {
+    fun `a group never goes inside itself, and asking it to does nothing`() = runTest {
         val games = groups.make("Games", parent = null)
         val starfall = groups.make("Starfall Tactics", parent = games)
 
-        for (inside in listOf(games, starfall)) {
-            val failure = runCatching { groups.move(games, parent = inside) }.exceptionOrNull()
-            assertTrue(failure is IllegalArgumentException)
-        }
+        for (inside in listOf(games, starfall)) groups.move(games, parent = inside)
+
         assertEquals(null, all().single { it.id == games }.parent)
     }
 
@@ -121,7 +119,7 @@ class GroupsTest {
     }
 
     @Test
-    fun `books move out of one group, or out of all of them, into another`() = runTest {
+    fun `books move out of one group into another, or only into it from none`() = runTest {
         val games = groups.make("Games", parent = null)
         val toRead = groups.make("To read", parent = null)
         val done = groups.make("Done", parent = null)
@@ -134,8 +132,11 @@ class GroupsTest {
             members(),
         )
 
-        groups.moveBooks(listOf("starfall", "crown"), from = null, to = toRead)
-        assertEquals(setOf(toRead to "starfall", toRead to "crown"), members())
+        groups.moveBooks(listOf("crown"), from = null, to = done)
+        assertEquals(
+            setOf(games to "crown", toRead to "starfall", done to "starfall", done to "crown"),
+            members(),
+        )
     }
 
     @Test

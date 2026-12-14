@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.Layout
+import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
@@ -165,6 +166,13 @@ data class LibraryUiState(
                 LibraryView.Folders -> unreached?.kept ?: shelf?.books.orEmpty()
             }
 
+    /**
+     * The list the selecting line names, which Select all chooses: on Home, Recently added, or the
+     * list See all opened; elsewhere, the books the view shows.
+     */
+    val listed: List<BookItem>
+        get() = if (view == LibraryView.Home && seeing == null) recent.orEmpty() else books
+
     /** The group the groups view has open, or null at its top or in another view. */
     val group: GroupItem?
         get() = groupShelf?.group?.takeIf { view == LibraryView.Groups }
@@ -254,20 +262,25 @@ private class Organised(
     members: List<GroupBookEntity>,
     private val servers: List<Server>,
     private val coverOf: (String) -> File,
+    /** What the device is called, as the lines of a group's books say it. */
+    private val device: String,
 ) {
     val tree: GroupTree = run {
         val held = members.mapTo(mutableSetOf()) { it.fingerprint }
         val items =
             books
                 .filter { it.book.fingerprint in held }
-                .associate { it.book.fingerprint to item(it) }
+                .associate { book ->
+                    val where = serverNameOf(book.path, servers) ?: device
+                    book.book.fingerprint to itemOf(book, coverOf, where = where)
+                }
         groupTreeOf(groups, members, items)
     }
 
     /** The books being read, the one read last first: the first few, or [all] of them. */
     fun reading(all: Boolean): List<BookItem> =
         books
-            .filter { it.progression?.let { through -> through < 1.0 } == true }
+            .filter { it.progression != null && !it.finished }
             .sortedByDescending { it.readAt }
             .let { if (all) it else it.take(HOME_READING) }
             .map { item(it, page = true) }
@@ -317,6 +330,8 @@ class LibraryViewModel(
     private val saved: SavedStateHandle,
     /** The books kept offline. */
     private val offline: FetchedBooks,
+    /** What the device is called, as the lines of a group's books say it. */
+    private val deviceName: String,
     compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     // No list until the servers are read, so Home doesn't offer to add one while they are.
@@ -377,7 +392,7 @@ class LibraryViewModel(
                 all,
                 members,
                 servers ->
-                Organised(books, all, members, servers, library::coverOf)
+                Organised(books, all, members, servers, library::coverOf, deviceName)
             }
             .flowOn(compute)
             .shareIn(viewModelScope, SharingStarted.WhileSubscribed(), replay = 1)
@@ -628,9 +643,9 @@ class LibraryViewModel(
         choose(if (book.path in chosen) chosen - book.path else chosen + book.path)
     }
 
-    /** Chooses every book in the view. */
+    /** Chooses every book of the list the selecting line names ([LibraryUiState.listed]). */
     fun selectAll() {
-        choose(state.value.books.map { it.path })
+        choose(state.value.listed.map { it.path })
     }
 
     fun clearSelection() {
@@ -660,6 +675,7 @@ class LibraryViewModel(
      * it holds them as [forChosen] says, and moving them stops choosing.
      */
     fun makeGroup(name: String, parent: String?, forChosen: ForChosen? = null) {
+        if (name.isBlank()) return
         val books = chosenBooks()
         val from = state.value.group?.id
         if (forChosen == ForChosen.Move) clearSelection()
@@ -685,7 +701,9 @@ class LibraryViewModel(
         viewModelScope.launch { groups.pin(id, pinned) }
     }
 
+    /** Renames the group with [id]; a name of only spaces leaves it as it is. */
     fun renameGroup(id: String, name: String) {
+        if (name.isBlank()) return
         viewModelScope.launch { groups.rename(id, name) }
     }
 
@@ -714,8 +732,8 @@ class LibraryViewModel(
     }
 
     /**
-     * Moves the books chosen into the group with [id], out of the group open, or out of every group
-     * they're in anywhere else, and stops choosing.
+     * Moves the books chosen out of the group open into the group with [id], and stops choosing.
+     * With no group open, as a sheet left open over an older view can have, they're only put in it.
      */
     fun moveChosenTo(id: String) {
         val books = chosenBooks()
@@ -876,7 +894,8 @@ class LibraryViewModel(
 
         val Factory = viewModelFactory {
             initializer {
-                val container = (this[APPLICATION_KEY] as KendaiApplication).container
+                val application = this[APPLICATION_KEY] as KendaiApplication
+                val container = application.container
                 LibraryViewModel(
                     library = container.library,
                     settings = container.settings,
@@ -885,6 +904,7 @@ class LibraryViewModel(
                     servers = container.servers,
                     groups = container.groups,
                     offline = container.offline,
+                    deviceName = application.getString(R.string.library_device),
                     saved = createSavedStateHandle(),
                 )
             }
@@ -956,7 +976,11 @@ internal fun LibraryUiState.withOffline(kept: Set<String>, coming: Set<String>):
 }
 
 /** Where the book at [path] is, as a list says: its folder's name, or the name of its server. */
-internal fun placeOf(path: String, servers: List<Server>): String {
-    val serverId = serverIdOf(path) ?: return folderNameOf(path)
+internal fun placeOf(path: String, servers: List<Server>): String =
+    serverNameOf(path, servers) ?: folderNameOf(path)
+
+/** The name of the server [path] is on, as [servers] say it; null for a path on the device. */
+private fun serverNameOf(path: String, servers: List<Server>): String? {
+    val serverId = serverIdOf(path) ?: return null
     return servers.find { it.id == serverId }?.name.orEmpty()
 }

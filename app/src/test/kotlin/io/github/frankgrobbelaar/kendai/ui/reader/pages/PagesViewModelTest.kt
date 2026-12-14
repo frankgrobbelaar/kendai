@@ -21,6 +21,7 @@ import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.places.toPagePlace
 import io.github.frankgrobbelaar.kendai.savedSoon
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.ui.Readers
@@ -186,6 +187,41 @@ class PagesViewModelTest {
         assertEquals(place, again.start)
         assertEquals(1, again.page)
     }
+
+    @Test
+    fun `a PDF scrolled to its end is read through, though it opens again at the page on top`() =
+        readingTest {
+            val pdf = FakePdf(List(3) { listOf(line("A page.", row = 0)) })
+            val reader = reader(File(folder.root, "Moby-Dick.pdf"), openPages = openAt(pdf))
+            reader.reading()
+            // The last page has come up under the second, which is still at the top.
+            val place = PagePlace(page = 1, y = 0.5f)
+
+            reader.onMove(place, showing = 1..2)
+            readers.leave()
+
+            savedSoon { places.of("fingerprint") != null }
+            val saved = checkNotNull(places.of("fingerprint"))
+            assertEquals(1.0, saved.locations.totalProgression)
+            assertEquals(place, saved.toPagePlace())
+        }
+
+    @Test
+    fun `the last two pages side by side are the end, though it opens again at the first`() =
+        readingTest {
+            val pdf = FakePdf(List(4) { listOf(line("A page.", row = 0)) })
+            val reader = reader(File(folder.root, "Moby-Dick.pdf"), openPages = openAt(pdf))
+            reader.reading()
+            reader.setTwoPages(true)
+
+            reader.onMove(PagePlace(page = 2), showing = 2..3)
+            readers.leave()
+
+            savedSoon { places.of("fingerprint") != null }
+            val saved = checkNotNull(places.of("fingerprint"))
+            assertEquals(1.0, saved.locations.totalProgression)
+            assertEquals(PagePlace(page = 2), saved.toPagePlace())
+        }
 
     @Test
     fun `the layout chosen is kept for the book`() = readingTest {

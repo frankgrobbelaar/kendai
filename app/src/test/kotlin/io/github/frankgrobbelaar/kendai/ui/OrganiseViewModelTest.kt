@@ -130,6 +130,7 @@ class OrganiseViewModelTest {
                     ),
                 saved = SavedStateHandle(),
                 offline = offline,
+                deviceName = "Device",
                 compute = StandardTestDispatcher(testScheduler),
             )
         backgroundScope.launch { screen.state.collect {} }
@@ -210,6 +211,9 @@ class OrganiseViewModelTest {
         val classics = screen.until { it.group?.id == "group-2" }
         assertEquals(listOf("Japan", "Classics"), classics.groupShelf?.crumbs?.map { it.name })
         assertEquals(listOf("Kokoro", "Moby-Dick"), classics.books.map { it.title })
+        // A group's book says it's on the device, where Home says its folder.
+        assertTrue(classics.books.all { it.meta.endsWith(" · Device") })
+        assertTrue(books.getValue("Kokoro").meta.endsWith(" · Classics"))
         assertTrue(classics.canGoUp)
 
         screen.up()
@@ -247,7 +251,7 @@ class OrganiseViewModelTest {
     }
 
     @Test
-    fun `moving the books chosen takes them out of the group open, or every group elsewhere`() =
+    fun `moving the books chosen takes them out of the group open alone, into the one chosen`() =
         runTest {
             val screen = libraryScreen()
             val kokoro = screen.books().getValue("Kokoro")
@@ -269,14 +273,37 @@ class OrganiseViewModelTest {
             screen.moveChosenTo("group-3")
             assertTrue(screen.until { it.group?.count?.books == 0 }.selected.isEmpty())
 
-            // From Home, out of every group.
+            // With no group open, as a sheet left open over Home could ask, only into it.
             screen.show(LibraryView.Home)
             screen.until { it.view == LibraryView.Home && it.groupShelf == null }
             screen.toggle(kokoro)
             assertEquals(setOf("group-2", "group-3"), screen.until { it.ticked.size == 2 }.ticked)
             screen.moveChosenTo("group-1")
             screen.toggle(kokoro)
-            assertEquals(setOf("group-1"), screen.until { it.ticked == setOf("group-1") }.ticked)
+            assertEquals(3, screen.until { it.ticked.size == 3 }.ticked.size)
+        }
+
+    @Test
+    fun `a name of only spaces makes and renames nothing, and a group never goes inside itself`() =
+        runTest {
+            val screen = libraryScreen()
+            screen.makeGroup("Games", parent = null)
+            screen.until { it.groups.size == 1 }
+            screen.makeGroup("Starfall", parent = "group-1")
+            screen.until { it.groups.size == 2 }
+
+            // Each as a sheet left open over an older view could ask; none of them throws.
+            screen.makeGroup("  ", parent = null)
+            screen.renameGroup("group-1", " ")
+            screen.moveGroup("group-1", parent = "group-2")
+            screen.moveGroup("group-1", parent = "group-1")
+            screen.makeGroup("Tidewater", parent = null)
+
+            val groups = screen.until { it.groups.size == 3 }.groups
+            assertEquals(
+                listOf("Games" to 0, "Starfall" to 1, "Tidewater" to 0),
+                groups.map { it.group.name to it.depth },
+            )
         }
 
     @Test
@@ -290,10 +317,19 @@ class OrganiseViewModelTest {
             screen.makeGroup("To read", parent = null, forChosen = ForChosen.Add)
             assertEquals(setOf("group-1"), screen.until { it.ticked.isNotEmpty() }.ticked)
 
+            screen.clearSelection()
+
+            // Moving is from the group open: out of To read, into a group made for it.
+            screen.show(LibraryView.Groups)
+            screen.openGroup("group-1")
+            val toRead = screen.until { it.group?.id == "group-1" && it.books.isNotEmpty() }
+            screen.toggle(toRead.books.single())
+            screen.until { it.selected.isNotEmpty() }
             screen.makeGroup("Next", parent = null, forChosen = ForChosen.Move)
-            screen.until { it.groups.size == 2 && it.selected.isEmpty() }
-            screen.toggle(books.getValue("Botchan"))
-            assertEquals(setOf("group-2"), screen.until { it.ticked == setOf("group-2") }.ticked)
+            val moved = screen.until {
+                it.groups.size == 2 && it.selected.isEmpty() && it.group?.count?.books == 0
+            }
+            assertEquals(1, moved.groups.single { it.group.name == "Next" }.group.count.books)
         }
 
     @Test

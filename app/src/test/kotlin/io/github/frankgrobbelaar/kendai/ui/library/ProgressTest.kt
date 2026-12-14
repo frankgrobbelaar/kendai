@@ -70,8 +70,11 @@ class ProgressTest {
     }
 
     @Test
-    fun `a book read to the end is finished`() {
-        assertTrue(progressOf(book(BookFormat.Epub, 1.0), page = false)?.finished == true)
-        assertFalse(progressOf(book(BookFormat.Epub, 0.99), page = false)?.finished == true)
+    fun `only a book read to the end is finished, and only it says a hundred percent`() {
+        assertTrue(book(BookFormat.Epub, 1.0).finished)
+        assertFalse(book(BookFormat.Epub, 0.999).finished)
+        assertFalse(book(BookFormat.Epub, null).finished)
+        assertEquals(100, progressOf(book(BookFormat.Epub, 1.0), page = false)?.percent)
+        assertEquals(99, progressOf(book(BookFormat.Pdf, 0.996), page = false)?.percent)
     }
 }

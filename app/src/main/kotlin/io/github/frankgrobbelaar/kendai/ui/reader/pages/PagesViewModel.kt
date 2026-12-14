@@ -64,6 +64,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.excerptOf
 import io.github.frankgrobbelaar.kendai.ui.reader.exportText
 import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
 import io.github.frankgrobbelaar.kendai.ui.reader.keptJumps
+import io.github.frankgrobbelaar.kendai.ui.reader.readThrough
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -883,7 +884,11 @@ class PagesViewModel(
 
     private suspend fun save(place: PagePlace) {
         val reading = mutableState.value as? PagesUiState.Reading ?: return
-        places.keep(book.fingerprint, place.toLocator(reading.pages, mediaType))
+        // Read through once the last page shows, as the other readers count their last screen,
+        // though the book opens again at the place kept: the top row's page, or a spread's first.
+        val last = reading.pages - 1 in reading.shown
+        val locator = place.toLocator(reading.pages, mediaType).readThrough(reading.pages, last)
+        places.keep(book.fingerprint, locator)
     }
 
     /** What Readium would call the book's type, for its locators. */

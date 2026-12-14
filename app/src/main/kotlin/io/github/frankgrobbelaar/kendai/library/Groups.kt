@@ -45,12 +45,13 @@ abstract class GroupsDao {
     @Query("UPDATE groups SET pinned = :pinned WHERE id = :id")
     abstract suspend fun pin(id: String, pinned: Boolean)
 
-    /** Moves the group [id] into the group [parent], or to the top; never into itself. */
+    /**
+     * Moves the group [id] into the group [parent], or to the top; never into itself or a group
+     * inside it, which a sheet left open over an older tree could ask, and which does nothing.
+     */
     @Transaction
     open suspend fun move(id: String, parent: String?) {
-        require(parent == null || (parent != id && parent !in insideOf(id, groupList()))) {
-            "A group can't go inside itself"
-        }
+        if (parent != null && (parent == id || parent in insideOf(id, groupList()))) return
         setParent(id, parent)
     }
 
@@ -107,22 +108,17 @@ abstract class GroupsDao {
     }
 
     /**
-     * Moves the books with these [fingerprints] into the group [to]: out of the group [from], or
-     * out of every group they're in when it's null.
+     * Moves the books with these [fingerprints] out of the group [from] into the group [to]; with
+     * no [from], they're only put in [to].
      */
     @Transaction
     open suspend fun moveBooks(fingerprints: List<String>, from: String?, to: String) {
-        fingerprints.chunked(BATCH).forEach {
-            if (from == null) removeFromEvery(it) else removeMembers(from, it)
-        }
+        if (from != null) remove(from, fingerprints)
         add(to, fingerprints)
     }
 
     @Query("DELETE FROM group_books WHERE groupId = :id AND fingerprint IN (:fingerprints)")
     protected abstract suspend fun removeMembers(id: String, fingerprints: List<String>)
-
-    @Query("DELETE FROM group_books WHERE fingerprint IN (:fingerprints)")
-    protected abstract suspend fun removeFromEvery(fingerprints: List<String>)
 
     private companion object {
         /** Within the most values SQLite takes in one statement. */
@@ -157,7 +153,10 @@ class Groups(
     /** Shows the group on Home, under Pinned groups, or stops showing it there. */
     suspend fun pin(id: String, pinned: Boolean) = withContext(io) { dao.pin(id, pinned) }
 
-    /** Moves the group [id] into the group [parent], or to the top, with the groups inside it. */
+    /**
+     * Moves the group [id] into the group [parent], or to the top, with the groups inside it; a
+     * move into itself or a group inside it does nothing.
+     */
     suspend fun move(id: String, parent: String?) = withContext(io) { dao.move(id, parent) }
 
     /**
@@ -183,8 +182,8 @@ class Groups(
     suspend fun carryOver(from: String, to: String) = withContext(io) { dao.carryOver(from, to) }
 
     /**
-     * Moves the books with these [fingerprints] into the group [to]: out of the group [from], or
-     * out of every group they're in when it's null.
+     * Moves the books with these [fingerprints] out of the group [from] into the group [to]; with
+     * no [from], they're only put in [to].
      */
     suspend fun moveBooks(fingerprints: List<String>, from: String?, to: String) =
         withContext(io) { dao.moveBooks(fingerprints, from, to) }

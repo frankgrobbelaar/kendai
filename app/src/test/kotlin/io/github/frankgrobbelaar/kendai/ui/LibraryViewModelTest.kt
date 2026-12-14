@@ -150,6 +150,7 @@ class LibraryViewModelTest {
                 groups = Groups(database.groups(), io = StandardTestDispatcher(testScheduler)),
                 saved = SavedStateHandle(),
                 offline = offline,
+                deviceName = "Device",
                 // On the test's scheduler, so none of its queries outlives the test's database.
                 compute = StandardTestDispatcher(testScheduler),
             )

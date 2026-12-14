@@ -542,13 +542,11 @@ private fun SelectionLine(
     onSelectAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val count = state.books.size
+    val count = state.listed.size
     val books = pluralStringResource(R.plurals.count_books, count, count)
-    val seeing = state.seeing
     val name =
         when (state.view) {
-            LibraryView.Home ->
-                if (seeing == null) stringResource(R.string.library_home) else listTitle(seeing)
+            LibraryView.Home -> listTitle(state.seeing ?: HomeList.RecentlyAdded)
             LibraryView.Groups -> state.group?.name.orEmpty()
             LibraryView.Folders -> state.shelf?.crumbs?.lastOrNull()?.name ?: placeName(state.place)
         }
@@ -707,7 +705,7 @@ private fun Home(
                                 finding.found,
                                 finding.found,
                             ),
-                        modifier = edges.fillParentMaxSize(),
+                        modifier = Modifier.fillParentMaxSize().then(edges),
                     )
                 }
             else ->
@@ -716,7 +714,7 @@ private fun Home(
                         icon = KendaiIcons.Library,
                         title = stringResource(R.string.library_none_title),
                         body = stringResource(R.string.library_none_body),
-                        modifier = edges.fillParentMaxSize(),
+                        modifier = Modifier.fillParentMaxSize().then(edges),
                     )
                 }
         }

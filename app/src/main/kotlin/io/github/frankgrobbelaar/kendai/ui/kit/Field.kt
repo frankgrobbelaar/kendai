@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -61,7 +62,8 @@ import kotlinx.coroutines.flow.collectLatest
 /**
  * A labelled one-line field, as on the design's forms: the label above, (optional) after it if it
  * is, and a hint below where one helps. A [secret] field hides what's typed, with a button to show
- * it. The label and hint are part of the field, so TalkBack knows the field by them.
+ * it. The label and hint are part of the field, so TalkBack knows the field by them. The keyboard's
+ * action key does [onKeyboardAction], where there's one.
  */
 @Composable
 fun KendaiField(
@@ -74,6 +76,7 @@ fun KendaiField(
     secret: Boolean = false,
     inputTransformation: InputTransformation? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
 ) {
     var shown by rememberSaveable { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
@@ -115,6 +118,7 @@ fun KendaiField(
                     keyboardType = KeyboardType.Password,
                     autoCorrectEnabled = false,
                 ),
+            onKeyboardAction = onKeyboardAction,
             interactionSource = interaction,
             cursorBrush = SolidColor(colors.primary),
             decorator = decorator,
@@ -128,6 +132,7 @@ fun KendaiField(
             inputTransformation = inputTransformation,
             textStyle = textStyle,
             keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
             lineLimits = TextFieldLineLimits.SingleLine,
             interactionSource = interaction,
             cursorBrush = SolidColor(colors.primary),

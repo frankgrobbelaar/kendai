@@ -639,6 +639,10 @@ second `FetchedBooks`), until the user frees its room.
   screen and how far down it the screen starts, in rows, the size it's zoomed to, if it is, and how
   far across it's panned, in columns (`GuidePlace`), kept as a locator of its own, so it's saved,
   synced and bookmarked as the others are. A guide that's got shorter since opens at its last line.
+  A PDF's or comic's place in the page reader is the page at the top of the screen, or a spread's
+  first, with the zoom and the spot on it (`PagePlace`); how far through the book it says counts
+  the book read through once its last page shows, as the other readers count their last screen
+  (`readThrough`).
   Each place records when it was made and on which device.
 - **Saving:** the reader's ViewModel writes the place to Room a moment after each change, when
   kendai goes into the background, and when the book is left, in the app's scope so it finishes
@@ -705,12 +709,13 @@ second `FetchedBooks`), until the user frees its room.
   is opened again.
 - **After converting:** a converted book that's saved takes its original's place, bookmarks,
   highlights and groups with it, so the new file opens where the old one was left, on the same
-  shelves (`Places.carryOver`, `Marks.carryOver`, `Groups.carryOver`). The original keeps them
-  too, as a copy of it can still be somewhere else. A PDF's place is a page, which its EPUB doesn't have, so the EPUB opens as far
-  through the book as the top of the screen was (`Locator.startProgression`), and its bookmarks
-  are placed the same way. A comic converted to a CBZ has the same pages, one for one, so it keeps
-  its page layout too, as a book whose details alone were written does (`samePages`), and a guide
-  converted to UTF-8 has the same lines, so its place and bookmarks keep their lines.
+  shelves (`Places.carryOver`, `Marks.carryOver`, `Groups.carryOver`). The original keeps them too,
+  as a copy of it can still be somewhere else. A PDF's place is a page, which its EPUB doesn't have,
+  so the EPUB opens as far through the book as the top of the screen was
+  (`Locator.startProgression`), and its bookmarks are placed the same way. A comic converted to a
+  CBZ has the same pages, one for one, so it keeps its page layout too, as a book whose details
+  alone were written does (`samePages`), and a guide converted to UTF-8 has the same lines, so its
+  place and bookmarks keep their lines.
 - **After Clean up:** a cleaned-up book that's saved takes its original's place, bookmarks,
   highlights and page layout with it, each place moved to the page its page became (`PageMoves`,
   from the pages the job made): a page split in two to its first half, and a place or bookmark on a
@@ -838,8 +843,10 @@ second `FetchedBooks`), until the user frees its room.
   being read and the twenty found last show, and See all opens a page of covers with every one.
   Each card's rule and words say how far through a book is, as its reader says it: pages, comics
   and EPUBs to the nearest percent and the guide reader down to it, with the page, from the place's
-  locator, for those that count pages (`progressOf`). Recently added's page says how far through
-  each book is, or its format if it's never been opened, and where it is.
+  locator, for those that count pages (`progressOf`); only a finished book, read to its end, says
+  100% (`LibraryBook.finished`, the one rule Continue reading goes by too). Recently added's page
+  says how far through each book is, or its format if it's never been opened, and where it is. The
+  selecting line names the list Select all chooses: on Home, Recently added.
 - **Groups** are kendai's own shelves (`Groups`): each has a name, the group it's in, if any, and
   whether it's pinned to Home, and holds books by their fingerprints, so their files never move,
   and a book stays in its groups while its files are out of the library, there again when they're
@@ -848,9 +855,11 @@ second `FetchedBooks`), until the user frees its room.
   group it was in; its books are never deleted. Each group counts the books in it and in the groups
   inside it, each once and only those in the library, and shows its first four by title on its
   tile (`groupTreeOf`); a group whose own group is gone, which kendai never leaves, is at the top.
-  Books chosen go into groups from the selecting bar or the actions sheet: ticked into as many as
-  you like, a group ticked when it holds them all, or moved into one, out of the group open, or
-  out of every group they're in when none is open; in a group, they can come out of it.
+  Books chosen go into groups from the selecting bar or the actions sheet, ticked into as many as
+  you like, a group ticked when it holds them all; in a group, the sheet also moves them out of it
+  into another, or takes them out of it. A group's books say where they are, the device or their
+  server, where Home's say their folder. A request a sheet left open over an older tree could
+  make, a name of only spaces or a group moved inside itself, does nothing.
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to
@@ -890,18 +899,18 @@ One activity. The first run shows until the library has folders; then the three 
 its own Navigation 3 back stack, saved with the state of its screens and ViewModels. A screen opened
 from a place, such as Settings › Reading defaults, covers the bar or rail; back from a place's first
 screen goes to the library. The folder view's tab and way down are the library screen's own state,
-so back goes up a folder before it leaves. So are the group open and Home's page after See all:
-back goes up a group, or home from a page of Home's, and from a pinned group opened on Home, home
-again, until you go up past it. A long press on a book starts choosing books, held in the
-library's view model; while choosing, Back stops choosing first. The sheets and dialogs about
-groups are the library screen's saved state (`Asking`), so they stay as the screen turns. The
-actions sheet offers what suits the books chosen: Add to group, Move to group, and in a group,
-taking them out of it; Keep offline for those on servers that aren't kept or on their way yet, a job for
-each server; Remove the offline copy for those kept, at once, as the server keeps the book;
-converting; and for one book on the device, Clean up, for a PDF or a comic, Fix the details, for an
-EPUB, FB2, PDF or CBZ, and Convert to UTF-8, for a guide, each a screen that opens over the library
-(`OneBookAction`). Convert to UTF-8 opened from the guide reader takes the reader's place, as
-there's nothing to go back to there.
+so back goes up a folder before it leaves. So are the group open and Home's page after See all: back
+goes up a group, or home from a page of Home's, and from a pinned group opened on Home, home again,
+until you go up past it. A long press on a book starts choosing books, held in the library's view
+model; while choosing, Back stops choosing first. The sheets and dialogs about groups are the
+library screen's saved state (`Asking`), so they stay as the screen turns. The actions sheet offers
+what suits the books chosen: Add to group, and in a group, Move to group and taking them out of it;
+Keep offline for those on servers that aren't kept or on their way yet, a job for each server;
+Remove the offline copy for those kept, at once, as the server keeps the book; converting; and for
+one book on the device, Clean up, for a PDF or a comic, Fix the details, for an EPUB, FB2, PDF or
+CBZ, and Convert to UTF-8, for a guide, each a screen that opens over the library (`OneBookAction`).
+Convert to UTF-8 opened from the guide reader takes the reader's place, as there's nothing to go
+back to there.
 
 The keyboard resizes the window rather than panning it (`adjustResize`), so a screen with a text
 field makes room for it: the server forms pad for the keyboard, and the reader's search keeps to the

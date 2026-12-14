@@ -44,8 +44,13 @@ internal fun Section(title: String, modifier: Modifier = Modifier, onSeeAll: (()
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
-        if (onSeeAll != null)
-            LinkButton(text = stringResource(R.string.see_all), onClick = onSeeAll)
+        if (onSeeAll != null) {
+            LinkButton(
+                text = stringResource(R.string.see_all),
+                onClick = onSeeAll,
+                description = stringResource(R.string.see_all_described, title),
+            )
+        }
     }
 }
 
