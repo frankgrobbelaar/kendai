@@ -28,16 +28,18 @@ import java.io.File
 /**
  * A cleaned-up PDF, written with PDFBox, its pages drawn again: each a picture as big as the page
  * was on paper, a JPEG for a page in colour, a JPEG of one grey component for a page in grey, and a
- * page of bits compressed as faxes are, CCITT Group 4, for one in black and white. JPEGs are at
- * quality 85, or 75 if they're [shrunk]. Images go to a scratch file in [scratch] as they're added.
+ * page of bits compressed as faxes are, CCITT Group 4, for one in black and white, with the text
+ * read on it, if it was, laid over it. JPEGs are at quality 85, or 75 if they're [shrunk]. Images
+ * go to a scratch file in [scratch] as they're added.
  */
 internal class PdfPagesWriter(scratch: File, shrunk: Boolean = false) : Closeable {
     private val document = PDDocument(MemoryUsageSetting.setupTempFileOnly().setTempDir(scratch))
     private val pages = mutableListOf<PDPage>()
     private val quality = if (shrunk) SHRUNK_QUALITY else JPEG_QUALITY
+    private val layers = TextLayers(document)
 
-    /** Adds [page], drawn at [dpi], as the next page. */
-    fun add(page: Cleaned, dpi: Float) {
+    /** Adds [page], drawn at [dpi], as the next page, with the [text] read on its picture. */
+    fun add(page: Cleaned, dpi: Float, text: PageText? = null) {
         val picture = page.picture
         val image =
             when {
@@ -51,6 +53,7 @@ internal class PdfPagesWriter(scratch: File, shrunk: Boolean = false) : Closeabl
         document.addPage(pdfPage)
         pages += pdfPage
         PDPageContentStream(document, pdfPage).use { it.drawImage(image, 0f, 0f, width, height) }
+        if (text != null) layers.lay(pdfPage, text, UserBox(0f, 0f, width, height), rotation = 0)
     }
 
     /** The book's [outline], each line going to the page [pageOf] says its page became. */
@@ -185,9 +188,10 @@ internal data class KeptPage(val page: Int, val turns: Int = 0, val show: Share 
  */
 internal object PdfRearranger {
     /**
-     * Writes [source] to [to] with [pages] in it, with scratch files in [scratch], and its
-     * oversized pictures shrunk if it's to [shrink], each decoded with no more than [mostPixels],
-     * telling [progress] how far that's got.
+     * Writes [source] to [to] with [pages] in it, with scratch files in [scratch], each with the
+     * [text] read on it laid over it, if there is any, and its oversized pictures shrunk if it's to
+     * [shrink], each decoded with no more than [mostPixels], telling [progress] how far that's got.
+     * [text] reads each page as it's shown, before it's cropped to the part it shows.
      */
     suspend fun rearrange(
         source: File,
@@ -196,6 +200,7 @@ internal object PdfRearranger {
         scratch: File,
         shrink: Boolean = false,
         mostPixels: Int = MOST_PIXELS,
+        text: suspend (KeptPage) -> PageText? = { null },
         progress: (Float) -> Unit = {},
     ) {
         val memory = MemoryUsageSetting.setupTempFileOnly().setTempDir(scratch)
@@ -228,6 +233,12 @@ internal object PdfRearranger {
             tree.setItem(COSName.KIDS, COSArray())
             tree.setInt(COSName.COUNT, 0)
             kept.forEach(it::addPage)
+            val layers = TextLayers(it)
+            kept.forEachIndexed { index, copy ->
+                val page = pages[index]
+                val read = text(page) ?: return@forEachIndexed
+                layers.lay(copy, read, boxes[page.page], copy.rotation, page.show)
+            }
             if (shrink) PdfPictures.shrink(kept, mostPixels, progress)
             it.save(to)
         }
