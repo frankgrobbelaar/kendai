@@ -12,6 +12,7 @@ import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.Theme
 import io.github.frankgrobbelaar.kendai.isOn
+import io.github.frankgrobbelaar.kendai.recognition.installedOf
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.updates.Update
 import io.github.frankgrobbelaar.kendai.updates.Updates
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -38,6 +40,8 @@ data class SettingsUiState(
     val folders: Int = 0,
     /** The servers added, in the order they were added. */
     val servers: List<Server> = emptyList(),
+    /** The languages Clean up reads text in that are installed, by name, in the order offered. */
+    val languages: List<String> = emptyList(),
     val update: Update = Update.Unknown,
     /** A downloaded update to hand to Android's installer, once. */
     val install: File? = null,
@@ -47,6 +51,7 @@ class SettingsViewModel(
     private val settings: KendaiSettings,
     folders: Flow<List<String>>,
     servers: Flow<List<Server>>,
+    languages: Flow<List<String>>,
     private val updates: Updates,
     einkScreen: Boolean,
     dynamicColorAvailable: Boolean,
@@ -64,18 +69,21 @@ class SettingsViewModel(
             update = updates.update.value,
         )
 
+    private val offer = combine(updates.update, install, ::Pair)
+
     val state: StateFlow<SettingsUiState> =
-        combine(settings.choices, folders, servers, updates.update, install) {
+        combine(settings.choices, folders, servers, languages, offer) {
                 choices,
                 folders,
                 servers,
-                update,
-                install ->
+                languages,
+                (update, install) ->
                 fixed.copy(
                     choices = choices,
                     einkOn = choices.einkMode.isOn(einkScreen),
                     folders = folders.size,
                     servers = servers,
+                    languages = languages,
                     update = update,
                     install = install,
                 )
@@ -131,6 +139,12 @@ class SettingsViewModel(
                     settings = container.settings,
                     folders = container.library.folders,
                     servers = container.servers.all,
+                    languages =
+                        container.languages.states.map { states ->
+                            installedOf(container.languages.offered, states.orEmpty()).map {
+                                it.name
+                            }
+                        },
                     updates = container.updates,
                     einkScreen = container.einkScreen,
                     dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,

@@ -64,6 +64,7 @@ import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.LicencesScreen
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.SettingsRoute
+import io.github.frankgrobbelaar.kendai.ui.settings.TextRecognitionRoute
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.updates.newVersion
 import kotlinx.serialization.Serializable
@@ -79,6 +80,9 @@ import kotlinx.serialization.Serializable
 
 /** Settings › Library folders: the folders the library holds. */
 @Serializable data object LibraryFolders : NavKey
+
+/** Settings › Text recognition: the languages Clean up reads text in, downloaded when asked. */
+@Serializable data object TextRecognitionPage : NavKey
 
 /** Settings › Licences: the open-source work kendai is built with. */
 @Serializable data object Licences : NavKey
@@ -359,6 +363,7 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
                     history.open(ServerFormPage(it.kind, it.id), from = SettingsHome)
                 },
                 onAddServer = { history.open(AddServerPage, from = SettingsHome) },
+                onTextRecognition = { history.open(TextRecognitionPage, from = SettingsHome) },
                 onLicences = { history.open(Licences, from = SettingsHome) },
             )
         }
@@ -371,6 +376,9 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
                 onBack = { history.leave(LibraryFolders) },
                 onAddOn = { history.open(ChooseServerFolders(it), from = LibraryFolders) },
             )
+        }
+        entry<TextRecognitionPage>(keyIn) {
+            TextRecognitionRoute(onBack = { history.leave(TextRecognitionPage) })
         }
         entry<Licences>(keyIn) { LicencesScreen(onBack = { history.leave(Licences) }) }
     }

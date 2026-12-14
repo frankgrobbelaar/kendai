@@ -5,6 +5,13 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Clean up: Recognise text.
+
+- Settings › Text recognition lists the languages Clean up can recognise text in: English, the
+  major European languages, Japanese, Chinese, Korean and more. Each is a small download, 1 to 8
+  MB, fetched from Tesseract's repository on GitHub only when you ask, with how far it's got and
+  Cancel, and checked before it's kept. It stays until you remove it.
+
 ## 0.18.0 - 2026-12-14
 
 Clean up: Shrink.

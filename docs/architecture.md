@@ -1554,7 +1554,12 @@ language data from its repository on GitHub when the user asks for a language, a
   run one at a time, first in, first out, so a language would wait behind the Clean up that needs
   it, and they're about books, with a save at the end; a language is one small file, fetched while
   the user waits on the screen that asked, as an update's APK is. Language downloads and updates
-  share `httpGet`, each naming only kendai in its User-Agent.
+  share `httpGet`, each naming only kendai in its User-Agent. Settings › Text recognition
+  (`ui/settings/TextRecognitionScreen`), as on the design's board 11.4, lists those installed,
+  each with Remove, as the board's tick would leave no way to take one off, then the rest, the
+  device's own language first and three until More languages, though one downloading or failed is
+  always listed; each says its size, then how far it's got, with Cancel. Settings' Languages row
+  names those installed.
 - **The pages** (`PageSource`): a PDF's are drawn through PDFium, on white, at the resolution they
   were scanned at: the size of the picture filling the page, read from its dictionary with PDFBox,
   its scratch files beside the new book, so nothing is decoded, kept between 150 and 400 dpi; 300

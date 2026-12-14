@@ -23,6 +23,9 @@ object KendaiIcons {
     /** Keep offline, drawn as the Jobs tab is: an arrow down onto the phone. */
     val KeepOffline: ImageVector by lazy { line("keep-offline", DOWN) }
 
+    /** Download, as a language for reading text is: the same arrow down onto the phone. */
+    val Download: ImageVector by lazy { line("download", DOWN) }
+
     val Folder: ImageVector by lazy {
         line(
             "folder",

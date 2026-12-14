@@ -275,6 +275,26 @@ class KendaiAppTest {
 
     @Test
     @Config(qualifiers = "w360dp-h780dp")
+    fun `Settings opens the languages for reading text, with none downloaded until asked`() {
+        compose.setContent { KendaiTheme { KendaiApp() } }
+        place("Settings").performClick()
+
+        compose.onNodeWithText("None").performScrollTo().assertExists()
+        compose.onNodeWithText("Languages").performScrollTo().performClick()
+
+        compose.waitUntil {
+            compose
+                .onAllNodesWithContentDescription("Download English, 4.1 MB")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        compose.onNodeWithText("Text recognition").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("E-ink mode").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
     fun `Not now puts Home's offer of a server away for good`() {
         val app = RuntimeEnvironment.getApplication() as TestKendaiApplication
         runBlocking { app.container.library.addFolders(listOf("${app.root}/Books")) }

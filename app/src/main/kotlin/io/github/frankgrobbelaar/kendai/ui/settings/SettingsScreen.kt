@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,7 @@ fun SettingsRoute(
     onLibraryFolders: () -> Unit,
     onServer: (Server) -> Unit,
     onAddServer: () -> Unit,
+    onTextRecognition: () -> Unit,
     onLicences: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
@@ -66,6 +68,7 @@ fun SettingsRoute(
                 onLibraryFolders = onLibraryFolders,
                 onServer = onServer,
                 onAddServer = onAddServer,
+                onTextRecognition = onTextRecognition,
                 onCheckUpdates = viewModel::setCheckUpdates,
                 onCheckNow = viewModel::checkNow,
                 onDownload = viewModel::downloadAndInstall,
@@ -87,6 +90,7 @@ class SettingsActions(
     val onLibraryFolders: () -> Unit,
     val onServer: (Server) -> Unit,
     val onAddServer: () -> Unit,
+    val onTextRecognition: () -> Unit,
     val onCheckUpdates: (Boolean) -> Unit,
     val onCheckNow: () -> Unit,
     val onDownload: () -> Unit,
@@ -96,8 +100,9 @@ class SettingsActions(
 )
 
 /**
- * Settings: how kendai looks, how books are read, the library's folders, its servers, and About,
- * with its version, updates and licences. More sections join as their features land.
+ * Settings: how kendai looks, how books are read, the library's folders, its servers, the languages
+ * Clean up reads text in, and About, with its version, updates and licences. More sections join as
+ * their features land.
  */
 @Composable
 fun SettingsScreen(
@@ -137,6 +142,12 @@ fun SettingsScreen(
         )
         Overline(stringResource(R.string.settings_servers), SECTION)
         Servers(state.servers, onServer = actions.onServer, onAdd = actions.onAddServer)
+        Overline(stringResource(R.string.settings_text_recognition), SECTION)
+        LinkSetting(
+            label = stringResource(R.string.settings_languages),
+            value = languagesValue(state.languages),
+            onClick = actions.onTextRecognition,
+        )
         Overline(stringResource(R.string.settings_about), SECTION)
         About(state, actions)
     }
@@ -241,6 +252,16 @@ private fun VersionSetting(
         )
     }
 }
+
+/** The languages installed for reading text, by name, or how many when they're more than two. */
+@Composable
+private fun languagesValue(names: List<String>): String =
+    when (names.size) {
+        0 -> stringResource(R.string.settings_languages_none)
+        1,
+        2 -> names.joinToString(", ")
+        else -> pluralStringResource(R.plurals.settings_languages_count, names.size, names.size)
+    }
 
 /** Where updates stand, in a line. */
 @Composable

@@ -58,6 +58,7 @@ class SettingsViewModelTest {
             settings = store,
             folders = flowOf(listOf("/storage/emulated/0/Books", "/storage/emulated/0/Download")),
             servers = flowOf(listOf(NAS, SEEDBOX)),
+            languages = flowOf(listOf("English", "German")),
             updates =
                 Updates(
                     installed = "0.1.0",
@@ -107,6 +108,16 @@ class SettingsViewModelTest {
         val state = settings.state.first { it.servers.isNotEmpty() }
 
         assertEquals(listOf(NAS, SEEDBOX), state.servers)
+    }
+
+    @Test
+    fun `the languages installed for reading text are named`() = runTest {
+        val settings = viewModel()
+        backgroundScope.launch { settings.state.collect {} }
+
+        val state = settings.state.first { it.languages.isNotEmpty() }
+
+        assertEquals(listOf("English", "German"), state.languages)
     }
 
     @Test
