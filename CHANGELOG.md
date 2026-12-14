@@ -5,6 +5,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- A book saved by Clean up or a conversion, as a new file or in place of the original, keeps the
+  original's groups, as it keeps its place, bookmarks and highlights.
+
 ## 0.21.0 - 2026-12-14
 
 Clean up: comics to CBZ, and guides to UTF-8.

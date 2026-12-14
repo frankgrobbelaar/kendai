@@ -144,8 +144,8 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
    likeliest first and a preview in the one chosen, written again with its lines as they were, so
    the place and bookmarks carry over by line; see [architecture.md](architecture.md#clean-up).
 
-A book on a server is cleaned up once a job can write to a server, and keeping a book's groups
-waits for Organise; both are under Left for later.
+A book on a server is cleaned up once a job can write to a server, under Left for later. A saved
+book keeps its original's groups since Organise's first slice.
 
 Done: the first slice, scans and comics, in 0.17.0. Clean up is in the actions sheet for one PDF or
 comic on the device; the steps the design has no board for, turning, moving and removing pages, are
@@ -188,9 +188,6 @@ step follow the form and the pages grid.
   need fetching first, and the save sheet can't save next to it or in its place. They come once a
   job can read from and write to a server; saving a server's book cleaned up to the device could
   come sooner.
-- **A cleaned-up book's groups** come with Organise, which brings groups: the job's shelf, in
-  `AppContainer`, carries a saved file's place, bookmarks and highlights over, and its groups will
-  go the same way.
 - **Clean up, the small things**, from slice 1. A paused job starts again from its first page.
   Pages are turned, moved a place at a time and removed with tools, not dragged; the crop can't be
   moved by hand, and a page's fixes can't differ from the rest. A PDF with text whose pages are

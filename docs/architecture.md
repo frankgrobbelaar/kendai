@@ -703,9 +703,10 @@ second `FetchedBooks`), until the user frees its room.
   as a short last page, such as a slide's, never reaches the middle (`PageColumn.rowBeingRead`).
   Starting again is a jump, so Back returns to the end, and it isn't offered again until the book
   is opened again.
-- **After converting:** a converted book that's saved takes its original's place, bookmarks and
-  highlights with it, so the new file opens where the old one was left (`Places.carryOver`,
-  `Marks.carryOver`). A PDF's place is a page, which its EPUB doesn't have, so the EPUB opens as far
+- **After converting:** a converted book that's saved takes its original's place, bookmarks,
+  highlights and groups with it, so the new file opens where the old one was left, on the same
+  shelves (`Places.carryOver`, `Marks.carryOver`, `Groups.carryOver`). The original keeps them
+  too, as a copy of it can still be somewhere else. A PDF's place is a page, which its EPUB doesn't have, so the EPUB opens as far
   through the book as the top of the screen was (`Locator.startProgression`), and its bookmarks
   are placed the same way. A comic converted to a CBZ has the same pages, one for one, so it keeps
   its page layout too, as a book whose details alone were written does (`samePages`), and a guide
@@ -720,17 +721,20 @@ second `FetchedBooks`), until the user frees its room.
   highlight goes with its words to the first page made from theirs that has them, drawn where they
   went, its boxes turned, levelled and cropped as the page was; one whose words the crop cut away
   keeps its words and note, on the first page made from theirs, but isn't drawn. A highlight on a
-  page left out stays behind with the original. Groups will go along too, once Organise brings
-  them.
+  page left out stays behind with the original. The book goes into its original's groups too, as
+  a converted book does.
 
 ## The library
 
 - **Room** holds the books (fingerprint, details, kind, whether there's a cover, and a plain-text
   guide's first lines), their copies (path, the library folder it was found in, size and modified
-  time), the library's folders, each book's place and whether it scrolls, and its bookmarks and
-  highlights. Statuses, favourites, hidden books and folders, groups and edited details join as
-  their iterations land. Each version of the schema is kept in `app/schemas`, so later ones can be
-  migrated to.
+  time), the library's folders, each book's place and whether it scrolls, its bookmarks and
+  highlights, and the user's groups with the books in each, by fingerprint (`Groups.kt`). Version 8
+  brought the groups, migrated to from 0.21.0's version 7 by Room's automatic migration, which
+  adds their two tables. Statuses, favourites, hidden books and folders and edited details join as
+  their slices and iterations land. Each version of the schema is kept in `app/schemas`, so later
+  ones can be migrated to; the migration from 0.21.0's is tested on a database made as it was
+  (`LibraryDatabaseTest`).
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
   when the list is pulled down, skipping hidden folders and the storage's `Android` folder, and
   going at most 32 folders deep. A link can lead back up to a folder it's in, so a walk keeps the

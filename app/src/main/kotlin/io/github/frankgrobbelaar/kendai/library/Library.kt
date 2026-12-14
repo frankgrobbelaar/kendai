@@ -78,6 +78,9 @@ class Library(
 
     val recentlyAdded: Flow<List<ShelvedBook>> = dao.recentlyAdded(RECENT)
 
+    /** Every book in the library, each once, with where it was left if it was opened. */
+    val books: Flow<List<LibraryBook>> = dao.books()
+
     val shelved: Flow<List<ShelvedBook>> = dao.shelved()
 
     private val state = MutableStateFlow(Looks())

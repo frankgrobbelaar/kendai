@@ -34,6 +34,7 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
+import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Marks
@@ -85,6 +86,8 @@ class AppContainer(
     val einkScreen: Boolean,
     val storageAccess: StorageAccess,
     val library: Library,
+    /** The user's own groups of books. */
+    val groups: Groups,
     val suggestions: FolderSuggestions,
     val opener: BookOpener,
     /** Opens plain-text guides, for the guide reader. */
@@ -161,6 +164,7 @@ fun deviceContainer(application: Application): AppContainer {
             storageRoot = root,
             openPdfs = openPdfs,
         )
+    val groups = Groups(database.groups())
     val offline = offlineBooks(application, locations, scope)
     // Kept in kendai's own files.
     val languages = Languages(File(application.filesDir, "tesseract"), scope)
@@ -170,6 +174,7 @@ fun deviceContainer(application: Application): AppContainer {
         einkScreen = EinkScreen.detect(),
         storageAccess = DeviceStorageAccess,
         library = library,
+        groups = groups,
         suggestions = FolderSuggestions(files, root),
         opener = opener,
         guides = Guides(File(application.cacheDir, "guides")),
@@ -179,7 +184,7 @@ fun deviceContainer(application: Application): AppContainer {
         updates = Updates(version, application.cacheDir, settings, scope),
         languages = languages,
         webViews = OfflineWebViews(),
-        jobs = jobsFor(application, lasting, places, marks, library, offline, languages),
+        jobs = jobsFor(application, lasting, places, marks, groups, library, offline, languages),
         readAloud = ReadAloud(application, settings, scope),
         openPdfs = openPdfs,
         locations = locations,
@@ -269,6 +274,7 @@ private fun jobsFor(
     scope: CoroutineScope,
     places: Places,
     marks: Marks,
+    groups: Groups,
     library: Library,
     offline: FetchedBooks,
     languages: Languages,
@@ -277,8 +283,8 @@ private fun jobsFor(
         scope = scope,
         folder = File(application.filesDir, "jobs"),
         converter = BookConverter(),
-        // A saved book takes its original's place, bookmarks and highlights with it, and the
-        // library finds it. Organise will carry its groups over here too.
+        // A saved book takes its original's place, bookmarks, highlights and groups with it, and
+        // the library finds it.
         shelf = { book, file, move ->
             val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
             places.carryOver(
@@ -288,6 +294,7 @@ private fun jobsFor(
                 samePages = samePages(BookFormat.of(book.path), BookFormat.of(file.name)),
             )
             marks.carryOver(from = book.fingerprint, to = fingerprint, move = move)
+            groups.carryOver(from = book.fingerprint, to = fingerprint)
             library.lookSoon()
         },
         offline = offline,

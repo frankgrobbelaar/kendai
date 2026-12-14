@@ -103,6 +103,25 @@ data class FolderEntity(@PrimaryKey val path: String, val addedAt: Long)
 /** A book, with where one of its files is. */
 data class ShelvedBook(@Embedded val book: BookEntity, val path: String)
 
+/**
+ * A book in the library, with where one of its files is, and where it was left if it was opened.
+ */
+data class LibraryBook(
+    @Embedded val book: BookEntity,
+    val path: String,
+    /** Readium's locator for its place, as JSON, or null if it's never been opened. */
+    val locator: String?,
+    /** How far through the book its place is, from 0 to 1, or null if it's never been opened. */
+    val progression: Double?,
+    /**
+     * When its place was saved, in milliseconds since the epoch, or null if it's never been opened.
+     */
+    val readAt: Long?,
+) {
+    val shelved: ShelvedBook
+        get() = ShelvedBook(book, path)
+}
+
 /** Unicode's last character, which sorts after any a path holds. */
 private const val PAST_ANY = "\uDBFF\uDFFF"
 
@@ -202,6 +221,17 @@ abstract class LibraryDao {
     )
     abstract fun recentlyAdded(limit: Int): Flow<List<ShelvedBook>>
 
+    /**
+     * Every book in the library's folders, each once, with one of its files and where it was left.
+     */
+    @Query(
+        "SELECT b.*, MIN(c.path) AS path, p.locator AS locator, p.progression AS progression, " +
+            "p.savedAt AS readAt FROM copies c " +
+            "JOIN books b ON b.fingerprint = c.fingerprint JOIN folders f ON f.path = c.folder " +
+            "LEFT JOIN places p ON p.fingerprint = b.fingerprint GROUP BY b.fingerprint"
+    )
+    abstract fun books(): Flow<List<LibraryBook>>
+
     /** Every file of every book, for the folder view. */
     @Query("SELECT b.*, c.path AS path FROM copies c JOIN books b ON b.fingerprint = c.fingerprint")
     abstract fun shelved(): Flow<List<ShelvedBook>>
@@ -218,8 +248,10 @@ abstract class LibraryDao {
             PageLayoutEntity::class,
             BookmarkEntity::class,
             HighlightEntity::class,
+            GroupEntity::class,
+            GroupBookEntity::class,
         ],
-    version = 7,
+    version = 8,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
@@ -234,6 +266,8 @@ abstract class LibraryDao {
             AutoMigration(from = 5, to = 6),
             // 7: whether a book's details were read only in part, on a server.
             AutoMigration(from = 6, to = 7),
+            // 8: the user's groups, and the books in each.
+            AutoMigration(from = 7, to = 8),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -242,6 +276,8 @@ abstract class LibraryDatabase : RoomDatabase() {
     abstract fun places(): PlacesDao
 
     abstract fun marks(): MarksDao
+
+    abstract fun groups(): GroupsDao
 
     /**
      * Kendai used to know Kindle books only by their files' names: they're forgotten, so the next

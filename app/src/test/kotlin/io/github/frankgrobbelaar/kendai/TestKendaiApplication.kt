@@ -13,6 +13,7 @@ import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
+import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Marks
@@ -75,6 +76,7 @@ class TestKendaiApplication : KendaiApplication() {
                     scope = scope,
                     storageRoot = root,
                 ),
+            groups = Groups(database.groups()),
             suggestions = FolderSuggestions(DeviceFileSystem(), root),
             opener = BookOpener(this),
             guides = Guides(File(cacheDir, "guides")),
