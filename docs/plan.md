@@ -67,7 +67,9 @@ book says, and are read aloud with the book turning to follow the voice.
 ## Everything else
 
 On 2026-12-09 the owner asked for everything kendai still lacks ("All of these need to be done for
-kendai"), starting with the reading tools. The order from there:
+kendai"), starting with the reading tools. On 2026-12-13 they asked whether kendai could improve a
+poor file's quality yet, then to build that now ("Yes do what we need"), so Clean up moved ahead of
+Organise, once the server fixes have gone back to tansu. The order from there:
 
 1. **Reading tools**, the rest of iteration 7, in slices:
    1. Bookmarks, and Back after a jump.
@@ -91,13 +93,39 @@ kendai"), starting with the reading tools. The order from there:
    Done: the first three in 0.15.0, then the fourth: Keep offline in the actions sheet, for one
    book or many, downloading them as jobs that carry on where they stopped, and a server out of
    reach saying why on its tab, over its books kept offline, in 0.16.0.
-5. **Organise**, iteration 9, with Continue reading on Home.
-6. **Manage books**, iteration 10.
-7. **Sync**, iteration 12.
-8. **Clean up**, the rest of iteration 14.
-9. **Tablets and e-ink**, iteration 13, then **polish**, iteration 15.
+5. **Copying the server fixes over to tansu**, whose SMB and SFTP code kendai's came from: work done
+   in tansu's own repository.
+6. **Clean up**, the rest of iteration 14, in the slices below.
+7. **Organise**, iteration 9, with Continue reading on Home.
+8. **Manage books**, iteration 10.
+9. **Sync**, iteration 12.
+10. **Tablets and e-ink**, iteration 13.
+11. **Polish**, iteration 15.
 
 EPUB to AZW3 stays on hold, as above.
+
+Clean up comes in slices, each released on its own, the fixes the owner asked about first:
+
+1. **Scans and comics.** The fixes a scanned PDF's or a comic's pages need: straighten, crop borders
+   and margins, whiten the paper and take out shadows, sharpen and take out specks, black and white,
+   rotate, reorder and remove pages, leave out blank pages, and split two-page scans. Any page can
+   be previewed before and after, as the design's board draws it. It runs as a job and is saved
+   with the save sheet, as a new file or in place of the original: a PDF written with PDFBox, a
+   comic zipped again as a CBZ. The new file keeps the place, bookmarks and highlights, each on the
+   page it went to. The fixes are kendai's own Kotlin, from textbook methods (Otsu's threshold,
+   projection-profile deskew, unsharp masking), as OpenCV's Android library would add 137 MB to a
+   42 MB APK; see [architecture.md](architecture.md#clean-up).
+2. **Shrink:** oversized scans recompressed at a sensible resolution.
+3. **Recognise text:** Tesseract adds an invisible text layer to a scan, so search, selection,
+   highlights and read-aloud work on it. A language's data comes from the tesseract-ocr repository
+   on GitHub only when the user picks it, saying how big it is and how far it's got, and stays in
+   kendai's own files until it's removed in Settings › Text recognition.
+4. **Details:** the title, author, series and cover written into the file, for EPUB, PDF, FB2 and
+   CBZ, the formats where that's sound.
+5. **The rest of converting:** CBR to CBZ, and garbled text guides to UTF-8.
+
+A book on a server is cleaned up once a job can write to a server, and keeping a book's groups
+waits for Organise; both are under Left for later.
 
 ## Left for later
 
@@ -129,8 +157,14 @@ EPUB to AZW3 stays on hold, as above.
   card walks up the folders it hides; a local error, such as the phone's storage failing, passes a
   book over rather than stopping the job; and the journal saves its enums by name, so renaming one
   loses the jobs that use it.
-- **Converting and moving a server's books.** Iteration 8 hides them for books on a server; they
-  come once a job can read from and write to a server.
+- **Converting, cleaning up and moving a server's books.** Iteration 8 hides converting for books
+  on a server, and Clean up is offered only for books on the device too: a server's book would
+  need fetching first, and the save sheet can't save next to it or in its place. They come once a
+  job can read from and write to a server; saving a server's book cleaned up to the device could
+  come sooner.
+- **A cleaned-up book's groups** come with Organise, which brings groups: the job's shelf, in
+  `AppContainer`, carries a saved file's place, bookmarks and highlights over, and its groups will
+  go the same way.
 - **Undo** after removing a library folder, with the Kit's snackbar, when Manage books brings Undo
   in iteration 10. Adding the folder again brings its books back meanwhile.
 - **E-ink, the rest of the way:** Material's own motion (the sheets rising, pull to refresh)
