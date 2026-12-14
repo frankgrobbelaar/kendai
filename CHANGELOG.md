@@ -10,10 +10,12 @@ Clean up: Shrink.
 - Shrink, under Text and size in Clean up, saves a book's oversized pages smaller. It starts on
   for scans and comics, and off for a PDF with text. A comic's page with more pixels than the
   largest screens show across it, 2,400, is scaled down to that, at its own quality; every other
-  page keeps its picture as it was, as does a page that wouldn't come out smaller.
+  page keeps its picture as it was, as does a page that wouldn't come out smaller. A comic's page
+  with only a little colour, as a small logo is, keeps it.
 - With Shrink, a PDF whose pages aren't drawn again, as a PDF with text's aren't, keeps its text,
   links and outline, and only its pictures with more pixels than 300 dpi gives them where they're
-  drawn are scaled down to that and saved again; the rest keep their bytes.
+  drawn are scaled down to that and saved again, keeping their ICC profiles and any colour, however
+  little; the rest keep their bytes.
 - With Shrink, a scan whose pages are drawn again is drawn at no more than 300 dpi, as many pixels
   as the largest screens show across a page, and its pictures are saved at quality 75 rather than
   85.

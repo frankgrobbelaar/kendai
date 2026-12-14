@@ -1521,7 +1521,9 @@ language data from its repository on GitHub when the user asks for a language, a
   A4 page's at 300 dpi. A device that gives kendai less memory, as an e-ink reader can, gets fewer
   (`mostPixelsFor`): a colour page takes about 8 bytes a pixel as it's fixed, kept to a third of
   ActivityManager's `memoryClass`. A comic's pictures are decoded as they are, scaled down to that
-  most if they're bigger, and taken as 10 inches tall. The fixes' sizes, such as a speck's, go by
+  most if they're bigger, and taken as 10 inches tall. A page drawn goes grey to save memory if
+  hardly any of it is coloured, as a scan on yellowed paper is; a comic's only if none of it is,
+  so a small logo keeps its colour. The fixes' sizes, such as a speck's, go by
   the resolution. The job lets go of a page as drawn once it's turned, and of the page once its
   pieces are fixed, before they're saved.
 - **The screen** (`ui/cleanup/`), as on the design's Clean up boards, opens the book's pages itself,
@@ -1579,7 +1581,7 @@ language data from its repository on GitHub when the user asks for a language, a
     isn't read: each picture's size where it's drawn largest says how many pixels 300 dpi gives
     it. One with more is scaled down to that, decoded by Android if it's a JPEG, at half its size
     or less where that still gives enough, or by PDFBox, and saved again in its place: a fax if it was black and
-    white, or a JPEG, grey if it is, at 75 or its own quality if that's lower. One that wouldn't
+    white, or a JPEG at 75 or its own quality if that's lower, grey only if it was grey or every pixel is, so a signature or an icon keeps its colour, and with its ICC profile, if it has one, and as many components, so its colours stay as they were. One that wouldn't
     come out smaller keeps its bytes, and so does any picture saving it again could change the
     look of: a mask, a picture with a see-through part, colours other than grey or red, green and
     blue (a JPEG's ICC profile can say those), or JPEG 2000 or JBIG2, which neither can decode. A

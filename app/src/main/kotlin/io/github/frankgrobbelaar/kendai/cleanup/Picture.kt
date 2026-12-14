@@ -47,17 +47,27 @@ class Picture(val planes: List<Plane>) {
      * whitened paper, that leaves paper that had yellowed grey, as a page in black ink on it is.
      */
     fun plain(): Picture {
-        if (grey) return this
+        val most = (width.toLong() * height * COLOURED).toLong()
+        return if (grey || coloured(most) > most) this else Picture(listOf(luminance()))
+    }
+
+    /**
+     * This picture, or one of how light it is alone if none of its pixels is coloured: for one
+     * whose few coloured pixels may matter, as a signature's, an icon's or a logo's do.
+     */
+    fun neutral(): Picture = if (grey || coloured(0) > 0) this else Picture(listOf(luminance()))
+
+    /** How many of its pixels are coloured, counting no further than one past [most]. */
+    private fun coloured(most: Long): Long {
         val (red, green, blue) = planes
         var coloured = 0L
         for (i in red.levels.indices) {
             val r = red.levels[i].toInt() and BYTE
             val g = green.levels[i].toInt() and BYTE
             val b = blue.levels[i].toInt() and BYTE
-            if (maxOf(abs(r - g), abs(g - b), abs(r - b)) > TINT) coloured++
+            if (maxOf(abs(r - g), abs(g - b), abs(r - b)) > TINT && ++coloured > most) break
         }
-        return if (coloured > width.toLong() * height * COLOURED) this
-        else Picture(listOf(luminance()))
+        return coloured
     }
 
     /** Row [y] as Android's colours, 0xFFRRGGBB, into [row]. */
@@ -75,9 +85,14 @@ class Picture(val planes: List<Plane>) {
         /**
          * The picture [width] by [height] pixels whose [rows] are given one at a time as Android's
          * colours, 0xAARRGGBB, over white where they're see-through: grey if hardly any pixel is
-         * coloured, as [plain] says.
+         * coloured, as [plain] says, or only if none is, as [neutral] says, to keep [faintColour].
          */
-        fun of(width: Int, height: Int, rows: (y: Int, into: IntArray) -> Unit): Picture {
+        fun of(
+            width: Int,
+            height: Int,
+            faintColour: Boolean = false,
+            rows: (y: Int, into: IntArray) -> Unit,
+        ): Picture {
             val planes = List(COLOURS) { Plane(width, height) }
             val row = IntArray(width)
             for (y in 0 until height) {
@@ -91,7 +106,7 @@ class Picture(val planes: List<Plane>) {
                     planes[2].levels[i] = onWhite(argb and BYTE, alpha).toByte()
                 }
             }
-            return Picture(planes).plain()
+            return Picture(planes).let { if (faintColour) it.neutral() else it.plain() }
         }
 
         /** [level] of a colour [alpha] opaque, over white. */

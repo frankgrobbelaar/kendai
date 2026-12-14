@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import com.tom_roush.pdfbox.cos.COSArray
 import com.tom_roush.pdfbox.cos.COSDictionary
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -28,6 +29,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import java.io.File
+import kotlin.math.abs
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -394,26 +396,48 @@ class CleanPdfTest {
      * A letter-size PDF of one page, with a line of text and these grey [pictures], deflated, each
      * drawn an inch wide.
      */
-    private fun picturesPdf(vararg pictures: Pair<String, Plane>): File {
+    private fun picturesPdf(vararg pictures: Pair<String, Plane>): File =
+        pdfOf(
+            *pictures
+                .map { (name, plane) ->
+                    name to
+                        { document: PDDocument ->
+                            flateImage(document, plane.levels, plane, PDDeviceGray.INSTANCE)
+                        }
+                }
+                .toTypedArray()
+        )
+
+    /** [levels], deflated, as a picture as big as [size] in [colours]. */
+    private fun flateImage(
+        document: PDDocument,
+        levels: ByteArray,
+        size: Plane,
+        colours: com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace,
+    ): PDImageXObject {
+        val deflated = java.io.ByteArrayOutputStream()
+        java.util.zip.DeflaterOutputStream(deflated).use { it.write(levels) }
+        return PDImageXObject(
+            document,
+            deflated.toByteArray().inputStream(),
+            COSName.FLATE_DECODE,
+            size.width,
+            size.height,
+            8,
+            colours,
+        )
+    }
+
+    /** A letter-size PDF of one page with a line of text and [pictures], each an inch wide. */
+    private fun pdfOf(vararg pictures: Pair<String, (PDDocument) -> PDImageXObject>): File {
         val file = File(folder.root, "pictures.pdf")
         PDDocument().use { document ->
             val page = PDPage(PDRectangle.LETTER)
             document.addPage(page)
             val resources = com.tom_roush.pdfbox.pdmodel.PDResources()
             val drawing = StringBuilder()
-            pictures.forEachIndexed { i, (name, plane) ->
-                val deflated = java.io.ByteArrayOutputStream()
-                java.util.zip.DeflaterOutputStream(deflated).use { it.write(plane.levels) }
-                val image =
-                    PDImageXObject(
-                        document,
-                        deflated.toByteArray().inputStream(),
-                        COSName.FLATE_DECODE,
-                        plane.width,
-                        plane.height,
-                        8,
-                        PDDeviceGray.INSTANCE,
-                    )
+            pictures.forEachIndexed { i, (name, made) ->
+                val image = made(document)
                 resources.put(COSName.getPDFName(name), image)
                 drawing.append("q 72 0 0 72 ${72 + 100 * i} 600 cm /$name Do Q ")
             }
@@ -447,6 +471,84 @@ class CleanPdfTest {
             val image = resources.getXObject(COSName.getPDFName(name)) as PDImageXObject
             image.cosObject.createRawInputStream().use { it.readBytes() }
         }
+
+    @Test
+    fun `Shrink keeps a picture's ICC profile`() {
+        // A photo in colour, as a JPEG with an ICC profile of red, green and blue.
+        val random = kotlin.random.Random(6)
+        val photo =
+            jpegOf(Picture(List(3) { Plane(600, 600).apply { random.nextBytes(levels) } }), 95)
+        val source =
+            pdfOf(
+                "Photo" to
+                    { document ->
+                        val image =
+                            PDImageXObject(
+                                document,
+                                photo.inputStream(),
+                                COSName.DCT_DECODE,
+                                600,
+                                600,
+                                8,
+                                PDDeviceRGB.INSTANCE,
+                            )
+                        val profile =
+                            document.document.createCOSStream().apply { setInt(COSName.N, 3) }
+                        val colours =
+                            COSArray().apply {
+                                add(COSName.ICCBASED)
+                                add(profile)
+                            }
+                        image.apply { cosObject.setItem(COSName.COLORSPACE, colours) }
+                    }
+            )
+
+        PdfRearranger.rearrange(source, listOf(KeptPage(0)), to, folder.newFolder(), shrink = true)
+
+        PDDocument.load(to).use { document ->
+            val resources = document.getPage(0).resources
+            val shrunk = resources.getXObject(COSName.getPDFName("Photo")) as PDImageXObject
+            assertEquals(300, shrunk.width)
+            val colours = shrunk.cosObject.getDictionaryObject(COSName.COLORSPACE)
+            assertEquals(COSName.ICCBASED, (colours as COSArray).getObject(0))
+        }
+    }
+
+    @Test
+    fun `Shrink keeps a picture's few coloured pixels in colour`() {
+        // A grey scan with a small blue signature, a ninth of a percent of it.
+        val grey = ByteArray(600 * 600).also(kotlin.random.Random(7)::nextBytes)
+        val rgb =
+            ByteArray(600 * 600 * 3) { i ->
+                val pixel = i / 3
+                val signature = pixel / 600 in 290 until 310 && pixel % 600 in 290 until 310
+                if (signature) (if (i % 3 == 2) 230 else 20).toByte() else grey[pixel]
+            }
+        val source =
+            pdfOf("Signed" to { flateImage(it, rgb, Plane(600, 600), PDDeviceRGB.INSTANCE) })
+
+        PdfRearranger.rearrange(source, listOf(KeptPage(0)), to, folder.newFolder(), shrink = true)
+
+        PDDocument.load(to).use { document ->
+            val resources = document.getPage(0).resources
+            val signed = resources.getXObject(COSName.getPDFName("Signed")) as PDImageXObject
+            assertEquals(300, signed.width)
+            assertEquals(
+                COSName.DEVICERGB,
+                signed.cosObject.getDictionaryObject(COSName.COLORSPACE),
+            )
+            val jpeg = signed.cosObject.createRawInputStream().use { it.readBytes() }
+            val pixel =
+                android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+                    .getPixel(150, 150)
+            // Coloured still. Its hue isn't checked: PDFBox's Android port fills its bitmaps a byte
+            // at a time, which Robolectric reads in another order than a phone does.
+            assertTrue(
+                "Signature ${Integer.toHexString(pixel)}",
+                abs((pixel and 0xFF) - (pixel shr 16 and 0xFF)) > 100,
+            )
+        }
+    }
 
     /** Where [plane]'s black pixels are. */
     private fun blackOf(plane: Plane): List<Pair<Int, Int>> =

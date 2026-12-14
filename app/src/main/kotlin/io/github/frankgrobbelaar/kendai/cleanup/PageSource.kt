@@ -321,7 +321,11 @@ internal class ComicPageSource(
                     ?: throw ConvertException(ConvertFailure.Damaged)
             try {
                 // A comic doesn't say how big its pages are on paper; most are about 10 inches.
-                DrawnPage(bitmap.toPicture(), maxOf(bitmap.width, bitmap.height) / COMIC_INCHES)
+                // A comic's few coloured pixels, a logo's or a title's, stay coloured.
+                DrawnPage(
+                    bitmap.toPicture(faintColour = true),
+                    maxOf(bitmap.width, bitmap.height) / COMIC_INCHES,
+                )
             } finally {
                 bitmap.recycle()
             }
@@ -406,9 +410,12 @@ private const val MEGABYTE = 1024L * 1024
 private const val HEAP_SHARE = 3
 private const val BYTES_PER_PIXEL = 8
 
-/** The picture this bitmap holds, read a row at a time. */
-internal fun Bitmap.toPicture(): Picture =
-    Picture.of(width, height) { y, row -> getPixels(row, 0, width, 0, y, width, 1) }
+/**
+ * The picture this bitmap holds, read a row at a time: grey if hardly any of it is coloured, as a
+ * scan on yellowed paper is, or only if none of it is, to keep [faintColour].
+ */
+internal fun Bitmap.toPicture(faintColour: Boolean = false): Picture =
+    Picture.of(width, height, faintColour) { y, row -> getPixels(row, 0, width, 0, y, width, 1) }
 
 /** A bitmap of this picture, written a row at a time. */
 internal fun Picture.toBitmap(): Bitmap {

@@ -334,6 +334,30 @@ class CleanerTest {
     }
 
     @Test
+    fun `a comic's page drawn again keeps the colour of a small logo`() = runTest {
+        // A page of text on paper, which the crop cuts, with a red logo of 100 pixels in it.
+        val planes = List(3) { Pages.text(600, 800) }
+        Pages.fill(planes[0], 300, 400, 310, 410, 220)
+        Pages.fill(planes[1], 300, 400, 310, 410, 30)
+        Pages.fill(planes[2], 300, 400, 310, 410, 30)
+        val page = Picture(planes).toBitmap()
+        val bytes =
+            ByteArrayOutputStream().also { page.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val source = comic("01.png" to bytes.toByteArray())
+        val to = File(folder.root, "clean.cbz")
+
+        val made = clean(source, Cleanup(Fixes.forComics, listOf(PlannedPage(0))), to)
+
+        assertTrue(!made.single().cut.whole)
+        ZipFile(to).use { zip ->
+            val picture = BitmapFactory.decodeStream(zip.getInputStream(zip.getEntry("0001.png")))
+            val pixels = IntArray(picture.width * picture.height)
+            picture.getPixels(pixels, 0, picture.width, 0, 0, picture.width, picture.height)
+            assertTrue(pixels.any { (it shr 16 and 0xFF) - (it shr 8 and 0xFF) > 100 })
+        }
+    }
+
+    @Test
     fun `a comic's page is drawn to be saved with no more pixels than it may have`() = runTest {
         val source = File(folder.root, "Big.cbz")
         ZipOutputStream(source.outputStream()).use { zip ->

@@ -65,34 +65,45 @@ internal object PdfPictures {
                 // A picture that can't be decoded is left as it is.
                 null
             } ?: return
+        // A few coloured pixels, a signature's or an icon's, keep a picture in colour.
         val picture =
             try {
-                bitmap.toPicture()
+                bitmap.toPicture(faintColour = true)
             } finally {
                 bitmap.recycle()
             }
-        val quality = minOf(SHRUNK_QUALITY, jpeg?.let(Jpeg::qualityOf) ?: SHRUNK_QUALITY)
-        val saved =
-            when {
-                image.bitsPerComponent == 1 &&
-                    stream.getDictionaryObject(COSName.COLORSPACE) == COSName.DEVICEGRAY ->
-                    Saved(fax(picture.luminance()), COSName.CCITTFAX_DECODE, 1, COSName.DEVICEGRAY)
-                picture.grey ->
-                    Saved(
-                        Jpeg.grey(picture.planes[0], quality),
-                        COSName.DCT_DECODE,
-                        Byte.SIZE_BITS,
-                        COSName.DEVICEGRAY,
-                    )
-                else ->
-                    Saved(
-                        jpegOf(picture, quality),
-                        COSName.DCT_DECODE,
-                        Byte.SIZE_BITS,
-                        COSName.DEVICERGB,
-                    )
-            }
+        val saved = savedAgain(image, picture, jpeg?.let(Jpeg::qualityOf))
         if (saved.bytes.size < stream.length) saved.into(stream, picture.width, picture.height)
+    }
+
+    /**
+     * [picture], [image]'s scaled down, as it's saved again: a fax if it was black and white, or a
+     * JPEG at 75 or its [own] quality if that's lower, grey if it was grey or every pixel is. An
+     * ICC profile is kept, and with it the picture's components, so its colours stay as they were.
+     */
+    private fun savedAgain(image: PDImageXObject, picture: Picture, own: Int?): Saved {
+        val space = image.cosObject.getDictionaryObject(COSName.COLORSPACE)
+        val profile = ((space as? COSArray)?.getObject(1) as? COSStream)?.getInt(COSName.N)
+        val quality = minOf(SHRUNK_QUALITY, own ?: SHRUNK_QUALITY)
+        val grey = if (profile != null) profile == 1 else picture.grey
+        return when {
+            image.bitsPerComponent == 1 && space == COSName.DEVICEGRAY ->
+                Saved(fax(picture.luminance()), COSName.CCITTFAX_DECODE, 1, COSName.DEVICEGRAY)
+            grey ->
+                Saved(
+                    Jpeg.grey(picture.luminance(), quality),
+                    COSName.DCT_DECODE,
+                    Byte.SIZE_BITS,
+                    COSName.DEVICEGRAY.takeIf { profile == null },
+                )
+            else ->
+                Saved(
+                    jpegOf(picture, quality),
+                    COSName.DCT_DECODE,
+                    Byte.SIZE_BITS,
+                    COSName.DEVICERGB.takeIf { profile == null },
+                )
+        }
     }
 
     /**
@@ -125,12 +136,15 @@ internal object PdfPictures {
     private fun subsampling(image: PDImageXObject, width: Int, height: Int): Int =
         minOf(image.width / width, image.height / height).coerceAtLeast(1)
 
-    /** A picture saved again: its [bytes], [filter], [bits] a component and [colours]. */
+    /**
+     * A picture saved again: its [bytes], [filter], [bits] a component and [colours], or null to
+     * keep its own.
+     */
     private class Saved(
         val bytes: ByteArray,
         val filter: COSName,
         val bits: Int,
-        val colours: COSName,
+        val colours: COSName?,
     ) {
         /** Puts this in place of what [stream] had, [width] by [height] pixels. */
         fun into(stream: COSStream, width: Int, height: Int) {
@@ -142,7 +156,7 @@ internal object PdfPictures {
             stream.setInt(COSName.WIDTH, width)
             stream.setInt(COSName.HEIGHT, height)
             stream.setInt(COSName.BITS_PER_COMPONENT, bits)
-            stream.setItem(COSName.COLORSPACE, colours)
+            if (colours != null) stream.setItem(COSName.COLORSPACE, colours)
             stream.removeItem(COSName.DL)
         }
     }
