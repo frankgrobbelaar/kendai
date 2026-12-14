@@ -792,6 +792,10 @@
     <string name="clean_up_page_removed">Page %d, removed</string>
     <string name="clean_up_page_blank">Page %d, blank, so it\'s left out</string>
     <string name="clean_up_page_half_blank">Page %d, half blank, so that half is left out</string>
+    <string name="clean_up_and">%1$s, %2$s</string>
+    <string name="clean_up_turned_right">turned right</string>
+    <string name="clean_up_turned_over">turned upside down</string>
+    <string name="clean_up_turned_left">turned left</string>
     <string name="clean_up_removed">Removed</string>
     <string name="clean_up_blank_tag">Blank</string>
     <string name="clean_up_half_blank">Half blank</string>

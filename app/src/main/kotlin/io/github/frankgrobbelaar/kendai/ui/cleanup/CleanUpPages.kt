@@ -109,6 +109,14 @@ internal fun PagesStep(
     }
 }
 
+/** What TalkBack hears of a page turned one, two and three quarter turns clockwise. */
+private val TURNED =
+    listOf(
+        R.string.clean_up_turned_right,
+        R.string.clean_up_turned_over,
+        R.string.clean_up_turned_left,
+    )
+
 /** How a page is left out, wholly or a half of it: as it's removed, or blank. */
 private enum class LeftOut(val tag: Int, val description: Int, val dimmed: Boolean) {
     Removed(R.string.clean_up_removed, R.string.clean_up_page_removed, dimmed = true),
@@ -132,7 +140,10 @@ private fun PageTile(
     val colors = MaterialTheme.colorScheme
     val picture by
         produceState<ImageBitmap?>(null, choice.page, thumbnail) { value = thumbnail(choice.page) }
-    val label = stringResource(leftOut?.description ?: R.string.clean_up_page, choice.page + 1)
+    val page = stringResource(leftOut?.description ?: R.string.clean_up_page, choice.page + 1)
+    // TalkBack is told it's turned, as the picture shows.
+    val turned = TURNED.getOrNull(choice.turns - 1)?.let { stringResource(it) }
+    val label = if (turned == null) page else stringResource(R.string.clean_up_and, page, turned)
     Column(
         modifier =
             modifier

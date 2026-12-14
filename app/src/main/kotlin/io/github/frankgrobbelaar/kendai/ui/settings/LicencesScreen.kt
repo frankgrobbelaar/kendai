@@ -26,8 +26,16 @@ import androidx.core.net.toUri
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 
-/** Something kendai is built with, under its licence, and where to read both. */
-private class Work(val name: String, val licence: String, val url: String)
+/**
+ * Something kendai is built with, under its licence, and where to read both; and the [notice] its
+ * licence asks to be shown with it, if any.
+ */
+private class Work(
+    val name: String,
+    val licence: String,
+    val url: String,
+    val notice: String? = null,
+)
 
 private const val APACHE = "Apache License 2.0"
 private const val MIT = "MIT License"
@@ -57,7 +65,15 @@ private val works =
         Work("Little CMS", MIT, "https://github.com/mm2/Little-CMS"),
         Work("PdfiumAndroidKt", APACHE, "https://github.com/johngray1965/PdfiumAndroidKt"),
         Work("PdfBox-Android", APACHE, "https://github.com/TomRoush/PdfBox-Android"),
-        Work("Apache PDFBox, in PdfBox-Android", APACHE, "https://pdfbox.apache.org"),
+        Work(
+            "Apache PDFBox, in PdfBox-Android",
+            APACHE,
+            "https://pdfbox.apache.org",
+            // As its NOTICE file says.
+            notice =
+                "This product includes software developed at The Apache Software Foundation " +
+                    "(http://www.apache.org/).",
+        ),
         Work("libarchive", BSD_2, "https://github.com/libarchive/libarchive"),
         Work("libarchive for Android", APACHE, "https://github.com/zhanghai/libarchive-android"),
         Work("zlib", "zlib License", "https://zlib.net/zlib_license.html"),
@@ -137,6 +153,13 @@ fun LicencesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    work.notice?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

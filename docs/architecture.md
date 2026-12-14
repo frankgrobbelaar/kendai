@@ -559,7 +559,8 @@ second `FetchedBooks`), until the user frees its room.
   So are what kendai doesn't use: the older reader's comic player, OpenDyslexic and the scripts'
   source maps. Settings
   › Licences lists everything that ships, down to what the native libraries and Readium's scripts
-  bundle (LZ4, Little CMS, Protocol Buffers and a few JavaScript helpers).
+  bundle (LZ4, Little CMS, Protocol Buffers and a few JavaScript helpers), with the notice a
+  licence asks to be shown, as Apache PDFBox's does.
 - **While a book opens,** the reader shows its title, as the library has it, and Back at once
   (`OpeningBook`), over the page being made ready, until Readium has the page on the screen, as its
   controller says. The title stays the library's once the book is open, rather than the one the book

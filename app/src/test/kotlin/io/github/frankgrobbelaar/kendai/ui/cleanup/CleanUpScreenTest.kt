@@ -103,11 +103,20 @@ class CleanUpScreenTest {
 
         compose.onNodeWithText("64 of 64 pages kept").assertExists()
         compose.onNodeWithContentDescription("Page 2").performClick()
+        compose.onNodeWithContentDescription("Page 1, turned right").assertDoesNotExist()
         compose.onNodeWithText("Turn right").performClick()
         compose.onNodeWithText("Earlier").performClick()
         compose.onNodeWithText("Remove").performClick()
 
         assertEquals(listOf("toggle 1", "turn 1", "move -1", "remove"), asked)
+    }
+
+    @Test
+    fun `TalkBack is told a page is turned`() {
+        val turned = List(64) { PageChoice(it, turns = if (it == 0) 1 else 0) }
+        show(manual.copy(step = CleanUpStep.Pages, pages = turned.toImmutableList()))
+
+        compose.onNodeWithContentDescription("Page 1, turned right").assertExists()
     }
 
     @Test
