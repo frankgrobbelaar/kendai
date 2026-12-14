@@ -118,7 +118,8 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
 2. **Shrink:** oversized scans recompressed at a sensible resolution. Built: pages drawn again at
    no more than 300 dpi, grey pages as grey JPEGs and black and white as CCITT Group 4; a PDF's
    oversized pictures shrunk in place where nothing draws its pages again; a comic's pages kept to
-   2,400 pixels across; nothing saved bigger; see [architecture.md](architecture.md#clean-up).
+   2,400 pixels across; no page or picture saved bigger; see
+   [architecture.md](architecture.md#clean-up).
 3. **Recognise text:** Tesseract adds an invisible text layer to a scan, so search, selection,
    highlights and read-aloud work on it. A language's data comes from the tesseract-ocr repository
    on GitHub only when the user picks it, saying how big it is and how far it's got, and stays in
@@ -192,6 +193,18 @@ a grid of the pages with a bar of tools under it.
   - A picture or comic page just over half as big again as Shrink keeps it is decoded whole before
     it's scaled down, as a comic's page already is when it's drawn, which a device with little
     memory may not have room for; the job then says the book's too big. Polish.
+  - A black and white picture Shrink scales down in place is decoded by PDFBox taking one pixel in
+    every few, so a line a pixel wide in a 600 dpi fax can vanish. Decoding it whole, or keeping a
+    pixel black if any it stands for is, would keep it. Polish.
+  - A cleaned comic's pages are stored in its CBZ, not deflated, so a comic whose own archive
+    deflated them grows though each page comes out smaller: Rainy Days.cbr, a zip whose JPEGs
+    deflate from about 1.5 MB to 694 KB, comes out at 1.3 MB, and Shrink says it's no smaller.
+    Deflating an entry where that makes it smaller would keep it small. Polish.
+  - CleanerTest's test of a 600 dpi scan drawn again halves the page in its own FakePdfPages, so
+    it doesn't test that PdfPageSource draws at no more than 300 dpi. Polish.
+  - On a page that isn't whitened, as a comic's isn't by default, a scanned comic's spine shadow
+    counts as art, so the crop keeps that edge; with Whiten on, it's paper, and cut. Polish, if
+    it's seen.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
   - A comic's ComicInfo.xml is written back as UTF-8, whatever encoding it declares. Polish.
