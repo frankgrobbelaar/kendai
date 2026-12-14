@@ -1512,32 +1512,34 @@ language data from its repository on GitHub when the user asks for a language, a
   Leptonica comes with Tesseract, for recognising text, and can take over any fix it does better.
 - **The pages** (`PageSource`): a PDF's are drawn through PDFium, on white, at the resolution they
   were scanned at: the size of the picture filling the page, read from its dictionary with PDFBox,
-  its scratch files beside the new book, so nothing is decoded, kept between 150 and 400 dpi; 300 dpi for a page that isn't one picture;
-  and never more than 5,000 pixels a side or 9 megapixels, an A4 page's at 300 dpi. A device that
-  gives kendai less memory, as an e-ink reader can, gets fewer (`mostPixelsFor`): a colour page
-  takes about 8 bytes a pixel as it's fixed, kept to a third of ActivityManager's `memoryClass`. A
-  comic's pictures are decoded as they are, scaled down to that most if they're bigger, and taken
-  as 10 inches tall. The fixes' sizes, such as a speck's, go by the resolution. The job lets go of
-  a page as drawn once it's turned, and of the page once its pieces are fixed, before they're
-  saved.
-- **The screen** (`ui/cleanup/`), as on the design's Clean up boards, opens the book's pages itself
-  and draws one at a time. It starts with the fixes a book like it needs: a scan's are all but
-  black and white and splitting; a PDF with text on any page only leaves out blank pages, as the
-  fixes that draw its pages again make them pictures, which it says once one's on; a comic only
-  crops and leaves out blank pages. A PDF a password protects from changes is told its copy won't
-  be, as neither way of writing a PDF keeps the password. Turn, move or remove pages shows the pages small:
-  those tapped are turned, moved a place together, removed or put back, a page removed staying
-  where it was, dimmed. While blank pages are left out or scans split, the screen looks through
-  the pages as the job will, one at a time, each drawn about 1,600 pixels long: a page left out as
-  blank is dimmed and tagged Blank, a two-page scan with a blank half is tagged Half blank, and Put
-  back keeps either whole. Clean up's button counts the pages the job will make, as far as it's
-  looked, and says while it's looking that the count may change. The preview draws any page kept
-  about 1,600 pixels long, before and after, either side of a divider dragged across it (a slider
-  to TalkBack). After is the page as it's saved, but uncut, so it lines up with before: paper
-  where the crop cuts it away, the box it keeps outlined and the rest shaded, or hatched in e-ink,
-  and the line it splits along marked. What's chosen outlives Android closing kendai behind it.
-  Clean up starts the job and closes; the job counts pages, and its save sheet names a new file as
-  the original, with "(clean)" after it.
+  its scratch files beside the new book, so nothing is decoded, kept between 150 and 400 dpi; 300
+  dpi for a page that isn't one picture; and never more than 5,000 pixels a side or 9 megapixels, an
+  A4 page's at 300 dpi. A device that gives kendai less memory, as an e-ink reader can, gets fewer
+  (`mostPixelsFor`): a colour page takes about 8 bytes a pixel as it's fixed, kept to a third of
+  ActivityManager's `memoryClass`. A comic's pictures are decoded as they are, scaled down to that
+  most if they're bigger, and taken as 10 inches tall. The fixes' sizes, such as a speck's, go by
+  the resolution. The job lets go of a page as drawn once it's turned, and of the page once its
+  pieces are fixed, before they're saved.
+- **The screen** (`ui/cleanup/`), as on the design's Clean up boards, opens the book's pages itself,
+  closing them once it's gone even if they were still opening, and draws one at a time. It fixes or
+  looks at one page at a time, for memory's sake, a preview no longer wanted dropped while it waits
+  its turn; a page the preview trips over, whatever stops it, says it can't be shown. It starts with
+  the fixes a book like it needs: a scan's are all but black and white and splitting; a PDF with
+  text on any page only leaves out blank pages, as the fixes that draw its pages again make them
+  pictures, which it says once one's on; a comic only crops and leaves out blank pages. A PDF a
+  password protects from changes is told its copy won't be, as neither way of writing a PDF keeps
+  the password. Turn, move or remove pages shows the pages small: those tapped are turned, moved a
+  place together, removed or put back, a page removed staying where it was, dimmed. While blank
+  pages are left out or scans split, the screen looks through the pages as the job will, one at a
+  time, each drawn about 1,600 pixels long: a page left out as blank is dimmed and tagged Blank, a
+  two-page scan with a blank half is tagged Half blank, and Put back keeps either whole. Clean up's
+  button counts the pages the job will make, as far as it's looked, and says while it's looking that
+  the count may change. The preview draws any page kept about 1,600 pixels long, before and after,
+  either side of a divider dragged across it (a slider to TalkBack). After is the page as it's
+  saved, but uncut, so it lines up with before: paper where the crop cuts it away, the box it keeps
+  outlined and the rest shaded, or hatched in e-ink, and the line it splits along marked. What's
+  chosen outlives Android closing kendai behind it. Clean up starts the job and closes; the job
+  counts pages, and its save sheet names a new file as the original, with "(clean)" after it.
 - **Writing** (`BookCleaner`) goes page by page, in the order chosen, each turned as chosen first.
   Pages are looked at about 1,600 pixels long to crop, split or leave out, as the screen looks at
   them, so the pages it said are left out are, and only those kept are drawn at full size. A page

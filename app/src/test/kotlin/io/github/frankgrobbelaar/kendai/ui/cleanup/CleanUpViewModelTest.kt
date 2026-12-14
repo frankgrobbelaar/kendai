@@ -1,14 +1,20 @@
 package io.github.frankgrobbelaar.kendai.ui.cleanup
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.cleanup.Cleaner
+import io.github.frankgrobbelaar.kendai.cleanup.DrawnPage
 import io.github.frankgrobbelaar.kendai.cleanup.FakePdfPages
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.PageSource
 import io.github.frankgrobbelaar.kendai.cleanup.Pages
+import io.github.frankgrobbelaar.kendai.cleanup.PdfPages
 import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
@@ -17,6 +23,7 @@ import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -229,6 +236,58 @@ class CleanUpViewModelTest {
 
         assertEquals(Fixes(blackAndWhite = true), after.fixes)
         assertEquals(PageChoice(2, turns = 1, removed = true), after.pages[2])
+    }
+
+    @Test
+    fun `a page the preview trips over in a way nobody foresaw says it can't be shown`() = runTest {
+        val fake = FakePdfPages(listOf(Pages.text(), Pages.text(seed = 2)))
+        val broken =
+            object : PdfPages by fake {
+                override suspend fun draw(index: Int, longest: Int?): DrawnPage =
+                    if (index == 1) error("PDFium broke") else fake.draw(index, longest)
+            }
+        val screen = viewModel(broken)
+        screen.state.first { it.open }
+
+        screen.showPreview()
+        screen.preview(1)
+
+        assertTrue(screen.state.first { it.preview?.at == 1 && it.preview.failed }.open)
+    }
+
+    @Test
+    fun `a book still opening when the screen goes is closed once it's open`() = runTest {
+        val opening = CompletableDeferred<Unit>()
+        val closed = CompletableDeferred<Unit>()
+        val fake = FakePdfPages(listOf(Pages.text()))
+        val pages =
+            object : PdfPages by fake {
+                override suspend fun close() {
+                    closed.complete(Unit)
+                }
+            }
+        val store = ViewModelStore()
+        val factory = viewModelFactory {
+            initializer {
+                CleanUpViewModel(
+                    book,
+                    jobs,
+                    openPages = { _, _ ->
+                        opening.await()
+                        pages
+                    },
+                    chosenRightToLeft = { null },
+                    appScope = scope,
+                    saved = SavedStateHandle(),
+                )
+            }
+        }
+        ViewModelProvider(store, factory)[CleanUpViewModel::class.java]
+
+        store.clear()
+        opening.complete(Unit)
+
+        closed.await()
     }
 
     @Test

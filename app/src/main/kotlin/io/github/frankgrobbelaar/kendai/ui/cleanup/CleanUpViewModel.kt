@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.cleanup
 
+import android.util.Log
 import android.util.LruCache
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
@@ -45,6 +46,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -227,6 +229,12 @@ internal class CleanUpViewModel(
 
     /** One drawing at a time, as PDFium and a comic's archive want. */
     private val drawing = Mutex()
+
+    /**
+     * One page fixed or looked at at a time, for memory's sake: fixing a page can't stop halfway,
+     * so a preview no longer wanted that's waiting for its turn is dropped instead.
+     */
+    private val fixing = Mutex()
     private val thumbnails =
         object : LruCache<Int, ImageBitmap>(THUMBNAIL_BYTES) {
             override fun sizeOf(key: Int, value: ImageBitmap) = value.width * value.height * PIXEL
@@ -252,11 +260,11 @@ internal class CleanUpViewModel(
         val format = format ?: return fail(ConvertFailure.Damaged)
         val pages =
             try {
-                openPages(file, format)
+                // Handed on even if the screen's gone meanwhile, so it's closed rather than lost.
+                withContext(NonCancellable) { openPages(file, format).also(opened::complete) }
             } catch (e: ConvertException) {
                 return fail(e.why)
             }
-        opened.complete(pages)
         val rightToLeft = chosenRightToLeft() ?: pages.rightToLeft
         val text = (pages as? PdfPages)?.hasText() == true
         val protected = (pages as? PdfPages)?.protectedFromChanges() == true
@@ -334,10 +342,12 @@ internal class CleanUpViewModel(
     ): PageLook =
         try {
             val small = drawing.withLock { pages.draw(choice.page, LOOK_SIDE) }
-            withContext(Dispatchers.Default) {
-                val picture = small.picture.turned(choice.turns)
-                val plans = PageFixer(fixes).look(picture, small.dpi, rightToLeft)
-                PageLook(choice.turns, plans.size, plans.count { it.blank })
+            fixing.withLock {
+                withContext(Dispatchers.Default) {
+                    val picture = small.picture.turned(choice.turns)
+                    val plans = PageFixer(fixes).look(picture, small.dpi, rightToLeft)
+                    PageLook(choice.turns, plans.size, plans.count { it.blank })
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -438,15 +448,29 @@ internal class CleanUpViewModel(
         saved[AT] = at
         _state.update { it.copy(preview = PreviewPage(at, choice.page)) }
         previewing = viewModelScope.launch {
-            val page =
-                try {
-                    previewOf(at, choice, now.fixes, now.rightToLeft)
-                } catch (_: ConvertException) {
-                    PreviewPage(at, choice.page, failed = true)
-                }
+            val page = previewOrFailed(at, choice, now.fixes, now.rightToLeft)
             _state.update { if (it.preview?.at == at) it.copy(preview = page) else it }
         }
     }
+
+    /** [previewOf] the page, or that it can't be shown, whatever stops it, as memory can. */
+    // A page PDFium, a comic's archive or the fixes trip over in a way nobody foresaw, or that
+    // takes more memory than there is, only says it can't be shown, rather than closing kendai.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun previewOrFailed(
+        at: Int,
+        choice: PageChoice,
+        fixes: Fixes,
+        rightToLeft: Boolean,
+    ): PreviewPage =
+        try {
+            previewOf(at, choice, fixes, rightToLeft)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "Page ${choice.page} can't be previewed", e)
+            PreviewPage(at, choice.page, failed = true)
+        }
 
     private suspend fun previewOf(
         at: Int,
@@ -455,18 +479,20 @@ internal class CleanUpViewModel(
         rightToLeft: Boolean,
     ): PreviewPage {
         val page = drawnFor(choice)
-        return withContext(Dispatchers.Default) {
-            val before = page.picture.turned(choice.turns)
-            val fixed = PageFixer(fixes).preview(before, page.dpi, rightToLeft)
-            PreviewPage(
-                at = at,
-                page = choice.page,
-                before = before.toBitmap().asImageBitmap(),
-                after = fixed.after.toBitmap().asImageBitmap(),
-                keeps = fixed.keeps.toImmutableList(),
-                gutter = fixed.gutter,
-                blank = fixed.blank && !choice.keepBlank,
-            )
+        return fixing.withLock {
+            withContext(Dispatchers.Default) {
+                val before = page.picture.turned(choice.turns)
+                val fixed = PageFixer(fixes).preview(before, page.dpi, rightToLeft)
+                PreviewPage(
+                    at = at,
+                    page = choice.page,
+                    before = before.toBitmap().asImageBitmap(),
+                    after = fixed.after.toBitmap().asImageBitmap(),
+                    keeps = fixed.keeps.toImmutableList(),
+                    gutter = fixed.gutter,
+                    blank = fixed.blank && !choice.keepBlank,
+                )
+            }
         }
     }
 
@@ -515,6 +541,8 @@ internal class CleanUpViewModel(
     }
 
     companion object {
+        private const val TAG = "CleanUp"
+
         /** The longest side of a page drawn for the preview, in pixels, as the job looks at it. */
         private const val PREVIEW_SIDE = LOOK_SIDE
         private const val THUMBNAIL_SIDE = 320
