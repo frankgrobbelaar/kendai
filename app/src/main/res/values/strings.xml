@@ -787,7 +787,14 @@
     <string name="clean_up_pages_hint">Tap pages to choose them, then turn, move or remove them.</string>
     <string name="clean_up_page">Page %d</string>
     <string name="clean_up_page_removed">Page %d, removed</string>
+    <string name="clean_up_page_blank">Page %d, blank, so it\'s left out</string>
+    <string name="clean_up_page_half_blank">Page %d, half blank, so that half is left out</string>
     <string name="clean_up_removed">Removed</string>
+    <string name="clean_up_blank_tag">Blank</string>
+    <string name="clean_up_half_blank">Half blank</string>
+    <string name="clean_up_blank_hint">Blank pages are left out. Tap one and put it back to keep it.</string>
+    <string name="clean_up_looking_for_blank">Looking for blank pages…</string>
+    <string name="clean_up_looking">Looking through the pages, so the count may change.</string>
     <string name="clean_up_turn_left">Turn left</string>
     <string name="clean_up_turn_right">Turn right</string>
     <string name="clean_up_earlier">Earlier</string>

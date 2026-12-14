@@ -95,9 +95,12 @@ internal fun PreviewStep(
             )
         }
         Footer(
-            note = stringResource(R.string.clean_up_runs_as_job),
-            action = pluralStringResource(R.plurals.clean_up_start, state.kept, state.kept),
-            enabled = state.kept > 0 && !state.started,
+            note =
+                stringResource(
+                    if (state.looking) R.string.clean_up_looking else R.string.clean_up_runs_as_job
+                ),
+            action = pluralStringResource(R.plurals.clean_up_start, state.made, state.made),
+            enabled = state.made > 0 && !state.started,
             onClick = actions.start,
         )
     }
@@ -300,7 +303,7 @@ private fun PageSwitcher(
         Turn(
             icon = KendaiIcons.Chevron,
             description = stringResource(R.string.clean_up_next_page),
-            enabled = preview.at < state.kept - 1,
+            enabled = preview.at < state.shown - 1,
             onClick = { onPreview(preview.at + 1) },
         )
     }

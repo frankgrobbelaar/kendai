@@ -69,6 +69,17 @@ class CleanerTest {
         }
 
     @Test
+    fun `a blank page put back is kept`() = runTest {
+        val to = File(folder.root, "clean.pdf")
+        val pages = listOf(PlannedPage(0), PlannedPage(1, keepBlank = true))
+
+        val made =
+            cleanPages(File("scans.pdf"), scans, Cleanup(Fixes(), pages), to, folder.newFolder()) {}
+
+        assertEquals(listOf(Piece(0), Piece(1)), made)
+    }
+
+    @Test
     fun `a PDF whose pages aren't drawn again keeps them, its spreads cut in two`() = runTest {
         val source = File(folder.root, "scans.pdf")
         PDDocument().use { document ->

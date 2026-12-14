@@ -9,6 +9,7 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -92,6 +93,39 @@ class CleanUpScreenTest {
         compose.onNodeWithText("Remove").performClick()
 
         assertEquals(listOf("toggle 1", "turn 1", "move -1", "remove"), asked)
+    }
+
+    @Test
+    fun `blank pages are shown left out, and can be put back`() {
+        val looked = (0 until 64).associateWith { PageLook(0, 1, if (it == 1) 1 else 0) }
+        show(
+            manual.copy(
+                step = CleanUpStep.Pages,
+                chosen = persistentSetOf(1),
+                looked = looked.toImmutableMap(),
+            )
+        )
+
+        compose.onNodeWithText("63 of 64 pages kept").assertExists()
+        compose.onNodeWithContentDescription("Page 2, blank, so it's left out").assertExists()
+        compose.onNodeWithText("Blank").assertExists()
+        compose.onNodeWithText("Put back").performClick()
+
+        assertEquals(listOf("put back"), asked)
+    }
+
+    @Test
+    fun `the job's button counts the pages it will make`() {
+        val looked = (0 until 64).associateWith { PageLook(0, 1, if (it == 1) 1 else 0) }
+        show(
+            manual.copy(
+                step = CleanUpStep.Preview,
+                preview = PreviewPage(at = 0, page = 0),
+                looked = looked.toImmutableMap(),
+            )
+        )
+
+        compose.onNodeWithText("Clean up 63 pages").assertExists()
     }
 
     @Test

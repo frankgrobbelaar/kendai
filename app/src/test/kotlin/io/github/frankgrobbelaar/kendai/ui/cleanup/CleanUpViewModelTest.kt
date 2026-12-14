@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -124,6 +125,52 @@ class CleanUpViewModelTest {
         assertEquals(List(3) { PlannedPage(it) }, job.cleanup?.pages)
         assertEquals(Fixes.forScans, job.cleanup?.fixes)
         assertEquals(BookFormat.Pdf, job.into)
+    }
+
+    @Test
+    fun `blank pages are found and left out before the job, and one put back is kept`() = runTest {
+        val screen = viewModel()
+
+        val looked = screen.state.first { !it.looking && it.looked.size == 3 }
+
+        assertTrue(looked.blank(looked.pages[1]))
+        assertFalse(looked.blank(looked.pages[0]))
+        assertEquals(2, looked.kept)
+        assertEquals(2, looked.made)
+        screen.toggle(1)
+        assertTrue(screen.state.value.chosenLeftOut)
+        screen.putBackChosen()
+        assertEquals(3, screen.state.value.kept)
+        assertEquals(3, screen.state.value.made)
+        screen.start()
+        screen.state.first { it.started }
+        val job = jobs.all.first { it.isNotEmpty() }.single()
+        assertEquals(
+            listOf(PlannedPage(0), PlannedPage(1, keepBlank = true), PlannedPage(2)),
+            job.cleanup?.pages,
+        )
+    }
+
+    @Test
+    fun `a two-page scan split counts as two pages, and its blank half as none`() = runTest {
+        val spread = Pages.sideBySide(Pages.text(), Pages.blank())
+        val screen = viewModel(FakePdfPages(listOf(spread, Pages.text(seed = 3))))
+        screen.state.first { it.open }
+
+        screen.setFixes(Fixes.forScans.copy(split = true))
+        val looked = screen.state.first { !it.looking && it.looked.size == 2 }
+
+        assertTrue(looked.halfBlank(looked.pages[0]))
+        assertFalse(looked.blank(looked.pages[0]))
+        assertEquals(2, looked.made)
+        screen.toggle(0)
+        screen.putBackChosen()
+        assertEquals(3, screen.state.value.made)
+        // Turned, a page is looked at again as it's turned now.
+        screen.turnChosen(1)
+        assertNull(screen.state.value.lookOf(screen.state.value.pages[0]))
+        val turned = screen.state.first { !it.looking && it.lookOf(it.pages[0]) != null }
+        assertEquals(1, turned.lookOf(turned.pages[0])?.pieces)
     }
 
     @Test

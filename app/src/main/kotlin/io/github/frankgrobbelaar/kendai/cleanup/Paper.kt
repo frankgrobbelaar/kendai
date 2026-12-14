@@ -15,7 +15,7 @@ internal object Paper {
      * kendai; leaves it as it is if its paper can't be told from its ink.
      */
     fun whiten(picture: Picture) {
-        val factor = ceil(maxOf(picture.width, picture.height) / LOOK_SIDE.toFloat()).toInt()
+        val factor = ceil(maxOf(picture.width, picture.height) / MEASURED_SIDE.toFloat()).toInt()
         val small = picture.map { it.shrunk(factor) }
         val grid = Grid.of(small) ?: return
         // Each cell, measured on the small copy, covers this many of the picture's pixels.
@@ -192,7 +192,7 @@ private inline fun forEachNeighbour(i: Int, columns: Int, rows: Int, action: (In
 internal const val DARK_PAPER = 140
 
 /** The longest side of the copy the paper is measured on, in pixels. */
-private const val LOOK_SIDE = 800
+private const val MEASURED_SIDE = 800
 
 /** About how many cells fit across the page's shorter side. */
 private const val CELLS = 32

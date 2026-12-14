@@ -16,6 +16,7 @@ import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
 import io.github.frankgrobbelaar.kendai.cleanup.DrawnPage
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
+import io.github.frankgrobbelaar.kendai.cleanup.LOOK_SIDE
 import io.github.frankgrobbelaar.kendai.cleanup.PageFixer
 import io.github.frankgrobbelaar.kendai.cleanup.PageSource
 import io.github.frankgrobbelaar.kendai.cleanup.PdfPages
@@ -31,11 +32,15 @@ import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.File
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,8 +67,23 @@ enum class CleanUpStep {
     Preview,
 }
 
-/** One of the book's pages as chosen: the original's [page], [turns] quarter turns clockwise. */
-@Immutable data class PageChoice(val page: Int, val turns: Int = 0, val removed: Boolean = false)
+/**
+ * One of the book's pages as chosen: the original's [page], [turns] quarter turns clockwise,
+ * whether it's [removed], and whether it's kept even if it's blank, as it was put back.
+ */
+@Immutable
+data class PageChoice(
+    val page: Int,
+    val turns: Int = 0,
+    val removed: Boolean = false,
+    val keepBlank: Boolean = false,
+)
+
+/**
+ * What looking at a page turned [turns] quarter turns found, as the job will: how many [pieces] it
+ * makes, one, or a two-page scan's two, and how many of them are [blank].
+ */
+@Immutable data class PageLook(val turns: Int, val pieces: Int, val blank: Int)
 
 /**
  * A page shown before and after: the [at]th of the pages kept, the original's [page]. Once drawn,
@@ -86,7 +106,8 @@ data class PreviewPage(
  * Cleaning up a book: its [title] and [format], [size] bytes in its [folder]; its [count] pages
  * once it's open, whether it [hasText] and is read [rightToLeft]; or why it can't be cleaned up.
  * The [fixes] and [pages] chosen, the pages [chosen] on the pages step, the [step] it's at and the
- * page it previews. Once the job's [started], the screen goes.
+ * page it previews; what looking at the pages found of those it's [looked] at, as the job will, and
+ * whether it's still [looking]. Once the job's [started], the screen goes.
  */
 @Immutable
 data class CleanUpUiState(
@@ -103,15 +124,56 @@ data class CleanUpUiState(
     val chosen: ImmutableSet<Int> = persistentSetOf(),
     val step: CleanUpStep = CleanUpStep.Fixes,
     val preview: PreviewPage? = null,
+    val looked: ImmutableMap<Int, PageLook> = persistentMapOf(),
+    val looking: Boolean = false,
     val started: Boolean = false,
 ) {
     /** Whether the book's open, so its pages can be shown. */
     val open: Boolean
         get() = count > 0
 
-    /** How many pages are kept. */
-    val kept: Int
-        get() = pages.count { !it.removed }
+    // Counted once for each state, not each time it's drawn.
+
+    /** How many pages can be looked at before and after: all but those removed. */
+    val shown: Int = pages.count { !it.removed }
+
+    /** How many of the book's pages are kept: neither removed nor left out as blank. */
+    val kept: Int = pages.count { !it.removed && !blank(it) }
+
+    /**
+     * How many pages the cleaned-up book will have, as far as looking at its pages has found: a
+     * two-page scan split is two, a blank one left out, or its blank half, none.
+     */
+    val made: Int =
+        pages
+            .filterNot { it.removed }
+            .sumOf { choice ->
+                val look = lookOf(choice)
+                when {
+                    look == null -> 1
+                    leavesOutBlank(choice) -> look.pieces - look.blank
+                    else -> look.pieces
+                }
+            }
+
+    /** Whether the pages chosen are all left out, or partly, so they can be put back. */
+    val chosenLeftOut: Boolean =
+        chosen.isNotEmpty() &&
+            pages.filter { it.page in chosen }.all { it.removed || blank(it) || halfBlank(it) }
+
+    /** What looking at [choice]'s page found, turned as it is now; null if it's not looked yet. */
+    fun lookOf(choice: PageChoice): PageLook? =
+        looked[choice.page]?.takeIf { it.turns == choice.turns }
+
+    /** Whether [choice]'s page is left out as blank, every piece of it blank. */
+    fun blank(choice: PageChoice): Boolean =
+        leavesOutBlank(choice) && lookOf(choice)?.let { it.blank == it.pieces } == true
+
+    /** Whether [choice]'s page is a two-page scan with one half blank, which is left out. */
+    fun halfBlank(choice: PageChoice): Boolean =
+        leavesOutBlank(choice) && lookOf(choice)?.let { it.blank in 1 until it.pieces } == true
+
+    private fun leavesOutBlank(choice: PageChoice) = fixes.dropBlank && !choice.keepBlank
 }
 
 /** What Clean up's screen asks for, as the user chooses. */
@@ -168,6 +230,7 @@ internal class CleanUpViewModel(
     /** The page last drawn for the preview, as chosen, before it's fixed. */
     private var drawn: Pair<PageChoice, DrawnPage>? = null
     private var previewing: Job? = null
+    private var lookingThrough: Job? = null
     private var starting = false
 
     init {
@@ -207,18 +270,77 @@ internal class CleanUpViewModel(
             )
         }
         if (_state.value.step == CleanUpStep.Preview) preview(saved[AT] ?: 0)
+        lookThrough(again = true)
     }
 
     private fun fail(why: ConvertFailure) {
         _state.update { it.copy(failure = why) }
     }
 
-    fun setFixes(fixes: Fixes) = change { it.copy(fixes = fixes) }
+    fun setFixes(fixes: Fixes) {
+        val before = _state.value.fixes
+        change { it.copy(fixes = fixes) }
+        // Only these change what looking at a page finds, or whether it's looked at.
+        val looks = { f: Fixes -> Triple(f.straighten, f.split, f.dropBlank || f.split) }
+        if (looks(before) != looks(fixes)) lookThrough(again = true)
+    }
+
+    /**
+     * Looks through the pages, as the job will, for those left out as blank and two-page scans
+     * split, if blank pages are left out or scans split: from the first, [again] if what's found no
+     * longer holds, or carrying on with pages turned since they were looked at.
+     */
+    private fun lookThrough(again: Boolean) {
+        val now = _state.value
+        val wanted = now.fixes.dropBlank || now.fixes.split
+        if (again || !wanted) {
+            lookingThrough?.cancel()
+            _state.update { it.copy(looked = persistentMapOf(), looking = wanted) }
+        }
+        if (!wanted || lookingThrough?.isActive == true) return
+        val fixes = now.fixes
+        _state.update { it.copy(looking = true) }
+        lookingThrough = viewModelScope.launch {
+            val pages = opened.await() ?: return@launch
+            while (true) {
+                val state = _state.value
+                val next = state.pages.firstOrNull { state.lookOf(it) == null } ?: break
+                val look = lookAt(pages, next, fixes, state.rightToLeft)
+                _state.update {
+                    it.copy(looked = (it.looked + (next.page to look)).toImmutableMap())
+                }
+            }
+            _state.update { it.copy(looking = false) }
+        }
+    }
+
+    /** What looking at [choice]'s page with [fixes] finds; a page that can't be drawn is kept. */
+    // A page PDFium or a comic's archive trips over in a way nobody foresaw is only kept, as the
+    // job, which draws it again, says what's wrong with it.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun lookAt(
+        pages: PageSource,
+        choice: PageChoice,
+        fixes: Fixes,
+        rightToLeft: Boolean,
+    ): PageLook =
+        try {
+            val small = drawing.withLock { pages.draw(choice.page, LOOK_SIDE) }
+            withContext(Dispatchers.Default) {
+                val picture = small.picture.turned(choice.turns)
+                val plans = PageFixer(fixes).look(picture, small.dpi, rightToLeft)
+                PageLook(choice.turns, plans.size, plans.count { it.blank })
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            PageLook(choice.turns, pieces = 1, blank = 0)
+        }
 
     fun showPages() = change { it.copy(step = CleanUpStep.Pages) }
 
     fun showPreview() {
-        if (!_state.value.open || _state.value.kept == 0) return
+        if (!_state.value.open || _state.value.shown == 0) return
         change { it.copy(step = CleanUpStep.Preview, chosen = persistentSetOf()) }
         preview(at = 0)
     }
@@ -236,13 +358,15 @@ internal class CleanUpViewModel(
     }
 
     /** Turns the pages chosen [quarters] quarter turns clockwise, or back if it's less than 0. */
-    fun turnChosen(quarters: Int) = changeChosen {
-        it.copy(turns = Math.floorMod(it.turns + quarters, QUARTERS))
+    fun turnChosen(quarters: Int) {
+        changeChosen { it.copy(turns = Math.floorMod(it.turns + quarters, QUARTERS)) }
+        lookThrough(again = false)
     }
 
     fun removeChosen() = changeChosen { it.copy(removed = true) }
 
-    fun putBackChosen() = changeChosen { it.copy(removed = false) }
+    /** Puts the pages chosen back, kept whole even if they're blank. */
+    fun putBackChosen() = changeChosen { it.copy(removed = false, keepBlank = true) }
 
     /**
      * Moves the pages chosen a place earlier, if [by] is less than 0, or later: together, as a run
@@ -333,7 +457,7 @@ internal class CleanUpViewModel(
                 after = fixed.after.toBitmap().asImageBitmap(),
                 keeps = fixed.keeps.toImmutableList(),
                 gutter = fixed.gutter,
-                blank = fixed.blank,
+                blank = fixed.blank && !choice.keepBlank,
             )
         }
     }
@@ -367,8 +491,8 @@ internal class CleanUpViewModel(
         val kept = now.pages.filterNot { it.removed }
         if (!now.open || kept.isEmpty() || starting) return
         starting = true
-        val cleanup =
-            Cleanup(now.fixes, kept.map { PlannedPage(it.page, it.turns) }, now.rightToLeft)
+        val planned = kept.map { PlannedPage(it.page, it.turns, it.keepBlank) }
+        val cleanup = Cleanup(now.fixes, planned, now.rightToLeft)
         // Comics come out as CBZs, whatever their archive was.
         val into = if (format == BookFormat.Pdf) BookFormat.Pdf else BookFormat.Cbz
         viewModelScope.launch {
@@ -383,8 +507,8 @@ internal class CleanUpViewModel(
     }
 
     companion object {
-        /** The longest side of a page drawn for the preview, in pixels. */
-        private const val PREVIEW_SIDE = 1600
+        /** The longest side of a page drawn for the preview, in pixels, as the job looks at it. */
+        private const val PREVIEW_SIDE = LOOK_SIDE
         private const val THUMBNAIL_SIDE = 320
 
         /** How much the pages step's thumbnails keep, as an e-ink reader's memory is small. */
@@ -395,20 +519,28 @@ internal class CleanUpViewModel(
         private const val STEP = "step"
         private const val AT = "at"
 
-        /** Where a packed page's number starts, after its turns and whether it's removed. */
-        private const val PAGE_SHIFT = 3
+        /**
+         * Where a packed page's number starts, after whether it's removed, its turns and whether
+         * it's kept if blank.
+         */
+        private const val PAGE_SHIFT = 4
         private const val TURNS = 0b11
+        private const val KEEP_BLANK_SHIFT = 3
         private val JSON = Json { ignoreUnknownKeys = true }
 
         /** [choice] as one number, so a long book's pages fit in what Android keeps. */
         private fun packed(choice: PageChoice): Int =
-            (choice.page shl PAGE_SHIFT) or (choice.turns shl 1) or (if (choice.removed) 1 else 0)
+            (choice.page shl PAGE_SHIFT) or
+                ((if (choice.keepBlank) 1 else 0) shl KEEP_BLANK_SHIFT) or
+                (choice.turns shl 1) or
+                (if (choice.removed) 1 else 0)
 
         private fun unpacked(packed: Int) =
             PageChoice(
                 page = packed ushr PAGE_SHIFT,
                 turns = (packed ushr 1) and TURNS,
                 removed = packed and 1 == 1,
+                keepBlank = (packed ushr KEEP_BLANK_SHIFT) and 1 == 1,
             )
 
         /** How a book in [format] starts out: a scan's fixes, a comic's, or a PDF with text's. */

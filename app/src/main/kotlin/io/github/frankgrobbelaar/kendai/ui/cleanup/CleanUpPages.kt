@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.cleanup
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +49,8 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
 /**
  * The book's pages, to turn, move or remove: tapping pages chooses them, and the bar under them
- * acts on those chosen. A page removed stays in its place, dimmed, so it can be put back.
+ * acts on those chosen. A page removed, or left out as blank, stays in its place, dimmed, so it can
+ * be put back.
  */
 @Composable
 internal fun PagesStep(
@@ -68,8 +70,14 @@ internal fun PagesStep(
                 ),
             onBack = actions.back,
         )
+        val hint =
+            when {
+                !state.fixes.dropBlank -> stringResource(R.string.clean_up_pages_hint)
+                state.looking -> stringResource(R.string.clean_up_looking_for_blank)
+                else -> stringResource(R.string.clean_up_blank_hint)
+            }
         Text(
-            text = stringResource(R.string.clean_up_pages_hint),
+            text = hint,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -84,23 +92,38 @@ internal fun PagesStep(
             items(state.pages, key = { it.page }) { choice ->
                 PageTile(
                     choice = choice,
+                    leftOut =
+                        when {
+                            choice.removed -> LeftOut.Removed
+                            state.blank(choice) -> LeftOut.Blank
+                            state.halfBlank(choice) -> LeftOut.HalfBlank
+                            else -> null
+                        },
                     chosen = choice.page in state.chosen,
                     thumbnail = actions.thumbnail,
                     onToggle = { actions.toggle(choice.page) },
                 )
             }
         }
-        if (state.chosen.isNotEmpty()) {
-            val allRemoved = state.pages.filter { it.page in state.chosen }.all { it.removed }
-            PageTools(allRemoved, actions)
-        }
+        if (state.chosen.isNotEmpty()) PageTools(state.chosenLeftOut, actions)
     }
 }
 
-/** One page: its picture, turned as chosen, its number, and whether it's chosen or removed. */
+/** How a page is left out, wholly or a half of it: as it's removed, or blank. */
+private enum class LeftOut(val tag: Int, val description: Int, val dimmed: Boolean) {
+    Removed(R.string.clean_up_removed, R.string.clean_up_page_removed, dimmed = true),
+    Blank(R.string.clean_up_blank_tag, R.string.clean_up_page_blank, dimmed = true),
+    HalfBlank(R.string.clean_up_half_blank, R.string.clean_up_page_half_blank, dimmed = false),
+}
+
+/**
+ * One page: its picture, turned as chosen, its number, whether it's chosen, and whether it's
+ * [leftOut], or half of it.
+ */
 @Composable
 private fun PageTile(
     choice: PageChoice,
+    leftOut: LeftOut?,
     chosen: Boolean,
     thumbnail: suspend (Int) -> ImageBitmap?,
     onToggle: () -> Unit,
@@ -109,11 +132,7 @@ private fun PageTile(
     val colors = MaterialTheme.colorScheme
     val picture by
         produceState<ImageBitmap?>(null, choice.page, thumbnail) { value = thumbnail(choice.page) }
-    val label =
-        stringResource(
-            if (choice.removed) R.string.clean_up_page_removed else R.string.clean_up_page,
-            choice.page + 1,
-        )
+    val label = stringResource(leftOut?.description ?: R.string.clean_up_page, choice.page + 1)
     Column(
         modifier =
             modifier
@@ -142,14 +161,17 @@ private fun PageTile(
                     modifier =
                         Modifier.fillMaxSize()
                             .rotate(QUARTER_DEGREES * choice.turns)
-                            .alpha(if (choice.removed) REMOVED_ALPHA else 1f),
+                            .alpha(if (leftOut?.dimmed == true) REMOVED_ALPHA else 1f),
                 )
             }
-            if (choice.removed) {
+            if (leftOut != null) {
                 Text(
-                    text = stringResource(R.string.clean_up_removed),
+                    text = stringResource(leftOut.tag),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.onSurface,
+                    modifier =
+                        Modifier.background(colors.surface, WashiCorners.Button)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
             if (chosen) SelectionMark(selected = true, modifier = Modifier.align(Alignment.TopEnd))
@@ -162,9 +184,12 @@ private fun PageTile(
     }
 }
 
-/** What can be done with the pages chosen: turn them, move them, or remove or put them back. */
+/**
+ * What can be done with the pages chosen: turn them, move them, and remove them, or put them back
+ * if they're all [leftOut], or partly.
+ */
 @Composable
-private fun PageTools(allRemoved: Boolean, actions: CleanUpActions, modifier: Modifier = Modifier) {
+private fun PageTools(leftOut: Boolean, actions: CleanUpActions, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier.fillMaxWidth().ruleAbove().padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -189,7 +214,7 @@ private fun PageTools(allRemoved: Boolean, actions: CleanUpActions, modifier: Mo
             label = stringResource(R.string.clean_up_later),
             onClick = { actions.move(1) },
         )
-        if (allRemoved) {
+        if (leftOut) {
             Tool(KendaiIcons.Add, stringResource(R.string.clean_up_put_back), actions.putBack)
         } else {
             Tool(KendaiIcons.Close, stringResource(R.string.clean_up_remove), actions.remove)

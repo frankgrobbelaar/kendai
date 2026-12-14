@@ -152,7 +152,7 @@ private fun FixesStep(
         Footer(
             note = stringResource(R.string.clean_up_nothing_changes),
             action = stringResource(R.string.clean_up_preview),
-            enabled = state.open && state.kept > 0,
+            enabled = state.open && state.shown > 0,
             onClick = actions.showPreview,
         )
     }

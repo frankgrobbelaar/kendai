@@ -357,9 +357,6 @@ internal class PageFixer(private val fixes: Fixes) {
     }
 
     private companion object {
-        /** The longest side of the copy a page is looked at on, in pixels. */
-        const val LOOK_SIDE = 1600
-
         /** The shortest side of a page worth looking at, in pixels. */
         const val SMALLEST = 32
 

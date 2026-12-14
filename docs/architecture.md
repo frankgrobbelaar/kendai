@@ -1519,14 +1519,20 @@ language data from its repository on GitHub when the user asks for a language, a
   pages, as the fixes that draw its pages again make them pictures, which it says once one's on; a
   comic only crops and leaves out blank pages. Turn, move or remove pages shows the pages small:
   those tapped are turned, moved a place together, removed or put back, a page removed staying
-  where it was, dimmed. The preview draws any page kept about 1,600 pixels long, before and after,
+  where it was, dimmed. While blank pages are left out or scans split, the screen looks through
+  the pages as the job will, one at a time, each drawn about 1,600 pixels long: a page left out as
+  blank is dimmed and tagged Blank, a two-page scan with a blank half is tagged Half blank, and Put
+  back keeps either whole. Clean up's button counts the pages the job will make, as far as it's
+  looked, and says while it's looking that the count may change. The preview draws any page kept about 1,600 pixels long, before and after,
   either side of a divider dragged across it (a slider to TalkBack), with what the crop cuts away
   dimmed and the line it splits along marked. What's chosen outlives Android closing kendai
   behind it. Clean up starts the job and closes; the job counts pages, and its save sheet names a
   new file as the original, with "(clean)" after it.
 - **Writing** (`BookCleaner`) goes page by page, in the order chosen, each turned as chosen first.
-  Pages are looked at about 1,600 pixels long to crop, split or leave out; if every page would be
-  left out as blank, the job stops, saying so.
+  Pages are looked at about 1,600 pixels long to crop, split or leave out, as the screen looks at
+  them, so the pages it said are left out are, and only those kept are drawn at full size. A page
+  put back is kept even if it's blank; if every page would be left out as blank, the job stops,
+  saying so.
   - A PDF whose pages are drawn again, by straightening, whitening, sharpening or black and white,
     is a new PDF written with PDFBox's Android port (`PdfPagesWriter`): each page a picture as big
     as the page was on paper, a JPEG, or for black and white one bit a pixel, compressed

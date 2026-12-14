@@ -47,12 +47,16 @@ data class Fixes(
     }
 }
 
-/** A page of the book as it will be cleaned up: its [page] in the book, from 0, and [turns]. */
+/**
+ * A page of the book as it will be cleaned up: its [page] in the book, from 0, and [turns]; and
+ * whether it's kept even if it's blank, as the user put it back.
+ */
 @Serializable
 data class PlannedPage(
     val page: Int,
     /** Quarter turns clockwise. */
     val turns: Int = 0,
+    val keepBlank: Boolean = false,
 )
 
 /** Which half of a two-page scan a page is. */
