@@ -119,19 +119,31 @@ class OrganiseScreenTest {
             LibraryUiState(
                 recent = listOf(moby, walkthrough, book("Kokoro")),
                 reading = listOf(moby, walkthrough),
-                pinned = listOf(games.copy(pinned = true)),
+                pinned = listOf(games.copy(pinned = true, reading = 2)),
                 groups = lines,
             )
         }
 
         compose.onNodeWithText("Page 3 · 1%").assertIsDisplayed()
         compose.onNodeWithText("61%").assertIsDisplayed()
+        // A pinned group says what it holds, as on the board, but not how much of it is read.
         compose.onNodeWithText("1 group · 22 guides").assertIsDisplayed()
         compose.onNodeWithText("Games").performClick()
         // TalkBack hears which list See all is for.
         compose.onNodeWithContentDescription("See all in Continue reading").performClick()
 
         assertEquals(listOf("open pinned games", "see all ContinueReading"), calls)
+    }
+
+    @Test
+    fun `a book that comes first in Continue reading shows, as the row was at its start`() {
+        var reading by mutableStateOf((1..6).map { book("Book $it", Progress(0.1f, 10)) })
+        show { LibraryUiState(recent = listOf(book("Dune")), reading = reading) }
+        compose.onNodeWithText("Book 1").assertIsDisplayed()
+
+        reading = listOf(book("Kokoro", Progress(0.2f, 20))) + reading
+
+        compose.onNodeWithText("Kokoro").assertIsDisplayed()
     }
 
     @Test

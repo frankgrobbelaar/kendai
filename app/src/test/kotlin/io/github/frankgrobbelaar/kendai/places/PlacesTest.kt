@@ -68,19 +68,30 @@ class PlacesTest {
     }
 
     @Test
-    fun `a place is on another page by its position, or by how far it is without one`() {
-        fun place(locator: Locator?, progression: Double) =
-            PlaceEntity("fingerprint", locator?.toJSON()?.toString() ?: "{}", progression, 0L)
+    fun `a place is on another page by its position, or by how far it is when neither has one`() {
+        fun place(locator: Locator, progression: Double) =
+            PlaceEntity("fingerprint", locator.toJSON().toString(), progression, 0L)
         fun at(position: Int, progression: Double) =
             chapter41.copy(
                 locations = Locator.Locations(position = position, totalProgression = progression)
+            )
+        // A sentence read aloud, which says how far through its chapter it is, but not its page.
+        fun sentence(progression: Double) =
+            chapter41.copy(
+                locations = Locator.Locations(progression = 0.5, totalProgression = progression)
             )
 
         // The same page, though how far through the book it is came out a little differently.
         assertFalse(place(at(214, 0.35), 0.35).isOnAnotherPageThan(place(at(214, 0.36), 0.36)))
         assertTrue(place(at(215, 0.35), 0.35).isOnAnotherPageThan(place(at(214, 0.35), 0.35)))
-        assertFalse(place(null, 0.5).isOnAnotherPageThan(place(null, 0.5)))
-        assertTrue(place(null, 0.5).isOnAnotherPageThan(place(at(214, 0.35), 0.35)))
+        assertFalse(place(sentence(0.5), 0.5).isOnAnotherPageThan(place(sentence(0.5), 0.5)))
+        assertTrue(place(sentence(0.6), 0.6).isOnAnotherPageThan(place(sentence(0.5), 0.5)))
+        // A page against a sentence, or against a page of another kind, as a PDF's place is in
+        // the EPUB it became, can't be told apart, so it isn't another page.
+        assertFalse(place(at(214, 0.4), 0.4).isOnAnotherPageThan(place(sentence(0.35), 0.35)))
+        assertFalse(place(sentence(0.4), 0.4).isOnAnotherPageThan(place(at(214, 0.35), 0.35)))
+        val pdfPage = PagePlace(page = 49).toLocator(pages = 140, MediaType.PDF)
+        assertFalse(place(at(214, 0.35), 0.35).isOnAnotherPageThan(place(pdfPage, 0.35)))
     }
 
     @Test

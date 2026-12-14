@@ -141,17 +141,25 @@ fun LibraryFoldersScreen(
     }
 }
 
-/** The library's folders, a section for each place they're on, each with Remove. */
+/**
+ * The library's folders, a section for each place they're on, each with Remove, and each hidden one
+ * saying so, as it shows no books.
+ */
 @Composable
 private fun Sections(places: List<PlaceFolders>, onRemove: (String) -> Unit) {
+    val hiddenDetail = stringResource(R.string.folders_hidden)
     Column {
-        places.forEachIndexed { index, (place, folders) ->
+        places.forEachIndexed { index, (place, folders, hidden) ->
             Overline(
                 placeName(place),
                 Modifier.padding(top = if (index == 0) 12.dp else 16.dp, bottom = 2.dp),
             )
             folders.forEach { folder ->
-                FolderRow(name = folder.name, detail = bookCountLabel(folder.count)) {
+                FolderRow(
+                    name = folder.name,
+                    detail =
+                        if (folder.path in hidden) hiddenDetail else bookCountLabel(folder.count),
+                ) {
                     LinkButton(
                         text = stringResource(R.string.folders_remove),
                         onClick = { onRemove(folder.path) },

@@ -356,6 +356,12 @@ class PagesViewModel(
             find = ::find,
         )
     private val latest = MutableStateFlow<PagePlace?>(null)
+
+    /**
+     * Whether the next place kept is the first since the book opened, which only says where it
+     * opened, as it's laid out now, so it never counts as reading on.
+     */
+    @Volatile private var firstPlace = true
     private val saveLayout =
         LatestSave<PageLayout>(appScope) { places.setPageLayout(book.fingerprint, it) }
 
@@ -888,7 +894,8 @@ class PagesViewModel(
         // though the book opens again at the place kept: the top row's page, or a spread's first.
         val last = reading.pages - 1 in reading.shown
         val locator = place.toLocator(reading.pages, mediaType).readThrough(reading.pages, last)
-        places.keep(book.fingerprint, locator)
+        places.keep(book.fingerprint, locator, opening = firstPlace)
+        firstPlace = false
     }
 
     /** What Readium would call the book's type, for its locators. */

@@ -53,9 +53,12 @@ class BookStatesTest {
         for (path in paths) library.putCopy(CopyEntity(path, title, parentOf(path), 1, 1))
     }
 
-    /** Leaves the book [title] at [page] of a hundred, as its reader saves it. */
-    private suspend fun read(title: String, page: Int) =
-        database.places().keep(PlaceEntity(title, locatorAt(page), page / 100.0, now))
+    /**
+     * Leaves the book [title] at [page] of a hundred, as its reader saves it: [opening] for the
+     * first place it keeps after the book opens.
+     */
+    private suspend fun read(title: String, page: Int, opening: Boolean = false) =
+        database.places().keep(PlaceEntity(title, locatorAt(page), page / 100.0, now), opening)
 
     private fun locatorAt(page: Int) =
         """{"href":"ch.xhtml","type":"application/xhtml+xml","locations":{"position":$page}}"""
@@ -77,11 +80,12 @@ class BookStatesTest {
             assertEquals(ReadingStatus.Finished, marked.status)
             assertEquals(2_000L, marked.markedAt)
 
-            // Opening it saves its place where it was left.
+            // Opening it saves its place where it was left, or, laid out anew, a page or two away.
             read("Kokoro", page = 40)
+            read("Kokoro", page = 42, opening = true)
             assertEquals(ReadingStatus.Finished, books().getValue("Kokoro").status)
 
-            read("Kokoro", page = 41)
+            read("Kokoro", page = 43)
             val readOn = books().getValue("Kokoro")
             assertNull(readOn.marked)
             assertEquals(ReadingStatus.Reading, readOn.status)
@@ -173,35 +177,102 @@ class BookStatesTest {
     }
 
     @Test
+    fun `a folder taken out of the library takes the folders hidden in it with it`() = runTest {
+        shelve("Nemo", "server:nas/Comics/Nemo.cbz")
+        shelve("Dune", "/Books/Dune.epub")
+        states.hideFolder("server:nas/Comics")
+        states.hideFolder("server:nas/Comics/Old")
+        states.hideFolder("/Books/Old")
+
+        database.library().removeFolder("server:nas/Comics")
+
+        assertEquals(listOf("/Books/Old"), states.hiddenFolders.first().map { it.path })
+    }
+
+    @Test
+    fun `marking many books leaves those that are that already as they were`() = runTest {
+        for (title in listOf("Kokoro", "Typee", "Dune")) shelve(title, "/Books/$title.epub")
+        read("Kokoro", page = 40)
+        states.mark(listOf("Typee"), ReadingStatus.Reading)
+
+        now = 2_000L
+        states.mark(listOf("Kokoro", "Typee", "Dune"), ReadingStatus.Reading)
+
+        val books = books()
+        // Kokoro is being read already, so it isn't marked; Typee keeps when it was.
+        assertNull(books.getValue("Kokoro").marked)
+        assertEquals(1_000L, books.getValue("Typee").markedAt)
+        assertEquals(2_000L, books.getValue("Dune").markedAt)
+    }
+
+    /**
+     * Saves the book [to] from the book [from], [at] a path, and carries [from]'s place over, as
+     * Save does.
+     */
+    private suspend fun save(from: String, to: String, at: String) {
+        database.places().place(from)?.let { database.places().put(it.copy(fingerprint = to)) }
+        states.carryOver(from = from, to = to, path = at)
+    }
+
+    @Test
     fun `a book saved from another takes its status and star, and the reading on`() = runTest {
         shelve("Moby", "/Books/Moby.mobi")
-        shelve("Moby EPUB", "/Books/Moby.epub")
         read("Moby", page = 40)
         states.favour(listOf("Moby"), favourite = true)
-        // As the place is carried over before.
-        database.places().put(PlaceEntity("Moby EPUB", "{}", 0.4, now))
 
         now = 3_000L
-        states.carryOver(from = "Moby", to = "Moby EPUB")
+        save(from = "Moby", to = "Moby EPUB", at = "/Books/Moby.epub")
+        shelve("Moby EPUB", "/Books/Moby.epub")
 
         val books = books()
         assertEquals(ReadingStatus.Reading, books.getValue("Moby EPUB").status)
         assertTrue(books.getValue("Moby EPUB").favourite)
         assertEquals(ReadingStatus.Finished, books.getValue("Moby").marked)
         assertEquals(3_000L, books.getValue("Moby").markedAt)
+
+        // That mark is Save's, not the user's, so a book saved from the original later doesn't
+        // take it; one the user makes again, it does.
+        save(from = "Moby", to = "Moby AZW3", at = "/Books/Moby.azw3")
+        shelve("Moby AZW3", "/Books/Moby.azw3")
+        assertNull(books().getValue("Moby AZW3").marked)
+        states.mark(listOf("Moby"), ReadingStatus.Finished)
+        save(from = "Moby", to = "Moby FB2", at = "/Books/Moby.fb2")
+        shelve("Moby FB2", "/Books/Moby.fb2")
+        assertEquals(ReadingStatus.Finished, books().getValue("Moby FB2").marked)
     }
+
+    @Test
+    fun `the original stays being read when the library won't show the book saved from it`() =
+        runTest {
+            shelve("Moby", "/Books/Moby.mobi")
+            read("Moby", page = 40)
+            states.hideFolder("/Books/Hidden")
+            states.hide(listOf("Moby hidden"))
+
+            // Out of the library's folders, in a hidden folder, as a hidden book, or the same file.
+            save(from = "Moby", to = "Moby elsewhere", at = "/Download/Moby.epub")
+            save(from = "Moby", to = "Moby in hidden", at = "/Books/Hidden/Moby.epub")
+            save(from = "Moby", to = "Moby hidden", at = "/Books/Moby.epub")
+            save(from = "Moby", to = "Moby", at = "/Books/Moby copy.mobi")
+
+            val moby = books().getValue("Moby")
+            assertNull(moby.marked)
+            assertEquals(ReadingStatus.Reading, moby.status)
+        }
 
     @Test
     fun `a status marked by hand is carried over, unless the new book has its own`() = runTest {
         for (title in listOf("Moby", "Moby EPUB", "Typee", "Typee EPUB")) {
             shelve(title, "/Books/$title")
         }
+        read("Moby", page = 40)
+        read("Typee", page = 40)
         states.mark(listOf("Moby", "Typee"), ReadingStatus.New)
         now = 2_000L
         states.mark(listOf("Typee EPUB"), ReadingStatus.Finished)
 
-        states.carryOver(from = "Moby", to = "Moby EPUB")
-        states.carryOver(from = "Typee", to = "Typee EPUB")
+        states.carryOver(from = "Moby", to = "Moby EPUB", path = "/Books/Moby EPUB")
+        states.carryOver(from = "Typee", to = "Typee EPUB", path = "/Books/Typee EPUB")
 
         val books = books()
         assertEquals(ReadingStatus.New, books.getValue("Moby EPUB").marked)

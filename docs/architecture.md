@@ -711,9 +711,13 @@ second `FetchedBooks`), until the user frees its room.
   highlights, groups, status marked by hand and star with it, so the new file opens where the old
   one was left, on the same shelves (`Places.carryOver`, `Marks.carryOver`, `Groups.carryOver`,
   `BookStates.carryOver`); a new book with a status of its own keeps it. The original keeps them
-  too, as a copy of it can still be somewhere else, but with both being read, the original is
-  marked finished, so Continue reading shows the new one alone until the old one is read again. A PDF's place is a page, which its EPUB doesn't have,
-  so the EPUB opens as far through the book as the top of the screen was
+  too, as a copy of it can still be somewhere else, but with both being read, and the new one
+  where the library shows it, in one of its folders and neither hidden, the original is marked
+  finished, so Continue reading shows the new one alone until the old one is read again. That mark
+  is the new book's doing, not the user's (`StatusEntity.retiredFor`), so a book saved from the
+  original later doesn't take it; a file the same as its original changes nothing. A PDF's place
+  is a page, which its EPUB doesn't have, so the EPUB opens as far through the book as the top of
+  the screen was
   (`Locator.startProgression`), and its bookmarks are placed the same way. A comic converted to a
   CBZ has the same pages, one for one, so it keeps its page layout too, as a book whose details
   alone were written does (`samePages`), and a guide converted to UTF-8 has the same lines, so its
@@ -850,7 +854,8 @@ second `FetchedBooks`), until the user frees its room.
   locator, for those that count pages (`progressOf`); only a finished book, read to its end, says
   100% (`LibraryBook.finished`). Continue reading has the books whose status is being read, as
   reading set it or marked so by hand, the one read or marked last first; one marked before it's
-  ever opened says its format, as it has no progress. Recently added's page
+  ever opened says its format, as it has no progress. A row at its start goes back to it when a
+  book lands first, so the book shows. Recently added's page
   says how far through each book is, or its format if it's never been opened, and where it is. The
   selecting line names the list Select all chooses: on Home, Recently added.
 - **Groups** are kendai's own shelves (`Groups`): each has a name, the group it's in, if any, and
@@ -860,7 +865,8 @@ second `FetchedBooks`), until the user frees its room.
   transaction. Deleting one asks, when it holds groups, whether they go too or move up into the
   group it was in; its books are never deleted. Each group counts the books in it and in the groups
   inside it, each once and only those in the library, with how many of them are being read and
-  how many are finished, and shows its first four by title on its tile (`groupTreeOf`); a group
+  how many are finished, which only the groups view's rows say, as on the boards, and shows its
+  first four by title on its tile (`groupTreeOf`); a group
   whose own group is gone, which kendai never leaves, is at the top.
   Books chosen go into groups from the selecting bar or the actions sheet, ticked into as many as
   you like, a group ticked when it holds them all; in a group, the sheet also moves them out of it
@@ -871,14 +877,19 @@ second `FetchedBooks`), until the user frees its room.
   with no place is new, one whose reader counted its last screen or page is finished, any other is
   being read (`readingStatusOf`). A status marked by hand comes first, kept with when it was marked,
   until the reader moves on in the book: `PlacesDao.keep`, in the transaction that saves a place,
-  drops it when the place is on another page than the one saved before it (Readium's page, a PDF's
-  or comic's page, a guide's top line, or how far through it is for a place without one). Opening a
-  book saves its place where it was left, a second in, so opening alone never counts, and neither
-  does the first place a book ever has. A place carried over to a saved book is put as it is
-  (`PlacesDao.put`), as nothing's been read.
+  drops it when the place is on another page than the one saved before it. Pages are Readium's, a
+  PDF's or comic's, or a guide's top line, compared only between places of one kind; places with
+  no page, as read-aloud's sentences are, compare how far through they are; and a page against a
+  sentence, or a PDF's page against its EPUB's, never counts. Opening a book saves its place a
+  second in, and the first place a reader saves after the book opens never counts
+  (`PlacesDao.keep`'s `opening`), as the book, laid out anew, can open on another page than it was
+  left on, so opening alone never counts; nor does the first place a book ever has. A place
+  carried over to a saved book is put as it is (`PlacesDao.put`), as nothing's been read.
 - **Marking:** the books chosen are marked a status, starred or unstarred, or hidden from the
   actions sheet, many at once, and marked finished from the selecting bar; each is offered only
-  when it would change one of them (`ChosenMarks`), and each stops choosing. A long press on a
+  when it would change one of them (`ChosenMarks`), a status is marked only on the books it
+  changes, so the others keep when they were marked (`BookStatesDao.mark`), and each stops
+  choosing. A long press on a
   folder in the folder view offers to hide it (`FolderMenu`); a sheet left open over an older view
   hides nothing. These are the view model's `Marking`, apart from its other actions.
 - **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
@@ -888,8 +899,10 @@ second `FetchedBooks`), until the user frees its room.
   view, list and count built on them does too, and the folder view leaves out a library folder
   that's hidden or inside one, and a tab left with none; finding books still finds and keeps them,
   and a book in a hidden folder that has a file elsewhere shows with that one. Settings › Library
-  folders lists the folders hidden, then the books, each with Unhide, and Settings counts them in
-  a Hidden row while there are any.
+  folders lists the folders hidden, then the books, each with Unhide, says which of the library's
+  folders are hidden, as they show no books, and Settings counts them in a Hidden row while there
+  are any. A library folder taken out, or a server removed, takes the folders hidden in it with it
+  (`LibraryDao.removeFolder`).
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to

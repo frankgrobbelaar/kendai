@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 9,
-    "identityHash": "a4426d53563549601288725cd55c0211",
+    "identityHash": "bacd1c107e7835a0bdaf9d3d955335b9",
     "entities": [
       {
         "tableName": "books",
@@ -479,7 +479,7 @@
       },
       {
         "tableName": "statuses",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`fingerprint` TEXT NOT NULL, `status` TEXT NOT NULL, `setAt` INTEGER NOT NULL, PRIMARY KEY(`fingerprint`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`fingerprint` TEXT NOT NULL, `status` TEXT NOT NULL, `setAt` INTEGER NOT NULL, `retiredFor` TEXT, PRIMARY KEY(`fingerprint`))",
         "fields": [
           {
             "fieldPath": "fingerprint",
@@ -498,6 +498,11 @@
             "columnName": "setAt",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "retiredFor",
+            "columnName": "retiredFor",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -564,7 +569,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a4426d53563549601288725cd55c0211')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'bacd1c107e7835a0bdaf9d3d955335b9')"
     ]
   }
 }

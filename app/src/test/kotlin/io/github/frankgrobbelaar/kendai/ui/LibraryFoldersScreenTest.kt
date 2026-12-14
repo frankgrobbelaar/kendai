@@ -127,6 +127,8 @@ class LibraryFoldersScreenTest {
     fun `the folders and books hidden wait below, each with Unhide`() {
         val unhidden = mutableListOf<String>()
         val work = "/storage/emulated/0/Download/Work PDFs"
+        // Also a library folder, which, hidden, says so rather than that it holds no books.
+        val folder = FolderItem(work, "Work PDFs", BookCount(0))
         val moby =
             BookItem(
                 fingerprint = "moby",
@@ -145,7 +147,8 @@ class LibraryFoldersScreenTest {
                 LibraryFoldersScreen(
                     state =
                         LibraryFoldersUiState(
-                            places = emptyList(),
+                            places =
+                                listOf(PlaceFolders(Place.Device, listOf(folder), setOf(work))),
                             hiddenFolders =
                                 listOf(
                                     HiddenFolderItem(
@@ -167,6 +170,8 @@ class LibraryFoldersScreenTest {
             }
         }
 
+        compose.onNodeWithText("Hidden").assertIsDisplayed()
+        compose.onNodeWithText("0 books").assertDoesNotExist()
         compose.onNodeWithText("1 book · 1 folder").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Download · 23 documents").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("EPUB · Download").performScrollTo().assertIsDisplayed()

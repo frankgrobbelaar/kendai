@@ -168,12 +168,13 @@ Organise comes in slices, each released on its own:
    finished, set by reading or by hand, many at once from the actions sheet and Mark finished in
    the selecting bar, a status marked by hand holding until the book is read on, which opening it
    isn't; Continue reading as the books being read, marked or not; each group's reading and
-   finished counts; favourites, starred and unstarred from the actions sheet; and hiding books, or
+   finished counts in the Groups view; favourites, starred and unstarred from the actions sheet; and hiding books, or
    a whole folder from a long press on it in Folders, on the device or a server, the hidden ones
    listed in Settings › Library folders with Unhide and counted in Settings. A book saved by Clean
    up or a conversion keeps its original's status and star, and Save as new settles Continue
-   reading by a rule: while both are being read, the original is marked finished, as if by hand,
-   so the new file shows there alone until the original is read again. They're Room's version 9,
+   reading by a rule: while both are being read, and the library shows the new file, the original
+   is marked finished, a mark the books saved from it later don't take, so the new file shows
+   there alone until the original is read again. They're Room's version 9,
    migrated to from 0.22.0's; see [architecture.md](architecture.md#the-library).
 3. **The automatic views:** by author, series in reading order, and by kind.
 4. **Search, filters and sorting,** with covers or a list wherever books are listed.
@@ -398,9 +399,18 @@ Organise comes in slices, each released on its own:
   shows. The canvas can catch up with polish.
 - **Favourites show only in the actions sheet,** as Remove from favourites, for now, as the boards
   show no star elsewhere: the filters, in Organise's fourth slice, find them.
-- **Reading on in a reflowed book** is judged by Readium's page: one opened at another size, the
-  other way up or with another font size can open a page away from where it was left, which counts
-  as reading on and ends a status marked by hand. Polish.
+- **Reading on after a book is laid out again:** the first place a reader saves after a book opens
+  never counts as reading on, but a book laid out again while it's open can land a page away and
+  count, ending a status marked by hand: a reflowed book turned the other way up or given another
+  font size, a PDF or comic shown as spreads or not, or a guide whose lines wrap anew. A sturdier
+  rule: a status marked by hand holds while the place saved before is still on the screen, each
+  place saved with where its screen ends too (Readium's `viewport.progressions`, the pages
+  reader's `shown`, the guide's `Moved.last`). Polish.
+- **Everything hidden:** with every library folder hidden, the library looks empty and says
+  nothing of why, as it counts the hidden folders among those it has (`hasFolders`). Polish.
+- **A hidden book in a hidden folder** shows no detail line in Settings' Hidden list. Polish.
+- **Start again for a book marked finished:** the readers offer to start again only at a book's
+  end, so one marked finished by hand, left anywhere, isn't offered it, as the spec asks. Polish.
 - **Home on a tablet** keeps the phone's single column; the board's two columns, the pinned groups
   beside Recently added, come with iteration 13.
 - **A book row's More button**, on the design's boards, isn't there yet: a long press chooses a

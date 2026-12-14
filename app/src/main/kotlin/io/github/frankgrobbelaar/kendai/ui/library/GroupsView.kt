@@ -166,7 +166,7 @@ private fun NewGroupButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 private fun GroupRow(group: GroupItem, taps: GroupTaps, modifier: Modifier = Modifier) {
     FolderRow(
         name = group.name,
-        detail = groupDetail(group),
+        detail = groupDetail(group, withReading = true),
         modifier =
             modifier.combinedClickable(
                 onLongClickLabel = stringResource(R.string.group_options),
@@ -241,20 +241,20 @@ private fun GroupCrumbs(
 }
 
 /**
- * What [group] holds, as its row says: "3 groups · 22 guides · 2 reading", the books in the groups
- * inside it too, with how many are being read and how many are finished.
+ * What [group] holds: "3 groups · 22 guides", the books in the groups inside it too, and, as the
+ * groups view's rows say [withReading], how many are being read and how many are finished.
  */
 @Composable
-internal fun groupDetail(group: GroupItem): String {
+internal fun groupDetail(group: GroupItem, withReading: Boolean = false): String {
     val groups =
         if (group.groups == 0) null
         else pluralStringResource(R.plurals.count_groups, group.groups, group.groups)
     val books = if (group.count.books == 0 && groups != null) null else bookCountLabel(group.count)
     val reading =
-        if (group.reading == 0) null
+        if (!withReading || group.reading == 0) null
         else pluralStringResource(R.plurals.count_reading, group.reading, group.reading)
     val finished =
-        if (group.finished == 0) null
+        if (!withReading || group.finished == 0) null
         else pluralStringResource(R.plurals.count_finished, group.finished, group.finished)
     return listOfNotNull(groups, books, reading, finished).joinToString(" · ")
 }

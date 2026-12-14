@@ -15,9 +15,15 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -107,7 +113,8 @@ internal fun LazyListScope.homeLists(
 
 /**
  * Home's Continue reading, as on the design's Home board: the books being read as cards in a row
- * that scrolls sideways, each tapped as [tapsOn] says, and chosen or not as [selectionOf] says.
+ * that scrolls sideways, each tapped as [tapsOn] says, and chosen or not as [selectionOf] says. A
+ * book read or marked lands first, and a row at its start goes back to it to show the book.
  */
 @Composable
 internal fun ReadingRow(
@@ -116,8 +123,20 @@ internal fun ReadingRow(
     selectionOf: (BookItem) -> Boolean?,
     modifier: Modifier = Modifier,
 ) {
+    val state = rememberLazyListState()
+    val first = books.firstOrNull()?.path
+    var shownFirst by remember { mutableStateOf(first) }
+    LaunchedEffect(first) {
+        // The row keeps the card it started with in view when one comes in ahead of it.
+        val atStart =
+            state.firstVisibleItemScrollOffset == 0 &&
+                state.layoutInfo.visibleItemsInfo.firstOrNull()?.key == shownFirst
+        if (atStart) state.scrollToItem(0)
+        shownFirst = first
+    }
     LazyRow(
         modifier = modifier.fillMaxWidth(),
+        state = state,
         // The cards scroll out to the screen's edges, starting in line with the list.
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),

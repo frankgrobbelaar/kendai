@@ -312,7 +312,7 @@ private fun jobsFor(
             )
             kept.marks.carryOver(from = book.fingerprint, to = fingerprint, move = move)
             kept.groups.carryOver(from = book.fingerprint, to = fingerprint)
-            kept.states.carryOver(from = book.fingerprint, to = fingerprint)
+            kept.states.carryOver(from = book.fingerprint, to = fingerprint, path = file.path)
             library.lookSoon()
         },
         offline = offline,

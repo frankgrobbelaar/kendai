@@ -90,6 +90,8 @@ class LibraryFoldersViewModelTest {
                 library = library,
                 servers = servers,
                 states = BookStates(database.states(), io = StandardTestDispatcher(testScheduler)),
+                device = "Device",
+                storageRoot = root,
                 compute = StandardTestDispatcher(testScheduler),
             )
         backgroundScope.launch { screen.state.collect {} }
@@ -196,4 +198,25 @@ class LibraryFoldersViewModelTest {
         screen.unhide("Moby-Dick")
         screen.state.first { it.hiddenFolders.size == 1 && it.hiddenBooks.isEmpty() }
     }
+
+    @Test
+    fun `a hidden folder says where it is, the device at its top, and goes with its folder`() =
+        runTest {
+            val screen = foldersScreen("$root/Comics", "server:gone/Books")
+            val states = BookStates(database.states(), io = StandardTestDispatcher(testScheduler))
+            states.hideFolder("$root/Comics")
+            states.hideFolder("server:gone/Books/Old")
+
+            val hidden = screen.state.first { it.hiddenFolders.size == 2 }
+            // A server that's gone says nothing, rather than an empty name.
+            assertEquals(listOf("Device", null), hidden.hiddenFolders.map { it.where })
+            // The library's folder that's hidden says so, as it shows no books.
+            val device = hidden.places.orEmpty().single { it.place == Place.Device }
+            assertEquals(setOf("$root/Comics"), device.hidden)
+
+            screen.remove("$root/Comics")
+            screen.state.first { state ->
+                state.hiddenFolders.map { it.path } == listOf("server:gone/Books/Old")
+            }
+        }
 }

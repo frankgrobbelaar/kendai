@@ -7,8 +7,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.KendaiApplication
+import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.files.deviceStorageRoot
 import io.github.frankgrobbelaar.kendai.files.isServerTop
 import io.github.frankgrobbelaar.kendai.files.nameOf
+import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookStates
@@ -21,9 +24,9 @@ import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.ui.library.BookItem
 import io.github.frankgrobbelaar.kendai.ui.library.FolderItem
 import io.github.frankgrobbelaar.kendai.ui.library.Place
+import io.github.frankgrobbelaar.kendai.ui.library.folderNameOf
 import io.github.frankgrobbelaar.kendai.ui.library.itemOf
 import io.github.frankgrobbelaar.kendai.ui.library.libraryFoldersOn
-import io.github.frankgrobbelaar.kendai.ui.library.placeOf
 import io.github.frankgrobbelaar.kendai.ui.library.placesOf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -53,12 +56,17 @@ data class LibraryFoldersUiState(
     val hiddenBooks: List<BookItem> = emptyList(),
 )
 
-/** The library's [folders] on [place]. */
-@Immutable data class PlaceFolders(val place: Place, val folders: List<FolderItem>)
+/** The library's [folders] on [place], and which of them are [hidden]. */
+@Immutable
+data class PlaceFolders(
+    val place: Place,
+    val folders: List<FolderItem>,
+    val hidden: Set<String> = emptySet(),
+)
 
 /**
  * A folder at [path] hidden from the library: its [name], [where] it is, unless it's a server's top
- * folder, named after the server, and the books in it.
+ * folder, named after the server, or on a server that's gone, and the books in it.
  */
 @Immutable
 data class HiddenFolderItem(
@@ -73,18 +81,36 @@ class LibraryFoldersViewModel(
     servers: Servers,
     /** The books and folders hidden from the library. */
     private val states: BookStates,
+    /** What the device is called, as what's hidden at the top of its storage says where it is. */
+    private val device: String,
+    /** Where the device's storage starts, as Android has it. */
+    private val storageRoot: String,
     compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val notOnDevice = MutableStateFlow(false)
 
-    // A section for each place with folders, and every server to add one to, each named as it is
-    // now.
+    // A section for each place with folders, saying which are hidden, as they show no books, and
+    // every server to add one to, each named as it is now.
     private val folders =
-        combine(library.shelved, library.folders, servers.all) { shelved, roots, servers ->
+        combine(library.shelved, library.folders, servers.all, states.hiddenFolderPaths) {
+                shelved,
+                roots,
+                servers,
+                hidden ->
                 LibraryFoldersUiState(
                     places =
-                        placesOf(roots, servers).map {
-                            PlaceFolders(it, libraryFoldersOn(shelved, roots, it))
+                        placesOf(roots, servers).map { place ->
+                            val folders = libraryFoldersOn(shelved, roots, place)
+                            PlaceFolders(
+                                place,
+                                folders,
+                                hidden =
+                                    folders
+                                        .map { it.path }
+                                        .filterTo(mutableSetOf()) { root ->
+                                            hidden.any { root == it || root.startsWith("$it/") }
+                                        },
+                            )
                         },
                     servers = servers.map { Place.OnServer(it.id, it.name) },
                 )
@@ -147,16 +173,29 @@ class LibraryFoldersViewModel(
         return HiddenFolderItem(
             path = folder.path,
             name = if (top) server?.name.orEmpty() else nameOf(folder.path),
-            where = if (top) null else placeOf(folder.path, servers),
+            where = if (top) null else whereOf(folder.path, servers),
             count = BookCount(folder.books, folder.kind),
         )
     }
 
     /** [book] as Settings lists it: its format and where it is, as on the design's board. */
     private fun hiddenBookOf(book: ShelvedBook, servers: List<Server>): BookItem {
-        val where = placeOf(book.path, servers)
+        val where = whereOf(book.path, servers)
         return itemOf(book, library::coverOf, where)
-            .copy(meta = "${book.book.format.label} · $where")
+            .copy(meta = listOfNotNull(book.book.format.label, where).joinToString(" · "))
+    }
+
+    /**
+     * Where [path] is, as Settings says it: the server it's on, or the folder it's in on the
+     * device, the device itself at the top of its storage; null on a server that's gone.
+     */
+    private fun whereOf(path: String, servers: List<Server>): String? {
+        val serverId = serverIdOf(path)
+        return when {
+            serverId != null -> servers.find { it.id == serverId }?.name
+            parentOf(path) == storageRoot -> device
+            else -> folderNameOf(path)
+        }
     }
 
     companion object {
@@ -176,8 +215,15 @@ class LibraryFoldersViewModel(
 
         val Factory = viewModelFactory {
             initializer {
-                val container = (this[APPLICATION_KEY] as KendaiApplication).container
-                LibraryFoldersViewModel(container.library, container.servers, container.states)
+                val application = this[APPLICATION_KEY] as KendaiApplication
+                val container = application.container
+                LibraryFoldersViewModel(
+                    library = container.library,
+                    servers = container.servers,
+                    states = container.states,
+                    device = application.getString(R.string.library_device),
+                    storageRoot = deviceStorageRoot(),
+                )
             }
         }
     }

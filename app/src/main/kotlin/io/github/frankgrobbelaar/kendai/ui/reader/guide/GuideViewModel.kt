@@ -272,6 +272,12 @@ class GuideViewModel(
     /** Where the screen is now, and how far through the guide that's read. */
     private val latest = MutableStateFlow<Moved?>(null)
 
+    /**
+     * Whether the next place kept is the first since the book opened, which only says where it
+     * opened, as it's laid out now, so it never counts as reading on.
+     */
+    @Volatile private var firstPlace = true
+
     /** The guide as read-aloud reads it, once it's open. */
     private var spoken: SpokenGuide? = null
 
@@ -700,7 +706,9 @@ class GuideViewModel(
         places.keep(
             book.fingerprint,
             moved.place.toLocator(total, through = readOf(moved.place.line..moved.last, total)),
+            opening = firstPlace,
         )
+        firstPlace = false
     }
 
     private inline fun reading(transform: (GuideUiState.Reading) -> GuideUiState.Reading) {

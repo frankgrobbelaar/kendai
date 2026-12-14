@@ -13,13 +13,15 @@ Organise: statuses, favourites and hiding.
   reading has the books being read, marked so or not, the one read or marked last first, and a book
   marked new or finished leaves it until you read it again. Starting a finished book again makes it
   one being read.
-- Each group says how many of its books are being read and how many are finished.
+- In the Groups view, each group says how many of its books are being read and how many are
+  finished.
 - Star books as favourites from the actions sheet, or take their stars away.
 - Hide books from the actions sheet, or a whole folder, on the device or a server, with a long
   press on it in Folders. Nothing is deleted: hidden books don't show or count anywhere in the
   library, and Settings › Library folders lists them, each with Unhide.
 - A book saved by Clean up or a conversion keeps the original's status and star. While both are
-  being read, the original is marked finished, so Continue reading shows the new one alone.
+  being read, and the new one is in the library, the original is marked finished, so Continue
+  reading shows the new one alone.
 
 ## 0.22.0 - 2026-12-14
 

@@ -163,11 +163,14 @@ abstract class LibraryDao {
         addFolders(added)
     }
 
-    /** Takes [folder] out of the library, with the files found in it. */
+    /**
+     * Takes [folder] out of the library, with the files found in it and the folders hidden in it.
+     */
     @Transaction
     open suspend fun removeFolder(folder: String) {
         removeFolders(listOf(folder))
         removeCopiesIn(folder)
+        forgetHiddenIn(folder)
     }
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -178,6 +181,12 @@ abstract class LibraryDao {
 
     @Query("DELETE FROM copies WHERE folder = :folder")
     protected abstract suspend fun removeCopiesIn(folder: String)
+
+    @Query(
+        "DELETE FROM hidden_folders " +
+            "WHERE path = :folder OR substr(path, 1, length(:folder) + 1) = :folder || '/'"
+    )
+    protected abstract suspend fun forgetHiddenIn(folder: String)
 
     @Query("SELECT * FROM copies") abstract suspend fun copies(): List<CopyEntity>
 

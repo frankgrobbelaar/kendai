@@ -44,15 +44,17 @@ abstract class PlacesDao {
 
     /**
      * Keeps [place] as where its reader left the book. On another page than the place kept before
-     * it, the reader has moved on, so a status marked by hand gives way to reading's; the same
-     * page, as the book opening there again saves, keeps it, and so does the first place a book
-     * ever has, where it opens.
+     * it, the reader has moved on, so a status marked by hand gives way to reading's. The place a
+     * reader keeps first after the book opens ([opening]) never counts, as the book, laid out anew,
+     * can open on another page than it was left on; nor does the first place a book ever has.
      */
     @Transaction
-    open suspend fun keep(place: PlaceEntity) {
+    open suspend fun keep(place: PlaceEntity, opening: Boolean = false) {
         val before = place(place.fingerprint)
         put(place)
-        if (before != null && place.isOnAnotherPageThan(before)) unmark(place.fingerprint)
+        if (!opening && before != null && place.isOnAnotherPageThan(before)) {
+            unmark(place.fingerprint)
+        }
     }
 
     /** Puts [place] as it is, as one carried over to a saved book is: nothing's been read. */
@@ -75,12 +77,20 @@ abstract class PlacesDao {
 /**
  * Whether this place is on another page of its book than [other]: another of Readium's pages in a
  * reflowed book, another page of a PDF, comic or fixed-layout book, or another line at the top of a
- * guide; anywhere else where either doesn't say its page.
+ * guide. Places that don't say their page, as the sentences read aloud don't, are on another page
+ * when they're anywhere else. A page and a sentence, or pages of two kinds, as a PDF's place is in
+ * the EPUB it became, can't be told apart, so they never are.
  */
 internal fun PlaceEntity.isOnAnotherPageThan(other: PlaceEntity): Boolean {
-    val page = locatorOf(locator)?.locations?.position
-    val before = locatorOf(other.locator)?.locations?.position
-    return if (page != null && before != null) page != before else progression != other.progression
+    val here = locatorOf(locator)
+    val there = locatorOf(other.locator)
+    val page = here?.locations?.position
+    val before = there?.locations?.position
+    return when {
+        page != null && before != null -> here.mediaType == there.mediaType && page != before
+        page == null && before == null -> progression != other.progression
+        else -> false
+    }
 }
 
 /**
@@ -99,7 +109,11 @@ class Places(
             dao.place(fingerprint)?.let { locatorOf(it.locator) }
         }
 
-    suspend fun keep(fingerprint: String, locator: Locator) =
+    /**
+     * Keeps [locator] as where the book was left; [opening] for the first place its reader keeps
+     * after the book opens, which only says where it opened ([PlacesDao.keep]).
+     */
+    suspend fun keep(fingerprint: String, locator: Locator, opening: Boolean = false) =
         withContext(io) {
             dao.keep(
                 PlaceEntity(
@@ -107,7 +121,8 @@ class Places(
                     locator = locator.toJSON().toString(),
                     progression = locator.locations.totalProgression ?: 0.0,
                     savedAt = clock(),
-                )
+                ),
+                opening,
             )
         }
 

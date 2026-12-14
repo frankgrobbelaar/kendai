@@ -422,6 +422,7 @@
     <string name="folders_remove_on_device">Remove %1$s on this device</string>
     <string name="folders_remove_on">Remove %1$s on %2$s</string>
     <string name="folders_add">Add a folder</string>
+    <string name="folders_hidden">Hidden</string>
     <string name="folders_unhide">Unhide</string>
     <string name="folders_unhide_described">Unhide %s</string>
     <string name="folders_add_where">Where\'s the folder?</string>

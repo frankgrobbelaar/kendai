@@ -265,6 +265,12 @@ class ReaderViewModel(
      */
     @Volatile private var standIn: Locator? = null
 
+    /**
+     * Whether the next place kept is the first since the book opened, which only says where it
+     * opened, as it's laid out now, so it never counts as reading on.
+     */
+    @Volatile private var firstPlace = true
+
     /** Whether the reader is on the screen, the only time the wait for Readium's page counts. */
     private val started = MutableStateFlow(false)
 
@@ -765,7 +771,9 @@ class ReaderViewModel(
     }
 
     private suspend fun save(place: Locator) {
-        if (standIn == null) places.keep(book.fingerprint, place)
+        if (standIn != null) return
+        places.keep(book.fingerprint, place, opening = firstPlace)
+        firstPlace = false
     }
 
     /**

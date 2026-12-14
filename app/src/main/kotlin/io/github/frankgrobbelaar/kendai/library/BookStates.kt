@@ -42,6 +42,12 @@ data class StatusEntity(
     val status: ReadingStatus,
     /** When it was marked, in milliseconds since the epoch. */
     val setAt: Long,
+    /**
+     * The book saved from this one that carries its reading on, when that marked it finished
+     * ([BookStatesDao.carryOver]) rather than the user: a mark the books saved from it later don't
+     * take.
+     */
+    val retiredFor: String? = null,
 )
 
 /** A book starred as a favourite, by its fingerprint. */
@@ -65,7 +71,16 @@ data class HiddenFolder(val path: String, val books: Int, val kind: BookKind?)
 
 @Dao
 abstract class BookStatesDao {
-    @Upsert abstract suspend fun mark(statuses: List<StatusEntity>)
+    /**
+     * Marks the books with these [fingerprints] [status] by hand at [now], but for those that are
+     * that already, which keep their mark and when it was made.
+     */
+    @Transaction
+    open suspend fun mark(fingerprints: List<String>, status: ReadingStatus, now: Long) {
+        put(fingerprints.filterNot { isAlready(it, status) }.map { StatusEntity(it, status, now) })
+    }
+
+    @Upsert protected abstract suspend fun put(statuses: List<StatusEntity>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun favour(books: List<FavouriteEntity>)
@@ -113,17 +128,23 @@ abstract class BookStatesDao {
     abstract fun hiddenFolders(): Flow<List<HiddenFolder>>
 
     /**
-     * Gives the book [to], saved from the book [from], [from]'s status marked by hand, unless it
-     * has one of its own, and its star. With both being read, [from] is marked finished at [now]:
-     * the new book carries the reading on, so Continue reading shows it alone until [from] is read
-     * again.
+     * Gives the book [to], saved at [path] from the book [from], [from]'s status marked by hand,
+     * unless it has one of its own, and its star. With both being read, and the library showing the
+     * new book, [from] is marked finished at [now] for [to]: the new book carries the reading on,
+     * so Continue reading shows it alone until [from] is read again. A file that's the same as its
+     * original changes nothing.
      */
     @Transaction
-    open suspend fun carryOver(from: String, to: String, now: Long) {
-        status(from)?.let { keepOwn(it.copy(fingerprint = to)) }
+    open suspend fun carryOver(from: String, to: String, path: String, now: Long) {
+        if (from == to) return
+        status(from)?.takeIf { it.retiredFor == null }?.let { keepOwn(it.copy(fingerprint = to)) }
         if (isFavourite(from)) favour(listOf(FavouriteEntity(to)))
-        if (statusOf(from) == ReadingStatus.Reading && statusOf(to) == ReadingStatus.Reading) {
-            mark(listOf(StatusEntity(from, ReadingStatus.Finished, now)))
+        if (
+            isShown(to, path) &&
+                statusOf(from) == ReadingStatus.Reading &&
+                statusOf(to) == ReadingStatus.Reading
+        ) {
+            put(listOf(StatusEntity(from, ReadingStatus.Finished, now, retiredFor = to)))
         }
     }
 
@@ -132,6 +153,26 @@ abstract class BookStatesDao {
      */
     private suspend fun statusOf(fingerprint: String): ReadingStatus =
         status(fingerprint)?.status ?: readingStatusOf(progressionOf(fingerprint))
+
+    /**
+     * Whether the book with [fingerprint] is [status] already, as it's marked or as far as it's
+     * read, and not by the mark a book saved from it made.
+     */
+    private suspend fun isAlready(fingerprint: String, status: ReadingStatus): Boolean =
+        status(fingerprint)?.retiredFor == null && statusOf(fingerprint) == status
+
+    /**
+     * Whether the library shows the book with [fingerprint] with a file at [path]: in one of the
+     * library's folders, in no hidden folder, and the book not hidden.
+     */
+    @Query(
+        "SELECT EXISTS (SELECT 1 FROM folders f " +
+            "WHERE substr(:path, 1, length(f.path) + 1) = f.path || '/') " +
+            "AND NOT EXISTS (SELECT 1 FROM hidden_folders h " +
+            "WHERE substr(:path, 1, length(h.path) + 1) = h.path || '/') " +
+            "AND :fingerprint NOT IN (SELECT fingerprint FROM hidden_books)"
+    )
+    protected abstract suspend fun isShown(fingerprint: String, path: String): Boolean
 
     @Query("SELECT * FROM statuses WHERE fingerprint = :fingerprint")
     protected abstract suspend fun status(fingerprint: String): StatusEntity?
@@ -172,13 +213,10 @@ class BookStates(
 
     /**
      * Marks the books with these [fingerprints] [status] by hand, until their reader moves on in
-     * them.
+     * them; those that are that already keep their mark, and when it was made.
      */
     suspend fun mark(fingerprints: List<String>, status: ReadingStatus) =
-        withContext(io) {
-            val now = clock()
-            dao.mark(fingerprints.map { StatusEntity(it, status, now) })
-        }
+        withContext(io) { dao.mark(fingerprints, status, clock()) }
 
     /** Stars the books with these [fingerprints] as favourites, or takes their stars away. */
     suspend fun favour(fingerprints: List<String>, favourite: Boolean) =
@@ -200,11 +238,12 @@ class BookStates(
     suspend fun unhideFolder(path: String) = withContext(io) { dao.unhideFolder(path) }
 
     /**
-     * Gives the book [to], converted or cleaned up from the book [from], [from]'s status and star,
-     * as [Groups.carryOver] gives it its groups; one with a status of its own keeps it. With both
-     * being read, [from] is marked finished, so Continue reading shows the new book alone until
-     * [from] is read again. The new book's place has to have been carried over first.
+     * Gives the book [to], converted or cleaned up from the book [from] and saved at [path],
+     * [from]'s status and star, as [Groups.carryOver] gives it its groups; one with a status of its
+     * own keeps it. With both being read, and the library showing the new book, [from] is marked
+     * finished, so Continue reading shows the new book alone until [from] is read again. The new
+     * book's place has to have been carried over first.
      */
-    suspend fun carryOver(from: String, to: String) =
-        withContext(io) { dao.carryOver(from, to, clock()) }
+    suspend fun carryOver(from: String, to: String, path: String) =
+        withContext(io) { dao.carryOver(from, to, path, clock()) }
 }
