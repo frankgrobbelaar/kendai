@@ -99,13 +99,18 @@ internal fun PreviewStep(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        val language = state.recognition.offers
         Footer(
             note =
-                stringResource(
-                    if (state.looking) R.string.clean_up_looking else R.string.clean_up_runs_as_job
-                ),
+                when {
+                    // It starts once the language Recognise text needs is there.
+                    state.waitsForLanguage && language != null ->
+                        stringResource(R.string.clean_up_waiting_language, language.name)
+                    state.looking -> stringResource(R.string.clean_up_looking)
+                    else -> stringResource(R.string.clean_up_runs_as_job)
+                },
             action = pluralStringResource(R.plurals.clean_up_start, state.made, state.made),
-            enabled = state.made > 0 && !state.started,
+            enabled = state.made > 0 && !state.started && !state.waitsForLanguage,
             onClick = actions.start,
         )
     }

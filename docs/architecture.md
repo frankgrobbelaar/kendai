@@ -1602,8 +1602,13 @@ language data from its repository on GitHub when the user asks for a language, a
   the fixes a book like it needs: a scan's are all but black and white and splitting, with Shrink;
   a PDF with text on any page only leaves out blank pages, as the fixes that draw its pages again
   make them pictures, which it says once one's on, and as one made on a computer seldom has
-  pictures bigger than they need be; a comic only crops, leaves out blank pages and shrinks. Shrink
-  is under Text and size, as on the board, where recognising text will join it. A PDF a
+  pictures bigger than they need be; a comic only crops, leaves out blank pages and shrinks. Under
+  Text and size, as on the board, Recognise text is above Shrink for a PDF whose pages are only
+  pictures, not a comic or a PDF with text, saying the languages it reads, "English · makes the
+  text searchable". It starts on once a language is installed. With none, turning it on asks to
+  download the device's language, or English, saying how big it is, then turns on; the switch says
+  how far the download's got, the job's button waits for it, and a download that fails turns it
+  off again, saying so. The job reads text in every language installed. A PDF a
   password protects from changes is told its copy won't be, as neither way of writing a PDF keeps
   the password. Turn, move or remove pages shows the pages small: those tapped are turned, moved a
   place together, removed or put back, a page removed staying where it was, dimmed. While blank
@@ -1662,17 +1667,17 @@ language data from its repository on GitHub when the user asks for a language, a
     can't be read leaves every picture as it was. Shrinking pictures takes what looking at the pages
     leaves of the job's progress, all of it if nothing looks at them, and stops after any picture
     when the job is paused or cancelled.
-  - With Recognise text, a scan's pages have their text read in the languages installed when the
-    job was started, every one of them (`Cleanup.languages`), by one Tesseract for the whole job,
-    opened when the first page is read and closed when the job ends, fails, is paused or is
-    cancelled (`BookCleaner`'s `recogniser`, a fake in tests). A page drawn again is read on its new
-    picture, each piece as it's saved; a page kept as it is is drawn whole, as it's shown, at no
-    more than 300 dpi, and a page's two halves are read once. A picture drawn at 600 dpi or more is
-    read shrunk by a whole factor, to at least 300 dpi but less than twice that, as Tesseract reads
-    300 dpi as well as any more, and sooner, and the boxes it finds are scaled back. Reading takes most of a
-    job's time, so the job says which page it's reading, "Recognising text · page 32 of 64 · 3 min
-    left", from the moment it starts on one; of a PDF kept as it is, looking at the pages takes 5%
-    of the progress, shrinking its pictures 10%, and reading the rest. A pause or cancel stops
+  - With Recognise text, a scan's pages have their text read in the languages installed when the job
+    was started, every one of them (`Cleanup.languages`), by one Tesseract for the whole job, opened
+    when the first page is read and closed when the job ends, fails, is paused or is cancelled
+    (`BookCleaner`'s `recogniser`, a fake in tests). A page drawn again is read on its new picture,
+    each piece as it's saved; a page kept as it is is drawn whole, as it's shown, at no more than
+    300 dpi, and a page's two halves are read once. A picture drawn at 600 dpi or more is read
+    shrunk by a whole factor, to at least 300 dpi but less than twice that, as Tesseract reads 300
+    dpi as well as any more, and sooner, and the boxes it finds are scaled back. Reading takes most
+    of a job's time, so the job says which page it's reading, "Recognising text · page 32 of 64 · 3
+    min left", from the moment it starts on one; of a PDF kept as it is, looking at the pages takes
+    5% of the progress, shrinking its pictures 10%, and reading the rest. A pause or cancel stops
     Tesseract partway through the page; a paused Clean up starts its book again when it carries on,
     as it always has.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the crop

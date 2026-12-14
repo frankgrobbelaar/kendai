@@ -777,6 +777,14 @@
     <string name="fix_drop_blank">Remove blank pages</string>
     <string name="fix_split">Split two-page scans</string>
     <string name="clean_up_size_heading">Text and size</string>
+    <string name="fix_recognise">Recognise text</string>
+    <string name="fix_recognise_body">%s · makes the text searchable</string>
+    <string name="fix_recognise_none">Makes the text searchable</string>
+    <string name="fix_recognise_downloading">Downloading %1$s · %2$d%%</string>
+    <string name="fix_recognise_failed">%s didn\'t download. Try again.</string>
+    <string name="clean_up_language_title">Download %s?</string>
+    <string name="clean_up_language_body">Recognising text needs a language. %1$s is %2$s, from Tesseract\'s repository on GitHub, and stays until you remove it in Settings › Text recognition.</string>
+    <string name="clean_up_waiting_language">Downloading %s to recognise the text…</string>
     <string name="fix_shrink">Shrink</string>
     <string name="fix_shrink_body">Recompress oversized scans</string>
     <string name="clean_up_right_first">Right page first, as the book is read right to left</string>

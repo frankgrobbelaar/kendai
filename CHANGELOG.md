@@ -7,6 +7,13 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 Clean up: Recognise text.
 
+- Recognise text, under Text and size in Clean up, above Shrink, makes a scan's text searchable:
+  Tesseract reads each page, and its words are laid over their pictures, invisible, so you can
+  search, select, highlight and listen to them. It's offered for PDFs whose pages are pictures,
+  and starts on once a language is downloaded; with none, turning it on offers one to download,
+  saying how big it is. A page kept as it is keeps its picture byte for byte. The job says which
+  page it's reading, "Recognising text · page 32 of 64", and stops partway through a page when
+  it's paused or cancelled.
 - Settings › Text recognition lists the languages Clean up can recognise text in: English, the
   major European languages, Japanese, Chinese, Korean and more. Each is a small download, 1 to 8
   MB, fetched from Tesseract's repository on GitHub only when you ask, with how far it's got and

@@ -39,10 +39,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.recognition.Language
+import io.github.frankgrobbelaar.kendai.recognition.LanguageState
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobWords
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.ruleAbove
 import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
@@ -50,6 +54,7 @@ import io.github.frankgrobbelaar.kendai.ui.library.rememberAskToNotify
 import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
 import io.github.frankgrobbelaar.kendai.ui.settings.LinkSetting
 import io.github.frankgrobbelaar.kendai.ui.settings.SwitchSetting
+import io.github.frankgrobbelaar.kendai.ui.settings.languagesValue
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
 /**
@@ -87,6 +92,9 @@ internal fun CleanUpRoute(
                     viewModel.start()
                 },
                 thumbnail = viewModel::thumbnail,
+                recognise = viewModel::recognise,
+                downloadLanguage = viewModel::downloadLanguage,
+                dismissLanguage = viewModel::dismissLanguage,
             )
         }
     CleanUpScreen(state = state, actions = actions, onClose = onClose, modifier = modifier)
@@ -109,8 +117,8 @@ internal fun CleanUpScreen(
 
 /**
  * Choosing the fixes, as on the design's Choose the fixes board: the book, each fix a switch, the
- * pages to turn, move or remove, and Shrink, under Text and size, and on to the preview. Text
- * recognition joins Shrink later.
+ * pages to turn, move or remove, Recognise text and Shrink, under Text and size, and on to the
+ * preview.
  */
 @Composable
 private fun FixesStep(
@@ -148,8 +156,13 @@ private fun FixesStep(
                     value = keptLabel(state),
                     onClick = actions.showPages,
                 )
-                SizeSwitches(state.fixes, actions.setFixes)
+                SizeSwitches(state, actions)
             }
+        }
+        val recognition = state.recognition
+        val offers = recognition.offers
+        if (recognition.asking && offers != null) {
+            DownloadLanguage(offers, actions.downloadLanguage, actions.dismissLanguage)
         }
         Footer(
             note = stringResource(R.string.clean_up_nothing_changes),
@@ -201,19 +214,94 @@ private fun FixSwitches(
         if (state.protectedFromChanges) Note(stringResource(R.string.clean_up_unprotected))
     }
 
-/** The switches under Text and size: Shrink, as the board has it. */
+/**
+ * The switches under Text and size, as the board has them: Recognise text, for a scan, saying the
+ * languages it reads, and Shrink.
+ */
 @Composable
-private fun SizeSwitches(fixes: Fixes, onFixes: (Fixes) -> Unit, modifier: Modifier = Modifier) =
+private fun SizeSwitches(
+    state: CleanUpUiState,
+    actions: CleanUpActions,
+    modifier: Modifier = Modifier,
+) =
     Column(modifier) {
+        val fixes = state.fixes
         Overline(
             text = stringResource(R.string.clean_up_size_heading),
             modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 2.dp),
         )
+        if (state.recognisable) {
+            SwitchSetting(
+                label = stringResource(R.string.fix_recognise),
+                checked = fixes.recognise,
+                onChange = actions.recognise,
+                body = recognitionBody(state.recognition),
+            )
+        }
         SwitchSetting(
             label = stringResource(R.string.fix_shrink),
             checked = fixes.shrink,
-            onChange = { onFixes(fixes.copy(shrink = it)) },
+            onChange = { actions.setFixes(fixes.copy(shrink = it)) },
             body = stringResource(R.string.fix_shrink_body),
+        )
+    }
+
+/**
+ * "English · makes the text searchable", or, with no language, how the one offered is getting on:
+ * "Downloading English · 45%".
+ */
+@Composable
+private fun recognitionBody(recognition: Recognition): String {
+    val language = recognition.offers
+    val stands = recognition.stands
+    return when {
+        recognition.ready ->
+            stringResource(
+                R.string.fix_recognise_body,
+                languagesValue(recognition.installed.map { it.name }),
+            )
+        language == null -> stringResource(R.string.fix_recognise_none)
+        stands is LanguageState.Downloading ->
+            stringResource(
+                R.string.fix_recognise_downloading,
+                language.name,
+                (stands.bytesDone * PERCENT / language.size).toInt(),
+            )
+        stands == LanguageState.Failed ->
+            stringResource(R.string.fix_recognise_failed, language.name)
+        else -> stringResource(R.string.fix_recognise_none)
+    }
+}
+
+/**
+ * Asks to download [language], saying how big it is and where it's from, for Recognise text, which
+ * has none to read text in.
+ */
+@Composable
+private fun DownloadLanguage(
+    language: Language,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) =
+    KendaiDialog(
+        title = stringResource(R.string.clean_up_language_title, language.name),
+        onDismiss = onCancel,
+        icon = KendaiIcons.Download,
+        modifier = modifier,
+        buttons = {
+            LinkButton(text = stringResource(R.string.cancel), onClick = onCancel)
+            InkButton(text = stringResource(R.string.languages_download), onClick = onDownload)
+        },
+    ) {
+        Text(
+            text =
+                stringResource(
+                    R.string.clean_up_language_body,
+                    language.name,
+                    sizeLabel(language.size),
+                ),
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 
@@ -352,3 +440,5 @@ internal fun Footer(
         )
     }
 }
+
+private const val PERCENT = 100

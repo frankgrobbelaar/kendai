@@ -31,7 +31,12 @@ import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.recognition.Language
+import io.github.frankgrobbelaar.kendai.recognition.LanguageState
+import io.github.frankgrobbelaar.kendai.recognition.Languages
+import io.github.frankgrobbelaar.kendai.recognition.installedOf
 import java.io.File
+import java.util.Locale
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.ImmutableSet
@@ -51,6 +56,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -106,12 +113,33 @@ data class PreviewPage(
 )
 
 /**
+ * Recognise text's languages: those [installed], which it reads text in, every one; or, with none,
+ * the one it [offers] to download, where that [stands], and whether Clean up is [asking] to
+ * download it.
+ */
+@Immutable
+data class Recognition(
+    val installed: ImmutableList<Language> = persistentListOf(),
+    val offers: Language? = null,
+    val stands: LanguageState = LanguageState.Available,
+    val asking: Boolean = false,
+) {
+    /** Whether there's a language to read text in. */
+    val ready: Boolean
+        get() = installed.isNotEmpty()
+
+    /** Whether the language offered is on its way, with none installed. */
+    val downloading: Boolean
+        get() = !ready && stands is LanguageState.Downloading
+}
+
+/**
  * Cleaning up a book: its [title] and [format], [size] bytes in its [folder]; its [count] pages
  * once it's open, whether it [hasText], is [protectedFromChanges] by a password and is read
  * [rightToLeft]; or why it can't be cleaned up. The [fixes] and [pages] chosen, the pages [chosen]
  * on the pages step, the [step] it's at and the page it previews; what looking at the pages found
- * of those it's [looked] at, as the job will, and whether it's still [looking]. Once the job's
- * [started], the screen goes.
+ * of those it's [looked] at, as the job will, and whether it's still [looking]; and the languages
+ * for [recognition]. Once the job's [started], the screen goes.
  */
 @Immutable
 data class CleanUpUiState(
@@ -131,11 +159,23 @@ data class CleanUpUiState(
     val preview: PreviewPage? = null,
     val looked: ImmutableMap<Int, PageLook> = persistentMapOf(),
     val looking: Boolean = false,
+    val recognition: Recognition = Recognition(),
     val started: Boolean = false,
 ) {
     /** Whether the book's open, so its pages can be shown. */
     val open: Boolean
         get() = count > 0
+
+    /**
+     * Whether its text can be recognised: it's a PDF whose pages are only pictures, as a scan's
+     * are, not a comic or a PDF with text.
+     */
+    val recognisable: Boolean
+        get() = format == BookFormat.Pdf && open && !hasText
+
+    /** Whether the job waits to start for the language Recognise text needs to download. */
+    val waitsForLanguage: Boolean
+        get() = recognisable && fixes.recognise && !recognition.ready
 
     // Counted once for each state, not each time it's drawn.
 
@@ -202,6 +242,12 @@ internal class CleanUpActions(
     val start: () -> Unit,
     /** An original's page, small; null if it can't be drawn. */
     val thumbnail: suspend (page: Int) -> ImageBitmap?,
+    /** Turns Recognise text on, or asks to download a language first, or off. */
+    val recognise: (on: Boolean) -> Unit,
+    /** Downloads the language offered, and recognises text once it's there. */
+    val downloadLanguage: () -> Unit,
+    /** Leaves the language offered, and Recognise text off. */
+    val dismissLanguage: () -> Unit,
 )
 
 /**
@@ -209,17 +255,21 @@ internal class CleanUpActions(
  * removed, a preview of any page before and after, and then a job that cleans it up, through
  * [jobs]. The book's pages come from [openPages], drawn one at a time, and are let go of in
  * [appScope] once the screen's gone. It's read right to left if [chosenRightToLeft] says the reader
- * was set so for it, or if it says nothing and the book says so. What's chosen outlives Android
- * closing kendai behind it. The book's file is read on [io], and its pages are looked at and fixed
- * on [compute].
+ * was set so for it, or if it says nothing and the book says so. A scan's text is recognised in the
+ * [languages] installed, or, with none, Clean up offers the one [suggested] to download. What's
+ * chosen outlives Android closing kendai behind it. The book's file is read on [io], and its pages
+ * are looked at and fixed on [compute].
  */
 internal class CleanUpViewModel(
     private val book: CleanUpBook,
     private val jobs: Jobs,
+    private val languages: Languages,
     private val openPages: suspend (File, BookFormat) -> PageSource,
     private val chosenRightToLeft: suspend () -> Boolean?,
     private val appScope: CoroutineScope,
     private val saved: SavedStateHandle,
+    private val suggested: Language =
+        Languages.suggestedFor(Locale.getDefault(), languages.offered),
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
@@ -258,6 +308,13 @@ internal class CleanUpViewModel(
                 opened.complete(null)
             }
         }
+        viewModelScope.launch {
+            languages.states.collect {
+                val before = _state.value.fixes
+                _state.update { settled(it.copy(recognition = recognitionNow(it.recognition))) }
+                if (_state.value.fixes != before) keep()
+            }
+        }
     }
 
     private suspend fun open() {
@@ -274,23 +331,89 @@ internal class CleanUpViewModel(
         val protected = (pages as? PdfPages)?.protectedFromChanges() == true
         val (size, folder) = withContext(io) { file.length() to file.parentFile?.name }
         val restored = restore(pages.count)
+        // Once the languages kept are found, as a scan's text is recognised if there's one.
+        languages.states.filterNotNull().first()
         _state.update {
-            it.copy(
-                size = size,
-                folder = folder.orEmpty(),
-                count = pages.count,
-                hasText = text,
-                protectedFromChanges = protected,
-                rightToLeft = rightToLeft,
-                fixes = restored?.fixes ?: fixesFor(format, text),
-                pages =
-                    restored?.pages
-                        ?: List(pages.count) { page -> PageChoice(page) }.toImmutableList(),
-                step = restored?.step ?: CleanUpStep.Fixes,
-            )
+            val recognition = recognitionNow(it.recognition)
+            val opened =
+                it.copy(
+                    size = size,
+                    folder = folder.orEmpty(),
+                    count = pages.count,
+                    hasText = text,
+                    protectedFromChanges = protected,
+                    rightToLeft = rightToLeft,
+                    fixes = restored?.fixes ?: fixesFor(format, text, recognition.ready),
+                    recognition = recognition,
+                    pages =
+                        restored?.pages
+                            ?: List(pages.count) { page -> PageChoice(page) }.toImmutableList(),
+                    step = restored?.step ?: CleanUpStep.Fixes,
+                )
+            settled(opened)
         }
         if (_state.value.step == CleanUpStep.Preview) preview(saved[AT] ?: 0)
         lookThrough(again = true)
+    }
+
+    /**
+     * Recognition as the languages stand now, still asking if it was [now]: those installed, or,
+     * with none, the one downloading, if one is, or else the one suggested.
+     */
+    private fun recognitionNow(now: Recognition): Recognition {
+        val states = languages.states.value ?: return now
+        val offered = languages.offered
+        val offers =
+            offered.firstOrNull { states[it.code] is LanguageState.Downloading } ?: suggested
+        return now.copy(
+            installed = installedOf(offered, states).toImmutableList(),
+            offers = offers,
+            stands = states[offers.code] ?: LanguageState.Available,
+        )
+    }
+
+    /**
+     * [state], with Recognise text off if there's no language to read text in and none on its way:
+     * a download failed or cancelled, or a language removed meanwhile.
+     */
+    private fun settled(state: CleanUpUiState): CleanUpUiState {
+        val recognition = state.recognition
+        val none = !recognition.ready && !recognition.downloading
+        return if (state.fixes.recognise && none) {
+            state.copy(fixes = state.fixes.copy(recognise = false))
+        } else {
+            state
+        }
+    }
+
+    /**
+     * Turns Recognise text [on], if there's a language for it, or one on its way; with none, asks
+     * to download the one offered first. Or turns it off.
+     */
+    fun recognise(on: Boolean) {
+        val recognition = recognitionNow(_state.value.recognition)
+        if (on && !recognition.ready && !recognition.downloading) {
+            _state.update {
+                it.copy(recognition = recognitionNow(it.recognition).copy(asking = true))
+            }
+        } else {
+            change { it.copy(fixes = it.fixes.copy(recognise = on)) }
+        }
+    }
+
+    /** Downloads the language offered, and recognises text once it's there. */
+    fun downloadLanguage() {
+        val language = _state.value.recognition.offers ?: return
+        languages.download(language.code)
+        _state.update {
+            it.copy(recognition = recognitionNow(it.recognition).copy(asking = false))
+        }
+        change { it.copy(fixes = it.fixes.copy(recognise = true)) }
+    }
+
+    /** Leaves the language offered, and Recognise text off. */
+    fun dismissLanguage() = _state.update {
+        it.copy(recognition = it.recognition.copy(asking = false))
     }
 
     private fun fail(why: ConvertFailure) {
@@ -419,6 +542,11 @@ internal class CleanUpViewModel(
     /** Changes what's chosen, keeping it, so it outlives Android closing kendai. */
     private fun change(change: (CleanUpUiState) -> CleanUpUiState) {
         _state.update(change)
+        keep()
+    }
+
+    /** Keeps what's chosen, so it outlives Android closing kendai. */
+    private fun keep() {
         val now = _state.value
         if (!now.open) return
         saved[FIXES] = JSON.encodeToString(now.fixes)
@@ -522,15 +650,28 @@ internal class CleanUpViewModel(
         }
     }
 
-    /** Starts the job that cleans the book up, with the fixes and pages chosen. */
+    /**
+     * Starts the job that cleans the book up, with the fixes and pages chosen, its text recognised
+     * in every language installed, once there's one.
+     */
     fun start() {
         val now = _state.value
         val format = format ?: return
         val kept = now.pages.filterNot { it.removed }
         if (!now.open || kept.isEmpty() || starting) return
+        // Not until the language Recognise text needs is there.
+        if (now.waitsForLanguage) return
         starting = true
         val planned = kept.map { PlannedPage(it.page, it.turns, it.keepBlank) }
-        val cleanup = Cleanup(now.fixes, planned, now.rightToLeft)
+        val recognises = now.recognisable && now.fixes.recognise
+        val cleanup =
+            Cleanup(
+                now.fixes.copy(recognise = recognises),
+                planned,
+                now.rightToLeft,
+                languages =
+                    if (recognises) now.recognition.installed.map { it.code } else emptyList(),
+            )
         // Comics come out as CBZs, whatever their archive was.
         val into = if (format == BookFormat.Pdf) BookFormat.Pdf else BookFormat.Cbz
         viewModelScope.launch {
@@ -583,12 +724,15 @@ internal class CleanUpViewModel(
                 keepBlank = (packed ushr KEEP_BLANK_SHIFT) and 1 == 1,
             )
 
-        /** How a book in [format] starts out: a scan's fixes, a comic's, or a PDF with text's. */
-        private fun fixesFor(format: BookFormat, hasText: Boolean): Fixes =
+        /**
+         * How a book in [format] starts out: a scan's fixes, its text recognised if it [reads] any
+         * language; a comic's; or a PDF with text's.
+         */
+        private fun fixesFor(format: BookFormat, hasText: Boolean, reads: Boolean): Fixes =
             when {
                 format != BookFormat.Pdf -> Fixes.forComics
                 hasText -> Fixes.forText
-                else -> Fixes.forScans
+                else -> Fixes.forScans.copy(recognise = reads)
             }
 
         fun factory(book: CleanUpBook) = viewModelFactory {
@@ -600,6 +744,7 @@ internal class CleanUpViewModel(
                 CleanUpViewModel(
                     book = book,
                     jobs = container.jobs,
+                    languages = container.languages,
                     openPages = { file, format ->
                         withContext(Dispatchers.IO) {
                             cache.deleteRecursively()

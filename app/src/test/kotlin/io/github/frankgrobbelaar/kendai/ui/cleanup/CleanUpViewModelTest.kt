@@ -24,7 +24,12 @@ import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.recognition.Language
+import io.github.frankgrobbelaar.kendai.recognition.LanguageState
+import io.github.frankgrobbelaar.kendai.recognition.Languages
 import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,20 +92,53 @@ class CleanUpViewModelTest {
      */
     private val background = StandardTestDispatcher(main.dispatcher.scheduler)
 
+    /** Where languages are found and downloaded: on the test's scheduler too. */
+    private val downloading = CoroutineScope(SupervisorJob() + background)
+
     @After
     fun stop() {
         screens.forEach { it.viewModelScope.cancel() }
         scope.cancel()
+        downloading.cancel()
+    }
+
+    /** English, its model a few made-up bytes. */
+    private val model = "An English model".toByteArray()
+    private val english =
+        Language(
+            code = "eng",
+            name = "English",
+            ownName = "English",
+            size = model.size.toLong(),
+            sha256 = MessageDigest.getInstance("SHA-256").digest(model).toHexString(),
+        )
+
+    /** Kendai's languages, offering English alone, [installed] or not, which GitHub sends [as]. */
+    private fun languages(installed: Boolean = false, `as`: ByteArray? = model): Languages {
+        val folder = temporary.newFolder()
+        if (installed) {
+            File(folder, "tessdata").mkdirs()
+            File(folder, "tessdata/eng.traineddata").writeBytes(model)
+        }
+        return Languages(
+            folder,
+            downloading,
+            offered = listOf(english),
+            get = { (`as` ?: throw IOException("Offline")).inputStream() },
+            io = background,
+        )
     }
 
     private fun viewModel(
         pages: PageSource = scan,
         saved: SavedStateHandle = SavedStateHandle(),
         rightToLeft: Boolean? = null,
+        languages: Languages = languages(),
     ) =
         CleanUpViewModel(
                 book,
                 jobs,
+                languages,
                 openPages = { _, _ -> pages },
                 chosenRightToLeft = { rightToLeft },
                 appScope = scope,
@@ -121,6 +159,73 @@ class CleanUpViewModelTest {
             assertEquals(List(3) { PageChoice(it) }, opened.pages)
             assertEquals(Fixes.forText, withText.state.first { it.open }.fixes)
         }
+
+    @Test
+    fun `a scan's text is recognised in the languages installed, but a PDF with text's isn't`() =
+        runTest {
+            val screen = viewModel(languages = languages(installed = true))
+            val opened = screen.state.first { it.open && it.recognition.ready }
+            val withText =
+                viewModel(
+                    FakePdfPages(listOf(Pages.text()), text = true),
+                    languages = languages(installed = true),
+                )
+
+            assertTrue(opened.recognisable)
+            assertEquals(Fixes.forScans.copy(recognise = true), opened.fixes)
+            assertEquals(listOf(english), opened.recognition.installed)
+            assertFalse(withText.state.first { it.open }.recognisable)
+            assertEquals(Fixes.forText, withText.state.value.fixes)
+            screen.start()
+            screen.state.first { it.started }
+            val job = jobs.all.first { it.isNotEmpty() }.single()
+            assertEquals(listOf("eng"), job.cleanup?.languages)
+            assertTrue(job.cleanup?.fixes?.recognise == true)
+        }
+
+    @Test
+    fun `with no language, Recognise text offers one, and the job waits until it's downloaded`() =
+        runTest {
+            val screen = viewModel()
+            val opened = screen.state.first { it.open && it.recognition.offers != null }
+            assertFalse(opened.fixes.recognise)
+            assertEquals(english, opened.recognition.offers)
+
+            screen.recognise(true)
+            assertTrue(screen.state.value.recognition.asking)
+            assertFalse(screen.state.value.fixes.recognise)
+            screen.downloadLanguage()
+
+            val downloading = screen.state.value
+            assertFalse(downloading.recognition.asking)
+            assertTrue(downloading.fixes.recognise)
+            assertTrue(downloading.recognition.downloading)
+            assertTrue(downloading.waitsForLanguage)
+            screen.start()
+            assertFalse(screen.state.value.started)
+            val installed = screen.state.first { it.recognition.ready }
+            assertFalse(installed.waitsForLanguage)
+            assertTrue(installed.fixes.recognise)
+            screen.start()
+            screen.state.first { it.started }
+            assertEquals(listOf("eng"), jobs.all.value.single().cleanup?.languages)
+        }
+
+    @Test
+    fun `a language that doesn't download turns Recognise text off again, saying so`() = runTest {
+        val screen = viewModel(languages = languages(`as` = null))
+        screen.state.first { it.open && it.recognition.offers != null }
+
+        screen.recognise(true)
+        screen.downloadLanguage()
+        val failed = screen.state.first { it.recognition.stands == LanguageState.Failed }
+
+        assertFalse(failed.fixes.recognise)
+        assertFalse(failed.waitsForLanguage)
+        // Off, it's off, with no language asked for.
+        screen.recognise(false)
+        assertFalse(screen.state.value.recognition.asking)
+    }
 
     @Test
     fun `a PDF a password protects from changes says so`() = runTest {
@@ -284,6 +389,7 @@ class CleanUpViewModelTest {
                 CleanUpViewModel(
                     book,
                     jobs,
+                    languages(),
                     openPages = { _, _ ->
                         opening.await()
                         pages
@@ -343,6 +449,7 @@ class CleanUpViewModelTest {
             CleanUpViewModel(
                     book,
                     jobs,
+                    languages(),
                     openPages = { _, _ -> throw ConvertException(ConvertFailure.Password) },
                     chosenRightToLeft = { null },
                     appScope = scope,

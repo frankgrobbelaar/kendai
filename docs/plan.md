@@ -123,7 +123,12 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
 3. **Recognise text:** Tesseract adds an invisible text layer to a scan, so search, selection,
    highlights and read-aloud work on it. A language's data comes from the tesseract-ocr repository
    on GitHub only when the user picks it, saying how big it is and how far it's got, and stays in
-   kendai's own files until it's removed in Settings › Text recognition.
+   kendai's own files until it's removed in Settings › Text recognition. Built, for the next
+   release: Tesseract 5.5 from tesseract4android, for three ABIs; 25 of tessdata_fast's models,
+   each pinned to one commit with its size and SHA-256; the layer in Tesseract's glyphless font,
+   checked against PDFium's reading; the job reading a page at up to 300 dpi, paused or cancelled
+   partway through one; and the switch in Clean up, offering a language when there's none; see
+   [architecture.md](architecture.md#clean-up).
 4. **Details:** the title, author, series and cover written into the file, for EPUB, PDF, FB2 and
    CBZ, the formats where that's sound.
 5. **The rest of converting:** CBR to CBZ, and garbled text guides to UTF-8.
@@ -175,11 +180,11 @@ a grid of the pages with a bar of tools under it.
   go the same way.
 - **Clean up, the small things**, from slice 1. A paused job starts again from its first page.
   Pages are turned, moved a place at a time and removed with tools, not dragged; the crop can't be
-  moved by hand, and a page's fixes can't differ from the rest. A PDF whose pages are drawn again
-  loses its text until recognising text comes, in slice 3. A PDF locked with a password says it's
-  locked, as converting does. A highlight whose words the crop cut away is kept, but not drawn.
-  JPEG 2000 pictures can't be read for a page's resolution, so it's drawn at 300 dpi. Polish, if
-  real scans need it.
+  moved by hand, and a page's fixes can't differ from the rest. A PDF with text whose pages are
+  drawn again loses its text, as Recognise text is only for scans. A PDF locked with a password
+  says it's locked, as converting does. A highlight whose words the crop cut away is kept, but not
+  drawn. JPEG 2000 pictures can't be read for a page's resolution, so it's drawn at 300 dpi.
+  Polish, if real scans need it.
 - **Clean up, from Shrink:**
   - The board's done notice, the cleaned book opening in the reader on the same page with "Router
     manual is searchable now · 18 MB to 4.1 MB", isn't built; the size change is on the job's
@@ -205,6 +210,24 @@ a grid of the pages with a bar of tools under it.
   - On a page that isn't whitened, as a comic's isn't by default, a scanned comic's spine shadow
     counts as art, so the crop keeps that edge; with Whiten on, it's paper, and cut. Polish, if
     it's seen.
+- **Clean up, from Recognise text:**
+  - Vertical Japanese and Chinese aren't offered: tessdata_fast's vertical models aren't among the
+    25, and the layer lays words along level lines. Polish, or a slice if vertical scans matter.
+  - A page scanned at under 200 dpi is read as it is, though Tesseract reads such a page better
+    scaled up to 300 dpi. Polish.
+  - Every language installed is used for every scan, slower than one and sometimes less accurate;
+    a choice of languages for each job would mend both. Polish.
+  - A model's size and SHA-256 are checked as it's downloaded, before it's put where Tesseract
+    reads it, and its size again each time kendai starts, but not its SHA-256. Polish.
+  - Removing a language a waiting or paused Clean up needs stops that job when it runs, saying
+    there's no language; Settings could say so first. Polish.
+  - Settings › Text recognition draws Chinese, Japanese and Korean own names in the device's font
+    for its own language, so their characters can take another language's shapes; tagging each
+    with its locale would mend it. Polish.
+  - Words are laid along level boxes, so on a page kept as it is that's skewed, a highlight sits a
+    little off its slanting line; Straighten draws the page level first. Polish.
+  - A paused Clean up starts its book again, which with Recognise text loses minutes of reading;
+    keeping the text read so far in the job's folder would save it. Polish.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
   - A comic's ComicInfo.xml is written back as UTF-8, whatever encoding it declares. Polish.

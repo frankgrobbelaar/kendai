@@ -255,7 +255,7 @@ private fun VersionSetting(
 
 /** The languages installed for reading text, by name, or how many when they're more than two. */
 @Composable
-private fun languagesValue(names: List<String>): String =
+internal fun languagesValue(names: List<String>): String =
     when (names.size) {
         0 -> stringResource(R.string.settings_languages_none)
         1,

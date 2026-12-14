@@ -1,6 +1,10 @@
 package io.github.frankgrobbelaar.kendai.ui.cleanup
 
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -8,7 +12,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.recognition.Language
+import io.github.frankgrobbelaar.kendai.recognition.LanguageState
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
@@ -41,6 +48,9 @@ class CleanUpScreenTest {
             preview = { asked += "preview $it" },
             start = { asked += "start" },
             thumbnail = { null },
+            recognise = { asked += "recognise $it" },
+            downloadLanguage = { asked += "download" },
+            dismissLanguage = { asked += "not now" },
         )
 
     /** The design's router manual: a scan of 64 pages, 18 MB, in Download. */
@@ -55,10 +65,18 @@ class CleanUpScreenTest {
             pages = List(64) { PageChoice(it) }.toImmutableList(),
         )
 
+    /** What's shown, once it is, so a test can show it changed. */
+    private var shown: MutableState<CleanUpUiState>? = null
+
     private fun show(state: CleanUpUiState) {
+        shown?.let {
+            it.value = state
+            return
+        }
+        val now = mutableStateOf(state).also { shown = it }
         compose.setContent {
             KendaiTheme {
-                CleanUpScreen(state = state, actions = actions, onClose = { asked += "close" })
+                CleanUpScreen(state = now.value, actions = actions, onClose = { asked += "close" })
             }
         }
     }
@@ -181,6 +199,68 @@ class CleanUpScreenTest {
         compose.onNodeWithText("Clean up 64 pages").performClick()
 
         assertEquals(listOf("preview 1", "start"), asked)
+    }
+
+    /** English, as tessdata_fast's is: 4.1 MB. */
+    private val english = Language("eng", "English", "English", 4_100_000, sha256 = "")
+
+    @Test
+    fun `Recognise text is above Shrink for a scan, saying the languages it reads`() {
+        val installed = Recognition(installed = persistentListOf(english))
+        show(manual.copy(fixes = Fixes.forScans.copy(recognise = true), recognition = installed))
+
+        val recognise = compose.onNodeWithText("Recognise text").performScrollTo()
+        compose.onNodeWithText("English · makes the text searchable").assertExists()
+        val shrink = compose.onNodeWithText("Shrink").performScrollTo()
+        assertTrue(recognise.getUnclippedBoundsInRoot().top < shrink.getUnclippedBoundsInRoot().top)
+        recognise.performClick()
+
+        assertEquals(listOf("recognise false"), asked)
+    }
+
+    @Test
+    fun `with no language, Recognise text offers one with its size, and says how it's coming`() {
+        val none = Recognition(offers = english)
+        show(manual.copy(recognition = none.copy(asking = true)))
+
+        compose.onNodeWithText("Makes the text searchable").assertExists()
+        compose.onNodeWithText("Download English?").assertExists()
+        compose.onNodeWithText("English is 4.1 MB", substring = true).assertExists()
+        compose.onNodeWithText("Download").performClick()
+        assertEquals(listOf("download"), asked)
+
+        val downloading = none.copy(stands = LanguageState.Downloading(bytesDone = 1_845_000))
+        show(manual.copy(fixes = Fixes.forScans.copy(recognise = true), recognition = downloading))
+        compose.onNodeWithText("Downloading English · 45%").assertExists()
+        compose.onNodeWithText("Download English?").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the job waits for the language Recognise text needs to download`() {
+        val downloading =
+            Recognition(offers = english, stands = LanguageState.Downloading(bytesDone = 0))
+        show(
+            manual.copy(
+                fixes = Fixes.forScans.copy(recognise = true),
+                recognition = downloading,
+                step = CleanUpStep.Preview,
+                preview = PreviewPage(at = 0, page = 0),
+            )
+        )
+
+        compose.onNodeWithText("Downloading English to recognise the text…").assertExists()
+        compose.onNodeWithText("Clean up 64 pages").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a language that didn't download says so, and a PDF with text has no Recognise text`() {
+        show(
+            manual.copy(recognition = Recognition(offers = english, stands = LanguageState.Failed))
+        )
+        compose.onNodeWithText("English didn't download. Try again.").assertExists()
+
+        show(manual.copy(hasText = true))
+        compose.onNodeWithText("Recognise text").assertDoesNotExist()
     }
 
     private companion object {
