@@ -185,9 +185,6 @@ a grid of the pages with a bar of tools under it.
   - A copy drawn again and saved as a new file keeps the original's title, so the library shows
     two books called "Crooked Scan", 1.2 MB and 987 KB; a copy only cropped shows its file's name,
     "Router manual (clean)". A copy saved as a new file should be titled like its file. Polish.
-  - Cleaning a CBR makes it nearly twice as big: Rainy Days.cbr, 12 pages and 694 KB, became a
-    CBZ of 1.3 MB with a comic's fixes, crop and blank pages left out. Cropped pages should be
-    saved at about their own quality, or their JPEGs cut losslessly where they can be. Polish.
   - A paused clean-up starts again from the first page when it's resumed: Router manual, drawn
     again, was paused at page 4 of 24 and resumed at page 2. Fine for 24 pages, slow for a
     500-page scan. Polish.

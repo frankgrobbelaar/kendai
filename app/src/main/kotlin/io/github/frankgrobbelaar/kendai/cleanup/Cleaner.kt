@@ -188,9 +188,9 @@ private class Work(
                     cbz.add(comic.bytes(planned.page), comic.extension(planned.page))
                     made += Piece(planned.page)
                 } else {
-                    val lossless = comic.extension(planned.page) in LOSSLESS
+                    val quality = qualityOf(comic, planned.page)
                     for (piece in cleaned(comic, planned, plans)) {
-                        val (bytes, extension) = encoded(piece.cleaned, lossless)
+                        val (bytes, extension) = encoded(piece.cleaned, quality)
                         cbz.add(bytes, extension)
                         made += piece.piece
                     }
@@ -259,14 +259,29 @@ private class Work(
         }
     }
 
-    /** [page] as a picture file: a PNG if it's [lossless] or black and white, or a JPEG. */
-    private fun encoded(page: Cleaned, lossless: Boolean): Pair<ByteArray, String> {
-        val png = lossless || page is Cleaned.Bilevel
+    /**
+     * The quality [comic]'s [page] is drawn again at: a JPEG's own, as near as its quantization
+     * tables say, so a page cropped isn't saved bigger than it was; null for a picture kept without
+     * losing anything, saved again as a PNG.
+     */
+    private suspend fun qualityOf(comic: ComicPageSource, page: Int): Int? {
+        val extension = comic.extension(page)
+        if (extension in LOSSLESS) return null
+        val own = if (extension in JPEG) Jpeg.qualityOf(comic.bytes(page)) else null
+        return own ?: JPEG_QUALITY
+    }
+
+    /**
+     * [page] as a picture file: a JPEG at [quality], or a PNG if there's none or it's black and
+     * white.
+     */
+    private fun encoded(page: Cleaned, quality: Int?): Pair<ByteArray, String> {
+        val png = quality == null || page is Cleaned.Bilevel
         val bitmap = page.picture.toBitmap()
         try {
             val bytes = ByteArrayOutputStream()
             if (png) bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, bytes)
-            else bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, bytes)
+            else bitmap.compress(Bitmap.CompressFormat.JPEG, quality, bytes)
             return bytes.toByteArray() to if (png) "png" else "jpg"
         } finally {
             bitmap.recycle()
@@ -287,6 +302,8 @@ private const val PNG_QUALITY = 100
 
 /** Picture formats a comic's page is kept in without losing anything. */
 private val LOSSLESS = setOf("png", "gif", "bmp")
+
+private val JPEG = setOf("jpg", "jpeg")
 
 /** Turned [quarters] quarter turns clockwise. */
 internal fun Picture.turned(quarters: Int): Picture =

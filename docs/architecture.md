@@ -1570,7 +1570,10 @@ language data from its repository on GitHub when the user asks for a language, a
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the
     crop keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte;
     by default only the pages the crop cuts are drawn again. A page drawn again is a PNG if its
-    picture was one or it's black and white, and otherwise a JPEG. Its ComicInfo.xml stays,
+    picture was one or it's black and white, and otherwise a JPEG at about its own quality, so a
+    page cropped isn't saved bigger than it was: a JPEG's, read from its luminance table against
+    the standard's, as the IJG's encoder scales it by quality (`Jpeg.qualityOf`), or 90 for a
+    picture that doesn't say. Its ComicInfo.xml stays,
     saying the new page count, without its list of pages, which no longer fits.
 
   PDFBox's fonts, character maps and glyph lists, 4.6 MB, are left out of the APK: only reading or

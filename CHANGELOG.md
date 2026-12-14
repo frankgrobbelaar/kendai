@@ -9,6 +9,8 @@ Clean up: Shrink.
 
 - A page Clean up draws again in grey is saved as a grey picture, and one in black and white is
   compressed as faxes are, so both take less room.
+- A comic's page Clean up draws again, as cropping does, is saved at about its own quality, so a
+  cleaned comic is no longer bigger than it was.
 
 ## 0.17.0 - 2026-12-14
 

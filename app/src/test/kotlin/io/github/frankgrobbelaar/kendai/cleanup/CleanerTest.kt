@@ -202,6 +202,21 @@ class CleanerTest {
         }
 
     @Test
+    fun `a comic's page drawn again is saved at about its own quality`() = runTest {
+        val page = jpeg(Pages.text(600, 800), quality = 60)
+        val source = comic("01.jpg" to page)
+        val to = File(folder.root, "clean.cbz")
+
+        clean(source, Cleanup(Fixes.forComics, listOf(PlannedPage(0))), to)
+
+        ZipFile(to).use { zip ->
+            val cropped = zip.getInputStream(zip.getEntry("0001.jpg")).readBytes()
+            assertEquals(60, Jpeg.qualityOf(cropped))
+            assertTrue("${cropped.size} bytes against ${page.size}", cropped.size < page.size)
+        }
+    }
+
+    @Test
     fun `a comic's page is drawn to be saved with no more pixels than it may have`() = runTest {
         val source = File(folder.root, "Big.cbz")
         ZipOutputStream(source.outputStream()).use { zip ->
@@ -271,6 +286,36 @@ class CleanerTest {
             comicInfoFor(info, pages = 22),
         )
         assertEquals("<ComicInfo></ComicInfo>", comicInfoFor("<ComicInfo><Pages /></ComicInfo>", 3))
+    }
+
+    /** A CBZ of these [pictures], by name. */
+    private fun comic(vararg pictures: Pair<String, ByteArray>): File {
+        val source = File(folder.root, "Comic.cbz")
+        ZipOutputStream(source.outputStream()).use { zip ->
+            for ((name, bytes) in pictures) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return source
+    }
+
+    /** Cleans up [source], a CBZ, as [cleanup] says, into [to]: the pages it made. */
+    private suspend fun clean(source: File, cleanup: Cleanup, to: File): List<Piece> {
+        val pages = PageSource.open(source, BookFormat.Cbz, folder.newFolder())
+        try {
+            return cleanPages(source, pages, cleanup, to, folder.newFolder()) {}
+        } finally {
+            pages.close()
+        }
+    }
+
+    private fun jpeg(page: Plane, quality: Int): ByteArray {
+        val bitmap = Picture(listOf(page)).toBitmap()
+        return ByteArrayOutputStream()
+            .also { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+            .toByteArray()
     }
 
     private fun png(page: Plane): ByteArray {

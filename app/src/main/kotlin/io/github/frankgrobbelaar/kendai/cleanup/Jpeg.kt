@@ -33,6 +33,54 @@ internal object Jpeg {
         return out.toByteArray()
     }
 
+    /**
+     * The quality [jpeg] was written at, on the IJG's scale, as its first quantization table says
+     * against the standard's: null if it isn't a JPEG with one.
+     */
+    fun qualityOf(jpeg: ByteArray): Int? = tableIn(jpeg)?.let { qualityOfTable(jpeg, it) }
+
+    /** Where [jpeg]'s first quantization table is, before its first scan; null if it hasn't one. */
+    private fun tableIn(jpeg: ByteArray): Int? {
+        val isJpeg = jpeg.size > 2 && jpeg.byteAt(0) == MARKER && jpeg.byteAt(1) == START
+        var at = if (isJpeg) 2 else jpeg.size
+        var table: Int? = null
+        while (table == null && at + SEGMENT_HEAD <= jpeg.size && jpeg.byteAt(at) == MARKER) {
+            val marker = jpeg.byteAt(at + 1)
+            val length =
+                jpeg.byteAt(at + 2) shl Byte.SIZE_BITS or jpeg.byteAt(at + SEGMENT_HEAD - 1)
+            when {
+                // Fill before a marker.
+                marker == MARKER -> at++
+                marker == QUANTIZATION -> table = at + SEGMENT_HEAD
+                marker == SCAN || length < 2 -> at = jpeg.size
+                else -> at += 2 + length
+            }
+        }
+        return table
+    }
+
+    /** The quality of the quantization table at [at] in [jpeg], if it's whole. */
+    private fun qualityOfTable(jpeg: ByteArray, at: Int): Int? {
+        // A table of 16-bit values says so in its first byte's high nibble.
+        val wide = jpeg.byteAt(at) shr NIBBLE != 0
+        val size = if (wide) 2 else 1
+        if (at + 1 + AREA * size > jpeg.size) return null
+        var percent = 0.0
+        for (i in 0 until AREA) {
+            val start = at + 1 + i * size
+            val value =
+                if (wide) jpeg.byteAt(start) shl Byte.SIZE_BITS or jpeg.byteAt(start + 1)
+                else jpeg.byteAt(start)
+            percent += value * PERCENT.toDouble() / LUMINANCE[ZIGZAG[i]]
+        }
+        // The scale tableFor uses, undone.
+        val scale = percent / AREA
+        val quality = if (scale <= PERCENT) (DOUBLE_SCALE - scale) / 2 else HALF_SCALE / scale
+        return quality.roundToInt().coerceIn(1, MOST_QUALITY)
+    }
+
+    private fun ByteArray.byteAt(i: Int) = this[i].toInt() and BYTE
+
     /** The luminance table at [quality], each value the base table's, scaled. */
     private fun tableFor(quality: Int): IntArray {
         val q = quality.coerceIn(1, MOST_QUALITY)
@@ -255,5 +303,8 @@ internal object Jpeg {
         ByteArray(hex.length / 2) { hex.substring(2 * it, 2 * it + 2).toInt(HEX).toByte() }
 
     private const val HEX = 16
+
+    /** A segment's marker and length, before what's in it. */
+    private const val SEGMENT_HEAD = 4
     private const val DC_SYMBOLS = 12
 }

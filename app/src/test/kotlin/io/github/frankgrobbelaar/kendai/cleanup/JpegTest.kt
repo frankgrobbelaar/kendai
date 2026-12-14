@@ -1,8 +1,11 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +35,20 @@ class JpegTest {
         val page = Pages.text(400, 300)
 
         assertTrue(Jpeg.grey(page, quality = 50).size < Jpeg.grey(page, quality = 90).size)
+    }
+
+    @Test
+    fun `the quality a JPEG was written at is read from its tables`() {
+        val page = Pages.text(160, 120)
+        fun android(format: Bitmap.CompressFormat, quality: Int) =
+            ByteArrayOutputStream()
+                .also { Picture(listOf(page)).toBitmap().compress(format, quality, it) }
+                .toByteArray()
+
+        assertEquals(60, Jpeg.qualityOf(android(Bitmap.CompressFormat.JPEG, 60)))
+        assertEquals(90, Jpeg.qualityOf(android(Bitmap.CompressFormat.JPEG, 90)))
+        assertEquals(75, Jpeg.qualityOf(Jpeg.grey(page, quality = 75)))
+        assertNull(Jpeg.qualityOf(android(Bitmap.CompressFormat.PNG, 100)))
     }
 
     private fun Plane.levelAt(i: Int) = levels[i].toInt() and 0xFF
