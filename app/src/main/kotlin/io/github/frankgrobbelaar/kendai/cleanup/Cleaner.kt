@@ -149,7 +149,7 @@ private class Work(
             eachPage { planned ->
                 for (piece in cleaned(pdf, planned, plansFor(pdf, planned))) {
                     writer.add(piece.cleaned, piece.dpi)
-                    made += Piece(planned.page, piece.half)
+                    made += piece.piece
                 }
             }
             if (made.isEmpty()) throw ConvertException(ConvertFailure.Blank)
@@ -171,7 +171,7 @@ private class Work(
             for (plan in plansFor(pdf, planned)) {
                 kept +=
                     KeptPage(planned.page, planned.turns, plan.keep.within(plan.part)) to
-                        Piece(planned.page, plan.half)
+                        Piece(planned.page, plan.half, plan.cut(planned.turns))
             }
         }
         if (kept.isEmpty()) throw ConvertException(ConvertFailure.Blank)
@@ -192,7 +192,7 @@ private class Work(
                     for (piece in cleaned(comic, planned, plans)) {
                         val (bytes, extension) = encoded(piece.cleaned, lossless)
                         cbz.add(bytes, extension)
-                        made += Piece(planned.page, piece.half)
+                        made += piece.piece
                     }
                 }
             }
@@ -214,7 +214,10 @@ private class Work(
     ): List<CleanedPiece> {
         if (plans.isEmpty()) return emptyList()
         val page = drawn(pages, planned)
-        return plans.map { CleanedPiece(it.half, fixer.draw(page.picture, it, page.dpi), page.dpi) }
+        return plans.map {
+            val piece = Piece(planned.page, it.half, it.cut(planned.turns))
+            CleanedPiece(piece, fixer.draw(page.picture, it, page.dpi), page.dpi)
+        }
     }
 
     /**
@@ -271,8 +274,8 @@ private class Work(
     }
 }
 
-/** A piece of a page, one [half] of it or whole, [cleaned] up, drawn at [dpi]. */
-private class CleanedPiece(val half: Half?, val cleaned: Cleaned, val dpi: Float)
+/** A [piece] of a page, [cleaned] up, drawn at [dpi]. */
+private class CleanedPiece(val piece: Piece, val cleaned: Cleaned, val dpi: Float)
 
 private const val SCRATCH = "scratch"
 

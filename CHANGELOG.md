@@ -15,7 +15,8 @@ Clean up, for scans and comics.
   runs as a job, saying which page it's on in Jobs and in a notification, with Pause and Cancel,
   and is saved as a new file or in place of the original: a PDF stays a PDF, and a comic becomes a
   CBZ, each page nothing changes keeping its picture as it was. The new file keeps your place,
-  bookmarks and highlights, each on the page it went to.
+  bookmarks and highlights, each on the page it went to, highlights drawn where their words went;
+  one whose words the crop cut away stays in the list, with its note, but isn't drawn.
 - A PDF with text keeps it when it's only cropped, split, turned, moved or has pages left out, its
   outline and links going to the pages theirs became; the fixes that draw its pages again make
   them pictures, and Clean up says so.

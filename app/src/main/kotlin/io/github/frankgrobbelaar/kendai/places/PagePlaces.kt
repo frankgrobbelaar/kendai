@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.places
 
+import io.github.frankgrobbelaar.kendai.books.PageBox
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.mediatype.MediaType
@@ -88,6 +89,37 @@ fun Locator.startProgression(): Double? {
     return progression * (page - 1 + (down ?: 0.0)) / page
 }
 
+/**
+ * Where a highlight's words are drawn on its page, [boxes], kept in its place's locations instead
+ * of the zoom and the spot on the page a place has, so the page draws them without reading its text
+ * again; with none, they aren't drawn.
+ */
+fun Locator.Locations.withBoxes(boxes: List<PageBox>): Locator.Locations =
+    copy(
+        otherLocations =
+            if (boxes.isEmpty()) emptyMap()
+            else
+                mapOf(
+                    BOXES to
+                        boxes
+                            .flatMap { listOf(it.left, it.top, it.right, it.bottom) }
+                            .map(Float::toDouble)
+                )
+    )
+
+/**
+ * Where the words a highlight's place holds are drawn on its page, as [withBoxes] keeps them; none
+ * if it doesn't say.
+ */
+fun Locator.boxes(): List<PageBox> {
+    val sides = locations.otherLocations[BOXES] as? List<*> ?: return emptyList()
+    val numbers = sides.map { (it as? Number)?.toFloat() ?: return emptyList() }
+    return numbers
+        .chunked(SIDES)
+        .filter { it.size == SIDES }
+        .map { (left, top, right, bottom) -> PageBox(left, top, right, bottom) }
+}
+
 /** The most a page zooms in, five times its size. */
 const val MAX_ZOOM = 5f
 
@@ -96,3 +128,7 @@ private const val PAGE = "page="
 private const val ZOOM = "zoom"
 private const val X = "x"
 private const val Y = "y"
+
+/** What a highlight's place keeps where its words are drawn under, a box's sides at a time. */
+private const val BOXES = "boxes"
+private const val SIDES = 4

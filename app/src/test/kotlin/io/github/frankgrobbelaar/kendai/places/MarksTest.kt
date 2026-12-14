@@ -395,6 +395,27 @@ class MarksTest {
     }
 
     @Test
+    fun `bookmarks that land on one place are one, keeping a name`() = runTest {
+        fun page(number: Int) = PagePlace(number).toLocator(3, MediaType.PDF)
+        marks.bookmark("original", page(1))
+        marks.bookmark("original", page(2))
+        val second =
+            marks.bookmarks("original").first().single { it.locator.toPagePlace()?.page == 2 }
+        marks.name(second.id, "Chapter Two")
+        // Both pages became the cleaned-up book's first.
+        val move =
+            object : PlaceMove {
+                override fun place(locator: Locator) = PagePlace(0).toLocator(2, MediaType.PDF)
+
+                override fun highlight(locator: Locator) = place(locator)
+            }
+
+        marks.carryOver(from = "original", to = "cleaned", move = move)
+
+        assertEquals(listOf("Chapter Two"), marks.bookmarks("cleaned").first().map { it.name })
+    }
+
+    @Test
     fun `a highlight whose place can't be read back isn't listed`() = runTest {
         database
             .marks()

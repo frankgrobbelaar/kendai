@@ -5,8 +5,10 @@ import io.github.frankgrobbelaar.kendai.books.DrawnText
 import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import io.github.frankgrobbelaar.kendai.places.PagePlace
+import io.github.frankgrobbelaar.kendai.places.boxes
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.places.toPagePlace
+import io.github.frankgrobbelaar.kendai.places.withBoxes
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Selected
 import kotlinx.collections.immutable.ImmutableList
@@ -38,32 +40,18 @@ data class PageHighlight(
 internal fun selectedOn(page: Int, pages: Int, text: DrawnText, range: IntRange): Selected {
     val place = PagePlace(page).toLocator(pages, MediaType.PDF)
     val progression = range.first.toDouble() / text.text.length
-    val sides = text.boxesOf(range).flatMap { listOf(it.left, it.top, it.right, it.bottom) }
     val locator =
         place.copy(
             locations =
-                place.locations.copy(
-                    progression = progression,
-                    totalProgression = (page + progression) / pages,
-                    // Instead of the zoom and the spot on the page a place has.
-                    otherLocations = mapOf(BOXES to sides.map(Float::toDouble)),
-                ),
+                place.locations
+                    .copy(
+                        progression = progression,
+                        totalProgression = (page + progression) / pages,
+                    )
+                    .withBoxes(text.boxesOf(range)),
             text = Locator.Text(highlight = text.wordsOf(range)),
         )
     return Selected(locator, text.indicesOf(range))
-}
-
-/**
- * Where the words a highlight's place holds are drawn on its page, as [selectedOn] keeps them; none
- * if it doesn't say.
- */
-internal fun Locator.boxes(): List<PageBox> {
-    val sides = locations.otherLocations[BOXES] as? List<*> ?: return emptyList()
-    val numbers = sides.map { (it as? Number)?.toFloat() ?: return emptyList() }
-    return numbers
-        .chunked(SIDES)
-        .filter { it.size == SIDES }
-        .map { (left, top, right, bottom) -> PageBox(left, top, right, bottom) }
 }
 
 /** The book's [highlights] as its pages draw them, by page, counting from 0. */
@@ -79,7 +67,3 @@ internal fun pageHighlightsOf(
         .groupBy({ it.first }, { it.second })
         .mapValues { it.value.toImmutableList() }
         .toImmutableMap()
-
-/** What a highlight's place keeps where its words are drawn under, a box's sides at a time. */
-private const val BOXES = "boxes"
-private const val SIDES = 4

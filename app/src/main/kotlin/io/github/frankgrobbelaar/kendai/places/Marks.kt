@@ -116,7 +116,8 @@ abstract class MarksDao {
 
     /**
      * Gives the book [to] copies of [from]'s bookmarks, each as [change] makes it or left out if
-     * that gives null, unless it has some of its own.
+     * that gives null, unless it has some of its own. Those that land on one place, as two on pages
+     * left out can, are one, a name kept if one has it.
      */
     @Transaction
     open suspend fun copyBookmarks(
@@ -126,9 +127,15 @@ abstract class MarksDao {
         change: (BookmarkEntity) -> BookmarkEntity?,
     ) {
         if (bookmarkList(to).isNotEmpty()) return
-        addBookmarks(
-            bookmarkList(from).mapNotNull(change).map { it.copy(id = newId(), fingerprint = to) }
-        )
+        val copies =
+            bookmarkList(from)
+                .mapNotNull(change)
+                .groupBy { it.locator }
+                .values
+                .map { same ->
+                    same.firstOrNull { it.name.isNotBlank() } ?: same.first()
+                }
+        addBookmarks(copies.map { it.copy(id = newId(), fingerprint = to) })
     }
 
     @Query(

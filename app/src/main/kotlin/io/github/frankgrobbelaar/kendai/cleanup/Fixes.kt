@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.serialization.Serializable
 
 /** The fixes chosen for a book's pages, as the design's Choose the fixes board lists them. */
@@ -65,8 +67,83 @@ enum class Half {
     Right,
 }
 
-/** A page of a cleaned-up book: the original's [page], from 0, whole or one [half] of it. */
-@Serializable data class Piece(val page: Int, val half: Half? = null)
+/**
+ * A page of a cleaned-up book: the original's [page], from 0, whole or one [half] of it, and how it
+ * was [cut] from it.
+ */
+@Serializable data class Piece(val page: Int, val half: Half? = null, val cut: Cut = Cut())
+
+/**
+ * How a piece of a page was cut from it, so what's drawn on the page goes where it went: the page
+ * turned [turns] quarter turns clockwise, then its [part], levelled [skew] degrees, the part being
+ * [aspect] times as wide as it's tall, and cropped to what it [keeps] of it, levelled.
+ */
+@Serializable
+data class Cut(
+    val turns: Int = 0,
+    val part: Share = Share.Whole,
+    val skew: Float = 0f,
+    val aspect: Float = 1f,
+    val keeps: Share = Share.Whole,
+) {
+    /** Whether the piece is the page as it was, so everything on it stays where it was. */
+    val whole: Boolean
+        get() =
+            Math.floorMod(turns, QUARTERS) == 0 &&
+                part == Share.Whole &&
+                skew == 0f &&
+                keeps == Share.Whole
+
+    /**
+     * [box], in shares of the page from its top left corner, in shares of the piece; null if none
+     * of it is on the piece. Levelled, it's the box round where its corners went.
+     */
+    fun place(box: Share): Share? {
+        val corners =
+            listOf(
+                    box.left to box.top,
+                    box.right to box.top,
+                    box.left to box.bottom,
+                    box.right to box.bottom,
+                )
+                .map { (x, y) -> kept(levelled(onPart(turned(x, y)))) }
+        val left = corners.minOf { it.first }.coerceAtLeast(0f)
+        val top = corners.minOf { it.second }.coerceAtLeast(0f)
+        val right = corners.maxOf { it.first }.coerceAtMost(1f)
+        val bottom = corners.maxOf { it.second }.coerceAtMost(1f)
+        return if (left < right && top < bottom) Share(left, top, right, bottom) else null
+    }
+
+    private fun turned(x: Float, y: Float): Pair<Float, Float> =
+        when (Math.floorMod(turns, QUARTERS)) {
+            1 -> 1 - y to x
+            2 -> 1 - x to 1 - y
+            THREE_QUARTERS -> y to 1 - x
+            else -> x to y
+        }
+
+    private fun onPart(at: Pair<Float, Float>): Pair<Float, Float> =
+        (at.first - part.left) / (part.right - part.left) to
+            (at.second - part.top) / (part.bottom - part.top)
+
+    /**
+     * Where [at] goes once the part's levelled, turned round its middle as [Plane.levelled] does.
+     */
+    private fun levelled(at: Pair<Float, Float>): Pair<Float, Float> {
+        if (skew == 0f) return at
+        val radians = Math.toRadians(skew.toDouble())
+        // In the part's heights from its middle, as its pixels are square.
+        val across = (at.first - HALF) * aspect
+        val down = at.second - HALF
+        val levelledAcross = across * cos(radians) + down * sin(radians)
+        val levelledDown = down * cos(radians) - across * sin(radians)
+        return (levelledAcross / aspect + HALF).toFloat() to (levelledDown + HALF).toFloat()
+    }
+
+    private fun kept(at: Pair<Float, Float>): Pair<Float, Float> =
+        (at.first - keeps.left) / (keeps.right - keeps.left) to
+            (at.second - keeps.top) / (keeps.bottom - keeps.top)
+}
 
 /**
  * A Clean up job's work: the [fixes], on the [pages] chosen, in their order, turned as each says,
@@ -80,6 +157,12 @@ data class Cleanup(
     val rightToLeft: Boolean = false,
     val made: List<Piece> = emptyList(),
 )
+
+/** Half a share, a picture's middle. */
+private const val HALF = 0.5f
+
+/** Three quarter turns clockwise: a quarter turn back. */
+private const val THREE_QUARTERS = 3
 
 /** How many quarter turns make a whole turn. */
 internal const val QUARTERS = 4

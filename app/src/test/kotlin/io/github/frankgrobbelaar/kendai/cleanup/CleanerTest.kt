@@ -52,7 +52,10 @@ class CleanerTest {
                     progress = it
                 }
 
-            assertEquals(listOf(Piece(0), Piece(2, Half.Left), Piece(2, Half.Right)), made)
+            assertEquals(listOf(Piece(0), Piece(2, Half.Left), Piece(2, Half.Right)), made.uncut())
+            // Each says how it was cut from its page, so what was drawn on it goes with it.
+            assertEquals(0.5f, made[1].cut.part.right, 0.06f)
+            assertTrue(made[0].cut.keeps != Share.Whole)
             assertEquals(1f, progress)
             PDDocument.load(to).use { document ->
                 assertEquals(3, document.numberOfPages)
@@ -68,6 +71,9 @@ class CleanerTest {
             }
         }
 
+    /** These pieces, without how they were cut. */
+    private fun List<Piece>.uncut() = map { it.copy(cut = Cut()) }
+
     @Test
     fun `a blank page put back is kept`() = runTest {
         val to = File(folder.root, "clean.pdf")
@@ -76,7 +82,7 @@ class CleanerTest {
         val made =
             cleanPages(File("scans.pdf"), scans, Cleanup(Fixes(), pages), to, folder.newFolder()) {}
 
-        assertEquals(listOf(Piece(0), Piece(1)), made)
+        assertEquals(listOf(Piece(0), Piece(1)), made.uncut())
     }
 
     @Test
@@ -95,7 +101,7 @@ class CleanerTest {
 
         val made = cleanPages(source, scans, cleanup, to, folder.newFolder()) {}
 
-        assertEquals(listOf(Piece(2, Half.Left), Piece(2, Half.Right), Piece(0)), made)
+        assertEquals(listOf(Piece(2, Half.Left), Piece(2, Half.Right), Piece(0)), made.uncut())
         PDDocument.load(to).use { document ->
             val (left, right, first) = document.pages.toList()
             assertEquals(left.cropBox.upperRightX, right.cropBox.lowerLeftX, 0.01f)
@@ -178,7 +184,8 @@ class CleanerTest {
                     pages.close()
                 }
 
-            assertEquals(listOf(Piece(3), Piece(2), Piece(0)), made)
+            assertEquals(listOf(Piece(3), Piece(2), Piece(0)), made.uncut())
+            assertTrue(made[0].cut.whole && !made[1].cut.whole)
             ZipFile(to).use { zip ->
                 fun picture(name: String) =
                     BitmapFactory.decodeStream(zip.getInputStream(zip.getEntry(name)))

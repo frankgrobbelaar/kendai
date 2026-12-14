@@ -709,11 +709,15 @@ second `FetchedBooks`), until the user frees its room.
 - **After Clean up:** a cleaned-up book that's saved takes its original's place, bookmarks,
   highlights and page layout with it, each place moved to the page its page became (`PageMoves`,
   from the pages the job made): a page split in two to its first half, and a place or bookmark on a
-  page left out to the nearest page kept, the later of two as near. A highlight on a page left out
-  stays behind with the original. On a page whose words stay where they were, neither
-  straightened, cropped, split nor turned, the place keeps its zoom and the highlights are drawn as
-  before; on any other, the place is the page's top, and a highlight keeps its words and note but
-  isn't drawn, as its words may have moved. Groups will go along too, once Organise brings them.
+  page left out to the nearest page kept, the later of two as near; bookmarks that land on one
+  place are one, keeping a name if one has it. Each page the job makes says how it was cut from
+  its page (`Cut`): turned, its half, the slope it was levelled by and the box the crop kept. On a
+  page kept whole, as it was, the place keeps its zoom; on any other it's the page's top. A
+  highlight goes with its words to the first page made from theirs that has them, drawn where they
+  went, its boxes turned, levelled and cropped as the page was; one whose words the crop cut away
+  keeps its words and note, on the first page made from theirs, but isn't drawn. A highlight on a
+  page left out stays behind with the original. Groups will go along too, once Organise brings
+  them.
 
 ## The library
 

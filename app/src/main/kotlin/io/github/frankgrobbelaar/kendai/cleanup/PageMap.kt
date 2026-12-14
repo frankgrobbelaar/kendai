@@ -1,9 +1,12 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.PlaceMove
+import io.github.frankgrobbelaar.kendai.places.boxes
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.places.toPagePlace
+import io.github.frankgrobbelaar.kendai.places.withBoxes
 import kotlin.math.abs
 import org.readium.r2.shared.publication.Locator
 
@@ -31,11 +34,12 @@ class PageMap(private val made: List<Piece>) {
 }
 
 /**
- * How a book's places move as [cleanup] cleaned it up: each to the page its page became. A page
- * whose words stay where they were, as it's neither straightened, cropped, split nor turned, keeps
- * how far it was zoomed and where, and its highlights where they're drawn on it; on any other page,
- * the place is the page's top, and a highlight is kept for its words and note, but not drawn, as
- * its words may have moved. A highlight on a page left out stays with the original.
+ * How a book's places move as [cleanup] cleaned it up: each to the page its page became. On a page
+ * kept whole, as it was, a place keeps how far it was zoomed and where; on any other, it's the
+ * page's top. A highlight goes with its words, drawn where they went on the first page made from
+ * theirs that has them; one whose words the crop cut away is kept for its words and note, on the
+ * first page made from theirs, but not drawn. A highlight on a page left out stays with the
+ * original.
  */
 class PageMoves(private val cleanup: Cleanup) : PlaceMove {
     private val map = PageMap(cleanup.made)
@@ -43,34 +47,43 @@ class PageMoves(private val cleanup: Cleanup) : PlaceMove {
     override fun place(locator: Locator): Locator? {
         val place = locator.toPagePlace() ?: return locator
         val page = map.pageOf(place.page) ?: return null
-        val moved = if (unmoved(place.page)) place.copy(page = page) else PagePlace(page)
+        val made = cleanup.made[page]
+        val moved =
+            if (made.page == place.page && made.cut.whole) place.copy(page = page)
+            else PagePlace(page)
         return moved.toLocator(map.count, locator.mediaType)
     }
 
     override fun highlight(locator: Locator): Locator? {
         val place = locator.toPagePlace() ?: return locator
-        if (!map.keeps(place.page)) return null
-        val page = map.pageOf(place.page) ?: return null
+        val pieces = cleanup.made.withIndex().filter { it.value.page == place.page }
+        val first = pieces.firstOrNull() ?: return null
+        val boxes = locator.boxes()
+        val (page, drawn) =
+            pieces.firstNotNullOfOrNull { (index, piece) ->
+                placed(boxes, piece.cut)?.let { index to it }
+            } ?: (first.index to emptyList())
         val moved = PagePlace(page).toLocator(map.count, locator.mediaType)
         val down = locator.locations.progression ?: 0.0
+        val locations =
+            moved.locations.copy(
+                progression = locator.locations.progression,
+                totalProgression = (page + down) / map.count,
+            )
         return locator.copy(
             locations =
-                moved.locations.copy(
-                    progression = locator.locations.progression,
-                    totalProgression = (page + down) / map.count,
-                    otherLocations =
-                        if (unmoved(place.page)) locator.locations.otherLocations else emptyMap(),
-                )
+                if (cleanup.made[page].cut.whole) {
+                    locations.copy(otherLocations = locator.locations.otherLocations)
+                } else {
+                    locations.withBoxes(drawn)
+                }
         )
     }
 
-    /** Whether what's on the original's [page] stays where it was on it. */
-    private fun unmoved(page: Int): Boolean {
-        val fixes = cleanup.fixes
-        val turns = cleanup.pages.firstOrNull { it.page == page }?.turns ?: 0
-        return !fixes.straighten &&
-            !fixes.crop &&
-            !fixes.split &&
-            Math.floorMod(turns, QUARTERS) == 0
-    }
+    /** [boxes] on the piece [cut] from their page; null if none of them is on it. */
+    private fun placed(boxes: List<PageBox>, cut: Cut): List<PageBox>? =
+        boxes
+            .mapNotNull { cut.place(Share(it.left, it.top, it.right, it.bottom)) }
+            .map { PageBox(it.left, it.top, it.right, it.bottom) }
+            .ifEmpty { null }
 }

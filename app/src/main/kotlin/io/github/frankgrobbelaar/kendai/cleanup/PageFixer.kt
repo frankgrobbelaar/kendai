@@ -5,8 +5,10 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.tan
+import kotlinx.serialization.Serializable
 
 /** A box in shares of a picture's width and height, from its top left corner. */
+@Serializable
 data class Share(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     /** The pixels it covers on a picture [width] by [height], at least one each way. */
     fun of(width: Int, height: Int): PixelBox {
@@ -40,8 +42,9 @@ data class Share(val left: Float, val top: Float, val right: Float, val bottom: 
 /**
  * A part of a page, as looking at it found: which [half] of a two-page scan it is, if any; the
  * [part] of the page it is; the [skew] that levels it, in degrees; the box to [keep] once it's
- * levelled; whether it's [blank]; and where the scanner's dark [borders] are on the part levelled,
- * to paint over with paper, if they're cropped on a page drawn again.
+ * levelled; whether it's [blank]; where the scanner's dark [borders] are on the part levelled, to
+ * paint over with paper, if they're cropped on a page drawn again; and its [aspect], how many times
+ * as wide as it's tall it is.
  */
 internal data class PiecePlan(
     val half: Half?,
@@ -50,7 +53,11 @@ internal data class PiecePlan(
     val keep: Share,
     val blank: Boolean,
     val borders: Mask? = null,
-)
+    val aspect: Float = 1f,
+) {
+    /** Where it's cut from its page, turned [turns] quarter turns clockwise first. */
+    fun cut(turns: Int) = Cut(turns, part, skew, aspect, keep)
+}
 
 /** A cleaned page's [picture], as it's saved. */
 internal sealed interface Cleaned {
@@ -136,6 +143,7 @@ internal class PageFixer(private val fixes: Fixes) {
                 skew = skew,
                 keep = if (fixes.crop) keep else Share.Whole,
                 blank = blank(plain, keep, bandX, bandY),
+                aspect = whitened.width.toFloat() / whitened.height,
                 // A page only cropped is only cut, so a drawing running off its edge stays.
                 borders =
                     if (fixes.crop && fixes.redraws && !borders.empty) borders.grown() else null,

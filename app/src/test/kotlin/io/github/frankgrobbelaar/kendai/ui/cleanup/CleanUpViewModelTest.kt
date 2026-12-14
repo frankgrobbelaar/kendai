@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.cleanup
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.cleanup.Cleaner
@@ -66,8 +67,12 @@ class CleanUpViewModelTest {
     /** A scan's three pages: words, a blank page, and words again. */
     private val scan = FakePdfPages(listOf(Pages.text(), Pages.blank(), Pages.text(seed = 2)))
 
+    /** The screens made, whose looking through their pages stops with each test. */
+    private val screens = mutableListOf<CleanUpViewModel>()
+
     @After
     fun stop() {
+        screens.forEach { it.viewModelScope.cancel() }
         scope.cancel()
     }
 
@@ -77,13 +82,14 @@ class CleanUpViewModelTest {
         rightToLeft: Boolean? = null,
     ) =
         CleanUpViewModel(
-            book,
-            jobs,
-            openPages = { _, _ -> pages },
-            chosenRightToLeft = { rightToLeft },
-            appScope = scope,
-            saved = saved,
-        )
+                book,
+                jobs,
+                openPages = { _, _ -> pages },
+                chosenRightToLeft = { rightToLeft },
+                appScope = scope,
+                saved = saved,
+            )
+            .also(screens::add)
 
     @Test
     fun `a scan starts with a scan's fixes and all its pages, and a PDF with text without`() =
