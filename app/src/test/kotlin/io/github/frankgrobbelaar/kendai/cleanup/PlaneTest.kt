@@ -1,7 +1,9 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import kotlin.math.abs
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +32,11 @@ class PlaneTest {
         val part = small().cropped(1, 0, 3, 2)
         assertEquals(2, part.width)
         assertArrayEquals(byteArrayOf(2, 3, 5, 6), part.levels)
+        // Even the whole is a copy, as what's done to it in place isn't done to the plane.
+        val plane = small()
+        val whole = plane.cropped(0, 0, 3, 2)
+        assertArrayEquals(plane.levels, whole.levels)
+        assertNotSame(plane.levels, whole.levels)
     }
 
     @Test
@@ -65,6 +72,26 @@ class PlaneTest {
     }
 
     @Test
+    fun `levelling a part of a plane gives what cropping, levelling and cropping it again would`() {
+        val page = Pages.text(width = 300, height = 240, skew = 3f)
+        val part = PixelBox(40, 20, 260, 230)
+        val box = PixelBox(15, 10, 200, 190)
+        val steps =
+            page
+                .cropped(part.left, part.top, part.right, part.bottom)
+                .levelled(3f, WHITE)
+                .cropped(box.left, box.top, box.right, box.bottom)
+        val once = page.levelled(3f, WHITE, part, box)
+        assertEquals(steps.width to steps.height, once.width to once.height)
+        // As near as adding up a slope pixel by pixel, or multiplying it out, rounds.
+        val near =
+            steps.levels.indices.all {
+                abs((steps.levels[it].toInt() and BYTE) - (once.levels[it].toInt() and BYTE)) <= 1
+            }
+        assertTrue(near)
+    }
+
+    @Test
     fun `levelling by nothing changes nothing, and fills the corners turned in`() {
         val page = Pages.text(width = 200, height = 200)
         assertArrayEquals(page.levels, page.levelled(0f, WHITE).levels)
@@ -80,10 +107,10 @@ class PlaneTest {
                 levels.fill(200.toByte())
                 for (x in 15 until 30) this[x, 0] = 80
             }
-        val sharp = page.sharpened(1f, 1f)
-        assertTrue(sharp[15, 0] < 80)
-        assertTrue(sharp[14, 0] > 200)
-        assertEquals(200, sharp[2, 0])
+        page.sharpen(1f, 1f)
+        assertTrue(page[15, 0] < 80)
+        assertTrue(page[14, 0] > 200)
+        assertEquals(200, page[2, 0])
     }
 
     @Test

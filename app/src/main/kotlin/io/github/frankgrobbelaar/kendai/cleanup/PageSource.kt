@@ -1,9 +1,11 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.cos.COSStream
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
@@ -56,14 +58,20 @@ internal interface PageSource {
     companion object {
         /**
          * Opens [file], a PDF or a comic in [format], keeping what a comic's archive needs in
-         * [cache]. Throws a [ConvertException] saying why it can't be opened.
+         * [cache], to draw pages as big as they're saved with no more than [mostPixels] each.
+         * Throws a [ConvertException] saying why it can't be opened.
          */
-        suspend fun open(file: File, format: BookFormat, cache: File): PageSource =
+        suspend fun open(
+            file: File,
+            format: BookFormat,
+            cache: File,
+            mostPixels: Int = MOST_PIXELS,
+        ): PageSource =
             withContext(Dispatchers.IO) {
                 if (!file.isFile) throw ConvertException(ConvertFailure.Missing)
                 try {
-                    if (format == BookFormat.Pdf) PdfPageSource.open(file)
-                    else ComicPageSource(ComicArchives.open(file, cache) { true })
+                    if (format == BookFormat.Pdf) PdfPageSource.open(file, mostPixels)
+                    else ComicPageSource(ComicArchives.open(file, cache) { true }, mostPixels)
                 } catch (e: ConvertException) {
                     throw e
                 } catch (e: IOException) {
@@ -85,11 +93,12 @@ internal interface PdfPages : PageSource {
     suspend fun hasText(): Boolean
 }
 
-/** A PDF's pages, drawn through PDFium on white, as paper is. */
+/** A PDF's pages, drawn through PDFium on white, as paper is, with no more than [mostPixels]. */
 internal class PdfPageSource
 private constructor(
     private val file: File,
     private val document: PdfDocument,
+    private val mostPixels: Int,
 ) : PdfPages {
     override val count: Int = document.getPageCount()
     override val rightToLeft = false
@@ -121,7 +130,7 @@ private constructor(
                 val shape = shapeOf(it.getPageWidthPoint(), it.getPageHeightPoint())
                 val dpi =
                     if (longest != null) longest * POINTS / maxOf(shape.first, shape.second)
-                    else fittedDpi(scanned[index] ?: SAVED_DPI, shape)
+                    else fittedDpi(scanned[index] ?: SAVED_DPI, shape, mostPixels)
                 val width = (shape.first * dpi / POINTS).roundToInt().coerceAtLeast(1)
                 val height = (shape.second * dpi / POINTS).roundToInt().coerceAtLeast(1)
                 val bitmap = createBitmap(width, height)
@@ -142,14 +151,14 @@ private constructor(
 
     companion object {
         /** Opens [file]; a PDF locked with a password says so, and one without pages is damaged. */
-        fun open(file: File): PdfPageSource {
+        fun open(file: File, mostPixels: Int): PdfPageSource {
             val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             var document: PdfDocument? = null
             var source: PdfPageSource? = null
             try {
                 document = PdfiumCore().newDocument(descriptor)
                 if (document.getPageCount() == 0) throw ConvertException(ConvertFailure.Damaged)
-                source = PdfPageSource(file, document)
+                source = PdfPageSource(file, document, mostPixels)
                 return source
             } catch (e: PdfPasswordException) {
                 throw ConvertException(ConvertFailure.Password, e)
@@ -164,12 +173,11 @@ private constructor(
             if (width > 0 && height > 0) width.toFloat() to height.toFloat()
             else A4_WIDTH to A4_HEIGHT
 
-        /** [dpi], or less for a page so big it would be more pixels than a page is drawn with. */
-        private fun fittedDpi(dpi: Float, shape: Pair<Float, Float>): Float {
+        /** [dpi], or less for a page so big it would be more than [most] pixels, or too long. */
+        private fun fittedDpi(dpi: Float, shape: Pair<Float, Float>, most: Int): Float {
             val width = shape.first * dpi / POINTS
             val height = shape.second * dpi / POINTS
-            val scale =
-                minOf(1f, MOST_SIDE / maxOf(width, height), sqrt(MOST_PIXELS / (width * height)))
+            val scale = minOf(1f, MOST_SIDE / maxOf(width, height), sqrt(most / (width * height)))
             return dpi * scale
         }
 
@@ -236,14 +244,19 @@ private constructor(
         private const val A4_WIDTH = 595f
         private const val A4_HEIGHT = 842f
 
-        /** The longest side of a page drawn to be saved, and the most pixels it has. */
+        /** The longest side of a page drawn to be saved. */
         private const val MOST_SIDE = 5000f
-        private const val MOST_PIXELS = 9_000_000f
     }
 }
 
-/** A comic's pictures, and its ComicInfo.xml, which says how it's read. */
-internal class ComicPageSource(private val archive: ComicArchive) : PageSource {
+/**
+ * A comic's pictures, and its ComicInfo.xml, which says how it's read; each drawn to be saved with
+ * no more than [mostPixels].
+ */
+internal class ComicPageSource(
+    private val archive: ComicArchive,
+    private val mostPixels: Int = MOST_PIXELS,
+) : PageSource {
     override val count: Int = archive.pictures.size
     override val rightToLeft: Boolean = Comic(archive).rightToLeft == true
     val comicInfo: String? = archive.comicInfo
@@ -257,9 +270,10 @@ internal class ComicPageSource(private val archive: ComicArchive) : PageSource {
 
     override suspend fun draw(index: Int, longest: Int?): DrawnPage =
         withContext(Dispatchers.IO) {
-            val side = longest ?: Int.MAX_VALUE / 2
+            val bytes = bytes(index)
             val bitmap =
-                Pictures.whole(bytes(index), side, side)
+                (if (longest != null) Pictures.whole(bytes, longest, longest)
+                else decodedAtMost(bytes, mostPixels))
                     ?: throw ConvertException(ConvertFailure.Damaged)
             try {
                 // A comic doesn't say how big its pages are on paper; most are about 10 inches.
@@ -279,8 +293,58 @@ internal class ComicPageSource(private val archive: ComicArchive) : PageSource {
 
     private companion object {
         const val COMIC_INCHES = 10f
+
+        /**
+         * The picture in [bytes] with no more than [most] pixels, scaled down to that if it has
+         * more, rather than to about that, as a page's can be most of the memory Android gives
+         * kendai; null if it can't be decoded.
+         */
+        fun decodedAtMost(bytes: ByteArray, most: Int): Bitmap? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val width = bounds.outWidth
+            val height = bounds.outHeight
+            if (width <= 0 || height <= 0) return null
+            val scale = minOf(1.0, sqrt(most / (width.toDouble() * height)))
+            val wantedWidth = (width * scale).toInt().coerceAtLeast(1)
+            val wantedHeight = (height * scale).toInt().coerceAtLeast(1)
+            // Decoded at half or less where that still leaves enough, to save decoding it whole.
+            var sample = 1
+            while (width / (sample * 2) >= wantedWidth && height / (sample * 2) >= wantedHeight) {
+                sample *= 2
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let {
+                scaledDown(it, wantedWidth, wantedHeight)
+            }
+        }
+
+        /** [bitmap] scaled down to [width] by [height] if it's bigger, which lets it go. */
+        private fun scaledDown(bitmap: Bitmap, width: Int, height: Int): Bitmap {
+            if (bitmap.width <= width && bitmap.height <= height) return bitmap
+            val scaled = bitmap.scale(width, height)
+            if (scaled !== bitmap) bitmap.recycle()
+            return scaled
+        }
     }
 }
+
+/** The most pixels a page is drawn with to be cleaned up: an A4 page's at 300 dpi. */
+internal const val MOST_PIXELS = 9_000_000
+
+/**
+ * The most pixels a page is drawn with to be cleaned up on a device that gives kendai [megabytes]
+ * of memory, as ActivityManager's memoryClass says: a colour page takes about 8 bytes a pixel as
+ * it's fixed, kept to a third of that memory, and to [MOST_PIXELS] however much there is. An e-ink
+ * reader's is often small.
+ */
+fun mostPixelsFor(megabytes: Int): Int =
+    minOf(MOST_PIXELS.toLong(), megabytes.toLong() * MEGABYTE / HEAP_SHARE / BYTES_PER_PIXEL)
+        .toInt()
+
+private const val MEGABYTE = 1024L * 1024
+private const val HEAP_SHARE = 3
+private const val BYTES_PER_PIXEL = 8
 
 /** The picture this bitmap holds, read a row at a time. */
 internal fun Bitmap.toPicture(): Picture =

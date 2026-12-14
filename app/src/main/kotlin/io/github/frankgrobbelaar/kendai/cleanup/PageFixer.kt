@@ -82,7 +82,9 @@ internal class PageFixer(private val fixes: Fixes) {
             return listOf(PiecePlan(null, Share.Whole, 0f, Share.Whole, blank = false))
         }
         val factor = ceil(maxOf(page.width, page.height) / LOOK_SIDE.toFloat()).toInt()
-        val small = Paper.whitened(Picture(listOf(page.luminance().shrunk(factor)))).planes[0]
+        // A copy, as it's whitened in place.
+        val small = page.luminance().shrunk(factor).let { if (it in page.planes) it.copy() else it }
+        Paper.whiten(Picture(listOf(small)))
         val ink = inkOf(small)
         val parts =
             if (fixes.split && small.width > small.height * WIDE) {
@@ -135,12 +137,8 @@ internal class PageFixer(private val fixes: Fixes) {
         return Share(left, top, right, bottom)
     }
 
-    /** [plan]'s part of [page], drawn at [dpi], fixed and cut to what it keeps. */
-    fun draw(page: Picture, plan: PiecePlan, dpi: Float): Cleaned {
-        val levelled = levelledPart(page, plan)
-        val box = plan.keep.of(levelled.width, levelled.height)
-        return toned(levelled.map { it.cropped(box.left, box.top, box.right, box.bottom) }, dpi)
-    }
+    /** [plan]'s part of [page], drawn at [dpi], cut to what it keeps, level, and fixed. */
+    fun draw(page: Picture, plan: PiecePlan, dpi: Float): Cleaned = toned(cut(page, plan), dpi)
 
     /**
      * [page], drawn at [dpi], fixed for the preview: each part fixed in its place, the crop shown
@@ -148,7 +146,7 @@ internal class PageFixer(private val fixes: Fixes) {
      */
     fun preview(page: Picture, dpi: Float, rightToLeft: Boolean): PreviewedPage {
         val plans = look(page, rightToLeft).sortedBy { it.part.left }
-        val drawn = plans.map { toned(levelledPart(page, it), dpi).picture }
+        val drawn = plans.map { toned(cut(page, it.copy(keep = Share.Whole)), dpi).picture }
         return PreviewedPage(
             after = if (drawn.size == 1) drawn[0] else sideBySide(drawn),
             keeps = plans.map { it.keep.within(it.part) },
@@ -157,32 +155,60 @@ internal class PageFixer(private val fixes: Fixes) {
         )
     }
 
-    /** [plan]'s part of [page], levelled. */
-    private fun levelledPart(page: Picture, plan: PiecePlan): Picture {
-        val box = plan.part.of(page.width, page.height)
-        val part = page.map { it.cropped(box.left, box.top, box.right, box.bottom) }
-        if (plan.skew == 0f) return part
-        // The corners turned in are paper, which whitening makes white.
-        return part.map { it.levelled(plan.skew, percentile(it.histogram(), PAPER)) }
+    /**
+     * [plan]'s part of [page], levelled and cut to the box it keeps, as a picture of its own, which
+     * the fixes after it change in place: a page can be most of the memory Android gives kendai.
+     */
+    private fun cut(page: Picture, plan: PiecePlan): Picture {
+        val part = plan.part.of(page.width, page.height)
+        val keep = plan.keep.of(part.width, part.height)
+        return page.map { plane ->
+            if (plan.skew == 0f) {
+                plane.cropped(
+                    part.left + keep.left,
+                    part.top + keep.top,
+                    part.left + keep.right,
+                    part.top + keep.bottom,
+                )
+            } else {
+                // The corners turned in are paper, which whitening makes white.
+                plane.levelled(plan.skew, percentile(plane.histogram(part), PAPER), part, keep)
+            }
+        }
     }
 
-    /** [picture], drawn at [dpi], whitened, sharpened and made black and white, as chosen. */
+    /**
+     * [picture], drawn at [dpi], whitened, sharpened and made black and white, as chosen, each in
+     * place.
+     */
     private fun toned(picture: Picture, dpi: Float): Cleaned {
-        var toned = if (fixes.whiten || fixes.blackAndWhite) Paper.whitened(picture) else picture
+        val toned = if (fixes.whiten || fixes.blackAndWhite) whitened(picture) else picture
         if (fixes.sharpen) {
             val sigma = (SHARP_SIGMA * dpi / BASE_DPI).coerceAtLeast(LEAST_SIGMA)
-            toned = toned.map { it.sharpened(sigma, SHARPENING) }
+            toned.planes.forEach { it.sharpen(sigma, SHARPENING) }
         }
         val specks = (SPECK_SIZE * dpi / BASE_DPI).roundToInt().coerceAtLeast(1)
         if (fixes.blackAndWhite) {
-            val light = toned.luminance()
-            val threshold = otsu(light.histogram()).coerceIn(BILEVEL_LOW, BILEVEL_HIGH)
-            var ink = Picture(listOf(light.bilevel(threshold)))
-            if (fixes.sharpen) ink = despeckled(ink, LEVELS / 2, specks)
-            return Cleaned.Bilevel(ink)
+            val ink = toned.luminance()
+            ink.makeBilevel(otsu(ink.histogram()).coerceIn(BILEVEL_LOW, BILEVEL_HIGH))
+            val bilevel = Picture(listOf(ink))
+            if (fixes.sharpen) despeckle(bilevel, ink, LEVELS / 2, specks)
+            return Cleaned.Bilevel(bilevel)
         }
-        if (fixes.sharpen) toned = despeckled(toned, inkOf(toned.luminance()), specks)
+        if (fixes.sharpen) {
+            val light = toned.luminance()
+            despeckle(toned, light, inkOf(light), specks)
+        }
         return Cleaned.Toned(toned)
+    }
+
+    /**
+     * [picture] on white paper, in place; grey once it is, if only its paper was coloured, as
+     * yellowed paper is, so it takes a third of the memory.
+     */
+    private fun whitened(picture: Picture): Picture {
+        Paper.whiten(picture)
+        return picture.plain()
     }
 
     /** The level below which [plane] has ink: Otsu's, kept to where ink can be on paper. */

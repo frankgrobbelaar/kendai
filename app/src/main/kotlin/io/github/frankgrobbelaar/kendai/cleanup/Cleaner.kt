@@ -39,7 +39,10 @@ fun interface Cleaner {
  */
 class BookCleaner
 internal constructor(private val open: suspend (File, BookFormat, File) -> PageSource) : Cleaner {
-    constructor() : this({ file, format, scratch -> PageSource.open(file, format, scratch) })
+    /** Drawing pages with no more than [mostPixels] each, as [mostPixelsFor] says. */
+    constructor(
+        mostPixels: Int = MOST_PIXELS
+    ) : this({ file, format, scratch -> PageSource.open(file, format, scratch, mostPixels) })
 
     override suspend fun clean(
         source: File,
@@ -141,11 +144,9 @@ private class Work(
         val made = mutableListOf<Piece>()
         PdfPagesWriter(scratch).use { writer ->
             eachPage { planned ->
-                val drawn = pdf.draw(planned.page)
-                val picture = drawn.picture.turned(planned.turns)
-                for (plan in kept(fixer.look(picture, cleanup.rightToLeft))) {
-                    writer.add(fixer.draw(picture, plan, drawn.dpi), drawn.dpi)
-                    made += Piece(planned.page, plan.half)
+                for (piece in cleaned(pdf, planned)) {
+                    writer.add(piece.cleaned, piece.dpi)
+                    made += Piece(planned.page, piece.half)
                 }
             }
             if (made.isEmpty()) throw ConvertException(ConvertFailure.Blank)
@@ -195,14 +196,11 @@ private class Work(
                         made += Piece(planned.page)
                     }
                 } else {
-                    val drawn = comic.draw(planned.page)
-                    val picture = drawn.picture.turned(planned.turns)
                     val lossless = comic.extension(planned.page) in LOSSLESS
-                    for (plan in kept(fixer.look(picture, cleanup.rightToLeft))) {
-                        val (bytes, extension) =
-                            encoded(fixer.draw(picture, plan, drawn.dpi), lossless)
+                    for (piece in cleaned(comic, planned)) {
+                        val (bytes, extension) = encoded(piece.cleaned, lossless)
                         cbz.add(bytes, extension)
-                        made += Piece(planned.page, plan.half)
+                        made += Piece(planned.page, piece.half)
                     }
                 }
             }
@@ -210,6 +208,23 @@ private class Work(
             comic.comicInfo?.let { cbz.comicInfo(comicInfoFor(it, cbz.count)) }
         }
         return made
+    }
+
+    /**
+     * The pieces kept of [planned]'s page, cleaned up. The page is drawn as big as it's saved, and
+     * let go of before they're saved, as it's often most of the memory the job has.
+     */
+    private suspend fun cleaned(pages: PageSource, planned: PlannedPage): List<CleanedPiece> {
+        val page = drawn(pages, planned)
+        return kept(fixer.look(page.picture, cleanup.rightToLeft)).map {
+            CleanedPiece(it.half, fixer.draw(page.picture, it, page.dpi), page.dpi)
+        }
+    }
+
+    /** [planned]'s page drawn as big as it's saved, and turned, the page as drawn let go of. */
+    private suspend fun drawn(pages: PageSource, planned: PlannedPage): DrawnPage {
+        val drawn = pages.draw(planned.page)
+        return DrawnPage(drawn.picture.turned(planned.turns), drawn.dpi)
     }
 
     /** [plans] without the blank ones, if blank pages are left out. */
@@ -239,6 +254,9 @@ private class Work(
         }
     }
 }
+
+/** A piece of a page, one [half] of it or whole, [cleaned] up, drawn at [dpi]. */
+private class CleanedPiece(val half: Half?, val cleaned: Cleaned, val dpi: Float)
 
 private const val SCRATCH = "scratch"
 

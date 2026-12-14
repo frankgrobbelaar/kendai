@@ -46,7 +46,8 @@ class FixesTest {
                 page[x, y] = page[x, y] * paper / 255
             }
         }
-        val white = Paper.whitened(Picture(listOf(page))).planes[0]
+        val white = page.copy()
+        Paper.whiten(Picture(listOf(white)))
         assertEquals(WHITE, white[5, 400])
         assertEquals(WHITE, white[595, 400])
         // A word at the dark side, and one at the light side.
@@ -57,7 +58,7 @@ class FixesTest {
     }
 
     @Test
-    fun `whitening a colour page takes the paper's tint out`() {
+    fun `whitening a colour page takes the paper's tint out, leaving it plain grey`() {
         val tinted =
             Picture.of(200, 200) { y, row ->
                 for (x in row.indices) {
@@ -65,10 +66,11 @@ class FixesTest {
                         if (x in 80..120 && y in 80..120) 0xFF202020.toInt() else 0xFFF0E0B0.toInt()
                 }
             }
-        val white = Paper.whitened(tinted)
-        assertEquals(3, white.planes.size)
-        white.planes.forEach { assertEquals(WHITE, it[10, 10]) }
-        white.planes.forEach { assertTrue(it[100, 100] < 60) }
+        assertEquals(3, tinted.planes.size)
+        Paper.whiten(tinted)
+        tinted.planes.forEach { assertEquals(WHITE, it[10, 10]) }
+        tinted.planes.forEach { assertTrue(it[100, 100] < 60) }
+        assertTrue(tinted.plain().grey)
     }
 
     @Test
@@ -124,13 +126,20 @@ class FixesTest {
         Pages.fill(page, 30, 30, 32, 32, 0)
         Pages.fill(page, 50, 50, 54, 54, 0)
         Pages.fill(page, 70, 70, 90, 76, 0)
-        val clean = despeckled(Picture(listOf(page)), darkerThan = 128, size = 2).planes[0]
-        assertTrue(clean[10, 10] > 200)
-        assertTrue(clean[30, 30] > 200)
-        assertEquals(0, clean[51, 51])
-        assertEquals(0, clean[80, 72])
-        // The page itself isn't changed.
-        assertEquals(0, page[10, 10])
+        despeckle(Picture(listOf(page)), page, darkerThan = 128, size = 2)
+        assertTrue(page[10, 10] > 200)
+        assertTrue(page[30, 30] > 200)
+        assertEquals(0, page[51, 51])
+        assertEquals(0, page[80, 72])
+    }
+
+    @Test
+    fun `a colour page's specks go from each of its planes`() {
+        val page = Pages.blank(width = 40, height = 40, paper = 240)
+        page[10, 10] = 0
+        val picture = Picture(listOf(page, page.copy(), page.copy()))
+        despeckle(picture, picture.luminance(), darkerThan = 128, size = 2)
+        picture.planes.forEach { assertTrue(it[10, 10] > 200) }
     }
 
     @Test
@@ -138,8 +147,8 @@ class FixesTest {
         val page = Pages.blank(width = 60, height = 60, paper = 240)
         Pages.fill(page, 10, 10, 40, 16, 0)
         page[40, 16] = 0
-        val clean = despeckled(Picture(listOf(page)), darkerThan = 128, size = 2).planes[0]
-        assertEquals(0, clean[40, 16])
+        despeckle(Picture(listOf(page)), page, darkerThan = 128, size = 2)
+        assertEquals(0, page[40, 16])
     }
 
     @Test

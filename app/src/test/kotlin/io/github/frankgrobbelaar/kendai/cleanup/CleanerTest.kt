@@ -181,6 +181,31 @@ class CleanerTest {
         }
 
     @Test
+    fun `a comic's page is drawn to be saved with no more pixels than it may have`() = runTest {
+        val source = File(folder.root, "Big.cbz")
+        ZipOutputStream(source.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("01.png"))
+            zip.write(png(Pages.text(1600, 1200)))
+            zip.closeEntry()
+        }
+
+        val pages =
+            PageSource.open(source, BookFormat.Cbz, folder.newFolder(), mostPixels = 1_200_000)
+        val drawn =
+            try {
+                pages.draw(0).picture
+            } finally {
+                pages.close()
+            }
+
+        assertTrue(drawn.width * drawn.height <= 1_200_000)
+        assertTrue("${drawn.width} × ${drawn.height}", drawn.width >= 1260)
+        // As many as an A4 page at 300 dpi has, or fewer on a device with less memory.
+        assertEquals(MOST_PIXELS, mostPixelsFor(256))
+        assertEquals(128 * 1024 * 1024 / 24, mostPixelsFor(128))
+    }
+
+    @Test
     fun `a comic's pages are stored in order, named by their number, with its ComicInfo`() {
         val to = File(folder.root, "clean.cbz")
 

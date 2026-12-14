@@ -69,6 +69,25 @@ class PageFixerTest {
     }
 
     @Test
+    fun `a scan on yellowed paper comes out grey once it's whitened, and stays as it is if not`() {
+        val words = Pages.text(paper = 255, margin = 90)
+        // Black words on paper yellowed to cream: red and green well above blue.
+        val yellowed = Picture(listOf(240, 225, 180).map { paper -> words.copy().tinted(paper) })
+        assertEquals(3, yellowed.planes.size)
+        val whitening = PageFixer(Fixes(straighten = false, sharpen = false))
+        val plan = whitening.look(yellowed, rightToLeft = false).single()
+        assertTrue(whitening.draw(yellowed, plan, dpi = 72f).picture.grey)
+        val asItIs = PageFixer(Fixes(straighten = false, whiten = false, sharpen = false))
+        assertEquals(3, asItIs.draw(yellowed, plan, dpi = 72f).picture.planes.size)
+    }
+
+    /** This plane, white to black, as it would be on paper of [paper]. */
+    private fun Plane.tinted(paper: Int): Plane = apply {
+        for (i in levels.indices) levels[i] =
+            ((levels[i].toInt() and 0xFF) * paper / WHITE).toByte()
+    }
+
+    @Test
     fun `black and white leaves only black and white`() {
         val page = scan()
         val fixer = PageFixer(Fixes(blackAndWhite = true))

@@ -10,18 +10,24 @@ import kotlin.math.roundToInt
  * stretched so the paper comes out pure white and the ink a touch darker.
  */
 internal object Paper {
-    /** [picture] on white paper; as it is if its paper can't be told from its ink. */
-    fun whitened(picture: Picture): Picture {
+    /**
+     * Puts [picture] on white paper, in place, as a page can be most of the memory Android gives
+     * kendai; leaves it as it is if its paper can't be told from its ink.
+     */
+    fun whiten(picture: Picture) {
         val factor = ceil(maxOf(picture.width, picture.height) / LOOK_SIDE.toFloat()).toInt()
         val small = picture.map { it.shrunk(factor) }
-        val grid = Grid.of(small) ?: return picture
+        val grid = Grid.of(small) ?: return
         // Each cell, measured on the small copy, covers this many of the picture's pixels.
         val scale = grid.cell * picture.width.toFloat() / small.width
-        return Picture(picture.planes.mapIndexed { i, plane -> divided(plane, grid, i, scale) })
+        picture.planes.forEachIndexed { i, plane -> divide(plane, grid, i, scale) }
     }
 
-    /** [plane] divided by the paper in [grid]'s plane [index], each cell [scale] pixels across. */
-    private fun divided(plane: Plane, grid: Grid, index: Int, scale: Float): Plane {
+    /**
+     * Divides [plane] by the paper in [grid]'s plane [index], each cell [scale] pixels across: each
+     * pixel by the paper under it alone, so it's done in place.
+     */
+    private fun divide(plane: Plane, grid: Grid, index: Int, scale: Float) {
         val paper = grid.planes[index]
         val columnFrom = IntArray(plane.width)
         val columnTo = IntArray(plane.width)
@@ -33,7 +39,6 @@ internal object Paper {
             across[x] = at - columnFrom[x]
         }
         val row = FloatArray(grid.columns)
-        val white = Plane(plane.width, plane.height)
         for (y in 0 until plane.height) {
             val at = ((y + HALF) / scale - HALF).coerceIn(0f, grid.rows - 1f)
             val upper = at.toInt()
@@ -50,11 +55,10 @@ internal object Paper {
                     (row[columnFrom[x]] * (1 - across[x]) + row[columnTo[x]] * across[x])
                         .coerceAtLeast(1f)
                 val level = (plane.levels[start + x].toInt() and BYTE) * WHITE / under
-                white.levels[start + x] =
+                plane.levels[start + x] =
                     ((level - BLACK_POINT) * STRETCH).roundToInt().coerceIn(0, WHITE).toByte()
             }
         }
-        return white
     }
 
     /**

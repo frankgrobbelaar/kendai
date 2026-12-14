@@ -4,48 +4,41 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Sharpened by unsharp masking, the textbook way: the difference from a blurred copy, of [sigma]
+ * Sharpens it by unsharp masking, the textbook way: the difference from a blurred copy, of [sigma]
  * pixels, is added back [amount] times over, where it's more than paper's grain.
  */
-internal fun Plane.sharpened(sigma: Float, amount: Float): Plane {
+internal fun Plane.sharpen(sigma: Float, amount: Float) {
     val blurred = blurred(sigma)
-    val sharp = Plane(width, height)
     for (i in levels.indices) {
         val level = levels[i].toInt() and BYTE
         val difference = level - (blurred.levels[i].toInt() and BYTE)
-        sharp.levels[i] =
-            if (abs(difference) < GRAIN) levels[i]
-            else (level + amount * difference).roundToInt().coerceIn(0, WHITE).toByte()
+        if (abs(difference) >= GRAIN) {
+            levels[i] = (level + amount * difference).roundToInt().coerceIn(0, WHITE).toByte()
+        }
     }
-    return sharp
 }
 
-/** Black where it's darker than [darkerThan], white elsewhere. */
-internal fun Plane.bilevel(darkerThan: Int): Plane {
-    val ink = Plane(width, height)
+/** Makes it black where it's darker than [darkerThan], and white elsewhere. */
+internal fun Plane.makeBilevel(darkerThan: Int) {
     for (i in levels.indices) {
-        ink.levels[i] = (if ((levels[i].toInt() and BYTE) < darkerThan) 0 else WHITE).toByte()
+        levels[i] = (if ((levels[i].toInt() and BYTE) < darkerThan) 0 else WHITE).toByte()
     }
-    return ink
 }
 
 /**
- * [picture] without its specks: dark blobs on its luminance, darker than [darkerThan], no more than
- * [size] pixels across either way, that nothing else dark touches. Each is painted over with the
- * paper around it, plane by plane.
+ * Takes [picture]'s specks out, in place: dark blobs on its luminance, [light], darker than
+ * [darkerThan], no more than [size] pixels across either way, that nothing else dark touches. Each
+ * is painted over with the paper around it, plane by plane.
  */
-internal fun despeckled(picture: Picture, darkerThan: Int, size: Int): Picture {
-    val light = picture.luminance().copy()
-    val planes = picture.planes.map { it.copy() }
+internal fun despeckle(picture: Picture, light: Plane, darkerThan: Int, size: Int) {
     val speck = IntArray(size * size)
     for (y in 0 until light.height) {
         for (x in 0 until light.width) {
             if (!dark(light, x, y, darkerThan) || !first(light, x, y, darkerThan)) continue
             val count = speckAt(light, x, y, darkerThan, size, speck)
-            if (count > 0) paintOver(planes, light, speck, count)
+            if (count > 0) paintOver(picture.planes, light, speck, count)
         }
     }
-    return Picture(planes)
 }
 
 private fun dark(plane: Plane, x: Int, y: Int, darkerThan: Int): Boolean =
@@ -98,7 +91,11 @@ private fun speckAt(
     return count
 }
 
-/** Paints the [count] pixels of [speck] in each of [planes] with the average of those around. */
+/**
+ * Paints the [count] pixels of [speck] in each of [planes] with the average of those around, and
+ * marks them on [light] as no longer dark. Those around aren't dark, or they'd be part of the
+ * speck, so a grey page's own plane, its light, is no longer dark there once it's painted.
+ */
 private fun paintOver(planes: List<Plane>, light: Plane, speck: IntArray, count: Int) {
     val around = aroundOf(light, speck, count)
     for (plane in planes) {
@@ -109,7 +106,9 @@ private fun paintOver(planes: List<Plane>, light: Plane, speck: IntArray, count:
                     around.size
         for (s in 0 until count) plane.levels[speck[s]] = paper.toByte()
     }
-    for (s in 0 until count) light.levels[speck[s]] = WHITE.toByte()
+    if (planes.none { it === light }) {
+        for (s in 0 until count) light.levels[speck[s]] = WHITE.toByte()
+    }
 }
 
 /** The pixels of [plane] touching the [count] pixels of [speck], as often as they touch them. */

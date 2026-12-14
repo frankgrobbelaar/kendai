@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai
 
+import android.app.ActivityManager
 import android.app.Application
 import android.os.storage.StorageManager
 import android.util.Log
@@ -15,6 +16,8 @@ import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
+import io.github.frankgrobbelaar.kendai.cleanup.BookCleaner
+import io.github.frankgrobbelaar.kendai.cleanup.mostPixelsFor
 import io.github.frankgrobbelaar.kendai.convert.BookConverter
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.DeviceStorageAccess
@@ -259,6 +262,11 @@ private fun jobsFor(
             library.lookSoon()
         },
         offline = offline,
+        // Pages as big as the memory Android gives kendai allows, as an e-ink reader's is small.
+        cleaner =
+            BookCleaner(
+                mostPixelsFor(application.getSystemService(ActivityManager::class.java).memoryClass)
+            ),
         onBusy = { JobService.start(application) },
         onGone = { JobService.clearEnding(application, it) },
         onChanged = { library.lookSoon(setOf(it)) },

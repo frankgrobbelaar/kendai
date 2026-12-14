@@ -24,10 +24,17 @@ class Plane(val width: Int, val height: Int, val levels: ByteArray = ByteArray(w
         levels[y * width + x] = level.toByte()
     }
 
-    /** How many of its levels are each of the 256. */
-    fun histogram(): IntArray {
+    /** All of it, as a box. */
+    val whole: PixelBox
+        get() = PixelBox(0, 0, width, height)
+
+    /** How many of its levels, in [box], are each of the 256. */
+    fun histogram(box: PixelBox = whole): IntArray {
         val counts = IntArray(LEVELS)
-        for (level in levels) counts[level.toInt() and BYTE]++
+        for (y in box.top until box.bottom) {
+            val row = y * width
+            for (x in box.left until box.right) counts[levels[row + x].toInt() and BYTE]++
+        }
         return counts
     }
 
@@ -70,12 +77,14 @@ class Plane(val width: Int, val height: Int, val levels: ByteArray = ByteArray(w
         return turned
     }
 
-    /** The part from [left] and [top] up to, but not including, [right] and [bottom]. */
+    /**
+     * A copy of the part from [left] and [top] up to, but not including, [right] and [bottom]: a
+     * copy even of the whole, as what's done to it isn't done to this.
+     */
     fun cropped(left: Int, top: Int, right: Int, bottom: Int): Plane {
         require(
             left in 0 until right && right <= width && top in 0 until bottom && bottom <= height
         )
-        if (PixelBox(left, top, right, bottom) == PixelBox(0, 0, width, height)) return this
         val part = Plane(right - left, bottom - top)
         for (y in top until bottom) {
             System.arraycopy(
@@ -90,24 +99,33 @@ class Plane(val width: Int, val height: Int, val levels: ByteArray = ByteArray(w
     }
 
     /**
-     * Turned about its middle so that lines sloping [skew] degrees, down to the right as they go
-     * across, come out level. The corners turned in are [fill].
+     * Its [part] turned about the part's middle so that lines sloping [skew] degrees, down to the
+     * right as they go across, come out level, and of that, the [box] within the part: what
+     * cropping the part, levelling it and cropping it again would give, without the pictures
+     * between, as a page's can be most of the memory Android gives kendai. The corners turned in
+     * are [fill].
      */
-    fun levelled(skew: Float, fill: Int): Plane {
+    fun levelled(
+        skew: Float,
+        fill: Int,
+        part: PixelBox = whole,
+        box: PixelBox = PixelBox(0, 0, part.width, part.height),
+    ): Plane {
         val radians = Math.toRadians(skew.toDouble())
         val cos = cos(radians)
         val sin = sin(radians)
-        val middleX = (width - 1) / 2.0
-        val middleY = (height - 1) / 2.0
-        val level = Plane(width, height)
-        for (y in 0 until height) {
-            val down = y - middleY
+        val middleX = (part.width - 1) / 2.0
+        val middleY = (part.height - 1) / 2.0
+        val level = Plane(box.width, box.height)
+        for (y in 0 until box.height) {
+            val across = box.left - middleX
+            val down = box.top + y - middleY
             // Where the row's first pixel comes from, moving along the sloping line for each pixel.
-            var fromX = middleX - middleX * cos - down * sin
-            var fromY = middleY - middleX * sin + down * cos
-            val row = y * width
-            for (x in 0 until width) {
-                level.levels[row + x] = sample(fromX, fromY, fill).toByte()
+            var fromX = middleX + across * cos - down * sin
+            var fromY = middleY + across * sin + down * cos
+            val row = y * box.width
+            for (x in 0 until box.width) {
+                level.levels[row + x] = sample(part, fromX, fromY, fill).toByte()
                 fromX += cos
                 fromY += sin
             }
@@ -115,17 +133,22 @@ class Plane(val width: Int, val height: Int, val levels: ByteArray = ByteArray(w
         return level
     }
 
-    /** The level at [x], [y], between pixels, blended from the four around it; [fill] outside. */
-    private fun sample(x: Double, y: Double, fill: Int): Int {
-        if (x !in 0.0..(width - 1.0) || y !in 0.0..(height - 1.0)) return fill
-        val left = floor(x).toInt().coerceAtMost(width - 2).coerceAtLeast(0)
-        val top = floor(y).toInt().coerceAtMost(height - 2).coerceAtLeast(0)
-        val right = (left + 1).coerceAtMost(width - 1)
-        val bottom = (top + 1).coerceAtMost(height - 1)
+    /**
+     * The level at [x], [y] of [part], between pixels, blended from the four around it; [fill]
+     * outside the part.
+     */
+    private fun sample(part: PixelBox, x: Double, y: Double, fill: Int): Int {
+        if (x !in 0.0..(part.width - 1.0) || y !in 0.0..(part.height - 1.0)) return fill
+        val left = floor(x).toInt().coerceAtMost(part.width - 2).coerceAtLeast(0)
+        val top = floor(y).toInt().coerceAtMost(part.height - 2).coerceAtLeast(0)
+        val right = (left + 1).coerceAtMost(part.width - 1)
+        val bottom = (top + 1).coerceAtMost(part.height - 1)
         val across = x - left
         val down = y - top
-        val upper = this[left, top] + (this[right, top] - this[left, top]) * across
-        val lower = this[left, bottom] + (this[right, bottom] - this[left, bottom]) * across
+        val (l, r) = part.left + left to part.left + right
+        val (t, b) = part.top + top to part.top + bottom
+        val upper = this[l, t] + (this[r, t] - this[l, t]) * across
+        val lower = this[l, b] + (this[r, b] - this[l, b]) * across
         return (upper + (lower - upper) * down).roundToInt()
     }
 

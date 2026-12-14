@@ -1464,7 +1464,9 @@ language data from its repository on GitHub when the user asks for a language, a
 - **The fixes** (`cleanup/`) are kendai's own Kotlin, from textbook methods, on a page's picture as
   planes of levels (`Plane`, `Picture`): one for a grey page; red, green and blue for a colour one.
   Each page is looked at on a whitened copy about 1600 pixels long (`PageFixer.look`), and drawn
-  again at full size with what was found (`PageFixer.draw`):
+  again at full size with what was found (`PageFixer.draw`). A page's planes can be most of the
+  memory Android gives kendai, so each piece of it is levelled and cut to its box in one go, as a
+  picture of its own, which the fixes after change in place:
   - *Straighten*: the slope of the page's lines, by projection profiles (Postl's method): the ink
     is counted along lines at each slope from -6° to 6°, coarsely then finely, and the slope whose
     counts change most sharply from line to line wins. A page without clear lines, as a picture
@@ -1477,9 +1479,10 @@ language data from its repository on GitHub when the user asks for a language, a
     about 32 cells across is as light as nine in ten of its pixels; cells that are mostly ink, as a
     photo's are, take their neighbours'; and each pixel is divided by the paper under it, then the
     levels stretched so the paper is white. It takes out yellowed paper, a spine's shadow and uneven
-    light, and on a colour page, plane by plane, the paper's tint.
+    light, and on a colour page, plane by plane, the paper's tint; a page whose only colour was its
+    paper's is then kept grey, in a third of the memory.
   - *Sharpen the text*: unsharp masking, and specks taken out: dark blobs no more than 2 pixels
-    across at 300 dpi, with paper all round, painted over with it (`despeckled`).
+    across at 300 dpi, with paper all round, painted over with it (`despeckle`).
   - *Black and white*: whitened, then Otsu's threshold.
   - *Leave out blank pages*: a page whose ink covers less than 0.02% of it, as a page number alone
     does.
@@ -1494,9 +1497,13 @@ language data from its repository on GitHub when the user asks for a language, a
 - **The pages** (`PageSource`): a PDF's are drawn through PDFium, on white, at the resolution they
   were scanned at: the size of the picture filling the page, read from its dictionary with PDFBox,
   so nothing is decoded, kept between 150 and 400 dpi; 300 dpi for a page that isn't one picture;
-  and never more than 5,000 pixels a side or 9 megapixels, for the memory a page's planes take. A
-  comic's pictures are decoded as they are, up to the reader's 8 megapixels, and taken as 10 inches
-  tall. The fixes' sizes, such as a speck's, go by the resolution.
+  and never more than 5,000 pixels a side or 9 megapixels, an A4 page's at 300 dpi. A device that
+  gives kendai less memory, as an e-ink reader can, gets fewer (`mostPixelsFor`): a colour page
+  takes about 8 bytes a pixel as it's fixed, kept to a third of ActivityManager's `memoryClass`. A
+  comic's pictures are decoded as they are, scaled down to that most if they're bigger, and taken
+  as 10 inches tall. The fixes' sizes, such as a speck's, go by the resolution. The job lets go of
+  a page as drawn once it's turned, and of the page once its pieces are fixed, before they're
+  saved.
 - **The screen** (`ui/cleanup/`), as on the design's Clean up boards, opens the book's pages itself
   and draws one at a time. It starts with the fixes a book like it needs: a scan's are all but
   black and white and splitting; a PDF with text on its first eight pages only leaves out blank

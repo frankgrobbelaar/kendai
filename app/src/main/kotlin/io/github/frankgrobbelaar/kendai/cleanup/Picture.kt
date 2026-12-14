@@ -42,6 +42,24 @@ class Picture(val planes: List<Plane>) {
     /** Each plane changed as [change] says. */
     inline fun map(change: (Plane) -> Plane): Picture = Picture(planes.map(change))
 
+    /**
+     * This picture, or one of how light it is alone if hardly any of its pixels are coloured. On
+     * whitened paper, that leaves paper that had yellowed grey, as a page in black ink on it is.
+     */
+    fun plain(): Picture {
+        if (grey) return this
+        val (red, green, blue) = planes
+        var coloured = 0L
+        for (i in red.levels.indices) {
+            val r = red.levels[i].toInt() and BYTE
+            val g = green.levels[i].toInt() and BYTE
+            val b = blue.levels[i].toInt() and BYTE
+            if (maxOf(abs(r - g), abs(g - b), abs(r - b)) > TINT) coloured++
+        }
+        return if (coloured > width.toLong() * height * COLOURED) this
+        else Picture(listOf(luminance()))
+    }
+
     /** Row [y] as Android's colours, 0xFFRRGGBB, into [row]. */
     fun argbRow(y: Int, row: IntArray) {
         val start = y * width
@@ -57,32 +75,23 @@ class Picture(val planes: List<Plane>) {
         /**
          * The picture [width] by [height] pixels whose [rows] are given one at a time as Android's
          * colours, 0xAARRGGBB, over white where they're see-through: grey if hardly any pixel is
-         * coloured.
+         * coloured, as [plain] says.
          */
         fun of(width: Int, height: Int, rows: (y: Int, into: IntArray) -> Unit): Picture {
             val planes = List(COLOURS) { Plane(width, height) }
             val row = IntArray(width)
-            var coloured = 0L
             for (y in 0 until height) {
                 rows(y, row)
                 for (x in 0 until width) {
                     val argb = row[x]
                     val alpha = argb ushr ALPHA_SHIFT
-                    val red = onWhite(argb shr RED_SHIFT and BYTE, alpha)
-                    val green = onWhite(argb shr GREEN_SHIFT and BYTE, alpha)
-                    val blue = onWhite(argb and BYTE, alpha)
-                    if (maxOf(abs(red - green), abs(green - blue), abs(red - blue)) > TINT) {
-                        coloured++
-                    }
                     val i = y * width + x
-                    planes[0].levels[i] = red.toByte()
-                    planes[1].levels[i] = green.toByte()
-                    planes[2].levels[i] = blue.toByte()
+                    planes[0].levels[i] = onWhite(argb shr RED_SHIFT and BYTE, alpha).toByte()
+                    planes[1].levels[i] = onWhite(argb shr GREEN_SHIFT and BYTE, alpha).toByte()
+                    planes[2].levels[i] = onWhite(argb and BYTE, alpha).toByte()
                 }
             }
-            val colour = Picture(planes)
-            return if (coloured > width.toLong() * height * COLOURED) colour
-            else Picture(listOf(colour.luminance()))
+            return Picture(planes).plain()
         }
 
         /** [level] of a colour [alpha] opaque, over white. */
