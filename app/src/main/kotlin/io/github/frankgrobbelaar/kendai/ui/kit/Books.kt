@@ -149,15 +149,22 @@ private fun TitleCover(title: String, author: String, modifier: Modifier = Modif
 }
 
 /**
- * A book in a list, as on the design's Kit · Book row: a small cover, its title and its line. While
- * books are being chosen, it ends with whether it's [selected]; null when they aren't.
+ * A book in a list, as on the design's Kit · Book row: a small cover, its title and its line, then
+ * [trailing]. While books are being chosen, it ends with whether it's [selected]; null when they
+ * aren't.
  */
 @Composable
-fun BookRow(book: BookItem, modifier: Modifier = Modifier, selected: Boolean? = null) {
+fun BookRow(
+    book: BookItem,
+    modifier: Modifier = Modifier,
+    selected: Boolean? = null,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
     ListRow(modifier) {
         BookCover(book, Modifier.width(36.dp).height(54.dp))
         RowText(title = book.title, detail = book.meta, modifier = Modifier.weight(1f))
         if (selected != null) SelectionMark(selected)
+        trailing()
     }
 }
 

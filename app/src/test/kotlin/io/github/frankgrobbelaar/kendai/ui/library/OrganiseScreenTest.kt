@@ -1,5 +1,8 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -12,11 +15,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,6 +54,13 @@ class OrganiseScreenTest {
             onSetChosenIn = { id, inside -> calls += "chosen in $id $inside" },
             onMoveChosenTo = { calls += "move chosen to $it" },
             onRemoveChosen = { calls += "remove chosen" },
+            marking =
+                MarkActions(
+                    onMark = { calls += "mark $it" },
+                    onFavour = { calls += "favourite $it" },
+                    onHide = { calls += "hide" },
+                ),
+            onHideFolder = { calls += "hide folder $it" },
         )
 
     private fun show(state: () -> LibraryUiState) {
@@ -288,5 +300,78 @@ class OrganiseScreenTest {
         compose.onNodeWithText("Remove from Games").performClick()
 
         assertEquals(listOf("move chosen to to-read", "remove chosen"), calls)
+    }
+
+    @Test
+    fun `a group says how many of its books are being read, and how many are finished`() {
+        show {
+            LibraryUiState(
+                view = LibraryView.Groups,
+                recent = emptyList(),
+                groups = lines,
+                groupShelf =
+                    GroupShelf(
+                        groups = listOf(starfall.copy(reading = 2), toRead.copy(finished = 1))
+                    ),
+            )
+        }
+
+        compose.onNodeWithText("9 books · 2 reading").assertIsDisplayed()
+        compose.onNodeWithText("8 books · 1 finished").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the bar marks the books chosen finished, unless they all are, and the sheet marks more`() {
+        val kokoro = book("Kokoro")
+        var marks by mutableStateOf(ChosenMarks(setOf(ReadingStatus.Reading), others = true))
+        show {
+            LibraryUiState(
+                recent = listOf(kokoro),
+                groups = lines,
+                selected = setOf(kokoro.path),
+                chosen = listOf(kokoro),
+                marks = marks,
+            )
+        }
+
+        compose.onNodeWithContentDescription("Mark finished").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Mark reading").assertDoesNotExist()
+        compose.onNodeWithText("Mark new").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Favourite").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Hide").performScrollTo().performClick()
+        marks = ChosenMarks(setOf(ReadingStatus.Finished), favourites = true)
+        compose.onNodeWithContentDescription("Mark finished").assertDoesNotExist()
+
+        assertEquals(
+            listOf("mark Finished", "mark New", "favourite true", "hide"),
+            calls,
+        )
+    }
+
+    @Test
+    fun `a long press on a folder offers to hide it from the library`() {
+        val comics =
+            FolderItem("/storage/emulated/0/Comics", "Comics", BookCount(31, BookKind.Comic))
+        show {
+            LibraryUiState(
+                view = LibraryView.Folders,
+                recent = emptyList(),
+                places = listOf(Place.Device),
+                shelf = Shelf(folders = listOf(comics)),
+            )
+        }
+
+        compose.onNodeWithText("Comics").performTouchInput { longClick() }
+        compose
+            .onNodeWithText(
+                "Its files stay where they are. Settings › Library folders brings it back."
+            )
+            .assertIsDisplayed()
+        compose.onNodeWithText("Hide from the library").performClick()
+
+        assertEquals(listOf("hide folder ${comics.path}"), calls)
     }
 }

@@ -4,6 +4,12 @@ import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.library.BookCount
+import io.github.frankgrobbelaar.kendai.library.BookEntity
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.BookKind
+import io.github.frankgrobbelaar.kendai.library.BookStates
+import io.github.frankgrobbelaar.kendai.library.CopyEntity
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
@@ -14,6 +20,7 @@ import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.ui.library.Place
+import io.github.frankgrobbelaar.kendai.ui.settings.HiddenFolderItem
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersViewModel
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
@@ -82,6 +89,7 @@ class LibraryFoldersViewModelTest {
             LibraryFoldersViewModel(
                 library = library,
                 servers = servers,
+                states = BookStates(database.states(), io = StandardTestDispatcher(testScheduler)),
                 compute = StandardTestDispatcher(testScheduler),
             )
         backgroundScope.launch { screen.state.collect {} }
@@ -140,4 +148,52 @@ class LibraryFoldersViewModelTest {
             )
             assertEquals(listOf("$root/Books", "server:box"), library.folders.first().sorted())
         }
+
+    /** Puts a book called [title] in the library, with a file at [path] in its [folder]. */
+    private suspend fun shelve(
+        title: String,
+        path: String,
+        folder: String,
+        format: BookFormat = BookFormat.Epub,
+    ) {
+        val book =
+            BookEntity(title, title, "", "", null, format, format.kind, 1, 1, false, excerpt = "")
+        database.library().putBook(book)
+        database.library().putCopy(CopyEntity(path, title, folder, 1, 1))
+    }
+
+    @Test
+    fun `the folders and books hidden wait below, each brought back by Unhide`() = runTest {
+        servers.save(nas, Secret())
+        servers.save(box, Secret())
+        val screen = foldersScreen("$root/Books", "server:nas/Comics", "server:box")
+        shelve("Moby-Dick", "$root/Books/Moby-Dick.epub", "$root/Books")
+        shelve("Nemo", "server:nas/Comics/Old/Nemo.cbz", "server:nas/Comics", BookFormat.Cbz)
+        val states = BookStates(database.states(), io = StandardTestDispatcher(testScheduler))
+        states.hide(listOf("Moby-Dick"))
+        states.hideFolder("server:nas/Comics/Old")
+        states.hideFolder("server:box")
+
+        val hidden = screen.state.first { it.hiddenFolders.size == 2 && it.hiddenBooks.size == 1 }
+        assertEquals(
+            listOf(
+                HiddenFolderItem("server:box", "Seedbox", where = null, BookCount(0)),
+                HiddenFolderItem(
+                    "server:nas/Comics/Old",
+                    "Old",
+                    "NAS",
+                    BookCount(1, BookKind.Comic),
+                ),
+            ),
+            hidden.hiddenFolders,
+        )
+        assertEquals("EPUB · Books", hidden.hiddenBooks.single().meta)
+        // A library folder doesn't count the books hidden in it.
+        val comics = hidden.places.orEmpty().single { it.place == Place.OnServer("nas", "NAS") }
+        assertEquals(BookCount(0), comics.folders.single().count)
+
+        screen.unhideFolder("server:nas/Comics/Old")
+        screen.unhide("Moby-Dick")
+        screen.state.first { it.hiddenFolders.size == 1 && it.hiddenBooks.isEmpty() }
+    }
 }

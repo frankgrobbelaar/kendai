@@ -24,6 +24,7 @@ import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.FailedLook
 import io.github.frankgrobbelaar.kendai.library.Finding
 import io.github.frankgrobbelaar.kendai.library.GroupBookEntity
@@ -33,6 +34,7 @@ import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryBook
 import io.github.frankgrobbelaar.kendai.library.Looks
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import java.io.File
@@ -107,6 +109,8 @@ data class LibraryUiState(
     val groupShelf: GroupShelf? = null,
     /** The groups that hold every one of the books chosen. */
     val ticked: Set<String> = emptySet(),
+    /** What the books chosen are marked, for the actions that would change it. */
+    val marks: ChosenMarks = ChosenMarks(),
     /** What the folder view shows, or null until it's worked out. */
     val shelf: Shelf? = null,
     /** The folder view's order and layout. */
@@ -188,6 +192,20 @@ data class LibraryUiState(
 }
 
 /**
+ * The [statuses] the books chosen have, and whether some are [favourites] and some [others], so the
+ * actions offer only what would change one of them; every status, while a book's isn't known.
+ */
+@Immutable
+data class ChosenMarks(
+    val statuses: Set<ReadingStatus> = emptySet(),
+    val favourites: Boolean = false,
+    val others: Boolean = false,
+) {
+    /** Whether marking the books [status] would change one of them. */
+    fun changes(status: ReadingStatus): Boolean = statuses != setOf(status)
+}
+
+/**
  * A [server] the last look couldn't reach, [why], and its books [kept] offline, which still open
  * from this phone's own copy.
  */
@@ -265,6 +283,8 @@ private class Organised(
     /** What the device is called, as the lines of a group's books say it. */
     private val device: String,
 ) {
+    private val byFingerprint = books.associateBy { it.book.fingerprint }
+
     val tree: GroupTree = run {
         val held = members.mapTo(mutableSetOf()) { it.fingerprint }
         val items =
@@ -274,16 +294,33 @@ private class Organised(
                     val where = serverNameOf(book.path, servers) ?: device
                     book.book.fingerprint to itemOf(book, coverOf, where = where)
                 }
-        groupTreeOf(groups, members, items)
+        groupTreeOf(groups, members, items) { byFingerprint[it]?.status }
     }
 
-    /** The books being read, the one read last first: the first few, or [all] of them. */
+    /**
+     * The books being read, whether by reading or marked so, the one read or marked last first: the
+     * first few, or [all] of them.
+     */
     fun reading(all: Boolean): List<BookItem> =
         books
-            .filter { it.progression != null && !it.finished }
-            .sortedByDescending { it.readAt }
+            .filter { it.status == ReadingStatus.Reading }
+            .sortedByDescending { maxOf(it.readAt ?: 0, it.markedAt ?: 0) }
             .let { if (all) it else it.take(HOME_READING) }
             .map { item(it, page = true) }
+
+    /** What the books with these [fingerprints] are marked. */
+    fun marksOf(fingerprints: Collection<String>): ChosenMarks {
+        if (fingerprints.isEmpty()) return ChosenMarks()
+        val known = fingerprints.map(byFingerprint::get)
+        val statuses =
+            if (known.any { it == null }) ReadingStatus.entries.toSet()
+            else known.mapNotNullTo(mutableSetOf()) { it?.status }
+        return ChosenMarks(
+            statuses = statuses,
+            favourites = known.any { it?.favourite == true },
+            others = known.any { it?.favourite != true },
+        )
+    }
 
     /** The books found most recently: the first few, or [all] of them. */
     fun recent(all: Boolean): List<BookItem> =
@@ -312,8 +349,14 @@ private class HomeLists(
     val recent: List<BookItem>,
 )
 
-/** What's shown of the groups: those pinned, all of them, and the groups view, from [tree]. */
-private class GroupsShown(val tree: GroupTree, val shelf: GroupShelf?)
+/**
+ * What's shown of the groups: those pinned, all of them, and the groups view, from [organised],
+ * which also says what the books chosen are marked.
+ */
+private class GroupsShown(val organised: Organised, val shelf: GroupShelf?) {
+    val tree: GroupTree
+        get() = organised.tree
+}
 
 /** Converting those of the chosen [books] that can become [into], all [from] one format or not. */
 @Immutable
@@ -327,6 +370,8 @@ class LibraryViewModel(
     private val jobs: Jobs,
     servers: Servers,
     private val groups: Groups,
+    /** The books' statuses marked by hand, the favourites, and the books and folders hidden. */
+    private val states: BookStates,
     private val saved: SavedStateHandle,
     /** The books kept offline. */
     private val offline: FetchedBooks,
@@ -347,10 +392,19 @@ class LibraryViewModel(
     private val sortAndView = settings.choices.map { it.folders }.distinctUntilChanged()
     private val roots = library.folders.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    // The library's folders the folder view shows: not those hidden, nor those in a hidden folder.
+    private val shownRoots =
+        combine(roots, states.hiddenFolderPaths) { roots, hidden ->
+            roots.filterNot { root -> hidden.any { root == it || root.startsWith("$it/") } }
+        }
+
     // The place whose tab the folder view shows: the one chosen while it's still a place, or else
     // the first. It's kept by the server's id, null for the device.
     private val placed =
-        combine(roots, serverList, saved.getStateFlow<String?>(PLACE, null)) { roots, servers, id ->
+        combine(shownRoots, serverList, saved.getStateFlow<String?>(PLACE, null)) {
+            roots,
+            servers,
+            id ->
             val places = placesOf(roots, servers)
             Placed(
                 places,
@@ -411,7 +465,7 @@ class LibraryViewModel(
     private val groupsShown =
         combine(organised, view, group) { organised, view, open ->
                 GroupsShown(
-                    tree = organised.tree,
+                    organised = organised,
                     shelf = if (view == LibraryView.Groups) organised.tree.shelfOf(open) else null,
                 )
             }
@@ -467,7 +521,7 @@ class LibraryViewModel(
         if (view != LibraryView.Folders) {
             flowOf(null)
         } else {
-            combine(library.shelved, library.folders, placed, folder, sortAndView) {
+            combine(library.shelved, shownRoots, placed, folder, sortAndView) {
                     shelved,
                     roots,
                     placed,
@@ -514,11 +568,15 @@ class LibraryViewModel(
                     pinned = shown.tree.pinned,
                     groups = shown.tree.lines,
                     groupShelf = shown.shelf,
-                ) to shown.tree
+                ) to shown.organised
             }
-            .combine(selection) { (state, tree), selection ->
+            .combine(selection) { (state, organised), selection ->
                 val chosen = state.choosing(selection, jobs::targetOf)
-                chosen.copy(ticked = tree.holdingAll(chosen.chosen.map { it.fingerprint }))
+                val fingerprints = chosen.chosen.map { it.fingerprint }.distinct()
+                chosen.copy(
+                    ticked = organised.tree.holdingAll(fingerprints),
+                    marks = organised.marksOf(fingerprints),
+                )
             }
             .combine(combine(offerServer, added, lookFailed, ::Triple)) {
                 state,
@@ -753,6 +811,46 @@ class LibraryViewModel(
     /** The books chosen, by their fingerprints, each once however many of its files are chosen. */
     private fun chosenBooks(): List<String> = state.value.chosen.map { it.fingerprint }.distinct()
 
+    /** Marks the books chosen and the folders shown in kendai, as their sheets ask. */
+    val marking = Marking()
+
+    /**
+     * What's marked in kendai, never in the files: the books chosen, which each mark stops
+     * choosing, and the folders the folder view shows.
+     */
+    inner class Marking internal constructor() {
+        /** Marks the books chosen [status] by hand, until they're read on. */
+        fun status(status: ReadingStatus) {
+            val books = chosenBooks()
+            clearSelection()
+            viewModelScope.launch { states.mark(books, status) }
+        }
+
+        /** Stars the books chosen as favourites, or takes their stars away. */
+        fun favourite(favourite: Boolean) {
+            val books = chosenBooks()
+            clearSelection()
+            viewModelScope.launch { states.favour(books, favourite) }
+        }
+
+        /** Hides the books chosen from the library, wherever their files are. */
+        fun hide() {
+            val books = chosenBooks()
+            clearSelection()
+            viewModelScope.launch { states.hide(books) }
+        }
+
+        /**
+         * Hides the folder at [path] from the library, with every book in it. Only a folder the
+         * folder view shows is hidden, so a sheet left open over an older view hides nothing.
+         */
+        fun hideFolder(path: String) {
+            val shown = state.value.shelf?.folders.orEmpty().any { it.path == path }
+            if (!shown) return
+            viewModelScope.launch { states.hideFolder(path) }
+        }
+    }
+
     /** Converts the chosen books that can become [into], as a job, and stops choosing. */
     fun convert(into: BookFormat) {
         val books = state.value.conversions.find { it.into == into }?.books ?: return
@@ -903,6 +1001,7 @@ class LibraryViewModel(
                     jobs = container.jobs,
                     servers = container.servers,
                     groups = container.groups,
+                    states = container.states,
                     offline = container.offline,
                     deviceName = application.getString(R.string.library_device),
                     saved = createSavedStateHandle(),

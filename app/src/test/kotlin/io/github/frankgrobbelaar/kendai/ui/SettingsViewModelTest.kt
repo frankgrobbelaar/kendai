@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.Theme
 import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.ui.settings.HiddenCount
 import io.github.frankgrobbelaar.kendai.ui.settings.SettingsViewModel
 import io.github.frankgrobbelaar.kendai.updates.Update
 import io.github.frankgrobbelaar.kendai.updates.Updates
@@ -15,6 +16,7 @@ import java.io.InputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -53,7 +55,10 @@ class SettingsViewModelTest {
             else -> throw IOException("HTTP 404 from $url")
         }
 
-    private fun viewModel(einkScreen: Boolean = false) =
+    private fun viewModel(
+        einkScreen: Boolean = false,
+        hidden: Flow<HiddenCount> = flowOf(HiddenCount()),
+    ) =
         SettingsViewModel(
             settings = store,
             folders = flowOf(listOf("/storage/emulated/0/Books", "/storage/emulated/0/Download")),
@@ -71,7 +76,16 @@ class SettingsViewModelTest {
             einkScreen = einkScreen,
             dynamicColorAvailable = true,
             version = "0.1.0",
+            hidden = hidden,
         )
+
+    @Test
+    fun `settings says how many books and folders are hidden from the library`() = runTest {
+        val settings = viewModel(hidden = flowOf(HiddenCount(books = 3, folders = 1)))
+        backgroundScope.launch { settings.state.collect {} }
+
+        assertEquals(HiddenCount(3, 1), settings.state.first { it.hidden.books > 0 }.hidden)
+    }
 
     @Test
     fun `e-ink mode is on by itself on an e-ink reader, and can be turned off`() = runTest {

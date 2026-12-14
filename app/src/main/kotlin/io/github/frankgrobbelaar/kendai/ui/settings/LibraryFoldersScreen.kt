@@ -31,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.files.isServerTop
 import io.github.frankgrobbelaar.kendai.files.pathOfPicked
+import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
@@ -62,6 +63,8 @@ fun LibraryFoldersRoute(
         onAddOn = onAddOn,
         onRemove = viewModel::remove,
         modifier = modifier,
+        onUnhideFolder = viewModel::unhideFolder,
+        onUnhide = viewModel::unhide,
     )
 }
 
@@ -69,7 +72,7 @@ fun LibraryFoldersRoute(
  * Settings › Library folders, as on the design's settings board: the folders the library holds, by
  * place, each with Remove, then Add a folder, which asks where when there are servers: on the
  * device, with Android's picker, or on a server, with kendai's chooser. Removing one never deletes
- * a file.
+ * a file. The folders and books hidden from the library wait below, each with Unhide.
  */
 @Composable
 fun LibraryFoldersScreen(
@@ -79,6 +82,8 @@ fun LibraryFoldersScreen(
     onAddOn: (String) -> Unit,
     onRemove: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onUnhideFolder: (path: String) -> Unit = {},
+    onUnhide: (fingerprint: String) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val places = state.places
@@ -119,6 +124,9 @@ fun LibraryFoldersScreen(
                     color = colors.primary,
                 )
             }
+            if (state.hiddenFolders.isNotEmpty() || state.hiddenBooks.isNotEmpty()) {
+                Hidden(state, onUnhideFolder, onUnhide)
+            }
         }
     }
     if (asking) {
@@ -150,6 +158,55 @@ private fun Sections(places: List<PlaceFolders>, onRemove: (String) -> Unit) {
                         description = removeDescription(place, folder),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The folders hidden from the library, then the books, each with Unhide, under how many there are,
+ * as on the design's board.
+ */
+@Composable
+private fun Hidden(
+    state: LibraryFoldersUiState,
+    onUnhideFolder: (path: String) -> Unit,
+    onUnhide: (fingerprint: String) -> Unit,
+) {
+    val unhide = stringResource(R.string.folders_unhide)
+    Column(Modifier.padding(top = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
+            Overline(
+                stringResource(R.string.settings_hidden),
+                Modifier.weight(1f).alignByBaseline(),
+            )
+            Text(
+                text = hiddenLabel(HiddenCount(state.hiddenBooks.size, state.hiddenFolders.size)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alignByBaseline(),
+            )
+        }
+        state.hiddenFolders.forEach { folder ->
+            FolderRow(
+                name = folder.name,
+                detail =
+                    listOfNotNull(folder.where, bookCountLabel(folder.count)).joinToString(" · "),
+            ) {
+                LinkButton(
+                    text = unhide,
+                    onClick = { onUnhideFolder(folder.path) },
+                    description = stringResource(R.string.folders_unhide_described, folder.name),
+                )
+            }
+        }
+        state.hiddenBooks.forEach { book ->
+            BookRow(book) {
+                LinkButton(
+                    text = unhide,
+                    onClick = { onUnhide(book.fingerprint) },
+                    description = stringResource(R.string.folders_unhide_described, book.title),
+                )
             }
         }
     }

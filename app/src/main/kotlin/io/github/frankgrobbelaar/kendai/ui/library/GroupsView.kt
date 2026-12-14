@@ -241,8 +241,8 @@ private fun GroupCrumbs(
 }
 
 /**
- * What [group] holds, as its row says: "3 groups · 22 guides", the books in the groups inside it
- * too.
+ * What [group] holds, as its row says: "3 groups · 22 guides · 2 reading", the books in the groups
+ * inside it too, with how many are being read and how many are finished.
  */
 @Composable
 internal fun groupDetail(group: GroupItem): String {
@@ -250,5 +250,11 @@ internal fun groupDetail(group: GroupItem): String {
         if (group.groups == 0) null
         else pluralStringResource(R.plurals.count_groups, group.groups, group.groups)
     val books = if (group.count.books == 0 && groups != null) null else bookCountLabel(group.count)
-    return listOfNotNull(groups, books).joinToString(" · ")
+    val reading =
+        if (group.reading == 0) null
+        else pluralStringResource(R.plurals.count_reading, group.reading, group.reading)
+    val finished =
+        if (group.finished == 0) null
+        else pluralStringResource(R.plurals.count_finished, group.finished, group.finished)
+    return listOfNotNull(groups, books, reading, finished).joinToString(" · ")
 }

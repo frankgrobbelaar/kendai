@@ -1,10 +1,15 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -91,5 +96,60 @@ class ActionsSheetTest {
         compose.onNodeWithText("Convert to UTF-8").performClick()
 
         assertEquals(listOf(guide.path to OneBookAction.ConvertGuide), opened)
+    }
+
+    @Test
+    fun `the sheet offers the statuses, stars and hiding that would change the books`() {
+        val marked = mutableListOf<String>()
+        val novel = book("Emma.epub", BookFormat.Epub)
+        var marks by
+            mutableStateOf(
+                ChosenMarks(setOf(ReadingStatus.New, ReadingStatus.Reading), others = true)
+            )
+        compose.setContent {
+            KendaiTheme {
+                ActionsSheet(
+                    books = listOf(novel, book("Kokoro.epub", BookFormat.Epub)),
+                    conversions = emptyList(),
+                    offline = OfflineChoice(),
+                    onConvert = {},
+                    onKeepOffline = {},
+                    onFreeOffline = {},
+                    onDismiss = {},
+                    marks = marks,
+                    marking =
+                        MarkActions(
+                            onMark = { marked += "mark $it" },
+                            onFavour = { marked += "favourite $it" },
+                            onHide = { marked += "hide" },
+                        ),
+                )
+            }
+        }
+
+        compose.onNodeWithText("Mark finished").performScrollTo().performClick()
+        compose.onNodeWithText("Mark reading").performScrollTo().performClick()
+        compose.onNodeWithText("Mark new").performScrollTo().performClick()
+        compose.onNodeWithText("Favourite").performScrollTo().performClick()
+        compose.onNodeWithText("Remove from favourites").assertDoesNotExist()
+        compose.onNodeWithText("Hide").performScrollTo().performClick()
+
+        // All of them finished favourites: marking them so again changes nothing.
+        marks = ChosenMarks(setOf(ReadingStatus.Finished), favourites = true)
+        compose.onNodeWithText("Mark finished").assertDoesNotExist()
+        compose.onNodeWithText("Favourite").assertDoesNotExist()
+        compose.onNodeWithText("Remove from favourites").performScrollTo().performClick()
+
+        assertEquals(
+            listOf(
+                "mark Finished",
+                "mark Reading",
+                "mark New",
+                "favourite true",
+                "hide",
+                "favourite false",
+            ),
+            marked,
+        )
     }
 }

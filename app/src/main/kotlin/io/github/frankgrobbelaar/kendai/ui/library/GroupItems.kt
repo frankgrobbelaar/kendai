@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.GroupBookEntity
 import io.github.frankgrobbelaar.kendai.library.GroupEntity
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 
 /** A group as the library shows it: its name, what's in it, and a few of its covers. */
 @Immutable
@@ -19,6 +20,9 @@ data class GroupItem(
     val groups: Int = 0,
     /** Every book in it and in the groups inside it, each once. */
     val count: BookCount = BookCount(0),
+    /** How many of those are being read, and how many are finished. */
+    val reading: Int = 0,
+    val finished: Int = 0,
     /** Its first four books, for its tile on Home. */
     val covers: List<BookItem> = emptyList(),
 )
@@ -109,12 +113,13 @@ internal constructor(
 
 /**
  * The [groups], each with the books in it by [members], out of the library's [books] by their
- * fingerprints. A group whose own group is gone is at the top.
+ * fingerprints, each with its status by [statusOf]. A group whose own group is gone is at the top.
  */
 internal fun groupTreeOf(
     groups: List<GroupEntity>,
     members: List<GroupBookEntity>,
     books: Map<String, BookItem>,
+    statusOf: (fingerprint: String) -> ReadingStatus? = { null },
 ): GroupTree {
     val ids = groups.mapTo(mutableSetOf()) { it.id }
     val parentOf = groups.associate { it.id to it.parent?.takeIf(ids::contains) }
@@ -138,6 +143,7 @@ internal fun groupTreeOf(
         }
     val items = groups.associate { group ->
         val held = deepOf(group.id, setOf(group.id))
+        val statuses = held.groupingBy { statusOf(it.fingerprint) }.eachCount()
         group.id to
             GroupItem(
                 id = group.id,
@@ -146,6 +152,8 @@ internal fun groupTreeOf(
                 pinned = group.pinned,
                 groups = children[group.id].orEmpty().size,
                 count = bookCountOf(held),
+                reading = statuses[ReadingStatus.Reading] ?: 0,
+                finished = statuses[ReadingStatus.Finished] ?: 0,
                 covers = held.sortedWith(byTitle).take(COVERS),
             )
     }

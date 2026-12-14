@@ -70,6 +70,23 @@ object KendaiIcons {
     /** A job's tick once it's done, a little lighter than a chosen book's. */
     val Done: ImageVector by lazy { line("done", "M5 12.5l4.5 4.5L19 7.5", width = 2f) }
 
+    /** Mark finished: the tick in the actions' own weight. */
+    val MarkFinished: ImageVector by lazy { line("mark-finished", "M5 12.5l4.5 4.5L19 7.5") }
+
+    /** A star: a favourite. */
+    val Favourite: ImageVector by lazy {
+        line("favourite", "M12 4l2.4 5 5.4.7-4 3.7 1 5.4-4.8-2.6-4.8 2.6 1-5.4-4-3.7 5.4-.7z")
+    }
+
+    /** An eye struck through: hide. */
+    val Hide: ImageVector by lazy {
+        line(
+            "hide",
+            "M3.5 12c2-3.5 5-5.5 8.5-5.5s6.5 2 8.5 5.5c-2 3.5-5 5.5-8.5 5.5S5.5 15.5 3.5 12" +
+                "zM12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM4.5 4.5l15 15",
+        )
+    }
+
     val Close: ImageVector by lazy { line("close", "M6 6l12 12M18 6L6 18") }
 
     val Pause: ImageVector by lazy { line("pause", "M8.5 5.5v13M15.5 5.5v13", width = 1.8f) }

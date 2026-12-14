@@ -140,6 +140,14 @@ fun SettingsScreen(
             value = state.folders.toString(),
             onClick = actions.onLibraryFolders,
         )
+        // Hidden books and folders wait in Library folders, ready to come back.
+        if (state.hidden != HiddenCount()) {
+            LinkSetting(
+                label = stringResource(R.string.settings_hidden),
+                value = hiddenLabel(state.hidden),
+                onClick = actions.onLibraryFolders,
+            )
+        }
         Overline(stringResource(R.string.settings_servers), SECTION)
         Servers(state.servers, onServer = actions.onServer, onAdd = actions.onAddServer)
         Overline(stringResource(R.string.settings_text_recognition), SECTION)
@@ -360,3 +368,20 @@ private fun Setting(
 
 /** Room around a section's name. */
 private val SECTION = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp)
+
+/** "3 books · 1 folder": how many books and folders are hidden, leaving out none. */
+@Composable
+internal fun hiddenLabel(hidden: HiddenCount): String =
+    listOfNotNull(
+            hidden.books
+                .takeIf { it > 0 }
+                ?.let {
+                    pluralStringResource(R.plurals.count_books, it, it)
+                },
+            hidden.folders
+                .takeIf { it > 0 }
+                ?.let {
+                    pluralStringResource(R.plurals.count_folders, it, it)
+                },
+        )
+        .joinToString(" · ")

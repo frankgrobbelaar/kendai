@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -11,9 +12,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import io.github.frankgrobbelaar.kendai.library.BookCount
+import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
+import io.github.frankgrobbelaar.kendai.ui.library.BookItem
 import io.github.frankgrobbelaar.kendai.ui.library.FolderItem
 import io.github.frankgrobbelaar.kendai.ui.library.Place
+import io.github.frankgrobbelaar.kendai.ui.settings.HiddenFolderItem
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersScreen
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersUiState
 import io.github.frankgrobbelaar.kendai.ui.settings.PlaceFolders
@@ -117,5 +121,61 @@ class LibraryFoldersScreenTest {
         compose.onNodeWithText("Add a folder").performClick()
 
         assertEquals(listOf("device"), added)
+    }
+
+    @Test
+    fun `the folders and books hidden wait below, each with Unhide`() {
+        val unhidden = mutableListOf<String>()
+        val work = "/storage/emulated/0/Download/Work PDFs"
+        val moby =
+            BookItem(
+                fingerprint = "moby",
+                path = "/storage/emulated/0/Download/moby.epub",
+                title = "Moby-Dick (sample)",
+                author = "",
+                format = BookFormat.Epub,
+                meta = "EPUB · Download",
+                cover = null,
+                kind = BookKind.Book,
+                excerpt = "",
+                addedAt = 0,
+            )
+        compose.setContent {
+            KendaiTheme {
+                LibraryFoldersScreen(
+                    state =
+                        LibraryFoldersUiState(
+                            places = emptyList(),
+                            hiddenFolders =
+                                listOf(
+                                    HiddenFolderItem(
+                                        work,
+                                        "Work PDFs",
+                                        "Download",
+                                        BookCount(23, BookKind.Document),
+                                    )
+                                ),
+                            hiddenBooks = listOf(moby),
+                        ),
+                    onBack = {},
+                    onAdd = {},
+                    onAddOn = {},
+                    onRemove = {},
+                    onUnhideFolder = { unhidden += it },
+                    onUnhide = { unhidden += it },
+                )
+            }
+        }
+
+        compose.onNodeWithText("1 book · 1 folder").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Download · 23 documents").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("EPUB · Download").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Unhide Work PDFs").performScrollTo().performClick()
+        compose
+            .onNodeWithContentDescription("Unhide Moby-Dick (sample)")
+            .performScrollTo()
+            .performClick()
+
+        assertEquals(listOf(work, "moby"), unhidden)
     }
 }

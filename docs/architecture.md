@@ -848,7 +848,9 @@ second `FetchedBooks`), until the user frees its room.
   Each card's rule and words say how far through a book is, as its reader says it: pages, comics
   and EPUBs to the nearest percent and the guide reader down to it, with the page, from the place's
   locator, for those that count pages (`progressOf`); only a finished book, read to its end, says
-  100% (`LibraryBook.finished`, the one rule Continue reading goes by too). Recently added's page
+  100% (`LibraryBook.finished`). Continue reading has the books whose status is being read, as
+  reading set it or marked so by hand, the one read or marked last first; one marked before it's
+  ever opened says its format, as it has no progress. Recently added's page
   says how far through each book is, or its format if it's never been opened, and where it is. The
   selecting line names the list Select all chooses: on Home, Recently added.
 - **Groups** are kendai's own shelves (`Groups`): each has a name, the group it's in, if any, and
@@ -857,8 +859,9 @@ second `FetchedBooks`), until the user frees its room.
   back. A group can go inside any other but itself or one inside it, which the move checks in its
   transaction. Deleting one asks, when it holds groups, whether they go too or move up into the
   group it was in; its books are never deleted. Each group counts the books in it and in the groups
-  inside it, each once and only those in the library, and shows its first four by title on its
-  tile (`groupTreeOf`); a group whose own group is gone, which kendai never leaves, is at the top.
+  inside it, each once and only those in the library, with how many of them are being read and
+  how many are finished, and shows its first four by title on its tile (`groupTreeOf`); a group
+  whose own group is gone, which kendai never leaves, is at the top.
   Books chosen go into groups from the selecting bar or the actions sheet, ticked into as many as
   you like, a group ticked when it holds them all; in a group, the sheet also moves them out of it
   into another, or takes them out of it. A group's books say where they are, the device or their
@@ -873,12 +876,20 @@ second `FetchedBooks`), until the user frees its room.
   book saves its place where it was left, a second in, so opening alone never counts, and neither
   does the first place a book ever has. A place carried over to a saved book is put as it is
   (`PlacesDao.put`), as nothing's been read.
+- **Marking:** the books chosen are marked a status, starred or unstarred, or hidden from the
+  actions sheet, many at once, and marked finished from the selecting bar; each is offered only
+  when it would change one of them (`ChosenMarks`), and each stops choosing. A long press on a
+  folder in the folder view offers to hide it (`FolderMenu`); a sheet left open over an older view
+  hides nothing. These are the view model's `Marking`, apart from its other actions.
 - **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
   the library knows its folders and files (a device path, or `server:<id>/path`), hides every file
   in it at any depth, matched on the path and a slash, so `Comics 2` isn't in `Comics`. The
   library's own queries leave them out (`LibraryDao.books`, `shelved`, `recentlyAdded`), so every
-  view, list and count built on them does too; finding books still finds and keeps them, and a
-  book in a hidden folder that has a file elsewhere shows with that one.
+  view, list and count built on them does too, and the folder view leaves out a library folder
+  that's hidden or inside one, and a tab left with none; finding books still finds and keeps them,
+  and a book in a hidden folder that has a file elsewhere shows with that one. Settings › Library
+  folders lists the folders hidden, then the books, each with Unhide, and Settings counts them in
+  a Hidden row while there are any.
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to
@@ -924,6 +935,7 @@ until you go up past it. A long press on a book starts choosing books, held in t
 model; while choosing, Back stops choosing first. The sheets and dialogs about groups are the
 library screen's saved state (`Asking`), so they stay as the screen turns. The actions sheet offers
 what suits the books chosen: Add to group, and in a group, Move to group and taking them out of it;
+Mark finished, reading or new, Favourite or Remove from favourites, and Hide, as they'd change them;
 Keep offline for those on servers that aren't kept or on their way yet, a job for each server;
 Remove the offline copy for those kept, at once, as the server keeps the book; converting; and for
 one book on the device, Clean up, for a PDF or a comic, Fix the details, for an EPUB, FB2, PDF or

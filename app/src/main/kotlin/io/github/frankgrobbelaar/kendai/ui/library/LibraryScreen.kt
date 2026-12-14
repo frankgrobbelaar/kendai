@@ -83,6 +83,7 @@ import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.files.openAllFilesAccess
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.BookTile
@@ -192,6 +193,13 @@ private fun organiseActionsOf(viewModel: LibraryViewModel) =
         onSetChosenIn = viewModel::setChosenIn,
         onMoveChosenTo = viewModel::moveChosenTo,
         onRemoveChosen = viewModel::removeChosen,
+        marking =
+            MarkActions(
+                onMark = viewModel.marking::status,
+                onFavour = viewModel.marking::favourite,
+                onHide = viewModel.marking::hide,
+            ),
+        onHideFolder = viewModel.marking::hideFolder,
     )
 
 /**
@@ -264,7 +272,7 @@ fun LibraryScreen(
                 onClearSelection = onClearSelection,
                 onMore = { if (choosing) acting = true else sorting = true },
                 onAsk = { asking = it },
-                onUp = organise.onUp,
+                organise = organise,
             )
             Shelves(
                 state = state,
@@ -291,7 +299,7 @@ fun LibraryScreen(
             onKeepOffline = onKeepOffline,
             onFreeOffline = onFreeOffline,
             onOneBook = onOneBook,
-            onRemoveFromGroup = organise.onRemoveChosen,
+            organise = organise,
         )
     }
     asking?.let { question ->
@@ -307,7 +315,8 @@ fun LibraryScreen(
 
 /**
  * The actions sheet for the books chosen in [state], which each action closes ([onClose]) as it's
- * taken: putting the books in a group asks which ([onAsk]).
+ * taken: putting the books in a group asks which ([onAsk]), and [organise] takes them out of the
+ * group open and marks them.
  */
 @Composable
 private fun ChosenActions(
@@ -318,8 +327,9 @@ private fun ChosenActions(
     onKeepOffline: () -> Unit,
     onFreeOffline: () -> Unit,
     onOneBook: (book: BookItem, action: OneBookAction) -> Unit,
-    onRemoveFromGroup: () -> Unit,
+    organise: OrganiseActions,
 ) {
+    val marking = organise.marking
     ActionsSheet(
         books = state.chosen,
         conversions = state.conversions,
@@ -355,7 +365,23 @@ private fun ChosenActions(
                 },
                 onRemove = {
                     onClose()
-                    onRemoveFromGroup()
+                    organise.onRemoveChosen()
+                },
+            ),
+        marks = state.marks,
+        marking =
+            MarkActions(
+                onMark = {
+                    onClose()
+                    marking.onMark(it)
+                },
+                onFavour = {
+                    onClose()
+                    marking.onFavour(it)
+                },
+                onHide = {
+                    onClose()
+                    marking.onHide()
                 },
             ),
     )
@@ -364,7 +390,8 @@ private fun ChosenActions(
 /**
  * What can be done with groups and Home's lists from the library: going up from a page of Home's or
  * a group, opening one, making, pinning, renaming, moving and deleting groups, and putting the
- * books chosen in groups or taking them out.
+ * books chosen in groups or taking them out; then [marking] the books chosen, and hiding a folder
+ * ([onHideFolder]).
  */
 class OrganiseActions(
     val onUp: () -> Unit = {},
@@ -379,12 +406,14 @@ class OrganiseActions(
     val onSetChosenIn: (id: String, inside: Boolean) -> Unit = { _, _ -> },
     val onMoveChosenTo: (id: String) -> Unit = {},
     val onRemoveChosen: () -> Unit = {},
+    val marking: MarkActions = MarkActions(),
+    val onHideFolder: (path: String) -> Unit = {},
 )
 
 /**
- * The library's top: its bar and the view chips; a page of Home's or a group's bar, with Back; or,
- * while books are being chosen, how many, and Select all. More opens the actions for the books
- * chosen, the folder view's sort, or what to do with the group open.
+ * The library's top: its bar and the view chips; a page of Home's or a group's bar, with Back,
+ * which goes up as [organise] does; or, while books are being chosen, the selecting bar. More opens
+ * the actions for the books chosen, the folder view's sort, or what to do with the group open.
  */
 @Composable
 private fun Top(
@@ -394,41 +423,32 @@ private fun Top(
     onClearSelection: () -> Unit,
     onMore: () -> Unit,
     onAsk: (Asking) -> Unit,
-    onUp: () -> Unit,
+    organise: OrganiseActions,
 ) {
     val seeing = state.seeing.takeIf { state.view == LibraryView.Home }
     val group = state.group
     Column {
         when {
-            state.selected.isNotEmpty() -> {
-                val count = state.selected.size
-                KendaiTopBar(
-                    title = pluralStringResource(R.plurals.selected_count, count, count),
-                    onBack = onClearSelection,
-                    backIcon = KendaiIcons.Close,
-                    backDescription = stringResource(R.string.selection_close),
-                ) {
-                    IconButton(onClick = { onAsk(Asking.AddChosen) }) {
-                        Icon(
-                            KendaiIcons.AddToGroup,
-                            contentDescription = stringResource(R.string.action_add_to_group),
-                        )
-                    }
-                    MoreButton(onClick = onMore)
-                }
-                SelectionLine(state, onSelectAll)
-            }
+            state.selected.isNotEmpty() ->
+                ChoosingBar(
+                    state = state,
+                    onSelectAll = onSelectAll,
+                    onClearSelection = onClearSelection,
+                    onMore = onMore,
+                    onAsk = onAsk,
+                    onMark = organise.marking.onMark,
+                )
             seeing != null ->
                 KendaiTopBar(
                     title = listTitle(seeing),
                     subtitle = stringResource(R.string.library_home),
-                    onBack = onUp,
+                    onBack = organise.onUp,
                 )
             group != null ->
                 KendaiTopBar(
                     title = group.name,
                     subtitle = stringResource(R.string.library_groups),
-                    onBack = onUp,
+                    onBack = organise.onUp,
                 ) {
                     IconButton(onClick = { onAsk(Asking.NewGroup(group.id)) }) {
                         Icon(
@@ -450,6 +470,48 @@ private fun Top(
                 ViewChips(state.view, onView)
             }
         }
+    }
+}
+
+/**
+ * The bar while books are being chosen, as on the design's Selecting board: how many, Add to group,
+ * which asks which groups ([onAsk]), Mark finished while one of them isn't ([onMark]), and More,
+ * over the line naming the list Select all chooses.
+ */
+@Composable
+private fun ChoosingBar(
+    state: LibraryUiState,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+    onMore: () -> Unit,
+    onAsk: (Asking) -> Unit,
+    onMark: (ReadingStatus) -> Unit,
+) {
+    val count = state.selected.size
+    Column {
+        KendaiTopBar(
+            title = pluralStringResource(R.plurals.selected_count, count, count),
+            onBack = onClearSelection,
+            backIcon = KendaiIcons.Close,
+            backDescription = stringResource(R.string.selection_close),
+        ) {
+            IconButton(onClick = { onAsk(Asking.AddChosen) }) {
+                Icon(
+                    KendaiIcons.AddToGroup,
+                    contentDescription = stringResource(R.string.action_add_to_group),
+                )
+            }
+            if (state.marks.changes(ReadingStatus.Finished)) {
+                IconButton(onClick = { onMark(ReadingStatus.Finished) }) {
+                    Icon(
+                        KendaiIcons.MarkFinished,
+                        contentDescription = markLabel(ReadingStatus.Finished),
+                    )
+                }
+            }
+            MoreButton(onClick = onMore)
+        }
+        SelectionLine(state, onSelectAll)
     }
 }
 
@@ -492,7 +554,7 @@ private fun Shelves(
                 state = state,
                 taps = taps,
                 onRefresh = onRefresh,
-                folderTaps = FolderTaps(onOpenFolder, onPlace),
+                folderTaps = FolderTaps(onOpenFolder, onPlace, organise.onHideFolder),
                 groupTaps =
                     GroupTaps(
                         onOpen = organise.onOpenGroup,
@@ -952,8 +1014,15 @@ private fun LibrarySnackbar(
     }
 }
 
-/** What a tap in the folder view does: opens a folder, or its tab's top for null, or a place. */
-private class FolderTaps(val onOpenFolder: (String?) -> Unit, val onPlace: (Place) -> Unit)
+/**
+ * What a tap in the folder view does: opens a folder, or its tab's top for null, or a place; and
+ * hiding a folder, which a long press on it offers ([onHide]).
+ */
+private class FolderTaps(
+    val onOpenFolder: (String?) -> Unit,
+    val onPlace: (Place) -> Unit,
+    val onHide: (path: String) -> Unit,
+)
 
 @Composable
 private fun Folders(
@@ -966,6 +1035,8 @@ private fun Folders(
     val shelf = state.shelf ?: return
     val select = stringResource(R.string.select)
     val onOpenFolder = folderTaps.onOpenFolder
+    // The folder a long press asks about, by its path.
+    var asked by rememberSaveable { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxSize()) {
         Places(state.places, state.place, state.outOfReach.keys, folderTaps.onPlace)
         val unreached = state.unreached
@@ -982,26 +1053,52 @@ private fun Folders(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(
-                shelf.folders,
-                key = { "folder/${it.path}" },
-                span = { GridItemSpan(maxLineSpan) },
-            ) {
-                FolderRow(
-                    name = it.name,
-                    detail = bookCountLabel(it.count),
-                    modifier = Modifier.clickable { onOpenFolder(it.path) },
-                ) {
-                    Icon(
-                        KendaiIcons.Chevron,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            folderRows(shelf, onOpen = onOpenFolder, onAsk = { asked = it })
             books(state, shelf, covers = state.folders.layout == Layout.Covers) { book ->
                 Modifier.taps(taps, book, state.selectionOf(book), select)
             }
+        }
+    }
+    // A folder no longer shown asks nothing.
+    shelf.folders
+        .find { it.path == asked }
+        ?.let { folder ->
+            FolderMenu(
+                folder = folder,
+                onHide = {
+                    asked = null
+                    folderTaps.onHide(folder.path)
+                },
+                onDismiss = { asked = null },
+            )
+        }
+}
+
+/**
+ * The folders inside the folder shown, or the library's at its top: a tap opens one ([onOpen]), and
+ * a long press asks what to do with it ([onAsk]).
+ */
+private fun LazyGridScope.folderRows(
+    shelf: Shelf,
+    onOpen: (String) -> Unit,
+    onAsk: (String) -> Unit,
+) {
+    items(shelf.folders, key = { "folder/${it.path}" }, span = { GridItemSpan(maxLineSpan) }) {
+        FolderRow(
+            name = it.name,
+            detail = bookCountLabel(it.count),
+            modifier =
+                Modifier.combinedClickable(
+                    onLongClickLabel = stringResource(R.string.folder_hide),
+                    onLongClick = { onAsk(it.path) },
+                    onClick = { onOpen(it.path) },
+                ),
+        ) {
+            Icon(
+                KendaiIcons.Chevron,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -226,10 +226,13 @@ internal fun listTitle(list: HomeList): String =
         HomeList.RecentlyAdded -> stringResource(R.string.library_recent)
     }
 
-/** How far through [book] is, as Continue reading says it: "Page 38 · 40%", or "61%". */
+/**
+ * How far through [book] is, as Continue reading says it: "Page 38 · 40%", or "61%"; or its format,
+ * for a book marked as being read before it's ever opened.
+ */
 @Composable
 private fun readingLabel(book: BookItem): String {
-    val progress = book.progress ?: return ""
+    val progress = book.progress ?: return book.format.label
     val page = progress.page
     return if (page != null) stringResource(R.string.reading_page, page, progress.percent)
     else stringResource(R.string.reader_percent, progress.percent)

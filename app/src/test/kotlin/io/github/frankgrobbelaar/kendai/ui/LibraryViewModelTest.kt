@@ -17,6 +17,7 @@ import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.Library
@@ -148,6 +149,7 @@ class LibraryViewModelTest {
                 jobs = jobs,
                 servers = servers,
                 groups = Groups(database.groups(), io = StandardTestDispatcher(testScheduler)),
+                states = BookStates(database.states(), io = StandardTestDispatcher(testScheduler)),
                 saved = SavedStateHandle(),
                 offline = offline,
                 deviceName = "Device",

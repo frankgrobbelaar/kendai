@@ -21,7 +21,7 @@ lands on `main`:
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | Done: FB2, in 0.2.0; the text-guide reader, in 0.10.0; Markdown and HTML, in 0.11.0 |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | Done: adding, editing and removing SMB and SFTP servers in Settings, their books and folders in the library, and opening their books, in 0.15.0; then keeping books offline, and a server out of reach saying why, in 0.16.0 |
-| 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | In progress: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0 |
+| 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | In progress: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding built, for the next release |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
@@ -145,7 +145,8 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
    the place and bookmarks carry over by line; see [architecture.md](architecture.md#clean-up).
 
 A book on a server is cleaned up once a job can write to a server, under Left for later. A saved
-book keeps its original's groups since Organise's first slice.
+book keeps its original's groups since Organise's first slice, and its status and star since the
+second.
 
 Done: the first slice, scans and comics, in 0.17.0. Clean up is in the actions sheet for one PDF or
 comic on the device; the steps the design has no board for, turning, moving and removing pages, are
@@ -163,9 +164,17 @@ Organise comes in slices, each released on its own:
    in its original's groups; and Home's Continue reading, with how far through each book is, then
    the pinned groups, then Recently added, both lists with See all. The groups are Room's version 8,
    migrated to from 0.21.0's; see [architecture.md](architecture.md#the-library).
-2. **Statuses and favourites, and hiding:** new, reading and finished, set by reading or by hand;
-   favourites; and hiding books or whole folders, with the hidden ones in Settings › Library
-   folders.
+2. **Statuses and favourites, and hiding.** Built, for the next release: new, reading and
+   finished, set by reading or by hand, many at once from the actions sheet and Mark finished in
+   the selecting bar, a status marked by hand holding until the book is read on, which opening it
+   isn't; Continue reading as the books being read, marked or not; each group's reading and
+   finished counts; favourites, starred and unstarred from the actions sheet; and hiding books, or
+   a whole folder from a long press on it in Folders, on the device or a server, the hidden ones
+   listed in Settings › Library folders with Unhide and counted in Settings. A book saved by Clean
+   up or a conversion keeps its original's status and star, and Save as new settles Continue
+   reading by a rule: while both are being read, the original is marked finished, as if by hand,
+   so the new file shows there alone until the original is read again. They're Room's version 9,
+   migrated to from 0.22.0's; see [architecture.md](architecture.md#the-library).
 3. **The automatic views:** by author, series in reading order, and by kind.
 4. **Search, filters and sorting,** with covers or a list wherever books are listed.
 
@@ -380,20 +389,22 @@ Organise comes in slices, each released on its own:
   with polish.
 - **Time left in a chapter** is estimated from Readium's pages, about a thousand characters each,
   read at an average pace. Learning each reader's own pace can come with polish.
-- **The actions sheet** offers groups, keeping offline and converting, and for one book Clean up,
-  Fix the details and Convert to UTF-8, for now. Marking finished, favourites and hiding join it
-  with Organise's second slice, with the selecting bar's finished button; editing details,
-  renaming, moving, sharing and deleting with Manage books, iteration 10.
-- **A group's reading and finished counts,** under its name on the design's Organise board, come
-  with statuses, in Organise's second slice. Until then a group says how many books and groups it
-  holds.
+- **The actions sheet** offers groups, statuses, favourites, hiding, keeping offline and
+  converting, and for one book Clean up, Fix the details and Convert to UTF-8, for now. Editing
+  details, renaming, moving, sharing and deleting join it with Manage books, iteration 10.
+- **Marking beyond the boards:** the design's actions sheet has Mark finished and Favourite; kendai
+  also offers Mark reading, Mark new and Remove from favourites there, each only when it would
+  change a book chosen, and hides a folder from a long press on it in Folders, which no board
+  shows. The canvas can catch up with polish.
+- **Favourites show only in the actions sheet,** as Remove from favourites, for now, as the boards
+  show no star elsewhere: the filters, in Organise's fourth slice, find them.
+- **Reading on in a reflowed book** is judged by Readium's page: one opened at another size, the
+  other way up or with another font size can open a page away from where it was left, which counts
+  as reading on and ends a status marked by hand. Polish.
 - **Home on a tablet** keeps the phone's single column; the board's two columns, the pinned groups
   beside Recently added, come with iteration 13.
 - **A book row's More button**, on the design's boards, isn't there yet: a long press chooses a
   book, and More in the selecting bar acts on it. Manage books, iteration 10.
-- **Save as new puts the book in Continue reading twice:** the original and the new file both show
-  there, at the same place, as the place carried over keeps when it was read. Organise's second
-  slice, with Mark finished or a rule for it, can settle which stays.
 - **Kendai closed behind the library's back closes its sheets:** the actions sheet and the sheets
   for the books chosen go, though the books chosen come back. Polish.
 - **Every opened book's locator** is read with the library's books each time they change, for

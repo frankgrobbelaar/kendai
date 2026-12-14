@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.settings
 
 import android.os.Build
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -38,6 +40,8 @@ data class SettingsUiState(
     val version: String = "",
     /** How many folders the library holds. */
     val folders: Int = 0,
+    /** How many books and folders are hidden from the library. */
+    val hidden: HiddenCount = HiddenCount(),
     /** The servers added, in the order they were added. */
     val servers: List<Server> = emptyList(),
     /** The languages Clean up reads text in that are installed, by name, in the order offered. */
@@ -46,6 +50,9 @@ data class SettingsUiState(
     /** A downloaded update to hand to Android's installer, once. */
     val install: File? = null,
 )
+
+/** How many [books] and [folders] are hidden from the library. */
+@Immutable data class HiddenCount(val books: Int = 0, val folders: Int = 0)
 
 class SettingsViewModel(
     private val settings: KendaiSettings,
@@ -56,6 +63,7 @@ class SettingsViewModel(
     einkScreen: Boolean,
     dynamicColorAvailable: Boolean,
     version: String,
+    hidden: Flow<HiddenCount> = flowOf(HiddenCount()),
 ) : ViewModel() {
     private val install = MutableStateFlow<File?>(null)
 
@@ -71,10 +79,12 @@ class SettingsViewModel(
 
     private val offer = combine(updates.update, install, ::Pair)
 
+    private val library = combine(folders, hidden, ::Pair)
+
     val state: StateFlow<SettingsUiState> =
-        combine(settings.choices, folders, servers, languages, offer) {
+        combine(settings.choices, library, servers, languages, offer) {
                 choices,
-                folders,
+                (folders, hidden),
                 servers,
                 languages,
                 (update, install) ->
@@ -82,6 +92,7 @@ class SettingsViewModel(
                     choices = choices,
                     einkOn = choices.einkMode.isOn(einkScreen),
                     folders = folders.size,
+                    hidden = hidden,
                     servers = servers,
                     languages = languages,
                     update = update,
@@ -149,6 +160,12 @@ class SettingsViewModel(
                     einkScreen = container.einkScreen,
                     dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                     version = container.version,
+                    hidden =
+                        combine(container.states.hiddenBooks, container.states.hiddenFolders) {
+                            books,
+                            folders ->
+                            HiddenCount(books.size, folders.size)
+                        },
                 )
             }
         }

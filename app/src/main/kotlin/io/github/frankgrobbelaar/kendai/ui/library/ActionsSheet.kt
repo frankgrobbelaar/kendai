@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.ui.convert.UTF_8
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
@@ -30,10 +33,12 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 /**
  * What can be done with the chosen [books], as on the design's Every action board: one sheet for
  * one book or many, split by what each action touches. In kendai, that's putting them in groups, as
- * [grouping] asks, and taking them out of the [group] open, if one is. Among their files, that's
- * keeping them offline, or freeing their room again, converting them, and for the one book,
- * cleaning it up, if it's [cleanUp], fixing its details, if it's [fixDetails], and converting it to
- * UTF-8, if it's the guide [convertGuide]; [onOneBook] opens the screen for what's done to it.
+ * [grouping] asks, and taking them out of the [group] open, if one is, then marking them a status,
+ * starring them or taking their stars away, and hiding them, as [marking] asks, each offered when
+ * it would change what [marks] says of one of them. Among their files, that's keeping them offline,
+ * or freeing their room again, converting them, and for the one book, cleaning it up, if it's
+ * [cleanUp], fixing its details, if it's [fixDetails], and converting it to UTF-8, if it's the
+ * guide [convertGuide]; [onOneBook] opens the screen for what's done to it.
  */
 @Composable
 fun ActionsSheet(
@@ -51,11 +56,15 @@ fun ActionsSheet(
     onOneBook: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
     group: String? = null,
     grouping: Grouping = Grouping(),
+    marks: ChosenMarks = ChosenMarks(),
+    marking: MarkActions = MarkActions(),
 ) {
     val colors = MaterialTheme.colorScheme
     KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
+        // Taller than a small screen with every action, so it scrolls.
         Column(
             Modifier.fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -70,7 +79,7 @@ fun ActionsSheet(
                     color = colors.onSurfaceVariant,
                 )
             }
-            GroupActions(group, grouping)
+            KendaiActions(group, grouping, marks, marking)
             Column {
                 Heading(
                     name = stringResource(R.string.actions_files),
@@ -103,10 +112,16 @@ fun ActionsSheet(
 
 /**
  * Putting the books in groups, as [grouping] asks, and in the [group] open, moving them out of it
- * into another or taking them out of it.
+ * into another or taking them out of it; then marking them, as [marking] asks, what would change
+ * one of them by [marks].
  */
 @Composable
-private fun GroupActions(group: String?, grouping: Grouping) {
+private fun KendaiActions(
+    group: String?,
+    grouping: Grouping,
+    marks: ChosenMarks,
+    marking: MarkActions,
+) {
     Column {
         Heading(
             name = stringResource(R.string.actions_kendai),
@@ -129,8 +144,64 @@ private fun GroupActions(group: String?, grouping: Grouping) {
                 onClick = grouping.onRemove,
             )
         }
+        MarkingActions(marks, marking)
     }
 }
+
+/**
+ * Marking the books a status by hand, starring them or taking their stars away, and hiding them, as
+ * [marking] asks, each offered when it would change one of them, as [marks] says.
+ */
+@Composable
+private fun MarkingActions(marks: ChosenMarks, marking: MarkActions) {
+    STATUSES.filter(marks::changes).forEach { status ->
+        Action(
+            icon = iconOf(status),
+            label = markLabel(status),
+            onClick = { marking.onMark(status) },
+        )
+    }
+    if (marks.others) {
+        Action(
+            icon = KendaiIcons.Favourite,
+            label = stringResource(R.string.action_favourite),
+            onClick = { marking.onFavour(true) },
+        )
+    }
+    if (marks.favourites) {
+        Action(
+            icon = KendaiIcons.Close,
+            label = stringResource(R.string.action_unfavourite),
+            onClick = { marking.onFavour(false) },
+        )
+    }
+    Action(
+        icon = KendaiIcons.Hide,
+        label = stringResource(R.string.action_hide),
+        onClick = marking.onHide,
+    )
+}
+
+/** The statuses the sheet marks books, in its order: the board's Mark finished first. */
+private val STATUSES = listOf(ReadingStatus.Finished, ReadingStatus.Reading, ReadingStatus.New)
+
+private fun iconOf(status: ReadingStatus): ImageVector =
+    when (status) {
+        ReadingStatus.New -> KendaiIcons.StartAgain
+        ReadingStatus.Reading -> KendaiIcons.Library
+        ReadingStatus.Finished -> KendaiIcons.MarkFinished
+    }
+
+/** "Mark finished", as the sheet and the selecting bar say it. */
+@Composable
+internal fun markLabel(status: ReadingStatus): String =
+    stringResource(
+        when (status) {
+            ReadingStatus.New -> R.string.action_mark_new
+            ReadingStatus.Reading -> R.string.action_mark_reading
+            ReadingStatus.Finished -> R.string.action_mark_finished
+        }
+    )
 
 /**
  * What's done to one book on its own, each in a screen [onOneBook] opens: converting it to UTF-8,
@@ -237,6 +308,16 @@ class Grouping(
     val onAdd: () -> Unit = {},
     val onMove: () -> Unit = {},
     val onRemove: () -> Unit = {},
+)
+
+/**
+ * What the actions sheet marks the books chosen: a status by hand ([onMark]), starred or not
+ * ([onFavour]), or hidden ([onHide]).
+ */
+class MarkActions(
+    val onMark: (ReadingStatus) -> Unit = {},
+    val onFavour: (favourite: Boolean) -> Unit = {},
+    val onHide: () -> Unit = {},
 )
 
 /** One action: its icon and name, and what it would act on, if that needs saying. */

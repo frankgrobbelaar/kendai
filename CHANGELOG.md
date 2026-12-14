@@ -5,6 +5,22 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Organise: statuses, favourites and hiding.
+
+- Books are new, being read or finished: as far as you've read them, or as you mark them from the
+  actions sheet, as many at once as you like, and the selecting bar marks them finished with one
+  tap. A status you mark holds until you read on in the book; opening it isn't enough. Continue
+  reading has the books being read, marked so or not, the one read or marked last first, and a book
+  marked new or finished leaves it until you read it again. Starting a finished book again makes it
+  one being read.
+- Each group says how many of its books are being read and how many are finished.
+- Star books as favourites from the actions sheet, or take their stars away.
+- Hide books from the actions sheet, or a whole folder, on the device or a server, with a long
+  press on it in Folders. Nothing is deleted: hidden books don't show or count anywhere in the
+  library, and Settings › Library folders lists them, each with Unhide.
+- A book saved by Clean up or a conversion keeps the original's status and star. While both are
+  being read, the original is marked finished, so Continue reading shows the new one alone.
+
 ## 0.22.0 - 2026-12-14
 
 Organise: groups, and Continue reading on Home.

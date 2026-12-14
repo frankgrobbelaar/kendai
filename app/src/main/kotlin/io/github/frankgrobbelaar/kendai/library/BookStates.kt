@@ -100,6 +100,8 @@ abstract class BookStatesDao {
     )
     abstract fun hiddenBooks(): Flow<List<ShelvedBook>>
 
+    @Query("SELECT path FROM hidden_folders") abstract fun hiddenFolderPaths(): Flow<List<String>>
+
     /** The hidden folders, each with the books that have a file in it. */
     @Query(
         "SELECT h.path AS path, COUNT(DISTINCT b.fingerprint) AS books, " +
@@ -164,6 +166,9 @@ class BookStates(
 
     /** The hidden folders, each with the books that have a file in it. */
     val hiddenFolders: Flow<List<HiddenFolder>> = dao.hiddenFolders()
+
+    /** The hidden folders' locations alone. */
+    val hiddenFolderPaths: Flow<List<String>> = dao.hiddenFolderPaths()
 
     /**
      * Marks the books with these [fingerprints] [status] by hand, until their reader moves on in

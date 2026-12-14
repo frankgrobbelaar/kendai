@@ -10,10 +10,12 @@ import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
+import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
@@ -128,6 +130,7 @@ class OrganiseViewModelTest {
                         io = StandardTestDispatcher(testScheduler),
                         newId = { "group-${++made}" },
                     ),
+                states = BookStates(database.states(), io = StandardTestDispatcher(testScheduler)),
                 saved = SavedStateHandle(),
                 offline = offline,
                 deviceName = "Device",
@@ -366,4 +369,128 @@ class OrganiseViewModelTest {
             assertEquals("group-1", back.group?.id)
             assertEquals(listOf("Japan"), back.groups.map { it.group.name })
         }
+
+    /** Leaves [book] on [page], as far through as [progression], [at] a time. */
+    private suspend fun read(book: BookItem, page: Int, progression: Double, at: Long) {
+        val locator =
+            """{"href": "c.xhtml", "type": "text/html", "locations": {"position": $page}}"""
+        database.places().keep(PlaceEntity(book.fingerprint, locator, progression, savedAt = at))
+    }
+
+    private fun LibraryUiState.readingTitles() = reading.orEmpty().map { it.title }
+
+    @Test
+    fun `books marked by hand leave continue reading or join it, until they're read on`() =
+        runTest {
+            val screen = libraryScreen()
+            val books = screen.books()
+            read(books.getValue("Moby-Dick"), page = 3, progression = 0.25, at = 2)
+            read(books.getValue("Kokoro"), page = 3, progression = 0.5, at = 5)
+            screen.until { it.readingTitles() == listOf("Kokoro", "Moby-Dick") }
+
+            screen.toggle(books.getValue("Kokoro"))
+            screen.until { it.selected.isNotEmpty() }
+            screen.marking.status(ReadingStatus.Finished)
+            screen.until { it.selected.isEmpty() && it.readingTitles() == listOf("Moby-Dick") }
+
+            // Marked being read before it's ever opened, it's the one marked last.
+            screen.toggle(books.getValue("Botchan"))
+            screen.until { it.selected.isNotEmpty() }
+            screen.marking.status(ReadingStatus.Reading)
+            screen.until { it.readingTitles() == listOf("Botchan", "Moby-Dick") }
+
+            // Opened where it was left, Kokoro is still finished; read on, it's being read again.
+            read(books.getValue("Kokoro"), page = 3, progression = 0.5, at = 7)
+            read(books.getValue("Kokoro"), page = 4, progression = 0.51, at = 8)
+            screen.until { "Kokoro" in it.readingTitles() }
+        }
+
+    @Test
+    fun `the books chosen say what they're marked, so the actions offer what would change it`() =
+        runTest {
+            val screen = libraryScreen()
+            val books = screen.books()
+            read(books.getValue("Moby-Dick"), page = 3, progression = 0.25, at = 2)
+            screen.until { it.readingTitles() == listOf("Moby-Dick") }
+
+            screen.toggle(books.getValue("Moby-Dick"))
+            screen.toggle(books.getValue("Kokoro"))
+            val chosen = screen.until { it.selected.size == 2 }.marks
+            assertEquals(setOf(ReadingStatus.Reading, ReadingStatus.New), chosen.statuses)
+            assertTrue(chosen.changes(ReadingStatus.Finished))
+            assertEquals(false to true, chosen.favourites to chosen.others)
+
+            screen.marking.favourite(true)
+            screen.until { it.selected.isEmpty() }
+            screen.toggle(books.getValue("Kokoro"))
+            val starred = screen.until { it.selected.size == 1 && it.marks.favourites }.marks
+            assertFalse(starred.others)
+            assertFalse(starred.changes(ReadingStatus.New))
+        }
+
+    @Test
+    fun `a group counts its books being read and finished`() = runTest {
+        val screen = libraryScreen()
+        val books = screen.books()
+        read(books.getValue("Moby-Dick"), page = 3, progression = 0.25, at = 2)
+        read(books.getValue("Botchan"), page = 9, progression = 1.0, at = 3)
+        screen.makeGroup("Shelf", parent = null)
+        screen.until { it.groups.size == 1 }
+        books.values.forEach(screen::toggle)
+        screen.until { it.selected.size == 3 }
+        screen.setChosenIn("group-1", inside = true)
+
+        val shelf = screen.until { it.groups.single().group.count.books == 3 }.groups.single()
+        assertEquals(1 to 1, shelf.group.reading to shelf.group.finished)
+    }
+
+    @Test
+    fun `hidden books and folders leave every view, and come back unhidden`() = runTest {
+        val screen = libraryScreen()
+        val books = screen.books()
+        read(books.getValue("Kokoro"), page = 3, progression = 0.5, at = 5)
+        screen.makeGroup("Japan", parent = null)
+        screen.until { it.groups.size == 1 }
+        screen.toggle(books.getValue("Kokoro"))
+        screen.toggle(books.getValue("Botchan"))
+        screen.until { it.selected.size == 2 }
+        screen.setChosenIn("group-1", inside = true)
+        screen.until { it.groups.single().group.count.books == 2 }
+        screen.clearSelection()
+
+        screen.toggle(books.getValue("Kokoro"))
+        screen.until { it.selected.size == 1 }
+        screen.marking.hide()
+
+        val hidden = screen.until { it.recent?.size == 2 }
+        assertEquals(emptyList<String>(), hidden.readingTitles())
+        assertEquals(1, hidden.groups.single().group.count.books)
+
+        // A folder hidden from the folder view takes the books in it from every view too.
+        screen.show(LibraryView.Folders)
+        screen.open("$root/Books")
+        val classics = "$root/Books/Classics"
+        screen.until { state -> state.shelf?.folders?.any { it.path == classics } == true }
+        screen.marking.hideFolder(classics)
+        val left = screen.until { it.shelf?.folders?.isEmpty() == true && it.recent?.size == 1 }
+        assertEquals(listOf("Moby-Dick"), left.shelf?.books?.map { it.title })
+        assertEquals(0, left.groups.single().group.count.books)
+
+        val states = BookStates(database.states(), io = StandardTestDispatcher(testScheduler))
+        states.unhideFolder(classics)
+        states.unhide(books.getValue("Kokoro").fingerprint)
+        screen.until { it.recent?.size == 3 && it.readingTitles() == listOf("Kokoro") }
+    }
+
+    @Test
+    fun `a folder the folder view no longer shows isn't hidden`() = runTest {
+        val screen = libraryScreen()
+        screen.books()
+        screen.show(LibraryView.Folders)
+        screen.until { it.shelf != null }
+
+        screen.marking.hideFolder("$root/Elsewhere")
+
+        assertEquals(emptyList<Any>(), BookStates(database.states()).hiddenFolders.first())
+    }
 }

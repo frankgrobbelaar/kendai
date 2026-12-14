@@ -234,7 +234,7 @@ private fun GroupMenu(
     val colors = MaterialTheme.colorScheme
     KendaiSheet(onDismiss = { onAsk(null) }, modifier = modifier) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
-            GroupHeading(group)
+            MenuHeading(group.name, groupDetail(group))
             MenuRow(
                 icon = KendaiIcons.Pin,
                 label = stringResource(R.string.group_pin),
@@ -284,9 +284,9 @@ private fun GroupMenu(
 private fun Modifier.asking(question: Asking, onAsk: (Asking?) -> Unit): Modifier =
     clickable(role = Role.Button) { onAsk(question) }
 
-/** The group a menu is for: its tile, name and what it holds, above a hairline. */
+/** The group or folder a menu is for: its tile, [name] and [detail], above a hairline. */
 @Composable
-private fun GroupHeading(group: GroupItem, modifier: Modifier = Modifier) {
+internal fun MenuHeading(name: String, detail: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = modifier.fillMaxWidth().ruleUnder().padding(vertical = 12.dp),
@@ -302,9 +302,9 @@ private fun GroupHeading(group: GroupItem, modifier: Modifier = Modifier) {
             Icon(KendaiIcons.Folder, contentDescription = null, tint = colors.primary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(text = group.name, style = MaterialTheme.typography.titleLarge)
+            Text(text = name, style = MaterialTheme.typography.titleLarge)
             Text(
-                text = groupDetail(group),
+                text = detail,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
@@ -317,7 +317,7 @@ private fun GroupHeading(group: GroupItem, modifier: Modifier = Modifier) {
  * that loses something is a [warning], in the seal's colour.
  */
 @Composable
-private fun MenuRow(
+internal fun MenuRow(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
