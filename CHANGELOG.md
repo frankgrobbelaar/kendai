@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.20.0 - 2026-12-14
+
 Clean up: Details.
 
 - Details, in Clean up after Text and size, write a book's title, author, series and number, and
