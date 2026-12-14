@@ -113,18 +113,21 @@ fun SaveSheet(
 
 /**
  * What's being saved: "Save the converted book", then its title, format and size; or for Clean up,
- * "Save the cleaned-up file", then its title, pages and size.
+ * "Save the cleaned-up file", then its title, pages, or its format if Clean up only wrote its
+ * details, and size.
  */
 @Composable
 private fun Heading(state: SaveSheetState) {
     val books = state.books
-    val pages = state.job.cleanup?.made?.size
+    val cleanedUp = state.job.cleanup != null
+    // None for an EPUB or an FB2, whose pages Clean up doesn't change: its format instead.
+    val pages = state.job.cleanup?.made?.size?.takeIf { it > 0 }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text =
                 stringResource(
                     when {
-                        pages != null -> R.string.save_title_cleaned
+                        cleanedUp -> R.string.save_title_cleaned
                         books.size == 1 -> R.string.save_title
                         else -> R.string.save_title_books
                     }

@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.books.failureOf
 import io.github.frankgrobbelaar.kendai.cleanup.BookCleaner
 import io.github.frankgrobbelaar.kendai.cleanup.Cleaner
 import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
+import io.github.frankgrobbelaar.kendai.cleanup.NewCover
 import io.github.frankgrobbelaar.kendai.cleanup.PageMoves
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * The jobs: converting books, cleaning up a book with the [cleaner], or keeping books on servers
@@ -130,14 +132,28 @@ class Jobs(
 
     /**
      * Cleans up [book] as [cleanup] says, into a new book in [into], after the jobs before it, once
-     * the jobs kendai had are back.
+     * the jobs kendai had are back. A picture to be its cover is copied into the job's own folder,
+     * so it's there however long the job waits.
      */
     suspend fun cleanUp(book: JobBook, cleanup: Cleanup, into: BookFormat): Long = add { id ->
-        Job(id, into, listOf(book), cleanup = cleanup)
+        val details = cleanup.details
+        val picture = details?.cover as? NewCover.Picture
+        val kept =
+            if (picture == null) cleanup
+            else {
+                val from = File(picture.file)
+                val copy = File(filesOf(id), "cover.${from.extension}")
+                withContext(io) {
+                    copy.parentFile?.mkdirs()
+                    from.copyTo(copy, overwrite = true)
+                }
+                cleanup.copy(details = details.copy(cover = NewCover.Picture(copy.path)))
+            }
+        Job(id, into, listOf(book), cleanup = kept)
     }
 
     /** Adds the job made with its id after the others, once the jobs kendai had are back. */
-    private suspend fun add(job: (id: Long) -> Job): Long {
+    private suspend fun add(job: suspend (id: Long) -> Job): Long {
         loaded.await()
         // Ids follow the clock, so none is given to a second job, even after kendai restarts.
         val added = job(ids.updateAndGet { maxOf(it + 1, clock()) })
@@ -622,7 +638,9 @@ class Jobs(
             writeDown()
             made.delete()
             try {
-                shelf.saved(book, place, job.cleanup?.let(::PageMoves))
+                // A book whose pages Clean up doesn't change keeps its places as they are.
+                val moves = job.cleanup?.takeIf { it.made.isNotEmpty() }?.let(::PageMoves)
+                shelf.saved(book, place, moves)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

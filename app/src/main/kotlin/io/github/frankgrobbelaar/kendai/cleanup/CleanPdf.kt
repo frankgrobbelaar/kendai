@@ -76,7 +76,7 @@ internal class PdfPagesWriter(scratch: File, shrunk: Boolean = false) : Closeabl
         document.documentCatalog.documentOutline = root
     }
 
-    /** Gives the PDF its [title] and [author], as its original had them. */
+    /** Gives the PDF its [title] and [author], as its original had them or as they're changed. */
     fun details(title: String?, author: String?) {
         val information = document.documentInformation
         if (title != null) information.title = title
@@ -190,9 +190,9 @@ internal object PdfRearranger {
     /**
      * Writes [source] to [to] with [pages] in it, with scratch files in [scratch], each with the
      * [text] read on it laid over it, if there is any, and its oversized pictures shrunk if it's to
-     * [shrink], each decoded with no more than [mostPixels], telling [progress] how far that's got.
-     * [text] reads each page, given its index among [pages], as it's shown, before it's cropped to
-     * the part it shows.
+     * [shrink], each decoded with no more than [mostPixels], and the [details] changed written into
+     * it, telling [progress] how far that's got. [text] reads each page, given its index among
+     * [pages], as it's shown, before it's cropped to the part it shows.
      */
     suspend fun rearrange(
         source: File,
@@ -202,6 +202,7 @@ internal object PdfRearranger {
         shrink: Boolean = false,
         mostPixels: Int = MOST_PIXELS,
         text: suspend (Int, KeptPage) -> PageText? = { _, _ -> null },
+        details: NewDetails? = null,
         progress: (Float) -> Unit = {},
     ) {
         val memory = MemoryUsageSetting.setupTempFileOnly().setTempDir(scratch)
@@ -241,6 +242,7 @@ internal object PdfRearranger {
                 layers.lay(copy, read, boxes[page.page], copy.rotation, page.show)
             }
             if (shrink) PdfPictures.shrink(kept, mostPixels, progress)
+            details?.let { changed -> PdfDetailsWriter.write(it, changed) }
             it.save(to)
         }
     }

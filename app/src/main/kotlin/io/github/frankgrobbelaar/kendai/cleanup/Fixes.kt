@@ -67,6 +67,16 @@ data class Fixes(
          * and blank pages left out, and those bigger than any screen shows shrunk.
          */
         val forComics = Fixes(straighten = false, whiten = false, sharpen = false, shrink = true)
+
+        /** None at all, as for a book whose details are all Clean up changes. */
+        val none =
+            Fixes(
+                straighten = false,
+                crop = false,
+                whiten = false,
+                sharpen = false,
+                dropBlank = false,
+            )
     }
 }
 
@@ -169,8 +179,9 @@ data class Cut(
 /**
  * A Clean up job's work: the [fixes], on the [pages] chosen, in their order, turned as each says,
  * for a book read [rightToLeft] or not, its text recognised in the [languages], by Tesseract's
- * codes for them, if it's to be; and once it's done, the pages it [made], each from one of the
- * original's.
+ * codes for them, if it's to be, and the [details] changed written into it; and once it's done, the
+ * pages it [made], each from one of the original's, or none for a book whose pages Clean up doesn't
+ * change, an EPUB or an FB2.
  */
 @Serializable
 data class Cleanup(
@@ -179,7 +190,15 @@ data class Cleanup(
     val rightToLeft: Boolean = false,
     val made: List<Piece> = emptyList(),
     val languages: List<String> = emptyList(),
-)
+    val details: NewDetails? = null,
+) {
+    /** Whether all it does to a book of [count] pages is write its details: each page stays. */
+    fun detailsAlone(count: Int): Boolean =
+        details != null &&
+            fixes.count == 0 &&
+            pages.size == count &&
+            pages.withIndex().all { (index, page) -> page.page == index && page.turns == 0 }
+}
 
 /** Half a share, a picture's middle. */
 private const val HALF = 0.5f

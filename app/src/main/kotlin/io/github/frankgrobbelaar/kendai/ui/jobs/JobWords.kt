@@ -142,7 +142,8 @@ object JobWords {
 
     private fun running(job: Job, resources: Resources): String {
         val progress = job.progress
-        val pages = job.cleanup?.pages?.size
+        // An EPUB or an FB2 has no pages Clean up goes through: how far, then.
+        val pages = job.cleanup?.pages?.size?.takeIf { it > 0 }
         val parts = buildList {
             if (job.books.size > 1) {
                 add(resources.getString(R.string.job_book_of, progress.book + 1, job.books.size))

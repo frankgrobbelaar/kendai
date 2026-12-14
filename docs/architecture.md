@@ -941,11 +941,14 @@ changes will join them.
   trips over that nobody foresaw, as far as a page tree looping until the stack runs out, stops
   that job, its books left counting as damaged, or too big for the memory Android gives kendai,
   and the jobs after it still run.
-- **Cleaning up** is a job for one book on the device (`Job.cleanup`: the fixes, and the pages in
-  their order, each with its turns), written by `BookCleaner` into the job's folder as one file in
-  the book's own format, or a CBZ for any comic. The pages it made, each from one of the
-  original's, go into the journal with it, so the book's places can follow them when it's saved.
-  A pause starts it again from its first page.
+- **Cleaning up** is a job for one book on the device (`Job.cleanup`: the fixes, the pages in
+  their order, each with its turns, and the details changed), written by `BookCleaner` into the
+  job's folder as one file in the book's own format, or a CBZ for any comic. The pages it made,
+  each from one of the original's, go into the journal with it, so the book's places can follow
+  them when it's saved; an EPUB or an FB2, whose details are all Clean up changes, makes none, so
+  its places stay as they are. A picture to be the book's cover is copied into the job's folder
+  as the job is added, so it's there however long the job waits. A pause starts it again from
+  its first page.
 - **Keeping books offline** is a job for one server's books (`Job.into` is null, `Job.from` names
   the server). Each book downloads into a partial file in the job's folder and is kept as soon as
   it's whole, so cancelling stops what's left and keeps what's kept. How much of the book on its way
@@ -1753,6 +1756,14 @@ language data from its repository on GitHub when the user asks for a language, a
     They're added to its end as an update, PDFBox's incremental save, so every byte it had stays;
     one protected from changes by a password is saved whole without it, as the rest of Clean up
     saves it.
+
+  Details are written in Clean up's job (`BookCleaner`): alone for an EPUB or an FB2, and for a
+  PDF or a CBZ when no fix is chosen and every page is kept as it was, in its place; otherwise
+  into the book the fixes make. A PDF whose pages are drawn again gets the new title and author
+  in its new document information, and one that keeps its pages gets them as one written alone
+  does, saved whole; a comic's new ComicInfo.xml gets them too, its front cover the first page
+  made from the one chosen, if that's kept. Shrink with details is never refused for coming out
+  no smaller, as it isn't all that changed.
 
 The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
 EPUB, described with the formats above. EPUB to AZW3, writing KF8, the newer Kindle format, is on

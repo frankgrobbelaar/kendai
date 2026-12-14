@@ -106,6 +106,13 @@ internal class CoverPicture(val bytes: ByteArray) {
 
 /** Writes a book's details into its file, each format its own way. */
 internal object DetailsWriter {
+    /** Whether it writes into a book in [format] as it is, not one Clean up makes. */
+    fun writes(format: BookFormat): Boolean =
+        format == BookFormat.Epub ||
+            format == BookFormat.Fb2 ||
+            format == BookFormat.Cbz ||
+            format == BookFormat.Pdf
+
     /**
      * Writes [details] into [source], a book in [format], as a new book at [to], with any scratch
      * files in [scratch], telling [progress] how far it's got.

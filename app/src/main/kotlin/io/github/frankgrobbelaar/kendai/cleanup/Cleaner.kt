@@ -105,21 +105,15 @@ internal constructor(
     ): List<Piece> {
         val failure =
             try {
-                val pages = open(source, format, scratch)
-                try {
-                    return cleanPages(
-                        source,
-                        pages,
-                        cleanup,
-                        to,
-                        scratch,
-                        mostPixels,
-                        recogniser,
-                        progress,
-                    )
-                } finally {
-                    withContext(NonCancellable) { pages.close() }
+                // An EPUB's or an FB2's details are all Clean up changes in it.
+                if (format == BookFormat.Epub || format == BookFormat.Fb2) {
+                    val details = checkNotNull(cleanup.details) { "Nothing to change" }
+                    DetailsWriter.write(source, format, details, to, scratch) {
+                        progress(CleanProgress(it))
+                    }
+                    return emptyList()
                 }
+                return pagesCleaned(source, format, cleanup, to, scratch, progress)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: OutOfMemoryError) {
@@ -130,6 +124,35 @@ internal constructor(
             }
         to.delete()
         throw failure
+    }
+
+    /**
+     * [cleanPages] for [source], a book in [format] opened here; or, if all [cleanup] does is write
+     * its details, those alone, every page made as it was.
+     */
+    private suspend fun pagesCleaned(
+        source: File,
+        format: BookFormat,
+        cleanup: Cleanup,
+        to: File,
+        scratch: File,
+        progress: (CleanProgress) -> Unit,
+    ): List<Piece> {
+        val pages = open(source, format, scratch)
+        try {
+            val details = cleanup.details
+            if (
+                details != null && DetailsWriter.writes(format) && cleanup.detailsAlone(pages.count)
+            ) {
+                DetailsWriter.write(source, format, details, to, scratch) {
+                    progress(CleanProgress(it))
+                }
+                return List(pages.count) { Piece(it) }
+            }
+            return cleanPages(source, pages, cleanup, to, scratch, mostPixels, recogniser, progress)
+        } finally {
+            withContext(NonCancellable) { pages.close() }
+        }
     }
 
     private companion object {
@@ -174,7 +197,8 @@ internal suspend fun cleanPages(
  * place.
  */
 private fun shrinksAlone(cleanup: Cleanup, count: Int, made: List<Piece>): Boolean =
-    cleanup.fixes.shrink &&
+    cleanup.details == null &&
+        cleanup.fixes.shrink &&
         !cleanup.fixes.redraws &&
         !cleanup.fixes.recognise &&
         made.size == count &&
@@ -214,6 +238,7 @@ private class Work(
                 fixes.shrink,
                 mostPixels,
                 text = { index, page -> read?.invoke(index, page) },
+                details = cleanup.details,
             ) {
                 progress(CleanProgress(1 - shares.shrinking + shares.shrinking * it))
             }
@@ -241,7 +266,12 @@ private class Work(
             if (made.isEmpty()) throw ConvertException(ConvertFailure.Blank)
             val map = PageMap(made)
             writer.outline(pdf.outline()) { map.pageOf(it) }
-            writer.details(pdf.title, pdf.author)
+            val details = cleanup.details
+            writer.details(
+                title = details?.title ?: pdf.title,
+                author =
+                    if (details?.author != null) details.author.ifBlank { null } else pdf.author,
+            )
             writer.save(to)
         }
         return made
@@ -333,7 +363,16 @@ private class Work(
                 }
             }
             if (made.isEmpty()) throw ConvertException(ConvertFailure.Blank)
-            comic.comicInfo?.let { cbz.comicInfo(comicInfoFor(it, cbz.count)) }
+            val info = comic.comicInfo?.let { comicInfoFor(it, cbz.count) }
+            val details = cleanup.details
+            val cover =
+                (details?.cover as? NewCover.Page)?.let { page ->
+                    // The first piece of the page chosen, if it's kept.
+                    made.indexOfFirst { it.page == page.index }.takeIf { it >= 0 }
+                }
+            (if (details != null) comicInfoWith(info, details, cover) else info)?.let(
+                cbz::comicInfo
+            )
         }
         return made
     }
