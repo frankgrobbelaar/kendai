@@ -261,6 +261,7 @@ ${hero(latest, repository)}
     <li>Cleans up scanned PDFs and comics: straightens and crops their pages, whitens the paper, sharpens the text, leaves out blank pages and splits two-page scans, with a look at any page before and after, and shrinks oversized scans, PDFs and comics, keeping a PDF's text.</li>
     <li>Recognises the text in scanned PDFs, in any of 25 languages downloaded from GitHub when you ask, so you can search, select, highlight and listen to them.</li>
     <li>Fixes a book's title, author, series and cover in its file, for EPUB, FB2, PDF and CBZ, with a picture from your photos, or one of a comic's pages, as the cover.</li>
+    <li>Converts CBR, CB7 and CBT comics to CBZ, page for page, and text guides in older encodings, such as Japanese Shift-JIS or DOS's box drawing, to UTF-8, so they read as they were written.</li>
     <li>Opens every book where you left it, saved as you read, even after a book is moved or renamed.</li>
     <li>Works on phones, tablets and e-ink readers, with an e-ink mode in black and white that turns pages instead of scrolling.</li>
     <li>No sign-in, no accounts, no ads and no tracking: besides your own servers, it talks only to GitHub: to look for a new version, which you can turn off, and to download a language for text recognition when you ask.</li>

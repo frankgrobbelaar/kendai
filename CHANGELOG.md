@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.21.0 - 2026-12-14
+
 Clean up: comics to CBZ, and guides to UTF-8.
 
 - Convert to CBZ, a new action for CBR, CB7 and CBT comics on the device, zips a comic again as a

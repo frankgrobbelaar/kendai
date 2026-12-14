@@ -26,7 +26,7 @@ lands on `main`:
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
-| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0; converting comics and guides built, for the next release |
+| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0; converting comics and guides in 0.21.0 |
 | 15 | Polish | Accessibility, performance, and the small things | |
 
 Releases come early, at iteration 5, so kendai can go onto a tablet or an e-ink reader for testing
@@ -136,13 +136,13 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
    FrontCover; a PDF's Info and XMP, added to its end when nothing else changes; and Fix the
    details, in the actions for one EPUB, FB2, PDF or CBZ on the device, for the details alone; see
    [architecture.md](architecture.md#clean-up).
-5. **The rest of converting:** CBR to CBZ, and garbled text guides to UTF-8. Built, for the next
-   release: Convert to CBZ, in the actions for CBR, CB7 and CBT comics on the device, each page's
-   picture copied as it is, in kendai's own order, so the place, bookmarks and page layout carry
-   over one for one; and Convert to UTF-8, in the actions for a text guide on the device and on the
-   message for one in UTF-16, with the encodings it could be written in listed likeliest first and
-   a preview in the one chosen, written again with its lines as they were, so the place and
-   bookmarks carry over by line; see [architecture.md](architecture.md#clean-up).
+5. **The rest of converting:** CBR to CBZ, and garbled text guides to UTF-8. Done in 0.21.0: Convert
+   to CBZ, in the actions for CBR, CB7 and CBT comics on the device, each page's picture copied as
+   it is, in kendai's own order, and every other file it holds kept, so the place, bookmarks and
+   page layout carry over one for one; and Convert to UTF-8, in the actions for a text guide on the
+   device and on the message for one in UTF-16, with the encodings it could be written in listed
+   likeliest first and a preview in the one chosen, written again with its lines as they were, so
+   the place and bookmarks carry over by line; see [architecture.md](architecture.md#clean-up).
 
 A book on a server is cleaned up once a job can write to a server, and keeping a book's groups
 waits for Organise; both are under Left for later.
@@ -306,6 +306,8 @@ step follow the form and the pages grid.
   - A comic's page over 64 MB fails Convert to CBZ as damaged. Polish.
   - A solid RAR or 7z whose stored order isn't its pages' order starts again from its start each
     time the order goes back, with no progress shown while it's listed. Polish.
+  - The library reads a comic's ComicInfo.xml as UTF-8 whatever encoding it declares, so a title
+    in ISO 8859-1, "Rêverie", shows as "R�verie". Polish.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
   - Clean up writes a comic's ComicInfo.xml back as UTF-8, whatever encoding it declares; Convert
