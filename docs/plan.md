@@ -172,11 +172,16 @@ pages, are a grid of the pages with a bar of tools under it.
 - **Clean up, the small things**, from slice 1. A paused job starts again from its first page.
   Pages are turned, moved a place at a time and removed with tools, not dragged; the crop can't be
   moved by hand, and a page's fixes can't differ from the rest. A PDF whose pages are drawn again
-  loses its text until recognising text comes, in slice 3; one kept as it was keeps its outline's
-  entries for pages removed, which go nowhere. A PDF locked with a password says it's locked, as
-  converting does. Highlights on a page drawn again or split are kept but not drawn, as their boxes
-  no longer fit. JPEG 2000 pictures can't be read for a page's resolution, so it's drawn at 300
-  dpi. Polish, if real scans need it.
+  loses its text until recognising text comes, in slice 3. A PDF locked with a password says it's
+  locked, as converting does. A highlight whose words the crop cut away is kept, but not drawn.
+  JPEG 2000 pictures can't be read for a page's resolution, so it's drawn at 300 dpi. Polish, if
+  real scans need it.
+- **Clean up, from slice 1's review:**
+  - A two-page scan's halves overlap by a pixel where it's split. Polish.
+  - A comic's ComicInfo.xml is written back as UTF-8, whatever encoding it declares. Polish.
+  - Grey pages are written as colour JPEGs at quality 85, which can make a PDF drawn again bigger
+    than it was. Polish.
+  - PDFBox needs about three times a PDF's size free while it writes one. Polish.
 - **Undo** after removing a library folder, with the Kit's snackbar, when Manage books brings Undo
   in iteration 10. Adding the folder again brings its books back meanwhile.
 - **E-ink, the rest of the way:** Material's own motion (the sheets rising, pull to refresh)
