@@ -77,6 +77,26 @@ class PlacesTest {
     }
 
     @Test
+    fun `a cleaned-up book opens on the page its original's place went to, laid out the same`() =
+        runTest {
+            val layout = PageLayout(fit = Fit.Page, twoPages = false)
+            places.keep("original", PagePlace(page = 4).toLocator(pages = 10, MediaType.PDF))
+            places.setPageLayout("original", layout)
+            val move =
+                object : PlaceMove {
+                    override fun place(locator: Locator) =
+                        PagePlace(page = 1).toLocator(pages = 3, MediaType.PDF)
+
+                    override fun highlight(locator: Locator) = null
+                }
+
+            places.carryOver(from = "original", to = "cleaned", move = move)
+
+            assertEquals(PagePlace(page = 1), places.of("cleaned")?.toPagePlace())
+            assertEquals(layout, places.pageLayoutOf("cleaned"))
+        }
+
+    @Test
     fun `pages or scrolling is kept for each book`() = runTest {
         assertNull(places.scrollOf("fingerprint"))
 

@@ -362,6 +362,39 @@ class MarksTest {
     }
 
     @Test
+    fun `a cleaned-up book's marks go where their pages went, unless their pages went`() = runTest {
+        fun page(number: Int, pages: Int = 3) = PagePlace(number).toLocator(pages, MediaType.PDF)
+        marks.bookmark("original", page(0))
+        marks.bookmark("original", page(2))
+        val whale = page(2).copy(text = Locator.Text(highlight = "the whale"))
+        marks.highlight("original", whale, HighlightColour.Sage)
+        marks.highlight(
+            "original",
+            page(0).copy(text = Locator.Text(highlight = "Ishmael")),
+            HighlightColour.Seal,
+        )
+        // The third page became the first of two, and the first was left out.
+        val move =
+            object : PlaceMove {
+                override fun place(locator: Locator) =
+                    if (locator.toPagePlace()?.page == 2) page(0, pages = 2) else null
+
+                override fun highlight(locator: Locator) = place(locator)?.copy(text = locator.text)
+            }
+
+        marks.carryOver(from = "original", to = "cleaned", move = move)
+
+        val bookmarks = marks.bookmarks("cleaned").first().map { it.locator }
+        assertEquals(
+            listOf(PagePlace(0) to 0.5),
+            bookmarks.map { it.toPagePlace() to it.locations.totalProgression },
+        )
+        val highlight = database.marks().highlightList("cleaned").single()
+        assertEquals("pages#page=1" to 0.5, highlight.chapter to highlight.progression)
+        assertEquals(HighlightColour.Sage, highlight.colour)
+    }
+
+    @Test
     fun `a highlight whose place can't be read back isn't listed`() = runTest {
         database
             .marks()

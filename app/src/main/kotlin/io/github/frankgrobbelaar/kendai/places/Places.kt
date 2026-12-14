@@ -97,16 +97,32 @@ class Places(
         withContext(io) { dao.setPageLayout(PageLayoutEntity(fingerprint, layout)) }
 
     /**
-     * Gives the book [to], converted from the book [from], its place and layout: the converters
-     * write a book the same way each time, so the place points into the same chapters. A book with
-     * a place of its own keeps it.
+     * Gives the book [to], converted or cleaned up from the book [from], its place and layout: the
+     * converters write a book the same way each time, so the place points into the same chapters,
+     * and Clean up says where its pages went ([move]), with their layout. A book with a place of
+     * its own keeps it.
      */
-    suspend fun carryOver(from: String, to: String) =
+    suspend fun carryOver(from: String, to: String, move: PlaceMove? = null) =
         withContext(io) {
-            if (dao.place(to) == null) dao.place(from)?.let { dao.keep(it.copy(fingerprint = to)) }
+            if (dao.place(to) == null) dao.place(from)?.let { carryPlace(it, to, move) }
             if (dao.scroll(to) == null)
                 dao.scroll(from)?.let { dao.setLayout(LayoutEntity(to, it)) }
+            if (move != null && dao.pageLayout(to) == null) {
+                dao.pageLayout(from)?.let { dao.setPageLayout(it.copy(fingerprint = to)) }
+            }
         }
+
+    private suspend fun carryPlace(place: PlaceEntity, to: String, move: PlaceMove?) {
+        if (move == null) return dao.keep(place.copy(fingerprint = to))
+        val moved = locatorOf(place.locator)?.let(move::place) ?: return
+        dao.keep(
+            place.copy(
+                fingerprint = to,
+                locator = moved.toJSON().toString(),
+                progression = moved.locations.totalProgression ?: place.progression,
+            )
+        )
+    }
 }
 
 /** The locator [json] says, as [Locator.toJSON] writes it, or null if it can't be read. */

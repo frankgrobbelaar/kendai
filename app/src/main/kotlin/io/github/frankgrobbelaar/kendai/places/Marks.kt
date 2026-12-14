@@ -114,11 +114,21 @@ abstract class MarksDao {
     @Query("DELETE FROM bookmarks WHERE id IN (:ids)")
     abstract suspend fun removeBookmarks(ids: List<String>)
 
-    /** Gives the book [to] copies of [from]'s bookmarks, unless it has some of its own. */
+    /**
+     * Gives the book [to] copies of [from]'s bookmarks, each as [change] makes it or left out if
+     * that gives null, unless it has some of its own.
+     */
     @Transaction
-    open suspend fun copyBookmarks(from: String, to: String, newId: () -> String) {
+    open suspend fun copyBookmarks(
+        from: String,
+        to: String,
+        newId: () -> String,
+        change: (BookmarkEntity) -> BookmarkEntity?,
+    ) {
         if (bookmarkList(to).isNotEmpty()) return
-        addBookmarks(bookmarkList(from).map { it.copy(id = newId(), fingerprint = to) })
+        addBookmarks(
+            bookmarkList(from).mapNotNull(change).map { it.copy(id = newId(), fingerprint = to) }
+        )
     }
 
     @Query(
@@ -207,13 +217,18 @@ abstract class MarksDao {
     abstract suspend fun removeHighlight(id: String, at: Long)
 
     /**
-     * Gives the book [to] copies of [from]'s highlights, unless it has had some of its own; those
-     * taken away stay behind.
+     * Gives the book [to] copies of [from]'s highlights, each as [change] makes it or left out if
+     * that gives null, unless it has had some of its own; those taken away stay behind.
      */
     @Transaction
-    open suspend fun copyHighlights(from: String, to: String, newId: () -> String) {
+    open suspend fun copyHighlights(
+        from: String,
+        to: String,
+        newId: () -> String,
+        change: (HighlightEntity) -> HighlightEntity?,
+    ) {
         if (highlightList(to).isNotEmpty()) return
-        val kept = highlightList(from).filterNot { it.removed }
+        val kept = highlightList(from).filterNot { it.removed }.mapNotNull(change)
         addHighlights(kept.map { it.copy(id = newId(), fingerprint = to) })
     }
 }
@@ -351,15 +366,36 @@ class Marks(
     suspend fun removeHighlight(id: String) = withContext(io) { dao.removeHighlight(id, clock()) }
 
     /**
-     * Gives the book [to], converted from the book [from], its marks: the converters write a book
-     * the same way each time, so they point into the same chapters. A book with marks of its own
-     * keeps them.
+     * Gives the book [to], converted or cleaned up from the book [from], its marks: the converters
+     * write a book the same way each time, so they point into the same chapters, and Clean up says
+     * where its pages went ([move]). A book with marks of its own keeps them.
      */
-    suspend fun carryOver(from: String, to: String) =
+    suspend fun carryOver(from: String, to: String, move: PlaceMove? = null) =
         withContext(io) {
-            dao.copyBookmarks(from, to, newId)
-            dao.copyHighlights(from, to, newId)
+            dao.copyBookmarks(from, to, newId) { bookmark ->
+                if (move == null) bookmark else moved(bookmark, move)
+            }
+            dao.copyHighlights(from, to, newId) { highlight ->
+                if (move == null) highlight else moved(highlight, move)
+            }
         }
+
+    private fun moved(bookmark: BookmarkEntity, move: PlaceMove): BookmarkEntity? {
+        val locator = locatorOf(bookmark.locator)?.let(move::place) ?: return null
+        return bookmark.copy(
+            locator = locator.toJSON().toString(),
+            progression = locator.startProgression() ?: bookmark.progression,
+        )
+    }
+
+    private fun moved(highlight: HighlightEntity, move: PlaceMove): HighlightEntity? {
+        val locator = locatorOf(highlight.locator)?.let(move::highlight) ?: return null
+        return highlight.copy(
+            locator = locator.toJSON().toString(),
+            chapter = locator.pageAddress() ?: highlight.chapter,
+            progression = locator.locations.totalProgression ?: highlight.progression,
+        )
+    }
 }
 
 /** The bookmark this row holds, or null if its place can't be read back. */

@@ -706,9 +706,14 @@ second `FetchedBooks`), until the user frees its room.
   `Marks.carryOver`). A PDF's place is a page, which its EPUB doesn't have, so the EPUB opens as far
   through the book as the top of the screen was (`Locator.startProgression`), and its bookmarks
   are placed the same way.
-- **After Clean up:** a new file inherits its original's places, bookmarks, highlights and groups.
-  Pages that stay the same keep their places, and a reordered or converted book has its places
-  mapped across.
+- **After Clean up:** a cleaned-up book that's saved takes its original's place, bookmarks,
+  highlights and page layout with it, each place moved to the page its page became (`PageMoves`,
+  from the pages the job made): a page split in two to its first half, and a place or bookmark on a
+  page left out to the nearest page kept, the later of two as near. A highlight on a page left out
+  stays behind with the original. On a page whose words stay where they were, neither
+  straightened, cropped, split nor turned, the place keeps its zoom and the highlights are drawn as
+  before; on any other, the place is the page's top, and a highlight keeps its words and note but
+  isn't drawn, as its words may have moved. Groups will go along too, once Organise brings them.
 
 ## The library
 
