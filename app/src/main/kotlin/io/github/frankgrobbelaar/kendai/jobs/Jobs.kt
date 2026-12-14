@@ -3,6 +3,10 @@ package io.github.frankgrobbelaar.kendai.jobs
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.books.failureOf
+import io.github.frankgrobbelaar.kendai.cleanup.BookCleaner
+import io.github.frankgrobbelaar.kendai.cleanup.Cleaner
+import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
+import io.github.frankgrobbelaar.kendai.cleanup.PageMoves
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.Converter
@@ -10,6 +14,7 @@ import io.github.frankgrobbelaar.kendai.convert.noSpace
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.places.PlaceMove
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -35,11 +40,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * The jobs: converting books, or keeping books on servers [offline], one job at a time in the order
- * they were started. A job can be paused, resumed or cancelled, and one that stopped can be tried
- * again. A converted job waits for [save]; a book kept offline is kept as it comes. [onBusy] is
- * told whenever there's work, so kendai can stay alive for it, and [onGone] when a job is saved or
- * thrown away.
+ * The jobs: converting books, cleaning up a book with the [cleaner], or keeping books on servers
+ * [offline], one job at a time in the order they were started. A job can be paused, resumed or
+ * cancelled, and one that stopped can be tried again. A converted or cleaned-up job waits for
+ * [save]; a book kept offline is kept as it comes. [onBusy] is told whenever there's work, so
+ * kendai can stay alive for it, and [onGone] when a job is saved or thrown away.
  *
  * Jobs are kept in [folder] with the books they made, so a job kendai was closed in the middle of
  * comes back paused, and one waiting to be saved still waits. Finished ones are kept for a week.
@@ -51,6 +56,7 @@ class Jobs(
     private val shelf: Shelf,
     /** Where books kept offline go. */
     private val offline: FetchedBooks,
+    private val cleaner: Cleaner = BookCleaner(),
     private val onBusy: () -> Unit = {},
     private val onGone: (Long) -> Unit = {},
     private val onChanged: (serverId: String) -> Unit = {},
@@ -119,6 +125,14 @@ class Jobs(
     suspend fun keepOffline(books: List<JobBook>, from: String): Long {
         require(books.isNotEmpty()) { "A job keeps at least one book offline" }
         return add { id -> Job(id, into = null, books = books, from = from) }
+    }
+
+    /**
+     * Cleans up [book] as [cleanup] says, into a new book in [into], after the jobs before it, once
+     * the jobs kendai had are back.
+     */
+    suspend fun cleanUp(book: JobBook, cleanup: Cleanup, into: BookFormat): Long = add { id ->
+        Job(id, into, listOf(book), cleanup = cleanup)
     }
 
     /** Adds the job made with its id after the others, once the jobs kendai had are back. */
@@ -307,7 +321,51 @@ class Jobs(
 
     private suspend fun run(start: Job): Job {
         val into = start.into
-        return if (into == null) runDownload(start) else runConversion(start, into)
+        val cleanup = start.cleanup
+        return when {
+            into == null -> runDownload(start)
+            cleanup != null -> runCleanup(start, into, cleanup)
+            else -> runConversion(start, into)
+        }
+    }
+
+    /**
+     * Cleans up a job's one book into a new book in [into], as [cleanup] says, from its first page:
+     * Ready to save once it's whole, or Stopped, saying why.
+     */
+    private suspend fun runCleanup(start: Job, into: BookFormat, cleanup: Cleanup): Job {
+        val book = start.books.single()
+        val made = File(filesOf(start.id).apply { mkdirs() }, "1.${into.extensions.first()}")
+        val progress = ProgressClock(start, clock)
+        val format = BookFormat.of(book.path) ?: into
+        return try {
+            val pages =
+                cleaner.clean(File(book.path), format, cleanup, made) { fraction ->
+                    progress.at(0, fraction)?.let { now ->
+                        show(start.id) { it.copy(progress = now) }
+                    }
+                }
+            // On the disk before the journal says it's there, so a crash can't leave half a book.
+            FileOutputStream(made, true).use { it.fd.sync() }
+            start.copy(
+                status = Job.Status.Ready,
+                made = mapOf(book.path to Made(made.path, made.length())),
+                cleanup = cleanup.copy(made = pages),
+                finishedAt = clock(),
+                progress = Progress(),
+            )
+        } catch (e: IOException) {
+            made.delete()
+            val why =
+                (e as? ConvertException)?.why
+                    ?: if (e.noSpace) ConvertFailure.NoSpace else ConvertFailure.Damaged
+            start.copy(
+                status = Job.Status.Stopped,
+                failures = mapOf(book.path to why),
+                finishedAt = clock(),
+                progress = Progress(),
+            )
+        }
     }
 
     /** Converts what's [left] of a job [into] its format, book by book, writing down each one. */
@@ -489,7 +547,7 @@ class Jobs(
 
         private suspend fun saveBooks(job: Job, saving: Saving): SaveOutcome {
             val books = job.books.filter { it.path in job.made }
-            // Only a conversion waits to be saved.
+            // Only a conversion or a cleaned-up book waits to be saved.
             val into = checkNotNull(job.into) { "Job ${job.id} has nothing to save" }
             val places =
                 when (val planned = SavedFiles.plan(books, into, saving)) {
@@ -527,7 +585,7 @@ class Jobs(
             writeDown()
             made.delete()
             try {
-                shelf.saved(book, place)
+                shelf.saved(book, place, job.cleanup?.let(::PageMoves))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -573,8 +631,11 @@ private val FetchFailure.aboutTheFile: Boolean
     get() =
         this == FetchFailure.Gone || this == FetchFailure.Locked || this == FetchFailure.Unreadable
 
-/** What saving a converted book tells the rest of kendai. */
+/** What saving a converted or cleaned-up book tells the rest of kendai. */
 fun interface Shelf {
-    /** [book] was converted and saved as [file]. */
-    suspend fun saved(book: JobBook, file: File)
+    /**
+     * [book] was converted or cleaned up and saved as [file]; Clean up says where the book's places
+     * [move] to.
+     */
+    suspend fun saved(book: JobBook, file: File, move: PlaceMove?)
 }

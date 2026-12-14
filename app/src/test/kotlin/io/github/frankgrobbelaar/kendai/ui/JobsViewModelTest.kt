@@ -67,7 +67,7 @@ class JobsViewModelTest {
         return JobBook(file.path, name.substringBeforeLast('.'), "fingerprint-$name")
     }
 
-    private fun jobs(shelf: Shelf = Shelf { _, _ -> }) =
+    private fun jobs(shelf: Shelf = Shelf { _, _, _ -> }) =
         Jobs(scope, temporary.newFolder("jobs"), FakeConverter(), shelf = shelf, offline = offline)
 
     /** A job for [books] converted, waiting to be saved. */
@@ -179,7 +179,7 @@ class JobsViewModelTest {
                 work,
                 folder,
                 FakeConverter(),
-                shelf = { _, _ -> },
+                shelf = { _, _, _ -> },
                 offline = offline,
                 io = StandardTestDispatcher(testScheduler),
             )
@@ -221,7 +221,7 @@ class JobsViewModelTest {
                 work,
                 temporary.newFolder("jobs"),
                 FakeConverter(),
-                shelf = { _, _ -> going.await() },
+                shelf = { _, _, _ -> going.await() },
                 offline = offline,
                 io = StandardTestDispatcher(testScheduler),
             )

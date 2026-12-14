@@ -89,7 +89,7 @@ class TestKendaiApplication : KendaiApplication() {
                     scope = scope,
                     folder = File(filesDir, "jobs"),
                     converter = BookConverter(),
-                    shelf = { _, _ -> },
+                    shelf = { _, _, _ -> },
                     offline = offline,
                 ),
             readAloud = ReadAloud(this, settings, scope),

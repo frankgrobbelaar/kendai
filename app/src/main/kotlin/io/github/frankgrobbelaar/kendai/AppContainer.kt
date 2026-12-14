@@ -251,11 +251,11 @@ private fun jobsFor(
         folder = File(application.filesDir, "jobs"),
         converter = BookConverter(),
         // A saved book takes its original's place, bookmarks and highlights with it, and the
-        // library finds it.
-        shelf = { book, file ->
+        // library finds it. Organise will carry its groups over here too.
+        shelf = { book, file, move ->
             val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
-            places.carryOver(from = book.fingerprint, to = fingerprint)
-            marks.carryOver(from = book.fingerprint, to = fingerprint)
+            places.carryOver(from = book.fingerprint, to = fingerprint, move = move)
+            marks.carryOver(from = book.fingerprint, to = fingerprint, move = move)
             library.lookSoon()
         },
         offline = offline,

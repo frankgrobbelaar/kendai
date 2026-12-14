@@ -7,6 +7,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /** Where a job's converted books go. */
 sealed interface Saving {
@@ -58,10 +59,11 @@ internal sealed interface Planned {
 /** Where converted books are saved, and saving them there. */
 internal object SavedFiles {
     /**
-     * Where each of [books], converted [into] a format, goes for [saving]: a name asked for must be
-     * free, and the others take their originals' names with the new extension, made free with a
-     * number, such as "Kokoro (1).epub". Originals are replaced only if they haven't changed since
-     * they were converted.
+     * Where each of [books], converted or cleaned up [into] a format, goes for [saving]: a name
+     * asked for must be free, and the others take their originals' names with the new extension,
+     * made free with a number, such as "Kokoro (1).epub". Originals are replaced only if they
+     * haven't changed since they were converted, and one replaced by a book in its own format, as a
+     * cleaned-up PDF is, keeps its name.
      */
     fun plan(books: List<JobBook>, into: BookFormat, saving: Saving): Planned {
         if (saving == Saving.Replace && books.any(::changed)) {
@@ -77,7 +79,9 @@ internal object SavedFiles {
                 return Planned.Failed(SaveFailure.NotAllowed)
             }
             val place =
-                if (asked != null) {
+                if (saving == Saving.Replace && original.extension.equals(extension, true)) {
+                    original
+                } else if (asked != null) {
                     val name = withExtension(asked.trim(), extension)
                     if (!fits(name)) return Planned.Failed(SaveFailure.BadName)
                     File(folder, name).also {
@@ -96,11 +100,12 @@ internal object SavedFiles {
 
     /**
      * Copies [made] to [place] under a hidden name, and gives it its name only once it's whole;
-     * then removes what it's [replacing]. Null if that went well, or why it didn't, leaving things
-     * as they were.
+     * then removes what it's [replacing], or, when that's [place] itself, takes its place in one
+     * move. Null if that went well, or why it didn't, leaving things as they were.
      */
     fun write(made: File, place: File, replacing: File?): SaveFailure? =
-        copy(made, place) ?: replacing?.let { removeOriginal(it, saved = place) }
+        if (replacing?.absoluteFile == place.absoluteFile) copy(made, place, over = true)
+        else copy(made, place, over = false) ?: replacing?.let { removeOriginal(it, saved = place) }
 
     /**
      * Removes [original] now that its new file is [saved]; if it can't, the new file goes again.
@@ -111,7 +116,7 @@ internal object SavedFiles {
         return SaveFailure.NotAllowed
     }
 
-    private fun copy(made: File, place: File): SaveFailure? {
+    private fun copy(made: File, place: File, over: Boolean): SaveFailure? {
         // Short, so any name that fits a file still fits while it's copied, and the same each time,
         // so a copy kendai was stopped in the middle of goes with the next.
         val part = File(place.parentFile, PART)
@@ -124,8 +129,13 @@ internal object SavedFiles {
                 }
             }
             if (part.length() == made.length()) {
-                // Unlike renaming, this won't replace a file that took the name in the meantime.
-                Files.move(part.toPath(), place.toPath())
+                if (over) {
+                    // A rename, so the original is whole until the new file is, and then gone.
+                    Files.move(part.toPath(), place.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                } else {
+                    // Unlike renaming, this won't replace a file that took the name meanwhile.
+                    Files.move(part.toPath(), place.toPath())
+                }
                 null
             } else {
                 SaveFailure.NoSpace

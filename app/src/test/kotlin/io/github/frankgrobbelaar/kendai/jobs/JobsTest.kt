@@ -2,6 +2,13 @@ package io.github.frankgrobbelaar.kendai.jobs
 
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.cleanup.Cleaner
+import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
+import io.github.frankgrobbelaar.kendai.cleanup.Fixes
+import io.github.frankgrobbelaar.kendai.cleanup.PageMoves
+import io.github.frankgrobbelaar.kendai.cleanup.Piece
+import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
+import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
@@ -11,6 +18,7 @@ import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
+import io.github.frankgrobbelaar.kendai.places.PlaceMove
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import kotlin.random.Random
@@ -40,7 +48,18 @@ class JobsTest {
     private val books by lazy { temporary.newFolder("Books") }
     private val kept by lazy { temporary.newFolder("jobs") }
     private val converter = FakeConverter()
+
+    /**
+     * Cleans a book up by writing a line, keeping its pages in order; one reading "bad" is damaged.
+     */
+    private val cleaner = Cleaner { source, _, cleanup, to, progress ->
+        if (source.readText() == "bad") throw ConvertException(ConvertFailure.Damaged)
+        progress(0.5f)
+        to.writeText("Cleaned up ${source.name}")
+        cleanup.pages.map { Piece(it.page) }
+    }
     private val shelved = mutableListOf<Pair<JobBook, File>>()
+    private val moves = mutableListOf<PlaceMove?>()
     private val gone = mutableListOf<Long>()
     private var busy = 0
     private var now = 1_000_000L
@@ -113,7 +132,10 @@ class JobsTest {
      */
     private fun TestScope.jobs(
         scope: CoroutineScope = scopeOf(this),
-        shelf: Shelf = Shelf { book, file -> shelved += book to file },
+        shelf: Shelf = Shelf { book, file, move ->
+            shelved += book to file
+            moves += move
+        },
     ): Jobs {
         val io = StandardTestDispatcher(testScheduler)
         offline = FetchedBooks(offlineFolder, locations, allocate = { _, _ -> }, io = io)
@@ -123,6 +145,7 @@ class JobsTest {
             converter = converter,
             shelf = shelf,
             offline = offline,
+            cleaner = cleaner,
             onBusy = { busy++ },
             onGone = { gone += it },
             onChanged = { changed += it },
@@ -149,6 +172,54 @@ class JobsTest {
         assertTrue(job.made.values.all { File(it.file).readText().startsWith("EPUB of") })
         assertEquals(job.made.values.sumOf { File(it.file).length() }, job.madeBytes)
         assertEquals(now, job.finishedAt)
+    }
+
+    @Test
+    fun `a Clean up job cleans its book up into a new one, which waits to be saved`() = runTest {
+        val jobs = jobs()
+        val scan = book("Scan.pdf")
+        val cleanup = Cleanup(Fixes(), pages = listOf(PlannedPage(1), PlannedPage(0)))
+
+        val id = jobs.cleanUp(scan, cleanup, BookFormat.Pdf)
+        advanceUntilIdle()
+
+        val job = jobs.job(id)
+        assertEquals(Job.Status.Ready, job.status)
+        assertEquals(listOf(Piece(1), Piece(0)), job.cleanup?.made)
+        assertEquals("Cleaned up Scan.pdf", File(job.made.getValue(scan.path).file).readText())
+        // And it comes back so when kendai starts again.
+        assertEquals(job.cleanup, jobs().find(id)?.cleanup)
+    }
+
+    @Test
+    fun `a cleaned-up book replaces its original under its name, its places going along`() =
+        runTest {
+            val jobs = jobs()
+            val scan = book("Scan.pdf")
+            val id = jobs.cleanUp(scan, Cleanup(Fixes(), listOf(PlannedPage(0))), BookFormat.Pdf)
+            advanceUntilIdle()
+
+            val outcome = jobs.save(id, Saving.Replace)
+            advanceUntilIdle()
+
+            val saved = File(books, "Scan.pdf")
+            assertEquals(SaveOutcome.Saved(listOf(saved.path)), outcome)
+            assertEquals("Cleaned up Scan.pdf", saved.readText())
+            assertEquals(listOf(saved), shelved.map { it.second })
+            assertTrue(moves.single() is PageMoves)
+            assertTrue(books.list()!!.none { it.startsWith(".") })
+        }
+
+    @Test
+    fun `a book that can't be cleaned up stops its job, saying why`() = runTest {
+        val jobs = jobs()
+
+        val scan = book("Scan.pdf", text = "bad")
+        val id = jobs.cleanUp(scan, Cleanup(Fixes(), listOf(PlannedPage(0))), BookFormat.Pdf)
+        advanceUntilIdle()
+
+        assertEquals(Job.Status.Stopped, jobs.job(id).status)
+        assertEquals(mapOf(scan.path to ConvertFailure.Damaged), jobs.job(id).failures)
     }
 
     @Test
@@ -368,7 +439,7 @@ class JobsTest {
     @Test
     fun `a job being saved keeps kendai busy, and can't be cancelled meanwhile`() = runTest {
         val going = CompletableDeferred<Unit>()
-        val jobs = jobs(shelf = { _, _ -> going.await() })
+        val jobs = jobs(shelf = { _, _, _ -> going.await() })
         val id = jobs.convert(listOf(book("Kokoro.fb2")), BookFormat.Epub)
         advanceUntilIdle()
         val wasBusy = busy
@@ -390,7 +461,7 @@ class JobsTest {
 
     @Test
     fun `a library that can't take note of a saved book doesn't undo the save`() = runTest {
-        val jobs = jobs(shelf = { _, _ -> throw IllegalStateException("The database is full") })
+        val jobs = jobs(shelf = { _, _, _ -> throw IllegalStateException("The database is full") })
         val id = jobs.convert(listOf(book("Kokoro.fb2"), book("Botchan.fb2")), BookFormat.Epub)
         advanceUntilIdle()
 

@@ -924,8 +924,8 @@ the original only once it's whole.
 
 ## Jobs
 
-Converting books and keeping books on servers offline run as jobs; file changes and Clean up will
-join them.
+Converting books, cleaning up a book and keeping books on servers offline run as jobs; file
+changes will join them.
 
 - **`Jobs`** runs one job at a time, in the order they were started, converting a job's books one
   after another into a folder of its own in kendai's files, or downloading them into the books kept
@@ -933,6 +933,11 @@ join them.
   cancelled, and one that stopped can be tried again; each book that failed says why. A book
   paused halfway is converted again from its start, and cancelling throws away what the job made;
   a pause tapped after a cancel, while the job stops, doesn't take the cancel back.
+- **Cleaning up** is a job for one book on the device (`Job.cleanup`: the fixes, and the pages in
+  their order, each with its turns), written by `BookCleaner` into the job's folder as one file in
+  the book's own format, or a CBZ for any comic. The pages it made, each from one of the
+  original's, go into the journal with it, so the book's places can follow them when it's saved.
+  A pause starts it again from its first page.
 - **Keeping books offline** is a job for one server's books (`Job.into` is null, `Job.from` names
   the server). Each book downloads into a partial file in the job's folder and is kept as soon as
   it's whole, so cancelling stops what's left and keeps what's kept. How much of the book on its way
@@ -965,7 +970,9 @@ join them.
   ("Kokoro (1).epub"). Each file is copied under a hidden name, synced to the disk and given its
   own with a move that won't replace a file that took the name meanwhile. An original being
   replaced is removed only then, and if it can't be, the new file goes again; an original that
-  changed since it was converted isn't replaced at all. Each saved book is written down before
+  changed since it was converted isn't replaced at all. A book replacing one in its own format, as
+  a cleaned-up PDF does, keeps the original's name: once it's whole under its hidden name, it takes
+  the original's place in one move. Each saved book is written down before
   its converted copy goes, takes its original's place with it, and the library looks again; a
   library that can't take note, as when the device is full, doesn't undo the save. A job being
   saved can't be cancelled or discarded, and saves run one at a time.

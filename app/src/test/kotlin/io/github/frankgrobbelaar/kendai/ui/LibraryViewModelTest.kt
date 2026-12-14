@@ -136,7 +136,7 @@ class LibraryViewModelTest {
                 scope = backgroundScope,
                 folder = File(folder.root, ".jobs"),
                 converter = FakeConverter(),
-                shelf = { _, _ -> },
+                shelf = { _, _, _ -> },
                 offline = offline,
             )
         val screen =
