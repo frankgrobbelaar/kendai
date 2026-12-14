@@ -160,6 +160,8 @@ fun deviceContainer(application: Application): AppContainer {
             openPdfs = openPdfs,
         )
     val offline = offlineBooks(application, locations, scope)
+    // Kept in kendai's own files.
+    val languages = Languages(File(application.filesDir, "tesseract"), scope)
     return AppContainer(
         scope = scope,
         settings = settings,
@@ -173,9 +175,9 @@ fun deviceContainer(application: Application): AppContainer {
         marks = marks,
         version = version,
         updates = Updates(version, application.cacheDir, settings, scope),
-        languages = Languages(languagesFolder(application), scope),
+        languages = languages,
         webViews = OfflineWebViews(),
-        jobs = jobsFor(application, lasting, places, marks, library, offline),
+        jobs = jobsFor(application, lasting, places, marks, library, offline, languages),
         readAloud = ReadAloud(application, settings, scope),
         openPdfs = openPdfs,
         locations = locations,
@@ -258,7 +260,7 @@ private fun reportingScope(): CoroutineScope {
 
 /**
  * Converting books and keeping books [offline], one job at a time, in the foreground service while
- * there's one to do.
+ * there's one to do, reading a scan's text in the [languages] downloaded.
  */
 private fun jobsFor(
     application: Application,
@@ -267,6 +269,7 @@ private fun jobsFor(
     marks: Marks,
     library: Library,
     offline: FetchedBooks,
+    languages: Languages,
 ) =
     Jobs(
         scope = scope,
@@ -288,15 +291,12 @@ private fun jobsFor(
                 mostPixelsFor(
                     application.getSystemService(ActivityManager::class.java).memoryClass
                 ),
-                recogniser = { TesseractRecogniser.open(languagesFolder(application), it) },
+                recogniser = { TesseractRecogniser.open(languages, it) },
             ),
         onBusy = { JobService.start(application) },
         onGone = { JobService.clearEnding(application, it) },
         onChanged = { library.lookSoon(setOf(it)) },
     )
-
-/** Where the languages Clean up reads text in are kept, in kendai's own files. */
-private fun languagesFolder(application: Application) = File(application.filesDir, "tesseract")
 
 /** [server]'s files, signing in with what [secrets] keeps for it. */
 private fun fileSystemFor(server: Server, secrets: Secrets): FileSystem =

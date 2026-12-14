@@ -10,7 +10,6 @@ import io.github.frankgrobbelaar.kendai.cleanup.TextRecogniser
 import io.github.frankgrobbelaar.kendai.cleanup.Word
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
-import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -99,18 +98,16 @@ private constructor(private val api: TessBaseAPI, private val heard: Heard) : Te
         const val MODEL = ".traineddata"
 
         /**
-         * Tesseract for [languages], by Tesseract's codes for them, whose models are in [folder]'s
-         * tessdata folder: a [ConvertException] saying there's no language if one of them isn't
-         * there, or Tesseract can't read it.
+         * Tesseract for the languages with [codes], Tesseract's own, whose models [languages]
+         * keeps, each checked first: a [ConvertException] saying there's no language if one of them
+         * isn't there or is damaged, or Tesseract can't read it.
          */
-        fun open(folder: File, languages: List<String>): TesseractRecogniser {
-            val models = File(folder, TESSDATA)
-            if (languages.isEmpty() || languages.any { !File(models, "$it$MODEL").isFile }) {
-                throw ConvertException(ConvertFailure.NoLanguage)
-            }
+        fun open(languages: Languages, codes: List<String>): TesseractRecogniser {
+            languages.check(codes)
             val heard = Heard()
             val api = TessBaseAPI(heard)
-            if (!api.init(folder.path, languages.joinToString("+"), TessBaseAPI.OEM_LSTM_ONLY)) {
+            val folder = languages.folder.path
+            if (!api.init(folder, codes.joinToString("+"), TessBaseAPI.OEM_LSTM_ONLY)) {
                 api.recycle()
                 throw ConvertException(ConvertFailure.NoLanguage)
             }

@@ -217,8 +217,6 @@ a grid of the pages with a bar of tools under it.
     scaled up to 300 dpi. Polish.
   - Every language installed is used for every scan, slower than one and sometimes less accurate;
     a choice of languages for each job would mend both. Polish.
-  - A model's size and SHA-256 are checked as it's downloaded, before it's put where Tesseract
-    reads it, and its size again each time kendai starts, but not its SHA-256. Polish.
   - Removing a language a waiting or paused Clean up needs stops that job when it runs, saying
     there's no language; Settings could say so first. Polish.
   - Settings › Text recognition draws Chinese, Japanese and Korean own names in the device's font

@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.recognition
 
+import io.github.frankgrobbelaar.kendai.convert.ConvertException
+import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.httpGet
 import io.github.frankgrobbelaar.kendai.recognition.TesseractRecogniser.Companion.MODEL
 import io.github.frankgrobbelaar.kendai.recognition.TesseractRecogniser.Companion.TESSDATA
@@ -63,10 +65,11 @@ fun installedOf(offered: List<Language>, states: Map<String, LanguageState>): Li
 /**
  * The languages Clean up reads text in, Tesseract's models from its tessdata_fast repository on
  * GitHub: each downloaded only when asked, from the [offered] list, which pins it to one commit
- * with its size and SHA-256. A download is checked against both before it's kept, so Tesseract,
- * which reads its models in native code, never reads a file that isn't the one pinned. Models are
- * kept in [folder]'s tessdata folder, where Tesseract reads them, until they're removed. Downloads
- * run in [scope], so they go on when the screen that asked goes, and each can be cancelled.
+ * with its size and SHA-256. A download is checked against both before it's kept, and a model again
+ * before Tesseract reads it, so Tesseract, which reads its models in native code, never reads a
+ * file that isn't the one pinned. Models are kept in [folder]'s tessdata folder, where Tesseract
+ * reads them, until they're removed. Downloads run in [scope], so they go on when the screen that
+ * asked goes, and each can be cancelled.
  */
 class Languages(
     /** Where Tesseract reads the models from: they're in its tessdata folder. */
@@ -106,7 +109,7 @@ class Languages(
             if (sizes[file.name] != file.length()) file.deleteRecursively()
         }
         return offered.associate { language ->
-            val kept = File(models, language.code + MODEL).isFile
+            val kept = modelOf(language.code).isFile
             language.code to if (kept) LanguageState.Installed else LanguageState.Available
         }
     }
@@ -160,10 +163,39 @@ class Languages(
     fun remove(code: String) {
         if (state.value?.get(code) != LanguageState.Installed) return
         scope.launch {
-            withContext(io) { File(File(folder, TESSDATA), code + MODEL).delete() }
+            withContext(io) { modelOf(code).delete() }
             set(code, LanguageState.Available)
         }
     }
+
+    /**
+     * Checks the models of the languages with [codes] are there and still the ones pinned, read
+     * through for their SHA-256, as Tesseract is about to read them in native code: one changed
+     * since it was downloaded, damaged on the disk, is removed, to be downloaded again. A
+     * [ConvertException] says there's no language if one isn't there, or was damaged.
+     */
+    fun check(codes: List<String>) {
+        if (codes.isEmpty() || !codes.all(::intact)) {
+            throw ConvertException(ConvertFailure.NoLanguage)
+        }
+    }
+
+    /**
+     * Whether the language with [code] is offered and its model is there and still the one pinned;
+     * one that's changed is removed.
+     */
+    private fun intact(code: String): Boolean {
+        val language = offered.find { it.code == code } ?: return false
+        val model = modelOf(code)
+        if (!model.isFile) return false
+        if (sha256Of(model) == language.sha256) return true
+        model.delete()
+        set(code, LanguageState.Available)
+        return false
+    }
+
+    /** Where the model of the language with [code] is kept, for Tesseract to read. */
+    private fun modelOf(code: String) = File(File(folder, TESSDATA), code + MODEL)
 
     private fun set(code: String, to: LanguageState) = state.update { it.with(code, to) }
 
@@ -177,16 +209,21 @@ class Languages(
             val downloads = File(folder, DOWNLOADS).apply { mkdirs() }
             val part = File(downloads, "${language.code}.$attempt$PART")
             try {
-                val digest = MessageDigest.getInstance("SHA-256")
+                val digest = MessageDigest.getInstance(SHA_256)
                 get(urlOf(language)).use { input ->
-                    part.outputStream().use { output -> copy(input, output, digest, language) }
+                    part.outputStream().use { output ->
+                        copy(input, output, digest, language)
+                        // On the disk before it's given its place, so a crash can't leave a model
+                        // cut short there, the size it should be.
+                        output.fd.sync()
+                    }
                 }
-                val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+                val sha256 = digest.digest().toHexString()
                 if (part.length() != language.size || sha256 != language.sha256) {
                     throw IOException("${language.code} isn't the model pinned")
                 }
                 ensureActive()
-                val model = File(File(folder, TESSDATA).apply { mkdirs() }, language.code + MODEL)
+                val model = modelOf(language.code).apply { parentFile?.mkdirs() }
                 if (!part.renameTo(model)) throw IOException("No room for ${language.code}")
             } finally {
                 part.delete()
@@ -265,6 +302,14 @@ class Languages(
         private const val PART = ".part"
         private const val CHUNK = 64 * 1024
         private const val PERCENT = 100
+        private const val SHA_256 = "SHA-256"
+
+        /** [file]'s SHA-256, as a pin has it. */
+        private fun sha256Of(file: File): String {
+            val digest = MessageDigest.getInstance(SHA_256)
+            file.forEachBlock(CHUNK) { buffer, read -> digest.update(buffer, 0, read) }
+            return digest.digest().toHexString()
+        }
 
         /** Where Chinese is written in traditional characters. */
         private val TRADITIONAL = setOf("TW", "HK", "MO")

@@ -658,7 +658,7 @@
     <string name="job_failed_no_text">The PDF has no text to convert, only pictures of its pages</string>
     <string name="job_failed_blank">Every page is blank</string>
     <string name="job_failed_not_smaller">Shrinking wouldn\'t make it any smaller</string>
-    <string name="job_failed_no_language">The language to recognise its text in was removed</string>
+    <string name="job_failed_no_language">The language to recognise its text in isn\'t downloaded any more</string>
     <string name="job_saved_as">Saved as %s</string>
     <plurals name="job_saved_books">
         <item quantity="one">Saved %d book</item>

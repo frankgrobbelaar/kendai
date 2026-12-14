@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.recognition
 
+import io.github.frankgrobbelaar.kendai.convert.ConvertException
+import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -22,6 +24,7 @@ import kotlinx.coroutines.yield
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -230,6 +233,40 @@ class LanguagesTest {
         assertEquals(LanguageState.Available, languages.now["deu"])
         assertEquals(listOf("eng.traineddata"), File(folder, "tessdata").list()?.toList())
         assertFalse(File(folder, "downloads").exists())
+    }
+
+    @Test
+    fun `models are checked as Tesseract's about to read them, and one not there is missed`() =
+        runTest {
+            val languages = languages()
+            languages.download("eng")
+
+            languages.check(listOf("eng"))
+
+            assertEquals(LanguageState.Installed, languages.now["eng"])
+            assertArrayEquals(model, modelOf(english).readBytes())
+            // German isn't downloaded, French isn't offered, and Tesseract needs one at least.
+            for (codes in listOf(listOf("eng", "deu"), listOf("fra"), emptyList())) {
+                val missed = assertThrows(ConvertException::class.java) { languages.check(codes) }
+                assertEquals(ConvertFailure.NoLanguage, missed.why)
+            }
+        }
+
+    @Test
+    fun `a model damaged since it was downloaded is removed, to be downloaded again`() = runTest {
+        File(folder, "tessdata").mkdirs()
+        // The size pinned, which is all that's checked as kendai starts, but not the bytes.
+        modelOf(english).writeBytes(model.copyOf().also { it[1000] = (it[1000] + 1).toByte() })
+        val languages = languages()
+        assertEquals(LanguageState.Installed, languages.now["eng"])
+
+        val damaged = assertThrows(ConvertException::class.java) { languages.check(listOf("eng")) }
+
+        assertEquals(ConvertFailure.NoLanguage, damaged.why)
+        assertFalse(modelOf(english).exists())
+        assertEquals(LanguageState.Available, languages.now["eng"])
+        languages.download("eng")
+        assertEquals(LanguageState.Installed, languages.now["eng"])
     }
 
     @Test

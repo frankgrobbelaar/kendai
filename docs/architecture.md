@@ -1547,10 +1547,13 @@ language data from its repository on GitHub when the user asks for a language, a
   Europe's and Afrikaans, is pinned in code to one commit, tessdata_fast's newest, with its size
   and SHA-256, as downloaded when it was pinned and checked against GitHub's own hashes of its
   files. A download is read no further than its pinned size, into a file of its own, and kept, in
-  kendai's own files under `tesseract/tessdata`, only once its size and SHA-256 match; anything else
-  is thrown away, so Tesseract, which reads models in native code, never reads one that isn't the
-  one pinned. As kendai starts, a download stopped partway and any model that isn't the size
-  pinned are cleared away. Downloads run in the app's scope, so they go on when the screen that
+  kendai's own files under `tesseract/tessdata`, only once its size and SHA-256 match and it's
+  synced to the disk; anything else is thrown away. As kendai starts, a download stopped partway
+  and any model that isn't the size pinned are cleared away, and as a job opens Tesseract, each
+  model it reads is read through for its SHA-256 again, 20 to 40 ms a model: one damaged since is
+  removed, to be downloaded again, and the job stops, saying its language isn't downloaded any
+  more. So Tesseract, which reads models in native code, never reads one that isn't the one
+  pinned. Downloads run in the app's scope, so they go on when the screen that
   asked goes, each with its progress at every whole percent and Cancel. A download isn't a job: jobs
   run one at a time, first in, first out, so a language would wait behind the Clean up that needs
   it, and they're about books, with a save at the end; a language is one small file, fetched while
