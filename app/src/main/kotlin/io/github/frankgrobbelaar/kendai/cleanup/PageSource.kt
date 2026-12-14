@@ -49,9 +49,16 @@ internal interface PageSource {
 
     /**
      * Page [index], its longest side at most [longest] pixels, or as big as it's saved if null, and
-     * then no bigger than Shrink keeps a page if [shrunk].
+     * then no bigger than Shrink keeps a page if [shrunk]; a PDF's with its [annotations], the
+     * looks of its notes, stamps and form fields, unless that's false, as for reading the page's
+     * own text.
      */
-    suspend fun draw(index: Int, longest: Int? = null, shrunk: Boolean = false): DrawnPage
+    suspend fun draw(
+        index: Int,
+        longest: Int? = null,
+        shrunk: Boolean = false,
+        annotations: Boolean = true,
+    ): DrawnPage
 
     /** Page [index] as a bitmap no longer than [longest] pixels, for a thumbnail. */
     suspend fun thumbnail(index: Int, longest: Int): Bitmap
@@ -135,7 +142,12 @@ private constructor(
             }
         }
 
-    override suspend fun draw(index: Int, longest: Int?, shrunk: Boolean): DrawnPage =
+    override suspend fun draw(
+        index: Int,
+        longest: Int?,
+        shrunk: Boolean,
+        annotations: Boolean,
+    ): DrawnPage =
         withContext(Dispatchers.IO) {
             val page = document.openPage(index) ?: throw ConvertException(ConvertFailure.Damaged)
             page.use {
@@ -152,7 +164,7 @@ private constructor(
                 val bitmap = createBitmap(width, height)
                 try {
                     bitmap.eraseColor(Color.WHITE)
-                    it.renderPageBitmap(bitmap, 0, 0, width, height, renderAnnot = true)
+                    it.renderPageBitmap(bitmap, 0, 0, width, height, renderAnnot = annotations)
                     DrawnPage(bitmap.toPicture(), dpi)
                 } finally {
                     bitmap.recycle()
@@ -312,7 +324,12 @@ internal class ComicPageSource(
     /** Picture [index]'s extension, lowercase, as its name has it. */
     fun extension(index: Int): String = archive.pictures[index].substringAfterLast('.').lowercase()
 
-    override suspend fun draw(index: Int, longest: Int?, shrunk: Boolean): DrawnPage =
+    override suspend fun draw(
+        index: Int,
+        longest: Int?,
+        shrunk: Boolean,
+        annotations: Boolean,
+    ): DrawnPage =
         withContext(Dispatchers.IO) {
             val bytes = bytes(index)
             val bitmap =

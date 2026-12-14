@@ -1682,14 +1682,15 @@ language data from its repository on GitHub when the user asks for a language, a
     (`BookCleaner`'s `recogniser`, a fake in tests); if Tesseract won't start, short of memory or
     unable to read a model, the job stops, saying text recognition couldn't start. A page drawn
     again is read on its new picture, each piece as it's saved; a page kept as it is is drawn whole,
-    as it's shown, at no more than 300 dpi, and a page's two halves are read once. A picture drawn
-    at 600 dpi or more is read shrunk by a whole factor, to at least 300 dpi but less than twice
-    that, as Tesseract reads 300 dpi as well as any more, and sooner, and the boxes it finds are
-    scaled back. Reading takes most of a job's time, so the job says which page it's reading,
-    "Recognising text · page 32 of 64 · 3 min left", from the moment it starts on one; of a PDF kept
-    as it is, looking at the pages takes 5% of the progress, shrinking its pictures 10%, and reading
-    the rest. A pause or cancel stops Tesseract partway through the page; a paused Clean up starts
-    its book again when it carries on, as it always has.
+    as it's shown, at no more than 300 dpi, without its annotations, notes, stamps and form fields,
+    which it keeps as they are, so their words aren't read as its own, and a page's two halves are
+    read once. A picture drawn at 600 dpi or more is read shrunk by a whole factor, to at least 300
+    dpi but less than twice that, as Tesseract reads 300 dpi as well as any more, and sooner, and
+    the boxes it finds are scaled back. Reading takes most of a job's time, so the job says which
+    page it's reading, "Recognising text · page 32 of 64 · 3 min left", from the moment it starts on
+    one; of a PDF kept as it is, looking at the pages takes 5% of the progress, shrinking its
+    pictures 10%, and reading the rest. A pause or cancel stops Tesseract partway through the page;
+    a paused Clean up starts its book again when it carries on, as it always has.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the crop
     keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte; by
     default only the pages the crop cuts are drawn again. With Shrink, a page whose shorter side is

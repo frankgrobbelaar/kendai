@@ -211,6 +211,7 @@ class CleanerTest {
                             index: Int,
                             longest: Int?,
                             shrunk: Boolean,
+                            annotations: Boolean,
                         ): DrawnPage = throw trouble
                     }
                 val cleaner = BookCleaner { _, _, _ -> pages }
@@ -315,10 +316,11 @@ class CleanerTest {
                 )
             val engine = FakeRecogniser()
             val to = File(folder.root, "clean.pdf")
+            val pages = FakePdfPages(listOf(Pages.text()))
 
             cleanPages(
                 source,
-                FakePdfPages(listOf(Pages.text())),
+                pages,
                 Cleanup(fixes, listOf(PlannedPage(0)), languages = listOf("eng")),
                 to,
                 folder.newFolder(),
@@ -331,6 +333,8 @@ class CleanerTest {
                 assertEquals(listOf("Kendai"), textOn(page).map { it.text })
             }
             assertEquals(1, engine.closed)
+            // Read without its annotations, which it keeps as they are.
+            assertEquals(listOf(0), pages.drawnBare)
         }
 
     @Test
@@ -688,8 +692,17 @@ internal class FakePdfPages(
             OutlineEntry("Spread", 0, 2),
         )
 
+    /** The pages drawn without their annotations, as for reading their text, in order. */
+    val drawnBare = mutableListOf<Int>()
+
     /** The page, in red ink on white paper if it's in [colour], and scaled down if [shrunk]. */
-    override suspend fun draw(index: Int, longest: Int?, shrunk: Boolean): DrawnPage {
+    override suspend fun draw(
+        index: Int,
+        longest: Int?,
+        shrunk: Boolean,
+        annotations: Boolean,
+    ): DrawnPage {
+        if (!annotations) drawnBare += index
         val factor = if (shrunk) maxOf(1, (dpi / SHRUNK_DPI).toInt()) else 1
         val page = pages[index].let { if (factor > 1) it.shrunk(factor) else it.copy() }
         val paper = { Plane(page.width, page.height).apply { levels.fill(WHITE.toByte()) } }

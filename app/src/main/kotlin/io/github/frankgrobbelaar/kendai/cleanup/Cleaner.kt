@@ -264,9 +264,11 @@ private class Work(
             }
             tell(0f)
             val page = kept.page to kept.turns
+            // Drawn without its annotations, notes, stamps and form fields' looks, which the page
+            // keeps as they are, so their words aren't read as its own.
             val text =
                 last?.takeIf { it.first == page }?.second
-                    ?: pdf.draw(kept.page, shrunk = true).let {
+                    ?: pdf.draw(kept.page, shrunk = true, annotations = false).let {
                         textOf(it.picture.turned(kept.turns), it.dpi, tell)
                     }
             last = page to text

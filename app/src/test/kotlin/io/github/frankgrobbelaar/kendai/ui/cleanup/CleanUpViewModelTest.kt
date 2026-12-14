@@ -377,8 +377,12 @@ class CleanUpViewModelTest {
         val fake = FakePdfPages(listOf(Pages.text(), Pages.text(seed = 2)))
         val broken =
             object : PdfPages by fake {
-                override suspend fun draw(index: Int, longest: Int?, shrunk: Boolean): DrawnPage =
-                    if (index == 1) error("PDFium broke") else fake.draw(index, longest)
+                override suspend fun draw(
+                    index: Int,
+                    longest: Int?,
+                    shrunk: Boolean,
+                    annotations: Boolean,
+                ): DrawnPage = if (index == 1) error("PDFium broke") else fake.draw(index, longest)
             }
         val screen = viewModel(broken)
         screen.state.first { it.open }
