@@ -5,6 +5,19 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Clean up, for scans and comics.
+
+- Clean up, in the actions sheet for one PDF or comic on the device, mends its pages: it can
+  straighten them, crop their borders and margins, whiten the paper and take out shadows, sharpen
+  the text and take out specks, make them black and white, leave out blank pages and split
+  two-page scans. Pages can be turned, moved and removed, and any page can be looked at before and
+  after, with a divider to drag across it. It runs as a job, saying which page it's on in Jobs and
+  in a notification, with Pause and Cancel, and is saved as a new file or in place of the original:
+  a PDF stays a PDF, and a comic becomes a CBZ. The new file keeps your place, bookmarks and
+  highlights, each on the page it went to.
+- A PDF with text keeps it when it's only cropped, split, turned, moved or has pages left out; the
+  fixes that draw its pages again make them pictures, and Clean up says so.
+
 ## 0.16.0 - 2026-12-14
 
 Servers: books kept offline, and a server out of reach.

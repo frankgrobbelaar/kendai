@@ -26,7 +26,7 @@ lands on `main`:
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
-| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0 |
+| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics, for the next release |
 | 15 | Polish | Accessibility, performance, and the small things | |
 
 Releases come early, at iteration 5, so kendai can go onto a tablet or an e-ink reader for testing
@@ -127,6 +127,10 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
 A book on a server is cleaned up once a job can write to a server, and keeping a book's groups
 waits for Organise; both are under Left for later.
 
+Done: the first slice, scans and comics, for the next release. Clean up is in the actions sheet for
+one PDF or comic on the device; the steps the design has no board for, turning, moving and removing
+pages, are a grid of the pages with a bar of tools under it.
+
 ## Left for later
 
 - **A look through a server whose connection drops** while it reads a book's details says the server
@@ -165,6 +169,14 @@ waits for Organise; both are under Left for later.
 - **A cleaned-up book's groups** come with Organise, which brings groups: the job's shelf, in
   `AppContainer`, carries a saved file's place, bookmarks and highlights over, and its groups will
   go the same way.
+- **Clean up, the small things**, from slice 1. A paused job starts again from its first page.
+  Pages are turned, moved a place at a time and removed with tools, not dragged; the crop can't be
+  moved by hand, and a page's fixes can't differ from the rest. A PDF whose pages are drawn again
+  loses its text until recognising text comes, in slice 3; one kept as it was keeps its outline's
+  entries for pages removed, which go nowhere. A PDF locked with a password says it's locked, as
+  converting does. Highlights on a page drawn again or split are kept but not drawn, as their boxes
+  no longer fit. JPEG 2000 pictures can't be read for a page's resolution, so it's drawn at 300
+  dpi. Polish, if real scans need it.
 - **Undo** after removing a library folder, with the Kit's snackbar, when Manage books brings Undo
   in iteration 10. Adding the folder again brings its books back meanwhile.
 - **E-ink, the rest of the way:** Material's own motion (the sheets rising, pull to refresh)

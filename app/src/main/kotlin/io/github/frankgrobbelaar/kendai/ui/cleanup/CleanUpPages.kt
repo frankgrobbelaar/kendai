@@ -1,0 +1,226 @@
+package io.github.frankgrobbelaar.kendai.ui.cleanup
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.kit.SelectionMark
+import io.github.frankgrobbelaar.kendai.ui.kit.ruleAbove
+import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
+
+/**
+ * The book's pages, to turn, move or remove: tapping pages chooses them, and the bar under them
+ * acts on those chosen. A page removed stays in its place, dimmed, so it can be put back.
+ */
+@Composable
+internal fun PagesStep(
+    state: CleanUpUiState,
+    actions: CleanUpActions,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize()) {
+        KendaiTopBar(
+            title = stringResource(R.string.clean_up_pages_title),
+            subtitle =
+                pluralStringResource(
+                    R.plurals.clean_up_pages_kept,
+                    state.count,
+                    state.kept,
+                    state.count,
+                ),
+            onBack = actions.back,
+        )
+        Text(
+            text = stringResource(R.string.clean_up_pages_hint),
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = TILE),
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(state.pages, key = { it.page }) { choice ->
+                PageTile(
+                    choice = choice,
+                    chosen = choice.page in state.chosen,
+                    thumbnail = actions.thumbnail,
+                    onToggle = { actions.toggle(choice.page) },
+                )
+            }
+        }
+        if (state.chosen.isNotEmpty()) {
+            val allRemoved = state.pages.filter { it.page in state.chosen }.all { it.removed }
+            PageTools(allRemoved, actions)
+        }
+    }
+}
+
+/** One page: its picture, turned as chosen, its number, and whether it's chosen or removed. */
+@Composable
+private fun PageTile(
+    choice: PageChoice,
+    chosen: Boolean,
+    thumbnail: suspend (Int) -> ImageBitmap?,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val picture by
+        produceState<ImageBitmap?>(null, choice.page, thumbnail) { value = thumbnail(choice.page) }
+    val label =
+        stringResource(
+            if (choice.removed) R.string.clean_up_page_removed else R.string.clean_up_page,
+            choice.page + 1,
+        )
+    Column(
+        modifier =
+            modifier
+                .toggleable(value = chosen, role = Role.Checkbox, onValueChange = { onToggle() })
+                .semantics(mergeDescendants = true) { contentDescription = label },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .aspectRatio(1f)
+                    .border(
+                        width = if (chosen) 2.dp else 1.dp,
+                        color = if (chosen) colors.primary else colors.outlineVariant,
+                        shape = WashiCorners.Tile,
+                    )
+                    .padding(8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            picture?.let {
+                Image(
+                    bitmap = it,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier =
+                        Modifier.fillMaxSize()
+                            .rotate(QUARTER_DEGREES * choice.turns)
+                            .alpha(if (choice.removed) REMOVED_ALPHA else 1f),
+                )
+            }
+            if (choice.removed) {
+                Text(
+                    text = stringResource(R.string.clean_up_removed),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurface,
+                )
+            }
+            if (chosen) SelectionMark(selected = true, modifier = Modifier.align(Alignment.TopEnd))
+        }
+        Text(
+            text = (choice.page + 1).toString(),
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant,
+        )
+    }
+}
+
+/** What can be done with the pages chosen: turn them, move them, or remove or put them back. */
+@Composable
+private fun PageTools(allRemoved: Boolean, actions: CleanUpActions, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth().ruleAbove().padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        Tool(
+            icon = KendaiIcons.TurnLeft,
+            label = stringResource(R.string.clean_up_turn_left),
+            onClick = { actions.turn(-1) },
+        )
+        Tool(
+            icon = KendaiIcons.TurnRight,
+            label = stringResource(R.string.clean_up_turn_right),
+            onClick = { actions.turn(1) },
+        )
+        Tool(
+            icon = KendaiIcons.ChevronBack,
+            label = stringResource(R.string.clean_up_earlier),
+            onClick = { actions.move(-1) },
+        )
+        Tool(
+            icon = KendaiIcons.Chevron,
+            label = stringResource(R.string.clean_up_later),
+            onClick = { actions.move(1) },
+        )
+        if (allRemoved) {
+            Tool(KendaiIcons.Add, stringResource(R.string.clean_up_put_back), actions.putBack)
+        } else {
+            Tool(KendaiIcons.Close, stringResource(R.string.clean_up_remove), actions.remove)
+        }
+    }
+}
+
+/** A tool on the pages' bar: its icon over its name. */
+@Composable
+private fun Tool(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .widthIn(min = 64.dp)
+                .heightIn(min = 56.dp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        Text(text = label, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** The narrowest a page's tile is. */
+private val TILE = 96.dp
+private const val QUARTER_DEGREES = 90f
+private const val REMOVED_ALPHA = 0.35f

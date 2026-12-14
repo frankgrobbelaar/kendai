@@ -86,7 +86,7 @@ fun SaveSheet(
                 NewFiles(state, one, onReplace, onRename, onChangeFolder)
                 Replace(state.replace, one, onReplace)
             }
-            Keeps(state.books.size)
+            Keeps(state.books.size, cleanedUp = state.job.cleanup != null)
             state.failure?.let {
                 Text(
                     text = stringResource(it.words),
@@ -111,15 +111,23 @@ fun SaveSheet(
     }
 }
 
-/** What's being saved: "Save the converted book", then its title, format and size. */
+/**
+ * What's being saved: "Save the converted book", then its title, format and size; or for Clean up,
+ * "Save the cleaned-up file", then its title, pages and size.
+ */
 @Composable
 private fun Heading(state: SaveSheetState) {
     val books = state.books
+    val pages = state.job.cleanup?.made?.size
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text =
                 stringResource(
-                    if (books.size == 1) R.string.save_title else R.string.save_title_books
+                    when {
+                        pages != null -> R.string.save_title_cleaned
+                        books.size == 1 -> R.string.save_title
+                        else -> R.string.save_title_books
+                    }
                 ),
             style = MaterialTheme.typography.titleLarge,
         )
@@ -129,7 +137,8 @@ private fun Heading(state: SaveSheetState) {
                     R.string.save_book_line,
                     books.singleOrNull()?.title
                         ?: pluralStringResource(R.plurals.job_books, books.size, books.size),
-                    state.job.into?.label.orEmpty(),
+                    if (pages != null) pluralStringResource(R.plurals.save_pages, pages, pages)
+                    else state.job.into?.label.orEmpty(),
                     sizeLabel(state.bytes),
                 ),
             style = MaterialTheme.typography.bodySmall,
@@ -272,9 +281,9 @@ private fun Replace(chosen: Boolean, one: Boolean, onReplace: (Boolean) -> Unit)
     }
 }
 
-/** What the new files keep of the originals, for [count] books. */
+/** What the new files keep of the originals, for [count] books, [cleanedUp] or converted. */
 @Composable
-private fun Keeps(count: Int) {
+private fun Keeps(count: Int, cleanedUp: Boolean) {
     val colors = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -287,7 +296,9 @@ private fun Keeps(count: Int) {
             modifier = Modifier.size(20.dp),
         )
         Text(
-            text = pluralStringResource(R.plurals.save_keeps, count),
+            text =
+                if (cleanedUp) stringResource(R.string.save_keeps_cleaned)
+                else pluralStringResource(R.plurals.save_keeps, count),
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
             color = colors.onSurfaceVariant,
         )

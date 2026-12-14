@@ -140,6 +140,30 @@ object KendaiIcons {
 
     val Add: ImageVector by lazy { line("add", "M12 5v14M5 12h14") }
 
+    /** Clean up: a wand with a spark. */
+    val CleanUp: ImageVector by lazy {
+        line(
+            "clean-up",
+            "M4.5 19.5l10-10M16 3.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z",
+        )
+    }
+
+    /** A chevron pointing left: back a page. */
+    val ChevronBack: ImageVector by lazy { line("chevron-back", "M15 6l-6 6 6 6") }
+
+    /** The handle of a divider that's dragged sideways. */
+    val Drag: ImageVector by lazy { line("drag", "M9 7l-5 5 5 5M15 7l5 5-5 5") }
+
+    /** Turning a page a quarter turn to the left. */
+    val TurnLeft: ImageVector by lazy {
+        line("turn-left", "M4.5 9.5h9a5.5 5.5 0 0 1 0 11H9M8 6L4.5 9.5 8 13")
+    }
+
+    /** Turning a page a quarter turn to the right. */
+    val TurnRight: ImageVector by lazy {
+        line("turn-right", "M19.5 9.5h-9a5.5 5.5 0 0 0 0 11H15M16 6l3.5 3.5L16 13")
+    }
+
     /** An SMB server: a NAS's two drives. */
     val Nas: ImageVector by lazy { line("nas", NAS) }
 

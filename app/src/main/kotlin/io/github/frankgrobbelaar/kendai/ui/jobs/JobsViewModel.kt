@@ -92,19 +92,21 @@ class JobsViewModel(private val jobs: Jobs, private val saved: SavedStateHandle)
     fun retry(id: Long) = jobs.retry(id)
 
     /**
-     * Opens the save sheet for a converted job, naming one book as its original was, once the jobs
-     * are back, as they may not be yet when a notification opens kendai. The sheet already open for
-     * it stays as it is.
+     * Opens the save sheet for a converted or cleaned-up job, naming one book as its original was,
+     * a cleaned-up one with "(clean)" after it, as the design's boards do, once the jobs are back,
+     * as they may not be yet when a notification opens kendai. The sheet already open for it stays
+     * as it is.
      */
     fun openSave(id: Long) {
         viewModelScope.launch {
             val job = jobs.find(id)?.takeIf { it.status == Job.Status.Ready } ?: return@launch
             if (sheet.value?.id == id) return@launch
-            // Only a conversion waits to be saved.
+            // Only a conversion or a cleaned-up book waits to be saved.
             val into = checkNotNull(job.into) { "Job $id has nothing to save" }
             val one = job.books.singleOrNull { it.path in job.made }
+            val cleaned = if (job.cleanup != null) CLEANED else ""
             val name = one?.let {
-                "${File(it.path).nameWithoutExtension}.${into.extensions.first()}"
+                "${File(it.path).nameWithoutExtension}$cleaned.${into.extensions.first()}"
             }
             sheet.value =
                 Sheet(id, name = name.orEmpty(), folder = one?.let { File(it.path).parent })
@@ -205,6 +207,9 @@ class JobsViewModel(private val jobs: Jobs, private val saved: SavedStateHandle)
     companion object {
         private const val STOP_MILLIS = 5_000L
         private const val SHEET = "sheet"
+
+        /** What a cleaned-up book's name has after its original's. */
+        private const val CLEANED = " (clean)"
         private val JSON = Json { ignoreUnknownKeys = true }
 
         private fun sheetOf(json: String): Sheet = JSON.decodeFromString(json)

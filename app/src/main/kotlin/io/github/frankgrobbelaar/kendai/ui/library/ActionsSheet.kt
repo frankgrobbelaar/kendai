@@ -29,8 +29,8 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 /**
  * What can be done with the chosen [books], as on the design's Every action board: one sheet for
  * one book or many, split by what each action touches. For now that's keeping them offline, or
- * freeing their room again, and converting them, under Files; kendai's own records come with
- * groups, statuses and favourites.
+ * freeing their room again, converting them, and cleaning up the one book, if it's [cleanUp], under
+ * Files; kendai's own records come with groups, statuses and favourites.
  */
 @Composable
 fun ActionsSheet(
@@ -42,6 +42,8 @@ fun ActionsSheet(
     onFreeOffline: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    cleanUp: BookItem? = null,
+    onCleanUp: (BookItem) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
@@ -66,7 +68,8 @@ fun ActionsSheet(
                     name = stringResource(R.string.actions_files),
                     note = stringResource(R.string.actions_files_body),
                 )
-                if (conversions.isEmpty() && offline.keep.isEmpty() && offline.free.isEmpty()) {
+                val none = conversions.isEmpty() && cleanUp == null
+                if (none && offline.keep.isEmpty() && offline.free.isEmpty()) {
                     Text(
                         text = stringResource(R.string.actions_none),
                         style = MaterialTheme.typography.bodyMedium,
@@ -81,6 +84,14 @@ fun ActionsSheet(
                         label = stringResource(R.string.action_convert, conversion.into.label),
                         detail = detailOf(conversion),
                         onClick = { onConvert(conversion.into) },
+                    )
+                }
+                if (cleanUp != null) {
+                    Action(
+                        icon = KendaiIcons.CleanUp,
+                        label = stringResource(R.string.action_clean_up),
+                        detail = stringResource(R.string.action_clean_up_detail),
+                        onClick = { onCleanUp(cleanUp) },
                     )
                 }
             }

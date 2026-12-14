@@ -34,6 +34,12 @@ data class Fixes(
         val forScans = Fixes()
 
         /**
+         * A PDF with text's: only blank pages left out, as straightening, whitening and sharpening
+         * would make its pages pictures, without their text.
+         */
+        val forText = Fixes(straighten = false, crop = false, whiten = false, sharpen = false)
+
+        /**
          * A comic's: drawn pages, mostly made on a computer, which only need their margins cropped,
          * and blank pages left out.
          */

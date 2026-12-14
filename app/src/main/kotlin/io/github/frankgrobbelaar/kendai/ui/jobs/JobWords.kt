@@ -16,7 +16,8 @@ import java.io.File
 object JobWords {
     /**
      * "Converting Kokoro to EPUB", or "Converted 3 books to EPUB" once it's done, counting only the
-     * books it could convert; "Downloading Kokoro", or "Kept offline: Kokoro" once it's done.
+     * books it could convert; "Cleaning up Kokoro", or "Cleaned up Kokoro"; "Downloading Kokoro",
+     * or "Kept offline: Kokoro" once it's done.
      */
     fun title(job: Job, resources: Resources): String {
         val done = job.status == Job.Status.Ready || job.status == Job.Status.Saved
@@ -28,6 +29,11 @@ object JobWords {
                 ?: resources.getQuantityString(R.plurals.job_books, books.size, books.size)
         val into = job.into
         return when {
+            job.cleanup != null ->
+                resources.getString(
+                    if (done) R.string.job_cleaned_up else R.string.job_cleaning_up,
+                    what,
+                )
             into != null ->
                 resources.getString(
                     if (done) R.string.job_converted else R.string.job_converting,
@@ -40,9 +46,9 @@ object JobWords {
     }
 
     /**
-     * How it's going: "Book 2 of 3 · 40% · 1 min left", "Ready to save · 412 KB", "Saving…",
-     * "Paused at 18 of 64 MB" and so on. A job waiting its turn starts [next], or waits behind
-     * another.
+     * How it's going: "Book 2 of 3 · 40% · 1 min left", for Clean up "Page 32 of 64 · 3 min left",
+     * "Ready to save · 412 KB", "Saving…", "Paused at 18 of 64 MB" and so on. A job waiting its
+     * turn starts [next], or waits behind another.
      */
     fun detail(job: Job, resources: Resources, next: Boolean = true): String =
         when (job.status) {
@@ -117,11 +123,20 @@ object JobWords {
 
     private fun running(job: Job, resources: Resources): String {
         val progress = job.progress
+        val pages = job.cleanup?.pages?.size
         val parts = buildList {
             if (job.books.size > 1) {
                 add(resources.getString(R.string.job_book_of, progress.book + 1, job.books.size))
             }
-            add(resources.getString(R.string.job_percent, (progress.fraction * PERCENT).toInt()))
+            if (pages != null) {
+                // The page it's on: the one after those done.
+                val page = ((progress.fraction * pages).toInt() + 1).coerceAtMost(pages)
+                add(resources.getString(R.string.job_page_of, page, pages))
+            } else {
+                add(
+                    resources.getString(R.string.job_percent, (progress.fraction * PERCENT).toInt())
+                )
+            }
             progress.secondsLeft?.let { seconds ->
                 val minutes = ((seconds + MINUTE - 1) / MINUTE).toInt()
                 add(

@@ -111,6 +111,7 @@ fun LibraryRoute(
     /** A server just added, whose books the library says it's finding, until it has. */
     addedServer: String? = null,
     onAnnounce: () -> Unit = {},
+    onCleanUp: (BookItem) -> Unit = {},
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -168,6 +169,11 @@ fun LibraryRoute(
             viewModel.keepOffline()
         },
         onFreeOffline = viewModel::freeOffline,
+        onCleanUp = {
+            // Choosing ends as Clean up opens, as it does once books are converted.
+            viewModel.clearSelection()
+            onCleanUp(it)
+        },
     )
 }
 
@@ -176,7 +182,7 @@ fun LibraryRoute(
  * notification, which Android asks about the first time.
  */
 @Composable
-private fun rememberAskToNotify(): () -> Unit {
+internal fun rememberAskToNotify(): () -> Unit {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     return remember(context, launcher) {
@@ -217,6 +223,7 @@ fun LibraryScreen(
     servers: ServerActions = ServerActions({}, {}, {}, {}, {}, {}),
     onKeepOffline: () -> Unit = {},
     onFreeOffline: () -> Unit = {},
+    onCleanUp: (BookItem) -> Unit = {},
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
     var acting by rememberSaveable { mutableStateOf(false) }
@@ -271,6 +278,9 @@ fun LibraryScreen(
                 onFreeOffline()
             },
             onDismiss = { acting = false },
+            cleanUp = state.cleanUp,
+            // Choosing ends as Clean up opens, which closes the sheet.
+            onCleanUp = onCleanUp,
         )
     }
 }

@@ -581,6 +581,9 @@
     <!-- Jobs: converting books, on their cards and in their notifications. -->
     <string name="job_converting">Converting %1$s to %2$s</string>
     <string name="job_converted">Converted %1$s to %2$s</string>
+    <string name="job_cleaning_up">Cleaning up %s</string>
+    <string name="job_cleaned_up">Cleaned up %s</string>
+    <string name="job_page_of">Page %1$d of %2$d</string>
     <string name="job_keeping">Downloading %s</string>
     <string name="job_kept">Kept offline: %s</string>
     <!-- "64 MB from NAS": how much a download fetches, and from which server. -->
@@ -662,6 +665,11 @@
 
     <!-- Saving what a job converted. -->
     <string name="save_title">Save the converted book</string>
+    <string name="save_title_cleaned">Save the cleaned-up file</string>
+    <plurals name="save_pages">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
     <string name="save_title_books">Save the converted books</string>
     <string name="save_book_line">%1$s · %2$s · %3$s</string>
     <string name="save_new_file">Save as a new file</string>
@@ -678,6 +686,8 @@
         <item quantity="one">Keeps your place in the book.</item>
         <item quantity="other">Keeps your place in each book.</item>
     </plurals>
+    <!-- Groups join this once there are groups. -->
+    <string name="save_keeps_cleaned">Keeps your place, bookmarks and highlights.</string>
     <string name="save">Save</string>
     <string name="save_discard">Discard</string>
     <string name="save_failed_taken">There\'s a file called that there already.</string>
@@ -720,9 +730,68 @@
         <item quantity="other">Remove the offline copies</item>
     </plurals>
     <string name="action_convert">Convert to %s</string>
+    <string name="action_clean_up">Clean up</string>
+    <string name="action_clean_up_detail">Straighten, crop and tidy its pages</string>
     <plurals name="action_convert_detail">
         <item quantity="one">%1$d %2$s book</item>
         <item quantity="other">%1$d %2$s books</item>
     </plurals>
     <string name="actions_none">Kendai can\'t do anything with these yet. For now it converts FB2 and Kindle books and PDFs to EPUB; more comes with the next updates.</string>
+    <!-- Clean up, as on the design's Clean up boards. -->
+    <string name="clean_up_title">Clean up</string>
+    <string name="clean_up_choose">Choose the fixes</string>
+    <string name="clean_up_close">Close</string>
+    <string name="clean_up_scanned_pdf">Scanned PDF</string>
+    <string name="clean_up_pages_heading">Pages</string>
+    <string name="fix_straighten">Straighten pages</string>
+    <string name="fix_crop">Crop borders</string>
+    <string name="fix_whiten">Whiten the paper</string>
+    <string name="fix_sharpen">Sharpen text</string>
+    <string name="fix_black_and_white">Black and white</string>
+    <string name="fix_drop_blank">Remove blank pages</string>
+    <string name="fix_split">Split two-page scans</string>
+    <string name="clean_up_pictures">Straightening, whitening, sharpening and black and white make each page a picture, so its text can\'t be searched or selected.</string>
+    <string name="clean_up_arrange">Turn, move or remove pages</string>
+    <plurals name="clean_up_all_pages">
+        <item quantity="one">The one page</item>
+        <item quantity="other">All %d</item>
+    </plurals>
+    <string name="clean_up_some_pages">%1$d of %2$d</string>
+    <string name="clean_up_nothing_changes">Nothing changes until you save.</string>
+    <string name="clean_up_preview">Preview</string>
+    <string name="clean_up_opening">Opening…</string>
+    <string name="clean_up_cant_open">Kendai can\'t clean this up: %s.</string>
+    <plurals name="clean_up_fixes">
+        <item quantity="one">%1$s · %2$d fix</item>
+        <item quantity="other">%1$s · %2$d fixes</item>
+    </plurals>
+    <string name="clean_up_before">Before</string>
+    <string name="clean_up_after">After</string>
+    <string name="clean_up_previous_page">Previous page</string>
+    <string name="clean_up_next_page">Next page</string>
+    <string name="clean_up_drag">Drag the divider to compare.</string>
+    <string name="clean_up_divider">Divider between before and after</string>
+    <string name="clean_up_page_picture">Page %d, as it is on the left and cleaned up on the right</string>
+    <string name="clean_up_blank">Blank, so it\'s left out</string>
+    <string name="clean_up_cant_draw">Kendai couldn\'t draw this page.</string>
+    <string name="clean_up_runs_as_job">Runs as a job, so you can keep reading.</string>
+    <plurals name="clean_up_start">
+        <item quantity="one">Clean up %d page</item>
+        <item quantity="other">Clean up %d pages</item>
+    </plurals>
+    <string name="clean_up_pages_title">Pages</string>
+    <plurals name="clean_up_pages_kept">
+        <item quantity="one">%1$d of %2$d page kept</item>
+        <item quantity="other">%1$d of %2$d pages kept</item>
+    </plurals>
+    <string name="clean_up_pages_hint">Tap pages to choose them, then turn, move or remove them.</string>
+    <string name="clean_up_page">Page %d</string>
+    <string name="clean_up_page_removed">Page %d, removed</string>
+    <string name="clean_up_removed">Removed</string>
+    <string name="clean_up_turn_left">Turn left</string>
+    <string name="clean_up_turn_right">Turn right</string>
+    <string name="clean_up_earlier">Earlier</string>
+    <string name="clean_up_later">Later</string>
+    <string name="clean_up_remove">Remove</string>
+    <string name="clean_up_put_back">Put back</string>
 </resources>

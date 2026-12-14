@@ -3,6 +3,11 @@ package io.github.frankgrobbelaar.kendai.ui
 import androidx.lifecycle.SavedStateHandle
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.cleanup.Cleaner
+import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
+import io.github.frankgrobbelaar.kendai.cleanup.Fixes
+import io.github.frankgrobbelaar.kendai.cleanup.Piece
+import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
@@ -68,7 +73,19 @@ class JobsViewModelTest {
     }
 
     private fun jobs(shelf: Shelf = Shelf { _, _, _ -> }) =
-        Jobs(scope, temporary.newFolder("jobs"), FakeConverter(), shelf = shelf, offline = offline)
+        Jobs(
+            scope,
+            temporary.newFolder("jobs"),
+            FakeConverter(),
+            shelf = shelf,
+            offline = offline,
+            // Cleans a book up by writing a line, keeping its pages as they were.
+            cleaner =
+                Cleaner { _, _, cleanup, to, _ ->
+                    to.writeText("Cleaned up")
+                    cleanup.pages.map { Piece(it.page) }
+                },
+        )
 
     /** A job for [books] converted, waiting to be saved. */
     private suspend fun Jobs.converted(vararg books: JobBook): Long {
@@ -98,6 +115,20 @@ class JobsViewModelTest {
                 .saving
         )
         assertTrue(File(books, "Kokoro, new.epub").isFile)
+    }
+
+    @Test
+    fun `a cleaned-up book's sheet names it as its original, cleaned up`() = runTest {
+        val jobs = jobs()
+        val scan = book("Manual.pdf")
+        val cleanup = Cleanup(Fixes(), List(3) { PlannedPage(it) })
+        val id = jobs.cleanUp(scan, cleanup, BookFormat.Pdf)
+        jobs.all.first { all -> all.any { it.id == id && it.status == Job.Status.Ready } }
+        val screen = JobsViewModel(jobs, SavedStateHandle())
+
+        screen.openSave(id)
+
+        assertEquals("Manual (clean).pdf", screen.state.first { it.saving != null }.saving?.name)
     }
 
     @Test
@@ -347,5 +378,30 @@ class JobsViewModelTest {
         val waiting = ready.copy(status = Job.Status.Queued)
         assertEquals("Starts next", JobWords.detail(waiting, resources))
         assertEquals("Waiting its turn", JobWords.detail(waiting, resources, next = false))
+    }
+
+    @Test
+    fun `a Clean up job says which page it's on`() {
+        val manual = JobBook("/b/Manual.pdf", "Manual", "m")
+        val cleanup = Cleanup(Fixes(), List(64) { PlannedPage(it) })
+        val running =
+            Job(
+                1,
+                BookFormat.Pdf,
+                listOf(manual),
+                Job.Status.Running,
+                progress = Progress(fraction = 0.5f, secondsLeft = 150),
+                cleanup = cleanup,
+            )
+        val ready =
+            running.copy(
+                status = Job.Status.Ready,
+                made = mapOf(manual.path to Made("/jobs/1/1.pdf", 2_400_000)),
+            )
+
+        assertEquals("Cleaning up Manual", JobWords.title(running, resources))
+        assertEquals("Page 33 of 64 · 3 min left", JobWords.detail(running, resources))
+        assertEquals("Cleaned up Manual", JobWords.title(ready, resources))
+        assertEquals("Ready to save · 2.4 MB", JobWords.detail(ready, resources))
     }
 }

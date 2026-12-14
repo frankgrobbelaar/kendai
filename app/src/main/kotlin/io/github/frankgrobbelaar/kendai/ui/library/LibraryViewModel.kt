@@ -79,6 +79,8 @@ data class LibraryUiState(
     val chosen: List<BookItem> = emptyList(),
     /** What the chosen books can be converted into, and which of them can. */
     val conversions: List<Conversion> = emptyList(),
+    /** The book chosen, if it's the only one and Clean up can mend it. */
+    val cleanUp: BookItem? = null,
     /** What Keep offline can do with the chosen books on servers. */
     val offline: OfflineChoice = OfflineChoice(),
     /** Whether Home offers to add a server: there's none yet, and the offer wasn't turned down. */
@@ -613,12 +615,20 @@ internal fun LibraryUiState.choosing(
                     Conversion(it, books, books.map { it.format }.distinct().singleOrNull())
                 }
             }
+    // Clean up mends one PDF or comic at a time, on the device: a server's is left for later.
+    val cleanUp =
+        chosen.singleOrNull()?.takeIf { serverIdOf(it.path) == null && it.format in CLEANED_UP }
     return copy(
         selected = chosen.mapTo(mutableSetOf()) { it.path },
         chosen = chosen,
         conversions = conversions,
+        cleanUp = cleanUp,
     )
 }
+
+/** The formats Clean up mends: PDFs, and comics, whatever their archive. */
+private val CLEANED_UP =
+    setOf(BookFormat.Pdf, BookFormat.Cbz, BookFormat.Cbr, BookFormat.Cb7, BookFormat.Cbt)
 
 /**
  * What Keep offline can do with the chosen books on servers: [keep] those not kept or on their way

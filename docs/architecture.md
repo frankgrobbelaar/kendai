@@ -859,8 +859,8 @@ screen goes to the library. The folder view's tab and way down are the library s
 so back goes up a folder before it leaves. A long press on a book starts choosing books, held in the
 library's view model; while choosing, Back stops choosing first. The actions sheet offers what suits
 the books chosen: Keep offline for those on servers that aren't kept or on their way yet, a job for
-each server; Remove the offline copy for those kept, at once, as the server keeps the book; and
-converting.
+each server; Remove the offline copy for those kept, at once, as the server keeps the book;
+converting; and Clean up, for one PDF or comic on the device, which opens over the library.
 
 The keyboard resizes the window rather than panning it (`adjustResize`), so a screen with a text
 field makes room for it: the server forms pad for the keyboard, and the reader's search keeps to the
@@ -1494,6 +1494,17 @@ language data from its repository on GitHub when the user asks for a language, a
   and never more than 5,000 pixels a side or 9 megapixels, for the memory a page's planes take. A
   comic's pictures are decoded as they are, up to the reader's 8 megapixels, and taken as 10 inches
   tall. The fixes' sizes, such as a speck's, go by the resolution.
+- **The screen** (`ui/cleanup/`), as on the design's Clean up boards, opens the book's pages itself
+  and draws one at a time. It starts with the fixes a book like it needs: a scan's are all but
+  black and white and splitting; a PDF with text on its first eight pages only leaves out blank
+  pages, as the fixes that draw its pages again make them pictures, which it says once one's on; a
+  comic only crops and leaves out blank pages. Turn, move or remove pages shows the pages small:
+  those tapped are turned, moved a place together, removed or put back, a page removed staying
+  where it was, dimmed. The preview draws any page kept about 1,600 pixels long, before and after,
+  either side of a divider dragged across it (a slider to TalkBack), with what the crop cuts away
+  dimmed and the line it splits along marked. What's chosen outlives Android closing kendai
+  behind it. Clean up starts the job and closes; the job counts pages, and its save sheet names a
+  new file as the original, with "(clean)" after it.
 - **Writing** (`BookCleaner`) goes page by page, in the order chosen, each turned as chosen first.
   Pages are looked at about 1,600 pixels long to crop, split or leave out; if every page would be
   left out as blank, the job stops, saying so.

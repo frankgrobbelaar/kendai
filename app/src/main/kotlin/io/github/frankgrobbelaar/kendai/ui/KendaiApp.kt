@@ -47,6 +47,8 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.frankgrobbelaar.kendai.appContainer
 import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.ui.cleanup.CleanUpBook
+import io.github.frankgrobbelaar.kendai.ui.cleanup.CleanUpRoute
 import io.github.frankgrobbelaar.kendai.ui.folders.ChooseFoldersRoute
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobsRoute
 import io.github.frankgrobbelaar.kendai.ui.jobs.jobsToSeeTo
@@ -333,7 +335,13 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
                 onEditServer = crossings.onEditServer,
                 addedServer = crossings.addedServer(),
                 onAnnounce = crossings.onAnnounce,
+                onCleanUp = {
+                    history.open(CleanUpBook(it.fingerprint, it.path, it.title), from = LibraryHome)
+                },
             )
+        }
+        entry<CleanUpBook>(keyIn) { book ->
+            CleanUpRoute(book = book, onClose = { history.leave(book) })
         }
         entry<ReadBook>(keyIn) { book ->
             ReaderRoute(

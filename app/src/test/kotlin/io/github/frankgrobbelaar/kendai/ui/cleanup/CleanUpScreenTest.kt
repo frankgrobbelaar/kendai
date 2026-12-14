@@ -1,0 +1,112 @@
+package io.github.frankgrobbelaar.kendai.ui.cleanup
+
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import io.github.frankgrobbelaar.kendai.cleanup.Fixes
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w360dp-h780dp")
+class CleanUpScreenTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val asked = mutableListOf<String>()
+    private val actions =
+        CleanUpActions(
+            setFixes = { asked += "fixes $it" },
+            showPages = { asked += "pages" },
+            showPreview = { asked += "preview" },
+            back = { asked += "back" },
+            toggle = { asked += "toggle $it" },
+            turn = { asked += "turn $it" },
+            move = { asked += "move $it" },
+            remove = { asked += "remove" },
+            putBack = { asked += "put back" },
+            preview = { asked += "preview $it" },
+            start = { asked += "start" },
+            thumbnail = { null },
+        )
+
+    /** The design's router manual: a scan of 64 pages, 18 MB, in Download. */
+    private val manual =
+        CleanUpUiState(
+            title = "Router manual",
+            format = BookFormat.Pdf,
+            size = 18_000_000,
+            folder = "Download",
+            count = 64,
+            fixes = Fixes.forScans,
+            pages = List(64) { PageChoice(it) }.toImmutableList(),
+        )
+
+    private fun show(state: CleanUpUiState) {
+        compose.setContent {
+            KendaiTheme {
+                CleanUpScreen(state = state, actions = actions, onClose = { asked += "close" })
+            }
+        }
+    }
+
+    @Test
+    fun `the book says what it is, and each fix is a switch`() {
+        show(manual)
+
+        compose.onNodeWithText("Scanned PDF · 64 pages · 18 MB · Download").assertExists()
+        compose.onNodeWithText("Black and white").performClick()
+        compose.onNodeWithText("Turn, move or remove pages").performClick()
+        compose.onNodeWithText("Preview").performClick()
+        compose.onNodeWithContentDescription("Close").performClick()
+
+        val fixes = Fixes.forScans.copy(blackAndWhite = true)
+        assertEquals(listOf("fixes $fixes", "pages", "preview", "close"), asked)
+        // A scan has no text to lose.
+        compose.onNodeWithText(PICTURES, substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a PDF with text is told the fixes that make its pages pictures`() {
+        show(manual.copy(hasText = true))
+
+        compose.onNodeWithText(PICTURES, substring = true).assertExists()
+    }
+
+    @Test
+    fun `the pages chosen are turned, moved or removed`() {
+        show(manual.copy(step = CleanUpStep.Pages, chosen = persistentSetOf(3)))
+
+        compose.onNodeWithText("64 of 64 pages kept").assertExists()
+        compose.onNodeWithContentDescription("Page 2").performClick()
+        compose.onNodeWithText("Turn right").performClick()
+        compose.onNodeWithText("Earlier").performClick()
+        compose.onNodeWithText("Remove").performClick()
+
+        assertEquals(listOf("toggle 1", "turn 1", "move -1", "remove"), asked)
+    }
+
+    @Test
+    fun `the preview goes through the pages kept, and starts the job`() {
+        show(manual.copy(step = CleanUpStep.Preview, preview = PreviewPage(at = 0, page = 0)))
+
+        compose.onNodeWithText("Router manual · 5 fixes").assertExists()
+        compose.onNodeWithText("Page 1 of 64").assertExists()
+        compose.onNodeWithContentDescription("Next page").performClick()
+        compose.onNodeWithText("Clean up 64 pages").performClick()
+
+        assertEquals(listOf("preview 1", "start"), asked)
+    }
+
+    private companion object {
+        const val PICTURES = "make each page a picture"
+    }
+}

@@ -21,6 +21,7 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.legere.pdfiumandroid.PdfDocument
 import io.legere.pdfiumandroid.PdfiumCore
 import io.legere.pdfiumandroid.api.PdfPasswordException
+import io.legere.pdfiumandroid.core.unlocked.PdfiumCoreU
 import java.io.File
 import java.io.IOException
 import kotlin.math.abs
@@ -79,6 +80,9 @@ internal interface PdfPages : PageSource {
 
     /** The PDF's outline, as the reader shows it. */
     fun outline(): List<OutlineEntry>
+
+    /** Whether any of its first pages has text, rather than only a picture of a page. */
+    suspend fun hasText(): Boolean
 }
 
 /** A PDF's pages, drawn through PDFium on white, as paper is. */
@@ -97,6 +101,18 @@ private constructor(
     private val scanned: List<Float?> by lazy { scannedResolutions(file, count) }
 
     override fun outline(): List<OutlineEntry> = pdfOutlineOf(file, count)
+
+    override suspend fun hasText(): Boolean =
+        withContext(Dispatchers.IO) {
+            // PdfiumAndroidKt doesn't take PDFium's turn for reading text, so this takes it.
+            PdfiumCoreU.lock.withLockBlocking {
+                (0 until minOf(count, TEXT_PAGES)).any { index ->
+                    document.openPage(index)?.use { page ->
+                        page.openTextPage().use { it.textPageCountChars() > 0 }
+                    } == true
+                }
+            }
+        }
 
     override suspend fun draw(index: Int, longest: Int?): DrawnPage =
         withContext(Dispatchers.IO) {
@@ -120,7 +136,7 @@ private constructor(
         }
 
     override suspend fun thumbnail(index: Int, longest: Int): Bitmap =
-        draw(index, longest).picture.toBitmap()
+        withContext(Dispatchers.IO) { draw(index, longest).picture.toBitmap() }
 
     override suspend fun close() = withContext(Dispatchers.IO) { document.close() }
 
@@ -207,6 +223,9 @@ private constructor(
 
         private const val POINTS = 72f
 
+        /** How many pages are looked through for text. */
+        private const val TEXT_PAGES = 8
+
         /** The resolution a page is drawn at to be saved when the scan doesn't say. */
         private const val SAVED_DPI = 300f
         private const val LEAST_DPI = 150f
@@ -236,22 +255,25 @@ internal class ComicPageSource(private val archive: ComicArchive) : PageSource {
     /** Picture [index]'s extension, lowercase, as its name has it. */
     fun extension(index: Int): String = archive.pictures[index].substringAfterLast('.').lowercase()
 
-    override suspend fun draw(index: Int, longest: Int?): DrawnPage {
-        val side = longest ?: Int.MAX_VALUE / 2
-        val bitmap =
-            Pictures.whole(bytes(index), side, side)
-                ?: throw ConvertException(ConvertFailure.Damaged)
-        try {
-            // A comic doesn't say how big its pages are on paper; most are about 10 inches tall.
-            return DrawnPage(bitmap.toPicture(), maxOf(bitmap.width, bitmap.height) / COMIC_INCHES)
-        } finally {
-            bitmap.recycle()
+    override suspend fun draw(index: Int, longest: Int?): DrawnPage =
+        withContext(Dispatchers.IO) {
+            val side = longest ?: Int.MAX_VALUE / 2
+            val bitmap =
+                Pictures.whole(bytes(index), side, side)
+                    ?: throw ConvertException(ConvertFailure.Damaged)
+            try {
+                // A comic doesn't say how big its pages are on paper; most are about 10 inches.
+                DrawnPage(bitmap.toPicture(), maxOf(bitmap.width, bitmap.height) / COMIC_INCHES)
+            } finally {
+                bitmap.recycle()
+            }
         }
-    }
 
     override suspend fun thumbnail(index: Int, longest: Int): Bitmap =
-        Pictures.whole(bytes(index), longest, longest)
-            ?: throw ConvertException(ConvertFailure.Damaged)
+        withContext(Dispatchers.IO) {
+            Pictures.whole(bytes(index), longest, longest)
+                ?: throw ConvertException(ConvertFailure.Damaged)
+        }
 
     override suspend fun close() = archive.close()
 

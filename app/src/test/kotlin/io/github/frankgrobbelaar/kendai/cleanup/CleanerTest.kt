@@ -212,9 +212,15 @@ class CleanerTest {
     }
 }
 
-/** A PDF's pages as these pictures, drawn at [dpi], for cleaning up without PDFium. */
-internal class FakePdfPages(private val pages: List<Plane>, private val dpi: Float = 100f) :
-    PdfPages {
+/**
+ * A PDF's pages as these pictures, drawn at [dpi], for cleaning up without PDFium, with [text] or
+ * only pictures of pages.
+ */
+internal class FakePdfPages(
+    private val pages: List<Plane>,
+    private val dpi: Float = 100f,
+    private val text: Boolean = false,
+) : PdfPages {
     override val count = pages.size
     override val rightToLeft = false
     override val title = "Scans"
@@ -232,6 +238,8 @@ internal class FakePdfPages(private val pages: List<Plane>, private val dpi: Flo
 
     override suspend fun thumbnail(index: Int, longest: Int): Bitmap =
         draw(index, longest).picture.toBitmap()
+
+    override suspend fun hasText() = text
 
     override suspend fun close() = Unit
 }

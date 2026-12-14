@@ -1,0 +1,325 @@
+package io.github.frankgrobbelaar.kendai.ui.cleanup
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.cleanup.Fixes
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.ui.jobs.JobWords
+import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.kit.Overline
+import io.github.frankgrobbelaar.kendai.ui.kit.ruleAbove
+import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
+import io.github.frankgrobbelaar.kendai.ui.library.rememberAskToNotify
+import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
+import io.github.frankgrobbelaar.kendai.ui.settings.LinkSetting
+import io.github.frankgrobbelaar.kendai.ui.settings.SwitchSetting
+import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
+
+/**
+ * Clean up for [book], as on the design's Clean up boards, until its job starts, when it closes.
+ * Back goes back a step, then [onClose]s.
+ */
+@Composable
+internal fun CleanUpRoute(
+    book: CleanUpBook,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: CleanUpViewModel = viewModel(factory = CleanUpViewModel.factory(book)),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val closing by rememberUpdatedState(onClose)
+    LaunchedEffect(state.started) { if (state.started) closing() }
+    BackHandler(enabled = state.step != CleanUpStep.Fixes, onBack = viewModel::back)
+    val notifying = rememberAskToNotify()
+    val actions =
+        remember(viewModel, notifying) {
+            CleanUpActions(
+                setFixes = viewModel::setFixes,
+                showPages = viewModel::showPages,
+                showPreview = viewModel::showPreview,
+                back = viewModel::back,
+                toggle = viewModel::toggle,
+                turn = viewModel::turnChosen,
+                move = viewModel::moveChosen,
+                remove = viewModel::removeChosen,
+                putBack = viewModel::putBackChosen,
+                preview = viewModel::preview,
+                start = {
+                    // A job says how it's going in a notification, which Android asks about.
+                    notifying()
+                    viewModel.start()
+                },
+                thumbnail = viewModel::thumbnail,
+            )
+        }
+    CleanUpScreen(state = state, actions = actions, onClose = onClose, modifier = modifier)
+}
+
+/** Clean up at the step it's at: the fixes, the pages, or the preview. */
+@Composable
+internal fun CleanUpScreen(
+    state: CleanUpUiState,
+    actions: CleanUpActions,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (state.step) {
+        CleanUpStep.Fixes -> FixesStep(state, actions, onClose, modifier)
+        CleanUpStep.Pages -> PagesStep(state, actions, modifier)
+        CleanUpStep.Preview -> PreviewStep(state, actions, modifier)
+    }
+}
+
+/**
+ * Choosing the fixes, as on the design's Choose the fixes board: the book, each fix a switch, the
+ * pages to turn, move or remove, and on to the preview. Text recognition and shrinking come later.
+ */
+@Composable
+private fun FixesStep(
+    state: CleanUpUiState,
+    actions: CleanUpActions,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize()) {
+        KendaiTopBar(
+            title = stringResource(R.string.clean_up_title),
+            subtitle = stringResource(R.string.clean_up_choose),
+            onBack = onClose,
+            backIcon = KendaiIcons.Close,
+            backDescription = stringResource(R.string.clean_up_close),
+        )
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            BookLine(state, actions.thumbnail, Modifier.padding(horizontal = 20.dp))
+            val failure = state.failure
+            if (failure != null) {
+                val why = stringResource(JobWords.failureWords(failure))
+                Text(
+                    text =
+                        stringResource(
+                            R.string.clean_up_cant_open,
+                            why.replaceFirstChar { it.lowercase() },
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(20.dp),
+                )
+            } else {
+                FixSwitches(state, actions.setFixes)
+                LinkSetting(
+                    label = stringResource(R.string.clean_up_arrange),
+                    value = keptLabel(state),
+                    onClick = actions.showPages,
+                )
+            }
+        }
+        Footer(
+            note = stringResource(R.string.clean_up_nothing_changes),
+            action = stringResource(R.string.clean_up_preview),
+            enabled = state.open && state.kept > 0,
+            onClick = actions.showPreview,
+        )
+    }
+}
+
+/** A switch for each fix, under Pages, and what drawing a PDF's pages again does to its text. */
+@Composable
+private fun FixSwitches(
+    state: CleanUpUiState,
+    onFixes: (Fixes) -> Unit,
+    modifier: Modifier = Modifier,
+) =
+    Column(modifier) {
+        val fixes = state.fixes
+        Overline(
+            text = stringResource(R.string.clean_up_pages_heading),
+            modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 2.dp),
+        )
+        val switches =
+            listOf(
+                R.string.fix_straighten to fixes.straighten,
+                R.string.fix_crop to fixes.crop,
+                R.string.fix_whiten to fixes.whiten,
+                R.string.fix_sharpen to fixes.sharpen,
+                R.string.fix_black_and_white to fixes.blackAndWhite,
+                R.string.fix_drop_blank to fixes.dropBlank,
+                R.string.fix_split to fixes.split,
+            )
+        switches.forEach { (label, on) ->
+            SwitchSetting(
+                label = stringResource(label),
+                checked = on,
+                onChange = { onFixes(fixes.with(label, it)) },
+            )
+        }
+        if (state.hasText && fixes.redraws) {
+            Text(
+                text = stringResource(R.string.clean_up_pictures),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+        }
+    }
+
+/** These fixes, with the one whose switch is called [label] turned [on] or off. */
+private fun Fixes.with(label: Int, on: Boolean): Fixes =
+    when (label) {
+        R.string.fix_straighten -> copy(straighten = on)
+        R.string.fix_crop -> copy(crop = on)
+        R.string.fix_whiten -> copy(whiten = on)
+        R.string.fix_sharpen -> copy(sharpen = on)
+        R.string.fix_black_and_white -> copy(blackAndWhite = on)
+        R.string.fix_drop_blank -> copy(dropBlank = on)
+        else -> copy(split = on)
+    }
+
+/** "All 64", or "62 of 64": the pages kept. */
+@Composable
+private fun keptLabel(state: CleanUpUiState): String? =
+    when {
+        !state.open -> null
+        state.kept == state.count ->
+            pluralStringResource(R.plurals.clean_up_all_pages, state.count, state.count)
+        else -> stringResource(R.string.clean_up_some_pages, state.kept, state.count)
+    }
+
+/**
+ * The book: its first page, from its [thumbnail]s, as its cover; its title; and "Scanned PDF · 64
+ * pages · 18 MB · Download".
+ */
+@Composable
+private fun BookLine(
+    state: CleanUpUiState,
+    thumbnail: suspend (page: Int) -> ImageBitmap?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val cover by
+        produceState<ImageBitmap?>(null, state.open, thumbnail) {
+            if (state.open) value = thumbnail(0)
+        }
+    Row(
+        modifier =
+            modifier.fillMaxWidth().heightIn(min = 70.dp).ruleUnder().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(width = 36.dp, height = 54.dp)
+                .clip(WashiCorners.Cover)
+                .background(colors.surfaceContainerLowest)
+                .border(1.dp, colors.outlineVariant, WashiCorners.Cover)
+        ) {
+            cover?.let {
+                Image(
+                    bitmap = it,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = state.title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = metaOf(state),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** "Scanned PDF · 64 pages · 18 MB · Download", once the book's open. */
+@Composable
+private fun metaOf(state: CleanUpUiState): String {
+    if (state.failure != null) return state.format?.label.orEmpty()
+    if (!state.open) return stringResource(R.string.clean_up_opening)
+    val kind =
+        when {
+            state.format == BookFormat.Pdf && !state.hasText ->
+                stringResource(R.string.clean_up_scanned_pdf)
+            else -> state.format?.label.orEmpty()
+        }
+    val pages = pluralStringResource(R.plurals.save_pages, state.count, state.count)
+    return listOf(kind, pages, sizeLabel(state.size), state.folder)
+        .filter { it.isNotEmpty() }
+        .joinToString(" · ")
+}
+
+/** The foot of a step: a [note], and the one thing to do there, its [action]. */
+@Composable
+internal fun Footer(
+    note: String,
+    action: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .ruleAbove()
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = note,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        InkButton(
+            text = action,
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}

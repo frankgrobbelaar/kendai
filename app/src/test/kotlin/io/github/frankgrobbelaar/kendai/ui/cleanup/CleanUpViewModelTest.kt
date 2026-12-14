@@ -1,0 +1,158 @@
+package io.github.frankgrobbelaar.kendai.ui.cleanup
+
+import androidx.lifecycle.SavedStateHandle
+import io.github.frankgrobbelaar.kendai.MainDispatcherRule
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.cleanup.Cleaner
+import io.github.frankgrobbelaar.kendai.cleanup.FakePdfPages
+import io.github.frankgrobbelaar.kendai.cleanup.Fixes
+import io.github.frankgrobbelaar.kendai.cleanup.PageSource
+import io.github.frankgrobbelaar.kendai.cleanup.Pages
+import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
+import io.github.frankgrobbelaar.kendai.convert.ConvertException
+import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
+import io.github.frankgrobbelaar.kendai.jobs.Jobs
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CleanUpViewModelTest {
+    @get:Rule val main = MainDispatcherRule()
+    @get:Rule val temporary = TemporaryFolder()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val jobs by lazy {
+        Jobs(
+            scope,
+            temporary.newFolder("jobs"),
+            FakeConverter(),
+            shelf = { _, _, _ -> },
+            offline =
+                FetchedBooks(
+                    temporary.newFolder("offline"),
+                    DeviceFileSystem(),
+                    allocate = { _, _ -> },
+                ),
+            // The job waits, as only what it's given is checked.
+            cleaner = Cleaner { _, _, _, _, _ -> awaitCancellation() },
+        )
+    }
+    private val book by lazy {
+        val file = File(temporary.root, "Manual.pdf").apply { writeText("A scan") }
+        CleanUpBook("fingerprint", file.path, "Manual")
+    }
+
+    /** A scan's three pages: words, a blank page, and words again. */
+    private val scan = FakePdfPages(listOf(Pages.text(), Pages.blank(), Pages.text(seed = 2)))
+
+    @After
+    fun stop() {
+        scope.cancel()
+    }
+
+    private fun viewModel(pages: PageSource = scan, saved: SavedStateHandle = SavedStateHandle()) =
+        CleanUpViewModel(book, jobs, openPages = { _, _ -> pages }, appScope = scope, saved = saved)
+
+    @Test
+    fun `a scan starts with a scan's fixes and all its pages, and a PDF with text without`() =
+        runTest {
+            val opened = viewModel().state.first { it.open }
+            val withText = viewModel(FakePdfPages(listOf(Pages.text()), text = true))
+
+            assertEquals(3, opened.count)
+            assertEquals(Fixes.forScans, opened.fixes)
+            assertEquals(List(3) { PageChoice(it) }, opened.pages)
+            assertEquals(Fixes.forText, withText.state.first { it.open }.fixes)
+        }
+
+    @Test
+    fun `pages chosen are turned, moved together and removed, and put back`() = runTest {
+        val screen = viewModel(FakePdfPages(List(4) { Pages.text(seed = it) }))
+        screen.state.first { it.open }
+
+        screen.toggle(1)
+        screen.toggle(2)
+        screen.turnChosen(-1)
+        screen.moveChosen(-1)
+        screen.moveChosen(-1)
+        screen.removeChosen()
+
+        val moved =
+            listOf(PageChoice(1, 3, true), PageChoice(2, 3, true), PageChoice(0), PageChoice(3))
+        assertEquals(moved, screen.state.value.pages)
+        assertEquals(2, screen.state.value.kept)
+        screen.putBackChosen()
+        assertEquals(4, screen.state.value.kept)
+    }
+
+    @Test
+    fun `the preview shows a page before and after, and the job starts as chosen`() = runTest {
+        val screen = viewModel()
+        screen.state.first { it.open }
+
+        screen.showPreview()
+        val first = screen.state.first { it.preview?.after != null }.preview
+        screen.preview(1)
+        val blank = screen.state.first { it.preview?.at == 1 && it.preview.after != null }.preview
+        screen.start()
+
+        assertEquals(0, first?.page)
+        assertFalse(first?.blank == true)
+        assertTrue(blank?.blank == true)
+        screen.state.first { it.started }
+        val job = jobs.all.first { it.isNotEmpty() }.single()
+        assertEquals(List(3) { PlannedPage(it) }, job.cleanup?.pages)
+        assertEquals(Fixes.forScans, job.cleanup?.fixes)
+        assertEquals(BookFormat.Pdf, job.into)
+    }
+
+    @Test
+    fun `what was chosen comes back after Android closes kendai behind it`() = runTest {
+        val saved = SavedStateHandle()
+        val before = viewModel(saved = saved)
+        before.state.first { it.open }
+        before.setFixes(Fixes(blackAndWhite = true))
+        before.toggle(2)
+        before.turnChosen(1)
+        before.removeChosen()
+
+        val after = viewModel(saved = saved).state.first { it.open }
+
+        assertEquals(Fixes(blackAndWhite = true), after.fixes)
+        assertEquals(PageChoice(2, turns = 1, removed = true), after.pages[2])
+    }
+
+    @Test
+    fun `a book that can't be opened says why`() = runTest {
+        val locked =
+            CleanUpViewModel(
+                book,
+                jobs,
+                openPages = { _, _ -> throw ConvertException(ConvertFailure.Password) },
+                appScope = scope,
+                saved = SavedStateHandle(),
+            )
+
+        assertEquals(ConvertFailure.Password, locked.state.first { it.failure != null }.failure)
+    }
+}
