@@ -104,10 +104,11 @@ data class PreviewPage(
 
 /**
  * Cleaning up a book: its [title] and [format], [size] bytes in its [folder]; its [count] pages
- * once it's open, whether it [hasText] and is read [rightToLeft]; or why it can't be cleaned up.
- * The [fixes] and [pages] chosen, the pages [chosen] on the pages step, the [step] it's at and the
- * page it previews; what looking at the pages found of those it's [looked] at, as the job will, and
- * whether it's still [looking]. Once the job's [started], the screen goes.
+ * once it's open, whether it [hasText], is [protectedFromChanges] by a password and is read
+ * [rightToLeft]; or why it can't be cleaned up. The [fixes] and [pages] chosen, the pages [chosen]
+ * on the pages step, the [step] it's at and the page it previews; what looking at the pages found
+ * of those it's [looked] at, as the job will, and whether it's still [looking]. Once the job's
+ * [started], the screen goes.
  */
 @Immutable
 data class CleanUpUiState(
@@ -117,6 +118,7 @@ data class CleanUpUiState(
     val folder: String = "",
     val count: Int = 0,
     val hasText: Boolean = false,
+    val protectedFromChanges: Boolean = false,
     val rightToLeft: Boolean = false,
     val failure: ConvertFailure? = null,
     val fixes: Fixes = Fixes(),
@@ -257,6 +259,7 @@ internal class CleanUpViewModel(
         opened.complete(pages)
         val rightToLeft = chosenRightToLeft() ?: pages.rightToLeft
         val text = (pages as? PdfPages)?.hasText() == true
+        val protected = (pages as? PdfPages)?.protectedFromChanges() == true
         val (size, folder) = withContext(Dispatchers.IO) { file.length() to file.parentFile?.name }
         val restored = restore(pages.count)
         _state.update {
@@ -265,6 +268,7 @@ internal class CleanUpViewModel(
                 folder = folder.orEmpty(),
                 count = pages.count,
                 hasText = text,
+                protectedFromChanges = protected,
                 rightToLeft = rightToLeft,
                 fixes = restored?.fixes ?: fixesFor(format, text),
                 pages =

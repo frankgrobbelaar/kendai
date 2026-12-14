@@ -76,6 +76,13 @@ class CleanUpScreenTest {
     }
 
     @Test
+    fun `a PDF protected from changes is told its copy won't be`() {
+        show(manual.copy(protectedFromChanges = true))
+
+        compose.onNodeWithText("A password protects this PDF", substring = true).assertExists()
+    }
+
+    @Test
     fun `splitting says which half comes first`() {
         show(manual.copy(fixes = Fixes.forScans.copy(split = true), rightToLeft = true))
 

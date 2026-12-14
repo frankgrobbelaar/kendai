@@ -104,6 +104,14 @@ class CleanUpViewModelTest {
         }
 
     @Test
+    fun `a PDF a password protects from changes says so`() = runTest {
+        val protected = FakePdfPages(listOf(Pages.text()), protected = true)
+
+        assertTrue(viewModel(protected).state.first { it.open }.protectedFromChanges)
+        assertFalse(viewModel().state.first { it.open }.protectedFromChanges)
+    }
+
+    @Test
     fun `pages chosen are turned, moved together and removed, and put back`() = runTest {
         val screen = viewModel(FakePdfPages(List(4) { Pages.text(seed = it) }))
         screen.state.first { it.open }

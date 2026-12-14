@@ -195,15 +195,19 @@ private fun FixSwitches(
                     },
             )
         }
-        if (state.hasText && fixes.redraws) {
-            Text(
-                text = stringResource(R.string.clean_up_pictures),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
-        }
+        if (state.hasText && fixes.redraws) Note(stringResource(R.string.clean_up_pictures))
+        if (state.protectedFromChanges) Note(stringResource(R.string.clean_up_unprotected))
     }
+
+/** Something the fixes chosen do that the reader should know before they start. */
+@Composable
+private fun Note(text: String, modifier: Modifier = Modifier) =
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+    )
 
 /** These fixes, with the one whose switch is called [label] turned [on] or off. */
 private fun Fixes.with(label: Int, on: Boolean): Fixes =

@@ -8,6 +8,8 @@ import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDPageLabelRange
 import com.tom_roush.pdfbox.pdmodel.common.PDPageLabels
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionGoTo
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
@@ -25,10 +27,12 @@ import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -248,6 +252,27 @@ class CleanPdfTest {
                 page = pages[i]
             }
         }
+    }
+
+    @Test
+    fun `a PDF a password only protects from changes says so, and is kept without it`() {
+        val source = File(folder.root, "protected.pdf")
+        PDDocument().use { document ->
+            document.addPage(PDPage(PDRectangle(400f, 300f)))
+            val policy =
+                StandardProtectionPolicy(
+                    "owner",
+                    "",
+                    AccessPermission().apply { setCanModify(false) },
+                )
+            document.protect(policy.apply { encryptionKeyLength = 128 })
+            document.save(source)
+        }
+
+        PdfRearranger.rearrange(source, listOf(KeptPage(0)), to, folder.newFolder())
+
+        assertTrue(PdfPageSource.protectedFromChanges(source, folder.newFolder()))
+        assertFalse(PdfPageSource.protectedFromChanges(to, folder.newFolder()))
     }
 
     @Test

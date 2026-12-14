@@ -57,9 +57,9 @@ internal interface PageSource {
 
     companion object {
         /**
-         * Opens [file], a PDF or a comic in [format], keeping what a comic's archive needs in
-         * [cache], to draw pages as big as they're saved with no more than [mostPixels] each.
-         * Throws a [ConvertException] saying why it can't be opened.
+         * Opens [file], a PDF or a comic in [format], keeping what a comic's archive or PDFBox
+         * needs meanwhile in [cache], to draw pages as big as they're saved with no more than
+         * [mostPixels] each. Throws a [ConvertException] saying why it can't be opened.
          */
         suspend fun open(
             file: File,
@@ -70,7 +70,7 @@ internal interface PageSource {
             withContext(Dispatchers.IO) {
                 if (!file.isFile) throw ConvertException(ConvertFailure.Missing)
                 try {
-                    if (format == BookFormat.Pdf) PdfPageSource.open(file, mostPixels)
+                    if (format == BookFormat.Pdf) PdfPageSource.open(file, mostPixels, cache)
                     else ComicPageSource(ComicArchives.open(file, cache) { true }, mostPixels)
                 } catch (e: ConvertException) {
                     throw e
@@ -89,16 +89,23 @@ internal interface PdfPages : PageSource {
     /** The PDF's outline, as the reader shows it. */
     fun outline(): List<OutlineEntry>
 
-    /** Whether any of its first pages has text, rather than only a picture of a page. */
+    /** Whether any of its pages has text, rather than only a picture of a page. */
     suspend fun hasText(): Boolean
+
+    /** Whether a password protects it from changes, which a cleaned-up copy can't keep. */
+    suspend fun protectedFromChanges(): Boolean
 }
 
-/** A PDF's pages, drawn through PDFium on white, as paper is, with no more than [mostPixels]. */
+/**
+ * A PDF's pages, drawn through PDFium on white, as paper is, with no more than [mostPixels]; what
+ * PDFBox reads of it has its scratch files in [scratch].
+ */
 internal class PdfPageSource
 private constructor(
     private val file: File,
     private val document: PdfDocument,
     private val mostPixels: Int,
+    private val scratch: File,
 ) : PdfPages {
     override val count: Int = document.getPageCount()
     override val rightToLeft = false
@@ -107,15 +114,17 @@ private constructor(
     override val author: String? = meta.author
 
     /** Each page's resolution as scanned, read with PDFBox on first need; null where not known. */
-    private val scanned: List<Float?> by lazy { scannedResolutions(file, count) }
+    private val scanned: List<Float?> by lazy { scannedResolutions(file, count, scratch) }
 
     override fun outline(): List<OutlineEntry> = pdfOutlineOf(file, count)
 
     override suspend fun hasText(): Boolean =
         withContext(Dispatchers.IO) {
-            // PdfiumAndroidKt doesn't take PDFium's turn for reading text, so this takes it.
+            // PdfiumAndroidKt doesn't take PDFium's turn for reading text, so this takes it. A
+            // scan's pages are each one picture, quick to look through, and the first page with
+            // text ends it.
             PdfiumCoreU.lock.withLockBlocking {
-                (0 until minOf(count, TEXT_PAGES)).any { index ->
+                (0 until count).any { index ->
                     document.openPage(index)?.use { page ->
                         page.openTextPage().use { it.textPageCountChars() > 0 }
                     } == true
@@ -130,7 +139,8 @@ private constructor(
                 val shape = shapeOf(it.getPageWidthPoint(), it.getPageHeightPoint())
                 val dpi =
                     if (longest != null) longest * POINTS / maxOf(shape.first, shape.second)
-                    else fittedDpi(scanned[index] ?: SAVED_DPI, shape, mostPixels)
+                    // PDFBox may count the pages differently, mending a damaged PDF its own way.
+                    else fittedDpi(scanned.getOrNull(index) ?: SAVED_DPI, shape, mostPixels)
                 val width = (shape.first * dpi / POINTS).roundToInt().coerceAtLeast(1)
                 val height = (shape.second * dpi / POINTS).roundToInt().coerceAtLeast(1)
                 val bitmap = createBitmap(width, height)
@@ -147,18 +157,24 @@ private constructor(
     override suspend fun thumbnail(index: Int, longest: Int): Bitmap =
         withContext(Dispatchers.IO) { draw(index, longest).picture.toBitmap() }
 
+    override suspend fun protectedFromChanges(): Boolean =
+        withContext(Dispatchers.IO) { protectedFromChanges(file, scratch) }
+
     override suspend fun close() = withContext(Dispatchers.IO) { document.close() }
 
     companion object {
-        /** Opens [file]; a PDF locked with a password says so, and one without pages is damaged. */
-        fun open(file: File, mostPixels: Int): PdfPageSource {
+        /**
+         * Opens [file], with PDFBox's scratch files in [scratch]; a PDF locked with a password says
+         * so, and one without pages is damaged.
+         */
+        fun open(file: File, mostPixels: Int, scratch: File): PdfPageSource {
             val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             var document: PdfDocument? = null
             var source: PdfPageSource? = null
             try {
                 document = PdfiumCore().newDocument(descriptor)
                 if (document.getPageCount() == 0) throw ConvertException(ConvertFailure.Damaged)
-                source = PdfPageSource(file, document, mostPixels)
+                source = PdfPageSource(file, document, mostPixels, scratch)
                 return source
             } catch (e: PdfPasswordException) {
                 throw ConvertException(ConvertFailure.Password, e)
@@ -182,12 +198,25 @@ private constructor(
         }
 
         /**
-         * The resolution each of [file]'s [count] pages was scanned at, as the picture filling it
-         * says, kept to what's worth saving; null for a page that isn't one picture.
+         * Whether [file], which opens without a password, is protected from changes by one, as
+         * PDFBox reads it, with its scratch files in [scratch]; a PDF PDFBox can't read says no, as
+         * Clean up can't keep anything of it.
          */
-        private fun scannedResolutions(file: File, count: Int): List<Float?> =
+        internal fun protectedFromChanges(file: File, scratch: File): Boolean =
             try {
-                PDDocument.load(file, MemoryUsageSetting.setupTempFileOnly()).use { document ->
+                PDDocument.load(file, scratchMemory(scratch)).use { it.isEncrypted }
+            } catch (_: IOException) {
+                false
+            }
+
+        /**
+         * The resolution each of [file]'s [count] pages was scanned at, as the picture filling it
+         * says, kept to what's worth saving; null for a page that isn't one picture. PDFBox's
+         * scratch files go in [scratch].
+         */
+        private fun scannedResolutions(file: File, count: Int, scratch: File): List<Float?> =
+            try {
+                PDDocument.load(file, scratchMemory(scratch)).use { document ->
                     document.pages.map(::scannedResolutionOf)
                 }
             } catch (_: IOException) {
@@ -197,6 +226,10 @@ private constructor(
                 // Likewise: PDFBox throws these too at what it can't make sense of.
                 List(count) { null }
             }
+
+        /** PDFBox's memory for a PDF: files in [scratch], where there's room for the job. */
+        private fun scratchMemory(scratch: File) =
+            MemoryUsageSetting.setupTempFileOnly().setTempDir(scratch)
 
         private fun scannedResolutionOf(page: PDPage): Float? {
             val box = page.cropBox
@@ -230,9 +263,6 @@ private constructor(
         }
 
         private const val POINTS = 72f
-
-        /** How many pages are looked through for text. */
-        private const val TEXT_PAGES = 8
 
         /** The resolution a page is drawn at to be saved when the scan doesn't say. */
         private const val SAVED_DPI = 300f

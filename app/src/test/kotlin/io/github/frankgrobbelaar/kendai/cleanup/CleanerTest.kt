@@ -289,6 +289,7 @@ internal class FakePdfPages(
     private val pages: List<Plane>,
     private val dpi: Float = 100f,
     private val text: Boolean = false,
+    private val protected: Boolean = false,
 ) : PdfPages {
     override val count = pages.size
     override val rightToLeft = false
@@ -309,6 +310,8 @@ internal class FakePdfPages(
         draw(index, longest).picture.toBitmap()
 
     override suspend fun hasText() = text
+
+    override suspend fun protectedFromChanges() = protected
 
     override suspend fun close() = Unit
 }
