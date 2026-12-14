@@ -1500,8 +1500,10 @@ language data from its repository on GitHub when the user asks for a language, a
     a dark page or a pale wash makes it white. A blank page is light, its middle level 140 or more,
     and darker than its paper, below 215 or 25 levels below paper that isn't white, so pencil
     counts, only in the scanner's borders, outside the box the crop keeps, in marks covering less
-    than 0.01% of it, as a page number alone does, and in specks no more than 1.2 mm across
-    covering less than 0.1% of it, as dust does.
+    than 0.01% of it, as a page number alone does, and in dust covering less than 0.5% of it. Dust
+    is a blob no more than 3 mm across, as two specks touching are once scanning blurs them, lying
+    alone or in a pair. Three or more blobs each within a millimetre of the next are letters, in a
+    word or a line, however small, and count as marks, as bigger blobs do.
   - *Split two-page scans*: a page more than 1.15 times as wide as it's tall splits at the clearest
     column near its middle, or at the middle where ink runs across, as a drawing over two pages
     does. Each half is straightened and cropped on its own, and they go right to left in a book

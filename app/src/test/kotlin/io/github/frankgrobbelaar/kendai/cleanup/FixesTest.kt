@@ -102,14 +102,14 @@ class FixesTest {
     fun `a page with nothing but a page number on it is blank, one with a line isn't`() {
         val numbered = Pages.blank()
         Pages.fill(numbered, 290, 760, 294, 768, 30)
-        assertTrue(Blobs.blank(Blobs.of(numbered, 128), 600, 800, speck = 3))
+        assertTrue(Blobs.blank(Blobs.of(numbered, 128), 600, 800, dust = 3, near = 3))
         val line = Pages.blank()
         Pages.fill(line, 100, 400, 500, 412, 30)
-        assertFalse(Blobs.blank(Blobs.of(line, 128), 600, 800, speck = 3))
+        assertFalse(Blobs.blank(Blobs.of(line, 128), 600, 800, dust = 3, near = 3))
     }
 
     @Test
-    fun `dust doesn't keep a page from being blank, but a page of tiny print isn't`() {
+    fun `dust doesn't keep a page from being blank, but tiny print does, a page or a line of it`() {
         val dusty = Pages.blank()
         for (i in 0 until 40) Pages.fill(
             dusty,
@@ -119,8 +119,8 @@ class FixesTest {
             102 + i * 15,
             0,
         )
-        assertTrue(Blobs.blank(Blobs.of(dusty, 128), 600, 800, speck = 3))
-        // Print so small its letters are each the size of a speck still covers too much to be dust.
+        assertTrue(Blobs.blank(Blobs.of(dusty, 128), 600, 800, dust = 3, near = 3))
+        // Print so small its letters are each the size of a speck lies in lines, as dust doesn't.
         val tiny = Pages.blank()
         for (y in 100 until 700 step 8) for (x in 100 until 500 step 4) Pages.fill(
             tiny,
@@ -130,7 +130,11 @@ class FixesTest {
             y + 3,
             0,
         )
-        assertFalse(Blobs.blank(Blobs.of(tiny, 128), 600, 800, speck = 3))
+        assertFalse(Blobs.blank(Blobs.of(tiny, 128), 600, 800, dust = 3, near = 3))
+        // A line of it covers less than dust can, but still isn't.
+        val footnote = Pages.blank()
+        for (x in 100 until 500 step 4) Pages.fill(footnote, x, 700, x + 2, 703, 0)
+        assertFalse(Blobs.blank(Blobs.of(footnote, 128), 600, 800, dust = 3, near = 3))
     }
 
     @Test
@@ -191,12 +195,12 @@ class FixesTest {
         val empty = Blobs.of(Pages.blank(), darkerThan = 128)
         assertTrue(empty.isEmpty())
         assertNull(Blobs.contentOf(empty, 600, 800, speck = 3))
-        assertTrue(Blobs.blank(empty, 600, 800, speck = 3))
+        assertTrue(Blobs.blank(empty, 600, 800, dust = 3, near = 3))
         val worded = Pages.blank()
         Pages.fill(worded, 200, 300, 260, 312, 30)
         val word = Blobs.of(worded, darkerThan = 128)
         assertEquals(PixelBox(200, 300, 260, 312), Blobs.contentOf(word, 600, 800, speck = 3))
-        assertFalse(Blobs.blank(word, 600, 800, speck = 3))
+        assertFalse(Blobs.blank(word, 600, 800, dust = 3, near = 3))
     }
 
     @Test

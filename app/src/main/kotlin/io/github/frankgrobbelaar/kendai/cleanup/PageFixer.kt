@@ -116,7 +116,15 @@ internal class PageFixer(private val fixes: Fixes) {
      */
     private inner class Small(val light: Plane, val white: Plane, val ink: Int, val dpi: Float) {
         /** How many pixels across a speck of dust is at most, at most a millimetre or so. */
-        private val speck = (SPECK_MM * dpi / MM_PER_INCH).roundToInt().coerceAtLeast(LEAST_SPECK)
+        private val speck = pixels(SPECK_MM).coerceAtLeast(LEAST_SPECK)
+
+        /** How many pixels across dust is at most, as scanning blurs it, for a page to be blank. */
+        private val dust = pixels(DUST_MM).coerceAtLeast(LEAST_SPECK)
+
+        /** How many pixels apart letters in a word, or words in small print, are at most. */
+        private val near = pixels(NEAR_MM).coerceAtLeast(1)
+
+        private fun pixels(mm: Float): Int = (mm * dpi / MM_PER_INCH).roundToInt()
 
         /** The [part] of the page, which is its [half] or the whole of it, as it will be kept. */
         fun lookAt(part: Share, half: Half?): PiecePlan {
@@ -203,9 +211,9 @@ internal class PageFixer(private val fixes: Fixes) {
 
         /**
          * Whether [plain], the part as it looks, level, is blank: it's light, as paper is, and it's
-         * darker than its paper, even a little, as pencil is, only in specks, borders, or outside
-         * the box it [keeps], which the crop would cut away. It's judged as it looks, not whitened,
-         * as whitening a dark page or a pale wash makes it white.
+         * darker than its paper, even a little, as pencil is, only in dust, borders, or outside the
+         * box it [keeps], which the crop would cut away. It's judged as it looks, not whitened, as
+         * whitening a dark page or a pale wash makes it white.
          */
         private fun blank(plain: Plane, keeps: Share, bandX: Int, bandY: Int): Boolean {
             val paper = percentile(plain.histogram(), HALF)
@@ -218,7 +226,7 @@ internal class PageFixer(private val fixes: Fixes) {
                         it.bottom >= box.top &&
                         it.top < box.bottom
                 }
-            return Blobs.blank(marks, plain.width, plain.height, speck)
+            return Blobs.blank(marks, plain.width, plain.height, dust, near)
         }
     }
 
@@ -402,6 +410,15 @@ internal class PageFixer(private val fixes: Fixes) {
         const val SPECK_MM = 1.2f
         const val MM_PER_INCH = 25.4f
         const val LEAST_SPECK = 2
+
+        /**
+         * How many millimetres across dust is at most, for a page to be blank: two specks touching,
+         * blurred as scanning blurs them. A letter can be smaller, but lies in a word.
+         */
+        const val DUST_MM = 3f
+
+        /** How far apart letters in a word, or words in a line of small print, are at most. */
+        const val NEAR_MM = 1f
 
         /** On white paper, anything darker than this is a mark, if only a pale one. */
         const val CONTENT = 215

@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,23 +44,36 @@ class PageFixerTest {
     }
 
     @Test
-    fun `a blank scan with dust, a shadow at its spine and the scanner's edges is blank`() {
-        val page = Pages.blank(paper = 235)
-        // The spine's shadow, darkest at the left edge.
-        for (y in 0 until page.height) {
-            for (x in 0 until 40) page[x, y] = page[x, y] - 90 * (40 - x) / 40
+    fun `a blank scan is blank, however dusty, with the scanner's edges and a shadow at its spine`() {
+        // A page drawn to be looked at, as lightly and as heavily dusty as a scanner leaves one,
+        // the specks blurred as scanning does, and a two-page spread, drawn smaller.
+        val a4 = Pages.A4_LOOK_DPI
+        assertTrue(blank(Pages.scanned(Pages.a4(), a4, specks = 25), a4))
+        assertTrue(blank(Pages.scanned(Pages.a4(), a4, specks = 140, shadowMm = 15f), a4))
+        val spread = Pages.SPREAD_LOOK_DPI
+        assertTrue(blank(Pages.scanned(Pages.spread(), spread, specks = 280, seed = 2), spread))
+    }
+
+    @Test
+    fun `small print isn't blank, a line or a page of it, even with letters no bigger than dust`() {
+        val dpi = Pages.A4_LOOK_DPI
+        // A line of 7 pt type, a book's last, under its narrow shadow.
+        val line = Pages.a4()
+        Pages.Print(7f, dpi).line(line, 160, 820, listOf(3, 3, 2, 4, 3))
+        assertFalse(blank(Pages.scanned(line, dpi, specks = 25, shadowMm = 15f), dpi))
+        // A page of 5 pt type, as a book's notes can be.
+        val notes = Pages.a4()
+        val tiny = Pages.Print(5f, dpi)
+        val random = Random(3)
+        for (row in 0 until 40) {
+            val words = List(16) { random.nextInt(2, 8) }
+            tiny.line(notes, 140, 200 + row * tiny.leading, words)
         }
-        // The scanner's dark lid along the top and the right.
-        Pages.fill(page, 0, 0, page.width, 28, 15)
-        Pages.fill(page, page.width - 25, 0, page.width, page.height, 15)
-        // Dust, a millimetre across or less, more of it than a page number's worth.
-        for (i in 0 until 30) {
-            val size = 2 + i % 2
-            val x = 80 + i * 15
-            val y = 60 + i * 23
-            Pages.fill(page, x, y, x + size, y + size, 20)
-        }
-        assertTrue(look(Picture(listOf(page))).blank)
+        assertFalse(blank(Pages.scanned(notes, dpi, specks = 25), dpi))
+        // A heading in spaced small capitals, each letter alone and no bigger than dust.
+        val heading = Pages.a4()
+        Pages.Print(7f, dpi, apart = 4, rising = false).line(heading, 480, 700, listOf(4, 3))
+        assertFalse(blank(Pages.scanned(heading, dpi, specks = 25), dpi))
     }
 
     @Test
@@ -131,6 +145,10 @@ class PageFixerTest {
 
     private fun look(page: Picture) =
         PageFixer(Fixes()).look(page, DPI, rightToLeft = false).single()
+
+    /** Whether [page], drawn at [dpi], is found blank. */
+    private fun blank(page: Plane, dpi: Float) =
+        PageFixer(Fixes()).look(Picture(listOf(page)), dpi, rightToLeft = false).single().blank
 
     @Test
     fun `a two-page scan splits into its halves, in reading order`() {

@@ -209,14 +209,46 @@ internal object Blobs {
 
     /**
      * Whether a page [width] by [height] with [blobs] is blank: leaving out its borders, its marks
-     * more than [speck] pixels across cover almost none of it, as a page number alone does, and its
-     * specks little of it, as dust does.
+     * cover almost none of it, as a page number alone does, and its dust little of it. Dust is a
+     * blob no more than [dust] pixels across lying alone or in a pair, as specks are strewn; three
+     * or more blobs each within [near] pixels of the next are letters, in a word or a line, however
+     * small, and count as marks, as bigger blobs do.
      */
-    fun blank(blobs: List<Blob>, width: Int, height: Int, speck: Int): Boolean {
-        val (marks, specks) = blobs.filterNot { it.border }.partition { it.extent > speck }
+    fun blank(blobs: List<Blob>, width: Int, height: Int, dust: Int, near: Int): Boolean {
+        val own = blobs.filterNot { it.border }
+        val inWords = inWords(own, near)
+        var marks = 0L
+        var specks = 0L
+        own.forEachIndexed { i, blob ->
+            if (blob.extent > dust || inWords[i]) marks += blob.area else specks += blob.area
+        }
         val area = width.toLong() * height
-        return marks.sumOf { it.area.toLong() } < area * BLANK &&
-            specks.sumOf { it.area.toLong() } < area * DUST
+        return marks < area * BLANK && specks < area * DUST
+    }
+
+    /**
+     * Which of [blobs] lie in a cluster of [WORD] or more, each within [near] pixels of the next,
+     * across and down, as letters lie in words and lines and specks seldom do.
+     */
+    private fun inWords(blobs: List<Blob>, near: Int): BooleanArray {
+        val sets = UnionFind()
+        repeat(blobs.size) { sets.add() }
+        // Taken from left to right, a blob need only be compared with those starting near its end.
+        val order = blobs.indices.sortedBy { blobs[it].left }
+        for (at in order.indices) {
+            val blob = blobs[order[at]]
+            var next = at + 1
+            while (next < order.size && blobs[order[next]].left - blob.right - 1 <= near) {
+                val other = blobs[order[next]]
+                if (maxOf(blob.top, other.top) - minOf(blob.bottom, other.bottom) - 1 <= near) {
+                    sets.join(order[at] + 1, order[next] + 1)
+                }
+                next++
+            }
+        }
+        val sizes = IntArray(blobs.size + 1)
+        for (i in blobs.indices) sizes[sets.find(i + 1)]++
+        return BooleanArray(blobs.size) { sizes[sets.find(it + 1)] >= WORD }
     }
 
     /**
@@ -295,8 +327,11 @@ private const val BORDER_LIKE = 0.9f
 /** How much of a page its marks cover at most for it to be blank: a page number's worth. */
 private const val BLANK = 0.0001f
 
-/** How much of a page its specks cover at most for it to be blank: dust, not tiny print. */
-private const val DUST = 0.001f
+/** How much of a page its dust covers at most for it to be blank: a dusty scan's. */
+private const val DUST = 0.005f
+
+/** How many blobs together are letters in a word, at least: two specks of dust can lie close. */
+private const val WORD = 3
 
 /** How far from either side a gutter can be, as a share of the page's width. */
 private const val GUTTER_FROM = 0.38f

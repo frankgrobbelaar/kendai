@@ -182,6 +182,8 @@ pages, are a grid of the pages with a bar of tools under it.
   - Grey pages are written as colour JPEGs at quality 85, which can make a PDF drawn again bigger
     than it was. Polish.
   - PDFBox needs about three times a PDF's size free while it writes one. Polish.
+  - A blank scanned page whose spine shadow runs wider than the edge band, 8% of the page, is
+    kept. Polish.
 - **Undo** after removing a library folder, with the Kit's snackbar, when Manage books brings Undo
   in iteration 10. Adding the folder again brings its books back meanwhile.
 - **E-ink, the rest of the way:** Material's own motion (the sheets rising, pull to refresh)
