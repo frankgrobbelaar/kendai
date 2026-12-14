@@ -179,8 +179,6 @@ a grid of the pages with a bar of tools under it.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
   - A comic's ComicInfo.xml is written back as UTF-8, whatever encoding it declares. Polish.
-  - Grey pages are written as colour JPEGs at quality 85, which can make a PDF drawn again bigger
-    than it was. Polish.
   - PDFBox needs about three times a PDF's size free while it writes one. Polish.
   - A blank scanned page whose spine shadow runs wider than the edge band, 8% of the page, is
     kept. Polish.

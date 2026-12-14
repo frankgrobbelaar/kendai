@@ -5,6 +5,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Clean up: Shrink.
+
+- A page Clean up draws again in grey is saved as a grey picture, and one in black and white is
+  compressed as faxes are, so both take less room.
+
 ## 0.17.0 - 2026-12-14
 
 Clean up, for scans and comics.

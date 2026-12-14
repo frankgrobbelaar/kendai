@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.tom_roush.pdfbox.cos.COSArray
 import com.tom_roush.pdfbox.cos.COSDictionary
 import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.filter.FilterFactory
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
@@ -23,24 +24,25 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
-import java.util.zip.Deflater
-import java.util.zip.DeflaterOutputStream
 
 /**
  * A cleaned-up PDF, written with PDFBox, its pages drawn again: each a picture as big as the page
- * was on paper, a JPEG for a page in colour or grey and a page of bits, compressed losslessly, for
- * one in black and white. Images go to a scratch file in [scratch] as they're added.
+ * was on paper, a JPEG at [quality] for a page in colour, a JPEG of one grey component for a page
+ * in grey, and a page of bits compressed as faxes are, CCITT Group 4, for one in black and white.
+ * Images go to a scratch file in [scratch] as they're added.
  */
-internal class PdfPagesWriter(scratch: File) : Closeable {
+internal class PdfPagesWriter(scratch: File, private val quality: Int = JPEG_QUALITY) : Closeable {
     private val document = PDDocument(MemoryUsageSetting.setupTempFileOnly().setTempDir(scratch))
     private val pages = mutableListOf<PDPage>()
 
     /** Adds [page], drawn at [dpi], as the next page. */
     fun add(page: Cleaned, dpi: Float) {
+        val picture = page.picture
         val image =
-            when (page) {
-                is Cleaned.Bilevel -> bitsOf(page.picture.planes[0])
-                is Cleaned.Toned -> JPEGFactory.createFromByteArray(document, jpegOf(page.picture))
+            when {
+                page is Cleaned.Bilevel -> faxOf(picture.planes[0])
+                picture.grey -> greyOf(picture.planes[0])
+                else -> JPEGFactory.createFromByteArray(document, jpegOf(picture))
             }
         val width = page.picture.width * POINTS / dpi
         val height = page.picture.height * POINTS / dpi
@@ -86,34 +88,64 @@ internal class PdfPagesWriter(scratch: File) : Closeable {
         val bitmap = picture.toBitmap()
         try {
             return ByteArrayOutputStream()
-                .also { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+                .also { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
                 .toByteArray()
         } finally {
             bitmap.recycle()
         }
     }
 
-    /** [plane], black and white, as a picture of one bit a pixel, 1 for white, deflated. */
-    private fun bitsOf(plane: Plane): PDImageXObject {
+    /** [plane] as a JPEG of one grey component, which PDFBox's own JPEGs can't be. */
+    private fun greyOf(plane: Plane): PDImageXObject =
+        PDImageXObject(
+            document,
+            ByteArrayInputStream(Jpeg.grey(plane, quality)),
+            COSName.DCT_DECODE,
+            plane.width,
+            plane.height,
+            BYTE_BITS,
+            PDDeviceGray.INSTANCE,
+        )
+
+    /**
+     * [plane], black and white, as a picture of one bit a pixel compressed as faxes are, CCITT
+     * Group 4, with PDFBox's own encoder, given the bits rather than the bitmap its CCITTFactory
+     * takes, which it reads wrongly on Android.
+     */
+    private fun faxOf(plane: Plane): PDImageXObject {
         val rowBytes = (plane.width + BYTE_BITS - 1) / BYTE_BITS
         val bits = ByteArray(rowBytes * plane.height)
         for (y in 0 until plane.height) {
             for (x in 0 until plane.width) {
-                if (plane[x, y] >= LEVELS / 2) {
+                // The encoder takes 1 for black.
+                if (plane[x, y] < LEVELS / 2) {
                     val at = y * rowBytes + x / BYTE_BITS
                     bits[at] = (bits[at].toInt() or (HIGH_BIT ushr (x % BYTE_BITS))).toByte()
                 }
             }
         }
-        return PDImageXObject(
-            document,
-            ByteArrayInputStream(deflated(bits)),
-            COSName.FLATE_DECODE,
-            plane.width,
-            plane.height,
-            1,
-            PDDeviceGray.INSTANCE,
-        )
+        val parameters =
+            COSDictionary().apply {
+                setInt(COSName.COLUMNS, plane.width)
+                setInt(COSName.ROWS, plane.height)
+            }
+        val fax = ByteArrayOutputStream()
+        FilterFactory.INSTANCE.getFilter(COSName.CCITTFAX_DECODE)
+            .encode(ByteArrayInputStream(bits), fax, parameters, 0)
+        val image =
+            PDImageXObject(
+                document,
+                ByteArrayInputStream(fax.toByteArray()),
+                COSName.CCITTFAX_DECODE,
+                plane.width,
+                plane.height,
+                1,
+                PDDeviceGray.INSTANCE,
+            )
+        // Group 4: coded in two dimensions throughout, as K < 0 says.
+        parameters.setInt(COSName.K, -1)
+        image.cosObject.setItem(COSName.DECODE_PARMS, parameters)
+        return image
     }
 
     private companion object {
@@ -223,18 +255,6 @@ internal fun shownToPdf(shown: Share, box: UserBox, rotation: Int): UserBox {
         right = box.left + across.second * width,
         top = box.top - down.first * height,
     )
-}
-
-/** [bytes], deflated as a PDF's Flate filter expects. */
-private fun deflated(bytes: ByteArray): ByteArray {
-    val deflater = Deflater(Deflater.BEST_COMPRESSION)
-    try {
-        val out = ByteArrayOutputStream()
-        DeflaterOutputStream(out, deflater).use { it.write(bytes) }
-        return out.toByteArray()
-    } finally {
-        deflater.end()
-    }
 }
 
 private const val FULL = 360

@@ -10,6 +10,8 @@ import com.tom_roush.pdfbox.pdmodel.common.PDPageLabels
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionGoTo
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
@@ -69,7 +71,7 @@ class CleanPdfTest {
     }
 
     @Test
-    fun `a black and white page keeps each of its pixels, a bit each`() {
+    fun `a black and white page keeps each of its pixels, compressed as faxes are`() {
         val page = Plane(10, 2).apply { levels.fill(WHITE.toByte()) }
         page[0, 0] = 0
         page[9, 1] = 0
@@ -79,9 +81,50 @@ class CleanPdfTest {
         }
 
         PDDocument.load(to).use { document ->
-            val bits = imageOn(document.getPage(0)).cosObject.createInputStream().readBytes()
-            // Rows of two bytes, the bits past the row's end left 0; 0 is black.
-            assertEquals(listOf(0x7F, 0xC0, 0xFF, 0x80), bits.map { it.toInt() and 0xFF })
+            val image = imageOn(document.getPage(0))
+            assertEquals(COSName.CCITTFAX_DECODE, image.cosObject.getItem(COSName.FILTER))
+            val black = blackOf(image.image.toPicture().luminance())
+            assertEquals(listOf(0 to 0, 9 to 1), black)
+        }
+    }
+
+    @Test
+    fun `a black and white page is written compactly`() {
+        // An A4 page of text at 150 dpi, black and white.
+        val page = Pages.text(1240, 1754, ink = 0, paper = WHITE)
+        PdfPagesWriter(folder.newFolder()).use { writer ->
+            writer.add(Cleaned.Bilevel(Picture(listOf(page))), dpi = 150f)
+            writer.save(to)
+        }
+
+        PDDocument.load(to).use { document ->
+            val image = imageOn(document.getPage(0))
+            val packed = (1240 + 7) / 8 * 1754
+            val size = image.cosObject.length
+            assertTrue("$size bytes", size < packed / 20)
+            assertEquals(blackOf(page), blackOf(image.image.toPicture().luminance()))
+        }
+    }
+
+    @Test
+    fun `a grey page is written grey, and a colour one in colour`() {
+        val grey = Pages.text(300, 400)
+        val colour =
+            Picture(listOf(Pages.text(300, 400), Pages.blank(300, 400), Pages.blank(300, 400)))
+        PdfPagesWriter(folder.newFolder()).use { writer ->
+            writer.add(Cleaned.Toned(Picture(listOf(grey))), dpi = 100f)
+            writer.add(Cleaned.Toned(colour), dpi = 100f)
+            writer.save(to)
+        }
+
+        PDDocument.load(to).use { document ->
+            val (greyImage, colourImage) = document.pages.map(::imageOn)
+            assertEquals(COSName.DCT_DECODE, greyImage.cosObject.getItem(COSName.FILTER))
+            assertEquals(PDDeviceGray.INSTANCE, greyImage.colorSpace)
+            assertEquals(8, greyImage.bitsPerComponent)
+            val decoded = greyImage.image.toPicture().luminance()
+            assertEquals(300 to 400, decoded.width to decoded.height)
+            assertEquals(PDDeviceRGB.INSTANCE, colourImage.colorSpace)
         }
     }
 
@@ -308,6 +351,12 @@ class CleanPdfTest {
         }
         return file
     }
+
+    /** Where [plane]'s black pixels are. */
+    private fun blackOf(plane: Plane): List<Pair<Int, Int>> =
+        (0 until plane.height).flatMap { y ->
+            (0 until plane.width).filter { x -> plane[x, y] < LEVELS / 2 }.map { x -> x to y }
+        }
 
     private fun imageOn(page: PDPage): PDImageXObject =
         page.resources.xObjectNames.single().let { page.resources.getXObject(it) as PDImageXObject }
