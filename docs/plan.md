@@ -26,7 +26,7 @@ lands on `main`:
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
-| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink built, not yet released |
+| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0 |
 | 15 | Polish | Accessibility, performance, and the small things | |
 
 Releases come early, at iteration 5, so kendai can go onto a tablet or an e-ink reader for testing
@@ -118,7 +118,7 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
 2. **Shrink:** oversized scans recompressed at a sensible resolution. Built: pages drawn again at
    no more than 300 dpi, grey pages as grey JPEGs and black and white as CCITT Group 4; a PDF's
    oversized pictures shrunk in place where nothing draws its pages again; a comic's pages kept to
-   2,400 pixels across; no page or picture saved bigger; see
+   2,400 pixels across; no page or picture saved bigger; in 0.18.0; see
    [architecture.md](architecture.md#clean-up).
 3. **Recognise text:** Tesseract adds an invisible text layer to a scan, so search, selection,
    highlights and read-aloud work on it. A language's data comes from the tesseract-ocr repository

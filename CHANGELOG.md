@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.18.0 - 2026-12-14
+
 Clean up: Shrink.
 
 - Shrink, under Text and size in Clean up, saves a book's oversized pages smaller. It starts on
