@@ -26,7 +26,7 @@ lands on `main`:
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
-| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0 |
+| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0 |
 | 15 | Polish | Accessibility, performance, and the small things | |
 
 Releases come early, at iteration 5, so kendai can go onto a tablet or an e-ink reader for testing
@@ -123,8 +123,8 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
 3. **Recognise text:** Tesseract adds an invisible text layer to a scan, so search, selection,
    highlights and read-aloud work on it. A language's data comes from the tesseract-ocr repository
    on GitHub only when the user picks it, saying how big it is and how far it's got, and stays in
-   kendai's own files until it's removed in Settings › Text recognition. Built, for the next
-   release: Tesseract 5.5 from tesseract4android, for three ABIs; 25 of tessdata_fast's models,
+   kendai's own files until it's removed in Settings › Text recognition. Done in 0.19.0:
+   Tesseract 5.5 from tesseract4android, for three ABIs; 25 of tessdata_fast's models,
    each pinned to one commit with its size and SHA-256; the layer in Tesseract's glyphless font,
    checked against PDFium's reading; the job reading each page as it's drawn, at up to 400 dpi, or
    300 with Shrink or kept as it is, paused or cancelled partway through one; and the switch in

@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.19.0 - 2026-12-14
+
 Clean up: Recognise text.
 
 - Recognise text, under Text and size in Clean up, above Shrink, makes a scan's text searchable:

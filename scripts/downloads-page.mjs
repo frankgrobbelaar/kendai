@@ -259,9 +259,10 @@ ${hero(latest, repository)}
     <li>Opens text guides, such as games' walkthroughs, in a reader of their own, with their maps and tables lined up as their authors drew them.</li>
     <li>Reads books, PDFs and guides aloud in your device's voices, keeps bookmarks, and searches every book with text. EPUB, FB2 and Kindle books, PDFs and documents take highlights and notes, and words can be looked up in your device's dictionary.</li>
     <li>Cleans up scanned PDFs and comics: straightens and crops their pages, whitens the paper, sharpens the text, leaves out blank pages and splits two-page scans, with a look at any page before and after, and shrinks oversized scans, PDFs and comics, keeping a PDF's text.</li>
+    <li>Recognises the text in scanned PDFs, in any of 25 languages downloaded from GitHub when you ask, so you can search, select, highlight and listen to them.</li>
     <li>Opens every book where you left it, saved as you read, even after a book is moved or renamed.</li>
     <li>Works on phones, tablets and e-ink readers, with an e-ink mode in black and white that turns pages instead of scrolling.</li>
-    <li>No sign-in, no accounts, no ads and no tracking: besides your own servers, it talks only to GitHub, to look for a new version, and you can turn that off.</li>
+    <li>No sign-in, no accounts, no ads and no tracking: besides your own servers, it talks only to GitHub: to look for a new version, which you can turn off, and to download a language for text recognition when you ask.</li>
   </ul>
 </section>
 ${whatsNew}
