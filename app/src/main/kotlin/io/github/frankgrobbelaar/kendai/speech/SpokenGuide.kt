@@ -113,8 +113,15 @@ internal class SpokenGuide(
     /** Where the part after the one being read is read ahead ([Parts]). */
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** The part being read ahead, if one is. */
-    @Volatile private var readingAhead: Job? = null
+    /**
+     * Held as a turn starts ([newTurn]) and as a part starts to be read ahead ([Parts]), which the
+     * speech reader does on a thread of its own: so a part isn't read ahead for a turn that's over,
+     * nor left reading as it starts.
+     */
+    private val turning = Any()
+
+    /** The part being read ahead, if one is ([turning]). */
+    private var readingAhead: Job? = null
 
     val publication =
         Publication(
@@ -163,8 +170,10 @@ internal class SpokenGuide(
      * more ([sentenceOn]), even one being found now, and a part read ahead for it isn't any more.
      */
     fun newTurn() {
-        turn++
-        readingAhead?.cancel()
+        synchronized(turning) {
+            turn++
+            readingAhead?.cancel()
+        }
     }
 
     /** Where the speech reader starts to read [sentence], in this turn. */
@@ -298,7 +307,7 @@ internal class SpokenGuide(
         private val readIn = from?.turn ?: NO_TURN
 
         /** The last part read ahead ([readAhead]). */
-        @Volatile private var readAheadTo = -1
+        private var readAheadTo = -1
 
         /** Whether reading a part ahead failed, leaving the rest to the speech reader. */
         @Volatile private var readingAheadFailed = false
@@ -344,11 +353,13 @@ internal class SpokenGuide(
          * part ahead fails.
          */
         private fun readAhead(part: Int) {
-            val unread = part in readAheadTo + 1 until parts.size
-            if (!unread || readIn != turn || readingAheadFailed) return
-            readAheadTo = part
-            readingAhead?.cancel()
-            readingAhead = background.launch(failedReadingAhead) { sentencesOf(part) }
+            synchronized(turning) {
+                val unread = part in readAheadTo + 1 until parts.size
+                if (!unread || readIn != turn || readingAheadFailed) return
+                readAheadTo = part
+                readingAhead?.cancel()
+                readingAhead = background.launch(failedReadingAhead) { sentencesOf(part) }
+            }
         }
 
         // The guide is the reader's to close.

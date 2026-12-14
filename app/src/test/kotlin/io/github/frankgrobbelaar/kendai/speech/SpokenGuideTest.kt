@@ -6,6 +6,8 @@ import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -345,6 +347,9 @@ class SpokenGuideTest : SpokenGuideHarness() {
                     var let = false
                     try {
                         held.await()
+                        // If this comes to wait only once held is let go, await() doesn't stop it,
+                        // but reading on would, at its next chance, as here.
+                        currentCoroutineContext().ensureActive()
                         let = true
                     } finally {
                         readOn.complete(let)
