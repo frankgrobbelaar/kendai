@@ -154,7 +154,7 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
  * Why [source] wasn't converted or cleaned up, as [e] says; one nobody foresaw is noted down under
  * [tag].
  */
-internal fun failureOf(e: Exception, source: File, tag: String): ConvertException {
+internal fun failureOf(e: Throwable, source: File, tag: String): ConvertException {
     val why =
         when {
             e is ConvertException -> e.why

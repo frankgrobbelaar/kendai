@@ -17,6 +17,7 @@ import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -91,6 +92,28 @@ class CleanerTest {
             assertEquals(432f, first.cropBox.width, 0.01f)
         }
     }
+
+    @Test
+    fun `a book Clean up trips over in a way nobody foresaw is damaged, and one too big says so`() =
+        runTest {
+            val source = File(folder.root, "Scan.pdf").apply { writeText("A scan") }
+            val cleanup = Cleanup(Fixes(), pages = listOf(PlannedPage(0)))
+            suspend fun failureFrom(trouble: Throwable): ConvertFailure? {
+                val pages =
+                    object : PdfPages by FakePdfPages(listOf(Pages.text())) {
+                        override suspend fun draw(index: Int, longest: Int?): DrawnPage =
+                            throw trouble
+                    }
+                val cleaner = BookCleaner { _, _, _ -> pages }
+                val to = File(folder.newFolder(), "clean.pdf")
+                val failure = runCatching { cleaner.clean(source, BookFormat.Pdf, cleanup, to) {} }
+                assertFalse(to.exists())
+                return (failure.exceptionOrNull() as? ConvertException)?.why
+            }
+
+            assertEquals(ConvertFailure.Damaged, failureFrom(StackOverflowError("A loop")))
+            assertEquals(ConvertFailure.TooBig, failureFrom(OutOfMemoryError("A huge page")))
+        }
 
     @Test
     fun `a PDF of blank pages alone says so, rather than leaving nothing`() = runTest {

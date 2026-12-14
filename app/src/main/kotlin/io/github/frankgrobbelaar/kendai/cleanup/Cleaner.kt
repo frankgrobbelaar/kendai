@@ -34,9 +34,13 @@ fun interface Cleaner {
  * Cleans up PDFs and comics, page by page, with what it needs meanwhile in a scratch folder beside
  * the new book. A PDF whose pages aren't drawn again keeps them as they are ([PdfRearranger]);
  * otherwise each page is drawn, fixed and written into a new PDF ([PdfPagesWriter]). A comic is
- * zipped again as a CBZ, a page nothing changes keeping its own picture.
+ * zipped again as a CBZ, a page nothing changes keeping its own picture. Books are opened with
+ * [open], given the book, its format and the scratch folder.
  */
-class BookCleaner : Cleaner {
+class BookCleaner
+internal constructor(private val open: suspend (File, BookFormat, File) -> PageSource) : Cleaner {
+    constructor() : this({ file, format, scratch -> PageSource.open(file, format, scratch) })
+
     override suspend fun clean(
         source: File,
         format: BookFormat,
@@ -62,7 +66,8 @@ class BookCleaner : Cleaner {
      * it was stopping, says why the book wasn't cleaned up.
      */
     // Books are whatever people have on their devices. One that Clean up, PDFium or PDFBox trips
-    // over in a way nobody foresaw is a damaged book, not a reason for kendai to stop.
+    // over in a way nobody foresaw, even a page tree looping back on itself until the stack runs
+    // out, is a damaged book, not a reason for kendai to stop.
     @Suppress("TooGenericExceptionCaught")
     private suspend fun cleaned(
         source: File,
@@ -74,7 +79,7 @@ class BookCleaner : Cleaner {
     ): List<Piece> {
         val failure =
             try {
-                val pages = PageSource.open(source, format, scratch)
+                val pages = open(source, format, scratch)
                 try {
                     return cleanPages(source, pages, cleanup, to, scratch, progress)
                 } finally {
@@ -82,11 +87,11 @@ class BookCleaner : Cleaner {
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                failureOf(e, source, TAG)
             } catch (e: OutOfMemoryError) {
                 // What the pages took is let go of with them, so kendai carries on.
                 ConvertException(ConvertFailure.TooBig, e)
+            } catch (e: Throwable) {
+                failureOf(e, source, TAG)
             }
         to.delete()
         throw failure

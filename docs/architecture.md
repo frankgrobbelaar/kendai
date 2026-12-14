@@ -932,7 +932,10 @@ changes will join them.
   offline (see Opening a book). A job can be paused, resumed and
   cancelled, and one that stopped can be tried again; each book that failed says why. A book
   paused halfway is converted again from its start, and cancelling throws away what the job made;
-  a pause tapped after a cancel, while the job stops, doesn't take the cancel back.
+  a pause tapped after a cancel, while the job stops, doesn't take the cancel back. Anything a job
+  trips over that nobody foresaw, as far as a page tree looping until the stack runs out, stops
+  that job, its books left counting as damaged, or too big for the memory Android gives kendai,
+  and the jobs after it still run.
 - **Cleaning up** is a job for one book on the device (`Job.cleanup`: the fixes, and the pages in
   their order, each with its turns), written by `BookCleaner` into the job's folder as one file in
   the book's own format, or a CBZ for any comic. The pages it made, each from one of the

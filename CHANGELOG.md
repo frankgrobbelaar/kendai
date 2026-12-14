@@ -17,6 +17,8 @@ Clean up, for scans and comics.
   highlights, each on the page it went to.
 - A PDF with text keeps it when it's only cropped, split, turned, moved or has pages left out; the
   fixes that draw its pages again make them pictures, and Clean up says so.
+- A book a job trips over in a way nobody foresaw stops that job, saying the book's damaged, rather
+  than holding up every job after it until kendai starts again.
 
 ## 0.16.0 - 2026-12-14
 

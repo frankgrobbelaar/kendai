@@ -39,7 +39,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+// Under Robolectric, as a job that stops in a way nobody foresaw is noted down in Android's log.
+@RunWith(RobolectricTestRunner::class)
 // The test scheduler's advanceUntilIdle, to run jobs to where they wait.
 @OptIn(ExperimentalCoroutinesApi::class)
 class JobsTest {
@@ -50,10 +54,12 @@ class JobsTest {
     private val converter = FakeConverter()
 
     /**
-     * Cleans a book up by writing a line, keeping its pages in order; one reading "bad" is damaged.
+     * Cleans a book up by writing a line, keeping its pages in order; one reading "bad" is damaged,
+     * and one reading "loops" runs out of stack, as a page tree looping back on itself can.
      */
     private val cleaner = Cleaner { source, _, cleanup, to, progress ->
         if (source.readText() == "bad") throw ConvertException(ConvertFailure.Damaged)
+        if (source.readText() == "loops") throw StackOverflowError("A page tree loops")
         progress(0.5f)
         to.writeText("Cleaned up ${source.name}")
         cleanup.pages.map { Piece(it.page) }
@@ -221,6 +227,26 @@ class JobsTest {
         assertEquals(Job.Status.Stopped, jobs.job(id).status)
         assertEquals(mapOf(scan.path to ConvertFailure.Damaged), jobs.job(id).failures)
     }
+
+    @Test
+    fun `a job that fails in a way nobody foresaw stops alone, and the jobs after it run`() =
+        runTest {
+            val jobs = jobs()
+            val scan = book("Loops.pdf", text = "loops")
+
+            val looping =
+                jobs.cleanUp(scan, Cleanup(Fixes(), listOf(PlannedPage(0))), BookFormat.Pdf)
+            val after = jobs.convert(listOf(book("Kokoro.fb2")), BookFormat.Epub)
+            advanceUntilIdle()
+
+            assertEquals(Job.Status.Stopped, jobs.job(looping).status)
+            assertEquals(mapOf(scan.path to ConvertFailure.Damaged), jobs.job(looping).failures)
+            assertEquals(Job.Status.Ready, jobs.job(after).status)
+            // And a job added later still runs.
+            val later = jobs.convert(listOf(book("Botchan.fb2")), BookFormat.Epub)
+            advanceUntilIdle()
+            assertEquals(Job.Status.Ready, jobs.job(later).status)
+        }
 
     @Test
     fun `a book that can't be converted fails, and a job with none converted stops`() = runTest {

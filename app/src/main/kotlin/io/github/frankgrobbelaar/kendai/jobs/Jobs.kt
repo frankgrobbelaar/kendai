@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.jobs
 
+import android.util.Log
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.books.failureOf
@@ -290,7 +291,7 @@ class Jobs(
     }
 
     private suspend fun execute(job: Job) {
-        val work = scope.async(io, start = CoroutineStart.LAZY) { run(job) }
+        val work = scope.async(io, start = CoroutineStart.LAZY) { runOrStop(job) }
         val started =
             synchronized(lock) {
                 // Paused or cancelled just as it was about to start: that stands.
@@ -317,6 +318,35 @@ class Jobs(
             stops.remove(job.id)
             synchronized(lock) { running = null }
         }
+    }
+
+    /**
+     * [run], or, if it fails in a way nobody foresaw, the job stopped, saying its books couldn't be
+     * done, so the jobs after it still run.
+     */
+    // A job's books are ones nobody has seen yet, read by code that can trip over them in any
+    // way, even by running out of stack. Whatever that throws, short of a pause or cancel, stops
+    // this job and not the ones after it, which would otherwise wait until kendai starts again.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun runOrStop(start: Job): Job =
+        try {
+            run(start)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "Job ${start.id} stopped", e)
+            stopped(jobs.value.find { it.id == start.id } ?: start, e)
+        }
+
+    /** [job] stopped by [e]: the books it has left count as damaged, or too big for memory. */
+    private fun stopped(job: Job, e: Throwable): Job {
+        val why = if (e is OutOfMemoryError) ConvertFailure.TooBig else ConvertFailure.Damaged
+        return job.copy(
+            status = Job.Status.Stopped,
+            failures = job.failures + job.left.associate { it.path to why },
+            finishedAt = clock(),
+            progress = Progress(),
+        )
     }
 
     private suspend fun run(start: Job): Job {
@@ -605,6 +635,7 @@ class Jobs(
     private class Running(val id: Long, val work: Deferred<Job>)
 
     private companion object {
+        const val TAG = "Jobs"
         const val JOURNAL = "jobs.json"
         const val KEPT_MILLIS = 7 * 24 * 60 * 60 * 1000L
         const val PARTIAL = ".partial"
