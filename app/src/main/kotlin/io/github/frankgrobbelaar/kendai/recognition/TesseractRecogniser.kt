@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.recognition
 
+import com.googlecode.tesseract.android.ResultIterator
 import com.googlecode.tesseract.android.TessBaseAPI
 import com.googlecode.tesseract.android.TessBaseAPI.PageIteratorLevel
 import com.googlecode.tesseract.android.TessBaseAPI.PageSegMode
@@ -8,6 +9,7 @@ import io.github.frankgrobbelaar.kendai.cleanup.Plane
 import io.github.frankgrobbelaar.kendai.cleanup.TextLine
 import io.github.frankgrobbelaar.kendai.cleanup.TextRecogniser
 import io.github.frankgrobbelaar.kendai.cleanup.Word
+import io.github.frankgrobbelaar.kendai.cleanup.isWrittenWithoutSpaces
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import kotlin.math.roundToInt
@@ -19,8 +21,9 @@ import kotlinx.coroutines.withContext
 /**
  * Tesseract, through tesseract4android, reading pages with its LSTM engine, the only one
  * tessdata_fast's models have, laid out as it finds them. Its lines and words come from walking
- * what it read, the box round each in the page's pixels. Closing it lets go of Tesseract and its
- * models.
+ * what it read, the box round each in the page's pixels; a word in Chinese or Japanese, written
+ * without spaces, comes as its characters, each in its own box. Closing it lets go of Tesseract and
+ * its models.
  */
 class TesseractRecogniser
 private constructor(private val api: TessBaseAPI, private val heard: Heard) : TextRecogniser {
@@ -68,8 +71,13 @@ private constructor(private val api: TessBaseAPI, private val heard: Heard) : Te
                 }
                 val text = iterator.getUTF8Text(WORD)?.trim()
                 if (text != null && worthKeeping(text, iterator.confidence(WORD))) {
-                    val (left, top, right, bottom) = iterator.getBoundingBox(WORD)
-                    words += Word(text, PixelBox(left, top, right, bottom))
+                    val word = Word(text, boxOf(iterator, WORD))
+                    // A long word's characters spread evenly across its box drift off their own,
+                    // so a highlight would too.
+                    words +=
+                        if (isWrittenWithoutSpaces(text))
+                            symbolsOf(iterator).ifEmpty { listOf(word) }
+                        else listOf(word)
                 }
             } while (iterator.next(WORD))
             if (words.isNotEmpty()) lines += TextLine(words)
@@ -77,6 +85,25 @@ private constructor(private val api: TessBaseAPI, private val heard: Heard) : Te
         } finally {
             iterator.delete()
         }
+    }
+
+    /**
+     * The characters of the word [iterator] is at, each with its box, leaving it at the last, so
+     * the next word is next.
+     */
+    private fun symbolsOf(iterator: ResultIterator): List<Word> {
+        val symbols = mutableListOf<Word>()
+        do {
+            val text = iterator.getUTF8Text(SYMBOL)?.trim()
+            if (!text.isNullOrEmpty()) symbols += Word(text, boxOf(iterator, SYMBOL))
+        } while (!iterator.isAtFinalElement(WORD, SYMBOL) && iterator.next(SYMBOL))
+        return symbols
+    }
+
+    /** The box round what [iterator] is at, at [level], in the page's pixels. */
+    private fun boxOf(iterator: ResultIterator, level: Int): PixelBox {
+        val (left, top, right, bottom) = iterator.getBoundingBox(level)
+        return PixelBox(left, top, right, bottom)
     }
 
     /**
@@ -120,6 +147,7 @@ private constructor(private val api: TessBaseAPI, private val heard: Heard) : Te
 
         private const val LINE = PageIteratorLevel.RIL_TEXTLINE
         private const val WORD = PageIteratorLevel.RIL_WORD
+        private const val SYMBOL = PageIteratorLevel.RIL_SYMBOL
         private const val DPI = "user_defined_dpi"
 
         /** The resolutions Tesseract believes. */

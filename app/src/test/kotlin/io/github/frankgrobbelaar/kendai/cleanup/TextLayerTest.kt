@@ -18,6 +18,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -107,6 +108,16 @@ class TextLayerTest {
             val boxes = textOn(page).map { it.box }
             assertEquals(boxes[1].left, boxes[0].right, CLOSE)
             assertEquals(boxes[2].left, boxes[1].right, CLOSE)
+        }
+    }
+
+    @Test
+    fun `Chinese and Japanese words are written without spaces, and Korean and mixed ones aren't`() {
+        for (word in listOf("引き出し", "日本語、", "カー", "中文")) {
+            assertTrue(word, isWrittenWithoutSpaces(word))
+        }
+        for (word in listOf("Kendai", "Kendaiの", "한국어", "")) {
+            assertFalse(word, isWrittenWithoutSpaces(word))
         }
     }
 

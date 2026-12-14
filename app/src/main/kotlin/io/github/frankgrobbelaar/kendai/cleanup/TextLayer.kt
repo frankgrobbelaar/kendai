@@ -250,6 +250,13 @@ private fun isSpaced(before: String, after: String): Boolean =
         !before.codePointBefore(before.length).isUnspaced() ||
         !after.codePointAt(0).isUnspaced()
 
+/**
+ * Whether [text] is all Chinese characters, Japanese kana and the punctuation written among them,
+ * which are written without spaces.
+ */
+internal fun isWrittenWithoutSpaces(text: String): Boolean =
+    text.isNotEmpty() && text.codePoints().allMatch { it.isUnspaced() }
+
 private fun Int.isUnspaced(): Boolean =
     Character.UnicodeScript.of(this) in UNSPACED_SCRIPTS ||
         Character.UnicodeBlock.of(this) in UNSPACED_BLOCKS

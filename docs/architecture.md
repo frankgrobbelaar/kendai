@@ -1572,25 +1572,28 @@ language data from its repository on GitHub when the user asks for a language, a
   read PDFium's text, find each word over its picture. The font is Tesseract's GlyphLessFont, the
   573 bytes of its `pdf_ttf.h` (Apache-2.0), kept in the code as hex: a composite font, Identity-H,
   whose codes are UTF-16 code units, every one drawn as glyph 1, a box half an em wide and an em
-  tall, with a ToUnicode map that turns each code back into itself, in 256 ranges of one first
-  byte each, as the specification asks. So a reader needs no font for any script; a letter beyond
+  tall, with a ToUnicode map that turns each code back into itself, in 256 ranges of one first byte
+  each, as the specification asks. So a reader needs no font for any script; a letter beyond
   Unicode's first plane is two codes, as in Tesseract's PDFs, which PDFium reads back as the pair.
-  Each word's characters are stretched by the text matrix across the word and up its line, from
-  its bottom to its top, so a reader's boxes for them cover it, and a highlight is as tall as its
-  line. The size a line's characters say they are, which PDFium reports as the size set, not as
-  the matrix stretches it, is how tall most of the page's lines are, unless a line is under half or
-  over 1.25 times that, as a heading is: a line's box is taller or shorter with the letters it has,
-  and read-aloud's paragraphs are lines of one size. A space, stretched to fill the gap, goes
-  between words, but not between Chinese characters, kana and the punctuation among them, where
-  the word reaches the next instead, so PDFium doesn't put one in the gap and a search for a
-  phrase across Tesseract's words finds it; Korean keeps its spaces. The layer is drawn before the
-  page's own content, in its own `q`/`Q`, with the font added to the page's resources under a name
-  no other font has, and the page's content and pictures keep their bytes. A page drawn again has
-  its text laid over its new picture as it's added; a page kept as it is has it read as it's shown,
-  turned but before it's cropped to its part, and a half gets only the words whose middles are on
-  it, a word whose middle is on the split going to the second half alone. Tests read the layer back
-  with PDFBox; PDFium's reading of it, its text, lines, characters' boxes and search, was checked
-  outside the build with pypdfium2 (PDFium 159).
+  Each word's characters are stretched by the text matrix across the word and up its line, from its
+  bottom to its top, so a reader's boxes for them cover it, and a highlight is as tall as its line.
+  The size a line's characters say they are, which PDFium reports as the size set, not as the matrix
+  stretches it, is how tall most of the page's lines are, unless a line is under half or over 1.25
+  times that, as a heading is: a line's box is taller or shorter with the letters it has, and
+  read-aloud's paragraphs are lines of one size. A space, stretched to fill the gap, goes between
+  words, but not between Chinese characters, kana and the punctuation among them, where the word
+  reaches the next instead, so PDFium doesn't put one in the gap and a search for a phrase across
+  Tesseract's words finds it; Korean keeps its spaces. A word of Chinese characters and kana comes
+  from Tesseract as its characters, each in the box Tesseract found it in, as spread evenly across a
+  long word's box they drifted up to half a character off their own, and a highlight with them; a
+  word in any other script is one box. The layer is drawn before the page's own content, in its own
+  `q`/`Q`, with the font added to the page's resources under a name no other font has, and the
+  page's content and pictures keep their bytes. A page drawn again has its text laid over its new
+  picture as it's added; a page kept as it is has it read as it's shown, turned but before it's
+  cropped to its part, and a half gets only the words whose middles are on it, a word whose middle
+  is on the split going to the second half alone. Tests read the layer back with PDFBox; PDFium's
+  reading of it, its text, lines, characters' boxes and search, was checked outside the build with
+  pypdfium2 (PDFium 159).
 - **The pages** (`PageSource`): a PDF's are drawn through PDFium, on white, at the resolution they
   were scanned at: the size of the picture filling the page, read from its dictionary with PDFBox,
   its scratch files beside the new book, so nothing is decoded, kept between 150 and 400 dpi; 300
