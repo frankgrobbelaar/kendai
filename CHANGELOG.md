@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.17.0 - 2026-12-14
+
 Clean up, for scans and comics.
 
 - Clean up, in the actions sheet for one PDF or comic on the device, mends its pages: it can
