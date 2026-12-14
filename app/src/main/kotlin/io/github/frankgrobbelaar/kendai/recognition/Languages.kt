@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -127,20 +128,13 @@ class Languages(
         val attempt = tries.incrementAndGet()
         val downloading =
             scope.launch(start = CoroutineStart.LAZY) {
-                val installed =
-                    try {
-                        fetch(language, attempt)
-                        true
-                    } catch (_: IOException) {
-                        false
-                    }
-                state.update { now ->
-                    when {
-                        // In its place, it's installed, even if Cancel came too late for it.
-                        installed -> now.with(code, LanguageState.Installed)
-                        now?.get(code) is LanguageState.Downloading ->
+                try {
+                    fetch(language, attempt)
+                } catch (_: IOException) {
+                    state.update { now ->
+                        if (now?.get(code) is LanguageState.Downloading) {
                             now.with(code, LanguageState.Failed)
-                        else -> now
+                        } else now
                     }
                 }
                 downloads.remove(code, currentCoroutineContext().job)
@@ -201,8 +195,8 @@ class Languages(
 
     /**
      * Downloads [language]'s model beside the others, checks it's the size and SHA-256 its pin
-     * says, and only then gives it its place, where Tesseract reads it, as the [attempt]th
-     * download. Whatever stops it, what it had is thrown away.
+     * says, and only then gives it its place, where Tesseract reads it, and says it's installed, as
+     * the [attempt]th download. Whatever stops it before that, what it had is thrown away.
      */
     private suspend fun fetch(language: Language, attempt: Int) =
         withContext(io) {
@@ -223,8 +217,13 @@ class Languages(
                     throw IOException("${language.code} isn't the model pinned")
                 }
                 ensureActive()
-                val model = modelOf(language.code).apply { parentFile?.mkdirs() }
-                if (!part.renameTo(model)) throw IOException("No room for ${language.code}")
+                // Given its place and said to be installed together, so a Cancel too late to stop
+                // it can't leave it there, said to be available.
+                withContext(NonCancellable) {
+                    val model = modelOf(language.code).apply { parentFile?.mkdirs() }
+                    if (!part.renameTo(model)) throw IOException("No room for ${language.code}")
+                    set(language.code, LanguageState.Installed)
+                }
             } finally {
                 part.delete()
             }

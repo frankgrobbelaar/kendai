@@ -1539,31 +1539,31 @@ language data from its repository on GitHub when the user asks for a language, a
   uses. Tesseract and its libraries come to 21 MB of the APK across the three, and leaving out x86
   takes 7.5 MB off, so the release APK goes from 42.8 MB in 0.18.0 to 56.3 MB.
 - **Languages** (`recognition/Languages`): Tesseract's models from its tessdata_fast repository on
-  GitHub, the integer versions of its best ones, a few times faster and a fraction of the size, 1
-  to 8 MB each, for a little less accuracy, which suits a phone or an e-ink reader; tessdata_best's
-  are several times bigger and slower, and the first tessdata's carry the old engine too. Nothing
-  is bundled, and nothing is asked of GitHub until the user asks for a language. Each of the 25
+  GitHub, the integer versions of its best ones, a few times faster and a fraction of the size, 1 to
+  8 MB each, for a little less accuracy, which suits a phone or an e-ink reader; tessdata_best's are
+  several times bigger and slower, and the first tessdata's carry the old engine too. Nothing is
+  bundled, and nothing is asked of GitHub until the user asks for a language. Each of the 25
   offered, English, the major European languages, Japanese, Chinese and Korean, then more of
-  Europe's and Afrikaans, is pinned in code to one commit, tessdata_fast's newest, with its size
-  and SHA-256, as downloaded when it was pinned and checked against GitHub's own hashes of its
-  files. A download is read no further than its pinned size, into a file of its own, and kept, in
-  kendai's own files under `tesseract/tessdata`, only once its size and SHA-256 match and it's
-  synced to the disk; anything else is thrown away. As kendai starts, a download stopped partway
-  and any model that isn't the size pinned are cleared away, and as a job opens Tesseract, each
-  model it reads is read through for its SHA-256 again, 20 to 40 ms a model: one damaged since is
-  removed, to be downloaded again, and the job stops, saying its language isn't downloaded any
-  more. So Tesseract, which reads models in native code, never reads one that isn't the one
-  pinned. Downloads run in the app's scope, so they go on when the screen that
-  asked goes, each with its progress at every whole percent and Cancel. A download isn't a job: jobs
-  run one at a time, first in, first out, so a language would wait behind the Clean up that needs
-  it, and they're about books, with a save at the end; a language is one small file, fetched while
-  the user waits on the screen that asked, as an update's APK is. Language downloads and updates
-  share `httpGet`, each naming only kendai in its User-Agent. Settings › Text recognition
-  (`ui/settings/TextRecognitionScreen`), as on the design's board 11.4, lists those installed,
-  each with Remove, as the board's tick would leave no way to take one off, then the rest, the
-  device's own language first and three until More languages, though one downloading or failed is
-  always listed; each says its size, then how far it's got, with Cancel. Settings' Languages row
-  names those installed.
+  Europe's and Afrikaans, is pinned in code to one commit, tessdata_fast's newest, with its size and
+  SHA-256, as downloaded when it was pinned and checked against GitHub's own hashes of its files. A
+  download is read no further than its pinned size, into a file of its own, and kept, in kendai's
+  own files under `tesseract/tessdata`, only once its size and SHA-256 match and it's synced to the
+  disk; anything else is thrown away. As kendai starts, a download stopped partway and any model
+  that isn't the size pinned are cleared away, and as a job opens Tesseract, each model it reads is
+  read through for its SHA-256 again, 20 to 40 ms a model: one damaged since is removed, to be
+  downloaded again, and the job stops, saying its language isn't downloaded any more. So Tesseract,
+  which reads models in native code, never reads one that isn't the one pinned. Downloads run in the
+  app's scope, so they go on when the screen that asked goes, each with its progress at every whole
+  percent and Cancel; a Cancel too late to stop one, its model in its place, leaves it installed. A
+  download isn't a job: jobs run one at a time, first in, first out, so a language would wait behind
+  the Clean up that needs it, and they're about books, with a save at the end; a language is one
+  small file, fetched while the user waits on the screen that asked, as an update's APK is. Language
+  downloads and updates share `httpGet`, each naming only kendai in its User-Agent. Settings › Text
+  recognition (`ui/settings/TextRecognitionScreen`), as on the design's board 11.4, lists those
+  installed, each with Remove, as the board's tick would leave no way to take one off, then the
+  rest, the device's own language first and three until More languages, though one downloading or
+  failed is always listed; each says its size, then how far it's got, with Cancel. Settings'
+  Languages row names those installed.
 - **The text layer** (`TextLayers`): the words read on a page are laid over it as invisible text,
   render mode 3, as Tesseract's own PDFs do, so search, selection, highlights and read-aloud, which
   read PDFium's text, find each word over its picture. The font is Tesseract's GlyphLessFont, the

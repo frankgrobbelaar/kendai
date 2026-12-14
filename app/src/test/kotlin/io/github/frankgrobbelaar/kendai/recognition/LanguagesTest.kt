@@ -8,7 +8,11 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -201,6 +205,41 @@ class LanguagesTest {
             }
             assertEquals(LanguageState.Available, languages.states.value!!["eng"])
             assertFalse(modelOf(english).exists())
+        }
+
+    @Test
+    fun `a Cancel too late to stop a download, its model in place, leaves it installed`() =
+        runBlocking {
+            val tooLate = AtomicBoolean()
+            val cancelled = CompletableDeferred<Unit>()
+            lateinit var languages: Languages
+            // Where the download comes back to from reading and keeping the model: Cancel is
+            // pressed as it does, once the model's in its place.
+            val back =
+                object : CoroutineDispatcher() {
+                    override fun dispatch(context: CoroutineContext, block: Runnable) {
+                        if (modelOf(english).exists() && tooLate.compareAndSet(false, true)) {
+                            languages.cancel("eng")
+                            cancelled.complete(Unit)
+                        }
+                        Dispatchers.Default.dispatch(context, block)
+                    }
+                }
+            languages =
+                Languages(
+                    folder = folder,
+                    scope = CoroutineScope(SupervisorJob() + back),
+                    offered = listOf(english, german),
+                    get = ::get,
+                    io = Dispatchers.IO,
+                )
+            languages.states.filterNotNull().first()
+
+            languages.download("eng")
+            withTimeout(TIMEOUT) { cancelled.await() }
+
+            assertEquals(LanguageState.Installed, languages.states.value!!["eng"])
+            assertArrayEquals(model, modelOf(english).readBytes())
         }
 
     @Test
