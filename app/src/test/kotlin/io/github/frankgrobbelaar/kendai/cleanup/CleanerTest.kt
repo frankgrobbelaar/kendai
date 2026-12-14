@@ -296,7 +296,8 @@ class CleanerTest {
                 for (i in levels.indices) levels[i] = if (random.nextBoolean()) 0 else -1
             }
         val page = png(specks)
-        val source = comic("01.png" to page)
+        // A second page, left out, so it's not Shrink alone, which would offer nothing here.
+        val source = comic("01.png" to page, "02.png" to png(Pages.blank()))
         val to = File(folder.root, "clean.cbz")
         val shrinkOnly = Fixes.forComics.copy(crop = false, dropBlank = false)
 
@@ -305,6 +306,31 @@ class CleanerTest {
         ZipFile(to).use { zip ->
             assertArrayEquals(page, zip.getInputStream(zip.getEntry("0001.png")).readBytes())
         }
+    }
+
+    @Test
+    fun `Shrink alone that would make a book no smaller says so, and offers nothing`() = runTest {
+        val source = comic("01.png" to png(Pages.text(300, 400)), "02.png" to png(Pages.blank()))
+        val to = File(folder.newFolder(), "clean.cbz")
+        val shrinkOnly = Fixes.forComics.copy(crop = false, dropBlank = false)
+        val cleaner = BookCleaner { file, format, scratch ->
+            PageSource.open(file, format, scratch)
+        }
+
+        val failure = runCatching {
+            cleaner.clean(
+                source,
+                BookFormat.Cbz,
+                Cleanup(shrinkOnly, List(2) { PlannedPage(it) }),
+                to,
+            ) {}
+        }
+
+        assertEquals(
+            ConvertFailure.NotSmaller,
+            (failure.exceptionOrNull() as? ConvertException)?.why,
+        )
+        assertFalse(to.exists())
     }
 
     @Test

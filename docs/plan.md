@@ -26,7 +26,7 @@ lands on `main`:
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
-| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0 |
+| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink built, not yet released |
 | 15 | Polish | Accessibility, performance, and the small things | |
 
 Releases come early, at iteration 5, so kendai can go onto a tablet or an e-ink reader for testing
@@ -115,7 +115,10 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
    page it went to. The fixes are kendai's own Kotlin, from textbook methods (Otsu's threshold,
    projection-profile deskew, unsharp masking), as OpenCV's Android library would add 137 MB to a
    42 MB APK; see [architecture.md](architecture.md#clean-up).
-2. **Shrink:** oversized scans recompressed at a sensible resolution.
+2. **Shrink:** oversized scans recompressed at a sensible resolution. Built: pages drawn again at
+   no more than 300 dpi, grey pages as grey JPEGs and black and white as CCITT Group 4; a PDF's
+   oversized pictures shrunk in place where nothing draws its pages again; a comic's pages kept to
+   2,400 pixels across; nothing saved bigger; see [architecture.md](architecture.md#clean-up).
 3. **Recognise text:** Tesseract adds an invisible text layer to a scan, so search, selection,
    highlights and read-aloud work on it. A language's data comes from the tesseract-ocr repository
    on GitHub only when the user picks it, saying how big it is and how far it's got, and stays in
@@ -176,6 +179,19 @@ a grid of the pages with a bar of tools under it.
   locked, as converting does. A highlight whose words the crop cut away is kept, but not drawn.
   JPEG 2000 pictures can't be read for a page's resolution, so it's drawn at 300 dpi. Polish, if
   real scans need it.
+- **Clean up, from Shrink:**
+  - The board's done notice, the cleaned book opening in the reader on the same page with "Router
+    manual is searchable now · 18 MB to 4.1 MB", isn't built; the size change is on the job's
+    Saved line, in Jobs and the notification. Polish.
+  - A comic's page drawn again from a grey or palette PNG is saved as an RGBA PNG, as Android
+    writes them, and a black and white one too, so either can come out bigger than it was; a WebP
+    page drawn again becomes a JPEG at 90. A grey or one-bit PNG writer would keep them small.
+    Polish.
+  - Shrink measures a PDF's picture only where the pages' drawing places it: one also drawn bigger
+    by a link's or a note's own look could come out under 300 dpi there. Polish, if it's seen.
+  - A picture or comic page just over half as big again as Shrink keeps it is decoded whole before
+    it's scaled down, as a comic's page already is when it's drawn, which a device with little
+    memory may not have room for; the job then says the book's too big. Polish.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
   - A comic's ComicInfo.xml is written back as UTF-8, whatever encoding it declares. Polish.

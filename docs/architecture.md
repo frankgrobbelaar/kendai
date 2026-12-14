@@ -1598,6 +1598,13 @@ language data from its repository on GitHub when the user asks for a language, a
     picture that doesn't say. Its ComicInfo.xml stays,
     saying the new page count, without its list of pages, which no longer fits.
 
+  - Shrink never offers a bigger file. Asked for alone, with every page kept in its place, a book
+    that comes out no smaller isn't offered: the job stops, saying shrinking wouldn't make it any
+    smaller. With other fixes, a book shrunk no smaller says so on the job's line, "Ready to save ·
+    19 MB, no smaller than it was", rather than pass for shrunk. Once a book shrunk smaller is
+    saved, its line says by how much, in the board's words for its done notice: "Saved as Router
+    manual (clean).pdf · 18 MB to 4.1 MB", in Jobs and in the notification.
+
   PDFBox's fonts, character maps and glyph lists, 4.6 MB, are left out of the APK: only reading or
   writing a PDF's text needs them. JPEG 2000 pictures would need jp2-android, which isn't there
   either; PDFBox decodes a PDF's pictures only for Shrink, and only those Android can't.

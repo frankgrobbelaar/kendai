@@ -85,14 +85,33 @@ object JobWords {
                 )
         }
 
-    /** Where a converted job's books were saved. */
-    private fun saved(job: Job, resources: Resources): String =
-        job.saved.singleOrNull()?.let { resources.getString(R.string.job_saved_as, File(it).name) }
-            ?: resources.getQuantityString(
-                R.plurals.job_saved_books,
-                job.saved.size,
-                job.saved.size,
+    /**
+     * Where a converted job's books were saved; for a book shrunk smaller, as the board's done
+     * notice has it, how much: "Saved as Router manual (clean).pdf · 18 MB to 4.1 MB".
+     */
+    private fun saved(job: Job, resources: Resources): String {
+        val saved =
+            job.saved.singleOrNull()?.let {
+                resources.getString(R.string.job_saved_as, File(it).name)
+            }
+                ?: resources.getQuantityString(
+                    R.plurals.job_saved_books,
+                    job.saved.size,
+                    job.saved.size,
+                )
+        if (!job.shrunk || job.madeBytes >= job.bytes) return saved
+        val change =
+            resources.getString(
+                R.string.job_size_change,
+                sizeLabel(job.bytes),
+                sizeLabel(job.madeBytes),
             )
+        return "$saved · $change"
+    }
+
+    /** Whether it's a Clean up job that shrinks its book. */
+    private val Job.shrunk: Boolean
+        get() = cleanup?.fixes?.shrink == true
 
     /** "640 KB from NAS · today", and how many books couldn't be kept, if any. */
     private fun kept(job: Job, resources: Resources): String {
@@ -150,7 +169,11 @@ object JobWords {
 
     private fun ready(job: Job, resources: Resources): String {
         if (job.saving) return resources.getString(R.string.job_saving)
-        val ready = resources.getString(R.string.job_ready, sizeLabel(job.madeBytes))
+        // Shrunk, but no smaller, it says so rather than pass for shrunk.
+        val words =
+            if (job.shrunk && job.madeBytes >= job.bytes) R.string.job_ready_not_smaller
+            else R.string.job_ready
+        val ready = resources.getString(words, sizeLabel(job.madeBytes))
         val failed = job.failures.size
         return if (failed == 0) ready
         else "$ready · " + resources.getQuantityString(R.plurals.job_failed_some, failed, failed)
@@ -194,6 +217,7 @@ object JobWords {
             ConvertFailure.Password -> R.string.job_failed_password
             ConvertFailure.NoText -> R.string.job_failed_no_text
             ConvertFailure.Blank -> R.string.job_failed_blank
+            ConvertFailure.NotSmaller -> R.string.job_failed_not_smaller
         }
 
     private const val PERCENT = 100

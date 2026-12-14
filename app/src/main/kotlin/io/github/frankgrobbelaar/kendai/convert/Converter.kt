@@ -37,6 +37,9 @@ enum class ConvertFailure {
 
     /** Every page is blank, so leaving out blank pages would leave nothing. */
     Blank,
+
+    /** Shrinking, all that was asked for, would make the book no smaller. */
+    NotSmaller,
 }
 
 /** A conversion that failed, saying [why]. */

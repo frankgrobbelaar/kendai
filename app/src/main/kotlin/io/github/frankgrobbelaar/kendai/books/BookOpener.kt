@@ -132,7 +132,8 @@ class BookOpener(
                     // PDFs open as pages, not converted, and only Clean up leaves pages out, so
                     // these don't come up.
                     ConvertFailure.NoText,
-                    ConvertFailure.Blank -> OpenFailure.Damaged
+                    ConvertFailure.Blank,
+                    ConvertFailure.NotSmaller -> OpenFailure.Damaged
                 }
             )
         } catch (_: IOException) {

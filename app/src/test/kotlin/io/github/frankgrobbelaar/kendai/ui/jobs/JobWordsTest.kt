@@ -1,0 +1,75 @@
+package io.github.frankgrobbelaar.kendai.ui.jobs
+
+import androidx.test.core.app.ApplicationProvider
+import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
+import io.github.frankgrobbelaar.kendai.cleanup.Fixes
+import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
+import io.github.frankgrobbelaar.kendai.jobs.Job
+import io.github.frankgrobbelaar.kendai.jobs.JobBook
+import io.github.frankgrobbelaar.kendai.jobs.Made
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class JobWordsTest {
+    private val resources =
+        ApplicationProvider.getApplicationContext<android.app.Application>().resources
+
+    /** Cleaning up Router manual, 18 MB, into a PDF of [made] bytes, with [fixes]. */
+    private fun cleanup(made: Long, fixes: Fixes = Fixes.forScans) =
+        Job(
+            id = 1,
+            into = BookFormat.Pdf,
+            books = listOf(JobBook("/Download/Router manual.pdf", "Router manual", "f", 18 * MB)),
+            status = Job.Status.Ready,
+            made = mapOf("/Download/Router manual.pdf" to Made("/jobs/1.pdf", made)),
+            cleanup = Cleanup(fixes, listOf(PlannedPage(0))),
+        )
+
+    @Test
+    fun `a book shrunk says how much once it's saved, as the board's done notice does`() {
+        val shrunk = cleanup(made = 41 * MB / 10)
+        val saved =
+            shrunk.copy(
+                status = Job.Status.Saved,
+                saved = listOf("/Download/Router manual (clean).pdf"),
+            )
+
+        assertEquals("Ready to save · 4.1 MB", JobWords.detail(shrunk, resources))
+        assertEquals(
+            "Saved as Router manual (clean).pdf · 18 MB to 4.1 MB",
+            JobWords.detail(saved, resources),
+        )
+        // Without Shrink, it says where it went, as before.
+        val kept =
+            saved.copy(cleanup = saved.cleanup?.copy(fixes = Fixes.forScans.copy(shrink = false)))
+        assertEquals("Saved as Router manual (clean).pdf", JobWords.detail(kept, resources))
+    }
+
+    @Test
+    fun `a book shrunk no smaller says so rather than pass for shrunk`() {
+        val bigger = cleanup(made = 19 * MB)
+
+        assertEquals(
+            "Ready to save · 19 MB, no smaller than it was",
+            JobWords.detail(bigger, resources),
+        )
+        assertEquals(
+            "Saved as Router manual (clean).pdf",
+            JobWords.detail(
+                bigger.copy(
+                    status = Job.Status.Saved,
+                    saved = listOf("/Download/Router manual (clean).pdf"),
+                ),
+                resources,
+            ),
+        )
+    }
+
+    private companion object {
+        const val MB = 1_000_000L
+    }
+}

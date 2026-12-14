@@ -17,6 +17,9 @@ Clean up: Shrink.
 - With Shrink, a scan whose pages are drawn again is drawn at no more than 300 dpi, as many pixels
   as the largest screens show across a page, and its pictures are saved at quality 75 rather than
   85.
+- A book shrunk says how much once it's saved: "Saved as Router manual (clean).pdf · 18 MB to
+  4.1 MB". One that came out no smaller says so before it's saved, and Shrink alone that would
+  make a book no smaller stops, saying so, rather than offer it.
 
 - A page Clean up draws again in grey is saved as a grey picture, and one in black and white is
   compressed as faxes are, so both take less room.

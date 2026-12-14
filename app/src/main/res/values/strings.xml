@@ -619,6 +619,8 @@
         <item quantity="other">%d min left</item>
     </plurals>
     <string name="job_ready">Ready to save · %s</string>
+    <string name="job_ready_not_smaller">Ready to save · %s, no smaller than it was</string>
+    <string name="job_size_change">%1$s to %2$s</string>
     <string name="job_saving">Saving…</string>
     <plurals name="job_failed_some">
         <item quantity="one">%d couldn\'t be converted</item>
@@ -633,6 +635,7 @@
     <string name="job_failed_password">The PDF is locked with a password</string>
     <string name="job_failed_no_text">The PDF has no text to convert, only pictures of its pages</string>
     <string name="job_failed_blank">Every page is blank</string>
+    <string name="job_failed_not_smaller">Shrinking wouldn\'t make it any smaller</string>
     <string name="job_saved_as">Saved as %s</string>
     <plurals name="job_saved_books">
         <item quantity="one">Saved %d book</item>

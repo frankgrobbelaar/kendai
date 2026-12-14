@@ -126,12 +126,27 @@ internal suspend fun cleanPages(
     progress: (Float) -> Unit,
 ): List<Piece> {
     val work = Work(cleanup, to, scratch, mostPixels, progress)
-    return when (pages) {
-        is PdfPages -> work.pdf(source, pages)
-        is ComicPageSource -> work.comic(pages)
-        else -> error("Clean up can't read $source")
+    val made =
+        when (pages) {
+            is PdfPages -> work.pdf(source, pages)
+            is ComicPageSource -> work.comic(pages)
+            else -> error("Clean up can't read $source")
+        }
+    // Asked only to shrink, it offers nothing that isn't smaller.
+    if (shrinksAlone(cleanup, pages.count) && to.length() >= source.length()) {
+        throw ConvertException(ConvertFailure.NotSmaller)
     }
+    return made
 }
+
+/**
+ * Whether Shrink is all [cleanup] does to a book of [count] pages: no other fix, and every page
+ * kept in its place, unturned.
+ */
+private fun shrinksAlone(cleanup: Cleanup, count: Int): Boolean =
+    cleanup.fixes.shrink &&
+        cleanup.fixes.count == 1 &&
+        cleanup.pages.map { it.page to it.turns } == List(count) { it to 0 }
 
 /** Cleaning up one book as [cleanup] says, into [to]. */
 private class Work(
