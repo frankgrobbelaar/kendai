@@ -1,0 +1,251 @@
+package io.github.frankgrobbelaar.kendai.cleanup
+
+import android.graphics.Bitmap
+import io.github.frankgrobbelaar.kendai.convert.ConvertException
+import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.convert.failureOf
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+/** What a Clean up job does with its book. */
+fun interface Cleaner {
+    /**
+     * Cleans up [source], a book in [format], as [cleanup] says, writing the new book to [to]: the
+     * pages it made, each from one of the original's. Tells [progress] how far it's got, from 0 to
+     * 1. Throws a [ConvertException] saying why it couldn't, and stops when it's cancelled.
+     */
+    suspend fun clean(
+        source: File,
+        format: BookFormat,
+        cleanup: Cleanup,
+        to: File,
+        progress: (Float) -> Unit,
+    ): List<Piece>
+}
+
+/**
+ * Cleans up PDFs and comics, page by page, with what it needs meanwhile in a scratch folder beside
+ * the new book. A PDF whose pages aren't drawn again keeps them as they are ([PdfRearranger]);
+ * otherwise each page is drawn, fixed and written into a new PDF ([PdfPagesWriter]). A comic is
+ * zipped again as a CBZ, a page nothing changes keeping its own picture.
+ */
+class BookCleaner : Cleaner {
+    override suspend fun clean(
+        source: File,
+        format: BookFormat,
+        cleanup: Cleanup,
+        to: File,
+        progress: (Float) -> Unit,
+    ): List<Piece> =
+        withContext(Dispatchers.IO) {
+            val scratch =
+                File(to.parentFile, SCRATCH).apply {
+                    deleteRecursively()
+                    mkdirs()
+                }
+            try {
+                cleaned(source, format, cleanup, to, scratch, progress)
+            } finally {
+                scratch.deleteRecursively()
+            }
+        }
+
+    /**
+     * [cleanPages] for [source], opened here: whatever goes wrong takes [to] away again and, unless
+     * it was stopping, says why the book wasn't cleaned up.
+     */
+    // Books are whatever people have on their devices. One that Clean up, PDFium or PDFBox trips
+    // over in a way nobody foresaw is a damaged book, not a reason for kendai to stop.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun cleaned(
+        source: File,
+        format: BookFormat,
+        cleanup: Cleanup,
+        to: File,
+        scratch: File,
+        progress: (Float) -> Unit,
+    ): List<Piece> {
+        val failure =
+            try {
+                val pages = PageSource.open(source, format, scratch)
+                try {
+                    return cleanPages(source, pages, cleanup, to, scratch, progress)
+                } finally {
+                    withContext(NonCancellable) { pages.close() }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failureOf(e, source, TAG)
+            } catch (e: OutOfMemoryError) {
+                // What the pages took is let go of with them, so kendai carries on.
+                ConvertException(ConvertFailure.TooBig, e)
+            }
+        to.delete()
+        throw failure
+    }
+
+    private companion object {
+        const val TAG = "BookCleaner"
+    }
+}
+
+/**
+ * Cleans up [source], whose [pages] are open, as [cleanup] says, into [to], with scratch files in
+ * [scratch]: the pages it made. Tells [progress] how far it's got.
+ */
+internal suspend fun cleanPages(
+    source: File,
+    pages: PageSource,
+    cleanup: Cleanup,
+    to: File,
+    scratch: File,
+    progress: (Float) -> Unit,
+): List<Piece> {
+    val work = Work(cleanup, to, scratch, progress)
+    return when (pages) {
+        is PdfPages -> work.pdf(source, pages)
+        is ComicPageSource -> work.comic(pages)
+        else -> error("Clean up can't read $source")
+    }
+}
+
+/** Cleaning up one book as [cleanup] says, into [to]. */
+private class Work(
+    val cleanup: Cleanup,
+    val to: File,
+    val scratch: File,
+    val progress: (Float) -> Unit,
+) {
+    private val fixes = cleanup.fixes
+    private val fixer = PageFixer(fixes)
+
+    suspend fun pdf(file: File, pdf: PdfPages): List<Piece> {
+        if (!fixes.redraws) {
+            val kept = looked(pdf)
+            PdfRearranger.rearrange(file, kept.map { it.first }, to, scratch)
+            return kept.map { it.second }
+        }
+        val made = mutableListOf<Piece>()
+        PdfPagesWriter(scratch).use { writer ->
+            eachPage { planned ->
+                val drawn = pdf.draw(planned.page)
+                val picture = drawn.picture.turned(planned.turns)
+                for (plan in kept(fixer.look(picture, cleanup.rightToLeft))) {
+                    writer.add(fixer.draw(picture, plan, drawn.dpi), drawn.dpi)
+                    made += Piece(planned.page, plan.half)
+                }
+            }
+            if (made.isEmpty()) throw ConvertException(ConvertFailure.Blank)
+            val map = PageMap(made)
+            writer.outline(pdf.outline()) { map.pageOf(it) }
+            writer.details(pdf.title, pdf.author)
+            writer.save(to)
+        }
+        return made
+    }
+
+    /**
+     * Each of [pdf]'s pages looked at small, to crop, split or leave out, as it will be kept, and
+     * the page each becomes.
+     */
+    private suspend fun looked(pdf: PdfPages): List<Pair<KeptPage, Piece>> {
+        val kept = mutableListOf<Pair<KeptPage, Piece>>()
+        val looks = fixes.crop || fixes.split || fixes.dropBlank
+        eachPage { planned ->
+            val plans =
+                if (looks) {
+                    val picture = pdf.draw(planned.page, LOOK_SIDE).picture
+                    kept(fixer.look(picture.turned(planned.turns), cleanup.rightToLeft))
+                } else {
+                    listOf(PiecePlan(null, Share.Whole, 0f, Share.Whole, blank = false))
+                }
+            for (plan in plans) {
+                kept +=
+                    KeptPage(planned.page, planned.turns, plan.keep.within(plan.part)) to
+                        Piece(planned.page, plan.half)
+            }
+        }
+        if (kept.isEmpty()) throw ConvertException(ConvertFailure.Blank)
+        return kept
+    }
+
+    suspend fun comic(comic: ComicPageSource): List<Piece> {
+        val made = mutableListOf<Piece>()
+        val digits = maxOf(LEAST_DIGITS, (cleanup.pages.size * 2).toString().length)
+        CbzWriter(to, digits).use { cbz ->
+            eachPage { planned ->
+                val unchanged = !fixes.redraws && !fixes.crop && !fixes.split && planned.turns == 0
+                if (unchanged) {
+                    val looked = comic.draw(planned.page, LOOK_SIDE).picture
+                    if (kept(fixer.look(looked, cleanup.rightToLeft)).isNotEmpty()) {
+                        cbz.add(comic.bytes(planned.page), comic.extension(planned.page))
+                        made += Piece(planned.page)
+                    }
+                } else {
+                    val drawn = comic.draw(planned.page)
+                    val picture = drawn.picture.turned(planned.turns)
+                    val lossless = comic.extension(planned.page) in LOSSLESS
+                    for (plan in kept(fixer.look(picture, cleanup.rightToLeft))) {
+                        val (bytes, extension) =
+                            encoded(fixer.draw(picture, plan, drawn.dpi), lossless)
+                        cbz.add(bytes, extension)
+                        made += Piece(planned.page, plan.half)
+                    }
+                }
+            }
+            if (made.isEmpty()) throw ConvertException(ConvertFailure.Blank)
+            comic.comicInfo?.let { cbz.comicInfo(comicInfoFor(it, cbz.count)) }
+        }
+        return made
+    }
+
+    /** [plans] without the blank ones, if blank pages are left out. */
+    private fun kept(plans: List<PiecePlan>): List<PiecePlan> =
+        if (fixes.dropBlank) plans.filterNot { it.blank } else plans
+
+    /** Does [action] with each page in turn, saying how far it's got, until it's cancelled. */
+    private suspend fun eachPage(action: suspend (PlannedPage) -> Unit) {
+        cleanup.pages.forEachIndexed { i, planned ->
+            currentCoroutineContext().ensureActive()
+            action(planned)
+            progress((i + 1f) / cleanup.pages.size)
+        }
+    }
+
+    /** [page] as a picture file: a PNG if it's [lossless] or black and white, or a JPEG. */
+    private fun encoded(page: Cleaned, lossless: Boolean): Pair<ByteArray, String> {
+        val png = lossless || page is Cleaned.Bilevel
+        val bitmap = page.picture.toBitmap()
+        try {
+            val bytes = ByteArrayOutputStream()
+            if (png) bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, bytes)
+            else bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, bytes)
+            return bytes.toByteArray() to if (png) "png" else "jpg"
+        } finally {
+            bitmap.recycle()
+        }
+    }
+}
+
+private const val SCRATCH = "scratch"
+
+/** The longest side of a page drawn only to be looked at, in pixels. */
+private const val LOOK_SIDE = 1600
+private const val LEAST_DIGITS = 4
+private const val JPEG_QUALITY = 90
+private const val PNG_QUALITY = 100
+
+/** Picture formats a comic's page is kept in without losing anything. */
+private val LOSSLESS = setOf("png", "gif", "bmp")
+
+/** Turned [quarters] quarter turns clockwise. */
+internal fun Picture.turned(quarters: Int): Picture =
+    if (Math.floorMod(quarters, QUARTERS) == 0) this else map { it.turned(quarters) }

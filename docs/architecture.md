@@ -17,8 +17,8 @@ UI → ViewModel → repository → data source, with one owner for each piece o
 | `places/` | Fingerprints, where each book was left, bookmarks and highlights |
 | `ui/reader/` | The reading screens: Readium's readers, the text-guide reader, and the bars and panels they share |
 | `sync/` | Keeping devices in step through the server folder |
-| `jobs/` | Converting books, and later downloads, file changes and Clean up, in a foreground service |
-| `cleanup/` | Mending pages, recognising text, and writing the new file |
+| `jobs/` | Converting books, cleaning them up and keeping them offline, and later file changes, in a foreground service |
+| `cleanup/` | Mending pages, and later recognising text, and writing the new file |
 | `speech/` | Read-aloud |
 | `updates/` | The update check and install, as in tansu |
 | `ui/` | One package per feature, and `ui/theme` |
@@ -1476,6 +1476,32 @@ language data from its repository on GitHub when the user asks for a language, a
   CLAUDE.md names OpenCV and Leptonica for this. OpenCV isn't used: its Android library would add
   137 MB of native code across the four ABIs to a 42 MB APK, for what these few hundred lines do.
   Leptonica comes with Tesseract, for recognising text, and can take over any fix it does better.
+- **The pages** (`PageSource`): a PDF's are drawn through PDFium, on white, at the resolution they
+  were scanned at: the size of the picture filling the page, read from its dictionary with PDFBox,
+  so nothing is decoded, kept between 150 and 400 dpi; 300 dpi for a page that isn't one picture;
+  and never more than 5,000 pixels a side or 9 megapixels, for the memory a page's planes take. A
+  comic's pictures are decoded as they are, up to the reader's 8 megapixels, and taken as 10 inches
+  tall. The fixes' sizes, such as a speck's, go by the resolution.
+- **Writing** (`BookCleaner`) goes page by page, in the order chosen, each turned as chosen first.
+  Pages are looked at about 1,600 pixels long to crop, split or leave out; if every page would be
+  left out as blank, the job stops, saying so.
+  - A PDF whose pages are drawn again, by straightening, whitening, sharpening or black and white,
+    is a new PDF written with PDFBox's Android port (`PdfPagesWriter`): each page a picture as big
+    as the page was on paper, a JPEG, or for black and white one bit a pixel, compressed
+    losslessly. Its outline goes to the pages its pages became, and it keeps its title and author.
+    Its text is gone, until recognising text comes.
+  - Any other PDF keeps its own pages (`PdfRearranger`): put in the order chosen, turned with their
+    rotation, cropped and split with their crop boxes, so their text, links and outline stay, and
+    a password that only stops changes is taken off. A page split in two is its own page and a
+    copy sharing its drawing, each cropped to a half.
+  - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order and stored as they
+    are, a page nothing changes keeping its picture byte for byte. A page drawn again is a PNG if
+    its picture was one or it's black and white, and otherwise a JPEG. Its ComicInfo.xml stays,
+    saying the new page count, without its list of pages, which no longer fits.
+
+  PDFBox's fonts, character maps and glyph lists, 4.6 MB, are left out of the APK: only reading or
+  writing a PDF's text needs them. JPEG 2000 pictures would need jp2-android, which isn't there
+  either; PDFBox never decodes a PDF's pictures here.
 
 The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
 EPUB, described with the formats above. EPUB to AZW3, writing KF8, the newer Kindle format, is on

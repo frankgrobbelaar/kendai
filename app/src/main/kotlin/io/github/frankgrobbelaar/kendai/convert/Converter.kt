@@ -34,6 +34,9 @@ enum class ConvertFailure {
 
     /** The PDF has no text to convert, only pictures of its pages, as a scan has. */
     NoText,
+
+    /** Every page is blank, so leaving out blank pages would leave nothing. */
+    Blank,
 }
 
 /** A conversion that failed, saying [why]. */
@@ -119,7 +122,7 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
             } catch (e: CancellationException) {
                 e
             } catch (e: Exception) {
-                failureOf(e, source)
+                failureOf(e, source, TAG)
             } catch (e: OutOfMemoryError) {
                 // What the book took is let go of with it, so kendai carries on.
                 ConvertException(ConvertFailure.TooBig, e)
@@ -136,23 +139,6 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
         EpubPacker.pack(book, to) { report(READING + (1 - READING) * it) }
     }
 
-    /** Why [source] wasn't converted, as [e] says. */
-    private fun failureOf(e: Exception, source: File): ConvertException {
-        val why =
-            when {
-                e is ConvertException -> e.why
-                e !is IOException -> {
-                    // Not trouble with the file, but a book nobody foresaw: worth noting down.
-                    Log.w(TAG, "Couldn't convert ${source.name}", e)
-                    ConvertFailure.Damaged
-                }
-                e.noSpace -> ConvertFailure.NoSpace
-                !source.isFile -> ConvertFailure.Missing
-                else -> ConvertFailure.Damaged
-            }
-        return ConvertException(why, e)
-    }
-
     private companion object {
         const val TAG = "BookConverter"
 
@@ -162,6 +148,26 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
          */
         const val READING = 0.9f
     }
+}
+
+/**
+ * Why [source] wasn't converted or cleaned up, as [e] says; one nobody foresaw is noted down under
+ * [tag].
+ */
+internal fun failureOf(e: Exception, source: File, tag: String): ConvertException {
+    val why =
+        when {
+            e is ConvertException -> e.why
+            e !is IOException -> {
+                // Not trouble with the file, but a book nobody foresaw: worth noting down.
+                Log.w(tag, "Couldn't convert ${source.name}", e)
+                ConvertFailure.Damaged
+            }
+            e.noSpace -> ConvertFailure.NoSpace
+            !source.isFile -> ConvertFailure.Missing
+            else -> ConvertFailure.Damaged
+        }
+    return ConvertException(why, e)
 }
 
 /** Whether this happened because the device's storage is full, as Android's messages say. */

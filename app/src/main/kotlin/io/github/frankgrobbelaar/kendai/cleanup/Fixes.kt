@@ -59,12 +59,17 @@ enum class Half {
 @Serializable data class Piece(val page: Int, val half: Half? = null)
 
 /**
- * A Clean up job's work: the [fixes], on the [pages] chosen, in their order, turned as each says;
- * and once it's done, the pages it [made], each from the original's.
+ * A Clean up job's work: the [fixes], on the [pages] chosen, in their order, turned as each says,
+ * for a book read [rightToLeft] or not; and once it's done, the pages it [made], each from one of
+ * the original's.
  */
 @Serializable
 data class Cleanup(
     val fixes: Fixes,
     val pages: List<PlannedPage>,
+    val rightToLeft: Boolean = false,
     val made: List<Piece> = emptyList(),
 )
+
+/** How many quarter turns make a whole turn. */
+internal const val QUARTERS = 4

@@ -54,7 +54,7 @@ class Plane(val width: Int, val height: Int, val levels: ByteArray = ByteArray(w
 
     /** Turned [quarters] quarter turns clockwise. */
     fun turned(quarters: Int): Plane {
-        val q = Math.floorMod(quarters, TURN)
+        val q = Math.floorMod(quarters, QUARTERS)
         if (q == 0) return this
         val turned = if (q == 2) Plane(width, height) else Plane(height, width)
         for (y in 0 until turned.height) {
@@ -220,7 +220,6 @@ private fun gaussian(sigma: Float): IntArray {
 internal const val BYTE = 0xFF
 internal const val LEVELS = 256
 internal const val WHITE = 255
-private const val TURN = 4
 private const val SIGMAS = 3
 private const val WEIGHT_BITS = 12
 private const val HALF_WEIGHT = 1 shl (WEIGHT_BITS - 1)

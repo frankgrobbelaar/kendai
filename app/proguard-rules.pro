@@ -23,3 +23,7 @@
 -dontwarn org.ietf.jgss.**
 -dontwarn javax.security.auth.login.**
 -dontwarn javax.el.**
+
+# PDFBox reads JPEG 2000 pictures through jp2-android, which kendai leaves out: Clean up never has
+# PDFBox decode a PDF's pictures, only read their sizes or move pages as they are.
+-dontwarn com.gemalto.jp2.**

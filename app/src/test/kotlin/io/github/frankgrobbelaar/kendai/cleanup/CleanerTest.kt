@@ -1,0 +1,237 @@
+package io.github.frankgrobbelaar.kendai.cleanup
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import io.github.frankgrobbelaar.kendai.books.OutlineEntry
+import io.github.frankgrobbelaar.kendai.convert.ConvertException
+import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CleanerTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private val scans =
+        FakePdfPages(
+            listOf(
+                Pages.text(),
+                Pages.blank(),
+                Pages.sideBySide(Pages.text(seed = 2), Pages.text(seed = 3)),
+            )
+        )
+
+    @Test
+    fun `a PDF's pages drawn again make a new PDF, without its blank pages, its spreads split`() =
+        runTest {
+            val to = File(folder.root, "clean.pdf")
+            val cleanup = Cleanup(Fixes(split = true), pages = List(3) { PlannedPage(it) })
+            var progress = 0f
+
+            val made =
+                cleanPages(File("scans.pdf"), scans, cleanup, to, folder.newFolder()) {
+                    progress = it
+                }
+
+            assertEquals(listOf(Piece(0), Piece(2, Half.Left), Piece(2, Half.Right)), made)
+            assertEquals(1f, progress)
+            PDDocument.load(to).use { document ->
+                assertEquals(3, document.numberOfPages)
+                assertEquals("Scans", document.documentInformation.title)
+                val outline = document.documentCatalog.documentOutline.children().toList()
+                // The blank page's line goes to the nearest page kept, the later of two as near.
+                assertEquals(
+                    listOf("Start" to 0, "Blank" to 1, "Spread" to 1),
+                    outline.map {
+                        it.title to document.pages.indexOf(it.findDestinationPage(document))
+                    },
+                )
+            }
+        }
+
+    @Test
+    fun `a PDF whose pages aren't drawn again keeps them, its spreads cut in two`() = runTest {
+        val source = File(folder.root, "scans.pdf")
+        PDDocument().use { document ->
+            for (width in listOf(432f, 432f, 864f)) document.addPage(
+                PDPage(PDRectangle(width, 576f))
+            )
+            document.save(source)
+        }
+        val to = File(folder.root, "clean.pdf")
+        val fixes =
+            Fixes(straighten = false, crop = false, whiten = false, sharpen = false, split = true)
+        val cleanup = Cleanup(fixes, pages = listOf(PlannedPage(2), PlannedPage(1), PlannedPage(0)))
+
+        val made = cleanPages(source, scans, cleanup, to, folder.newFolder()) {}
+
+        assertEquals(listOf(Piece(2, Half.Left), Piece(2, Half.Right), Piece(0)), made)
+        PDDocument.load(to).use { document ->
+            val (left, right, first) = document.pages.toList()
+            assertEquals(left.cropBox.upperRightX, right.cropBox.lowerLeftX, 0.01f)
+            assertTrue(left.cropBox.upperRightX in 864 * 0.45f..864 * 0.55f)
+            assertEquals(432f, first.cropBox.width, 0.01f)
+        }
+    }
+
+    @Test
+    fun `a PDF of blank pages alone says so, rather than leaving nothing`() = runTest {
+        val blank = FakePdfPages(listOf(Pages.blank(), Pages.blank(seed = 2)))
+        val cleanup = Cleanup(Fixes(), pages = List(2) { PlannedPage(it) })
+
+        val to = File(folder.root, "clean.pdf")
+
+        val failure = runCatching {
+            cleanPages(File("blank.pdf"), blank, cleanup, to, folder.newFolder()) {}
+        }
+
+        assertEquals(ConvertFailure.Blank, (failure.exceptionOrNull() as? ConvertException)?.why)
+    }
+
+    @Test
+    fun `a comic keeps the pictures of pages nothing changes, and draws the rest again`() =
+        runTest {
+            val first = png(Pages.text(300, 400))
+            val last = png(Pages.text(300, 400, seed = 2))
+            val info =
+                """<?xml version="1.0"?><ComicInfo><Series>Little Nemo</Series>""" +
+                    """<PageCount>3</PageCount><Pages><Page Image="0" Type="FrontCover"/>""" +
+                    "</Pages></ComicInfo>"
+            val source = File(folder.root, "Nemo.cbz")
+            ZipOutputStream(source.outputStream()).use { zip ->
+                for ((name, bytes) in
+                    listOf(
+                        "01.png" to first,
+                        "02.png" to png(Pages.blank(300, 400)),
+                        "03.png" to last,
+                        "ComicInfo.xml" to info.toByteArray(),
+                    )) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(bytes)
+                    zip.closeEntry()
+                }
+            }
+            val to = File(folder.root, "clean.cbz")
+            val cleanup =
+                Cleanup(
+                    Fixes.forComics.copy(crop = false),
+                    pages = listOf(PlannedPage(2), PlannedPage(1), PlannedPage(0, turns = 1)),
+                )
+
+            val pages = PageSource.open(source, BookFormat.Cbz, folder.newFolder())
+            val made =
+                try {
+                    cleanPages(source, pages, cleanup, to, folder.newFolder()) {}
+                } finally {
+                    pages.close()
+                }
+
+            assertEquals(listOf(Piece(2), Piece(0)), made)
+            ZipFile(to).use { zip ->
+                val names = zip.entries().toList().map { it.name }
+                assertEquals(listOf("0001.png", "0002.png", "ComicInfo.xml"), names)
+                assertArrayEquals(last, zip.getInputStream(zip.getEntry("0001.png")).readBytes())
+                val turned =
+                    BitmapFactory.decodeStream(zip.getInputStream(zip.getEntry("0002.png")))
+                assertEquals(400 to 300, turned.width to turned.height)
+                val newInfo = zip.getInputStream(zip.getEntry("ComicInfo.xml")).reader().readText()
+                assertTrue(newInfo, "<PageCount>2</PageCount>" in newInfo && "<Pages" !in newInfo)
+            }
+        }
+
+    @Test
+    fun `a comic's pages are stored in order, named by their number, with its ComicInfo`() {
+        val to = File(folder.root, "clean.cbz")
+
+        CbzWriter(to, digits = 4).use {
+            it.add(byteArrayOf(1, 2, 3), "jpg")
+            it.add(byteArrayOf(4, 5), "png")
+            it.comicInfo("<ComicInfo/>")
+        }
+
+        ZipFile(to).use { zip ->
+            val entries = zip.entries().toList()
+            assertEquals(listOf("0001.jpg", "0002.png", "ComicInfo.xml"), entries.map { it.name })
+            assertEquals(ZipEntry.STORED, entries[0].method)
+            assertArrayEquals(byteArrayOf(4, 5), zip.getInputStream(entries[1]).readBytes())
+        }
+    }
+
+    @Test
+    fun `a comic's ComicInfo gives its new page count and leaves out its old list of pages`() {
+        val info =
+            """
+            <ComicInfo>
+              <Series>Little Nemo</Series>
+              <PageCount>24</PageCount>
+              <Manga>YesAndRightToLeft</Manga>
+              <Pages>
+                <Page Image="0" Type="FrontCover"/>
+              </Pages>
+            </ComicInfo>
+            """
+                .trimIndent()
+
+        assertEquals(
+            """
+            <ComicInfo>
+              <Series>Little Nemo</Series>
+              <PageCount>22</PageCount>
+              <Manga>YesAndRightToLeft</Manga>
+            </ComicInfo>
+            """
+                .trimIndent(),
+            comicInfoFor(info, pages = 22),
+        )
+        assertEquals("<ComicInfo></ComicInfo>", comicInfoFor("<ComicInfo><Pages /></ComicInfo>", 3))
+    }
+
+    private fun png(page: Plane): ByteArray {
+        val bitmap = Picture(listOf(page)).toBitmap()
+        return ByteArrayOutputStream()
+            .also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            .toByteArray()
+    }
+}
+
+/** A PDF's pages as these pictures, drawn at [dpi], for cleaning up without PDFium. */
+internal class FakePdfPages(private val pages: List<Plane>, private val dpi: Float = 100f) :
+    PdfPages {
+    override val count = pages.size
+    override val rightToLeft = false
+    override val title = "Scans"
+    override val author = null
+
+    override fun outline() =
+        listOf(
+            OutlineEntry("Start", 0, 0),
+            OutlineEntry("Blank", 0, 1),
+            OutlineEntry("Spread", 0, 2),
+        )
+
+    override suspend fun draw(index: Int, longest: Int?) =
+        DrawnPage(Picture(listOf(pages[index].copy())), dpi)
+
+    override suspend fun thumbnail(index: Int, longest: Int): Bitmap =
+        draw(index, longest).picture.toBitmap()
+
+    override suspend fun close() = Unit
+}

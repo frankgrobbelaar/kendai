@@ -56,6 +56,8 @@ private val works =
         Work("Abseil", APACHE, "https://github.com/abseil/abseil-cpp"),
         Work("Little CMS", MIT, "https://github.com/mm2/Little-CMS"),
         Work("PdfiumAndroidKt", APACHE, "https://github.com/johngray1965/PdfiumAndroidKt"),
+        Work("PdfBox-Android", APACHE, "https://github.com/TomRoush/PdfBox-Android"),
+        Work("Apache PDFBox, in PdfBox-Android", APACHE, "https://pdfbox.apache.org"),
         Work("libarchive", BSD_2, "https://github.com/libarchive/libarchive"),
         Work("libarchive for Android", APACHE, "https://github.com/zhanghai/libarchive-android"),
         Work("zlib", "zlib License", "https://zlib.net/zlib_license.html"),
