@@ -1442,13 +1442,40 @@ have no highlights, no menu for them and no Highlights tab in their Sections she
 
 ## Clean up
 
-Pages come from the PDF through PDFium, or from the comic archive. Leptonica and OpenCV mend them
-(straightening, cropping, evening out the background, black and white, specks, splitting spreads),
-Tesseract recognises text and writes the invisible text layer, and PDFBox writes the new PDF:
-pages, their order, details and compression. Comics are zipped again as CBZ. Each fix can be
-previewed on one page before it runs on all of them as a job. Tesseract's language data comes from
-its repository on GitHub when the user asks for a language. Tesseract and OpenCV are Apache,
-Leptonica BSD, and PDFBox's Android port Apache.
+Clean up mends a scanned PDF's or a comic's pages, in slices (see [plan.md](plan.md)): first the
+fixes below; then shrinking, Tesseract recognising text into an invisible text layer, with its
+language data from its repository on GitHub when the user asks for a language, and fixing details.
+
+- **The fixes** (`cleanup/`) are kendai's own Kotlin, from textbook methods, on a page's picture as
+  planes of levels (`Plane`, `Picture`): one for a grey page; red, green and blue for a colour one.
+  Each page is looked at on a whitened copy about 1600 pixels long (`PageFixer.look`), and drawn
+  again at full size with what was found (`PageFixer.draw`):
+  - *Straighten*: the slope of the page's lines, by projection profiles (Postl's method): the ink
+    is counted along lines at each slope from -6° to 6°, coarsely then finely, and the slope whose
+    counts change most sharply from line to line wins. A page without clear lines, as a picture
+    is, isn't turned (`Skew`).
+  - *Crop borders and margins*: the box the page's marks fill, from its dark blobs, found by
+    connected-component labelling (`Blobs`), leaving out specks and the scanner's borders, which
+    touch an edge and lie almost all within 8% of the edges. A margin of 2% of the page is left
+    round it, and a page with little on it keeps at least half its width and height.
+  - *Whiten the paper*: flat-field correction (`Paper`). The paper's level in each cell of a grid
+    about 32 cells across is as light as nine in ten of its pixels; cells that are mostly ink, as a
+    photo's are, take their neighbours'; and each pixel is divided by the paper under it, then the
+    levels stretched so the paper is white. It takes out yellowed paper, a spine's shadow and uneven
+    light, and on a colour page, plane by plane, the paper's tint.
+  - *Sharpen the text*: unsharp masking, and specks taken out: dark blobs no more than 2 pixels
+    across at 300 dpi, with paper all round, painted over with it (`despeckled`).
+  - *Black and white*: whitened, then Otsu's threshold.
+  - *Leave out blank pages*: a page whose ink covers less than 0.02% of it, as a page number alone
+    does.
+  - *Split two-page scans*: a page more than 1.15 times as wide as it's tall splits at the clearest
+    column near its middle, or at the middle where ink runs across, as a drawing over two pages
+    does. Each half is straightened and cropped on its own, and they go right to left in a book
+    read that way.
+
+  CLAUDE.md names OpenCV and Leptonica for this. OpenCV isn't used: its Android library would add
+  137 MB of native code across the four ABIs to a 42 MB APK, for what these few hundred lines do.
+  Leptonica comes with Tesseract, for recognising text, and can take over any fix it does better.
 
 The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
 EPUB, described with the formats above. EPUB to AZW3, writing KF8, the newer Kindle format, is on
