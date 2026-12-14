@@ -100,7 +100,8 @@ private constructor(private val api: TessBaseAPI, private val heard: Heard) : Te
         /**
          * Tesseract for the languages with [codes], Tesseract's own, whose models [languages]
          * keeps, each checked first: a [ConvertException] saying there's no language if one of them
-         * isn't there or is damaged, or Tesseract can't read it.
+         * isn't there or is damaged, or there's no recogniser if Tesseract won't start, short of
+         * memory or unable to read a model.
          */
         fun open(languages: Languages, codes: List<String>): TesseractRecogniser {
             languages.check(codes)
@@ -109,7 +110,7 @@ private constructor(private val api: TessBaseAPI, private val heard: Heard) : Te
             val folder = languages.folder.path
             if (!api.init(folder, codes.joinToString("+"), TessBaseAPI.OEM_LSTM_ONLY)) {
                 api.recycle()
-                throw ConvertException(ConvertFailure.NoLanguage)
+                throw ConvertException(ConvertFailure.NoRecogniser)
             }
             // Columns and blocks found as Tesseract's own command does; its API reads a page as
             // one block otherwise.

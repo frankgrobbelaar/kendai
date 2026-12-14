@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
+import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Made
@@ -37,6 +38,17 @@ class JobWordsTest {
             saved = listOf("/Download/Router manual (clean).pdf"),
             savedBytes = job.madeBytes,
         )
+
+    @Test
+    fun `each way a book can fail has words of its own`() {
+        val words = ConvertFailure.entries.map { resources.getString(JobWords.failureWords(it)) }
+
+        assertEquals(ConvertFailure.entries.size, words.toSet().size)
+        assertEquals(
+            "Text recognition couldn't start",
+            resources.getString(JobWords.failureWords(ConvertFailure.NoRecogniser)),
+        )
+    }
 
     @Test
     fun `a book shrunk says how much once it's saved, as the board's done notice does`() {

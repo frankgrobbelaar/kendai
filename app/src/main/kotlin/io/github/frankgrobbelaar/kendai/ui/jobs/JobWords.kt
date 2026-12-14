@@ -222,6 +222,7 @@ object JobWords {
             ConvertFailure.Blank -> R.string.job_failed_blank
             ConvertFailure.NotSmaller -> R.string.job_failed_not_smaller
             ConvertFailure.NoLanguage -> R.string.job_failed_no_language
+            ConvertFailure.NoRecogniser -> R.string.job_failed_no_recogniser
         }
 
     private const val PERCENT = 100

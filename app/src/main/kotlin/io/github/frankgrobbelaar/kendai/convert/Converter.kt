@@ -43,6 +43,11 @@ enum class ConvertFailure {
 
     /** A language its text was to be recognised in isn't downloaded any more. */
     NoLanguage,
+
+    /**
+     * Tesseract wouldn't start to recognise its text, short of memory or unable to read a model.
+     */
+    NoRecogniser,
 }
 
 /** A conversion that failed, saying [why]. */

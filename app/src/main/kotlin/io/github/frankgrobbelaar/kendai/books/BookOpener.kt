@@ -134,7 +134,8 @@ class BookOpener(
                     ConvertFailure.NoText,
                     ConvertFailure.Blank,
                     ConvertFailure.NotSmaller,
-                    ConvertFailure.NoLanguage -> OpenFailure.Damaged
+                    ConvertFailure.NoLanguage,
+                    ConvertFailure.NoRecogniser -> OpenFailure.Damaged
                 }
             )
         } catch (_: IOException) {
