@@ -61,6 +61,7 @@ internal class ZipComicArchive(file: File) : ComicArchive {
     private var closed = false
 
     private val entries: List<ZipEntry>
+    private val extras: List<ZipEntry>
     override val pictures: List<String>
     override val comicInfo: String?
 
@@ -71,9 +72,10 @@ internal class ZipComicArchive(file: File) : ComicArchive {
             val byName = files.associateBy { it.name }
             pictures = comicPagesOf(byName.keys.toList())
             entries = pictures.map { byName.getValue(it) }
-            // Android 13 and older list pictures packed in ways Java can't unpack, such as BZip2,
-            // and only fail reading them; libarchive reads them.
-            entries
+            extras = files.filter { isComicExtra(it.name) }
+            // Android 13 and older list files packed in ways Java can't unpack, such as BZip2, and
+            // only fail reading them; libarchive reads them.
+            (entries + extras)
                 .find { it.method != ZipEntry.STORED && it.method != ZipEntry.DEFLATED }
                 ?.let {
                     throw ZipException("${file.name} packs ${it.name} in a way Java can't read")
@@ -92,6 +94,16 @@ internal class ZipComicArchive(file: File) : ComicArchive {
         if (closed) null
         else withContext(Dispatchers.IO) { read(entries[index], MAX_PICTURE_BYTES) }
     }
+
+    override suspend fun eachExtra(each: (path: String, copy: (OutputStream) -> Unit) -> Unit) =
+        turns.withLock {
+            if (closed) throw IOException("The comic was closed")
+            withContext(Dispatchers.IO) {
+                for (extra in extras) {
+                    each(extra.name) { to -> zip.getInputStream(extra).use { it.copyTo(to) } }
+                }
+            }
+        }
 
     /** [entry]'s bytes, refusing more than [max] of them, whatever its size says. */
     private fun read(entry: ZipEntry, max: Int): ByteArray =
@@ -220,6 +232,22 @@ private constructor(
     }
 
     private fun keptFile(picture: Int) = File(cache, picture.toString())
+
+    override suspend fun eachExtra(each: (path: String, copy: (OutputStream) -> Unit) -> Unit) =
+        turns.withLock {
+            if (closed) throw IOException("The comic was closed")
+            withContext(Dispatchers.IO) {
+                Libarchive.Reader(file).use { reader ->
+                    while (reader.next()) {
+                        ensureActive()
+                        val path = reader.name
+                        if (reader.isFile && isComicExtra(path)) {
+                            each(path) { to -> reader.copyTo(to, max = Int.MAX_VALUE) }
+                        }
+                    }
+                }
+            }
+        }
 
     override suspend fun close() {
         withContext(NonCancellable + Dispatchers.IO) {

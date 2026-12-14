@@ -9,6 +9,7 @@ import androidx.core.graphics.scale
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.bookXmlParser
 import java.io.IOException
+import java.io.OutputStream
 import java.io.StringReader
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,13 @@ internal interface ComicArchive {
 
     /** Picture [index]'s bytes; null once the archive is closed. */
     suspend fun bytes(index: Int): ByteArray?
+
+    /**
+     * Each of the archive's other files ([isComicExtra]), in its order, as its path and a way to
+     * [copy] its bytes, for converting the comic, which keeps them as they are. It reads the
+     * archive through again, so only converting asks for them.
+     */
+    suspend fun eachExtra(each: (path: String, copy: (OutputStream) -> Unit) -> Unit)
 
     /** Closes the archive, as [PagedBook.close] closes a book. */
     suspend fun close()
@@ -68,10 +76,20 @@ internal class Comic(private val archive: ComicArchive) : PagedBook {
 /** Whether a file in a comic's archive is one of its pages: a picture, and not a Mac's leftover. */
 internal fun isComicPage(path: String): Boolean {
     val name = path.substringAfterLast('/')
-    return !path.startsWith("__MACOSX/") &&
+    return !path.startsWith(MAC_FOLDER) &&
         !name.startsWith(".") &&
         name.substringAfterLast('.', "").lowercase() in PICTURES
 }
+
+/**
+ * Whether a file in a comic's archive is one besides its pages, such as its ComicInfo.xml, notes or
+ * a picture kendai doesn't show, but not a Mac's leftovers: its __MACOSX folder, and the ._ file it
+ * adds beside each file.
+ */
+internal fun isComicExtra(path: String): Boolean =
+    !isComicPage(path) &&
+        !path.startsWith(MAC_FOLDER) &&
+        !path.substringAfterLast('/').startsWith(MAC_FORK)
 
 /** A comic's pages from its archive's files, in the order their names number them. */
 internal fun comicPagesOf(paths: List<String>): List<String> =
@@ -146,6 +164,8 @@ internal fun comicTitleOf(fields: Map<String, String>): String? =
 internal const val MAX_PICTURE_BYTES = 64 * 1024 * 1024
 
 private const val COMIC_INFO = "ComicInfo.xml"
+private const val MAC_FOLDER = "__MACOSX/"
+private const val MAC_FORK = "._"
 
 /** What separates a page's types in ComicInfo.xml, as a list of them. */
 private val SPACES = Regex("\\s+")

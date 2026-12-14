@@ -35,8 +35,11 @@ class ComicConverterTest {
     private val jpeg = byteArrayOf(-1, -40, -1, -32, 7, 7, 7)
     private val bitmap = byteArrayOf(66, 77, 0, 0, 0, 0, 0, 0)
     private val info =
-        """<?xml version="1.0"?><ComicInfo><Series>Rêverie</Series><PageCount>3</PageCount>""" +
-            """<Pages><Page Image="1" Type="FrontCover"/></Pages></ComicInfo>"""
+        """<?xml version="1.0" encoding="ISO-8859-1"?><ComicInfo><Series>Rêverie</Series>""" +
+            """<PageCount>3</PageCount><Pages><Page Image="1" Type="FrontCover"/></Pages>""" +
+            "</ComicInfo>"
+    private val notes = "Scanned by Nemo".toByteArray()
+    private val tiff = byteArrayOf(73, 73, 42, 0, 8, 0, 0, 0)
 
     @Test
     fun `comics in other archives become CBZs, and a CBZ nothing`() {
@@ -55,21 +58,39 @@ class ComicConverterTest {
 
         ZipFile(cbz).use { zip ->
             val entries = zip.entries().toList()
+            // Then the other files, as they were and where they were, but a Mac's leftovers.
             assertEquals(
-                listOf("0001.png", "0002.bmp", "0003.jpg", "ComicInfo.xml"),
+                listOf(
+                    "0001.png",
+                    "0002.bmp",
+                    "0003.jpg",
+                    "Nemo/notes.nfo",
+                    "Nemo/scan.tif",
+                    "ComicInfo.xml",
+                ),
                 entries.map { it.name },
             )
-            val pictures = listOf(Samples.PNG, bitmap, jpeg)
-            for ((entry, bytes) in entries.zip(pictures)) {
+            // The page list in ComicInfo.xml stays, as the pages are where they were, and its
+            // bytes, whatever they're written in.
+            val files =
+                listOf(
+                    Samples.PNG,
+                    bitmap,
+                    jpeg,
+                    notes,
+                    tiff,
+                    info.toByteArray(Charsets.ISO_8859_1),
+                )
+            for ((entry, bytes) in entries.zip(files)) {
                 assertArrayEquals(entry.name, bytes, zip.getInputStream(entry).readBytes())
             }
-            // Compressed already, pictures are stored; a BMP, which isn't, is deflated.
+            // Compressed already, pictures are stored; a BMP, which isn't, is deflated, as is
+            // everything else.
             assertEquals(
-                listOf(ZipEntry.STORED, ZipEntry.DEFLATED, ZipEntry.STORED),
-                entries.take(3).map { it.method },
+                listOf(ZipEntry.STORED, ZipEntry.DEFLATED, ZipEntry.STORED) +
+                    List(3) { ZipEntry.DEFLATED },
+                entries.map { it.method },
             )
-            // The page list stays, as the pages are where they were.
-            assertEquals(info, String(zip.getInputStream(entries[3]).readBytes()))
         }
         assertFalse("What was read on the way is gone", File(cbz.path + ".pages").exists())
     }
@@ -145,6 +166,24 @@ class ComicConverterTest {
     }
 
     @Test
+    fun `a second file at a path a CBZ holds already is left out`() {
+        val to = File(folder.root, "Twice.cbz")
+
+        CbzWriter(to, most = 1).use { cbz ->
+            cbz.extra("notes.nfo") { it.write(1) }
+            cbz.extra("notes.nfo") { it.write(2) }
+        }
+
+        ZipFile(to).use { zip ->
+            assertEquals(listOf("notes.nfo"), zip.entries().toList().map { it.name })
+            assertArrayEquals(
+                byteArrayOf(1),
+                zip.getInputStream(zip.getEntry("notes.nfo")).readBytes(),
+            )
+        }
+    }
+
+    @Test
     fun `a comic converted to a CBZ has the same pages, as a book written in its own format does`() {
         assertTrue(samePages(BookFormat.Cbr, BookFormat.Cbz))
         assertTrue(samePages(BookFormat.Cbt, BookFormat.Cbz))
@@ -153,15 +192,21 @@ class ComicConverterTest {
         assertFalse(samePages(BookFormat.Fb2, BookFormat.Epub))
     }
 
-    /** A comic called [name], whose pages' names number them out of order, with a ComicInfo.xml. */
+    /**
+     * A comic called [name], whose pages' names number them out of order, with notes, a picture
+     * kendai doesn't show, a Mac's leftovers and a ComicInfo.xml in ISO 8859-1.
+     */
     private fun comic(name: String): File =
         zip(
             name,
             "Nemo/page10.jpg" to jpeg,
             "Nemo/page2.png" to Samples.PNG,
+            "Nemo/notes.nfo" to notes,
             "Nemo/page3.bmp" to bitmap,
+            "Nemo/scan.tif" to tiff,
             "__MACOSX/Nemo/._page2.png" to byteArrayOf(9),
-            "ComicInfo.xml" to info.toByteArray(),
+            "Nemo/._page3.bmp" to byteArrayOf(9),
+            "ComicInfo.xml" to info.toByteArray(Charsets.ISO_8859_1),
         )
 
     private fun zip(name: String, vararg entries: Pair<String, ByteArray>): File {

@@ -1824,12 +1824,15 @@ and neither is at hand.
 - **Comics to CBZ** (`ComicConverter`): Convert to CBZ, in the library's actions for CBR, CB7 and
   CBT comics on the device, reads a comic as the reader does (`ComicArchives`), libarchive's pages
   on the way kept beside the CBZ in the job's folder, and zips each page's picture as it is, in the
-  reader's order, named by its number, as Clean up names them (`CbzWriter`), then its ComicInfo.xml,
-  page list and all, as kendai read it, in UTF-8. Other files in the archive, such as a scanner's
-  notes, are left out, as kendai's pages are its pictures alone. Its pages are the comic's, one for
-  one, so it keeps the place, bookmarks, highlights and page layout as they are, and its names are
-  ASCII, so Fix the details copies it as it copies any CBZ (`ZipRewrite`). A comic with no pages is
-  damaged.
+  reader's order, named by its number, as Clean up names them (`CbzWriter`), then every other file
+  in the archive (`isComicExtra`) byte for byte at its own path, such as its ComicInfo.xml, page
+  list and all, a scanner's notes or a picture kendai doesn't show, streamed from the archive read
+  through again (`ComicArchive.eachExtra`). A Mac's leftovers, its `__MACOSX` folder and `._` files,
+  are left out, as is a second file at a path. Its pages are the comic's, one for one, so it keeps
+  the place, bookmarks, highlights and page layout as they are, and its names are UTF-8, as Java
+  reads a ZIP's, so Fix the details copies it as it copies any CBZ (`ZipRewrite`). The pages kept
+  on the way from a run the app's closing or a power cut stopped are deleted before it starts. A
+  comic with no pages is damaged.
 - **Guides to UTF-8** (`TextRecoder`): Convert to UTF-8, in the library's actions for a text guide
   on the device, and on the guide reader's message for one in UTF-16, opens a screen of its own
   (`ui/convert/`). It reads the first 64 KB of the guide with a byte beyond ASCII, or a nul byte,

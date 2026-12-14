@@ -9,8 +9,9 @@ Clean up: comics to CBZ, and guides to UTF-8.
 
 - Convert to CBZ, a new action for CBR, CB7 and CBT comics on the device, zips a comic again as a
   CBZ: each page's picture copied as it is, in the order kendai shows them and named by its number,
-  then its ComicInfo.xml. Saved, the CBZ keeps your place, bookmarks, highlights and page layout,
-  and Fix the details works on it.
+  then every other file the comic holds copied as it is, such as its ComicInfo.xml or a scanner's
+  notes, but a Mac's leftovers. Saved, the CBZ keeps your place, bookmarks, highlights and page
+  layout, and Fix the details works on it.
 - Convert to UTF-8, a new action for a text guide on the device, saves a guide written in an older
   encoding again in UTF-8, so its letters read as they were written. You choose the encoding from
   a short list, likeliest first: Shift-JIS and EUC-JP, DOS's code page 437, Windows' Western,

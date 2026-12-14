@@ -4,14 +4,16 @@ import java.io.BufferedOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
  * A comic zipped as a CBZ at [to]: its pages, named by their number, with enough digits for [most]
- * pages and never fewer than four, so they sort in order, then its ComicInfo.xml. Pictures are
- * stored as they are, as they're compressed already; a BMP, which isn't, is deflated.
+ * pages and never fewer than four, so they sort in order, then its ComicInfo.xml, or the other
+ * files it holds as they were. Pictures are stored as they are, as they're compressed already; a
+ * BMP, which isn't, is deflated, as is everything else.
  */
 internal class CbzWriter(to: File, most: Int) : Closeable {
     private val zip = ZipOutputStream(BufferedOutputStream(FileOutputStream(to)))
@@ -20,6 +22,9 @@ internal class CbzWriter(to: File, most: Int) : Closeable {
     /** How many pages it has so far. */
     var count = 0
         private set
+
+    /** The paths of the [extra] files so far, as a ZIP holds one file at each. */
+    private val extras = mutableSetOf<String>()
 
     /** Adds the picture in [bytes], with its [extension], as the next page. */
     fun add(bytes: ByteArray, extension: String) {
@@ -40,6 +45,18 @@ internal class CbzWriter(to: File, most: Int) : Closeable {
     fun comicInfo(xml: String) {
         zip.putNextEntry(ZipEntry(COMIC_INFO))
         zip.write(xml.toByteArray())
+        zip.closeEntry()
+    }
+
+    /**
+     * Adds a file the comic holds besides its pages, at its own [path], as [copy] writes it; a
+     * second file at the same path is left out. No page's path is one, as pages are named by their
+     * number.
+     */
+    fun extra(path: String, copy: (OutputStream) -> Unit) {
+        if (!extras.add(path)) return
+        zip.putNextEntry(ZipEntry(path))
+        copy(zip)
         zip.closeEntry()
     }
 
