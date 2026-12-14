@@ -1553,12 +1553,17 @@ language data from its repository on GitHub when the user asks for a language, a
   saying so.
   - A PDF whose pages are drawn again, by straightening, whitening, sharpening or black and white,
     is a new PDF written with PDFBox's Android port (`PdfPagesWriter`): each page a picture as big
-    as the page was on paper. A page in colour is a JPEG at quality 85; one in grey is a JPEG of
-    one grey component, which kendai writes itself (`Jpeg`), from the JPEG standard, ITU-T T.81,
+    as the page was on paper. A page in colour is a JPEG at quality 85, or with Shrink 75, the IJG
+    encoder's own default, in the middle of the 50 to 95 its guide suggests for photographs; one in
+    grey is a JPEG of one grey component, at the same quality, which kendai writes itself (`Jpeg`), from the JPEG standard, ITU-T T.81,
     and its Annex K tables, as Android's JPEGs are always in colour; and one in black and white is
     a bit a pixel, compressed as faxes are, CCITT Group 4, by PDFBox's own encoder, given the bits,
-    as its CCITTFactory reads an Android bitmap's wrongly. Its outline goes to the pages its pages
-    became, and it keeps its title and author. Its text is gone, until recognising text comes.
+    as its CCITTFactory reads an Android bitmap's wrongly. With Shrink, pages are drawn at no more
+    than 300 dpi (`SHRUNK_DPI`), what's long been scanned at, as text read again or recognised
+    needs no more, and about as many pixels as the largest screens show across a page, 2,480
+    across A4, against 2,400 on a 13.3-inch e-ink reader; a 600 dpi scan comes out with a quarter
+    of its pixels. Its outline goes to the pages its pages became, and it keeps its title and
+    author. Its text is gone, until recognising text comes.
   - Any other PDF keeps its own pages (`PdfRearranger`): put in the order chosen, turned with their
     rotation, cropped and split with their crop boxes, so their text, links and outline stay, and
     a password that only stops changes is taken off. A page split in two is its own page and a

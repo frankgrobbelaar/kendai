@@ -143,7 +143,10 @@ private constructor(
                 val dpi =
                     if (longest != null) longest * POINTS / maxOf(shape.first, shape.second)
                     // PDFBox may count the pages differently, mending a damaged PDF its own way.
-                    else fittedDpi(scanned.getOrNull(index) ?: SAVED_DPI, shape, mostPixels)
+                    else
+                        fittedDpi(scanned.getOrNull(index) ?: SAVED_DPI, shape, mostPixels).let {
+                            if (shrunk) minOf(it, SHRUNK_DPI) else it
+                        }
                 val width = (shape.first * dpi / POINTS).roundToInt().coerceAtLeast(1)
                 val height = (shape.second * dpi / POINTS).roundToInt().coerceAtLeast(1)
                 val bitmap = createBitmap(width, height)
@@ -370,6 +373,13 @@ internal class ComicPageSource(
         }
     }
 }
+
+/**
+ * The resolution Shrink keeps a PDF's pages drawn again to: what's long been scanned at, as text
+ * read again or recognised needs no more, and about as many pixels as the largest screens kendai
+ * reads on show across a page, 2,480 across A4.
+ */
+internal const val SHRUNK_DPI = 300f
 
 /**
  * The shorter side Shrink keeps a comic's page to, in pixels: as many as the largest screens kendai

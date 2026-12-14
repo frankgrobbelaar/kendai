@@ -27,13 +27,14 @@ import java.io.File
 
 /**
  * A cleaned-up PDF, written with PDFBox, its pages drawn again: each a picture as big as the page
- * was on paper, a JPEG at [quality] for a page in colour, a JPEG of one grey component for a page
- * in grey, and a page of bits compressed as faxes are, CCITT Group 4, for one in black and white.
- * Images go to a scratch file in [scratch] as they're added.
+ * was on paper, a JPEG for a page in colour, a JPEG of one grey component for a page in grey, and a
+ * page of bits compressed as faxes are, CCITT Group 4, for one in black and white. JPEGs are at
+ * quality 85, or 75 if they're [shrunk]. Images go to a scratch file in [scratch] as they're added.
  */
-internal class PdfPagesWriter(scratch: File, private val quality: Int = JPEG_QUALITY) : Closeable {
+internal class PdfPagesWriter(scratch: File, shrunk: Boolean = false) : Closeable {
     private val document = PDDocument(MemoryUsageSetting.setupTempFileOnly().setTempDir(scratch))
     private val pages = mutableListOf<PDPage>()
+    private val quality = if (shrunk) SHRUNK_QUALITY else JPEG_QUALITY
 
     /** Adds [page], drawn at [dpi], as the next page. */
     fun add(page: Cleaned, dpi: Float) {
@@ -151,6 +152,12 @@ internal class PdfPagesWriter(scratch: File, private val quality: Int = JPEG_QUA
     private companion object {
         const val POINTS = 72f
         const val JPEG_QUALITY = 85
+
+        /**
+         * The IJG encoder's own default quality, in the middle of the 50 to 95 its guide suggests
+         * for photographs.
+         */
+        const val SHRUNK_QUALITY = 75
         const val BYTE_BITS = 8
         const val HIGH_BIT = 0x80
         const val PRODUCER = "kendai"

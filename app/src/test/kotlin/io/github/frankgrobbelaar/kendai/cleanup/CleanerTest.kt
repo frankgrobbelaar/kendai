@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
@@ -71,6 +73,44 @@ class CleanerTest {
                 )
             }
         }
+
+    @Test
+    fun `Shrink draws a 600 dpi colour scan again at 300 dpi, smaller`() = runTest {
+        // A page 2 by 3 inches, scanned at 600 dpi.
+        val scan = FakePdfPages(listOf(Pages.text(1200, 1800)), dpi = 600f, colour = true)
+        val shrunk = File(folder.root, "shrunk.pdf")
+        val kept = File(folder.root, "kept.pdf")
+        val pages = listOf(PlannedPage(0))
+
+        cleanPages(
+            File("scan.pdf"),
+            scan,
+            Cleanup(Fixes.forScans, pages),
+            shrunk,
+            folder.newFolder(),
+        ) {}
+        cleanPages(
+            File("scan.pdf"),
+            scan,
+            Cleanup(Fixes.forScans.copy(shrink = false), pages),
+            kept,
+            folder.newFolder(),
+        ) {}
+
+        PDDocument.load(shrunk).use { document ->
+            val page = document.getPage(0)
+            val image =
+                page.resources.getXObject(page.resources.xObjectNames.single()) as PDImageXObject
+            val inches = page.mediaBox.width / 72 to page.mediaBox.height / 72
+            assertEquals(300f, image.width / inches.first, 1f)
+            assertEquals(300f, image.height / inches.second, 1f)
+            assertEquals(PDDeviceRGB.INSTANCE, image.colorSpace)
+        }
+        assertTrue(
+            "${shrunk.length()} against ${kept.length()}",
+            shrunk.length() < kept.length() / 2,
+        )
+    }
 
     /** These pieces, without how they were cut. */
     private fun List<Piece>.uncut() = map { it.copy(cut = Cut()) }
@@ -386,6 +426,7 @@ internal class FakePdfPages(
     private val dpi: Float = 100f,
     private val text: Boolean = false,
     private val protected: Boolean = false,
+    private val colour: Boolean = false,
 ) : PdfPages {
     override val count = pages.size
     override val rightToLeft = false
@@ -399,8 +440,14 @@ internal class FakePdfPages(
             OutlineEntry("Spread", 0, 2),
         )
 
-    override suspend fun draw(index: Int, longest: Int?, shrunk: Boolean) =
-        DrawnPage(Picture(listOf(pages[index].copy())), dpi)
+    /** The page, in red ink on white paper if it's in [colour], and scaled down if [shrunk]. */
+    override suspend fun draw(index: Int, longest: Int?, shrunk: Boolean): DrawnPage {
+        val factor = if (shrunk) maxOf(1, (dpi / SHRUNK_DPI).toInt()) else 1
+        val page = pages[index].let { if (factor > 1) it.shrunk(factor) else it.copy() }
+        val paper = { Plane(page.width, page.height).apply { levels.fill(WHITE.toByte()) } }
+        val planes = if (colour) listOf(page, paper(), paper()) else listOf(page)
+        return DrawnPage(Picture(planes), dpi / factor)
+    }
 
     override suspend fun thumbnail(index: Int, longest: Int): Bitmap =
         draw(index, longest).picture.toBitmap()

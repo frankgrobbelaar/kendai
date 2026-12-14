@@ -11,6 +11,9 @@ Clean up: Shrink.
   for scans and comics, and off for a PDF with text. A comic's page with more pixels than the
   largest screens show across it, 2,400, is scaled down to that, at its own quality; every other
   page keeps its picture as it was, as does a page that wouldn't come out smaller.
+- With Shrink, a scan whose pages are drawn again is drawn at no more than 300 dpi, as many pixels
+  as the largest screens show across a page, and its pictures are saved at quality 75 rather than
+  85.
 
 - A page Clean up draws again in grey is saved as a grey picture, and one in black and white is
   compressed as faxes are, so both take less room.

@@ -145,7 +145,7 @@ private class Work(
             return kept.map { it.second }
         }
         val made = mutableListOf<Piece>()
-        PdfPagesWriter(scratch).use { writer ->
+        PdfPagesWriter(scratch, shrunk = fixes.shrink).use { writer ->
             eachPage { planned ->
                 for (piece in cleaned(pdf, planned, plansFor(pdf, planned))) {
                     writer.add(piece.cleaned, piece.dpi)
