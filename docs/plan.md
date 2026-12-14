@@ -239,6 +239,11 @@ a grid of the pages with a bar of tools under it.
     Polish.
   - Clean up can't cancel the download it starts: turning Recognise text off leaves it running.
     Polish.
+  - A Chinese or Japanese character is laid over the box Tesseract gives it, and tessdata_fast's
+    boxes are rough: a word's first character often covers the whole word, so on the emulator's
+    Japanese page a highlight could sit a character off. Search, selection and read-aloud find the
+    right text; only where it's drawn is off. Measuring each character's ink in the page would
+    place it exactly. Polish.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
   - A comic's ComicInfo.xml is written back as UTF-8, whatever encoding it declares. Polish.
