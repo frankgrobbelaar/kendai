@@ -15,8 +15,9 @@ Clean up: comics to CBZ, and guides to UTF-8.
 - Convert to UTF-8, a new action for a text guide on the device, saves a guide written in an older
   encoding again in UTF-8, so its letters read as they were written. You choose the encoding from
   a short list, likeliest first: Shift-JIS and EUC-JP, DOS's code page 437, Windows' Western,
-  Central European and Cyrillic code pages, KOI8-R, GB18030, Big5, EUC-KR, and UTF-16. A preview
-  shows the guide's first lines as the one chosen reads them.
+  Central European and Cyrillic code pages, KOI8-R, GB18030, Big5, EUC-KR, and UTF-16; or UTF-8
+  itself, for a guide in UTF-8 that a few letters from Windows got into, such as a pasted quote,
+  which it mends. A preview shows the guide's first lines as the one chosen reads them.
 - The guide's lines and how each ends stay as they were, so saved, it keeps your place and
   bookmarks. A guide in UTF-16, which kendai can't open, offers Convert to UTF-8 where it says so.
 

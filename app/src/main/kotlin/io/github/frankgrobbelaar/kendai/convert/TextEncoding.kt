@@ -8,29 +8,37 @@ import java.nio.charset.CharsetEncoder
 import java.nio.charset.CoderResult
 
 /**
- * An encoding a plain-text guide was written in before UTF-8, which converting it to UTF-8 reads it
- * with: those of Japan, DOS, Europe, Russia, China and Korea, and UTF-16, which kendai doesn't read
- * as it is. Each is the first of its [charsets] the device has: a Windows code page ahead of the
- * standard it extends, as guides were mostly written on Windows.
+ * An encoding a plain-text guide was written in, which converting it to UTF-8 reads it with: UTF-8
+ * itself, for a guide that's mostly UTF-8, mending the bytes that aren't; those of Japan, DOS,
+ * Europe, Russia, China and Korea; and UTF-16, which kendai doesn't read as it is. Each is the
+ * first of its [charsets] the device has: a Windows code page ahead of the standard it extends, as
+ * guides were mostly written on Windows. Their order breaks ties in the ranking: DOS's before
+ * Shift-JIS, which reads its box drawing as half-width kana, and Windows-1252 last, as the guide
+ * reader reads it already.
  */
 enum class TextEncoding(val label: String, private vararg val charsets: String) {
+    Utf8("UTF-8"),
+    Dos("Code page 437", "IBM437"),
     ShiftJis("Shift-JIS", "windows-31j", "Shift_JIS"),
     EucJp("EUC-JP", "EUC-JP"),
-    Dos("Code page 437", "IBM437"),
-    Windows1252("Windows-1252", "windows-1252"),
     Windows1250("Windows-1250", "windows-1250"),
     Windows1251("Windows-1251", "windows-1251"),
     Koi8R("KOI8-R", "KOI8-R"),
     Gb18030("GB18030", "GB18030"),
-    Big5("Big5", "x-windows-950", "Big5"),
-    EucKr("EUC-KR", "x-windows-949", "EUC-KR"),
+    Big5("Big5", "windows-950", "x-windows-950", "Big5"),
+    EucKr("EUC-KR", "windows-949", "x-windows-949", "EUC-KR"),
     Utf16Le("UTF-16 LE", "UTF-16LE"),
-    Utf16Be("UTF-16 BE", "UTF-16BE");
+    Utf16Be("UTF-16 BE", "UTF-16BE"),
+    Windows1252("Windows-1252", "windows-1252");
 
-    /** The charset it's read with. Android may not have DOS's code page, so kendai has its own. */
+    /**
+     * The charset it's read with: UTF-8 mended ([MendedUtf8]), or the device's; Android may not
+     * have DOS's code page, so kendai has its own.
+     */
     val charset: Charset by lazy {
         val name = charsets.firstOrNull(Charset::isSupported)
         when {
+            this == Utf8 -> MendedUtf8
             name != null -> Charset.forName(name)
             this == Dos -> DosCharset
             else -> error("This device has no charset for $label")

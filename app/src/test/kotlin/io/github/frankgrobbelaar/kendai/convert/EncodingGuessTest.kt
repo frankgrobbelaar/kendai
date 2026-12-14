@@ -18,6 +18,8 @@ class EncodingGuessTest {
                 DOS to "IBM437",
                 FRENCH to "windows-1252",
                 POLISH to "windows-1250",
+                // Its letters are all letters in Windows-1252 too, which the reader reads already.
+                CZECH to "windows-1250",
                 RUSSIAN to "windows-1251",
                 RUSSIAN to "KOI8-R",
                 SIMPLIFIED to "GB18030",
@@ -28,6 +30,7 @@ class EncodingGuessTest {
                 // Behind a heading in English, as many guides start.
                 "Final Fantasy walkthrough, version 1.2\n$RUSSIAN" to "windows-1251",
                 "Final Fantasy walkthrough, version 1.2\n$JAPANESE" to "windows-31j",
+                HALF_WIDTH to "windows-31j",
             )
         val expected =
             listOf(
@@ -35,6 +38,7 @@ class EncodingGuessTest {
                 TextEncoding.EucJp,
                 TextEncoding.Dos,
                 TextEncoding.Windows1252,
+                TextEncoding.Windows1250,
                 TextEncoding.Windows1250,
                 TextEncoding.Windows1251,
                 TextEncoding.Koi8R,
@@ -44,6 +48,7 @@ class EncodingGuessTest {
                 TextEncoding.Utf16Le,
                 TextEncoding.Utf16Be,
                 TextEncoding.Windows1251,
+                TextEncoding.ShiftJis,
                 TextEncoding.ShiftJis,
             )
 
@@ -61,6 +66,30 @@ class EncodingGuessTest {
 
         assertEquals(TextEncoding.Utf16Be, rankedEncodings(marked).first())
         assertEquals(TextEncoding.Utf16Le, rankedEncodings(byteArrayOf(-1, -2)).first())
+    }
+
+    @Test
+    fun `a guide mostly in UTF-8 is read as UTF-8 first, its stray bytes as Windows-1252 reads them`() {
+        // A quote pasted from Windows, and a nul byte, which the reader reads past.
+        val mixed =
+            "Le château est à l'ouest. C".toByteArray() +
+                byteArrayOf(-110) +
+                "est très loin, près du lac.\u0000".toByteArray()
+
+        assertFalse(isUtf8(mixed))
+        assertTrue(isMostlyUtf8(mixed))
+        val ranked = rankedEncodings(mixed)
+        assertEquals(TextEncoding.Utf8, ranked.first())
+        assertEquals(
+            // The preview leaves the nul out, as the reader does.
+            listOf("Le château est à l'ouest. C’est très loin, près du lac."),
+            previewOf(mixed, ranked.first(), 1),
+        )
+        // Nothing beyond ASCII says nothing: it's UTF-16's, here.
+        assertFalse(isMostlyUtf8(ENGLISH.toByteArray(Charsets.UTF_16LE)))
+        val windows = FRENCH.toByteArray(Charset.forName("windows-1252"))
+        assertFalse(isMostlyUtf8(windows))
+        assertEquals(TextEncoding.Windows1252, rankedEncodings(windows).first())
     }
 
     @Test
@@ -133,12 +162,17 @@ class EncodingGuessTest {
                 "╚══════════════╝",
                 "Go north, then ░░▒▒▓▓ the boss.",
             )
+        // Its accents are letters in Windows-1250 too, which comes first among ties, but not its
+        // signs.
         val FRENCH =
             unixLines(
-                "Le château est à l'ouest. Prenez la clé, très vite. Größe über alles. Señor niño."
+                "Le château est à l'ouest. Prenez la clé, très vite. Größe über alles.",
+                "¡Señor niño! Niveau ½, x².",
             )
         val POLISH =
             unixLines("Zażółć gęślą jaźń. Příliš žluťoučký kůň úpěl ďábelské ódy. Idź na północ.")
+        val CZECH = unixLines("Kůň úpěl ďábelské ódy. Jděte na sever a otevřete truhlu.")
+        val HALF_WIDTH = unixLines("ｱｲﾃﾑ: ﾎﾟｰｼｮﾝ x3", "※ ｷﾀﾍ ｽｽﾑ → ﾎﾞｽ ★")
         val SIMPLIFIED = unixLines("这是游戏的攻略指南。第三章：沉没的档案馆。向北走，点亮所有的灯笼，然后打开宝箱。")
         val TRADITIONAL = unixLines("這是遊戲的攻略指南。第三章：沉沒的檔案館。向北走，點亮所有的燈籠，然後打開寶箱。")
         val KOREAN = unixLines("이것은 게임 공략 가이드입니다. 제3장: 가라앉은 기록 보관소. 북쪽으로 가서 모든 등불을 켜세요.")

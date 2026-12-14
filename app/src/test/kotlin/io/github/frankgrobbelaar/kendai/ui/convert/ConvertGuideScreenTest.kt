@@ -54,6 +54,25 @@ class ConvertGuideScreenTest {
     }
 
     @Test
+    fun `a guide being read says so, a moment after`() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            KendaiTheme {
+                ConvertGuideScreen(
+                    state = ConvertGuideUiState("Notes"),
+                    onChoose = {},
+                    onStart = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Opening the guide…").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("Opening the guide…").assertExists()
+    }
+
+    @Test
     fun `a guide in UTF-8 already says so, rather than offer to convert it`() {
         compose.setContent {
             KendaiTheme {

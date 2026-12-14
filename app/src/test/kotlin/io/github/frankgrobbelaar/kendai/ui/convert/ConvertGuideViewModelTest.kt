@@ -91,8 +91,11 @@ class ConvertGuideViewModelTest {
 
     @Test
     fun `a guide in English for its first 64 KB is guessed from where its boxes start`() = runTest {
+        // A stray nul byte before them is no part of how it's written.
         val contents =
-            windowsLines("Contents").repeat(10_000) + windowsLines("╔══════════╗", "║  MAPS ║")
+            "\u0000" +
+                windowsLines("Contents").repeat(10_000) +
+                windowsLines("╔══════════╗", "║  MAPS ║")
         val screen = screen("Guide.txt", contents.toByteArray(charset("IBM437")))
 
         val reading = screen.state.first { it.reading != GuideReading.Opening }.reading
@@ -101,6 +104,39 @@ class ConvertGuideViewModelTest {
         assertEquals(TextEncoding.Dos, reading.chosen)
         assertEquals(listOf("╔══════════╗", "║  MAPS ║", ""), reading.preview)
     }
+
+    @Test
+    fun `a guide is guessed from 64 KB past its first byte beyond ASCII, however late it comes`() =
+        runTest {
+            // The guide's first letter beyond ASCII is the last byte of the first 64 KB.
+            val heading = windowsLines("Contents").repeat(6552) + windowsLines("Fifteen chars")
+            val text = heading + windowsLines("ゲームの攻略ガイドです。", "第三章：沈んだ書庫")
+            val screen = screen("Walkthrough.txt", text.toByteArray(SHIFT_JIS))
+
+            val reading = screen.state.first { it.reading != GuideReading.Opening }.reading
+
+            reading as GuideReading.Choosing
+            assertEquals(64 * 1024 - 1, heading.length)
+            assertEquals(TextEncoding.ShiftJis, reading.chosen)
+            assertEquals(listOf("ゲームの攻略ガイドです。", "第三章：沈んだ書庫", ""), reading.preview)
+        }
+
+    @Test
+    fun `a guide mostly in UTF-8 is read as UTF-8 first, past a nul byte the reader reads past`() =
+        runTest {
+            // With a quote pasted from Windows.
+            val bytes =
+                (windowsLines("Notes").repeat(2000) + "Café crème, it").toByteArray() +
+                    byteArrayOf(-110) +
+                    "s déjà vu.\u0000\r\n".toByteArray()
+            val screen = screen("Notes.txt", bytes)
+
+            val reading = screen.state.first { it.reading != GuideReading.Opening }.reading
+
+            reading as GuideReading.Choosing
+            assertEquals(TextEncoding.Utf8, reading.chosen)
+            assertEquals("Café crème, it’s déjà vu.", reading.preview.first())
+        }
 
     @Test
     fun `a guide in UTF-8 already has nothing to convert, and one that's gone says so`() = runTest {

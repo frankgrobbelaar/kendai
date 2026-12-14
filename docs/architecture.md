@@ -871,9 +871,10 @@ so back goes up a folder before it leaves. A long press on a book starts choosin
 library's view model; while choosing, Back stops choosing first. The actions sheet offers what suits
 the books chosen: Keep offline for those on servers that aren't kept or on their way yet, a job for
 each server; Remove the offline copy for those kept, at once, as the server keeps the book;
-converting; and for one book on the device, Clean up, for a PDF, comic, EPUB or FB2, and Convert to
-UTF-8, for a guide, each a screen that opens over the library (`OneBookAction`). Convert to UTF-8
-opened from the guide reader takes the reader's place, as there's nothing to go back to there.
+converting; and for one book on the device, Clean up, for a PDF or a comic, Fix the details, for an
+EPUB, FB2, PDF or CBZ, and Convert to UTF-8, for a guide, each a screen that opens over the library
+(`OneBookAction`). Convert to UTF-8 opened from the guide reader takes the reader's place, as
+there's nothing to go back to there.
 
 The keyboard resizes the window rather than panning it (`adjustResize`), so a screen with a text
 field makes room for it: the server forms pad for the keyboard, and the reader's search keeps to the
@@ -1835,21 +1836,30 @@ and neither is at hand.
   comic with no pages is damaged.
 - **Guides to UTF-8** (`TextRecoder`): Convert to UTF-8, in the library's actions for a text guide
   on the device, and on the guide reader's message for one in UTF-16, opens a screen of its own
-  (`ui/convert/`). It reads the first 64 KB of the guide with a byte beyond ASCII, or a nul byte,
-  and lists the encodings it could be written in (`TextEncoding`), likeliest first
-  (`rankedEncodings`): a UTF-16 byte-order mark puts its UTF-16 first; then those that read the
-  bytes without a mistake; then by how much the text each reads looks like writing (`scoreOf`).
-  ASCII, line breaks, kana, the commonest Chinese characters and Hangul syllables count fully;
-  rarer ones, and Latin-1's signs, half; control characters, private use and "�" against; a word
-  that mixes alphabets, has a capital in its middle, repeats a letter three times, or is accented
-  Latin letters alone, as Cyrillic read in a Latin code page is, a quarter; and box drawing counts
-  fully only beside more of it. Code page 437 is the device's, or kendai's own table, from
-  Unicode's mapping, if Android lacks it (`DosCharset`); Japanese, Chinese and Korean prefer
-  Windows' code pages, which extend the standards. The screen previews the guide's first lines
-  from the one with the first byte beyond ASCII, as the encoding chosen reads them, in the guide
-  reader's type; a guide that's UTF-8 already, or all ASCII, says there's nothing to convert. The
-  job decodes the guide as it streams, a byte the encoding has no letter for becoming "�", and
-  writes UTF-8 without a byte-order mark, each line ending as it did.
+  (`ui/convert/`), which says it's opening the guide if that takes a moment. It reads 64 KB of the
+  guide from its first byte beyond ASCII, and a few kilobytes before it, or its start if it has
+  none, and lists the encodings it could be written in (`TextEncoding`), likeliest first
+  (`rankedEncodings`): a UTF-16 byte-order mark puts its UTF-16 first; then UTF-8, if the bytes are
+  mostly UTF-8 as the guide reader judges them (`isMostlyUtf8`), with a letter beyond ASCII at
+  least; then those that read the bytes without a mistake; then by how much the text each reads
+  looks like writing (`scoreOf`); then in `TextEncoding`'s order, code page 437 before Shift-JIS,
+  which reads its box drawing as half-width kana, and Windows-1252 last, as the reader reads it
+  already. ASCII, line breaks, kana, the symbols Japanese guides draw with (※, arrows, shapes,
+  stars, ♪ and ×), the commonest Chinese characters and Hangul syllables count fully; rarer ones,
+  and Latin-1's signs, half; control characters, private use and "�" against; a word that mixes
+  alphabets, has a capital in its middle, repeats a letter three times, or is accented Latin letters
+  alone, as Cyrillic read in a Latin code page is, a quarter; box drawing counts fully only beside
+  more of it, and half-width kana only in a word of them, and not as the third of one in a row, as
+  box drawing read as them is. Code page 437 is the device's, or kendai's own table, from Unicode's
+  mapping, if Android lacks it (`DosCharset`); Japanese, Chinese and Korean prefer Windows' code
+  pages, which extend the standards. UTF-8 (`MendedUtf8`) keeps the guide's UTF-8 as it is and reads
+  each stray byte as Windows-1252 does, so a quote pasted from Windows comes out right; kendai reads
+  the UTF-8 itself, by Unicode's table of well-formed UTF-8, as Android's decoder needn't say where
+  a stray byte was. The screen previews the guide's first lines from the one with the first byte
+  beyond ASCII, as the encoding chosen reads them, in the guide reader's type; a guide that's UTF-8
+  already, or all ASCII, says there's nothing to convert. The job decodes the guide as it streams, a
+  byte the encoding has no letter for becoming "�", and writes UTF-8 without a byte-order mark, each
+  line ending as it did.
 
 ## Tablets and e-ink
 

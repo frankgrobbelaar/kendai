@@ -165,20 +165,30 @@ private fun readingOf(sample: ByteArray, kept: String?): GuideReading {
 }
 
 /**
- * The part of the guide in [file] that shows how it's written: the first 64 KB of it with a byte
- * beyond ASCII, or a nul byte, as UTF-16 has, and a few kilobytes before them, for the start of
- * their line; or its end, if it has none, as ASCII reads the same in every encoding but UTF-16.
+ * The part of the guide in [file] that shows how it's written: 64 KB from its first byte beyond
+ * ASCII, where encodings read differently, and a few kilobytes before it, for the start of its
+ * line; or, if it has none, its start, as ASCII reads the same in every encoding but UTF-16.
  */
 private fun sampleOf(file: File): ByteArray =
     file.inputStream().use { input ->
+        val start = input.readUpTo(SAMPLE)
         var before = ByteArray(0)
-        var block = input.readUpTo(SAMPLE)
-        // Bytes 1 to 127 are ASCII's.
-        while (block.isNotEmpty() && block.all { it > 0 }) {
+        var block = start
+        // ASCII's bytes are 0 to 127; the rest are negative.
+        var first = block.indexOfFirst { it < 0 }
+        while (first < 0 && block.isNotEmpty()) {
             before = block
             block = input.readUpTo(SAMPLE)
+            first = block.indexOfFirst { it < 0 }
         }
-        before.copyOfRange(maxOf(0, before.size - LEAD), before.size) + block
+        if (first < 0) {
+            start
+        } else {
+            val read = before + block
+            val from = before.size + first
+            // And on to a whole sample's worth past the first byte beyond ASCII.
+            read.copyOfRange(maxOf(0, from - LEAD), read.size) + input.readUpTo(first)
+        }
     }
 
 private const val SAMPLE = 64 * 1024

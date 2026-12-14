@@ -68,6 +68,42 @@ class TextRecoderTest {
     }
 
     @Test
+    fun `a guide mostly in UTF-8 keeps its UTF-8, and its stray bytes are mended`() = runTest {
+        val bytes = "Café, it".toByteArray() + byteArrayOf(-110) + "s here.\u0000\r\n".toByteArray()
+        val to = File(folder.root, "Notes (UTF-8).txt")
+
+        converter.recode(guide("Notes.txt", bytes), TextEncoding.Utf8, to)
+
+        assertArrayEquals("Café, it’s here.\u0000\r\n".toByteArray(), to.readBytes())
+    }
+
+    @Test
+    fun `letters and line ends split between reads are written whole`() = runTest {
+        // Shift-JIS's two bytes, GB18030's four, a letter that's two in UTF-16, and CR LF, each
+        // split where the bytes are read up to, 8 KB at a time, and where the letters are, 64 KB.
+        val ends =
+            listOf(
+                TextEncoding.ShiftJis to "ゲーム\r\n",
+                TextEncoding.Gb18030 to "𠀋攻略\r\n",
+                TextEncoding.Utf16Le to "𠀋\r\n",
+            )
+        for ((encoding, end) in ends) {
+            for (read in listOf(8 * 1024, 64 * 1024)) {
+                for (short in 1..4) {
+                    val text = "a".repeat(read - short) + end
+                    val guide = guide("Split.txt", text.toByteArray(encoding.charset))
+                    val to = File(folder.root, "Split (UTF-8).txt")
+
+                    converter.recode(guide, encoding, to)
+
+                    assertEquals("$encoding, $read - $short", text, to.readText())
+                    to.delete()
+                }
+            }
+        }
+    }
+
+    @Test
     fun `a guide that's gone is missing, and nothing is written`() = runTest {
         val to = File(folder.root, "Gone (UTF-8).txt")
 

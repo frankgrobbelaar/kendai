@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.convert
 import io.github.frankgrobbelaar.kendai.books.CR
 import io.github.frankgrobbelaar.kendai.books.LF
 import io.github.frankgrobbelaar.kendai.books.shownLine
+import io.github.frankgrobbelaar.kendai.library.PlainText
 import java.lang.Character.UnicodeScript
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
@@ -10,10 +11,11 @@ import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 
 /**
- * Which [TextEncoding] a guide was likely written in, from a [sample] of its first bytes, likeliest
+ * Which [TextEncoding] a guide was likely written in, from a [sample] of its bytes, likeliest
  * first: each reads them, and those that read them without a mistake come first, the one whose text
  * looks most like writing first among them, then in [TextEncoding]'s own order. A UTF-16 byte-order
- * mark puts its UTF-16 first of all.
+ * mark puts its UTF-16 first of all, and then a sample that's mostly UTF-8 ([isMostlyUtf8]) puts
+ * UTF-8 first, as the guide reader reads it as UTF-8 too.
  */
 internal fun rankedEncodings(sample: ByteArray): List<TextEncoding> {
     val start = String(sample, 0, minOf(sample.size, 2), Charsets.ISO_8859_1)
@@ -23,13 +25,18 @@ internal fun rankedEncodings(sample: ByteArray): List<TextEncoding> {
             UTF16_BE_MARK -> TextEncoding.Utf16Be
             else -> null
         }
+    val mostlyUtf8 = isMostlyUtf8(sample)
     return TextEncoding.entries
         .map { encoding ->
-            val strict = strictly(sample, encoding.charset)
+            // Mended UTF-8 reads any bytes, so it's as strict as UTF-8 is.
+            val strictCharset =
+                if (encoding == TextEncoding.Utf8) Charsets.UTF_8 else encoding.charset
+            val strict = strictly(sample, strictCharset)
             Reading(encoding, strict != null, scoreOf(strict ?: decoded(sample, encoding.charset)))
         }
         .sortedWith(
             compareByDescending<Reading> { it.encoding == marked }
+                .thenByDescending { mostlyUtf8 && it.encoding == TextEncoding.Utf8 }
                 .thenByDescending { it.strict }
                 .thenByDescending { it.score }
         )
@@ -44,6 +51,18 @@ private class Reading(val encoding: TextEncoding, val strict: Boolean, val score
  */
 internal fun isUtf8(sample: ByteArray): Boolean =
     sample.none { it.toInt() == 0 } && strictly(sample, Charsets.UTF_8) != null
+
+/**
+ * Whether [sample] is mostly UTF-8, as the guide reader judges a guide ([PlainText.isMostlyUtf8]),
+ * with a letter beyond ASCII at the least to say so: a sample without one, ASCII or UTF-16 that
+ * writes ASCII alone, could be in anything.
+ */
+internal fun isMostlyUtf8(sample: ByteArray): Boolean {
+    val text = decoded(sample, Charsets.UTF_8)
+    val stray = text.count { it == REPLACEMENT }
+    val read = text.count { it >= ASCII_END } - stray
+    return read > 0 && PlainText.isMostlyUtf8(read, stray)
+}
 
 /**
  * Up to [count] lines of [sample] as [encoding] reads them, and as the reader shows them, from the
@@ -149,15 +168,24 @@ private fun weightAt(text: String, at: Int): Float {
         letter.isNoWriting() -> -1f
         letter in HAN -> commonness(letter in COMMON_HAN)
         letter in HANGUL -> commonness(letter in COMMON_HANGUL)
+        letter in HALF_WIDTH_KANA -> halfWidthKanaAt(text, at)
         letter in BOX_DRAWING -> if (text.drawsAt(at - 1) || text.drawsAt(at + 1)) 1f else UNLIKELY
         letter in LATIN_1_SIGNS -> DOUBTFUL
         else -> UNLIKELY
     }
 }
 
-/** Whether this is writing wherever it is: ASCII, a line break, kana or CJK punctuation. */
+/**
+ * Whether this is writing wherever it is: ASCII, a line break, kana, CJK punctuation, or one of the
+ * [SYMBOLS] Japanese guides draw with.
+ */
 private fun Char.isWriting(): Boolean =
-    this in PRINTABLE || this in BREAKS || this in KANA || this in FULL_WIDTH || this in PUNCTUATION
+    this in PRINTABLE ||
+        this in BREAKS ||
+        this in KANA ||
+        this in FULL_WIDTH ||
+        this in PUNCTUATION ||
+        this in SYMBOLS
 
 /** Whether this is no part of writing: a control character, private use, or what isn't text. */
 private fun Char.isNoWriting(): Boolean =
@@ -165,6 +193,19 @@ private fun Char.isNoWriting(): Boolean =
 
 /** A Chinese character's or a Hangul syllable's weight: full if it's [common], else half. */
 private fun commonness(common: Boolean): Float = if (common) 1f else DOUBTFUL
+
+/**
+ * The weight of the half-width kana at [at] in [text]: full in a word of them, but not alone, nor
+ * the third of one in a row, as DOS's box drawing read in Shift-JIS is, each side of a box alone
+ * and its top a line of one kana.
+ */
+private fun halfWidthKanaAt(text: String, at: Int): Float {
+    val inWord = text.halfWidthAt(at - 1) || text.halfWidthAt(at + 1)
+    val repeated = at >= 2 && text[at] == text[at - 1] && text[at] == text[at - 2]
+    return if (inWord && !repeated) 1f else UNLIKELY
+}
+
+private fun String.halfWidthAt(at: Int): Boolean = at in indices && this[at] in HALF_WIDTH_KANA
 
 private fun String.drawsAt(at: Int): Boolean = at in indices && this[at] in BOX_DRAWING
 
@@ -206,6 +247,12 @@ private val KANA = '\u3000'..'\u30FF'
 
 /** ASCII's letters, digits and punctuation as wide as a Chinese character. */
 private val FULL_WIDTH = '\uFF01'..'\uFF5E'
+
+/** Katakana and Japanese punctuation half as wide, as Shift-JIS writes them in a byte each. */
+private val HALF_WIDTH_KANA = '\uFF61'..'\uFF9F'
+
+/** The marks, arrows and shapes Japanese guides draw with, and the times sign. */
+private const val SYMBOLS = "※←↑→↓●○◆◇□■▲△▼▽★☆♪×"
 
 /** Dashes, quotation marks, bullets and the ellipsis. */
 private val PUNCTUATION = '\u2010'..'\u2027'

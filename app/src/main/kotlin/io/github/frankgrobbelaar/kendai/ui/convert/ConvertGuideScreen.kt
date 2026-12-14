@@ -2,21 +2,30 @@ package io.github.frankgrobbelaar.kendai.ui.convert
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -31,6 +40,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.RadioRow
 import io.github.frankgrobbelaar.kendai.ui.library.rememberAskToNotify
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiText
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun ConvertGuideRoute(
@@ -80,7 +90,7 @@ fun ConvertGuideScreen(
             backDescription = stringResource(R.string.clean_up_close),
         )
         when (val reading = state.reading) {
-            GuideReading.Opening -> Unit
+            GuideReading.Opening -> Opening(Modifier.weight(1f))
             GuideReading.Missing ->
                 EmptyState(
                     icon = KendaiIcons.Library,
@@ -135,7 +145,7 @@ private fun Choices(
             text = stringResource(R.string.convert_guide_written_in),
             modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 2.dp),
         )
-        Column(Modifier.padding(start = 20.dp, end = 12.dp, bottom = 12.dp)) {
+        Column(Modifier.padding(start = 20.dp, end = 12.dp, bottom = 12.dp).selectableGroup()) {
             for (encoding in reading.encodings) {
                 RadioRow(
                     label =
@@ -148,6 +158,29 @@ private fun Choices(
                     onClick = { onChoose(encoding) },
                 )
             }
+        }
+    }
+}
+
+/**
+ * That the guide is being opened, said a moment after it starts, as the guide reader says it, and
+ * by a screen reader as it comes: a big guide in ASCII alone is read through to find that out.
+ */
+@Composable
+private fun Opening(modifier: Modifier = Modifier) {
+    var waited by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(SHOWN_AFTER_MILLIS)
+        waited = true
+    }
+    Box(modifier.fillMaxSize().padding(horizontal = 40.dp), contentAlignment = Alignment.Center) {
+        if (waited) {
+            Text(
+                text = stringResource(R.string.reader_guide_opening),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
 }
@@ -165,9 +198,13 @@ private fun languageOf(encoding: TextEncoding): Int =
         TextEncoding.Gb18030 -> R.string.encoding_simplified_chinese
         TextEncoding.Big5 -> R.string.encoding_traditional_chinese
         TextEncoding.EucKr -> R.string.encoding_korean
+        TextEncoding.Utf8,
         TextEncoding.Utf16Le,
         TextEncoding.Utf16Be -> R.string.encoding_unicode
     }
+
+/** How long the guide's opening goes unsaid, so a quick one doesn't flash it. */
+private const val SHOWN_AFTER_MILLIS = 300L
 
 /** What a guide is written again in, named as encodings are, the same in every language. */
 internal const val UTF_8 = "UTF-8"
