@@ -239,13 +239,6 @@ internal fun progressOf(book: LibraryBook, page: Boolean): Progress? {
     )
 }
 
-/**
- * Whether [this] book has been read to the end, as its reader counts its last screen or page:
- * Continue reading leaves it out.
- */
-internal val LibraryBook.finished: Boolean
-    get() = (progression ?: 0.0) >= 1.0
-
 /** The name of the folder a book's file is in, which recently added shows. */
 internal fun folderNameOf(path: String): String = nameOf(parentOf(path))
 

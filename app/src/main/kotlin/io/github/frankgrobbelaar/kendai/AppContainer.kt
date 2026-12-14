@@ -31,6 +31,7 @@ import io.github.frankgrobbelaar.kendai.files.deviceStorageRoot
 import io.github.frankgrobbelaar.kendai.jobs.JobService
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
@@ -88,6 +89,8 @@ class AppContainer(
     val library: Library,
     /** The user's own groups of books. */
     val groups: Groups,
+    /** The books' statuses marked by hand, the favourites, and the books and folders hidden. */
+    val states: BookStates,
     val suggestions: FolderSuggestions,
     val opener: BookOpener,
     /** Opens plain-text guides, for the guide reader. */
@@ -149,8 +152,7 @@ fun deviceContainer(application: Application): AppContainer {
     }
     val settings = KendaiSettings(store("settings"))
     val version = BuildConfig.VERSION_NAME
-    val places = Places(database.places())
-    val marks = Marks(database.marks())
+    val kept = keptIn(database)
     val secrets = StoredSecrets(store("secrets"))
     val servers = Servers(ServerStore(store("servers")), secrets)
     val locations = locationsFor(files, servers, secrets, lasting)
@@ -164,7 +166,6 @@ fun deviceContainer(application: Application): AppContainer {
             storageRoot = root,
             openPdfs = openPdfs,
         )
-    val groups = Groups(database.groups())
     val offline = offlineBooks(application, locations, scope)
     // Kept in kendai's own files.
     val languages = Languages(File(application.filesDir, "tesseract"), scope)
@@ -174,17 +175,18 @@ fun deviceContainer(application: Application): AppContainer {
         einkScreen = EinkScreen.detect(),
         storageAccess = DeviceStorageAccess,
         library = library,
-        groups = groups,
+        groups = kept.groups,
+        states = kept.states,
         suggestions = FolderSuggestions(files, root),
         opener = opener,
         guides = Guides(File(application.cacheDir, "guides")),
-        places = places,
-        marks = marks,
+        places = kept.places,
+        marks = kept.marks,
         version = version,
         updates = Updates(version, application.cacheDir, settings, scope),
         languages = languages,
         webViews = OfflineWebViews(),
-        jobs = jobsFor(application, lasting, places, marks, groups, library, offline, languages),
+        jobs = jobsFor(application, lasting, kept, library, offline, languages),
         readAloud = ReadAloud(application, settings, scope),
         openPdfs = openPdfs,
         locations = locations,
@@ -265,6 +267,23 @@ private fun reportingScope(): CoroutineScope {
     return CoroutineScope(SupervisorJob() + Dispatchers.Default + reporting)
 }
 
+/** What kendai keeps of each book, by its fingerprint, that a book saved from it takes on. */
+private class Kept(
+    val places: Places,
+    val marks: Marks,
+    val groups: Groups,
+    val states: BookStates,
+)
+
+/** What kendai keeps of each book in [database]. */
+private fun keptIn(database: LibraryDatabase) =
+    Kept(
+        Places(database.places()),
+        Marks(database.marks()),
+        Groups(database.groups()),
+        BookStates(database.states()),
+    )
+
 /**
  * Converting books and keeping books [offline], one job at a time, in the foreground service while
  * there's one to do, reading a scan's text in the [languages] downloaded.
@@ -272,9 +291,7 @@ private fun reportingScope(): CoroutineScope {
 private fun jobsFor(
     application: Application,
     scope: CoroutineScope,
-    places: Places,
-    marks: Marks,
-    groups: Groups,
+    kept: Kept,
     library: Library,
     offline: FetchedBooks,
     languages: Languages,
@@ -283,18 +300,19 @@ private fun jobsFor(
         scope = scope,
         folder = File(application.filesDir, "jobs"),
         converter = BookConverter(),
-        // A saved book takes its original's place, bookmarks, highlights and groups with it, and
-        // the library finds it.
+        // A saved book takes its original's place, bookmarks, highlights, groups, status and star
+        // with it, and the library finds it.
         shelf = { book, file, move ->
             val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
-            places.carryOver(
+            kept.places.carryOver(
                 book.fingerprint,
                 to = fingerprint,
                 move = move,
                 samePages = samePages(BookFormat.of(book.path), BookFormat.of(file.name)),
             )
-            marks.carryOver(from = book.fingerprint, to = fingerprint, move = move)
-            groups.carryOver(from = book.fingerprint, to = fingerprint)
+            kept.marks.carryOver(from = book.fingerprint, to = fingerprint, move = move)
+            kept.groups.carryOver(from = book.fingerprint, to = fingerprint)
+            kept.states.carryOver(from = book.fingerprint, to = fingerprint)
             library.lookSoon()
         },
         offline = offline,

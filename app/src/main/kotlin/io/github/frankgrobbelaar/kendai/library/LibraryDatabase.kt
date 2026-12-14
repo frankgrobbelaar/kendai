@@ -104,7 +104,8 @@ data class FolderEntity(@PrimaryKey val path: String, val addedAt: Long)
 data class ShelvedBook(@Embedded val book: BookEntity, val path: String)
 
 /**
- * A book in the library, with where one of its files is, and where it was left if it was opened.
+ * A book in the library, with where one of its files is, where it was left if it was opened, its
+ * status if it's marked by hand, and whether it's a favourite.
  */
 data class LibraryBook(
     @Embedded val book: BookEntity,
@@ -117,13 +118,37 @@ data class LibraryBook(
      * When its place was saved, in milliseconds since the epoch, or null if it's never been opened.
      */
     val readAt: Long?,
+    /** The status it's marked by hand, until its reader moves on in it, or null. */
+    val marked: ReadingStatus? = null,
+    /** When it was marked by hand, in milliseconds since the epoch, or null. */
+    val markedAt: Long? = null,
+    val favourite: Boolean = false,
 ) {
     val shelved: ShelvedBook
         get() = ShelvedBook(book, path)
+
+    /**
+     * Whether it's been read to its end, as its reader counts its last screen or page, whatever
+     * it's marked.
+     */
+    val finished: Boolean
+        get() = readingStatusOf(progression) == ReadingStatus.Finished
+
+    /** Its status: as it's marked by hand, while that holds, or else as far as it's been read. */
+    val status: ReadingStatus
+        get() = marked ?: readingStatusOf(progression)
 }
 
 /** Unicode's last character, which sorts after any a path holds. */
 private const val PAST_ANY = "\uDBFF\uDFFF"
+
+/**
+ * The copies `c` of books `b` the library shows: not those of hidden books, nor those in hidden
+ * folders, at any depth.
+ */
+private const val SHOWN =
+    "b.fingerprint NOT IN (SELECT fingerprint FROM hidden_books) AND NOT EXISTS " +
+        "(SELECT 1 FROM hidden_folders h WHERE substr(c.path, 1, length(h.path) + 1) = h.path || '/')"
 
 @Dao
 abstract class LibraryDao {
@@ -213,27 +238,38 @@ abstract class LibraryDao {
     @Query("DELETE FROM copies WHERE path IN (:paths)")
     abstract suspend fun removeCopies(paths: List<String>)
 
-    /** The books found most recently in the library's folders, each once, with one of its files. */
+    /**
+     * The books found most recently in the library's folders, each once, with one of its files,
+     * leaving out those hidden.
+     */
     @Query(
         "SELECT b.*, MIN(c.path) AS path FROM copies c " +
             "JOIN books b ON b.fingerprint = c.fingerprint JOIN folders f ON f.path = c.folder " +
-            "GROUP BY b.fingerprint ORDER BY b.addedAt DESC, b.title LIMIT :limit"
+            "WHERE $SHOWN GROUP BY b.fingerprint ORDER BY b.addedAt DESC, b.title LIMIT :limit"
     )
     abstract fun recentlyAdded(limit: Int): Flow<List<ShelvedBook>>
 
     /**
-     * Every book in the library's folders, each once, with one of its files and where it was left.
+     * Every book in the library's folders, each once, with one of its files, where it was left, its
+     * status marked by hand and whether it's a favourite, leaving out those hidden.
      */
     @Query(
         "SELECT b.*, MIN(c.path) AS path, p.locator AS locator, p.progression AS progression, " +
-            "p.savedAt AS readAt FROM copies c " +
+            "p.savedAt AS readAt, s.status AS marked, s.setAt AS markedAt, " +
+            "v.fingerprint IS NOT NULL AS favourite FROM copies c " +
             "JOIN books b ON b.fingerprint = c.fingerprint JOIN folders f ON f.path = c.folder " +
-            "LEFT JOIN places p ON p.fingerprint = b.fingerprint GROUP BY b.fingerprint"
+            "LEFT JOIN places p ON p.fingerprint = b.fingerprint " +
+            "LEFT JOIN statuses s ON s.fingerprint = b.fingerprint " +
+            "LEFT JOIN favourites v ON v.fingerprint = b.fingerprint " +
+            "WHERE $SHOWN GROUP BY b.fingerprint"
     )
     abstract fun books(): Flow<List<LibraryBook>>
 
-    /** Every file of every book, for the folder view. */
-    @Query("SELECT b.*, c.path AS path FROM copies c JOIN books b ON b.fingerprint = c.fingerprint")
+    /** Every file of every book, for the folder view, leaving out those hidden. */
+    @Query(
+        "SELECT b.*, c.path AS path FROM copies c JOIN books b ON b.fingerprint = c.fingerprint " +
+            "WHERE $SHOWN"
+    )
     abstract fun shelved(): Flow<List<ShelvedBook>>
 }
 
@@ -250,8 +286,12 @@ abstract class LibraryDao {
             HighlightEntity::class,
             GroupEntity::class,
             GroupBookEntity::class,
+            StatusEntity::class,
+            FavouriteEntity::class,
+            HiddenBookEntity::class,
+            HiddenFolderEntity::class,
         ],
-    version = 8,
+    version = 9,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
@@ -268,6 +308,8 @@ abstract class LibraryDao {
             AutoMigration(from = 6, to = 7),
             // 8: the user's groups, and the books in each.
             AutoMigration(from = 7, to = 8),
+            // 9: statuses marked by hand, favourites, and the books and folders hidden.
+            AutoMigration(from = 8, to = 9),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -278,6 +320,8 @@ abstract class LibraryDatabase : RoomDatabase() {
     abstract fun marks(): MarksDao
 
     abstract fun groups(): GroupsDao
+
+    abstract fun states(): BookStatesDao
 
     /**
      * Kendai used to know Kindle books only by their files' names: they're forgotten, so the next

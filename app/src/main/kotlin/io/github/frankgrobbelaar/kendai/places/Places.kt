@@ -5,6 +5,7 @@ import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -37,21 +38,49 @@ data class PageLayoutEntity(
 )
 
 @Dao
-interface PlacesDao {
+abstract class PlacesDao {
     @Query("SELECT * FROM places WHERE fingerprint = :fingerprint")
-    suspend fun place(fingerprint: String): PlaceEntity?
+    abstract suspend fun place(fingerprint: String): PlaceEntity?
 
-    @Upsert suspend fun keep(place: PlaceEntity)
+    /**
+     * Keeps [place] as where its reader left the book. On another page than the place kept before
+     * it, the reader has moved on, so a status marked by hand gives way to reading's; the same
+     * page, as the book opening there again saves, keeps it, and so does the first place a book
+     * ever has, where it opens.
+     */
+    @Transaction
+    open suspend fun keep(place: PlaceEntity) {
+        val before = place(place.fingerprint)
+        put(place)
+        if (before != null && place.isOnAnotherPageThan(before)) unmark(place.fingerprint)
+    }
+
+    /** Puts [place] as it is, as one carried over to a saved book is: nothing's been read. */
+    @Upsert abstract suspend fun put(place: PlaceEntity)
+
+    @Query("DELETE FROM statuses WHERE fingerprint = :fingerprint")
+    protected abstract suspend fun unmark(fingerprint: String)
 
     @Query("SELECT scroll FROM layouts WHERE fingerprint = :fingerprint")
-    suspend fun scroll(fingerprint: String): Boolean?
+    abstract suspend fun scroll(fingerprint: String): Boolean?
 
-    @Upsert suspend fun setLayout(layout: LayoutEntity)
+    @Upsert abstract suspend fun setLayout(layout: LayoutEntity)
 
     @Query("SELECT * FROM page_layouts WHERE fingerprint = :fingerprint")
-    suspend fun pageLayout(fingerprint: String): PageLayoutEntity?
+    abstract suspend fun pageLayout(fingerprint: String): PageLayoutEntity?
 
-    @Upsert suspend fun setPageLayout(layout: PageLayoutEntity)
+    @Upsert abstract suspend fun setPageLayout(layout: PageLayoutEntity)
+}
+
+/**
+ * Whether this place is on another page of its book than [other]: another of Readium's pages in a
+ * reflowed book, another page of a PDF, comic or fixed-layout book, or another line at the top of a
+ * guide; anywhere else where either doesn't say its page.
+ */
+internal fun PlaceEntity.isOnAnotherPageThan(other: PlaceEntity): Boolean {
+    val page = locatorOf(locator)?.locations?.position
+    val before = locatorOf(other.locator)?.locations?.position
+    return if (page != null && before != null) page != before else progression != other.progression
 }
 
 /**
@@ -119,9 +148,9 @@ class Places(
         }
 
     private suspend fun carryPlace(place: PlaceEntity, to: String, move: PlaceMove?) {
-        if (move == null) return dao.keep(place.copy(fingerprint = to))
+        if (move == null) return dao.put(place.copy(fingerprint = to))
         val moved = locatorOf(place.locator)?.let(move::place) ?: return
-        dao.keep(
+        dao.put(
             place.copy(
                 fingerprint = to,
                 locator = moved.toJSON().toString(),

@@ -708,9 +708,11 @@ second `FetchedBooks`), until the user frees its room.
   Starting again is a jump, so Back returns to the end, and it isn't offered again until the book
   is opened again.
 - **After converting:** a converted book that's saved takes its original's place, bookmarks,
-  highlights and groups with it, so the new file opens where the old one was left, on the same
-  shelves (`Places.carryOver`, `Marks.carryOver`, `Groups.carryOver`). The original keeps them too,
-  as a copy of it can still be somewhere else. A PDF's place is a page, which its EPUB doesn't have,
+  highlights, groups, status marked by hand and star with it, so the new file opens where the old
+  one was left, on the same shelves (`Places.carryOver`, `Marks.carryOver`, `Groups.carryOver`,
+  `BookStates.carryOver`); a new book with a status of its own keeps it. The original keeps them
+  too, as a copy of it can still be somewhere else, but with both being read, the original is
+  marked finished, so Continue reading shows the new one alone until the old one is read again. A PDF's place is a page, which its EPUB doesn't have,
   so the EPUB opens as far through the book as the top of the screen was
   (`Locator.startProgression`), and its bookmarks are placed the same way. A comic converted to a
   CBZ has the same pages, one for one, so it keeps its page layout too, as a book whose details
@@ -726,20 +728,22 @@ second `FetchedBooks`), until the user frees its room.
   highlight goes with its words to the first page made from theirs that has them, drawn where they
   went, its boxes turned, levelled and cropped as the page was; one whose words the crop cut away
   keeps its words and note, on the first page made from theirs, but isn't drawn. A highlight on a
-  page left out stays behind with the original. The book goes into its original's groups too, as
-  a converted book does.
+  page left out stays behind with the original. The book goes into its original's groups and
+  takes its status and star too, as a converted book does, whether it's saved as new or replaces
+  the original.
 
 ## The library
 
 - **Room** holds the books (fingerprint, details, kind, whether there's a cover, and a plain-text
   guide's first lines), their copies (path, the library folder it was found in, size and modified
   time), the library's folders, each book's place and whether it scrolls, its bookmarks and
-  highlights, and the user's groups with the books in each, by fingerprint (`Groups.kt`). Version 8
-  brought the groups, migrated to from 0.21.0's version 7 by Room's automatic migration, which
-  adds their two tables. Statuses, favourites, hidden books and folders and edited details join as
-  their slices and iterations land. Each version of the schema is kept in `app/schemas`, so later
-  ones can be migrated to; the migration from 0.21.0's is tested on a database made as it was
-  (`LibraryDatabaseTest`).
+  highlights, the user's groups with the books in each, by fingerprint (`Groups.kt`), and what the
+  user says of their books (`BookStates.kt`): the status each is marked by hand and when, the
+  favourites, the books hidden, by fingerprint, and the folders hidden, by location. Version 9
+  brought the last four, migrated to from 0.22.0's version 8 by Room's automatic migration, which
+  adds their tables; edited details join as their iteration lands. Each version of the schema is
+  kept in `app/schemas`, so later ones can be migrated to; the migrations from 0.21.0's and
+  0.22.0's are tested on databases made as they were (`LibraryDatabaseTest`).
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
   when the list is pulled down, skipping hidden folders and the storage's `Android` folder, and
   going at most 32 folders deep. A link can lead back up to a folder it's in, so a walk keeps the
@@ -860,6 +864,21 @@ second `FetchedBooks`), until the user frees its room.
   into another, or takes them out of it. A group's books say where they are, the device or their
   server, where Home's say their folder. A request a sheet left open over an older tree could
   make, a name of only spaces or a group moved inside itself, does nothing.
+- **Statuses:** a book is new, being read or finished (`ReadingStatus`). Reading sets it: a book
+  with no place is new, one whose reader counted its last screen or page is finished, any other is
+  being read (`readingStatusOf`). A status marked by hand comes first, kept with when it was marked,
+  until the reader moves on in the book: `PlacesDao.keep`, in the transaction that saves a place,
+  drops it when the place is on another page than the one saved before it (Readium's page, a PDF's
+  or comic's page, a guide's top line, or how far through it is for a place without one). Opening a
+  book saves its place where it was left, a second in, so opening alone never counts, and neither
+  does the first place a book ever has. A place carried over to a saved book is put as it is
+  (`PlacesDao.put`), as nothing's been read.
+- **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
+  the library knows its folders and files (a device path, or `server:<id>/path`), hides every file
+  in it at any depth, matched on the path and a slash, so `Comics 2` isn't in `Comics`. The
+  library's own queries leave them out (`LibraryDao.books`, `shelved`, `recentlyAdded`), so every
+  view, list and count built on them does too; finding books still finds and keeps them, and a
+  book in a hidden folder that has a file elsewhere shows with that one.
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to

@@ -5,7 +5,9 @@ import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +65,22 @@ class PlacesTest {
         database.places().keep(PlaceEntity("fingerprint", "{not json", 0.0, 0L))
 
         assertNull(places.of("fingerprint"))
+    }
+
+    @Test
+    fun `a place is on another page by its position, or by how far it is without one`() {
+        fun place(locator: Locator?, progression: Double) =
+            PlaceEntity("fingerprint", locator?.toJSON()?.toString() ?: "{}", progression, 0L)
+        fun at(position: Int, progression: Double) =
+            chapter41.copy(
+                locations = Locator.Locations(position = position, totalProgression = progression)
+            )
+
+        // The same page, though how far through the book it is came out a little differently.
+        assertFalse(place(at(214, 0.35), 0.35).isOnAnotherPageThan(place(at(214, 0.36), 0.36)))
+        assertTrue(place(at(215, 0.35), 0.35).isOnAnotherPageThan(place(at(214, 0.35), 0.35)))
+        assertFalse(place(null, 0.5).isOnAnotherPageThan(place(null, 0.5)))
+        assertTrue(place(null, 0.5).isOnAnotherPageThan(place(at(214, 0.35), 0.35)))
     }
 
     @Test

@@ -168,6 +168,50 @@ class LibraryDatabaseTest {
         }
     }
 
+    @Test
+    fun `0_22_0's database keeps its books, places and groups, with nothing marked or hidden`() =
+        runTest {
+            databaseAt(version = 8).use { old ->
+                old.execSQL("INSERT INTO folders (path, addedAt) VALUES ('/Books', 1)")
+                old.execSQL(
+                    "INSERT INTO books (fingerprint, title, author, series, seriesIndex, format, " +
+                        "kind, size, addedAt, hasCover, excerpt, partial) VALUES ('moby', " +
+                        "'Moby-Dick', 'Herman Melville', '', NULL, 'Epub', 'Book', 1000, 2, 1, " +
+                        "'', 0)"
+                )
+                old.execSQL(
+                    "INSERT INTO copies (path, fingerprint, folder, size, modified) " +
+                        "VALUES ('/Books/moby.epub', 'moby', '/Books', 1000, 3)"
+                )
+                old.execSQL(
+                    "INSERT INTO places (fingerprint, locator, progression, savedAt) " +
+                        "VALUES ('moby', '$LOCATOR', 0.5, 4)"
+                )
+                old.execSQL(
+                    "INSERT INTO groups (id, name, parent, pinned) VALUES ('sea', 'Sea', NULL, 0)"
+                )
+                old.execSQL("INSERT INTO group_books (groupId, fingerprint) VALUES ('sea', 'moby')")
+            }
+
+            val database =
+                Room.databaseBuilder(application, LibraryDatabase::class.java, NAME).build()
+            try {
+                val moby = database.library().books().first().single()
+                assertEquals("Moby-Dick" to "/Books/moby.epub", moby.book.title to moby.path)
+                assertEquals(ReadingStatus.Reading, moby.status)
+                assertEquals(null to false, moby.marked to moby.favourite)
+                assertEquals(4L, moby.readAt)
+                assertEquals(
+                    listOf("sea" to "moby"),
+                    database.groups().members().first().map { it.groupId to it.fingerprint },
+                )
+                assertEquals(emptyList<Any>(), database.states().hiddenBooks().first())
+                assertEquals(emptyList<Any>(), database.states().hiddenFolders().first())
+            } finally {
+                database.close()
+            }
+        }
+
     /**
      * An empty database as the kendai with database [version] made it, from the schema Room wrote
      * for that version, which is what Room's own MigrationTestHelper reads.

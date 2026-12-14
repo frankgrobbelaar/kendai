@@ -1,0 +1,205 @@
+package io.github.frankgrobbelaar.kendai.library
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+
+/** How far a book's reading has got: not started, being read, or read to its end. */
+enum class ReadingStatus {
+    New,
+    Reading,
+    Finished,
+}
+
+/**
+ * The status reading gives a book whose place is [progression] through it, from 0 to 1, or null if
+ * it's never been opened: finished once its reader has counted its last screen or page.
+ */
+fun readingStatusOf(progression: Double?): ReadingStatus =
+    when {
+        progression == null -> ReadingStatus.New
+        progression >= 1.0 -> ReadingStatus.Finished
+        else -> ReadingStatus.Reading
+    }
+
+/**
+ * A book's status as it was marked by hand, by the book's fingerprint, and when. It holds until the
+ * reader moves on in the book ([io.github.frankgrobbelaar.kendai.places.PlacesDao.keep]); reading
+ * sets the status from then on.
+ */
+@Entity(tableName = "statuses")
+data class StatusEntity(
+    @PrimaryKey val fingerprint: String,
+    val status: ReadingStatus,
+    /** When it was marked, in milliseconds since the epoch. */
+    val setAt: Long,
+)
+
+/** A book starred as a favourite, by its fingerprint. */
+@Entity(tableName = "favourites") data class FavouriteEntity(@PrimaryKey val fingerprint: String)
+
+/**
+ * A book hidden from the library, by its fingerprint, wherever its files are. They stay where they
+ * are.
+ */
+@Entity(tableName = "hidden_books") data class HiddenBookEntity(@PrimaryKey val fingerprint: String)
+
+/**
+ * A folder hidden from the library, by its location, as the library's folders and files are known:
+ * a path on the device, or `server:<id>/path` on a server. Every book file in it, at any depth, is
+ * hidden with it; the files stay where they are.
+ */
+@Entity(tableName = "hidden_folders") data class HiddenFolderEntity(@PrimaryKey val path: String)
+
+/** A hidden folder at [path], and the [books] with a file in it, of one [kind] if they're alike. */
+data class HiddenFolder(val path: String, val books: Int, val kind: BookKind?)
+
+@Dao
+abstract class BookStatesDao {
+    @Upsert abstract suspend fun mark(statuses: List<StatusEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun favour(books: List<FavouriteEntity>)
+
+    /** Takes the books with these [fingerprints] out of the favourites. */
+    @Transaction
+    open suspend fun unfavour(fingerprints: List<String>) {
+        fingerprints.chunked(BATCH).forEach { removeFavourites(it) }
+    }
+
+    @Query("DELETE FROM favourites WHERE fingerprint IN (:fingerprints)")
+    protected abstract suspend fun removeFavourites(fingerprints: List<String>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun hide(books: List<HiddenBookEntity>)
+
+    @Query("DELETE FROM hidden_books WHERE fingerprint = :fingerprint")
+    abstract suspend fun unhide(fingerprint: String)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun hideFolder(folder: HiddenFolderEntity)
+
+    @Query("DELETE FROM hidden_folders WHERE path = :path")
+    abstract suspend fun unhideFolder(path: String)
+
+    /** The hidden books with a file in the library's folders, each once, with one of its files. */
+    @Query(
+        "SELECT b.*, MIN(c.path) AS path FROM hidden_books h " +
+            "JOIN books b ON b.fingerprint = h.fingerprint " +
+            "JOIN copies c ON c.fingerprint = b.fingerprint " +
+            "JOIN folders f ON f.path = c.folder GROUP BY b.fingerprint"
+    )
+    abstract fun hiddenBooks(): Flow<List<ShelvedBook>>
+
+    /** The hidden folders, each with the books that have a file in it. */
+    @Query(
+        "SELECT h.path AS path, COUNT(DISTINCT b.fingerprint) AS books, " +
+            "CASE WHEN COUNT(DISTINCT b.kind) = 1 THEN MIN(b.kind) END AS kind " +
+            "FROM hidden_folders h LEFT JOIN copies c ON " +
+            "substr(c.path, 1, length(h.path) + 1) = h.path || '/' " +
+            "LEFT JOIN books b ON b.fingerprint = c.fingerprint GROUP BY h.path"
+    )
+    abstract fun hiddenFolders(): Flow<List<HiddenFolder>>
+
+    /**
+     * Gives the book [to], saved from the book [from], [from]'s status marked by hand, unless it
+     * has one of its own, and its star. With both being read, [from] is marked finished at [now]:
+     * the new book carries the reading on, so Continue reading shows it alone until [from] is read
+     * again.
+     */
+    @Transaction
+    open suspend fun carryOver(from: String, to: String, now: Long) {
+        status(from)?.let { keepOwn(it.copy(fingerprint = to)) }
+        if (isFavourite(from)) favour(listOf(FavouriteEntity(to)))
+        if (statusOf(from) == ReadingStatus.Reading && statusOf(to) == ReadingStatus.Reading) {
+            mark(listOf(StatusEntity(from, ReadingStatus.Finished, now)))
+        }
+    }
+
+    /**
+     * The status of the book with [fingerprint]: as it's marked by hand, or as far as it's read.
+     */
+    private suspend fun statusOf(fingerprint: String): ReadingStatus =
+        status(fingerprint)?.status ?: readingStatusOf(progressionOf(fingerprint))
+
+    @Query("SELECT * FROM statuses WHERE fingerprint = :fingerprint")
+    protected abstract suspend fun status(fingerprint: String): StatusEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun keepOwn(status: StatusEntity)
+
+    @Query("SELECT EXISTS (SELECT 1 FROM favourites WHERE fingerprint = :fingerprint)")
+    protected abstract suspend fun isFavourite(fingerprint: String): Boolean
+
+    @Query("SELECT progression FROM places WHERE fingerprint = :fingerprint")
+    protected abstract suspend fun progressionOf(fingerprint: String): Double?
+
+    private companion object {
+        /** Within the most values SQLite takes in one statement. */
+        const val BATCH = 500
+    }
+}
+
+/**
+ * What the user says of their books, by their fingerprints, wherever their files are: the status
+ * each is marked by hand, the favourites, and the books and folders hidden from the library.
+ * Nothing here touches a file.
+ */
+class BookStates(
+    private val dao: BookStatesDao,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    /** The hidden books with a file in the library's folders, each with one of its files. */
+    val hiddenBooks: Flow<List<ShelvedBook>> = dao.hiddenBooks()
+
+    /** The hidden folders, each with the books that have a file in it. */
+    val hiddenFolders: Flow<List<HiddenFolder>> = dao.hiddenFolders()
+
+    /**
+     * Marks the books with these [fingerprints] [status] by hand, until their reader moves on in
+     * them.
+     */
+    suspend fun mark(fingerprints: List<String>, status: ReadingStatus) =
+        withContext(io) {
+            val now = clock()
+            dao.mark(fingerprints.map { StatusEntity(it, status, now) })
+        }
+
+    /** Stars the books with these [fingerprints] as favourites, or takes their stars away. */
+    suspend fun favour(fingerprints: List<String>, favourite: Boolean) =
+        withContext(io) {
+            if (favourite) dao.favour(fingerprints.map(::FavouriteEntity))
+            else dao.unfavour(fingerprints)
+        }
+
+    /** Hides the books with these [fingerprints] from the library, wherever their files are. */
+    suspend fun hide(fingerprints: List<String>) =
+        withContext(io) { dao.hide(fingerprints.map(::HiddenBookEntity)) }
+
+    suspend fun unhide(fingerprint: String) = withContext(io) { dao.unhide(fingerprint) }
+
+    /** Hides the folder at [path], with every book file in it at any depth, from the library. */
+    suspend fun hideFolder(path: String) =
+        withContext(io) { dao.hideFolder(HiddenFolderEntity(path)) }
+
+    suspend fun unhideFolder(path: String) = withContext(io) { dao.unhideFolder(path) }
+
+    /**
+     * Gives the book [to], converted or cleaned up from the book [from], [from]'s status and star,
+     * as [Groups.carryOver] gives it its groups; one with a status of its own keeps it. With both
+     * being read, [from] is marked finished, so Continue reading shows the new book alone until
+     * [from] is read again. The new book's place has to have been carried over first.
+     */
+    suspend fun carryOver(from: String, to: String) =
+        withContext(io) { dao.carryOver(from, to, clock()) }
+}

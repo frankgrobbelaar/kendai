@@ -11,6 +11,7 @@ import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
+import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Groups
@@ -77,6 +78,7 @@ class TestKendaiApplication : KendaiApplication() {
                     storageRoot = root,
                 ),
             groups = Groups(database.groups()),
+            states = BookStates(database.states()),
             suggestions = FolderSuggestions(DeviceFileSystem(), root),
             opener = BookOpener(this),
             guides = Guides(File(cacheDir, "guides")),
