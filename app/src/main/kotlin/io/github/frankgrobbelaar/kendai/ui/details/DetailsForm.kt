@@ -37,11 +37,11 @@ import io.github.frankgrobbelaar.kendai.cleanup.DetailsOffer
 import io.github.frankgrobbelaar.kendai.cleanup.NewCover
 import io.github.frankgrobbelaar.kendai.cleanup.NewDetails
 import io.github.frankgrobbelaar.kendai.cleanup.NewSeries
+import io.github.frankgrobbelaar.kendai.cleanup.SeriesNumbers
 import io.github.frankgrobbelaar.kendai.library.Details
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiField
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
-import java.math.BigDecimal
 import kotlinx.serialization.Serializable
 
 /** A book's details as they're typed into the form: its title, author, series and number in it. */
@@ -53,32 +53,26 @@ data class DetailsFields(
     val series: String = "",
     val number: String = "",
 ) {
-    /** The series, trimmed, numbered only if it has a name; none if its name is blank. */
-    val seriesTyped: NewSeries
-        get() {
-            val name = series.trim()
-            return NewSeries(name, number.trim().takeIf { name.isNotEmpty() && it.isNotEmpty() })
-        }
-
     companion object {
-        /** The fields as [details] fill them, the number as people write it: 3, not 3.0. */
+        /** The fields as [details] fill them, the number just as the book writes it. */
         fun of(details: Details): DetailsFields =
-            DetailsFields(
-                title = details.title,
-                author = details.author,
-                series = details.series,
-                number =
-                    details.seriesIndex
-                        ?.let { BigDecimal.valueOf(it).stripTrailingZeros().toPlainString() }
-                        .orEmpty(),
-            )
+            DetailsFields(details.title, details.author, details.series, details.seriesNumber)
     }
+}
+
+/** Why a picture picked to be a book's cover wasn't taken. */
+enum class PictureProblem {
+    /** It couldn't be read, or isn't a picture Android draws. */
+    Unreadable,
+
+    /** It's bigger than a cover needs to be. */
+    TooBig,
 }
 
 /**
  * The form for a book's details: the details it [has], those [typed] now, what its format has room
- * for, as its [offer] says, and a new [cover], if one's chosen; and whether the picture picked last
- * was [unreadable].
+ * for, as its [offer] says, and a new [cover], if one's chosen; and why the picture picked last was
+ * [refused], if it was.
  */
 @Immutable
 data class DetailsFormState(
@@ -86,18 +80,23 @@ data class DetailsFormState(
     val offer: DetailsOffer,
     val typed: DetailsFields = has,
     val cover: NewCover? = null,
-    val unreadable: Boolean = false,
+    val refused: PictureProblem? = null,
 ) {
     /** Whether the title's blank, as a book needs one. */
     val titleMissing: Boolean
         get() = typed.title.isBlank()
 
-    /** Whether the number in the series isn't one: 2 or 2.5, or a whole number in FB2. */
+    /**
+     * Whether the number in the series, once it's changed, isn't one as the format numbers them: 2,
+     * -1 or 2.5, with a point or a comma; a whole number in FB2; or short text in a comic.
+     */
     val numberWrong: Boolean
         get() {
             val number = typed.number.trim()
-            val numbers = if (offer.wholeNumbers) WHOLE else DECIMAL
-            return offer.series && number.isNotEmpty() && !numbers.matches(number)
+            return offer.series &&
+                numberChanged &&
+                number.isNotEmpty() &&
+                !offer.numbers.allow(number)
         }
 
     /** Whether what's typed can be written. */
@@ -112,16 +111,51 @@ data class DetailsFormState(
         get() {
             val title = typed.title.trim().takeIf { it != has.title.trim() }
             val author = typed.author.trim().takeIf { it != has.author.trim() }
-            val series = typed.seriesTyped.takeIf { offer.series && it != has.seriesTyped }
+            val series = if (offer.series) seriesChanged() else null
             val cover = cover.takeIf { offer.cover != null }
             return NewDetails(title, author, series, cover).takeUnless { it.none }
         }
 
-    private companion object {
-        val WHOLE = Regex("""\d+""")
-        val DECIMAL = Regex("""\d+(\.\d+)?""")
+    private val numberChanged: Boolean
+        get() = typed.number.trim() != has.number.trim()
+
+    /**
+     * The series, its name and its number each only if it's changed, so one left alone stays as the
+     * book has it; null if neither has.
+     */
+    private fun seriesChanged(): NewSeries? {
+        val name = typed.series.trim()
+        val nameChanged = name != has.series.trim()
+        return when {
+            // A blank name takes the whole series, its number with it.
+            nameChanged && name.isEmpty() -> NewSeries(name = "")
+            // A number with no series to be in is nothing to write.
+            name.isEmpty() || (!nameChanged && !numberChanged) -> null
+            else -> NewSeries(name.takeIf { nameChanged }, writtenNumber.takeIf { numberChanged })
+        }
     }
+
+    /** The number as it's written: a comma between its parts as a point, as EPUB has it. */
+    private val writtenNumber: String
+        get() {
+            val number = typed.number.trim()
+            return if (offer.numbers == SeriesNumbers.Decimal) number.replace(',', '.') else number
+        }
 }
+
+/** Whether [number], typed into a series' number, is one as these numbers are written. */
+private fun SeriesNumbers.allow(number: String): Boolean =
+    when (this) {
+        SeriesNumbers.Decimal -> DECIMAL.matches(number)
+        SeriesNumbers.Whole -> WHOLE.matches(number)
+        SeriesNumbers.Text -> number.length <= MOST_TEXT
+    }
+
+private val WHOLE = Regex("""-?\d+""")
+private val DECIMAL = Regex("""-?\d+([.,]\d+)?""")
+
+/** How long a comic's number in its series can be, as 1A, ½ or Annual are. */
+private const val MOST_TEXT = 16
 
 /** What the details form asks for, as the user fills it in. */
 @Immutable
@@ -173,7 +207,7 @@ private fun SeriesFields(
 ) =
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val typed = form.typed
-        val whole = form.offer.wholeNumbers
+        val numbers = form.offer.numbers
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DetailsField(
                 label = stringResource(R.string.details_series),
@@ -186,19 +220,52 @@ private fun SeriesFields(
                 value = typed.number,
                 onValueChange = { actions.type(typed.copy(number = it)) },
                 modifier = Modifier.width(NUMBER_WIDTH),
-                inputTransformation = if (whole) WholeNumber else DecimalNumber,
+                inputTransformation = TYPED[numbers],
                 keyboardOptions =
                     KeyboardOptions(
-                        keyboardType = if (whole) KeyboardType.Number else KeyboardType.Decimal,
+                        keyboardType = KEYBOARDS.getValue(numbers),
                         imeAction = ImeAction.Done,
                     ),
             )
         }
-        if (form.numberWrong) {
-            val wrong = if (whole) R.string.details_whole_number else R.string.details_number_wrong
-            FormNote(stringResource(wrong))
-        }
+        if (form.numberWrong) FormNote(stringResource(WRONG.getValue(numbers)))
     }
+
+/** What each way of numbering lets be typed: digits, a minus first, and a point or a comma. */
+private val TYPED =
+    mapOf(
+        SeriesNumbers.Decimal to typedAs { DECIMAL_TYPED.matches(it) },
+        SeriesNumbers.Whole to typedAs { WHOLE_TYPED.matches(it) },
+        SeriesNumbers.Text to typedAs { it.length <= MOST_TEXT },
+    )
+
+/**
+ * Takes what's typed if it's [allowed], on its way to a number, or if it only takes characters
+ * away, so a number the book writes in a way that isn't allowed can still be deleted a character at
+ * a time.
+ */
+private fun typedAs(allowed: (CharSequence) -> Boolean) = InputTransformation {
+    if (length >= originalText.length && !allowed(asCharSequence())) revertAllChanges()
+}
+
+/** A number on its way to being one, as it's typed. */
+private val DECIMAL_TYPED = Regex("""-?\d*([.,]\d*)?""")
+private val WHOLE_TYPED = Regex("""-?\d*""")
+
+private val KEYBOARDS =
+    mapOf(
+        SeriesNumbers.Decimal to KeyboardType.Decimal,
+        SeriesNumbers.Whole to KeyboardType.Number,
+        SeriesNumbers.Text to KeyboardType.Text,
+    )
+
+/** What each says when the number typed isn't one. */
+private val WRONG =
+    mapOf(
+        SeriesNumbers.Decimal to R.string.details_number_wrong,
+        SeriesNumbers.Whole to R.string.details_whole_number,
+        SeriesNumbers.Text to R.string.details_number_long,
+    )
 
 /**
  * The cover: the one chosen, or the book's own, small, saying which, to change, or to go back to
@@ -250,7 +317,7 @@ private fun CoverChoice(
                 onClick = actions.keepCover,
             )
         }
-        if (form.unreadable) FormNote(stringResource(R.string.details_unreadable))
+        form.refused?.let { FormNote(stringResource(REFUSED.getValue(it))) }
     }
 
 /** A book's cover, small, as a list shows it: [picture], or an empty cover while there's none. */
@@ -319,14 +386,11 @@ private fun DetailsField(
 private val WORDS =
     KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next)
 
-/** A number in FB2, whose schema has whole numbers: anything else typed is turned away. */
-private val WholeNumber = InputTransformation {
-    if (!asCharSequence().all(Char::isDigit)) revertAllChanges()
-}
-
-/** A number, 2 or 2.5: anything but digits and a point typed is turned away. */
-private val DecimalNumber = InputTransformation {
-    if (!asCharSequence().all { it.isDigit() || it == '.' }) revertAllChanges()
-}
-
 private val NUMBER_WIDTH = 96.dp
+
+/** What the form says of a picture it didn't take. */
+private val REFUSED =
+    mapOf(
+        PictureProblem.Unreadable to R.string.details_unreadable,
+        PictureProblem.TooBig to R.string.details_too_big,
+    )

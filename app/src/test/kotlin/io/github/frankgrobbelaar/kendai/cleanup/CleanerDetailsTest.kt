@@ -111,7 +111,7 @@ class CleanerDetailsTest {
 
             assertEquals(listOf(Piece(1), Piece(0)), made)
             val found = BookDetails.read(to, BookFormat.Cbz)
-            assertEquals(Details("Dreams", "", "Nemo", 3.0), found.details)
+            assertEquals(Details("Dreams", "", "Nemo", 3.0, "3"), found.details)
             ZipFile(to).use { zip ->
                 val info = zip.getInputStream(zip.getEntry("ComicInfo.xml")).readBytes()
                 assertTrue(String(info).contains("""<Page Image="1" Type="FrontCover"/>"""))

@@ -10,18 +10,26 @@ Clean up: Details.
 - Details, in Clean up after Text and size, write a book's title, author, series and number, and
   cover into its file, filled in from what the book says. Only what you change is written; if
   nothing's changed, nothing is.
-- Clean up is offered for EPUB and FB2 books on the device too, for their details alone, with a
-  picture from your photos as the cover. A JPEG or a PNG goes in as it is; any other picture is
-  saved as a JPEG.
+- Fix the details, a new action for one EPUB, FB2, PDF or CBZ on the device, opens Clean up for
+  the details alone: no fixes and no preview, just Write the details. In Clean up, with every fix
+  off and the pages as they were, the button is Write the details too.
+- An EPUB or an FB2 can have a picture from your photos as its cover. An upright JPEG or PNG goes
+  in as it is; any other picture, or a photo the camera saved turned, is saved upright as a JPEG.
+  A picture over 20 MB is turned down as too big.
 - A comic's cover is one of its pages, chosen on a step of its own and marked as the cover in its
-  ComicInfo.xml, which is made if it has none; the pages stay in their order. A PDF has a title
-  and an author, and says it has no place for a series or a cover.
+  ComicInfo.xml, which is made if it has none, or if the one it has is blank or broken; the pages
+  stay in their order. A PDF has a title and an author, and says it has no place for a series or a
+  cover.
+- A series' number is shown just as the book writes it, and written only if you change it, so
+  renaming a series keeps a number such as 1A. Numbers can be negative or have a decimal comma; a
+  comic's can be short text, such as Annual, and an FB2's are whole numbers.
 - Writing details changes nothing else: an EPUB's other files are kept byte for byte, an FB2 in an
   older encoding, such as Windows-1251, is saved as UTF-8 with its text intact, and a PDF whose
-  details alone change has them added to its end. With other fixes, the details go into the book
-  they make.
-- Saved, the book keeps your place, bookmarks and highlights, and the library shows its new
-  details and cover.
+  details alone change has them added to its end. A PDF protected from changes is saved whole,
+  without its protection, and a PDF's XMP that isn't UTF-8 is left as it is. With other fixes, the
+  details go into the book they make.
+- Saved, the book keeps your place, bookmarks, highlights and page layout, and the library shows
+  its new details and cover.
 
 ## 0.19.0 - 2026-12-14
 

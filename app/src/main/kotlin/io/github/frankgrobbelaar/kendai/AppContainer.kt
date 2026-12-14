@@ -29,6 +29,7 @@ import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.deviceStorageRoot
 import io.github.frankgrobbelaar.kendai.jobs.JobService
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
+import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
@@ -279,7 +280,13 @@ private fun jobsFor(
         // library finds it. Organise will carry its groups over here too.
         shelf = { book, file, move ->
             val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
-            places.carryOver(from = book.fingerprint, to = fingerprint, move = move)
+            val sameFormat = BookFormat.of(book.path) == BookFormat.of(file.name)
+            places.carryOver(
+                book.fingerprint,
+                to = fingerprint,
+                move = move,
+                sameFormat = sameFormat,
+            )
             marks.carryOver(from = book.fingerprint, to = fingerprint, move = move)
             library.lookSoon()
         },

@@ -29,8 +29,9 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 /**
  * What can be done with the chosen [books], as on the design's Every action board: one sheet for
  * one book or many, split by what each action touches. For now that's keeping them offline, or
- * freeing their room again, converting them, and cleaning up the one book, if it's [cleanUp], under
- * Files; kendai's own records come with groups, statuses and favourites.
+ * freeing their room again, converting them, cleaning up the one book, if it's [cleanUp], and
+ * fixing its details, if it's [fixDetails], under Files; kendai's own records come with groups,
+ * statuses and favourites. [onCleanUp] opens Clean up for a book, or for its details alone.
  */
 @Composable
 fun ActionsSheet(
@@ -43,7 +44,8 @@ fun ActionsSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     cleanUp: BookItem? = null,
-    onCleanUp: (BookItem) -> Unit = {},
+    fixDetails: BookItem? = null,
+    onCleanUp: (book: BookItem, detailsOnly: Boolean) -> Unit = { _, _ -> },
 ) {
     val colors = MaterialTheme.colorScheme
     KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
@@ -68,7 +70,7 @@ fun ActionsSheet(
                     name = stringResource(R.string.actions_files),
                     note = stringResource(R.string.actions_files_body),
                 )
-                val none = conversions.isEmpty() && cleanUp == null
+                val none = conversions.isEmpty() && cleanUp == null && fixDetails == null
                 if (none && offline.keep.isEmpty() && offline.free.isEmpty()) {
                     Text(
                         text = stringResource(R.string.actions_none),
@@ -86,26 +88,42 @@ fun ActionsSheet(
                         onClick = { onConvert(conversion.into) },
                     )
                 }
-                if (cleanUp != null) {
-                    Action(
-                        icon = KendaiIcons.CleanUp,
-                        label = stringResource(R.string.action_clean_up),
-                        detail = stringResource(cleanUpDetailOf(cleanUp.format)),
-                        onClick = { onCleanUp(cleanUp) },
-                    )
-                }
+                OneBookActions(cleanUp, fixDetails, onCleanUp)
             }
         }
     }
 }
 
-/** What Clean up does to a book in [format]: tidy its pages, or, in an EPUB or FB2, its details. */
-private fun cleanUpDetailOf(format: BookFormat): Int =
-    when (format) {
-        BookFormat.Epub,
-        BookFormat.Fb2 -> R.string.action_clean_up_details
-        else -> R.string.action_clean_up_detail
+/**
+ * What's done to one book on its own: cleaning it up, if it's [cleanUp], and fixing its details, if
+ * it's [fixDetails], both in Clean up, which [onCleanUp] opens.
+ */
+@Composable
+private fun OneBookActions(
+    cleanUp: BookItem?,
+    fixDetails: BookItem?,
+    onCleanUp: (book: BookItem, detailsOnly: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        if (cleanUp != null) {
+            Action(
+                icon = KendaiIcons.CleanUp,
+                label = stringResource(R.string.action_clean_up),
+                detail = stringResource(R.string.action_clean_up_detail),
+                onClick = { onCleanUp(cleanUp, false) },
+            )
+        }
+        if (fixDetails != null) {
+            Action(
+                icon = KendaiIcons.Note,
+                label = stringResource(R.string.action_fix_details),
+                detail = stringResource(R.string.action_fix_details_detail),
+                onClick = { onCleanUp(fixDetails, true) },
+            )
+        }
     }
+}
 
 /** Keep offline for the chosen books not kept yet, and freeing the room of those kept. */
 @Composable

@@ -14,9 +14,15 @@ data class Details(
     val author: String = "",
     val series: String = "",
     val seriesIndex: Double? = null,
+    /** The book's number in its series as the book writes it: 2, 2.5 or, in a comic, 1A. */
+    val seriesNumber: String = "",
     /** The first lines of a plain-text guide, to draw its cover from. */
     val excerpt: String = "",
 )
+
+/** A book's place in its series, from its [number] as the book writes it, if that's a number. */
+internal fun seriesIndexOf(number: String): Double? =
+    number.toDoubleOrNull()?.takeIf { it.isFinite() }
 
 /** A book's details, and its cover picture as the book holds it, if it has one. */
 class Found(val details: Details, val cover: ByteArray? = null)

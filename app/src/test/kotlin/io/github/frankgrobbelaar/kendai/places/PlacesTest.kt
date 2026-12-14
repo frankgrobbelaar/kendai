@@ -97,6 +97,28 @@ class PlacesTest {
         }
 
     @Test
+    fun `a book whose details alone were written keeps its place and its pages' layout`() =
+        runTest {
+            val layout = PageLayout(fit = Fit.Page, twoPages = true, rightToLeft = true)
+            places.keep("original", chapter41)
+            places.setPageLayout("original", layout)
+
+            places.carryOver(from = "original", to = "written", sameFormat = true)
+
+            assertEquals(chapter41, places.of("written"))
+            assertEquals(layout, places.pageLayoutOf("written"))
+        }
+
+    @Test
+    fun `a converted book starts its pages' layout afresh`() = runTest {
+        places.setPageLayout("original", PageLayout(fit = Fit.Page, twoPages = true))
+
+        places.carryOver(from = "original", to = "converted")
+
+        assertEquals(PageLayout(), places.pageLayoutOf("converted"))
+    }
+
+    @Test
     fun `pages or scrolling is kept for each book`() = runTest {
         assertNull(places.scrollOf("fingerprint"))
 

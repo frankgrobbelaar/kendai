@@ -134,8 +134,8 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
    filled in from the book, that writes only what's changed; an EPUB's OPF metadata, every other
    entry copied byte for byte; an FB2's title-info, saved as UTF-8; a CBZ's ComicInfo.xml, its
    cover a page marked FrontCover; a PDF's Info and XMP, added to its end when nothing else
-   changes; and EPUB and FB2 on the device offered for their details alone; see
-   [architecture.md](architecture.md#clean-up).
+   changes; and Fix the details, in the actions for one EPUB, FB2, PDF or CBZ on the device, for
+   the details alone; see [architecture.md](architecture.md#clean-up).
 5. **The rest of converting:** CBR to CBZ, and garbled text guides to UTF-8.
 
 A book on a server is cleaned up once a job can write to a server, and keeping a book's groups
@@ -266,8 +266,13 @@ pages grid.
   - A comic's cover is a page marked FrontCover in ComicInfo.xml, which kendai and readers that
     read ComicInfo's pages show; others show the first page. Moving the page to the front would
     suit them too, but changes the comic's order. Polish, if it's seen.
-  - A JPEG picked as a cover is kept byte for byte, so one turned only by its EXIF orientation is
-    shown on its side by a reader that ignores it. Polish.
+  - Details alone on a CBZ whose entry names aren't UTF-8 are refused as damaged. Polish.
+  - An EPUB 2 OPF with a stray cover-image keeps showing the old cover (`EpubDetailsWriter`, where
+    EPUB 3's cover-image is taken from the old cover). Polish.
+  - A JPEG or PNG cover up to 20 MB goes in as it is; one over 2,400 pixels could be made smaller,
+    mostly for FB2, which holds it in Base64. Polish.
+  - A book's own cover with an EXIF rotation shows on its side in the library (`Covers.smallOf`).
+    Polish.
   - Only the first author is read and written in an EPUB or an FB2, as the library shows it.
     Polish.
 - **Clean up, from slice 1's review:**

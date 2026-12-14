@@ -15,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.cleanup.DetailsOffer
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.isServerTop
 import io.github.frankgrobbelaar.kendai.files.parentOf
@@ -81,6 +82,8 @@ data class LibraryUiState(
     val conversions: List<Conversion> = emptyList(),
     /** The book chosen, if it's the only one and Clean up can mend it. */
     val cleanUp: BookItem? = null,
+    /** The book chosen, if it's the only one and Fix the details can write its details. */
+    val fixDetails: BookItem? = null,
     /** What Keep offline can do with the chosen books on servers. */
     val offline: OfflineChoice = OfflineChoice(),
     /** Whether Home offers to add a server: there's none yet, and the offer wasn't turned down. */
@@ -615,32 +618,21 @@ internal fun LibraryUiState.choosing(
                     Conversion(it, books, books.map { it.format }.distinct().singleOrNull())
                 }
             }
-    // Clean up mends one PDF or comic at a time, or writes an EPUB's or an FB2's details, on the
-    // device: a server's is left for later.
-    val cleanUp =
-        chosen.singleOrNull()?.takeIf { serverIdOf(it.path) == null && it.format in CLEANED_UP }
+    // Clean up mends one PDF or comic at a time, and Fix the details writes one book's details,
+    // on the device: a server's are left for later.
+    val one = chosen.singleOrNull()?.takeIf { serverIdOf(it.path) == null }
     return copy(
         selected = chosen.mapTo(mutableSetOf()) { it.path },
         chosen = chosen,
         conversions = conversions,
-        cleanUp = cleanUp,
+        cleanUp = one?.takeIf { it.format in CLEANED_UP },
+        fixDetails = one?.takeIf { DetailsOffer.of(it.format) != null },
     )
 }
 
-/**
- * The formats Clean up mends: PDFs, and comics, whatever their archive; and EPUB and FB2, whose
- * details it writes.
- */
+/** The formats Clean up mends: PDFs, and comics, whatever their archive. */
 private val CLEANED_UP =
-    setOf(
-        BookFormat.Pdf,
-        BookFormat.Cbz,
-        BookFormat.Cbr,
-        BookFormat.Cb7,
-        BookFormat.Cbt,
-        BookFormat.Epub,
-        BookFormat.Fb2,
-    )
+    setOf(BookFormat.Pdf, BookFormat.Cbz, BookFormat.Cbr, BookFormat.Cb7, BookFormat.Cbt)
 
 /**
  * What Keep offline can do with the chosen books on servers: [keep] those not kept or on their way

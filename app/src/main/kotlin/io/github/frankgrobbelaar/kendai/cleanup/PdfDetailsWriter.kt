@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import android.util.Log
 import com.tom_roush.pdfbox.cos.COSDictionary
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -7,6 +8,7 @@ import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import java.io.File
+import java.io.IOException
 
 /**
  * Writes a book's title and author into a PDF: into its document information, and into its XMP
@@ -42,7 +44,8 @@ internal object PdfDetailsWriter {
 
     /**
      * Writes [details]' title and author into [document]: what's blank is taken away. Gives what
-     * changed, and the catalog, through which an update reaches the metadata.
+     * changed, and the catalog, through which an update reaches the metadata. XMP kendai can't read
+     * is left as it is, rather than fail a job at its end: the document information still has them.
      */
     fun write(document: PDDocument, details: NewDetails): List<COSDictionary> {
         if (details.title == null && details.author == null) return emptyList()
@@ -51,11 +54,23 @@ internal object PdfDetailsWriter {
         details.author?.let { information.author = it.ifBlank { null } }
         val changed = mutableListOf(information.cosObject, document.documentCatalog.cosObject)
         val metadata = document.documentCatalog.metadata ?: return changed
-        val xmp = metadata.exportXMPMetadata().use { it.readBytes() }
-        metadata.importXMPMetadata(xmpWith(xmp, details.title, details.author))
-        changed += metadata.cosObject
+        xmpWritten(metadata.exportXMPMetadata().use { it.readBytes() }, details)?.let {
+            metadata.importXMPMetadata(it)
+            changed += metadata.cosObject
+        }
         return changed
     }
+
+    /** [xmp] with [details]' title and author, or null if it isn't text kendai can read. */
+    private fun xmpWritten(xmp: ByteArray, details: NewDetails): ByteArray? =
+        try {
+            xmpWith(xmp, details.title, details.author)
+        } catch (e: IOException) {
+            Log.w(TAG, "The PDF's XMP metadata can't be read, so it's left as it is", e)
+            null
+        }
+
+    private const val TAG = "PdfDetails"
 }
 
 /**
@@ -76,21 +91,31 @@ private class Described(val element: XmlElement, val path: List<XmlElement>) {
         get() = path + element
 }
 
-/** The RDF descriptions in an XMP [document], wherever they are. */
+/**
+ * The RDF descriptions in an XMP [document] that describe the PDF: those right inside its RDF, not
+ * those a pantry or a history keeps of other documents.
+ */
 private fun descriptionsOf(document: XmlDocument): List<Described> {
     val found = mutableListOf<Described>()
     fun walk(element: XmlElement, path: List<XmlElement>) {
-        if (
-            element.local == "Description" &&
-                prefixFor(Namespaces.RDF, path + element) == element.prefix
-        ) {
-            found += Described(element, path)
+        val scope = path + element
+        if (element.isRdf("RDF", path)) {
+            element.elements
+                .filter { it.isRdf("Description", scope) }
+                .forEach {
+                    found += Described(it, scope)
+                }
+        } else {
+            element.elements.forEach { walk(it, scope) }
         }
-        element.elements.forEach { walk(it, path + element) }
     }
     document.nodes.filterIsInstance<XmlElement>().forEach { walk(it, emptyList()) }
     return found
 }
+
+/** Whether it's RDF's element called [local], inside the elements on its [path]. */
+private fun XmlElement.isRdf(local: String, path: List<XmlElement>): Boolean =
+    this.local == local && prefixFor(Namespaces.RDF, path + this) == prefix
 
 /**
  * A Dublin Core property called [local], such as the title, in the [described] descriptions, held
@@ -102,10 +127,13 @@ private class DublinCore(
     private val container: String,
 ) {
     fun write(value: String) {
+        // Each element's prefix is looked up where it is, as it may say what it stands for itself.
         val elements = described.flatMap { description ->
-            val dc = prefixFor(Namespaces.DC, description.scope)
             description.element.elements
-                .filter { dc != null && it.name == dc + local }
+                .filter {
+                    it.local == local &&
+                        prefixFor(Namespaces.DC, description.scope + it) == it.prefix
+                }
                 .map { description to it }
         }
         // As an attribute, it couldn't hold the languages a title's written in: it goes.
@@ -124,12 +152,15 @@ private class DublinCore(
         }
     }
 
-    /** Adds the property, holding [value], to [description]. */
+    /**
+     * Adds the property, holding [value], to [description], saying there what Dublin Core's prefix
+     * stands for if nothing does yet.
+     */
     private fun add(description: Described, value: String) {
-        val dc = prefixFor(Namespaces.DC, description.scope)
-        val added =
-            if (dc != null) XmlElement.of(dc + local)
-            else XmlElement.of("dc:$local", "xmlns:dc" to Namespaces.DC)
+        val dc =
+            prefixFor(Namespaces.DC, description.scope)
+                ?: "dc:".also { description.element.setAttribute("xmlns:dc", Namespaces.DC) }
+        val added = XmlElement.of(dc + local)
         added.hold(value, description.scope)
         description.element.append(added)
     }

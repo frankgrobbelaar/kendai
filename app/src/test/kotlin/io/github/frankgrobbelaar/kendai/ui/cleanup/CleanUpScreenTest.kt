@@ -325,6 +325,33 @@ class CleanUpScreenTest {
     }
 
     @Test
+    fun `a PDF opened to fix its details has only them, written without a preview`() {
+        val form = DetailsFormState(holmes, checkNotNull(DetailsOffer.of(BookFormat.Pdf)))
+        val fixing = manual.copy(fixes = Fixes.none, details = form, fixingDetails = true)
+        show(fixing)
+
+        compose.onNodeWithText("Fix the details").assertExists()
+        compose.onNodeWithText("PAGES").assertDoesNotExist()
+        compose.onNodeWithText("Write the details").assertIsNotEnabled()
+        show(fixing.copy(details = form.copy(typed = holmes.copy(title = "Fear"))))
+        compose.onNodeWithText("Write the details").performClick()
+
+        assertEquals(listOf("start"), asked)
+    }
+
+    @Test
+    fun `with every fix off and the pages as they were, the details are written unpreviewed`() {
+        val form = DetailsFormState(holmes, checkNotNull(DetailsOffer.of(BookFormat.Pdf)))
+        val typed = form.copy(typed = holmes.copy(title = "Fear"))
+        show(manual.copy(fixes = Fixes.none, details = typed))
+
+        compose.onNodeWithText("Preview").assertDoesNotExist()
+        compose.onNodeWithText("Write the details").performClick()
+
+        assertEquals(listOf("start"), asked)
+    }
+
+    @Test
     fun `a comic's cover is chosen from the pages it keeps`() {
         val form = DetailsFormState(holmes, checkNotNull(DetailsOffer.of(BookFormat.Cbz)))
         val pages = List(4) { PageChoice(it, removed = it == 1) }.toImmutableList()

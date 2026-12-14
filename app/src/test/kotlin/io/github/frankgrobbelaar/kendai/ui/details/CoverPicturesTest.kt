@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.ui.details
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.exifinterface.media.ExifInterface
 import io.github.frankgrobbelaar.kendai.cleanup.CoverPicture
 import io.github.frankgrobbelaar.kendai.library.Samples
 import java.io.ByteArrayOutputStream
@@ -10,6 +11,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -27,17 +29,30 @@ class CoverPicturesTest {
     private val folder by lazy { File(temporary.root, "cover") }
 
     private fun keep(picture: ByteArray): File? =
-        CoverPictures.keep(read = { picture.inputStream() }, folder = folder)
+        (CoverPictures.keep(read = { picture.inputStream() }, folder = folder) as? PickedCover.Kept)
+            ?.file
+
+    private fun jpeg(width: Int, height: Int): ByteArray =
+        ByteArrayOutputStream()
+            .also {
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    .compress(Bitmap.CompressFormat.JPEG, 90, it)
+            }
+            .toByteArray()
+
+    /** [picture], a JPEG, with EXIF saying it's turned as [orientation] says. */
+    private fun turned(picture: ByteArray, orientation: Int): ByteArray {
+        val file = temporary.newFile().apply { writeBytes(picture) }
+        ExifInterface(file).apply {
+            setAttribute(ExifInterface.TAG_ORIENTATION, orientation.toString())
+            saveAttributes()
+        }
+        return file.readBytes()
+    }
 
     @Test
     fun `a JPEG or a PNG is kept as it is, in place of the one kept before`() {
-        val jpeg =
-            ByteArrayOutputStream()
-                .also {
-                    Bitmap.createBitmap(4, 6, Bitmap.Config.ARGB_8888)
-                        .compress(Bitmap.CompressFormat.JPEG, 90, it)
-                }
-                .toByteArray()
+        val jpeg = turned(jpeg(width = 4, height = 6), ExifInterface.ORIENTATION_NORMAL)
 
         val png = checkNotNull(keep(Samples.PNG))
         assertEquals("cover.png", png.name)
@@ -60,10 +75,33 @@ class CoverPicturesTest {
     }
 
     @Test
-    fun `what isn't a picture isn't kept`() {
-        assertNull(keep("Not a picture".toByteArray()))
-        assertNull(CoverPictures.keep(read = { null }, folder = folder))
+    fun `a JPEG its EXIF turns is drawn again upright, and shown upright`() {
+        val sideways = turned(jpeg(width = 4, height = 6), ExifInterface.ORIENTATION_ROTATE_90)
+
+        val kept = checkNotNull(keep(sideways))
+
+        assertEquals("cover.jpg", kept.name)
+        val upright = ExifInterface(kept).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0)
+        assertTrue(upright == 0 || upright == ExifInterface.ORIENTATION_NORMAL)
+        val drawn = checkNotNull(CoverPictures.smallOf(kept.readBytes()))
+        assertEquals(6 to 4, drawn.width to drawn.height)
+        val shown = checkNotNull(CoverPictures.smallOf(sideways))
+        assertEquals(6 to 4, shown.width to shown.height)
+    }
+
+    @Test
+    fun `what isn't a picture isn't kept, nor one bigger than a cover needs`() {
+        val refused = { picture: ByteArray? ->
+            (CoverPictures.keep(read = { picture?.inputStream() }, folder = folder)
+                    as? PickedCover.Refused)
+                ?.why
+        }
+
+        assertEquals(PictureProblem.Unreadable, refused("Not a picture".toByteArray()))
+        assertEquals(PictureProblem.Unreadable, refused(null))
+        assertEquals(PictureProblem.TooBig, refused(ByteArray(20 * 1024 * 1024 + 1)))
         assertNull(CoverPictures.smallOf(byteArrayOf(1, 2, 3)))
+        assertFalse(folder.exists())
     }
 
     /** A BMP, [width] by [height], every pixel red: a picture that's neither a JPEG nor a PNG. */

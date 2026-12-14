@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -139,7 +140,9 @@ internal fun CleanUpScreen(
 /**
  * Choosing the fixes, as on the design's Choose the fixes board: the book, each fix a switch, the
  * pages to turn, move or remove, Recognise text and Shrink, under Text and size, then the book's
- * details, and on to the preview. An EPUB or an FB2 has only its details, and starts from here.
+ * details, and on to the preview. An EPUB or an FB2, or a book Fix the details opened, has only its
+ * details, and starts from here, as does one whose details are all that change. The foot stays
+ * above the keyboard, so its button is never under it.
  */
 @Composable
 private fun FixesStep(
@@ -148,7 +151,7 @@ private fun FixesStep(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().imePadding()) {
         KendaiTopBar(
             title = stringResource(R.string.clean_up_title),
             subtitle =
@@ -198,7 +201,7 @@ private fun FixesStep(
 
 /**
  * The foot of the fixes: on to the preview, once the book's open and its details, if they're there,
- * can be written; or, for an EPUB or an FB2, writing its details, once one's changed.
+ * can be written; or, if all the job does is write the details, writing them, once one's changed.
  */
 @Composable
 private fun FixesFooter(
@@ -206,12 +209,11 @@ private fun FixesFooter(
     actions: CleanUpActions,
     modifier: Modifier = Modifier,
 ) {
-    val details = state.details
-    if (state.detailsOnly) {
+    if (state.writesDetailsOnly) {
         Footer(
             note = stringResource(R.string.clean_up_nothing_changes),
             action = stringResource(R.string.clean_up_write_details),
-            enabled = details != null && details.valid && details.changes != null,
+            enabled = state.detailsReady,
             onClick = actions.start,
             modifier = modifier,
         )
@@ -407,7 +409,8 @@ private fun keptLabel(state: CleanUpUiState): String? =
 
 /**
  * The book: its first page as its cover, or an EPUB's or an FB2's own cover; its title; and
- * "Scanned PDF · 64 pages · 18 MB · Download".
+ * "Scanned PDF · 64 pages · 18 MB · Download", or "PDF · 412 KB · Books" if only its details
+ * change.
  */
 @Composable
 private fun BookLine(
@@ -417,10 +420,10 @@ private fun BookLine(
 ) {
     val colors = MaterialTheme.colorScheme
     val cover by
-        produceState<ImageBitmap?>(null, state.open, state.detailsOnly, actions) {
+        produceState<ImageBitmap?>(null, state.open, state.pageless, actions) {
             value =
                 when {
-                    state.detailsOnly -> actions.details.coverOf(null)
+                    state.pageless -> actions.details.coverOf(null)
                     state.open -> actions.thumbnail(0)
                     else -> null
                 }

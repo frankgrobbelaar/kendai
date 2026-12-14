@@ -88,12 +88,13 @@ internal object ComicDetails {
 
     private fun detailsOf(info: ByteArray?, fallback: Details): Details {
         val fields = info?.let { comicInfoOf(it.toString(Charsets.UTF_8)) } ?: return fallback
-        val number = fields["Number"].orEmpty()
+        val number = fields["Number"].orEmpty().trim()
         return Details(
             title = comicTitleOf(fields) ?: fallback.title,
             author = fields["Writer"].orEmpty(),
             series = fields["Series"].orEmpty(),
-            seriesIndex = number.toDoubleOrNull(),
+            seriesIndex = seriesIndexOf(number),
+            seriesNumber = number,
         )
     }
 }

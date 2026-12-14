@@ -104,6 +104,16 @@ class XmlTextTest {
     }
 
     @Test
+    fun `a declaration after white space says the encoding, and is written in UTF-8`() {
+        val xml = "\n  " + """<?xml version="1.0" encoding="windows-1251"?><t>Привет</t>"""
+
+        val text = xmlTextOf(xml.toByteArray(charset("windows-1251")))
+
+        assertEquals(xml, text)
+        assertEquals(xml.replace("windows-1251", "UTF-8"), declaredUtf8(text))
+    }
+
+    @Test
     fun `XML with a byte order mark is read in its encoding`() {
         val mark = byteArrayOf(0xFE.toByte(), 0xFF.toByte())
 

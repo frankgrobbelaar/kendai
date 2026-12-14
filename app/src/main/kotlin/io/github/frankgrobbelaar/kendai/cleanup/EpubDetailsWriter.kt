@@ -142,54 +142,64 @@ private class Package(private val opf: XmlDocument) {
 
     private fun collection(series: NewSeries) {
         val collections = metas.filter { propertyOf(it) == COLLECTION }
+        // The one kendai reads: of the type series, or else with no type.
         val target =
             collections.firstOrNull { typeOf(it) == SERIES }
                 ?: collections.firstOrNull { typeOf(it) == null }
-        if (series.name.isBlank()) {
+        if (series.name?.isBlank() == true) {
             target?.let {
                 refinementsOf(it).forEach(metadata::remove)
                 metadata.remove(it)
             }
             return
         }
+        // A number alone goes into the series the book has, if it has one.
         val collection =
-            target?.apply { setText(series.name) }
-                ?: meta(COLLECTION, series.name).also(metadata::append)
+            if (series.name == null) target ?: return else collectionCalled(target, series.name)
         val id =
             collection.attribute("id")
                 ?: freeId("series").also { collection.setAttribute("id", it) }
-        dropStale(collection)
         if (typeOf(collection) == null) {
             metadata.insertAfter(meta("collection-type", SERIES, refines = id), lastOf(collection))
         }
+        val number = series.number ?: return
         val position = refinementsOf(collection).find { propertyOf(it) == POSITION }
         when {
-            series.number == null -> position?.let(metadata::remove)
-            position != null -> position.setText(series.number)
-            else ->
-                metadata.insertAfter(
-                    meta(POSITION, series.number, refines = id),
-                    lastOf(collection),
-                )
+            number.isBlank() -> position?.let(metadata::remove)
+            position != null -> position.setText(number)
+            else -> metadata.insertAfter(meta(POSITION, number, refines = id), lastOf(collection))
         }
+    }
+
+    /** [target], the series' collection, if there's one, called [name], or a new one. */
+    private fun collectionCalled(target: XmlElement?, name: String): XmlElement {
+        val collection =
+            target?.apply { setText(name) } ?: meta(COLLECTION, name).also(metadata::append)
+        dropStale(collection)
+        return collection
     }
 
     private fun calibreSeries(series: NewSeries) {
         val name = named(CALIBRE_SERIES)
         val index = named(CALIBRE_INDEX)
-        if (series.name.isBlank()) {
+        if (series.name?.isBlank() == true) {
             listOfNotNull(name, index).forEach(metadata::remove)
             return
         }
         // An EPUB 3 book's series is its collection: Calibre's metas are only kept in step.
         if (epub3 && name == null) return
         val named =
-            name?.apply { setAttribute("content", series.name) }
-                ?: namedMeta(CALIBRE_SERIES, series.name).also(metadata::append)
+            when {
+                series.name == null -> name ?: return
+                else ->
+                    name?.apply { setAttribute("content", series.name) }
+                        ?: namedMeta(CALIBRE_SERIES, series.name).also(metadata::append)
+            }
+        val number = series.number ?: return
         when {
-            series.number == null -> index?.let(metadata::remove)
-            index != null -> index.setAttribute("content", series.number)
-            else -> metadata.insertAfter(namedMeta(CALIBRE_INDEX, series.number), named)
+            number.isBlank() -> index?.let(metadata::remove)
+            index != null -> index.setAttribute("content", number)
+            else -> metadata.insertAfter(namedMeta(CALIBRE_INDEX, number), named)
         }
     }
 

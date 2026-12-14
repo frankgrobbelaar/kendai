@@ -44,6 +44,8 @@ import io.github.frankgrobbelaar.kendai.ui.details.CoverPictures
 import io.github.frankgrobbelaar.kendai.ui.details.DetailsActions
 import io.github.frankgrobbelaar.kendai.ui.details.DetailsFields
 import io.github.frankgrobbelaar.kendai.ui.details.DetailsFormState
+import io.github.frankgrobbelaar.kendai.ui.details.PickedCover
+import io.github.frankgrobbelaar.kendai.ui.details.PictureProblem
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -76,9 +78,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Clean up for the book at [path], with its [fingerprint] and [title], opened from the library. */
+/**
+ * Clean up for the book at [path], with its [fingerprint] and [title], opened from the library: for
+ * its fixes and details, or, as Fix the details opens it, for its [detailsOnly].
+ */
 @Serializable
-data class CleanUpBook(val fingerprint: String, val path: String, val title: String) : NavKey
+data class CleanUpBook(
+    val fingerprint: String,
+    val path: String,
+    val title: String,
+    val detailsOnly: Boolean = false,
+) : NavKey
 
 /**
  * Where Clean up is: choosing the fixes and details, then the pages, or a comic's cover, or looking
@@ -155,8 +165,9 @@ data class Recognition(
  * [rightToLeft]; or why it can't be cleaned up. The [fixes] and [pages] chosen, the pages [chosen]
  * on the pages step, the [step] it's at and the page it previews; what looking at the pages found
  * of those it's [looked] at, as the job will, and whether it's still [looking]; the languages for
- * [recognition]; and the book's [details], once they're read, if its format has room for them. Once
- * the job's [started], the screen goes.
+ * [recognition]; and the book's [details], once they're read, if its format has room for them, and
+ * whether Fix the details opened it for those alone ([fixingDetails]). Once the job's [started],
+ * the screen goes.
  */
 @Immutable
 data class CleanUpUiState(
@@ -178,14 +189,44 @@ data class CleanUpUiState(
     val looking: Boolean = false,
     val recognition: Recognition = Recognition(),
     val details: DetailsFormState? = null,
+    val fixingDetails: Boolean = false,
     val started: Boolean = false,
 ) {
+    /** Whether the book has no pages to fix, as an EPUB or an FB2 hasn't. */
+    val pageless: Boolean
+        get() = format == BookFormat.Epub || format == BookFormat.Fb2
+
     /**
-     * Whether the book's details are all Clean up changes in it, as an EPUB's or an FB2's, which
-     * have no pages to fix.
+     * Whether its details are all Clean up changes: it's [pageless], or Fix the details opened it,
+     * as [fixingDetails] says.
      */
     val detailsOnly: Boolean
-        get() = format == BookFormat.Epub || format == BookFormat.Fb2
+        get() = fixingDetails || pageless
+
+    /** Whether every page is kept as it was, in its place, unturned. */
+    private val pagesAsTheyWere: Boolean
+        get() =
+            pages.withIndex().all { (index, page) ->
+                page.page == index && page.turns == 0 && !page.removed
+            }
+
+    /**
+     * Whether all the job does is write the details, so there's nothing to preview: they're
+     * changed, no fix is chosen, and every page is kept as it was.
+     */
+    val writesDetailsOnly: Boolean
+        get() =
+            detailsOnly ||
+                details?.changes != null &&
+                    fixes.copy(recognise = recognisable && fixes.recognise).count == 0 &&
+                    pagesAsTheyWere
+
+    /**
+     * Whether the details can be written now: they're changed, and the book's open, if it has
+     * pages.
+     */
+    val detailsReady: Boolean
+        get() = details?.let { it.valid && it.changes != null } == true && (pageless || open)
 
     /** Whether the details, if there are any, can be written as they're typed. */
     val detailsValid: Boolean
@@ -300,7 +341,7 @@ internal class CleanUpViewModel(
     private val languages: Languages,
     private val openPages: suspend (File, BookFormat) -> PageSource,
     private val chosenRightToLeft: suspend () -> Boolean?,
-    private val keepPicture: (picked: String) -> File?,
+    private val keepPicture: (picked: String) -> PickedCover,
     private val appScope: CoroutineScope,
     private val saved: SavedStateHandle,
     private val suggested: Language =
@@ -310,7 +351,10 @@ internal class CleanUpViewModel(
 ) : ViewModel() {
     private val file = File(book.path)
     private val format = BookFormat.of(book.path)
-    private val _state = MutableStateFlow(CleanUpUiState(title = book.title, format = format))
+    private val _state =
+        MutableStateFlow(
+            CleanUpUiState(title = book.title, format = format, fixingDetails = book.detailsOnly)
+        )
     val state: StateFlow<CleanUpUiState> = _state.asStateFlow()
 
     /** The book's pages once it's open, or null if it can't be. */
@@ -365,7 +409,7 @@ internal class CleanUpViewModel(
     private suspend fun open() {
         val format = format ?: return fail(ConvertFailure.Damaged)
         // An EPUB or an FB2 has no pages to fix, only its details.
-        if (_state.value.detailsOnly) return openDetailsOnly()
+        if (_state.value.pageless) return openDetailsOnly()
         val pages =
             try {
                 // Handed on even if the screen's gone meanwhile, so it's closed rather than lost.
@@ -390,7 +434,10 @@ internal class CleanUpViewModel(
                     hasText = text,
                     protectedFromChanges = protected,
                     rightToLeft = rightToLeft,
-                    fixes = restored?.fixes ?: fixesFor(format, text, recognition.ready),
+                    fixes =
+                        restored?.fixes
+                            ?: if (book.detailsOnly) Fixes.none
+                            else fixesFor(format, text, recognition.ready),
                     recognition = recognition,
                     pages =
                         restored?.pages
@@ -514,17 +561,17 @@ internal class CleanUpViewModel(
 
     /** Chooses the original's [page] as the comic's cover, back on the fixes. */
     fun chooseCover(page: Int) {
-        changeDetails { it.copy(cover = NewCover.Page(page), unreadable = false) }
+        changeDetails { it.copy(cover = NewCover.Page(page), refused = null) }
         change { it.copy(step = CleanUpStep.Fixes) }
     }
 
     /** Keeps the cover the book has. */
-    fun keepCover() = changeDetails { it.copy(cover = null, unreadable = false) }
+    fun keepCover() = changeDetails { it.copy(cover = null, refused = null) }
 
     /**
      * Makes the picture [picked] from the device the book's cover, once it's kept and the details
      * are read, as they're read again if Android closed kendai while the picture was picked; or
-     * says it can't be read.
+     * says why it isn't taken.
      */
     fun pickCover(picked: String) {
         viewModelScope.launch {
@@ -533,15 +580,18 @@ internal class CleanUpViewModel(
                     withContext(io) { keepPicture(picked) }
                 } catch (e: IOException) {
                     Log.w(TAG, "The picture picked can't be read", e)
-                    null
+                    PickedCover.Refused(PictureProblem.Unreadable)
                 } catch (e: SecurityException) {
                     Log.w(TAG, "The picture picked can't be read", e)
-                    null
+                    PickedCover.Refused(PictureProblem.Unreadable)
                 }
             _state.first { it.details != null }
             changeDetails {
-                if (kept == null) it.copy(unreadable = true)
-                else it.copy(cover = NewCover.Picture(kept.path), unreadable = false)
+                when (kept) {
+                    is PickedCover.Kept ->
+                        it.copy(cover = NewCover.Picture(kept.file.path), refused = null)
+                    is PickedCover.Refused -> it.copy(refused = kept.why)
+                }
             }
         }
     }
@@ -809,21 +859,28 @@ internal class CleanUpViewModel(
 
     /**
      * Starts the job that cleans the book up, with the fixes and pages chosen, its text recognised
-     * in every language installed, once there's one, and the details changed; or, for an EPUB or an
-     * FB2, only the details.
+     * in every language installed, once there's one, and the details changed; or only the details,
+     * if that's all it does.
      */
     fun start() {
         val now = _state.value
         if (starting || !now.detailsValid) return
-        if (now.detailsOnly) startDetails(now) else startCleanUp(now)
+        if (now.writesDetailsOnly) startDetails(now) else startCleanUp(now)
     }
 
-    /** Starts the job that writes an EPUB's or an FB2's details, if any changed. */
+    /**
+     * Starts the job that writes the book's details alone, once they're changed: into the book as
+     * it is, in its own format, every page kept as it was, so its places, bookmarks, highlights and
+     * page layout stay with it.
+     */
     private fun startDetails(now: CleanUpUiState) {
         val changes = now.details?.changes ?: return
         val format = format ?: return
+        if (!now.detailsReady) return
         starting = true
-        add(Cleanup(Fixes.none, emptyList(), details = changes), into = format, now)
+        val pages = if (now.pageless) emptyList() else List(now.count) { PlannedPage(it) }
+        val cleanup = Cleanup(Fixes.none, pages, now.rightToLeft, details = changes)
+        add(cleanup, into = format, now)
     }
 
     private fun startCleanUp(now: CleanUpUiState) {
@@ -863,7 +920,7 @@ internal class CleanUpViewModel(
             } catch (e: IOException) {
                 Log.w(TAG, "The picture picked can't be kept with the job", e)
                 starting = false
-                changeDetails { it.copy(cover = null, unreadable = true) }
+                changeDetails { it.copy(cover = null, refused = PictureProblem.Unreadable) }
                 return@launch
             }
             // The job has its own copy.
@@ -874,7 +931,15 @@ internal class CleanUpViewModel(
 
     override fun onCleared() {
         previewing?.cancel()
-        appScope.launch { opened.await()?.let { pages -> drawing.withLock { pages.close() } } }
+        // A picture picked for a job that never started isn't wanted any more; one on its way to a
+        // job is left to it.
+        val now = _state.value
+        val picked =
+            (now.details?.cover as? NewCover.Picture)?.takeUnless { now.started || starting }
+        appScope.launch {
+            picked?.let { withContext(io) { File(it.file).delete() } }
+            opened.await()?.let { pages -> drawing.withLock { pages.close() } }
+        }
     }
 
     companion object {

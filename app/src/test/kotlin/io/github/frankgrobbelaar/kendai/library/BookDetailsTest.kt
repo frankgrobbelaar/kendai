@@ -22,7 +22,7 @@ class BookDetailsTest {
         val found = BookDetails.read(Samples.epub(file("moby.epub")), BookFormat.Epub)
 
         assertEquals(
-            Details("Moby-Dick", "Herman Melville", "Sea stories", 2.0),
+            Details("Moby-Dick", "Herman Melville", "Sea stories", 2.0, "2"),
             found.details,
         )
         assertArrayEquals(Samples.PNG, found.cover)
@@ -45,7 +45,7 @@ class BookDetailsTest {
         val found = BookDetails.read(Samples.fb2(file("valley.fb2")), BookFormat.Fb2)
 
         assertEquals(
-            Details("The Valley of Fear", "Arthur Conan Doyle", "Sherlock Holmes", 4.0),
+            Details("The Valley of Fear", "Arthur Conan Doyle", "Sherlock Holmes", 4.0, "4"),
             found.details,
         )
         assertArrayEquals(Samples.PNG, found.cover)
@@ -55,7 +55,10 @@ class BookDetailsTest {
     fun `a comic's first page is its cover, in page order, and ComicInfo names it`() {
         val found = BookDetails.read(Samples.cbz(file("nemo.cbz")), BookFormat.Cbz)
 
-        assertEquals(Details("Little Nemo 1", "Winsor McCay", "Little Nemo", 1.0), found.details)
+        assertEquals(
+            Details("Little Nemo 1", "Winsor McCay", "Little Nemo", 1.0, "1"),
+            found.details,
+        )
         assertArrayEquals(Samples.PNG, found.cover)
     }
 

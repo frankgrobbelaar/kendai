@@ -28,7 +28,8 @@ internal object Fb2 {
                     title = book.title.ifBlank { fallback.title },
                     author = author,
                     series = book.series,
-                    seriesIndex = book.seriesIndex,
+                    seriesIndex = seriesIndexOf(book.number),
+                    seriesNumber = book.number,
                 ),
                 book.cover,
             )
@@ -40,7 +41,7 @@ internal object Fb2 {
         var middle = ""
         var last = ""
         var series = ""
-        var seriesIndex: Double? = null
+        var number = ""
         var coverId: String? = null
         var cover: ByteArray? = null
         private var inTitleInfo = false
@@ -58,7 +59,7 @@ internal object Fb2 {
                 inAuthor -> author(name, parser)
                 name == "sequence" && series.isEmpty() -> {
                     series = parser.getAttributeValue(null, "name").orEmpty()
-                    seriesIndex = parser.getAttributeValue(null, "number")?.toDoubleOrNull()
+                    number = parser.getAttributeValue(null, "number")?.trim().orEmpty()
                 }
                 name == "image" -> coverId = hrefOf(parser)?.removePrefix("#")
             }

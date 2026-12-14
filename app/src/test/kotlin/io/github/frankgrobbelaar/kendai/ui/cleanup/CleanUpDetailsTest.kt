@@ -11,6 +11,7 @@ import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.NewCover
 import io.github.frankgrobbelaar.kendai.cleanup.NewDetails
 import io.github.frankgrobbelaar.kendai.cleanup.Pages
+import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
 import io.github.frankgrobbelaar.kendai.jobs.Job
@@ -20,6 +21,9 @@ import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.recognition.Language
 import io.github.frankgrobbelaar.kendai.recognition.Languages
 import io.github.frankgrobbelaar.kendai.ui.details.DetailsFields
+import io.github.frankgrobbelaar.kendai.ui.details.DetailsFormState
+import io.github.frankgrobbelaar.kendai.ui.details.PickedCover
+import io.github.frankgrobbelaar.kendai.ui.details.PictureProblem
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +38,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -84,10 +89,11 @@ class CleanUpDetailsTest {
     private fun viewModel(
         file: File,
         saved: SavedStateHandle = SavedStateHandle(),
-        keepPicture: (String) -> File? = { null },
+        keepPicture: (String) -> PickedCover = { PickedCover.Refused(PictureProblem.Unreadable) },
+        detailsOnly: Boolean = false,
     ) =
         CleanUpViewModel(
-                CleanUpBook("fingerprint", file.path, file.nameWithoutExtension),
+                CleanUpBook("fingerprint", file.path, file.nameWithoutExtension, detailsOnly),
                 jobs,
                 Languages(
                     temporary.newFolder(),
@@ -156,6 +162,52 @@ class CleanUpDetailsTest {
     }
 
     @Test
+    fun `Fix the details opens a PDF for its details alone, its job keeping every page`() =
+        runTest {
+            val file = File(temporary.root, "Manual.pdf").apply { writeText("A scan") }
+            val screen = viewModel(file, detailsOnly = true)
+            val opened = screen.state.first { it.open && it.details != null }
+            assertTrue(opened.detailsOnly)
+            assertEquals(Fixes.none, opened.fixes)
+            val typed = checkNotNull(opened.details).typed
+
+            screen.typeDetails(typed.copy(title = "Router manual"))
+            screen.start()
+
+            val job = screen.started()
+            assertEquals(BookFormat.Pdf, job.into)
+            val details = NewDetails(title = "Router manual")
+            assertEquals(
+                Cleanup(Fixes.none, List(3) { PlannedPage(it) }, details = details),
+                job.cleanup,
+            )
+        }
+
+    @Test
+    fun `with every fix off and the pages as they were, the details are written unpreviewed`() =
+        runTest {
+            val file = File(temporary.root, "Nemo.cbz").apply { writeText("A comic") }
+            val screen = viewModel(file)
+            val opened = screen.state.first { it.open && it.details != null }
+            val typed = checkNotNull(opened.details).typed
+            screen.setFixes(Fixes.none)
+            screen.typeDetails(typed.copy(title = "Dreams"))
+            assertTrue(screen.state.value.writesDetailsOnly)
+            // A page turned is a change to preview.
+            screen.toggle(0)
+            screen.turnChosen(1)
+            assertFalse(screen.state.value.writesDetailsOnly)
+            screen.turnChosen(-1)
+
+            screen.start()
+
+            val job = screen.started()
+            assertEquals(BookFormat.Cbz, job.into)
+            assertEquals(List(3) { PlannedPage(it) }, job.cleanup?.pages)
+            assertEquals(NewDetails(title = "Dreams"), job.cleanup?.details)
+        }
+
+    @Test
     fun `a comic's cover is one of its pages, chosen on a step of its own`() = runTest {
         val file = File(temporary.root, "Nemo.cbz").apply { writeText("A comic") }
         val screen = viewModel(file)
@@ -179,7 +231,7 @@ class CleanUpDetailsTest {
         val file = Samples.fb2(File(temporary.root, "Valley.fb2"))
         val picture = temporary.newFile("cover.png").apply { writeBytes(Samples.PNG) }
         val saved = SavedStateHandle()
-        val before = viewModel(file, saved, keepPicture = { picture })
+        val before = viewModel(file, saved, keepPicture = { PickedCover.Kept(picture) })
         val typed = checkNotNull(before.state.first { it.details != null }.details).typed
         before.typeDetails(typed.copy(author = "A. C. Doyle"))
         before.pickCover("content://media/picked")
@@ -200,9 +252,10 @@ class CleanUpDetailsTest {
 
         screen.pickCover("content://media/gone")
 
-        val form = checkNotNull(screen.state.first { it.details?.unreadable == true }.details)
+        val refused = { form: DetailsFormState? -> form?.refused == PictureProblem.Unreadable }
+        val form = checkNotNull(screen.state.first { refused(it.details) }.details)
         assertEquals(null, form.cover)
         screen.keepCover()
-        assertFalse(checkNotNull(screen.state.value.details).unreadable)
+        assertNull(checkNotNull(screen.state.value.details).refused)
     }
 }

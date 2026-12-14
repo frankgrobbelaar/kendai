@@ -50,7 +50,7 @@ class DetailsWritersTest {
         )
 
         val found = BookDetails.read(out, BookFormat.Epub)
-        assertEquals(Details("The Whale", "H. Melville", "Whaling", 3.0), found.details)
+        assertEquals(Details("The Whale", "H. Melville", "Whaling", 3.0, "3"), found.details)
         assertArrayEquals(jpeg, found.cover)
         val before = entriesOf(epub)
         val after = entriesOf(out)
@@ -111,7 +111,7 @@ class DetailsWritersTest {
         assertTrue(opf.contains("""<meta name="cover" content="kendai-cover"/>"""))
         assertFalse(opf.contains("cover-image"))
         val found = BookDetails.read(out, BookFormat.Epub)
-        assertEquals(Details("Emma", "J. Austen", "Novels", 2.0), found.details)
+        assertEquals(Details("Emma", "J. Austen", "Novels", 2.0, "2"), found.details)
         assertArrayEquals(jpeg, found.cover)
     }
 
@@ -127,7 +127,7 @@ class DetailsWritersTest {
         )
 
         val found = BookDetails.read(out, BookFormat.Fb2)
-        assertEquals(Details("The Hound", "A. C. Doyle", "Holmes", 5.0), found.details)
+        assertEquals(Details("The Hound", "A. C. Doyle", "Holmes", 5.0, "5"), found.details)
         assertArrayEquals(jpeg, found.cover)
         val text = out.readText()
         assertTrue(text.contains("<first-name>A. C.</first-name><last-name>Doyle</last-name>"))
@@ -192,7 +192,7 @@ class DetailsWritersTest {
         )
 
         val found = BookDetails.read(out, BookFormat.Cbz)
-        assertEquals(Details("Dreams", "W. McCay", "Nemo", 2.5), found.details)
+        assertEquals(Details("Dreams", "W. McCay", "Nemo", 2.5, "2.5"), found.details)
         // The second page in page order, page10.png, now the cover.
         assertArrayEquals(byteArrayOf(1, 2, 3), found.cover)
         val after = entriesOf(out)
@@ -326,7 +326,7 @@ class DetailsWritersTest {
 
         assertEquals(
             start +
-                """<rdf:Description rdf:about=""><dc:title xmlns:dc="${Namespaces.DC}">""" +
+                """<rdf:Description rdf:about="" xmlns:dc="${Namespaces.DC}"><dc:title>""" +
                 """<rdf:Alt><rdf:li xml:lang="x-default">T</rdf:li></rdf:Alt></dc:title>""" +
                 "</rdf:Description>" +
                 end,

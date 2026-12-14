@@ -25,6 +25,8 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.recognition.Language
 import io.github.frankgrobbelaar.kendai.recognition.LanguageState
 import io.github.frankgrobbelaar.kendai.recognition.Languages
+import io.github.frankgrobbelaar.kendai.ui.details.PickedCover
+import io.github.frankgrobbelaar.kendai.ui.details.PictureProblem
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -139,7 +141,7 @@ class CleanUpViewModelTest {
                 languages,
                 openPages = { _, _ -> pages },
                 chosenRightToLeft = { rightToLeft },
-                keepPicture = { null },
+                keepPicture = { PickedCover.Refused(PictureProblem.Unreadable) },
                 appScope = scope,
                 saved = saved,
                 io = background,
@@ -415,7 +417,7 @@ class CleanUpViewModelTest {
                         pages
                     },
                     chosenRightToLeft = { null },
-                    keepPicture = { null },
+                    keepPicture = { PickedCover.Refused(PictureProblem.Unreadable) },
                     appScope = scope,
                     saved = SavedStateHandle(),
                     io = background,
@@ -440,7 +442,7 @@ class CleanUpViewModelTest {
                     languages(),
                     openPages = { _, _ -> throw ConvertException(ConvertFailure.Password) },
                     chosenRightToLeft = { null },
-                    keepPicture = { null },
+                    keepPicture = { PickedCover.Refused(PictureProblem.Unreadable) },
                     appScope = scope,
                     saved = SavedStateHandle(),
                     io = background,

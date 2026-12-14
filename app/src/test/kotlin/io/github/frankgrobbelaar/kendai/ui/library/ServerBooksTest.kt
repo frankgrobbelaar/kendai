@@ -45,19 +45,37 @@ class ServerBooksTest {
     }
 
     @Test
-    fun `Clean up is offered for one PDF, comic, EPUB or FB2 on the device, not a server's`() {
+    fun `Clean up is offered for one PDF or comic on the device, not a server's`() {
         val scan = book("/storage/emulated/0/Scans/Manual.pdf").copy(format = BookFormat.Pdf)
         val comic = book("server:nas/Comics/Nemo.cbz").copy(format = BookFormat.Cbz)
+        val rar = book("/storage/emulated/0/Comics/Nemo.cbr").copy(format = BookFormat.Cbr)
         val novel = book("/storage/emulated/0/Books/Moby-Dick.epub")
-        val story = book("/storage/emulated/0/Books/Valley.fb2").copy(format = BookFormat.Fb2)
-        val kindle = book("/storage/emulated/0/Books/Emma.azw3").copy(format = BookFormat.Azw3)
-        val state = LibraryUiState(recent = listOf(scan, comic, novel, story, kindle))
+        val state = LibraryUiState(recent = listOf(scan, comic, rar, novel))
 
         assertEquals(scan, state.choosing(setOf(scan.path)) { null }.cleanUp)
+        assertEquals(rar, state.choosing(setOf(rar.path)) { null }.cleanUp)
         assertNull(state.choosing(setOf(comic.path)) { null }.cleanUp)
-        assertEquals(novel, state.choosing(setOf(novel.path)) { null }.cleanUp)
-        assertEquals(story, state.choosing(setOf(story.path)) { null }.cleanUp)
-        assertNull(state.choosing(setOf(kindle.path)) { null }.cleanUp)
-        assertNull(state.choosing(setOf(scan.path, novel.path)) { null }.cleanUp)
+        assertNull(state.choosing(setOf(novel.path)) { null }.cleanUp)
+        assertNull(state.choosing(setOf(scan.path, rar.path)) { null }.cleanUp)
+    }
+
+    @Test
+    fun `Fix the details is offered for one EPUB, FB2, PDF or CBZ on the device`() {
+        val scan = book("/storage/emulated/0/Scans/Manual.pdf").copy(format = BookFormat.Pdf)
+        val comic = book("/storage/emulated/0/Comics/Nemo.cbz").copy(format = BookFormat.Cbz)
+        val novel = book("/storage/emulated/0/Books/Moby-Dick.epub")
+        val story = book("/storage/emulated/0/Books/Valley.fb2").copy(format = BookFormat.Fb2)
+        val rar = book("/storage/emulated/0/Comics/Nemo.cbr").copy(format = BookFormat.Cbr)
+        val kindle = book("/storage/emulated/0/Books/Emma.azw3").copy(format = BookFormat.Azw3)
+        val served = book("server:nas/Books/Moby-Dick.epub")
+        val state = LibraryUiState(recent = listOf(scan, comic, novel, story, rar, kindle, served))
+
+        for (fixed in listOf(scan, comic, novel, story)) {
+            assertEquals(fixed, state.choosing(setOf(fixed.path)) { null }.fixDetails)
+        }
+        for (unfixed in listOf(rar, kindle, served)) {
+            assertNull(state.choosing(setOf(unfixed.path)) { null }.fixDetails)
+        }
+        assertNull(state.choosing(setOf(scan.path, novel.path)) { null }.fixDetails)
     }
 }

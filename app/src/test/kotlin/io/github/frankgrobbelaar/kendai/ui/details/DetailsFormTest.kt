@@ -54,6 +54,22 @@ class DetailsFormTest {
     }
 
     @Test
+    fun `a number is typed as one, and one the book writes oddly can still be taken away`() {
+        val odd = holmes.copy(number = "NaN")
+        show(DetailsFormState(odd, offerFor(BookFormat.Epub)))
+
+        compose.onNodeWithText("NaN").performTextReplacement("NaN1")
+        compose.onNodeWithText("NaN").performTextReplacement("Na")
+        compose.onNodeWithText("Na").performTextReplacement("-2,5")
+        compose.waitForIdle()
+
+        assertEquals(
+            listOf("type ${odd.copy(number = "Na")}", "type ${odd.copy(number = "-2,5")}"),
+            asked,
+        )
+    }
+
+    @Test
     fun `a PDF's form has a title and an author, and says why there's no more`() {
         show(DetailsFormState(holmes, offerFor(BookFormat.Pdf)))
 
@@ -79,10 +95,23 @@ class DetailsFormTest {
     @Test
     fun `a blank title, a number that isn't one, and a picture that can't be read say so`() {
         val typed = holmes.copy(title = "", number = "2.5")
-        show(DetailsFormState(holmes, offerFor(BookFormat.Fb2), typed = typed, unreadable = true))
+        val refused = PictureProblem.Unreadable
+        show(DetailsFormState(holmes, offerFor(BookFormat.Fb2), typed = typed, refused = refused))
 
         compose.onNodeWithText("A book needs a title.").assertExists()
         compose.onNodeWithText("A whole number, as FB2 has them.").assertExists()
         compose.onNodeWithText("Kendai can't read that picture. Try another.").assertExists()
+    }
+
+    @Test
+    fun `a picture too big for a cover says so`() {
+        val refused = PictureProblem.TooBig
+        show(DetailsFormState(holmes, offerFor(BookFormat.Epub), refused = refused))
+
+        compose
+            .onNodeWithText(
+                "That picture is over 20 MB, more than a cover needs. Try a smaller one."
+            )
+            .assertExists()
     }
 }

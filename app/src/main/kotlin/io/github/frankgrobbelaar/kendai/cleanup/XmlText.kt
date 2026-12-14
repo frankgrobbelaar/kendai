@@ -676,10 +676,16 @@ internal fun isDeclaration(token: XmlToken): Boolean =
         token.text.startsWith("<?xml") &&
         token.text.getOrNull(XML_DECLARATION.length)?.let { it.isWhitespace() || it == '?' } == true
 
-/** [text], an XML document, saying it's in UTF-8 in its declaration, if it has one. */
+/**
+ * [text], an XML document, saying it's in UTF-8 in its declaration, if it has one: found after any
+ * white space before it, as its encoding is.
+ */
 internal fun declaredUtf8(text: String): String {
-    val declaration = DECLARATION.find(text)?.takeIf { it.range.first == 0 } ?: return text
-    return inUtf8(declaration.value) + text.substring(declaration.range.last + 1)
+    val start = text.length - text.trimStart().length
+    val declaration = DECLARATION.find(text.substring(start)) ?: return text
+    return text.substring(0, start) +
+        inUtf8(declaration.value) +
+        text.substring(start + declaration.range.last + 1)
 }
 
 private const val XML_DECLARATION = "<?xml"

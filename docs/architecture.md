@@ -804,12 +804,15 @@ second `FetchedBooks`), until the user frees its room.
   one waiter looks at their servers again once it's closed, however many looks they waited
   through.
 - **Details and covers** are read once per fingerprint: the EPUB package, FB2's description and
-  binary cover, a comic's `ComicInfo.xml` and first page in page order, or in a ZIP the page its
-  `ComicInfo.xml` marks as the front cover (in one pass through a RAR, 7z or tar), a PDF's title and author and its first page, drawn by PDFium, a Markdown document's
-  front matter title or first heading, an HTML title and a text guide's first lines, falling back
-  to the file name. A PDF title that only names the file it was made from ("Microsoft Word -
-  report.docx") gives way to the file's name. Kindle EXTH records come with their reader. Covers
-  are kept as small JPEGs in kendai's files and shown with Coil.
+  binary cover, a comic's `ComicInfo.xml` and first page in page order (in one pass through a RAR,
+  7z or tar), or in a ZIP the page its `ComicInfo.xml` marks as the front cover, a PDF's title and
+  author and its first page, drawn by PDFium, a Markdown document's front matter title or first
+  heading, an HTML title and a text guide's first lines, falling back to the file name. A PDF title
+  that only names the file it was made from ("Microsoft Word - report.docx") gives way to the file's
+  name. A series' number is kept as the book writes it, and as a number to sort by if it's one; an
+  EPUB's series is its collection of type series, or else one with no type, or else Calibre's.
+  Kindle EXTH records come with their reader. Covers are kept as small JPEGs in kendai's files and
+  shown with Coil.
 - **Views** are worked out from the library's books off the main thread, never during composition:
   the folder view from the copies' paths, and the home page from Room's most recently added. The
   folder view has a tab for each place the library has folders on (`Place`): the device, then each
@@ -942,14 +945,14 @@ changes will join them.
   trips over that nobody foresaw, as far as a page tree looping until the stack runs out, stops
   that job, its books left counting as damaged, or too big for the memory Android gives kendai,
   and the jobs after it still run.
-- **Cleaning up** is a job for one book on the device (`Job.cleanup`: the fixes, the pages in
-  their order, each with its turns, and the details changed), written by `BookCleaner` into the
-  job's folder as one file in the book's own format, or a CBZ for any comic. The pages it made,
-  each from one of the original's, go into the journal with it, so the book's places can follow
-  them when it's saved; an EPUB or an FB2, whose details are all Clean up changes, makes none, so
-  its places stay as they are. A picture to be the book's cover is copied into the job's folder
-  as the job is added, so it's there however long the job waits. A pause starts it again from
-  its first page.
+- **Cleaning up** is a job for one book on the device (`Job.cleanup`: the fixes, the pages in their
+  order, each with its turns, and the details changed), written by `BookCleaner` into the job's
+  folder as one file in the book's own format, or a CBZ for any comic. The pages it made, each from
+  one of the original's, go into the journal with it, so the book's places can follow them when it's
+  saved; an EPUB or an FB2, whose details are all Clean up changes, makes none, so its places stay
+  as they are. A book saved in its own format, as one whose details alone are written is, keeps its
+  page layout too. A picture to be the book's cover is copied into the job's folder as the job is
+  added, so it's there however long the job waits. A pause starts it again from its first page.
 - **Keeping books offline** is a job for one server's books (`Job.into` is null, `Job.from` names
   the server). Each book downloads into a partial file in the job's folder and is kept as soon as
   it's whole, so cancelling stops what's left and keeps what's kept. How much of the book on its way
@@ -1645,18 +1648,29 @@ asks for a language, and fixing details.
   `DetailsForm`, which Manage books' Edit details is to use too): the title, author, series and
   number, and cover, filled in from what kendai reads of the book (`BookDetails`), each only where
   the format has a place for it (`DetailsOffer`). A PDF has a title and an author, and says it has
-  no place for a series or a cover; FB2 numbers a series in whole numbers, so the number field
-  takes only digits. Only what's typed differently, trimmed, is written (`DetailsFormState`); a
-  blank title, or a number that isn't one, holds the job back, saying why. A comic's cover is one
-  of the pages it keeps, chosen on a step of its own, the pages shown small, as Turn, move or remove
-  pages has them. An EPUB's or an FB2's is a picture from the system's photo picker, kept in
-  kendai's cache by `CoverPictures` until the job has its own copy: a JPEG or a PNG as it is, and
-  any other picture Android draws, such as a HEIC, drawn again as a JPEG no more than 2,400 pixels
-  long; one that can't be read says so. An EPUB or an FB2, on the device, has only the details, so
-  the library offers Clean up for it too, and its button starts the job, once something's changed.
-  What's typed and chosen outlives Android closing kendai, though a picture let go of with the
-  cache meanwhile is to be picked again. A CBR, CB7 or CBT has no details here, as it's converted to
-  a CBZ, a slice of its own.
+  no place for a series or a cover. The series' number is shown as the book writes it, and checked
+  only once it's changed (`SeriesNumbers`): a number such as 2, -1 or 2.5, its decimal comma written
+  as a point; a whole number in FB2, as its schema has it; and in a comic, whose ComicInfo.xml holds
+  text, up to 16 letters or digits, such as 1A, ½ or Annual. Only what's typed differently, trimmed,
+  is written (`DetailsFormState`), the series' name and number each on its own, so renaming a series
+  keeps its number, and a number cleared is taken away; a blank title, or a number changed to one
+  that isn't, holds the job back, saying why. A comic's cover is one of the pages it keeps, chosen
+  on a step of its own, the pages shown small, as Turn, move or remove pages has them. An EPUB's or
+  an FB2's is a picture from the system's photo picker, kept in kendai's cache by `CoverPictures`
+  until the job has its own copy, or until Clean up closes without one: a JPEG or a PNG as it is, if
+  it's upright, and any other picture Android draws, such as a HEIC, or one its EXIF says to turn
+  (read with AndroidX's ExifInterface, which Media3 brings already), drawn upright by `ImageDecoder`
+  as a JPEG no more than 2,400 pixels long, and shown upright in the form. One that can't be read
+  says so, and one over 20 MB says it's too big. What's typed and chosen outlives Android closing
+  kendai, though a picture let go of with the cache meanwhile is to be picked again. The foot of the
+  screen stays above the keyboard. A CBR, CB7 or CBT has no details here, as it's converted to a
+  CBZ, a slice of its own.
+- **Fix the details**, in the library's actions for one EPUB, FB2, PDF or CBZ on the device, opens
+  Clean up for the details alone (`CleanUpBook.detailsOnly`), as an EPUB or an FB2, which has no
+  pages to fix, always is: no fixes, no preview, and a button that writes them, once something's
+  changed; a CBZ keeps its cover step. A PDF's or a CBZ's job has no fixes and every page in its
+  place, in its own format, so `BookCleaner` writes the details alone. In Clean up too, with every
+  fix off and the pages as they were, the button writes the details without a preview.
 - **Writing** (`BookCleaner`) goes page by page, in the order chosen, each turned as chosen first.
   Pages are looked at about 1,600 pixels long to crop, split or leave out, as the screen looks at
   them, so the pages it said are left out are, and only those kept are drawn at full size. A page
@@ -1753,27 +1767,36 @@ asks for a language, and fixing details.
     the Apache Commons Compress that Readium carries (`ZipRewrite`), its `mimetype` first and
     stored, as OCF asks. Only its package document is written again: `dc:title` and the first
     `dc:creator`, each without the old name to sort by or in another script; the series, as EPUB
-    3's collection of type series with its group position, and as Calibre's `calibre:series` and
-    `calibre:series_index` metas, which EPUB 2 books use and an EPUB 3 that has them keeps in step;
+    3's collection of type series, or else the one with no type, as kendai reads it, with its group
+    position, and as Calibre's `calibre:series` and `calibre:series_index` metas, which EPUB 2 books
+    use and an EPUB 3 that has them keeps in step;
     a cover, a new manifest item beside the package document, EPUB 3's only `cover-image`, which
     EPUB 2's `cover` meta names too; and an EPUB 3's `dcterms:modified`. A ZIP whose names aren't
     UTF-8, or that's encrypted, can't be copied raw, so it isn't written.
   - An FB2 (`Fb2DetailsWriter`) is read and written a token at a time, in UTF-8 whatever it was
-    in, its declaration saying so, so its text stays character for character; only its
+    in, its declaration saying so, even after white space, as its encoding is found there, so its
+    text stays character for character; only its
     title-info changes: the book title, the first author's name (its last word the last name and
     the rest the first), the first sequence's name and number, a whole number as FB2's schema has
     it, and a coverpage showing a new binary, put after the others, the old one kept.
   - A CBZ (`CbzDetailsWriter`) keeps every file but its ComicInfo.xml byte for byte, as an EPUB
-    does; ComicInfo.xml, made if there isn't one, gets Title, Series, Number and Writer, each where
-    the schema's order puts it, and keeps what else it says. A comic's cover is one of its pages,
+    does; ComicInfo.xml, made if there isn't one, or if it's blank or broken, rather than fail a
+    long job at its end, gets Title, Series, Number and Writer, each where the schema's order puts
+    it, and keeps what else it says. A comic's cover is one of its pages,
     marked `FrontCover` in its list of pages, as the schema has it, rather than moved: its pages
     stay as they are, and a reader that doesn't read the mark shows the first, as it did. Kendai
     reads the mark in a ZIP's comic (`ComicDetails`).
   - A PDF (`PdfDetailsWriter`) gets its title and author in its document information and in its
-    XMP, if it has any, as `dc:title` and `dc:creator`; it has no place for a series or a cover.
+    XMP, if it has any, as `dc:title` and `dc:creator`, in the descriptions right inside its RDF,
+    not those a pantry or a history keeps of other documents, each found wherever it says what
+    Dublin Core's prefix stands for; XMP that isn't UTF-8 is left as it is. A PDF has no place for
+    a series or a cover.
     They're added to its end as an update, PDFBox's incremental save, so every byte it had stays;
     one protected from changes by a password is saved whole without it, as the rest of Clean up
     saves it.
+
+  A series' name and number are each written only if they changed: a series renamed keeps its
+  number, a number cleared is taken away, and a series cleared takes its number with it.
 
   Details are written in Clean up's job (`BookCleaner`): alone for an EPUB or an FB2, and for a
   PDF or a CBZ when no fix is chosen and every page is kept as it was, in its place; otherwise

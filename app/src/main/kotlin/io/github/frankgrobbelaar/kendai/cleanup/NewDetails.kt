@@ -23,10 +23,12 @@ data class NewDetails(
 }
 
 /**
- * A book's series by its [name], none if that's blank, and the book's [number] in it, such as "2"
- * or "2.5", if it has one.
+ * A book's series: its [name], and the book's [number] in it, such as "2", "2.5" or, in a comic,
+ * "1A". Each that's null stays as the file has it, and a blank one is taken away: a blank name
+ * takes the whole series, number and all. A number is written only into a series the book has, or
+ * is given.
  */
-@Serializable data class NewSeries(val name: String, val number: String? = null)
+@Serializable data class NewSeries(val name: String? = null, val number: String? = null)
 
 /** A book's new cover. */
 @Serializable
@@ -44,16 +46,28 @@ enum class CoverSource {
     Picture,
 }
 
+/** How a format numbers a book in its series. */
+enum class SeriesNumbers {
+    /** As numbers, 2 or 2.5, or -1, as EPUB does. */
+    Decimal,
+
+    /** In whole numbers, as FB2's schema has them. */
+    Whole,
+
+    /** In any short text, 1A, ½ or Annual, as ComicInfo.xml does. */
+    Text,
+}
+
 /**
  * The details a book's format has a sound place for in its file, so Clean up offers only those:
- * every format's title and author; a series in EPUB, FB2 and a comic's ComicInfo.xml, numbered in
- * whole numbers in FB2, as its schema has them; and a [cover], a picture from the device for EPUB
- * and FB2, or one of a comic's pages. A PDF has no place for a series or a cover.
+ * every format's title and author; a series in EPUB, FB2 and a comic's ComicInfo.xml, each
+ * numbering a book in it in its own way, its [numbers]; and a [cover], a picture from the device
+ * for EPUB and FB2, or one of a comic's pages. A PDF has no place for a series or a cover.
  */
 data class DetailsOffer(
     val series: Boolean,
     val cover: CoverSource?,
-    val wholeNumbers: Boolean = false,
+    val numbers: SeriesNumbers = SeriesNumbers.Decimal,
 ) {
     companion object {
         /** What a book in [format] can have written into it, or null for nothing. */
@@ -61,8 +75,17 @@ data class DetailsOffer(
             when (format) {
                 BookFormat.Epub -> DetailsOffer(series = true, cover = CoverSource.Picture)
                 BookFormat.Fb2 ->
-                    DetailsOffer(series = true, cover = CoverSource.Picture, wholeNumbers = true)
-                BookFormat.Cbz -> DetailsOffer(series = true, cover = CoverSource.Page)
+                    DetailsOffer(
+                        series = true,
+                        cover = CoverSource.Picture,
+                        numbers = SeriesNumbers.Whole,
+                    )
+                BookFormat.Cbz ->
+                    DetailsOffer(
+                        series = true,
+                        cover = CoverSource.Page,
+                        numbers = SeriesNumbers.Text,
+                    )
                 BookFormat.Pdf -> DetailsOffer(series = false, cover = null)
                 // A CBR, CB7 or CBT can't be written as it is, only converted to a CBZ, and a
                 // Kindle book or a document has no details of its own kendai can write.

@@ -14,23 +14,40 @@ import org.junit.Test
 
 class DetailsFormStateTest {
     private val epub = checkNotNull(DetailsOffer.of(BookFormat.Epub))
+    private val fb2 = checkNotNull(DetailsOffer.of(BookFormat.Fb2))
+    private val cbz = checkNotNull(DetailsOffer.of(BookFormat.Cbz))
     private val holmes =
         DetailsFields.of(
-            Details("The Valley of Fear", "Arthur Conan Doyle", "Sherlock Holmes", 4.0)
+            Details("The Valley of Fear", "Arthur Conan Doyle", "Sherlock Holmes", 4.0, "4")
         )
 
     @Test
-    fun `the form starts as the book has its details, its number as people write it`() {
+    fun `the form starts as the book has its details, its number just as the book writes it`() {
         val form = DetailsFormState(holmes, epub)
 
         assertEquals(
             DetailsFields("The Valley of Fear", "Arthur Conan Doyle", "Sherlock Holmes", "4"),
             form.typed,
         )
-        assertEquals("2.5", DetailsFields.of(Details("Emma", seriesIndex = 2.5)).number)
+        assertEquals("1A", DetailsFields.of(Details("Nemo", seriesNumber = "1A")).number)
         assertEquals("", DetailsFields.of(Details("Emma")).number)
         assertNull(form.changes)
         assertTrue(form.valid)
+    }
+
+    @Test
+    fun `a number as the book has it is never wrong, until it's changed`() {
+        for (number in listOf("2.5", "NaN", "Infinity", "1A")) {
+            val has = holmes.copy(number = number)
+            val form = DetailsFormState(has, fb2)
+
+            assertFalse(form.numberWrong)
+            assertNull(form.changes)
+            // A fix alone, its series renamed, keeps the number as it was.
+            val renamed = form.copy(typed = has.copy(series = "Holmes"))
+            assertTrue(renamed.valid)
+            assertEquals(NewDetails(series = NewSeries("Holmes")), renamed.changes)
+        }
     }
 
     @Test
@@ -49,12 +66,11 @@ class DetailsFormStateTest {
             DetailsFormState(holmes, epub, typed = holmes.copy(series = series, number = number))
                 .changes
 
-        assertEquals(NewDetails(series = NewSeries("Holmes", "4")), changes("Holmes", "4"))
-        assertEquals(
-            NewDetails(series = NewSeries("Sherlock Holmes", null)),
-            changes("Sherlock Holmes", ""),
-        )
-        assertEquals(NewDetails(series = NewSeries("", null)), changes(" ", "4"))
+        assertEquals(NewDetails(series = NewSeries("Holmes")), changes("Holmes", "4"))
+        assertEquals(NewDetails(series = NewSeries("Holmes", "5")), changes("Holmes", "5"))
+        assertEquals(NewDetails(series = NewSeries(number = "2.5")), changes(holmes.series, "2,5"))
+        assertEquals(NewDetails(series = NewSeries(number = "")), changes(holmes.series, ""))
+        assertEquals(NewDetails(series = NewSeries("")), changes(" ", "4"))
         // A number with no series to be in is nothing to write.
         val none = DetailsFormState(DetailsFields("Emma"), epub)
         assertNull(none.copy(typed = none.typed.copy(number = "2")).changes)
@@ -62,17 +78,28 @@ class DetailsFormStateTest {
 
     @Test
     fun `a blank title, or a number that isn't one, can't be written`() {
-        val fb2 = checkNotNull(DetailsOffer.of(BookFormat.Fb2))
         fun form(typed: DetailsFields, offer: DetailsOffer = epub) =
             DetailsFormState(holmes, offer, typed = typed)
 
         assertTrue(form(holmes.copy(title = "  ")).titleMissing)
         assertFalse(form(holmes.copy(title = "  ")).valid)
         assertTrue(form(holmes.copy(number = "2.")).numberWrong)
-        assertFalse(form(holmes.copy(number = "2.5")).numberWrong)
+        assertTrue(form(holmes.copy(number = "1A")).numberWrong)
+        for (number in listOf("2.5", "2,5", "-1", "0")) {
+            assertFalse(number, form(holmes.copy(number = number)).numberWrong)
+        }
         // FB2 numbers a series in whole numbers.
         assertTrue(form(holmes.copy(number = "2.5"), fb2).numberWrong)
-        assertFalse(form(holmes.copy(number = "2"), fb2).numberWrong)
+        assertFalse(form(holmes.copy(number = "-2"), fb2).numberWrong)
+        // A comic's is short text, such as 1A, ½ or Annual.
+        for (number in listOf("1A", "½", "Annual")) {
+            assertFalse(number, form(holmes.copy(number = number), cbz).numberWrong)
+        }
+        assertTrue(form(holmes.copy(number = "A".repeat(17)), cbz).numberWrong)
+        assertEquals(
+            NewDetails(series = NewSeries(number = "2,5")),
+            form(holmes.copy(number = "2,5"), cbz).changes,
+        )
     }
 
     @Test
@@ -88,7 +115,6 @@ class DetailsFormStateTest {
 
     @Test
     fun `a new cover is written alone`() {
-        val cbz = checkNotNull(DetailsOffer.of(BookFormat.Cbz))
         val form = DetailsFormState(holmes, cbz, cover = NewCover.Page(2))
 
         assertEquals(NewDetails(cover = NewCover.Page(2)), form.changes)

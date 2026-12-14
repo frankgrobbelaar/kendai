@@ -14,7 +14,8 @@ internal object Epub {
                 title = opf.title.ifBlank { fallback.title },
                 author = opf.creator,
                 series = opf.series,
-                seriesIndex = opf.seriesIndex,
+                seriesIndex = seriesIndexOf(opf.number),
+                seriesNumber = opf.number,
             )
         return Found(details, opf.coverHref()?.let { zip.coverOf(resolve(opfPath, it)) })
     }
@@ -52,30 +53,61 @@ internal object Epub {
         return opf
     }
 
-    /** EPUB 2's named metas (the cover, Calibre's series) and EPUB 3's collection. */
+    /** EPUB 2's named metas (the cover, Calibre's series) and EPUB 3's collections. */
     private fun meta(parser: XmlPullParser, opf: Opf) {
         val content = parser.getAttributeValue(null, "content").orEmpty()
         when (parser.getAttributeValue(null, "name")) {
             "cover" -> opf.coverId = content
-            "calibre:series" -> opf.series = content
-            "calibre:series_index" -> opf.seriesIndex = content.toDoubleOrNull()
+            "calibre:series" -> opf.calibreSeries = content.trim()
+            "calibre:series_index" -> opf.calibreNumber = content.trim()
         }
-        when (parser.getAttributeValue(null, "property")) {
+        when (val property = parser.getAttributeValue(null, "property")) {
             "belongs-to-collection" ->
-                if (opf.series.isEmpty()) opf.series = parser.nextText().trim()
+                opf.collections += parser.getAttributeValue(null, "id") to parser.nextText().trim()
+            "collection-type",
             "group-position" ->
-                if (opf.seriesIndex == null)
-                    opf.seriesIndex = parser.nextText().trim().toDoubleOrNull()
+                parser.getAttributeValue(null, "refines")?.let { refines ->
+                    opf.refinements[refines.trim().removePrefix("#") to property] =
+                        parser.nextText().trim()
+                }
         }
     }
 
     private class Opf {
         var title = ""
         var creator = ""
-        var series = ""
-        var seriesIndex: Double? = null
+        var calibreSeries = ""
+        var calibreNumber = ""
+
+        /** EPUB 3's collections, each by its id, if it has one, and its name. */
+        val collections = mutableListOf<Pair<String?, String>>()
+
+        /** What the metas refining an element say: by its id and their property. */
+        val refinements = mutableMapOf<Pair<String, String>, String>()
         var coverId: String? = null
         val items = mutableListOf<Item>()
+
+        /**
+         * EPUB 3's collection of the type series, or else the first with no type, as Clean up
+         * writes it; or else Calibre's series, which EPUB 2 books have.
+         */
+        private val collection: Pair<String?, String>?
+            get() =
+                collections.firstOrNull { typeOf(it) == "series" }
+                    ?: collections.firstOrNull { typeOf(it) == null }
+
+        val series: String
+            get() = collection?.second ?: calibreSeries
+
+        /** The book's number in its series, as the book writes it. */
+        val number: String
+            get() {
+                val collection = collection ?: return calibreNumber
+                return collection.first?.let { refinements[it to "group-position"] }.orEmpty()
+            }
+
+        private fun typeOf(collection: Pair<String?, String>): String? =
+            collection.first?.let { refinements[it to "collection-type"] }
 
         /** EPUB 3's cover-image, else EPUB 2's cover meta, else a picture that says it's one. */
         fun coverHref(): String? {

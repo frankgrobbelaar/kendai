@@ -87,6 +87,11 @@ private class Fb2Copy(
 
     fun copy() {
         var token = tokens.next()
+        // The declaration's found after any white space before it, as its encoding is.
+        while (token is XmlToken.Raw && token.kind == RawKind.Text && token.text.isBlank()) {
+            out.write(token.text)
+            token = tokens.next()
+        }
         if (token != null && isDeclaration(token)) {
             out.write(inUtf8(token.text))
             token = tokens.next()
@@ -215,22 +220,21 @@ private class TitleInfo(private val description: XmlElement, private val root: X
         }
     }
 
-    /** The first sequence, the series kendai reads, which a blank name takes away. */
+    /**
+     * The first sequence, the series kendai reads, which a blank name takes away; a number alone
+     * goes into the one the book has, if it has one.
+     */
     private fun sequence(series: NewSeries) {
-        val element = info.child("sequence")
-        when {
-            series.name.isBlank() -> element?.let(info::remove)
-            element == null -> {
-                val attributes =
-                    listOfNotNull("name" to series.name, series.number?.let { "number" to it })
-                info.append(XmlElement.of(prefix + "sequence", *attributes.toTypedArray()))
-            }
-            else -> {
-                element.setAttribute("name", series.name)
-                if (series.number == null) element.removeAttribute("number")
-                else element.setAttribute("number", series.number)
-            }
-        }
+        val name = series.name
+        if (name?.isBlank() == true) return info.child("sequence")?.let(info::remove) ?: Unit
+        val element =
+            info.child("sequence")
+                ?: name?.let { XmlElement.of(prefix + "sequence").also(info::append) }
+                ?: return
+        name?.let { element.setAttribute("name", it) }
+        val number = series.number ?: return
+        if (number.isBlank()) element.removeAttribute("number")
+        else element.setAttribute("number", number)
     }
 
     /** The cover: the picture in the binary called [id], all the coverpage shows. */

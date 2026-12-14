@@ -18,7 +18,7 @@ internal object CbzDetailsWriter {
     fun write(source: File, details: NewDetails, to: File, progress: (Float) -> Unit = {}) {
         ZipRewrite(source).use { zip ->
             val name = zip.names.find(::isComicInfo) ?: COMIC_INFO
-            val old = zip.bytesOf(name)?.let(::xmlTextOf)
+            val old = zip.bytesOf(name)?.let(::comicInfoTextOf)
             val pages = comicPagesOf(zip.names).size
             val cover = (details.cover as? NewCover.Page)?.index?.takeIf { it in 0 until pages }
             val xml = comicInfoWith(old, details, cover)
@@ -27,24 +27,38 @@ internal object CbzDetailsWriter {
     }
 
     private const val COMIC_INFO = "ComicInfo.xml"
+
+    /** [bytes], a ComicInfo.xml, as text, or null if they aren't text in the encoding it says. */
+    private fun comicInfoTextOf(bytes: ByteArray): String? =
+        try {
+            xmlTextOf(bytes)
+        } catch (_: IOException) {
+            null
+        }
 }
 
 /**
- * [xml], a comic's ComicInfo.xml, or a new one if it's null, with [details] written into it: the
- * title, the writer, the series and the comic's number in it, and the page at [cover], counting
- * from 0, its front cover, if it's given. What it says besides is kept as it's written.
+ * [xml], a comic's ComicInfo.xml, or a new one if it's null, blank or no ComicInfo.xml at all, as
+ * one a tool left broken, with [details] written into it: the title, the writer, the series and the
+ * comic's number in it, and the page at [cover], counting from 0, its front cover, if it's given.
+ * What it says besides is kept as it's written.
  */
 internal fun comicInfoWith(xml: String?, details: NewDetails, cover: Int?): String {
-    val document = XmlDocument.parse(xml ?: NEW_COMIC_INFO)
-    val root =
-        document.root?.takeIf { it.local == "ComicInfo" }
-            ?: throw IOException("Not a ComicInfo.xml")
+    // One that's blank or isn't a ComicInfo.xml is started afresh, rather than fail the job.
+    val document =
+        xml?.let(XmlDocument::parse)?.takeIf { it.root?.local == "ComicInfo" }
+            ?: XmlDocument.parse(NEW_COMIC_INFO)
+    val root = checkNotNull(document.root)
     val info = ComicInfo(root)
     details.title?.let { info.field("Title", it) }
     details.author?.let { info.field("Writer", it) }
-    details.series?.let {
-        info.field("Series", it.name)
-        info.field("Number", if (it.name.isBlank()) "" else it.number.orEmpty())
+    details.series?.let { series ->
+        series.name?.let { info.field("Series", it) }
+        // A blank series takes its number with it; a number alone goes into the series there is.
+        val number = if (series.name?.isBlank() == true) "" else series.number
+        if (number != null && (number.isBlank() || info.has("Series"))) {
+            info.field("Number", number)
+        }
     }
     cover?.let(info::frontCover)
     return declaredUtf8(document.toString())
@@ -54,6 +68,9 @@ internal fun comicInfoWith(xml: String?, details: NewDetails, cover: Int?): Stri
  * A ComicInfo.xml's [root], whose fields are written in place, or in their place if they're new.
  */
 private class ComicInfo(private val root: XmlElement) {
+    /** Whether it has a field called [name]. */
+    fun has(name: String): Boolean = root.child(name) != null
+
     /** Makes the field called [name] hold [value]; a blank one takes the field away. */
     fun field(name: String, value: String) {
         val element = root.child(name)

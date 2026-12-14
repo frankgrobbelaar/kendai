@@ -111,7 +111,7 @@ fun LibraryRoute(
     /** A server just added, whose books the library says it's finding, until it has. */
     addedServer: String? = null,
     onAnnounce: () -> Unit = {},
-    onCleanUp: (BookItem) -> Unit = {},
+    onCleanUp: (book: BookItem, detailsOnly: Boolean) -> Unit = { _, _ -> },
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -169,10 +169,10 @@ fun LibraryRoute(
             viewModel.keepOffline()
         },
         onFreeOffline = viewModel::freeOffline,
-        onCleanUp = {
+        onCleanUp = { book, detailsOnly ->
             // Choosing ends as Clean up opens, as it does once books are converted.
             viewModel.clearSelection()
-            onCleanUp(it)
+            onCleanUp(book, detailsOnly)
         },
     )
 }
@@ -223,7 +223,7 @@ fun LibraryScreen(
     servers: ServerActions = ServerActions({}, {}, {}, {}, {}, {}),
     onKeepOffline: () -> Unit = {},
     onFreeOffline: () -> Unit = {},
-    onCleanUp: (BookItem) -> Unit = {},
+    onCleanUp: (book: BookItem, detailsOnly: Boolean) -> Unit = { _, _ -> },
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
     var acting by rememberSaveable { mutableStateOf(false) }
@@ -279,6 +279,7 @@ fun LibraryScreen(
             },
             onDismiss = { acting = false },
             cleanUp = state.cleanUp,
+            fixDetails = state.fixDetails,
             // Choosing ends as Clean up opens, which closes the sheet.
             onCleanUp = onCleanUp,
         )
