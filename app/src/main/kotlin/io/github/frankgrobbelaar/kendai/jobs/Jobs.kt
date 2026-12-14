@@ -609,7 +609,14 @@ class Jobs(
             SavedFiles.write(made, place, replacing = original)?.let {
                 return it
             }
-            change(job.id) { it.copy(made = it.made - book.path, saved = it.saved + place.path) }
+            val size = job.made.getValue(book.path).size
+            change(job.id) {
+                it.copy(
+                    made = it.made - book.path,
+                    saved = it.saved + place.path,
+                    savedBytes = it.savedBytes + size,
+                )
+            }
             // Written down before its converted file goes, so kendai closing now doesn't make it
             // convert the book again.
             writeDown()

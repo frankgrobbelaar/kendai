@@ -29,23 +29,28 @@ class JobWordsTest {
             cleanup = Cleanup(fixes, listOf(PlannedPage(0))),
         )
 
+    /** [job] saved, as Jobs saves it: what it made let go of, and its size kept. */
+    private fun saved(job: Job) =
+        job.copy(
+            status = Job.Status.Saved,
+            made = emptyMap(),
+            saved = listOf("/Download/Router manual (clean).pdf"),
+            savedBytes = job.madeBytes,
+        )
+
     @Test
     fun `a book shrunk says how much once it's saved, as the board's done notice does`() {
         val shrunk = cleanup(made = 41 * MB / 10)
-        val saved =
-            shrunk.copy(
-                status = Job.Status.Saved,
-                saved = listOf("/Download/Router manual (clean).pdf"),
-            )
+        val done = saved(shrunk)
 
         assertEquals("Ready to save · 4.1 MB", JobWords.detail(shrunk, resources))
         assertEquals(
             "Saved as Router manual (clean).pdf · 18 MB to 4.1 MB",
-            JobWords.detail(saved, resources),
+            JobWords.detail(done, resources),
         )
         // Without Shrink, it says where it went, as before.
         val kept =
-            saved.copy(cleanup = saved.cleanup?.copy(fixes = Fixes.forScans.copy(shrink = false)))
+            done.copy(cleanup = done.cleanup?.copy(fixes = Fixes.forScans.copy(shrink = false)))
         assertEquals("Saved as Router manual (clean).pdf", JobWords.detail(kept, resources))
     }
 
@@ -60,10 +65,7 @@ class JobWordsTest {
         assertEquals(
             "Saved as Router manual (clean).pdf",
             JobWords.detail(
-                bigger.copy(
-                    status = Job.Status.Saved,
-                    saved = listOf("/Download/Router manual (clean).pdf"),
-                ),
+                saved(bigger),
                 resources,
             ),
         )

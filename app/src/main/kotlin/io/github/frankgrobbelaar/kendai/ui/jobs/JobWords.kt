@@ -99,12 +99,12 @@ object JobWords {
                     job.saved.size,
                     job.saved.size,
                 )
-        if (!job.shrunk || job.madeBytes >= job.bytes) return saved
+        if (!job.shrunk || job.savedBytes >= job.bytes) return saved
         val change =
             resources.getString(
                 R.string.job_size_change,
                 sizeLabel(job.bytes),
-                sizeLabel(job.madeBytes),
+                sizeLabel(job.savedBytes),
             )
         return "$saved · $change"
     }

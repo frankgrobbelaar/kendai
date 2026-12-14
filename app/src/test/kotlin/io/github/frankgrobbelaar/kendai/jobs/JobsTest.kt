@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.jobs
 
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.cleanup.Cleaner
@@ -20,6 +22,7 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.places.PlaceMove
 import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.ui.jobs.JobWords
 import java.io.File
 import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
@@ -215,6 +218,24 @@ class JobsTest {
             assertTrue(moves.single() is PageMoves)
             assertTrue(books.list()!!.none { it.startsWith(".") })
         }
+
+    @Test
+    fun `a book shrunk says how much smaller once it's saved`() = runTest {
+        val jobs = jobs()
+        val scan = book("Scan.pdf", text = "A".repeat(100)).copy(size = 100)
+        val shrunk = Cleanup(Fixes(shrink = true), listOf(PlannedPage(0)))
+        val id = jobs.cleanUp(scan, shrunk, BookFormat.Pdf)
+        advanceUntilIdle()
+
+        jobs.save(id, Saving.Replace)
+        advanceUntilIdle()
+
+        // As the journal keeps it, for after kendai starts again.
+        val job = jobs().find(id)!!
+        val resources = ApplicationProvider.getApplicationContext<Application>().resources
+        // The cleaner writes "Cleaned up Scan.pdf", 19 bytes.
+        assertEquals("Saved as Scan.pdf · 100 B to 19 B", JobWords.detail(job, resources))
+    }
 
     @Test
     fun `a book that can't be cleaned up stops its job, saying why`() = runTest {

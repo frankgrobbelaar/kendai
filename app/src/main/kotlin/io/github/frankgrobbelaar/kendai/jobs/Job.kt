@@ -26,6 +26,8 @@ data class Job(
     val failures: Map<String, ConvertFailure> = emptyMap(),
     /** Where the converted books were saved. */
     val saved: List<String> = emptyList(),
+    /** The saved books' size, in bytes, as they were made, once [made] has let go of them. */
+    val savedBytes: Long = 0,
     /** When it was converted, stopped, saved or kept. */
     val finishedAt: Long? = null,
     /** The books that couldn't be kept offline, by their paths. */
