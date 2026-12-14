@@ -288,11 +288,15 @@ private fun shownToPage(box: UserBox, rotation: Int): String =
         else -> "1 0 0 -1 ${number(box.left)} ${number(box.top)}"
     }
 
-/** Whether the middle of this box, on [text]'s picture, is in [shown]. */
+/**
+ * Whether the middle of this box, on [text]'s picture, is in [shown]: up to its right and bottom
+ * edges but not on them, so a word whose middle is on the line a page is split along is on one
+ * half, the second, not both.
+ */
 private fun PixelBox.isMiddleIn(shown: Share, text: PageText): Boolean {
     val x = (left + right) / 2f / text.width
     val y = (top + bottom) / 2f / text.height
-    return x >= shown.left && x <= shown.right && y >= shown.top && y <= shown.bottom
+    return x in shown.left..<shown.right && y in shown.top..<shown.bottom
 }
 
 /** [value] as a PDF number, to a thousandth, without the zeros it doesn't need. */

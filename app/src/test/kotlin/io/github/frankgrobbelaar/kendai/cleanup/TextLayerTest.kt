@@ -217,37 +217,40 @@ class TextLayerTest {
         }
 
     @Test
-    fun `each half of a page has only the words on it`() = runTest {
-        val source = File(folder.root, "scan.pdf")
-        scanOf(source, rotation = 0)
-        val spread =
-            PageText(
-                listOf(
-                    TextLine(
-                        listOf(
-                            Word("left", PixelBox(100, 100, 200, 140)),
-                            Word("right", PixelBox(500, 100, 600, 140)),
-                        )
-                    )
-                ),
-                width = 800,
-                height = 1200,
+    fun `each half of a page has only the words on it, and one on the split only the second`() =
+        runTest {
+            val source = File(folder.root, "scan.pdf")
+            scanOf(source, rotation = 0)
+            val spread =
+                PageText(
+                    listOf(
+                        TextLine(
+                            listOf(
+                                Word("left", PixelBox(100, 100, 200, 140)),
+                                Word("right", PixelBox(500, 100, 600, 140)),
+                            )
+                        ),
+                        // Its middle exactly on the split.
+                        TextLine(listOf(Word("spine", PixelBox(380, 300, 420, 340)))),
+                    ),
+                    width = 800,
+                    height = 1200,
+                )
+            val halves = listOf(Share(0f, 0f, 0.5f, 1f), Share(0.5f, 0f, 1f, 1f))
+
+            PdfRearranger.rearrange(
+                source,
+                halves.map { KeptPage(0, show = it) },
+                to,
+                folder.newFolder(),
+                text = { _, _ -> spread },
             )
-        val halves = listOf(Share(0f, 0f, 0.5f, 1f), Share(0.5f, 0f, 1f, 1f))
 
-        PdfRearranger.rearrange(
-            source,
-            halves.map { KeptPage(0, show = it) },
-            to,
-            folder.newFolder(),
-            text = { _, _ -> spread },
-        )
-
-        PDDocument.load(to).use { document ->
-            val words = document.pages.map { page -> textOn(page).map { it.text } }
-            assertEquals(listOf(listOf("left"), listOf("right")), words)
+            PDDocument.load(to).use { document ->
+                val words = document.pages.map { page -> textOn(page).map { it.text } }
+                assertEquals(listOf(listOf("left"), listOf("right", "spine")), words)
+            }
         }
-    }
 
     /** The codes of each string shown on [page]. */
     private fun codesOn(page: PDPage): List<List<Int>> {

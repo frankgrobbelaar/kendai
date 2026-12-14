@@ -1588,8 +1588,9 @@ language data from its repository on GitHub when the user asks for a language, a
   no other font has, and the page's content and pictures keep their bytes. A page drawn again has
   its text laid over its new picture as it's added; a page kept as it is has it read as it's shown,
   turned but before it's cropped to its part, and a half gets only the words whose middles are on
-  it. Tests read the layer back with PDFBox; PDFium's reading of it, its text, lines, characters'
-  boxes and search, was checked outside the build with pypdfium2 (PDFium 159).
+  it, a word whose middle is on the split going to the second half alone. Tests read the layer back
+  with PDFBox; PDFium's reading of it, its text, lines, characters' boxes and search, was checked
+  outside the build with pypdfium2 (PDFium 159).
 - **The pages** (`PageSource`): a PDF's are drawn through PDFium, on white, at the resolution they
   were scanned at: the size of the picture filling the page, read from its dictionary with PDFBox,
   its scratch files beside the new book, so nothing is decoded, kept between 150 and 400 dpi; 300
