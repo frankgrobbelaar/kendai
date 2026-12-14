@@ -20,7 +20,6 @@ Clean up: Shrink.
 - A book shrunk says how much once it's saved: "Saved as Router manual (clean).pdf · 18 MB to
   4.1 MB". One that came out no smaller says so before it's saved, and Shrink alone that would
   make a book no smaller stops, saying so, rather than offer it.
-
 - A page Clean up draws again in grey is saved as a grey picture, and one in black and white is
   compressed as faxes are, so both take less room.
 - A comic's page Clean up draws again, as cropping does, is saved at about its own quality, so a
