@@ -26,7 +26,7 @@ lands on `main`:
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
-| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0; converting comics built, for the next release |
+| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0; converting comics and guides built, for the next release |
 | 15 | Polish | Accessibility, performance, and the small things | |
 
 Releases come early, at iteration 5, so kendai can go onto a tablet or an e-ink reader for testing
@@ -139,7 +139,10 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
 5. **The rest of converting:** CBR to CBZ, and garbled text guides to UTF-8. Built, for the next
    release: Convert to CBZ, in the actions for CBR, CB7 and CBT comics on the device, each page's
    picture copied as it is, in kendai's own order, so the place, bookmarks and page layout carry
-   over one for one; see [architecture.md](architecture.md#clean-up).
+   over one for one; and Convert to UTF-8, in the actions for a text guide on the device and on the
+   message for one in UTF-16, with the encodings it could be written in listed likeliest first and
+   a preview in the one chosen, written again with its lines as they were, so the place and
+   bookmarks carry over by line; see [architecture.md](architecture.md#clean-up).
 
 A book on a server is cleaned up once a job can write to a server, and keeping a book's groups
 waits for Organise; both are under Left for later.
@@ -282,6 +285,19 @@ step follow the form and the pages grid.
     Polish.
   - Fix the details opens a screen headed Clean up, with Fix the details under it; a heading of
     its own would read better. Polish.
+- **Clean up, from converting guides:**
+  - A line over 4 KB is split by its bytes, and UTF-8 takes more bytes than an older encoding for
+    the same letters, so a place or bookmark past such a line can move by a line once the guide is
+    converted. Polish, if real guides have such lines.
+  - A bookmark's first words, read from the guide garbled, stay garbled in the converted guide's
+    bookmarks. Polish.
+  - The encodings are ranked from 64 KB of the guide, where its bytes beyond ASCII start, and a
+    guide that's UTF-8 there is taken to be UTF-8 throughout. Polish, with real guides.
+  - A guide in UTF-16 without a byte-order mark has nul bytes, so the reader says it isn't text
+    rather than offering Convert to UTF-8; the library's action converts it, UTF-16 listed first.
+    Polish.
+  - Convert to UTF-8's screen has no board: it's laid out as Clean up is, a preview over the
+    encodings and the button in the footer. For the design.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
   - A comic's ComicInfo.xml is written back as UTF-8, whatever encoding it declares, as Convert to
@@ -359,11 +375,12 @@ step follow the form and the pages grid.
   window half the screen's height, the read-aloud bar leaves about six of the guide's lines, and
   Back's chip can cover the sentence being read: a smaller bar for a short window, and the chip kept
   off the sentence, are for the design.
-- **Guides, the rest:** guides in UTF-16 say kendai can't read them yet. Chinese, Japanese and
-  Korean letters are twice as wide as others but count as one column, so such guides' tables don't
-  line up; Japanese guides in Shift-JIS read as Windows-1252, garbled; and the boxes DOS guides draw
-  in code page 437 read as Windows-1252's accented letters. Each could be read as it was written, if
-  guides kendai's readers have need it. A short line in a right-to-left script, as a Hebrew guide's
+- **Guides, the rest:** guides in UTF-16 say kendai can't read them yet, and offer Convert to
+  UTF-8. Chinese, Japanese and Korean letters are twice as wide as others but count as one column,
+  so such guides' tables don't line up; Japanese guides in Shift-JIS read as Windows-1252, garbled,
+  as the boxes DOS guides draw in code page 437 read as Windows-1252's accented letters, until
+  they're converted to UTF-8. The reader could read each as it was written, if guides kendai's
+  readers have need it. A short line in a right-to-left script, as a Hebrew guide's
   heading, is set at the guide's left, as each line is set on its own, left to right but for its
   letters; a right-to-left guide's could be set to its right edge. A story or other prose in a .txt
   file opens in the guide reader too, where it could switch to the reflowed reader by being

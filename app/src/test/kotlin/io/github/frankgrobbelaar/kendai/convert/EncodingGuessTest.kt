@@ -1,0 +1,149 @@
+package io.github.frankgrobbelaar.kendai.convert
+
+import java.nio.charset.Charset
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Guessing the encoding a guide was written in, and previewing it as each reads it. */
+class EncodingGuessTest {
+    @Test
+    fun `the encoding a guide was written in comes first`() {
+        val guides =
+            listOf(
+                JAPANESE to "windows-31j",
+                JAPANESE to "EUC-JP",
+                DOS to "IBM437",
+                FRENCH to "windows-1252",
+                POLISH to "windows-1250",
+                RUSSIAN to "windows-1251",
+                RUSSIAN to "KOI8-R",
+                SIMPLIFIED to "GB18030",
+                TRADITIONAL to "x-windows-950",
+                KOREAN to "x-windows-949",
+                ENGLISH to "UTF-16LE",
+                ENGLISH to "UTF-16BE",
+                // Behind a heading in English, as many guides start.
+                "Final Fantasy walkthrough, version 1.2\n$RUSSIAN" to "windows-1251",
+                "Final Fantasy walkthrough, version 1.2\n$JAPANESE" to "windows-31j",
+            )
+        val expected =
+            listOf(
+                TextEncoding.ShiftJis,
+                TextEncoding.EucJp,
+                TextEncoding.Dos,
+                TextEncoding.Windows1252,
+                TextEncoding.Windows1250,
+                TextEncoding.Windows1251,
+                TextEncoding.Koi8R,
+                TextEncoding.Gb18030,
+                TextEncoding.Big5,
+                TextEncoding.EucKr,
+                TextEncoding.Utf16Le,
+                TextEncoding.Utf16Be,
+                TextEncoding.Windows1251,
+                TextEncoding.ShiftJis,
+            )
+
+        for ((guide, writtenIn) in guides.zip(expected)) {
+            val (text, charset) = guide
+            val ranked = rankedEncodings(text.toByteArray(Charset.forName(charset)))
+            assertEquals("$charset: $ranked", writtenIn, ranked.first())
+            assertEquals(TextEncoding.entries.toSet(), ranked.toSet())
+        }
+    }
+
+    @Test
+    fun `a UTF-16 byte-order mark puts its UTF-16 first`() {
+        val marked = byteArrayOf(-2, -1) + ENGLISH.toByteArray(Charsets.UTF_16BE)
+
+        assertEquals(TextEncoding.Utf16Be, rankedEncodings(marked).first())
+        assertEquals(TextEncoding.Utf16Le, rankedEncodings(byteArrayOf(-1, -2)).first())
+    }
+
+    @Test
+    fun `a guide in UTF-8 already, or in ASCII, is UTF-8, and UTF-16 isn't`() {
+        assertTrue(isUtf8(JAPANESE.toByteArray()))
+        assertTrue(isUtf8(ENGLISH.toByteArray()))
+        assertFalse(isUtf8(JAPANESE.toByteArray(Charset.forName("windows-31j"))))
+        assertFalse(isUtf8(ENGLISH.toByteArray(Charsets.UTF_16LE)))
+    }
+
+    @Test
+    fun `the preview starts at the first line encodings read differently`() {
+        val guide = (ENGLISH_GUIDE + RUSSIAN).toByteArray(Charset.forName("KOI8-R"))
+
+        assertEquals(
+            listOf("Привет, мир! Это руководство по игре. Идите на север, затем возьмите ключ."),
+            previewOf(guide, TextEncoding.Koi8R, 1),
+        )
+        assertEquals(
+            listOf("Starfall Tactics", "        by Mika"),
+            previewOf(ENGLISH_GUIDE.toByteArray(), TextEncoding.Windows1252, 2),
+        )
+    }
+
+    @Test
+    fun `a UTF-16 guide's preview starts at its start, without its byte-order mark`() {
+        val guide = byteArrayOf(-1, -2) + ENGLISH.toByteArray(Charsets.UTF_16LE)
+
+        assertEquals(
+            listOf("Starfall Tactics walkthrough", "Go north past the lantern posts."),
+            previewOf(guide, TextEncoding.Utf16Le, 2),
+        )
+    }
+
+    @Test
+    fun `a letter cut off at the end of the bytes read is left out, not a mistake`() {
+        val cut = JAPANESE.toByteArray(Charset.forName("windows-31j")).copyOf(3)
+        val shiftJis = TextEncoding.ShiftJis.charset
+
+        assertEquals("ゲ", strictly(cut, shiftJis))
+        assertEquals("ゲ", decoded(cut, shiftJis))
+        assertNull(strictly(byteArrayOf(-128), Charsets.UTF_8))
+        assertEquals("\uFFFD", decoded(byteArrayOf(-128, 0x20), Charsets.UTF_8).take(1))
+    }
+
+    @Test
+    fun `kendai's own code page 437 reads every byte as Java's does`() {
+        val bytes = ByteArray(256) { it.toByte() }
+
+        assertEquals(String(bytes, Charset.forName("IBM437")), decoded(bytes, DosCharset))
+        assertEquals(128, DosCharset.UPPER_HALF.length)
+    }
+
+    private companion object {
+        val JAPANESE =
+            unixLines(
+                "ゲームの攻略ガイドです。第三章：沈んだ書庫",
+                "北へ進み、灯籠に火をつけよう。宝箱の中に鍵がある。",
+                "ボスは弱点の雷魔法で倒せる。経験値を稼いでから進もう。",
+            )
+        val RUSSIAN =
+            unixLines(
+                "Привет, мир! Это руководство по игре. Идите на север, затем возьмите ключ.",
+                "Босс слаб к огню.",
+            )
+        val DOS =
+            unixLines(
+                "╔══════════════╗",
+                "║  WALKTHROUGH ║",
+                "╚══════════════╝",
+                "Go north, then ░░▒▒▓▓ the boss.",
+            )
+        val FRENCH =
+            unixLines(
+                "Le château est à l'ouest. Prenez la clé, très vite. Größe über alles. Señor niño."
+            )
+        val POLISH =
+            unixLines("Zażółć gęślą jaźń. Příliš žluťoučký kůň úpěl ďábelské ódy. Idź na północ.")
+        val SIMPLIFIED = unixLines("这是游戏的攻略指南。第三章：沉没的档案馆。向北走，点亮所有的灯笼，然后打开宝箱。")
+        val TRADITIONAL = unixLines("這是遊戲的攻略指南。第三章：沉沒的檔案館。向北走，點亮所有的燈籠，然後打開寶箱。")
+        val KOREAN = unixLines("이것은 게임 공략 가이드입니다. 제3장: 가라앉은 기록 보관소. 북쪽으로 가서 모든 등불을 켜세요.")
+        val ENGLISH =
+            windowsLines("Starfall Tactics walkthrough", "Go north past the lantern posts.")
+        val ENGLISH_GUIDE = windowsLines("Starfall Tactics", "\tby Mika")
+    }
+}

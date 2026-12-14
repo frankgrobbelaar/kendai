@@ -111,7 +111,7 @@ fun LibraryRoute(
     /** A server just added, whose books the library says it's finding, until it has. */
     addedServer: String? = null,
     onAnnounce: () -> Unit = {},
-    onCleanUp: (book: BookItem, detailsOnly: Boolean) -> Unit = { _, _ -> },
+    onOneBook: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -169,10 +169,10 @@ fun LibraryRoute(
             viewModel.keepOffline()
         },
         onFreeOffline = viewModel::freeOffline,
-        onCleanUp = { book, detailsOnly ->
-            // Choosing ends as Clean up opens, as it does once books are converted.
+        onOneBook = { book, action ->
+            // Choosing ends as the book's screen opens, as it does once books are converted.
             viewModel.clearSelection()
-            onCleanUp(book, detailsOnly)
+            onOneBook(book, action)
         },
     )
 }
@@ -223,7 +223,7 @@ fun LibraryScreen(
     servers: ServerActions = ServerActions({}, {}, {}, {}, {}, {}),
     onKeepOffline: () -> Unit = {},
     onFreeOffline: () -> Unit = {},
-    onCleanUp: (book: BookItem, detailsOnly: Boolean) -> Unit = { _, _ -> },
+    onOneBook: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
     var acting by rememberSaveable { mutableStateOf(false) }
@@ -280,8 +280,9 @@ fun LibraryScreen(
             onDismiss = { acting = false },
             cleanUp = state.cleanUp,
             fixDetails = state.fixDetails,
-            // Choosing ends as Clean up opens, which closes the sheet.
-            onCleanUp = onCleanUp,
+            convertGuide = state.convertGuide,
+            // Choosing ends as the book's screen opens, which closes the sheet.
+            onOneBook = onOneBook,
         )
     }
 }

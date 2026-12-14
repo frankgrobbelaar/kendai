@@ -462,7 +462,8 @@ second `FetchedBooks`), until the user frees its room.
   as older guides are. Bytes are counted as Android's decoder reads them (`Utf8Count`): a letter
   spelled the long way, half of a UTF-16 pair, or one past Unicode's last, shows a "�" for each of
   its bytes, and each counts as a byte that can't be UTF-8. UTF-16 says kendai can't read it yet,
-  and nul bytes near the start say it isn't text. Tabs become spaces to the next of every eighth
+  and offers Convert to UTF-8 for a guide on the device (see Clean up), and nul bytes near the
+  start say it isn't text. Tabs become spaces to the next of every eighth
   column, and control characters go. The index (`GuideIndex`) also holds the guide's working width,
   the width its widest lines reach but for a stray few (the third widest line's, or in a long guide
   the width one line in five hundred reaches), counted in letters as its encoding reads them,
@@ -707,7 +708,8 @@ second `FetchedBooks`), until the user frees its room.
   `Marks.carryOver`). A PDF's place is a page, which its EPUB doesn't have, so the EPUB opens as far
   through the book as the top of the screen was (`Locator.startProgression`), and its bookmarks
   are placed the same way. A comic converted to a CBZ has the same pages, one for one, so it keeps
-  its page layout too, as a book whose details alone were written does (`samePages`).
+  its page layout too, as a book whose details alone were written does (`samePages`), and a guide
+  converted to UTF-8 has the same lines, so its place and bookmarks keep their lines.
 - **After Clean up:** a cleaned-up book that's saved takes its original's place, bookmarks,
   highlights and page layout with it, each place moved to the page its page became (`PageMoves`,
   from the pages the job made): a page split in two to its first half, and a place or bookmark on a
@@ -869,8 +871,9 @@ so back goes up a folder before it leaves. A long press on a book starts choosin
 library's view model; while choosing, Back stops choosing first. The actions sheet offers what suits
 the books chosen: Keep offline for those on servers that aren't kept or on their way yet, a job for
 each server; Remove the offline copy for those kept, at once, as the server keeps the book;
-converting; and Clean up, for one PDF, comic, EPUB or FB2 on the device, which opens over the
-library.
+converting; and for one book on the device, Clean up, for a PDF, comic, EPUB or FB2, and Convert to
+UTF-8, for a guide, each a screen that opens over the library (`OneBookAction`). Convert to UTF-8
+opened from the guide reader takes the reader's place, as there's nothing to go back to there.
 
 The keyboard resizes the window rather than panning it (`adjustResize`), so a screen with a text
 field makes room for it: the server forms pad for the keyboard, and the reader's search keeps to the
@@ -946,6 +949,10 @@ changes will join them.
   trips over that nobody foresaw, as far as a page tree looping until the stack runs out, stops
   that job, its books left counting as damaged, or too big for the memory Android gives kendai,
   and the jobs after it still run.
+- **Converting a guide to UTF-8** is a conversion into TXT that says the encoding the guide was
+  written in (`Job.encoding`), which the journal keeps, so `Jobs` has the converter write it again
+  (`Converter.recode`) rather than convert it. Its title says "to UTF-8", and the save sheet names
+  it as its original, with "(UTF-8)" after it.
 - **Cleaning up** is a job for one book on the device (`Job.cleanup`: the fixes, the pages in their
   order, each with its turns, and the details changed), written by `BookCleaner` into the job's
   folder as one file in the book's own format, or a CBZ for any comic. The pages it made, each from
@@ -1809,7 +1816,7 @@ asks for a language, and fixing details.
   no smaller, as it isn't all that changed.
 
 The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
-EPUB, described with the formats above, and comics into CBZ. EPUB to AZW3, writing KF8, the newer
+EPUB, described with the formats above, comics into CBZ, and guides into UTF-8. EPUB to AZW3, writing KF8, the newer
 Kindle format, is on hold: the documentation the Kindle reader follows leaves out parts a Kindle
 needs, so what kendai writes would have to be tried on a Kindle or in Amazon's Kindle Previewer,
 and neither is at hand.
@@ -1823,6 +1830,23 @@ and neither is at hand.
   one, so it keeps the place, bookmarks, highlights and page layout as they are, and its names are
   ASCII, so Fix the details copies it as it copies any CBZ (`ZipRewrite`). A comic with no pages is
   damaged.
+- **Guides to UTF-8** (`TextRecoder`): Convert to UTF-8, in the library's actions for a text guide
+  on the device, and on the guide reader's message for one in UTF-16, opens a screen of its own
+  (`ui/convert/`). It reads the first 64 KB of the guide with a byte beyond ASCII, or a nul byte,
+  and lists the encodings it could be written in (`TextEncoding`), likeliest first
+  (`rankedEncodings`): a UTF-16 byte-order mark puts its UTF-16 first; then those that read the
+  bytes without a mistake; then by how much the text each reads looks like writing (`scoreOf`).
+  ASCII, line breaks, kana, the commonest Chinese characters and Hangul syllables count fully;
+  rarer ones, and Latin-1's signs, half; control characters, private use and "�" against; a word
+  that mixes alphabets, has a capital in its middle, repeats a letter three times, or is accented
+  Latin letters alone, as Cyrillic read in a Latin code page is, a quarter; and box drawing counts
+  fully only beside more of it. Code page 437 is the device's, or kendai's own table, from
+  Unicode's mapping, if Android lacks it (`DosCharset`); Japanese, Chinese and Korean prefer
+  Windows' code pages, which extend the standards. The screen previews the guide's first lines
+  from the one with the first byte beyond ASCII, as the encoding chosen reads them, in the guide
+  reader's type; a guide that's UTF-8 already, or all ASCII, says there's nothing to convert. The
+  job decodes the guide as it streams, a byte the encoding has no letter for becoming "�", and
+  writes UTF-8 without a byte-order mark, each line ending as it did.
 
 ## Tablets and e-ink
 

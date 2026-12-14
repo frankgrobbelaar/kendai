@@ -492,6 +492,30 @@ class GuideScreenTest : GuideScreenTesting() {
     }
 
     @Test
+    fun `a guide in UTF-16 offers to be converted to UTF-8, and a damaged one doesn't`() {
+        var why by mutableStateOf(OpenFailure.NotYet)
+        var converts = 0
+        compose.setContent {
+            KendaiTheme {
+                GuideScreen(
+                    state = GuideUiState.Failed(why, "Too Many Lines"),
+                    actions = NO_ACTIONS,
+                    leaving = false,
+                    onBack = {},
+                    onConvert = { converts++ },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Convert to UTF-8").performClick()
+        why = OpenFailure.Damaged
+
+        compose.onNodeWithText("Kendai can't read this guide").assertExists()
+        compose.onNodeWithText("Convert to UTF-8").assertDoesNotExist()
+        assertEquals(1, converts)
+    }
+
+    @Test
     fun `a code in the text is a link to its section`() {
         open()
         val docks = lines.indexOf("[WLK02] CHAPTER 2: THE DOCKS")

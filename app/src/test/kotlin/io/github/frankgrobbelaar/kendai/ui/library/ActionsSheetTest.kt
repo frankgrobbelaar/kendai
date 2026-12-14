@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 class ActionsSheetTest {
     @get:Rule val compose = createComposeRule()
 
-    private val opened = mutableListOf<Pair<String, Boolean>>()
+    private val opened = mutableListOf<Pair<String, OneBookAction>>()
 
     private fun show(book: BookItem, cleanUp: BookItem?) {
         compose.setContent {
@@ -32,8 +32,9 @@ class ActionsSheetTest {
                     onFreeOffline = {},
                     onDismiss = {},
                     cleanUp = cleanUp,
-                    fixDetails = book,
-                    onCleanUp = { chosen, detailsOnly -> opened += chosen.path to detailsOnly },
+                    fixDetails = book.takeIf { it.format != BookFormat.Txt },
+                    convertGuide = book.takeIf { it.format == BookFormat.Txt },
+                    onOneBook = { chosen, action -> opened += chosen.path to action },
                 )
             }
         }
@@ -63,7 +64,10 @@ class ActionsSheetTest {
         compose.onNodeWithText("Fix the details").performClick()
         compose.onNodeWithText("Clean up").performClick()
 
-        assertEquals(listOf(scan.path to true, scan.path to false), opened)
+        assertEquals(
+            listOf(scan.path to OneBookAction.FixDetails, scan.path to OneBookAction.CleanUp),
+            opened,
+        )
     }
 
     @Test
@@ -72,8 +76,20 @@ class ActionsSheetTest {
         show(novel, cleanUp = null)
 
         compose.onNodeWithText("Clean up").assertDoesNotExist()
+        compose.onNodeWithText("Convert to UTF-8").assertDoesNotExist()
         compose.onNodeWithText("Fix the details").performClick()
 
-        assertEquals(listOf(novel.path to true), opened)
+        assertEquals(listOf(novel.path to OneBookAction.FixDetails), opened)
+    }
+
+    @Test
+    fun `a guide is converted to UTF-8 in a screen of its own`() {
+        val guide = book("Walkthrough.txt", BookFormat.Txt)
+        show(guide, cleanUp = null)
+
+        compose.onNodeWithText("Choose the encoding it was written in").assertExists()
+        compose.onNodeWithText("Convert to UTF-8").performClick()
+
+        assertEquals(listOf(guide.path to OneBookAction.ConvertGuide), opened)
     }
 }

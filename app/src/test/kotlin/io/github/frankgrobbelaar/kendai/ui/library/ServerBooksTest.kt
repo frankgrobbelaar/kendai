@@ -78,4 +78,18 @@ class ServerBooksTest {
         }
         assertNull(state.choosing(setOf(scan.path, novel.path)) { null }.fixDetails)
     }
+
+    @Test
+    fun `Convert to UTF-8 is offered for one guide on the device`() {
+        val guide = book("/storage/emulated/0/Guides/Walkthrough.txt").copy(format = BookFormat.Txt)
+        val other = book("/storage/emulated/0/Guides/Maps.txt").copy(format = BookFormat.Txt)
+        val served = book("server:nas/Guides/Walkthrough.txt").copy(format = BookFormat.Txt)
+        val novel = book("/storage/emulated/0/Books/Moby-Dick.epub")
+        val state = LibraryUiState(recent = listOf(guide, other, served, novel))
+
+        assertEquals(guide, state.choosing(setOf(guide.path)) { null }.convertGuide)
+        assertNull(state.choosing(setOf(served.path)) { null }.convertGuide)
+        assertNull(state.choosing(setOf(novel.path)) { null }.convertGuide)
+        assertNull(state.choosing(setOf(guide.path, other.path)) { null }.convertGuide)
+    }
 }

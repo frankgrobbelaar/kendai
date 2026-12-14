@@ -12,6 +12,7 @@ import io.github.frankgrobbelaar.kendai.cleanup.PageMoves
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.Converter
+import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.convert.noSpace
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
@@ -119,6 +120,14 @@ class Jobs(
     suspend fun convert(books: List<JobBook>, into: BookFormat): Long {
         require(books.isNotEmpty()) { "A job converts at least one book" }
         return add { id -> Job(id, into, books) }
+    }
+
+    /**
+     * Writes the guide [book], written in the older encoding [from], again in UTF-8, after the jobs
+     * before it, once the jobs kendai had are back.
+     */
+    suspend fun convertGuide(book: JobBook, from: TextEncoding): Long = add { id ->
+        Job(id, BookFormat.Txt, listOf(book), encoding = from)
     }
 
     /**
@@ -423,7 +432,7 @@ class Jobs(
             val index = job.books.indexOf(book)
             val made = File(files, "${index + 1}.${into.extensions.first()}")
             val failure =
-                convertOne(book, into, made) { fraction ->
+                convertOne(book, into, start.encoding, made) { fraction ->
                     progress.at(index, fraction)?.let { now ->
                         show(start.id) { it.copy(progress = now) }
                     }
@@ -517,15 +526,20 @@ class Jobs(
                 Made(copy.file.path, copy.file.length())
             }
 
-    /** Converts [book] [into] [made]: null if that went well, else why it didn't. */
+    /**
+     * Converts [book] [into] [made], or a guide from the older [encoding] it was written in: null
+     * if that went well, else why it didn't.
+     */
     private suspend fun convertOne(
         book: JobBook,
         into: BookFormat,
+        encoding: TextEncoding?,
         made: File,
         progress: (Float) -> Unit,
     ): ConvertFailure? =
         try {
-            converter.convert(File(book.path), into, made, progress)
+            if (encoding != null) converter.recode(File(book.path), encoding, made, progress)
+            else converter.convert(File(book.path), into, made, progress)
             // On the disk before the journal says it's there, so a crash can't leave half a book.
             FileOutputStream(made, true).use { it.fd.sync() }
             null

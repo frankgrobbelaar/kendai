@@ -84,6 +84,10 @@ data class LibraryUiState(
     val cleanUp: BookItem? = null,
     /** The book chosen, if it's the only one and Fix the details can write its details. */
     val fixDetails: BookItem? = null,
+    /**
+     * The book chosen, if it's the only one and a guide, which Convert to UTF-8 can write again.
+     */
+    val convertGuide: BookItem? = null,
     /** What Keep offline can do with the chosen books on servers. */
     val offline: OfflineChoice = OfflineChoice(),
     /** Whether Home offers to add a server: there's none yet, and the offer wasn't turned down. */
@@ -618,8 +622,8 @@ internal fun LibraryUiState.choosing(
                     Conversion(it, books, books.map { it.format }.distinct().singleOrNull())
                 }
             }
-    // Clean up mends one PDF or comic at a time, and Fix the details writes one book's details,
-    // on the device: a server's are left for later.
+    // Clean up mends one PDF or comic at a time, Fix the details writes one book's details, and
+    // Convert to UTF-8 writes one guide again, on the device: a server's are left for later.
     val one = chosen.singleOrNull()?.takeIf { serverIdOf(it.path) == null }
     return copy(
         selected = chosen.mapTo(mutableSetOf()) { it.path },
@@ -627,6 +631,7 @@ internal fun LibraryUiState.choosing(
         conversions = conversions,
         cleanUp = one?.takeIf { it.format in CLEANED_UP },
         fixDetails = one?.takeIf { DetailsOffer.of(it.format) != null },
+        convertGuide = one?.takeIf { it.format == BookFormat.Txt },
     )
 }
 

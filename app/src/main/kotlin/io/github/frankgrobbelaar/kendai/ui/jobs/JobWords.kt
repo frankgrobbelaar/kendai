@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.jobs.Job
+import io.github.frankgrobbelaar.kendai.ui.convert.UTF_8
 import io.github.frankgrobbelaar.kendai.ui.kit.dayOf
 import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
 import java.io.File
@@ -16,8 +17,8 @@ import java.io.File
 object JobWords {
     /**
      * "Converting Kokoro to EPUB", or "Converted 3 books to EPUB" once it's done, counting only the
-     * books it could convert; "Cleaning up Kokoro", or "Cleaned up Kokoro"; "Downloading Kokoro",
-     * or "Kept offline: Kokoro" once it's done.
+     * books it could convert, or a guide "to UTF-8"; "Cleaning up Kokoro", or "Cleaned up Kokoro";
+     * "Downloading Kokoro", or "Kept offline: Kokoro" once it's done.
      */
     fun title(job: Job, resources: Resources): String {
         val done = job.status == Job.Status.Ready || job.status == Job.Status.Saved
@@ -38,7 +39,7 @@ object JobWords {
                 resources.getString(
                     if (done) R.string.job_converted else R.string.job_converting,
                     what,
-                    into.label,
+                    if (job.encoding != null) UTF_8 else into.label,
                 )
             done -> resources.getString(R.string.job_kept, what)
             else -> resources.getString(R.string.job_keeping, what)

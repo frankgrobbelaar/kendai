@@ -69,11 +69,17 @@ interface Converter {
      * saying why when it can't.
      */
     suspend fun convert(source: File, into: BookFormat, to: File, progress: (Float) -> Unit = {})
+
+    /**
+     * Writes [source], a plain-text guide written [from] an older encoding, in UTF-8 to [to], as
+     * [convert] writes a book.
+     */
+    suspend fun recode(source: File, from: TextEncoding, to: File, progress: (Float) -> Unit = {})
 }
 
 /**
  * Kendai's own converters, since Calibre's are GPL: FB2, Kindle books, PDFs, Markdown and HTML into
- * EPUB, and comics in RAR, 7z and tar archives into CBZ.
+ * EPUB, comics in RAR, 7z and tar archives into CBZ, and guides into UTF-8.
  */
 class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Converter {
     override fun targetOf(format: BookFormat): BookFormat? =
@@ -101,6 +107,42 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
         require(format != null && targetOf(format) == into) {
             "${source.name} can't become a ${into.label}"
         }
+        writing(source, to, progress) { report ->
+            val reading = { done: Float -> report(done * READING) }
+            when (format) {
+                BookFormat.Fb2 -> pack(Fb2Converter.read(source, reading), to, report)
+                BookFormat.Markdown ->
+                    pack(DocumentConverter.readMarkdown(source, reading), to, report)
+                BookFormat.Html -> pack(DocumentConverter.readHtml(source, reading), to, report)
+                BookFormat.Pdf -> PdfConverter.write(source, to, report)
+                BookFormat.Cbr,
+                BookFormat.Cb7,
+                BookFormat.Cbt -> ComicConverter.write(source, to, report)
+                else -> KindleConverter.write(source, to, report)
+            }
+        }
+    }
+
+    override suspend fun recode(
+        source: File,
+        from: TextEncoding,
+        to: File,
+        progress: (Float) -> Unit,
+    ) = writing(source, to, progress) { report -> TextRecoder.write(source, from, to, report) }
+
+    /**
+     * Writes [source] to [to] with [write], telling [progress] how far it got. Whatever goes wrong
+     * takes [to] away again and, unless it was stopping, says why the book wasn't converted.
+     */
+    // Books are whatever people have on their devices. One that a converter trips over in a way
+    // nobody foresaw is a damaged book, not a reason for kendai to stop.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun writing(
+        source: File,
+        to: File,
+        progress: (Float) -> Unit,
+        write: suspend (report: (Float) -> Unit) -> Unit,
+    ) =
         withContext(io) {
             if (!source.isFile) throw ConvertException(ConvertFailure.Missing)
             // The converters read in plain loops, so each report is where a cancelled one stops.
@@ -109,49 +151,25 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
                 job?.ensureActive()
                 progress(done)
             }
-            write(source, format, to, report)
-            report(1f)
-        }
-    }
-
-    /**
-     * Writes [source] as an EPUB, or a comic as a CBZ, to [to], telling [report] how far it got.
-     * Whatever goes wrong takes [to] away again and, unless it was stopping, says why the book
-     * wasn't converted.
-     */
-    // Books are whatever people have on their devices. One that a converter trips over in a way
-    // nobody foresaw is a damaged book, not a reason for kendai to stop.
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun write(source: File, format: BookFormat, to: File, report: (Float) -> Unit) {
-        val reading = { done: Float -> report(done * READING) }
-        val failure =
-            try {
-                when (format) {
-                    BookFormat.Fb2 -> pack(Fb2Converter.read(source, reading), to, report)
-                    BookFormat.Markdown ->
-                        pack(DocumentConverter.readMarkdown(source, reading), to, report)
-                    BookFormat.Html -> pack(DocumentConverter.readHtml(source, reading), to, report)
-                    BookFormat.Pdf -> PdfConverter.write(source, to, report)
-                    BookFormat.Cbr,
-                    BookFormat.Cb7,
-                    BookFormat.Cbt -> ComicConverter.write(source, to, report)
-                    else -> KindleConverter.write(source, to, report)
+            val failure =
+                try {
+                    write(report)
+                    report(1f)
+                    return@withContext
+                } catch (e: CancellationException) {
+                    e
+                } catch (e: Exception) {
+                    failureOf(e, source, TAG)
+                } catch (e: OutOfMemoryError) {
+                    // What the book took is let go of with it, so kendai carries on.
+                    ConvertException(ConvertFailure.TooBig, e)
+                } catch (e: StackOverflowError) {
+                    // Markup nested deeper than reading it can go, as only a damaged book's is.
+                    ConvertException(ConvertFailure.Damaged, e)
                 }
-                return
-            } catch (e: CancellationException) {
-                e
-            } catch (e: Exception) {
-                failureOf(e, source, TAG)
-            } catch (e: OutOfMemoryError) {
-                // What the book took is let go of with it, so kendai carries on.
-                ConvertException(ConvertFailure.TooBig, e)
-            } catch (e: StackOverflowError) {
-                // Markup nested deeper than reading it can go, as only a damaged book's is.
-                ConvertException(ConvertFailure.Damaged, e)
-            }
-        to.delete()
-        throw failure
-    }
+            to.delete()
+            throw failure
+        }
 
     /** Packs [book], read already, into [to] as the rest of the work. */
     private fun pack(book: WebBook, to: File, report: (Float) -> Unit) {

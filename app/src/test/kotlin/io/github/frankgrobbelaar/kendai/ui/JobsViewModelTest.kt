@@ -10,6 +10,7 @@ import io.github.frankgrobbelaar.kendai.cleanup.Piece
 import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
 import io.github.frankgrobbelaar.kendai.cleanup.Reading
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
 import io.github.frankgrobbelaar.kendai.jobs.Job
@@ -136,6 +137,21 @@ class JobsViewModelTest {
         screen.openSave(id)
 
         assertEquals("Manual (clean).pdf", screen.state.first { it.saving != null }.saving?.name)
+    }
+
+    @Test
+    fun `a guide converted to UTF-8 is named as its original, in UTF-8`() = runTest {
+        val jobs = jobs()
+        val id = jobs.convertGuide(book("Walkthrough.txt"), TextEncoding.ShiftJis)
+        jobs.all.first { all -> all.any { it.id == id && it.status == Job.Status.Ready } }
+        val screen = JobsViewModel(jobs, SavedStateHandle())
+
+        screen.openSave(id)
+
+        assertEquals(
+            "Walkthrough (UTF-8).txt",
+            screen.state.first { it.saving != null }.saving?.name,
+        )
     }
 
     @Test

@@ -4,15 +4,16 @@ import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
 import io.github.frankgrobbelaar.kendai.cleanup.Reading
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
 /**
- * Converting one or more books [into] another format, cleaning up a book into a new one in [into],
- * or keeping books on a server offline, when [into] is null. Jobs are immutable: [Jobs] replaces a
- * job with its next state as it runs. The books it made wait in kendai's own storage until they're
- * saved; books kept offline are kept as each one comes.
+ * Converting one or more books [into] another format, a guide from an older [encoding] into UTF-8,
+ * cleaning up a book into a new one in [into], or keeping books on a server offline, when [into] is
+ * null. Jobs are immutable: [Jobs] replaces a job with its next state as it runs. The books it made
+ * wait in kendai's own storage until they're saved; books kept offline are kept as each one comes.
  */
 @Serializable
 data class Job(
@@ -42,6 +43,8 @@ data class Job(
     val downloaded: Long = 0,
     /** What cleaning up its one book does, for a Clean up job. */
     val cleanup: Cleanup? = null,
+    /** The encoding its one guide was written in, for a job writing it again in UTF-8. */
+    val encoding: TextEncoding? = null,
     @Transient val progress: Progress = Progress(),
     /** Whether what it converted is being saved now. */
     @Transient val saving: Boolean = false,

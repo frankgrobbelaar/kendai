@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.NewCover
 import io.github.frankgrobbelaar.kendai.cleanup.NewDetails
+import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -26,7 +27,10 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Clean up jobs that write a book's details alone, as for an EPUB or an FB2. */
+/**
+ * Clean up's jobs: those that write a book's details alone, as for an EPUB or an FB2, and those
+ * that convert a guide to UTF-8.
+ */
 @RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class CleanUpJobsTest {
@@ -97,5 +101,24 @@ class CleanUpJobsTest {
 
         assertEquals("Details of Emma.epub", File(books, "Emma.epub").readText())
         assertEquals(listOf<PlaceMove?>(null), moves)
+    }
+
+    @Test
+    fun `a guide is converted to UTF-8 from the encoding chosen, which kendai keeps`() = runTest {
+        val id = jobs().convertGuide(book("Walkthrough.txt"), TextEncoding.ShiftJis)
+        advanceUntilIdle()
+
+        // As kendai finds it when it starts again.
+        val again = jobs()
+        advanceUntilIdle()
+
+        val job = again.all.value.single { it.id == id }
+        assertEquals(Job.Status.Ready, job.status)
+        assertEquals(BookFormat.Txt, job.into)
+        assertEquals(TextEncoding.ShiftJis, job.encoding)
+        assertEquals(
+            "UTF-8 of Walkthrough.txt, from Shift-JIS",
+            File(job.made.values.single().file).readText(),
+        )
     }
 }

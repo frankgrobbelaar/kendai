@@ -186,7 +186,8 @@ class ReadAloudActions(
 
 /**
  * The reader for [book]. One on a server is fetched first, and read from its copy; if it can't be,
- * the server can be edited ([onEditServer]).
+ * the server can be edited ([onEditServer]). A guide on the device kendai can't read, as UTF-16,
+ * can be converted to UTF-8 ([onConvertGuide]).
  */
 @Composable
 fun ReaderRoute(
@@ -194,6 +195,7 @@ fun ReaderRoute(
     onBack: () -> Unit,
     onEditServer: (Server) -> Unit,
     modifier: Modifier = Modifier,
+    onConvertGuide: (() -> Unit)? = null,
 ) {
     if (book.onServer) {
         ServerBookRoute(
@@ -203,19 +205,26 @@ fun ReaderRoute(
             modifier = modifier,
         )
     } else {
-        BookRoute(book = book, onBack = onBack, modifier = modifier)
+        BookRoute(book = book, onBack = onBack, modifier = modifier, onConvert = onConvertGuide)
     }
 }
 
 /**
  * The reader for [book], a file on the phone: the page reader for a PDF or a comic, the guide
- * reader for a plain-text guide, Readium's for the rest.
+ * reader for a plain-text guide, Readium's for the rest. A guide it can't read can be converted to
+ * UTF-8 ([onConvert]), if it's offered.
  */
 @Composable
-internal fun BookRoute(book: ReadBook, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun BookRoute(
+    book: ReadBook,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onConvert: (() -> Unit)? = null,
+) {
     when {
         book.hasPages -> PagesRoute(book = book, onBack = onBack, modifier = modifier)
-        book.isGuide -> GuideRoute(book = book, onBack = onBack, modifier = modifier)
+        book.isGuide ->
+            GuideRoute(book = book, onBack = onBack, modifier = modifier, onConvert = onConvert)
         else -> ReadiumRoute(book = book, onBack = onBack, modifier = modifier)
     }
 }

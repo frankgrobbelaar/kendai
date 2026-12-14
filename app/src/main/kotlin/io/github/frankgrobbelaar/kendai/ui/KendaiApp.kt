@@ -49,13 +49,17 @@ import io.github.frankgrobbelaar.kendai.appContainer
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.cleanup.CleanUpBook
 import io.github.frankgrobbelaar.kendai.ui.cleanup.CleanUpRoute
+import io.github.frankgrobbelaar.kendai.ui.convert.ConvertGuide
+import io.github.frankgrobbelaar.kendai.ui.convert.ConvertGuideRoute
 import io.github.frankgrobbelaar.kendai.ui.folders.ChooseFoldersRoute
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobsRoute
 import io.github.frankgrobbelaar.kendai.ui.jobs.jobsToSeeTo
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationBar
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationRail
 import io.github.frankgrobbelaar.kendai.ui.kit.Place
+import io.github.frankgrobbelaar.kendai.ui.library.BookItem
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryRoute
+import io.github.frankgrobbelaar.kendai.ui.library.OneBookAction
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderRoute
 import io.github.frankgrobbelaar.kendai.ui.servers.AddServerScreen
@@ -339,24 +343,12 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
                 onEditServer = crossings.onEditServer,
                 addedServer = crossings.addedServer(),
                 onAnnounce = crossings.onAnnounce,
-                onCleanUp = { book, detailsOnly ->
-                    history.open(
-                        CleanUpBook(book.fingerprint, book.path, book.title, detailsOnly),
-                        from = LibraryHome,
-                    )
+                onOneBook = { book, action ->
+                    history.open(screenFor(book, action), from = LibraryHome)
                 },
             )
         }
-        entry<CleanUpBook>(keyIn) { book ->
-            CleanUpRoute(book = book, onClose = { history.leave(book) })
-        }
-        entry<ReadBook>(keyIn) { book ->
-            ReaderRoute(
-                book = book,
-                onBack = { history.leave(book) },
-                onEditServer = crossings.onEditServer,
-            )
-        }
+        bookScreens(keyIn, history, crossings)
         entry<JobsHome>(keyIn) { JobsRoute() }
         entry<SettingsHome>(keyIn) {
             SettingsRoute(
@@ -384,6 +376,43 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
             TextRecognitionRoute(onBack = { history.leave(TextRecognitionPage) })
         }
         entry<Licences>(keyIn) { LicencesScreen(onBack = { history.leave(Licences) }) }
+    }
+
+/**
+ * A book's own screens, opened over the library in [history]: the reader, Clean up, and Convert to
+ * UTF-8, which a guide the reader can't read opens in the reader's place, as there's nothing to go
+ * back to there.
+ */
+private fun EntryProviderScope<NavKey>.bookScreens(
+    keyIn: (NavKey) -> Any,
+    history: NavBackStack<NavKey>,
+    crossings: Crossings,
+) {
+    entry<ReadBook>(keyIn) { book ->
+        ReaderRoute(
+            book = book,
+            onBack = { history.leave(book) },
+            onEditServer = crossings.onEditServer,
+            onConvertGuide = {
+                history.swap(book, ConvertGuide(book.fingerprint, book.path, book.title))
+            },
+        )
+    }
+    entry<CleanUpBook>(keyIn) { book ->
+        CleanUpRoute(book = book, onClose = { history.leave(book) })
+    }
+    entry<ConvertGuide>(keyIn) { guide ->
+        ConvertGuideRoute(book = guide, onClose = { history.leave(guide) })
+    }
+}
+
+/** The screen the actions open for [action] on [book]. */
+private fun screenFor(book: BookItem, action: OneBookAction): NavKey =
+    when (action) {
+        OneBookAction.CleanUp,
+        OneBookAction.FixDetails ->
+            CleanUpBook(book.fingerprint, book.path, book.title, action == OneBookAction.FixDetails)
+        OneBookAction.ConvertGuide -> ConvertGuide(book.fingerprint, book.path, book.title)
     }
 
 /** Adding a server, editing one and choosing its folders, opened over Settings in [history]. */
@@ -426,6 +455,11 @@ private fun EntryProviderScope<NavKey>.serverScreens(
  */
 private fun NavBackStack<NavKey>.open(key: NavKey, from: NavKey) {
     if (lastOrNull() == from) add(key)
+}
+
+/** Opens [key]'s screen in place of [from]'s, if that's still on top, as [open] does over it. */
+private fun NavBackStack<NavKey>.swap(from: NavKey, key: NavKey) {
+    if (lastOrNull() == from) set(lastIndex, key)
 }
 
 /**

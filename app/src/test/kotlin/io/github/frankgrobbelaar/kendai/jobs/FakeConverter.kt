@@ -3,13 +3,14 @@ package io.github.frankgrobbelaar.kendai.jobs
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.Converter
+import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 
 /**
- * Converts FB2 books to EPUB by writing a line, says a file that reads "bad" is damaged, and can
- * hold on one book until it's let go.
+ * Converts FB2 books to EPUB, and guides to UTF-8, by writing a line, says a file that reads "bad"
+ * is damaged, and can hold on one book until it's let go.
  */
 internal class FakeConverter : Converter {
     var holdOn: String? = null
@@ -35,6 +36,18 @@ internal class FakeConverter : Converter {
         progress(0.5f)
         if (source.name == holdOn) hold.await()
         to.writeText("EPUB of ${source.name}")
+        converted += source.name
+        progress(1f)
+    }
+
+    override suspend fun recode(
+        source: File,
+        from: TextEncoding,
+        to: File,
+        progress: (Float) -> Unit,
+    ) {
+        if (!source.isFile) throw ConvertException(ConvertFailure.Missing)
+        to.writeText("UTF-8 of ${source.name}, from ${from.label}")
         converted += source.name
         progress(1f)
     }

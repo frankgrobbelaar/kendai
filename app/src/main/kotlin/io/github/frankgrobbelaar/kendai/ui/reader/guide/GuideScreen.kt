@@ -57,7 +57,9 @@ import io.github.frankgrobbelaar.kendai.books.GuideSection
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.places.GuidePlace
 import io.github.frankgrobbelaar.kendai.places.toGuidePlace
+import io.github.frankgrobbelaar.kendai.ui.convert.UTF_8
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
+import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
@@ -102,6 +104,7 @@ fun GuideRoute(
     book: ReadBook,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onConvert: (() -> Unit)? = null,
     viewModel: GuideViewModel = viewModel(factory = GuideViewModel.factory(book)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -151,6 +154,7 @@ fun GuideRoute(
         leaving = leaving,
         onBack = onBack,
         modifier = modifier,
+        onConvert = onConvert,
     )
 }
 
@@ -160,7 +164,8 @@ fun GuideRoute(
  * strip saying how far through it is. A tap in the middle swaps the strip for the page bar; taps at
  * the sides and the volume keys turn a screen. A guide read aloud has the read-aloud bar under it
  * instead of the strip, as a book does. While the guide is [leaving], fading back to the library,
- * its moves are no longer reported.
+ * its moves are no longer reported. One in UTF-16, which can't be read, offers to be converted to
+ * UTF-8 ([onConvert]), if that's offered.
  */
 @Composable
 fun GuideScreen(
@@ -169,6 +174,7 @@ fun GuideScreen(
     leaving: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onConvert: (() -> Unit)? = null,
 ) {
     BarIcons(darkPage = !state.eink && state.look.theme.isDark)
     // The same colours each time, so Material's theme doesn't compose everything under it again.
@@ -179,7 +185,13 @@ fun GuideScreen(
         when (state) {
             is GuideUiState.Opening -> GuideOpening(state, onBack, modifier.then(page))
             is GuideUiState.Failed ->
-                GuideFailed(state.why, state.title, onBack, modifier.then(page))
+                GuideFailed(
+                    state.why,
+                    state.title,
+                    onBack,
+                    modifier.then(page),
+                    onConvert.takeIf { state.why == OpenFailure.NotYet },
+                )
             is GuideUiState.Reading -> Reading(state, actions, leaving, onBack, modifier.then(page))
         }
     }
@@ -538,7 +550,8 @@ private fun GuideOpening(
 }
 
 /**
- * A guide that couldn't be opened, saying why, as a guide, under its [title], with the way back.
+ * A guide that couldn't be opened, saying why, as a guide, under its [title], with the way back,
+ * and, for one in UTF-16, the way to convert it to UTF-8 ([onConvert]), if it's offered.
  */
 @Composable
 private fun GuideFailed(
@@ -546,6 +559,7 @@ private fun GuideFailed(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onConvert: (() -> Unit)? = null,
 ) {
     val (heading, body) =
         when (why) {
@@ -568,6 +582,15 @@ private fun GuideFailed(
             icon = KendaiIcons.Library,
             title = stringResource(heading),
             body = stringResource(body, title),
+            action =
+                onConvert?.let { convert ->
+                    {
+                        InkButton(
+                            text = stringResource(R.string.action_convert, UTF_8),
+                            onClick = convert,
+                        )
+                    }
+                },
         )
     }
 }

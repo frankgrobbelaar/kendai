@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.ui.convert.UTF_8
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
@@ -29,9 +30,10 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 /**
  * What can be done with the chosen [books], as on the design's Every action board: one sheet for
  * one book or many, split by what each action touches. For now that's keeping them offline, or
- * freeing their room again, converting them, cleaning up the one book, if it's [cleanUp], and
- * fixing its details, if it's [fixDetails], under Files; kendai's own records come with groups,
- * statuses and favourites. [onCleanUp] opens Clean up for a book, or for its details alone.
+ * freeing their room again, converting them, and for the one book, cleaning it up, if it's
+ * [cleanUp], fixing its details, if it's [fixDetails], and converting it to UTF-8, if it's the
+ * guide [convertGuide], under Files; kendai's own records come with groups, statuses and
+ * favourites. [onOneBook] opens the screen for what's done to the one book.
  */
 @Composable
 fun ActionsSheet(
@@ -45,7 +47,8 @@ fun ActionsSheet(
     modifier: Modifier = Modifier,
     cleanUp: BookItem? = null,
     fixDetails: BookItem? = null,
-    onCleanUp: (book: BookItem, detailsOnly: Boolean) -> Unit = { _, _ -> },
+    convertGuide: BookItem? = null,
+    onOneBook: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
 ) {
     val colors = MaterialTheme.colorScheme
     KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
@@ -70,7 +73,8 @@ fun ActionsSheet(
                     name = stringResource(R.string.actions_files),
                     note = stringResource(R.string.actions_files_body),
                 )
-                val none = conversions.isEmpty() && cleanUp == null && fixDetails == null
+                val one = listOfNotNull(cleanUp, fixDetails, convertGuide)
+                val none = conversions.isEmpty() && one.isEmpty()
                 if (none && offline.keep.isEmpty() && offline.free.isEmpty()) {
                     Text(
                         text = stringResource(R.string.actions_none),
@@ -88,30 +92,40 @@ fun ActionsSheet(
                         onClick = { onConvert(conversion.into) },
                     )
                 }
-                OneBookActions(cleanUp, fixDetails, onCleanUp)
+                OneBookActions(cleanUp, fixDetails, convertGuide, onOneBook)
             }
         }
     }
 }
 
 /**
- * What's done to one book on its own: cleaning it up, if it's [cleanUp], and fixing its details, if
- * it's [fixDetails], both in Clean up, which [onCleanUp] opens.
+ * What's done to one book on its own, each in a screen [onOneBook] opens: converting it to UTF-8,
+ * if it's the guide [convertGuide], or cleaning it up, if it's [cleanUp], and fixing its details,
+ * if it's [fixDetails], both in Clean up.
  */
 @Composable
 private fun OneBookActions(
     cleanUp: BookItem?,
     fixDetails: BookItem?,
-    onCleanUp: (book: BookItem, detailsOnly: Boolean) -> Unit,
+    convertGuide: BookItem?,
+    onOneBook: (book: BookItem, action: OneBookAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
+        if (convertGuide != null) {
+            Action(
+                icon = KendaiIcons.Convert,
+                label = stringResource(R.string.action_convert, UTF_8),
+                detail = stringResource(R.string.action_convert_guide_detail),
+                onClick = { onOneBook(convertGuide, OneBookAction.ConvertGuide) },
+            )
+        }
         if (cleanUp != null) {
             Action(
                 icon = KendaiIcons.CleanUp,
                 label = stringResource(R.string.action_clean_up),
                 detail = stringResource(R.string.action_clean_up_detail),
-                onClick = { onCleanUp(cleanUp, false) },
+                onClick = { onOneBook(cleanUp, OneBookAction.CleanUp) },
             )
         }
         if (fixDetails != null) {
@@ -119,10 +133,21 @@ private fun OneBookActions(
                 icon = KendaiIcons.Note,
                 label = stringResource(R.string.action_fix_details),
                 detail = stringResource(R.string.action_fix_details_detail),
-                onClick = { onCleanUp(fixDetails, true) },
+                onClick = { onOneBook(fixDetails, OneBookAction.FixDetails) },
             )
         }
     }
+}
+
+/** What's done to the one book chosen, each in a screen of its own. */
+enum class OneBookAction {
+    CleanUp,
+
+    /** Clean up for the book's details alone. */
+    FixDetails,
+
+    /** Convert to UTF-8, for a guide written in an older encoding. */
+    ConvertGuide,
 }
 
 /** Keep offline for the chosen books not kept yet, and freeing the room of those kept. */

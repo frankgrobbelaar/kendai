@@ -93,9 +93,9 @@ class JobsViewModel(private val jobs: Jobs, private val saved: SavedStateHandle)
 
     /**
      * Opens the save sheet for a converted or cleaned-up job, naming one book as its original was,
-     * a cleaned-up one with "(clean)" after it, as the design's boards do, once the jobs are back,
-     * as they may not be yet when a notification opens kendai. The sheet already open for it stays
-     * as it is.
+     * a cleaned-up one with "(clean)" after it, as the design's boards do, and a guide written
+     * again in UTF-8 with "(UTF-8)", as its format is the same, once the jobs are back, as they may
+     * not be yet when a notification opens kendai. The sheet already open for it stays as it is.
      */
     fun openSave(id: Long) {
         viewModelScope.launch {
@@ -104,9 +104,14 @@ class JobsViewModel(private val jobs: Jobs, private val saved: SavedStateHandle)
             // Only a conversion or a cleaned-up book waits to be saved.
             val into = checkNotNull(job.into) { "Job $id has nothing to save" }
             val one = job.books.singleOrNull { it.path in job.made }
-            val cleaned = if (job.cleanup != null) CLEANED else ""
+            val after =
+                when {
+                    job.cleanup != null -> CLEANED
+                    job.encoding != null -> RECODED
+                    else -> ""
+                }
             val name = one?.let {
-                "${File(it.path).nameWithoutExtension}$cleaned.${into.extensions.first()}"
+                "${File(it.path).nameWithoutExtension}$after.${into.extensions.first()}"
             }
             sheet.value =
                 Sheet(id, name = name.orEmpty(), folder = one?.let { File(it.path).parent })
@@ -210,6 +215,7 @@ class JobsViewModel(private val jobs: Jobs, private val saved: SavedStateHandle)
 
         /** What a cleaned-up book's name has after its original's. */
         private const val CLEANED = " (clean)"
+        private const val RECODED = " (UTF-8)"
         private val JSON = Json { ignoreUnknownKeys = true }
 
         private fun sheetOf(json: String): Sheet = JSON.decodeFromString(json)

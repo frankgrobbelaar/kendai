@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Made
@@ -38,6 +39,15 @@ class JobWordsTest {
             saved = listOf("/Download/Router manual (clean).pdf"),
             savedBytes = job.madeBytes,
         )
+
+    @Test
+    fun `a guide converted to UTF-8 says so`() {
+        val guide = JobBook("/Download/Walkthrough.txt", "Walkthrough", "f", MB)
+        val job =
+            Job(id = 1, into = BookFormat.Txt, books = listOf(guide), encoding = TextEncoding.EucJp)
+
+        assertEquals("Converting Walkthrough to UTF-8", JobWords.title(job, resources))
+    }
 
     @Test
     fun `each way a book can fail has words of its own`() {
