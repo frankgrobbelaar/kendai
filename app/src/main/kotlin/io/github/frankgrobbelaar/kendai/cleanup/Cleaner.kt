@@ -184,7 +184,7 @@ private fun shrinksAlone(cleanup: Cleanup, count: Int, made: List<Piece>): Boole
 
 /**
  * Cleaning up one book as [cleanup] says, into [to], its text read, if it's to be, by what
- * [recogniser] opens the first time it's needed, until this is closed.
+ * [recogniser] opens the first time it's needed, until the last page is read or this is closed.
  */
 private class Work(
     val cleanup: Cleanup,
@@ -237,6 +237,7 @@ private class Work(
                     made += piece.piece
                 }
             }
+            doneReading()
             if (made.isEmpty()) throw ConvertException(ConvertFailure.Blank)
             val map = PageMap(made)
             writer.outline(pdf.outline()) { map.pageOf(it) }
@@ -272,6 +273,7 @@ private class Work(
                         textOf(it.picture.turned(kept.turns), it.dpi, tell)
                     }
             last = page to text
+            if (index == count - 1) doneReading()
             tell(1f)
             text
         }
@@ -292,10 +294,16 @@ private class Work(
     private fun reading(done: Float, index: Int) =
         CleanProgress(done, Reading(index + 1, cleanup.pages.size))
 
-    override fun close() {
+    /**
+     * Lets the recogniser go, once the last page is read, so its native memory is free for what's
+     * left, shrinking pictures and writing the PDF, on an e-ink reader with little to spare.
+     */
+    private fun doneReading() {
         reader?.close()
         reader = null
     }
+
+    override fun close() = doneReading()
 
     /**
      * Each of [pdf]'s pages looked at small, to crop, split or leave out, as it will be kept, and

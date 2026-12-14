@@ -1678,19 +1678,20 @@ language data from its repository on GitHub when the user asks for a language, a
     when the job is paused or cancelled.
   - With Recognise text, a scan's pages have their text read in the languages installed when the job
     was started, every one of them (`Cleanup.languages`), by one Tesseract for the whole job, opened
-    when the first page is read and closed when the job ends, fails, is paused or is cancelled
-    (`BookCleaner`'s `recogniser`, a fake in tests); if Tesseract won't start, short of memory or
-    unable to read a model, the job stops, saying text recognition couldn't start. A page drawn
-    again is read on its new picture, each piece as it's saved; a page kept as it is is drawn whole,
-    as it's shown, at no more than 300 dpi, without its annotations, notes, stamps and form fields,
-    which it keeps as they are, so their words aren't read as its own, and a page's two halves are
-    read once. Each is read at the resolution it's drawn at: a page drawn again at its scan's own,
-    150 to 400 dpi, or no more than 300 with Shrink, as Tesseract reads 400 dpi as well as 300, if a
-    little slower. Reading takes most of a job's time, so the job says which page it's reading,
-    "Recognising text · page 32 of 64 · 3 min left", from the moment it starts on one; of a PDF kept
-    as it is, looking at the pages takes 5% of the progress, shrinking its pictures 10%, and reading
-    the rest. A pause or cancel stops Tesseract partway through the page; a paused Clean up starts
-    its book again when it carries on, as it always has.
+    when the first page is read and closed once the last is, so its native memory is free for
+    shrinking pictures and writing the PDF on an e-ink reader with little to spare, or when the job
+    fails, is paused or is cancelled (`BookCleaner`'s `recogniser`, a fake in tests); if Tesseract
+    won't start, short of memory or unable to read a model, the job stops, saying text recognition
+    couldn't start. A page drawn again is read on its new picture, each piece as it's saved; a page
+    kept as it is is drawn whole, as it's shown, at no more than 300 dpi, without its annotations,
+    notes, stamps and form fields, which it keeps as they are, so their words aren't read as its
+    own, and a page's two halves are read once. Each is read at the resolution it's drawn at: a page
+    drawn again at its scan's own, 150 to 400 dpi, or no more than 300 with Shrink, as Tesseract
+    reads 400 dpi as well as 300, if a little slower. Reading takes most of a job's time, so the job
+    says which page it's reading, "Recognising text · page 32 of 64 · 3 min left", from the moment
+    it starts on one; of a PDF kept as it is, looking at the pages takes 5% of the progress,
+    shrinking its pictures 10%, and reading the rest. A pause or cancel stops Tesseract partway
+    through the page; a paused Clean up starts its book again when it carries on, as it always has.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the crop
     keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte; by
     default only the pages the crop cuts are drawn again. With Shrink, a page whose shorter side is

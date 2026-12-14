@@ -317,6 +317,7 @@ class CleanerTest {
             val engine = FakeRecogniser()
             val to = File(folder.root, "clean.pdf")
             val pages = FakePdfPages(listOf(Pages.text()))
+            val closedAsTold = mutableListOf<Int>()
 
             cleanPages(
                 source,
@@ -325,7 +326,9 @@ class CleanerTest {
                 to,
                 folder.newFolder(),
                 recogniser = { engine },
-            ) {}
+            ) {
+                if (it.reading != null) closedAsTold += engine.closed
+            }
 
             PDDocument.load(to).use { document ->
                 val page = document.getPage(0)
@@ -333,8 +336,44 @@ class CleanerTest {
                 assertEquals(listOf("Kendai"), textOn(page).map { it.text })
             }
             assertEquals(1, engine.closed)
+            // Let go as soon as the last page is read, before pictures are shrunk and it's saved.
+            assertEquals(1, closedAsTold.last())
             // Read without its annotations, which it keeps as they are.
             assertEquals(listOf(0), pages.drawnBare)
+        }
+
+    @Test
+    fun `Tesseract is let go once the last page drawn again is read, before the PDF's written`() =
+        runTest {
+            val engine = FakeRecogniser()
+            var closedAsWritten = -1
+            val scan =
+                object : PdfPages by FakePdfPages(List(2) { Pages.text(seed = it) }) {
+                    // Asked for as the new PDF is written, once every page is drawn and read.
+                    override fun outline(): List<OutlineEntry> {
+                        closedAsWritten = engine.closed
+                        return emptyList()
+                    }
+                }
+            val cleanup =
+                Cleanup(
+                    Fixes(recognise = true),
+                    List(2) { PlannedPage(it) },
+                    languages = listOf("eng"),
+                )
+
+            cleanPages(
+                File("scan.pdf"),
+                scan,
+                cleanup,
+                File(folder.root, "clean.pdf"),
+                folder.newFolder(),
+                recogniser = { engine },
+            ) {}
+
+            assertEquals(1, closedAsWritten)
+            assertEquals(1, engine.closed)
+            assertEquals(2, engine.pages.size)
         }
 
     @Test
