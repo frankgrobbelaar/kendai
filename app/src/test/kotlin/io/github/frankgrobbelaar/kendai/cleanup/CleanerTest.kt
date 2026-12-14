@@ -240,10 +240,10 @@ class CleanerTest {
     }
 
     @Test
-    fun `Recognise text lays the words read over each page drawn again, read at 300 dpi`() =
+    fun `Recognise text lays the words read over each page drawn again, read as it's drawn`() =
         runTest {
-            // Two pages 2 by 3 inches, scanned at 600 dpi.
-            val scan = FakePdfPages(List(2) { Pages.text(1200, 1800, seed = it) }, dpi = 600f)
+            // Two pages 2 by 3 inches, scanned at 400 dpi, the most a PDF's pages are drawn at.
+            val scan = FakePdfPages(List(2) { Pages.text(800, 1200, seed = it) }, dpi = 400f)
             val engine = FakeRecogniser()
             var languages = emptyList<String>()
             val cleanup =
@@ -270,15 +270,15 @@ class CleanerTest {
             }
 
             assertEquals(listOf("eng", "deu"), languages)
-            assertEquals(listOf(300f, 300f), engine.pages.map { it.dpi })
+            assertEquals(listOf(400f, 400f), engine.pages.map { it.dpi })
             assertEquals(1, engine.closed)
             PDDocument.load(to).use { document ->
                 for (page in document.pages) {
                     val (word) = textOn(page)
                     assertEquals("Kendai", word.text)
                     assertTrue(word.invisible)
-                    // Where the engine found it on the page read at half the size, from a tenth
-                    // of the way across and down to 40% across and 15% down.
+                    // Where the engine found it on the page, from a tenth of the way across and
+                    // down to 40% across and 15% down.
                     val (width, height) = page.mediaBox.width to page.mediaBox.height
                     assertEquals(width * 0.1f, word.box.left, 0.5f)
                     assertEquals(width * 0.4f, word.box.right, 0.5f)

@@ -126,9 +126,9 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
    kendai's own files until it's removed in Settings › Text recognition. Built, for the next
    release: Tesseract 5.5 from tesseract4android, for three ABIs; 25 of tessdata_fast's models,
    each pinned to one commit with its size and SHA-256; the layer in Tesseract's glyphless font,
-   checked against PDFium's reading; the job reading a page at up to 300 dpi, paused or cancelled
-   partway through one; and the switch in Clean up, offering a language when there's none; see
-   [architecture.md](architecture.md#clean-up).
+   checked against PDFium's reading; the job reading each page as it's drawn, at up to 400 dpi, or
+   300 with Shrink or kept as it is, paused or cancelled partway through one; and the switch in
+   Clean up, offering a language when there's none; see [architecture.md](architecture.md#clean-up).
 4. **Details:** the title, author, series and cover written into the file, for EPUB, PDF, FB2 and
    CBZ, the formats where that's sound.
 5. **The rest of converting:** CBR to CBZ, and garbled text guides to UTF-8.

@@ -279,19 +279,13 @@ private class Work(
 
     /**
      * The text in [picture], drawn at [dpi], as the recogniser reads it, telling [progress] how far
-     * it's got through it. A picture of 600 dpi or more is read shrunk by a whole factor, to at
-     * least 300 dpi but less than twice that, as more is slower and no better.
+     * it's got through it. It's read as it's drawn: a PDF's pages are drawn at no more than 400
+     * dpi, which Tesseract reads as well as it reads 300, if a little slower.
      */
     private suspend fun textOf(picture: Picture, dpi: Float, progress: (Float) -> Unit): PageText {
-        val factor = (dpi / READING_DPI).toInt().coerceAtLeast(1)
-        val grey = picture.luminance().let { if (factor > 1) it.shrunk(factor) else it }
         val engine = reader ?: recogniser(cleanup.languages).also { reader = it }
-        val lines = engine.read(grey, dpi / factor, progress)
-        return PageText(
-            if (factor == 1) lines else lines.map { it.times(factor) },
-            picture.width,
-            picture.height,
-        )
+        val lines = engine.read(picture.luminance(), dpi, progress)
+        return PageText(lines, picture.width, picture.height)
     }
 
     /** Progress [done] of the way, reading the text on the page at [index] of those planned. */
@@ -486,23 +480,6 @@ private class Shares(val looking: Float, val reading: Float, val shrinking: Floa
     }
 }
 
-/** These words' boxes, read on a picture shrunk by [factor], on the picture as it was. */
-private fun TextLine.times(factor: Int) =
-    TextLine(
-        words.map { word ->
-            val box = word.box
-            word.copy(
-                box =
-                    PixelBox(
-                        box.left * factor,
-                        box.top * factor,
-                        box.right * factor,
-                        box.bottom * factor,
-                    )
-            )
-        }
-    )
-
 /** No engine to read text with: asked for one, it says the language isn't there. */
 private val NO_RECOGNISER: (List<String>) -> TextRecogniser = {
     throw ConvertException(ConvertFailure.NoLanguage)
@@ -527,8 +504,6 @@ private const val READING_SHRINK_SHARE = 0.1f
 /** How far through a page drawn again it is when its text starts to be read. */
 private const val READ_FROM = 0.2f
 
-/** The most a page is read at: Tesseract reads 300 dpi as well as any more, and sooner. */
-private const val READING_DPI = 300f
 private const val LEAST_DIGITS = 4
 private const val JPEG_QUALITY = 90
 private const val PNG_QUALITY = 100
