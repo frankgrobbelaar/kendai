@@ -1,11 +1,11 @@
 package io.github.frankgrobbelaar.kendai.ui.cleanup
 
-import android.net.Uri
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -491,11 +491,17 @@ internal class CleanUpViewModel(
     private suspend fun readDetails() {
         val format = format ?: return
         val offer = DetailsOffer.of(format) ?: return
+        val typed = saved.get<String>(DETAILS)?.let { JSON.decodeFromString<DetailsFields>(it) }
+        val cover = saved.get<String>(COVER)?.let { JSON.decodeFromString<NewCover>(it) }
         val form =
             withContext(io) {
                 val book = BookDetails.read(file, format)
                 found.complete(book)
-                restoredDetails(DetailsFields.of(book.details), offer)
+                val has = DetailsFields.of(book.details)
+                // A picture picked is let go of with Android's cache, so it's picked again if
+                // it's gone.
+                val kept = cover?.takeIf { it !is NewCover.Picture || File(it.file).exists() }
+                DetailsFormState(has, offer, typed = typed ?: has, cover = kept)
             }
         _state.update { it.copy(details = form) }
     }
@@ -569,22 +575,6 @@ internal class CleanUpViewModel(
         val cover = form.cover
         if (cover == null) saved.remove<String>(COVER)
         else saved[COVER] = JSON.encodeToString<NewCover>(cover)
-    }
-
-    /**
-     * The details form for a book that [has] these details, with what was typed before Android
-     * closed kendai, if it did, and the cover chosen, unless it's a picture let go of since.
-     */
-    private fun restoredDetails(has: DetailsFields, offer: DetailsOffer): DetailsFormState {
-        val typed = saved.get<String>(DETAILS)?.let { JSON.decodeFromString<DetailsFields>(it) }
-        val cover =
-            saved
-                .get<String>(COVER)
-                ?.let { JSON.decodeFromString<NewCover>(it) }
-                ?.takeIf {
-                    it !is NewCover.Picture || File(it.file).exists()
-                }
-        return DetailsFormState(has, offer, typed = typed ?: has, cover = cover)
     }
 
     fun setFixes(fixes: Fixes) {
@@ -964,7 +954,7 @@ internal class CleanUpViewModel(
                     keepPicture = { picked ->
                         CoverPictures.keep(
                             read = {
-                                application.contentResolver.openInputStream(Uri.parse(picked))
+                                application.contentResolver.openInputStream(picked.toUri())
                             },
                             folder =
                                 File(application.cacheDir, "clean-up-cover/${book.fingerprint}"),
