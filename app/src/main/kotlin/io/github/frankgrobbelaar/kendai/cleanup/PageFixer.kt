@@ -64,9 +64,9 @@ internal sealed interface Cleaned {
 }
 
 /**
- * A page fixed for the preview: [after], the size of the page before, each part in its place, the
- * boxes it [keeps], which the crop would cut to; where its [gutter] is, if it's split; and whether
- * it's left out as [blank].
+ * A page fixed for the preview: [after], the size of the page before, each part in its place, as
+ * it's saved, with paper where the crop cuts it away; the boxes it [keeps], which the crop cuts to;
+ * where its [gutter] is, if it's split; and whether it's left out as [blank].
  */
 internal class PreviewedPage(
     val after: Picture,
@@ -216,12 +216,16 @@ internal class PageFixer(private val fixes: Fixes) {
     fun draw(page: Picture, plan: PiecePlan, dpi: Float): Cleaned = toned(cut(page, plan), dpi)
 
     /**
-     * [page], drawn at [dpi], fixed for the preview: each part fixed in its place, the crop shown
-     * by the boxes kept rather than cut, so the page lines up with itself before.
+     * [page], drawn at [dpi], fixed for the preview: each part fixed in its place, with paper where
+     * the crop cuts it away rather than cut, so the page lines up with itself before.
      */
     fun preview(page: Picture, dpi: Float, rightToLeft: Boolean): PreviewedPage {
         val plans = look(page, dpi, rightToLeft).sortedBy { it.part.left }
-        val drawn = plans.map { toned(cut(page, it.copy(keep = Share.Whole)), dpi).picture }
+        val drawn = plans.map { plan ->
+            val part = cut(page, plan.copy(keep = Share.Whole))
+            paintOutside(part, plan.keep)
+            toned(part, dpi).picture
+        }
         return PreviewedPage(
             after = if (drawn.size == 1) drawn[0] else sideBySide(drawn),
             keeps = plans.map { it.keep.within(it.part) },
@@ -252,6 +256,24 @@ internal class PageFixer(private val fixes: Fixes) {
         }
         plan.borders?.let { paintOver(piece, it, part, keep) }
         return piece
+    }
+
+    /** Paints [piece] with paper outside the box it [keeps], as the crop cuts it away. */
+    private fun paintOutside(piece: Picture, keeps: Share) {
+        if (keeps == Share.Whole) return
+        val box = keeps.of(piece.width, piece.height)
+        for (plane in piece.planes) {
+            val paper = percentile(plane.histogram(), PAPER).toByte()
+            for (y in 0 until piece.height) {
+                val row = y * piece.width
+                if (y !in box.top until box.bottom) {
+                    plane.levels.fill(paper, row, row + piece.width)
+                } else {
+                    plane.levels.fill(paper, row, row + box.left)
+                    plane.levels.fill(paper, row + box.right, row + piece.width)
+                }
+            }
+        }
     }
 
     /**

@@ -39,6 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,13 +61,15 @@ import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 import kotlin.math.roundToInt
 
 /**
  * A page before and after, as on the design's Preview board: the scan on the left of a divider
- * that's dragged across it, and the page cleaned up on its right, with what the crop cuts away
- * dimmed and where it splits marked. Any page kept can be looked at before the job runs.
+ * that's dragged across it, and the page cleaned up on its right, as it's saved, with the box the
+ * crop keeps outlined, what it cuts away shaded, and where it splits marked. Any page kept can be
+ * looked at before the job runs.
  */
 @Composable
 internal fun PreviewStep(
@@ -145,8 +150,10 @@ private fun Divided(preview: PreviewPage, modifier: Modifier = Modifier) {
     val after = checkNotNull(preview.after)
     var divider by rememberSaveable { mutableFloatStateOf(HALF) }
     val description = stringResource(R.string.clean_up_page_picture, preview.page + 1)
+    // E-ink has no shadows, which it can only draw grey.
+    val lift = if (Washi.eink) 0.dp else 6.dp
     BoxWithConstraints(
-        modifier.shadow(6.dp, WashiCorners.Cover).clipToBounds().pointerInput(Unit) {
+        modifier.shadow(lift, WashiCorners.Cover).clipToBounds().pointerInput(Unit) {
             detectHorizontalDragGestures { change, across ->
                 change.consume()
                 divider = (divider + across / size.width).coerceIn(0f, 1f)
@@ -206,7 +213,7 @@ private fun Handle(divider: Float, onDivider: (Float) -> Unit, modifier: Modifie
         modifier =
             modifier
                 .size(HANDLE)
-                .shadow(4.dp, CircleShape)
+                .shadow(if (Washi.eink) 0.dp else 4.dp, CircleShape)
                 .background(colors.onSurface, CircleShape)
                 .semantics {
                     contentDescription = dividing
@@ -223,34 +230,44 @@ private fun Handle(divider: Float, onDivider: (Float) -> Unit, modifier: Modifie
 }
 
 /**
- * On the page after, right of the [divider]: what the crop cuts away, dimmed, and the line it's
- * split along.
+ * On the page after, right of the [divider]: the boxes the crop keeps, outlined, what it cuts away,
+ * shaded, or hatched in e-ink, which has no greys, and the line it's split along.
  */
 @Composable
 private fun Marks(preview: PreviewPage, divider: Float, modifier: Modifier = Modifier) {
-    val seal = MaterialTheme.colorScheme.primary
+    val colors = MaterialTheme.colorScheme
+    val eink = Washi.eink
+    val line = if (eink) colors.onSurface else colors.primary
     Canvas(modifier) {
         clipRect(left = size.width * divider) {
+            val keeps =
+                preview.keeps.map { keep ->
+                    Rect(
+                        keep.left * size.width,
+                        keep.top * size.height,
+                        keep.right * size.width,
+                        keep.bottom * size.height,
+                    )
+                }
             val cut =
                 Path().apply {
                     fillType = PathFillType.EvenOdd
                     addRect(Rect(Offset.Zero, size))
-                    for (keep in preview.keeps) {
-                        addRect(
-                            Rect(
-                                keep.left * size.width,
-                                keep.top * size.height,
-                                keep.right * size.width,
-                                keep.bottom * size.height,
-                            )
-                        )
-                    }
+                    keeps.forEach(::addRect)
                 }
-            drawPath(cut, Color.Black.copy(alpha = CUT_ALPHA))
+            if (eink) {
+                clipPath(cut) { hatch(colors.onSurface) }
+            } else {
+                drawPath(cut, colors.scrim.copy(alpha = CUT_ALPHA))
+            }
+            val stroke = 2.dp.toPx()
+            for (keep in keeps) {
+                drawRect(line, keep.topLeft, keep.size, style = Stroke(stroke))
+            }
             preview.gutter?.let { gutter ->
                 val x = gutter * size.width
                 drawLine(
-                    color = seal,
+                    color = line,
                     start = Offset(x, 0f),
                     end = Offset(x, size.height),
                     strokeWidth = 2.dp.toPx(),
@@ -258,6 +275,17 @@ private fun Marks(preview: PreviewPage, divider: Float, modifier: Modifier = Mod
                 )
             }
         }
+    }
+}
+
+/** Lines sloping across all of it, as a cut-away part is hatched in drawings. */
+private fun DrawScope.hatch(color: Color) {
+    val step = HATCH.toPx()
+    val stroke = 2.dp.toPx()
+    var x = -size.height
+    while (x < size.width) {
+        drawLine(color, Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = stroke)
+        x += step
     }
 }
 
@@ -309,7 +337,7 @@ private fun PageSwitcher(
     }
 }
 
-/** A 44 dp button with a hairline round it, to the page before or after. */
+/** A 48 dp button with a hairline round it, to the page before or after. */
 @Composable
 private fun Turn(
     icon: ImageVector,
@@ -330,11 +358,14 @@ private fun Turn(
     }
 }
 
-/** The handle's size, and the page buttons'. */
-private val HANDLE = 44.dp
+/** The handle's size, and the page buttons', as big as a finger needs. */
+private val HANDLE = 48.dp
 private const val HALF = 0.5f
 
 /** An A4 page's shape, for the page before it's drawn. */
 private const val A4 = 210f / 297f
-private const val CUT_ALPHA = 0.45f
+private const val CUT_ALPHA = 0.6f
 private const val DASH = 12f
+
+/** How far apart the lines hatching what the crop cuts away are, in e-ink. */
+private val HATCH = 10.dp

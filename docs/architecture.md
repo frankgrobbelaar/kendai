@@ -1523,11 +1523,13 @@ language data from its repository on GitHub when the user asks for a language, a
   the pages as the job will, one at a time, each drawn about 1,600 pixels long: a page left out as
   blank is dimmed and tagged Blank, a two-page scan with a blank half is tagged Half blank, and Put
   back keeps either whole. Clean up's button counts the pages the job will make, as far as it's
-  looked, and says while it's looking that the count may change. The preview draws any page kept about 1,600 pixels long, before and after,
-  either side of a divider dragged across it (a slider to TalkBack), with what the crop cuts away
-  dimmed and the line it splits along marked. What's chosen outlives Android closing kendai
-  behind it. Clean up starts the job and closes; the job counts pages, and its save sheet names a
-  new file as the original, with "(clean)" after it.
+  looked, and says while it's looking that the count may change. The preview draws any page kept
+  about 1,600 pixels long, before and after, either side of a divider dragged across it (a slider
+  to TalkBack). After is the page as it's saved, but uncut, so it lines up with before: paper
+  where the crop cuts it away, the box it keeps outlined and the rest shaded, or hatched in e-ink,
+  and the line it splits along marked. What's chosen outlives Android closing kendai behind it.
+  Clean up starts the job and closes; the job counts pages, and its save sheet names a new file as
+  the original, with "(clean)" after it.
 - **Writing** (`BookCleaner`) goes page by page, in the order chosen, each turned as chosen first.
   Pages are looked at about 1,600 pixels long to crop, split or leave out, as the screen looks at
   them, so the pages it said are left out are, and only those kept are drawn at full size. A page

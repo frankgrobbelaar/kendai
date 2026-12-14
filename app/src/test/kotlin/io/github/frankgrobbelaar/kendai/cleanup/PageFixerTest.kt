@@ -193,6 +193,11 @@ class PageFixerTest {
         assertEquals(1, preview.keeps.size)
         assertNull(preview.gutter)
         assertFalse(preview.blank)
+        // What the crop cuts away is paper, as it's saved without it, the black edge too.
+        val after = preview.after.planes.single()
+        val keep = preview.keeps.single().of(after.width, after.height)
+        assertEquals(WHITE, after[5, 400])
+        assertEquals(WHITE, after[(keep.left - 2).coerceAtLeast(0), 400])
     }
 
     @Test
