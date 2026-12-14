@@ -152,8 +152,9 @@ internal class TextLayers(private val document: PDDocument) {
  * corner of the page as it's shown, its y going down, as the picture's pixels do. Each word's
  * characters are stretched across it and up its line, from the line's bottom to its top, so they
  * cover it, and a space fills the gap to the next word, so a reader finds them apart; between
- * Chinese characters and Japanese kana, which are written without spaces, the word reaches the next
- * instead, so a reader doesn't put one there.
+ * Chinese characters and Japanese kana, which are written without spaces, each word, or character,
+ * ends where the next starts instead, so a reader doesn't put one there, and none overlaps the
+ * next.
  *
  * A line's size, which a reader says its characters are, is how tall most of the page's lines are,
  * unless it's much smaller or bigger, as a heading is: how tall a line's box is depends on which
@@ -186,10 +187,12 @@ internal fun layerOf(
                 val next = line.words.getOrNull(index + 1)
                 val spaced = next != null && isSpaced(word.text, next.text)
                 val left = word.box.left * scaleX
-                // A word with no space after it reaches the next, so a reader finds no gap there
-                // to put one in.
-                val reach = if (next == null || spaced) word.box.right else next.box.left
-                val right = maxOf(word.box.right, reach) * scaleX
+                // A word with no space after it ends where the next starts: reaching it, so a
+                // reader finds no gap there to put one in, and stopping there, so they don't
+                // overlap, as the box Tesseract finds round a Chinese or Japanese character can run
+                // over those after it.
+                val joined = next?.takeIf { !spaced && it.box.left > word.box.left }
+                val right = (joined?.box?.left ?: word.box.right) * scaleX
                 if (right > left && word.text.isNotEmpty()) {
                     show(
                         word.text,

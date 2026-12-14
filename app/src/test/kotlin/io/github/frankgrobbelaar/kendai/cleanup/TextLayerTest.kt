@@ -112,6 +112,40 @@ class TextLayerTest {
     }
 
     @Test
+    fun `a Chinese or Japanese word's characters each keep their own box, none over the next`() {
+        // 引き出しを as Tesseract gives it, a character at a time, each box starting where the
+        // last ends, but き's running over the three after it, as on a Japanese scan it did.
+        val line =
+            TextLine(
+                listOf(
+                    Word("引", PixelBox(10, 0, 30, 10)),
+                    Word("き", PixelBox(30, 0, 90, 10)),
+                    Word("出", PixelBox(44, 0, 64, 10)),
+                    Word("し", PixelBox(64, 0, 76, 10)),
+                    Word("を", PixelBox(76, 0, 90, 10)),
+                    Word("Kendai", PixelBox(100, 0, 160, 10)),
+                )
+            )
+        val page = PDPage(PDRectangle(200f, 100f))
+        PDDocument().use { document ->
+            document.addPage(page)
+            TextLayers(document)
+                .lay(page, PageText(listOf(line), 200, 100), UserBox(0f, 0f, 200f, 100f), 0)
+
+            val laid = textOn(page)
+            assertEquals(line.words.map { it.text }, laid.map { it.text })
+            // A point to a pixel: each from its own box's left, as wide as its box, but き, which
+            // stops where 出 starts.
+            val spans = listOf(10f to 30f, 30f to 44f, 44f to 64f, 64f to 76f, 76f to 90f)
+            for ((at, span) in spans.withIndex()) {
+                assertEquals(line.words[at].text, span.first, laid[at].box.left, CLOSE)
+                assertEquals(line.words[at].text, span.second, laid[at].box.right, CLOSE)
+            }
+            assertTrue(laid.zipWithNext().all { (a, b) -> a.box.right <= b.box.left + CLOSE })
+        }
+    }
+
+    @Test
     fun `Chinese and Japanese words are written without spaces, and Korean and mixed ones aren't`() {
         for (word in listOf("引き出し", "日本語、", "カー", "中文")) {
             assertTrue(word, isWrittenWithoutSpaces(word))
