@@ -804,8 +804,8 @@ second `FetchedBooks`), until the user frees its room.
   one waiter looks at their servers again once it's closed, however many looks they waited
   through.
 - **Details and covers** are read once per fingerprint: the EPUB package, FB2's description and
-  binary cover, a comic's `ComicInfo.xml` and first page in page order (in one pass through a RAR,
-  7z or tar), a PDF's title and author and its first page, drawn by PDFium, a Markdown document's
+  binary cover, a comic's `ComicInfo.xml` and first page in page order, or in a ZIP the page its
+  `ComicInfo.xml` marks as the front cover (in one pass through a RAR, 7z or tar), a PDF's title and author and its first page, drawn by PDFium, a Markdown document's
   front matter title or first heading, an HTML title and a text guide's first lines, falling back
   to the file name. A PDF title that only names the file it was made from ("Microsoft Word -
   report.docx") gives way to the file's name. Kindle EXTH records come with their reader. Covers
@@ -1723,6 +1723,36 @@ language data from its repository on GitHub when the user asks for a language, a
   a font of its own, as PDF objects, and tests read it back with PDFBox's parsers, as its text
   stripper needs the glyph lists. JPEG 2000 pictures would need jp2-android, which isn't there
   either; PDFBox decodes a PDF's pictures only for Shrink, and only those Android can't.
+- **Details** (`DetailsWriter`): a book's title, author, series and cover, only those changed,
+  written into its file as its format has them, for the formats with a sound place for them; the
+  rest of the file stays as it was. XML is changed through `XmlText`, which reads XML as its own
+  text, a token at a time, so what's written back keeps its quotes, entities, spacing and order,
+  and a new element is set in as its neighbours are.
+  - An EPUB (`EpubDetailsWriter`) keeps every file as it's stored, byte for byte, copied raw with
+    the Apache Commons Compress that Readium carries (`ZipRewrite`), its `mimetype` first and
+    stored, as OCF asks. Only its package document is written again: `dc:title` and the first
+    `dc:creator`, each without the old name to sort by or in another script; the series, as EPUB
+    3's collection of type series with its group position, and as Calibre's `calibre:series` and
+    `calibre:series_index` metas, which EPUB 2 books use and an EPUB 3 that has them keeps in step;
+    a cover, a new manifest item beside the package document, EPUB 3's only `cover-image`, which
+    EPUB 2's `cover` meta names too; and an EPUB 3's `dcterms:modified`. A ZIP whose names aren't
+    UTF-8, or that's encrypted, can't be copied raw, so it isn't written.
+  - An FB2 (`Fb2DetailsWriter`) is read and written a token at a time, in UTF-8 whatever it was
+    in, its declaration saying so, so its text stays character for character; only its
+    title-info changes: the book title, the first author's name (its last word the last name and
+    the rest the first), the first sequence's name and number, a whole number as FB2's schema has
+    it, and a coverpage showing a new binary, put after the others, the old one kept.
+  - A CBZ (`CbzDetailsWriter`) keeps every file but its ComicInfo.xml byte for byte, as an EPUB
+    does; ComicInfo.xml, made if there isn't one, gets Title, Series, Number and Writer, each where
+    the schema's order puts it, and keeps what else it says. A comic's cover is one of its pages,
+    marked `FrontCover` in its list of pages, as the schema has it, rather than moved: its pages
+    stay as they are, and a reader that doesn't read the mark shows the first, as it did. Kendai
+    reads the mark in a ZIP's comic (`ComicDetails`).
+  - A PDF (`PdfDetailsWriter`) gets its title and author in its document information and in its
+    XMP, if it has any, as `dc:title` and `dc:creator`; it has no place for a series or a cover.
+    They're added to its end as an update, PDFBox's incremental save, so every byte it had stays;
+    one protected from changes by a password is saved whole without it, as the rest of Clean up
+    saves it.
 
 The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
 EPUB, described with the formats above. EPUB to AZW3, writing KF8, the newer Kindle format, is on

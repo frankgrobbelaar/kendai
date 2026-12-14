@@ -1,0 +1,130 @@
+package io.github.frankgrobbelaar.kendai.cleanup
+
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import java.io.File
+import java.util.zip.CRC32
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/**
+ * The details Clean up writes into a book's file, as the user changed them: each that's null stays
+ * as the file has it.
+ */
+@Serializable
+data class NewDetails(
+    val title: String? = null,
+    val author: String? = null,
+    val series: NewSeries? = null,
+    val cover: NewCover? = null,
+) {
+    /** Whether it changes nothing. */
+    val none: Boolean
+        get() = title == null && author == null && series == null && cover == null
+}
+
+/**
+ * A book's series by its [name], none if that's blank, and the book's [number] in it, such as "2"
+ * or "2.5", if it has one.
+ */
+@Serializable data class NewSeries(val name: String, val number: String? = null)
+
+/** A book's new cover. */
+@Serializable
+sealed interface NewCover {
+    /** One of a comic's own pages, by its [index] among them, from 0, which stays where it is. */
+    @Serializable @SerialName("page") data class Page(val index: Int) : NewCover
+
+    /** A picture from the device, a JPEG or a PNG, kept in [file] until the job's done. */
+    @Serializable @SerialName("picture") data class Picture(val file: String) : NewCover
+}
+
+/** Where a book's new cover comes from: one of its pages, or a picture from the device. */
+enum class CoverSource {
+    Page,
+    Picture,
+}
+
+/**
+ * The details a book's format has a sound place for in its file, so Clean up offers only those:
+ * every format's title and author; a series in EPUB, FB2 and a comic's ComicInfo.xml, numbered in
+ * whole numbers in FB2, as its schema has them; and a [cover], a picture from the device for EPUB
+ * and FB2, or one of a comic's pages. A PDF has no place for a series or a cover.
+ */
+data class DetailsOffer(
+    val series: Boolean,
+    val cover: CoverSource?,
+    val wholeNumbers: Boolean = false,
+) {
+    companion object {
+        /** What a book in [format] can have written into it, or null for nothing. */
+        fun of(format: BookFormat?): DetailsOffer? =
+            when (format) {
+                BookFormat.Epub -> DetailsOffer(series = true, cover = CoverSource.Picture)
+                BookFormat.Fb2 ->
+                    DetailsOffer(series = true, cover = CoverSource.Picture, wholeNumbers = true)
+                BookFormat.Cbz -> DetailsOffer(series = true, cover = CoverSource.Page)
+                BookFormat.Pdf -> DetailsOffer(series = false, cover = null)
+                // A CBR, CB7 or CBT can't be written as it is, only converted to a CBZ, and a
+                // Kindle book or a document has no details of its own kendai can write.
+                else -> null
+            }
+    }
+}
+
+/** A picture to be a book's cover: its [bytes], a JPEG or a PNG, written as they are. */
+internal class CoverPicture(val bytes: ByteArray) {
+    /** Whether it's a PNG; otherwise it's a JPEG. */
+    val png: Boolean = isPng(bytes)
+
+    val mediaType: String
+        get() = if (png) "image/png" else "image/jpeg"
+
+    val extension: String
+        get() = if (png) "png" else "jpg"
+
+    /** A name for it no other file's likely to have, from its bytes: `kendai-cover-1a2b3c4d`. */
+    val name: String
+        get() = "kendai-cover-%08x".format(CRC32().apply { update(bytes) }.value)
+
+    companion object {
+        /** The picture [cover] is, if it's one, read from its file. */
+        fun of(cover: NewCover?): CoverPicture? =
+            (cover as? NewCover.Picture)?.let { CoverPicture(File(it.file).readBytes()) }
+
+        /** Whether [bytes] are a PNG's, by its signature. */
+        fun isPng(bytes: ByteArray): Boolean =
+            bytes.size >= PNG.size && PNG.indices.all { bytes[it] == PNG[it] }
+
+        /** Whether [bytes] are a JPEG's, by its first marker. */
+        fun isJpeg(bytes: ByteArray): Boolean =
+            bytes.size >= JPEG.size && JPEG.indices.all { bytes[it] == JPEG[it] }
+
+        private val PNG = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        private val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
+    }
+}
+
+/** Writes a book's details into its file, each format its own way. */
+internal object DetailsWriter {
+    /**
+     * Writes [details] into [source], a book in [format], as a new book at [to], with any scratch
+     * files in [scratch], telling [progress] how far it's got.
+     */
+    fun write(
+        source: File,
+        format: BookFormat,
+        details: NewDetails,
+        to: File,
+        scratch: File,
+        progress: (Float) -> Unit = {},
+    ) {
+        check(!details.none) { "Nothing to write into ${source.name}" }
+        when (format) {
+            BookFormat.Epub -> EpubDetailsWriter.write(source, details, to, progress = progress)
+            BookFormat.Fb2 -> Fb2DetailsWriter.write(source, details, to, progress)
+            BookFormat.Cbz -> CbzDetailsWriter.write(source, details, to, progress)
+            BookFormat.Pdf -> PdfDetailsWriter.write(source, details, to, scratch)
+            else -> error("Kendai can't write details into a ${format.label}")
+        }
+    }
+}

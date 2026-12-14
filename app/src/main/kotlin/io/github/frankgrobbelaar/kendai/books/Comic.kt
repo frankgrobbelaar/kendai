@@ -112,6 +112,28 @@ internal fun comicInfoOf(xml: String): Map<String, String> {
 
 private const val FIELD_DEPTH = 2
 
+/**
+ * The page ComicInfo.xml's list of pages, in [xml], marks as the comic's front cover, counting from
+ * 0 in page order, if it marks one.
+ */
+internal fun comicFrontCoverOf(xml: String): Int? {
+    try {
+        val parser = bookXmlParser().apply { setInput(StringReader(xml)) }
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType != XmlPullParser.START_TAG || parser.name != "Page") continue
+            val types = parser.getAttributeValue(null, "Type").orEmpty().split(SPACES)
+            if ("FrontCover" in types) {
+                return parser.getAttributeValue(null, "Image")?.trim()?.toIntOrNull()
+            }
+        }
+    } catch (_: XmlPullParserException) {
+        // A comic whose ComicInfo.xml is broken has its first page as its cover.
+    } catch (_: IOException) {
+        // Likewise.
+    }
+    return null
+}
+
 /** A comic's title from its ComicInfo.xml's [fields]: its Title, or else its series and number. */
 internal fun comicTitleOf(fields: Map<String, String>): String? =
     fields["Title"]?.takeIf { it.isNotBlank() }
@@ -124,6 +146,9 @@ internal fun comicTitleOf(fields: Map<String, String>): String? =
 internal const val MAX_PICTURE_BYTES = 64 * 1024 * 1024
 
 private const val COMIC_INFO = "ComicInfo.xml"
+
+/** What separates a page's types in ComicInfo.xml, as a list of them. */
+private val SPACES = Regex("\\s+")
 private val PICTURES = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "heic", "heif")
 
 /** Decoding a comic's pictures to the size they're shown at. */

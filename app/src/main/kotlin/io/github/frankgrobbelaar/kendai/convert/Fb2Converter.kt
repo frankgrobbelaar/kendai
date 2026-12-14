@@ -642,7 +642,7 @@ private class Fb2Xhtml(
 }
 
 /** Counts the bytes read through it, telling [onRead] the total now and then. */
-private class CountingStream(private val input: InputStream, private val onRead: (Long) -> Unit) :
+internal class CountingStream(private val input: InputStream, private val onRead: (Long) -> Unit) :
     InputStream() {
     private var count = 0L
     private var told = 0L

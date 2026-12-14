@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.library
 
 import io.github.frankgrobbelaar.kendai.books.Container
 import io.github.frankgrobbelaar.kendai.books.Libarchive
+import io.github.frankgrobbelaar.kendai.books.comicFrontCoverOf
 import io.github.frankgrobbelaar.kendai.books.comicInfoOf
 import io.github.frankgrobbelaar.kendai.books.comicPagesOf
 import io.github.frankgrobbelaar.kendai.books.comicTitleOf
@@ -13,9 +14,9 @@ import java.io.IOException
 import java.util.zip.ZipException
 
 /**
- * A comic's details, from its `ComicInfo.xml` if it has one, and its first page as the cover,
- * whatever its archive: a ZIP is read where it needs to be, and RAR, 7z and tar archives, which can
- * only be read front to back, are gone through once.
+ * A comic's details, from its `ComicInfo.xml` if it has one, and its first page as the cover, or
+ * the page it marks as its front cover in a ZIP, whatever its archive: a ZIP is read where it needs
+ * to be, and RAR, 7z and tar archives, which can only be read front to back, are gone through once.
  */
 internal object ComicDetails {
     fun read(source: Source, fallback: Details): Found =
@@ -38,9 +39,12 @@ internal object ComicDetails {
             null -> Found(fallback)
         }
 
+    /** A ZIP's comic, its cover the page ComicInfo.xml marks as its front cover, or its first. */
     private fun fromZip(zip: Zip, fallback: Details): Found {
         val info = zip.names.find(::isComicInfo)?.let(zip::bytesOf)
-        val cover = comicPagesOf(zip.names).firstOrNull()?.let(zip::coverOf)
+        val pages = comicPagesOf(zip.names)
+        val front = info?.let { comicFrontCoverOf(it.toString(Charsets.UTF_8)) }
+        val cover = (front?.let(pages::getOrNull) ?: pages.firstOrNull())?.let(zip::coverOf)
         return Found(detailsOf(info, fallback), cover)
     }
 
