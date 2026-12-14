@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.22.0 - 2026-12-14
+
 Organise: groups, and Continue reading on Home.
 
 - Groups, your own shelves: make them anywhere, inside one another as deep as you like, from the

@@ -21,7 +21,7 @@ lands on `main`:
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | Done: FB2, in 0.2.0; the text-guide reader, in 0.10.0; Markdown and HTML, in 0.11.0 |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | Done: adding, editing and removing SMB and SFTP servers in Settings, their books and folders in the library, and opening their books, in 0.15.0; then keeping books offline, and a server out of reach saying why, in 0.16.0 |
-| 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | In progress: groups, and Home's Continue reading, pinned groups and See all, built, for the next release |
+| 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | In progress: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0 |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
@@ -155,15 +155,14 @@ step follow the form and the pages grid.
 
 Organise comes in slices, each released on its own:
 
-1. **Groups, and Home's Continue reading.** Built, for the next release: groups made anywhere and
-   inside one another, as deep as you like, from the Groups view; books from the device or a server
-   put in them, moved between them and taken out, from the actions sheet and the selecting bar,
-   their files never moving; a group pinned to Home, renamed, moved or deleted, which asks once
-   whether the groups inside it go too and never deletes a book; a book saved by Clean up or a
-   conversion kept in its original's groups; and Home's Continue reading, with how far through
-   each book is, then the pinned groups, then Recently added, both lists with See all. The groups
-   are Room's version 8, migrated to from 0.21.0's; see
-   [architecture.md](architecture.md#the-library).
+1. **Groups, and Home's Continue reading.** Done in 0.22.0: groups made anywhere and inside one
+   another, as deep as you like, from the Groups view; books from the device or a server put in
+   them, moved between them and taken out, from the actions sheet and the selecting bar, their files
+   never moving; a group pinned to Home, renamed, moved or deleted, which asks once whether the
+   groups inside it go too and never deletes a book; a book saved by Clean up or a conversion kept
+   in its original's groups; and Home's Continue reading, with how far through each book is, then
+   the pinned groups, then Recently added, both lists with See all. The groups are Room's version 8,
+   migrated to from 0.21.0's; see [architecture.md](architecture.md#the-library).
 2. **Statuses and favourites, and hiding:** new, reading and finished, set by reading or by hand;
    favourites; and hiding books or whole folders, with the hidden ones in Settings › Library
    folders.
