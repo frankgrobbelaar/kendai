@@ -32,6 +32,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -79,6 +80,13 @@ class CleanUpViewModelTest {
     /** The screens made, whose looking through their pages stops with each test. */
     private val screens = mutableListOf<CleanUpViewModel>()
 
+    /**
+     * Where the screens read files and fix pages: on the test's own scheduler, so none of it
+     * carries on after a test on another thread, to come back to the main thread while the next
+     * test swaps it.
+     */
+    private val background = StandardTestDispatcher(main.dispatcher.scheduler)
+
     @After
     fun stop() {
         screens.forEach { it.viewModelScope.cancel() }
@@ -97,6 +105,8 @@ class CleanUpViewModelTest {
                 chosenRightToLeft = { rightToLeft },
                 appScope = scope,
                 saved = saved,
+                io = background,
+                compute = background,
             )
             .also(screens::add)
 
@@ -281,6 +291,8 @@ class CleanUpViewModelTest {
                     chosenRightToLeft = { null },
                     appScope = scope,
                     saved = SavedStateHandle(),
+                    io = background,
+                    compute = background,
                 )
             }
         }
@@ -329,13 +341,16 @@ class CleanUpViewModelTest {
     fun `a book that can't be opened says why`() = runTest {
         val locked =
             CleanUpViewModel(
-                book,
-                jobs,
-                openPages = { _, _ -> throw ConvertException(ConvertFailure.Password) },
-                chosenRightToLeft = { null },
-                appScope = scope,
-                saved = SavedStateHandle(),
-            )
+                    book,
+                    jobs,
+                    openPages = { _, _ -> throw ConvertException(ConvertFailure.Password) },
+                    chosenRightToLeft = { null },
+                    appScope = scope,
+                    saved = SavedStateHandle(),
+                    io = background,
+                    compute = background,
+                )
+                .also(screens::add)
 
         assertEquals(ConvertFailure.Password, locked.state.first { it.failure != null }.failure)
     }

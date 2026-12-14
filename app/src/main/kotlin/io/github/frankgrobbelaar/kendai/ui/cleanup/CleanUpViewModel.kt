@@ -43,6 +43,7 @@ import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -209,7 +210,8 @@ internal class CleanUpActions(
  * [jobs]. The book's pages come from [openPages], drawn one at a time, and are let go of in
  * [appScope] once the screen's gone. It's read right to left if [chosenRightToLeft] says the reader
  * was set so for it, or if it says nothing and the book says so. What's chosen outlives Android
- * closing kendai behind it.
+ * closing kendai behind it. The book's file is read on [io], and its pages are looked at and fixed
+ * on [compute].
  */
 internal class CleanUpViewModel(
     private val book: CleanUpBook,
@@ -218,6 +220,8 @@ internal class CleanUpViewModel(
     private val chosenRightToLeft: suspend () -> Boolean?,
     private val appScope: CoroutineScope,
     private val saved: SavedStateHandle,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val file = File(book.path)
     private val format = BookFormat.of(book.path)
@@ -268,7 +272,7 @@ internal class CleanUpViewModel(
         val rightToLeft = chosenRightToLeft() ?: pages.rightToLeft
         val text = (pages as? PdfPages)?.hasText() == true
         val protected = (pages as? PdfPages)?.protectedFromChanges() == true
-        val (size, folder) = withContext(Dispatchers.IO) { file.length() to file.parentFile?.name }
+        val (size, folder) = withContext(io) { file.length() to file.parentFile?.name }
         val restored = restore(pages.count)
         _state.update {
             it.copy(
@@ -343,7 +347,7 @@ internal class CleanUpViewModel(
         try {
             val small = drawing.withLock { pages.draw(choice.page, LOOK_SIDE) }
             fixing.withLock {
-                withContext(Dispatchers.Default) {
+                withContext(compute) {
                     val picture = small.picture.turned(choice.turns)
                     val plans = PageFixer(fixes).look(picture, small.dpi, rightToLeft)
                     PageLook(choice.turns, plans.size, plans.count { it.blank })
@@ -480,7 +484,7 @@ internal class CleanUpViewModel(
     ): PreviewPage {
         val page = drawnFor(choice)
         return fixing.withLock {
-            withContext(Dispatchers.Default) {
+            withContext(compute) {
                 val before = page.picture.turned(choice.turns)
                 val fixed = PageFixer(fixes).preview(before, page.dpi, rightToLeft)
                 PreviewPage(

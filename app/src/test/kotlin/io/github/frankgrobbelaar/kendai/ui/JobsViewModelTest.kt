@@ -28,7 +28,6 @@ import io.github.frankgrobbelaar.kendai.ui.jobs.sectionsOf
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -56,7 +55,13 @@ class JobsViewModelTest {
     @get:Rule val temporary = TemporaryFolder()
 
     private val books by lazy { temporary.newFolder("Books") }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * Where the jobs run, on the test's own scheduler: on another thread, a save could finish after
+     * the test, telling the screen while the next test swaps the main thread.
+     */
+    private val background = StandardTestDispatcher(main.dispatcher.scheduler)
+    private val scope = CoroutineScope(SupervisorJob() + background)
     private val resources = RuntimeEnvironment.getApplication().resources
     private val offline by lazy {
         FetchedBooks(temporary.newFolder("offline"), DeviceFileSystem(), allocate = { _, _ -> })
@@ -85,6 +90,7 @@ class JobsViewModelTest {
                     to.writeText("Cleaned up")
                     cleanup.pages.map { Piece(it.page) }
                 },
+            io = background,
         )
 
     /** A job for [books] converted, waiting to be saved. */
