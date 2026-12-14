@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.failureOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -18,35 +19,51 @@ import kotlinx.coroutines.withContext
 fun interface Cleaner {
     /**
      * Cleans up [source], a book in [format], as [cleanup] says, writing the new book to [to]: the
-     * pages it made, each from one of the original's. Tells [progress] how far it's got, from 0 to
-     * 1. Throws a [ConvertException] saying why it couldn't, and stops when it's cancelled.
+     * pages it made, each from one of the original's. Tells [progress] how far it's got. Throws a
+     * [ConvertException] saying why it couldn't, and stops when it's cancelled.
      */
     suspend fun clean(
         source: File,
         format: BookFormat,
         cleanup: Cleanup,
         to: File,
-        progress: (Float) -> Unit,
+        progress: (CleanProgress) -> Unit,
     ): List<Piece>
 }
+
+/**
+ * How far cleaning up a book has got: how much is [done], from 0 to 1, and while its text is being
+ * recognised, the page it's [reading].
+ */
+data class CleanProgress(val done: Float, val reading: Reading? = null)
+
+/** Recognising the text on [page], counting from 1, of [pages]. */
+data class Reading(val page: Int, val pages: Int)
 
 /**
  * Cleans up PDFs and comics, page by page, with what it needs meanwhile in a scratch folder beside
  * the new book. A PDF whose pages aren't drawn again keeps them as they are ([PdfRearranger]);
  * otherwise each page is drawn, fixed and written into a new PDF ([PdfPagesWriter]). A comic is
  * zipped again as a CBZ, each page nothing changes keeping its own picture. Books are opened with
- * [open], given the book, its format and the scratch folder.
+ * [open], given the book, its format and the scratch folder, and their text is read, if it's to be,
+ * by what [recogniser] opens for the languages it's in.
  */
 class BookCleaner
 internal constructor(
     private val mostPixels: Int = MOST_PIXELS,
+    private val recogniser: (List<String>) -> TextRecogniser = NO_RECOGNISER,
     private val open: suspend (File, BookFormat, File) -> PageSource,
 ) : Cleaner {
-    /** Drawing pages and pictures with no more than [mostPixels] each, as [mostPixelsFor] says. */
+    /**
+     * Drawing pages and pictures with no more than [mostPixels] each, as [mostPixelsFor] says, and
+     * reading text with what [recogniser] opens.
+     */
     constructor(
-        mostPixels: Int = MOST_PIXELS
+        mostPixels: Int = MOST_PIXELS,
+        recogniser: (List<String>) -> TextRecogniser = NO_RECOGNISER,
     ) : this(
         mostPixels,
+        recogniser,
         { file, format, scratch -> PageSource.open(file, format, scratch, mostPixels) },
     )
 
@@ -55,7 +72,7 @@ internal constructor(
         format: BookFormat,
         cleanup: Cleanup,
         to: File,
-        progress: (Float) -> Unit,
+        progress: (CleanProgress) -> Unit,
     ): List<Piece> =
         withContext(Dispatchers.IO) {
             val scratch =
@@ -84,13 +101,22 @@ internal constructor(
         cleanup: Cleanup,
         to: File,
         scratch: File,
-        progress: (Float) -> Unit,
+        progress: (CleanProgress) -> Unit,
     ): List<Piece> {
         val failure =
             try {
                 val pages = open(source, format, scratch)
                 try {
-                    return cleanPages(source, pages, cleanup, to, scratch, mostPixels, progress)
+                    return cleanPages(
+                        source,
+                        pages,
+                        cleanup,
+                        to,
+                        scratch,
+                        mostPixels,
+                        recogniser,
+                        progress,
+                    )
                 } finally {
                     withContext(NonCancellable) { pages.close() }
                 }
@@ -113,8 +139,9 @@ internal constructor(
 
 /**
  * Cleans up [source], whose [pages] are open, as [cleanup] says, into [to], with scratch files in
- * [scratch], and pictures shrunk in place decoded with no more than [mostPixels]: the pages it
- * made. Tells [progress] how far it's got.
+ * [scratch], pictures shrunk in place decoded with no more than [mostPixels], and text read by what
+ * [recogniser] opens, which is closed once it's done or stopped: the pages it made. Tells
+ * [progress] how far it's got.
  */
 internal suspend fun cleanPages(
     source: File,
@@ -123,14 +150,16 @@ internal suspend fun cleanPages(
     to: File,
     scratch: File,
     mostPixels: Int = MOST_PIXELS,
-    progress: (Float) -> Unit,
+    recogniser: (List<String>) -> TextRecogniser = NO_RECOGNISER,
+    progress: (CleanProgress) -> Unit,
 ): List<Piece> {
-    val work = Work(cleanup, to, scratch, mostPixels, progress)
     val made =
-        when (pages) {
-            is PdfPages -> work.pdf(source, pages)
-            is ComicPageSource -> work.comic(pages)
-            else -> error("Clean up can't read $source")
+        Work(cleanup, to, scratch, mostPixels, recogniser, progress).use { work ->
+            when (pages) {
+                is PdfPages -> work.pdf(source, pages)
+                is ComicPageSource -> work.comic(pages)
+                else -> error("Clean up can't read $source")
+            }
         }
     // Shrinking all it did, it offers nothing that isn't smaller.
     if (shrinksAlone(cleanup, pages.count, made) && to.length() >= source.length()) {
@@ -141,36 +170,42 @@ internal suspend fun cleanPages(
 
 /**
  * Whether Shrink is all that changed a book of [count] pages into [made], whatever else was chosen:
- * nothing else drew its pages again, and every page is kept, whole and in its place.
+ * nothing else drew its pages again or read their text, and every page is kept, whole and in its
+ * place.
  */
 private fun shrinksAlone(cleanup: Cleanup, count: Int, made: List<Piece>): Boolean =
     cleanup.fixes.shrink &&
         !cleanup.fixes.redraws &&
+        !cleanup.fixes.recognise &&
         made.size == count &&
         made.withIndex().all { (i, piece) ->
             piece.page == i && piece.half == null && piece.cut.whole
         }
 
-/** Cleaning up one book as [cleanup] says, into [to]. */
+/**
+ * Cleaning up one book as [cleanup] says, into [to], its text read, if it's to be, by what
+ * [recogniser] opens the first time it's needed, until this is closed.
+ */
 private class Work(
     val cleanup: Cleanup,
     val to: File,
     val scratch: File,
     val mostPixels: Int,
-    val progress: (Float) -> Unit,
-) {
+    val recogniser: (List<String>) -> TextRecogniser,
+    val progress: (CleanProgress) -> Unit,
+) : Closeable {
     private val fixes = cleanup.fixes
     private val fixer = PageFixer(fixes)
+    private var reader: TextRecogniser? = null
 
     /** Whether pages are looked at before they're kept: to straighten, crop, split or leave out. */
     private val looks = fixes.straighten || fixes.crop || fixes.split || fixes.dropBlank
 
     suspend fun pdf(file: File, pdf: PdfPages): List<Piece> {
         if (!fixes.redraws) {
-            // Shrinking pictures takes what looking at the pages leaves of the progress: all of it
-            // if they aren't looked at, half if they are.
-            val looking = if (!fixes.shrink) 1f else if (looks) LOOKING_SHARE else 0f
-            val kept = keptPages(pdf, looking)
+            val shares = Shares.of(fixes, looks)
+            val kept = keptPages(pdf, shares.looking)
+            val read = if (fixes.recognise) readsKept(pdf, kept.size, shares) else null
             PdfRearranger.rearrange(
                 file,
                 kept.map { it.first },
@@ -178,16 +213,27 @@ private class Work(
                 scratch,
                 fixes.shrink,
                 mostPixels,
+                text = { index, page -> read?.invoke(index, page) },
             ) {
-                progress(looking + (1 - looking) * it)
+                progress(CleanProgress(1 - shares.shrinking + shares.shrinking * it))
             }
             return kept.map { it.second }
         }
         val made = mutableListOf<Piece>()
         PdfPagesWriter(scratch, shrunk = fixes.shrink).use { writer ->
-            eachPage { planned ->
-                for (piece in cleaned(pdf, planned, plansFor(pdf, planned))) {
-                    writer.add(piece.cleaned, piece.dpi)
+            eachPage(reads = fixes.recognise) { index, planned ->
+                val pieces = cleaned(pdf, planned, plansFor(pdf, planned))
+                pieces.forEachIndexed { at, piece ->
+                    val text =
+                        if (!fixes.recognise) null
+                        else
+                            textOf(piece.cleaned.picture, piece.dpi) { read ->
+                                // Drawing the page takes the first of its progress, and reading
+                                // its pieces, one after the other, the rest.
+                                val page = READ_FROM + (1 - READ_FROM) * (at + read) / pieces.size
+                                progress(reading((index + page) / cleanup.pages.size, index))
+                            }
+                    writer.add(piece.cleaned, piece.dpi, text)
                     made += piece.piece
                 }
             }
@@ -201,12 +247,67 @@ private class Work(
     }
 
     /**
+     * Reads the text on each of [count] pages of [pdf] kept as they are, by its index among them,
+     * as it's shown, turned but whole, drawn at no more than 300 dpi, in the progress [shares] give
+     * reading. A page's halves, one after the other, are read once.
+     */
+    private fun readsKept(
+        pdf: PdfPages,
+        count: Int,
+        shares: Shares,
+    ): suspend (Int, KeptPage) -> PageText {
+        var last: Pair<Pair<Int, Int>, PageText>? = null
+        return { index, kept ->
+            val tell = { read: Float ->
+                val done = shares.looking + shares.reading * (index + read) / count
+                progress(CleanProgress(done, Reading(index + 1, count)))
+            }
+            tell(0f)
+            val page = kept.page to kept.turns
+            val text =
+                last?.takeIf { it.first == page }?.second
+                    ?: pdf.draw(kept.page, shrunk = true).let {
+                        textOf(it.picture.turned(kept.turns), it.dpi, tell)
+                    }
+            last = page to text
+            tell(1f)
+            text
+        }
+    }
+
+    /**
+     * The text in [picture], drawn at [dpi], as the recogniser reads it, telling [progress] how far
+     * it's got through it. A picture of 600 dpi or more is read shrunk by a whole factor, to at
+     * least 300 dpi but less than twice that, as more is slower and no better.
+     */
+    private suspend fun textOf(picture: Picture, dpi: Float, progress: (Float) -> Unit): PageText {
+        val factor = (dpi / READING_DPI).toInt().coerceAtLeast(1)
+        val grey = picture.luminance().let { if (factor > 1) it.shrunk(factor) else it }
+        val engine = reader ?: recogniser(cleanup.languages).also { reader = it }
+        val lines = engine.read(grey, dpi / factor, progress)
+        return PageText(
+            if (factor == 1) lines else lines.map { it.times(factor) },
+            picture.width,
+            picture.height,
+        )
+    }
+
+    /** Progress [done] of the way, reading the text on the page at [index] of those planned. */
+    private fun reading(done: Float, index: Int) =
+        CleanProgress(done, Reading(index + 1, cleanup.pages.size))
+
+    override fun close() {
+        reader?.close()
+        reader = null
+    }
+
+    /**
      * Each of [pdf]'s pages looked at small, to crop, split or leave out, as it will be kept, and
      * the page each becomes. Looking at them all takes [share] of the progress.
      */
     private suspend fun keptPages(pdf: PdfPages, share: Float): List<Pair<KeptPage, Piece>> {
         val kept = mutableListOf<Pair<KeptPage, Piece>>()
-        eachPage(share) { planned ->
+        eachPage(share) { _, planned ->
             for (plan in plansFor(pdf, planned)) {
                 kept +=
                     KeptPage(planned.page, planned.turns, plan.keep.within(plan.part)) to
@@ -221,7 +322,7 @@ private class Work(
         val made = mutableListOf<Piece>()
         val digits = maxOf(LEAST_DIGITS, (cleanup.pages.size * 2).toString().length)
         CbzWriter(to, digits).use { cbz ->
-            eachPage { planned ->
+            eachPage { _, planned ->
                 for ((piece, picture) in comicPages(comic, planned)) {
                     cbz.add(picture.first, picture.second)
                     made += piece
@@ -308,12 +409,23 @@ private class Work(
         return DrawnPage(drawn.picture.turned(planned.turns), drawn.dpi)
     }
 
-    /** Does [action] with each page in turn, saying how far it's got, until it's cancelled. */
-    private suspend fun eachPage(share: Float = 1f, action: suspend (PlannedPage) -> Unit) {
+    /**
+     * Does [action] with each page in turn, by its index among those planned, saying how far it's
+     * got, until it's cancelled. If it [reads] their text too, it says which page it's reading from
+     * the moment it starts on one.
+     */
+    private suspend fun eachPage(
+        share: Float = 1f,
+        reads: Boolean = false,
+        action: suspend (index: Int, planned: PlannedPage) -> Unit,
+    ) {
+        val count = cleanup.pages.size
         cleanup.pages.forEachIndexed { i, planned ->
             currentCoroutineContext().ensureActive()
-            action(planned)
-            progress(share * (i + 1f) / cleanup.pages.size)
+            if (reads) progress(reading(share * i / count, i))
+            action(i, planned)
+            val done = share * (i + 1f) / count
+            progress(if (reads) reading(done, i) else CleanProgress(done))
         }
     }
 
@@ -350,6 +462,50 @@ private class Work(
 /** A [piece] of a page, [cleaned] up, drawn at [dpi]. */
 private class CleanedPiece(val piece: Piece, val cleaned: Cleaned, val dpi: Float)
 
+/**
+ * The shares of the progress of a PDF whose pages are kept as they are: [looking] at its pages,
+ * [reading] their text, and [shrinking] their pictures, in that order.
+ */
+private class Shares(val looking: Float, val reading: Float, val shrinking: Float) {
+    companion object {
+        /** The shares for [fixes], looking at the pages if it [looks]. */
+        fun of(fixes: Fixes, looks: Boolean): Shares {
+            if (fixes.recognise) {
+                // Reading a page's text takes far longer than looking at it or shrinking it.
+                val looking = if (looks) READING_LOOK_SHARE else 0f
+                val shrinking = if (fixes.shrink) READING_SHRINK_SHARE else 0f
+                return Shares(looking, 1 - looking - shrinking, shrinking)
+            }
+            // Shrinking pictures takes what looking at the pages leaves of the progress: all of it
+            // if they aren't looked at, half if they are.
+            val looking = if (!fixes.shrink) 1f else if (looks) LOOKING_SHARE else 0f
+            return Shares(looking, 0f, 1 - looking)
+        }
+    }
+}
+
+/** These words' boxes, read on a picture shrunk by [factor], on the picture as it was. */
+private fun TextLine.times(factor: Int) =
+    TextLine(
+        words.map { word ->
+            val box = word.box
+            word.copy(
+                box =
+                    PixelBox(
+                        box.left * factor,
+                        box.top * factor,
+                        box.right * factor,
+                        box.bottom * factor,
+                    )
+            )
+        }
+    )
+
+/** No engine to read text with: asked for one, it says the language isn't there. */
+private val NO_RECOGNISER: (List<String>) -> TextRecogniser = {
+    throw ConvertException(ConvertFailure.NoLanguage)
+}
+
 private const val SCRATCH = "scratch"
 
 /** The longest side of a page drawn only to be looked at, in pixels, here and on the screen. */
@@ -361,6 +517,16 @@ internal const val LOOK_SIDE = 1600
  * for each.
  */
 private const val LOOKING_SHARE = 0.5f
+
+/** The shares of looking at the pages and shrinking their pictures while their text is read. */
+private const val READING_LOOK_SHARE = 0.05f
+private const val READING_SHRINK_SHARE = 0.1f
+
+/** How far through a page drawn again it is when its text starts to be read. */
+private const val READ_FROM = 0.2f
+
+/** The most a page is read at: Tesseract reads 300 dpi as well as any more, and sooner. */
+private const val READING_DPI = 300f
 private const val LEAST_DIGITS = 4
 private const val JPEG_QUALITY = 90
 private const val PNG_QUALITY = 100

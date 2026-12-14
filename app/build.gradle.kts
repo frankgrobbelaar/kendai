@@ -68,8 +68,9 @@ android {
         // a fixed-layout book's text in either, if the book doesn't bring the font, shows in
         // Android's own. Its older reader's comic player, OpenDyslexic (a font kendai doesn't
         // offer) and its scripts' source maps go too. So do PDFBox's fonts, character maps and
-        // glyph lists, 4.6 MB that only reading or writing a PDF's text needs: Clean up writes
-        // pictures of pages, or moves pages as they are. The rest is the default.
+        // glyph lists, 4.6 MB that only reading a PDF's text, or writing it in PDFBox's fonts,
+        // needs: Clean up writes pictures of pages, or moves pages as they are, and lays text over
+        // them in a font of its own. The rest is the default.
         ignoreAssetsPattern =
             "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:" +
                 "<dir>android-fonts-patch:<dir>divina:<file>OpenDyslexic-*:<file>*.map:" +

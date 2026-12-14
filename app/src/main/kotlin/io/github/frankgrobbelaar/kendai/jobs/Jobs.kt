@@ -370,8 +370,8 @@ class Jobs(
         val format = BookFormat.of(book.path) ?: into
         return try {
             val pages =
-                cleaner.clean(File(book.path), format, cleanup, made) { fraction ->
-                    progress.at(0, fraction)?.let { now ->
+                cleaner.clean(File(book.path), format, cleanup, made) { step ->
+                    progress.at(0, step.done, step.reading)?.let { now ->
                         show(start.id) { it.copy(progress = now) }
                     }
                 }

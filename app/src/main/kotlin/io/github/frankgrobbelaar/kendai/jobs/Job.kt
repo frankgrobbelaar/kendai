@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.jobs
 
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
+import io.github.frankgrobbelaar.kendai.cleanup.Reading
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import kotlinx.serialization.Serializable
@@ -100,6 +101,12 @@ data class JobBook(
 
 /**
  * How far the running job has got: the [book] it's on, counting from 0, and how much of the whole
- * job is done. [secondsLeft] is a guess from the time so far, once there's enough to go on.
+ * job is done. [secondsLeft] is a guess from the time so far, once there's enough to go on. While a
+ * Clean up job recognises a book's text, it says the page it's [reading].
  */
-data class Progress(val book: Int = 0, val fraction: Float = 0f, val secondsLeft: Long? = null)
+data class Progress(
+    val book: Int = 0,
+    val fraction: Float = 0f,
+    val secondsLeft: Long? = null,
+    val reading: Reading? = null,
+)

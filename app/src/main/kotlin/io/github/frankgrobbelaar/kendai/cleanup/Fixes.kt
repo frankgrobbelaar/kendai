@@ -23,6 +23,11 @@ data class Fixes(
      * show, saved smaller.
      */
     val shrink: Boolean = false,
+    /**
+     * Recognise the text on a scan's pages, in the [Cleanup.languages], and lay it over them,
+     * invisible, so it can be searched, selected, highlighted and read aloud.
+     */
+    val recognise: Boolean = false,
 ) {
     /**
      * Whether a page's pixels are drawn again, rather than only cropped, split, turned or moved, as
@@ -34,10 +39,18 @@ data class Fixes(
     /** How many are chosen. */
     val count: Int
         get() =
-            listOf(straighten, crop, whiten, sharpen, blackAndWhite, dropBlank, split, shrink)
-                .count {
-                    it
-                }
+            listOf(
+                    straighten,
+                    crop,
+                    whiten,
+                    sharpen,
+                    blackAndWhite,
+                    dropBlank,
+                    split,
+                    shrink,
+                    recognise,
+                )
+                .count { it }
 
     companion object {
         /** A scan's, as the board starts them, shrunk as scans are often far bigger than needed. */
@@ -155,8 +168,9 @@ data class Cut(
 
 /**
  * A Clean up job's work: the [fixes], on the [pages] chosen, in their order, turned as each says,
- * for a book read [rightToLeft] or not; and once it's done, the pages it [made], each from one of
- * the original's.
+ * for a book read [rightToLeft] or not, its text recognised in the [languages], by Tesseract's
+ * codes for them, if it's to be; and once it's done, the pages it [made], each from one of the
+ * original's.
  */
 @Serializable
 data class Cleanup(
@@ -164,6 +178,7 @@ data class Cleanup(
     val pages: List<PlannedPage>,
     val rightToLeft: Boolean = false,
     val made: List<Piece> = emptyList(),
+    val languages: List<String> = emptyList(),
 )
 
 /** Half a share, a picture's middle. */

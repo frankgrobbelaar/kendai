@@ -8,6 +8,7 @@ import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.Piece
 import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
+import io.github.frankgrobbelaar.kendai.cleanup.Reading
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
@@ -407,6 +408,12 @@ class JobsViewModelTest {
 
         assertEquals("Cleaning up Manual", JobWords.title(running, resources))
         assertEquals("Page 33 of 64 · 3 min left", JobWords.detail(running, resources))
+        // Reading its text, it says so, as reading a page takes far longer than cleaning it up.
+        val reading = Progress(fraction = 0.5f, secondsLeft = 150, reading = Reading(32, 64))
+        assertEquals(
+            "Recognising text · page 32 of 64 · 3 min left",
+            JobWords.detail(running.copy(progress = reading), resources),
+        )
         assertEquals("Cleaned up Manual", JobWords.title(ready, resources))
         assertEquals("Ready to save · 2.4 MB", JobWords.detail(ready, resources))
     }

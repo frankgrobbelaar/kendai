@@ -605,6 +605,7 @@
     <string name="job_cleaning_up">Cleaning up %s</string>
     <string name="job_cleaned_up">Cleaned up %s</string>
     <string name="job_page_of">Page %1$d of %2$d</string>
+    <string name="job_recognising_page">Recognising text · page %1$d of %2$d</string>
     <string name="job_keeping">Downloading %s</string>
     <string name="job_kept">Kept offline: %s</string>
     <!-- "64 MB from NAS": how much a download fetches, and from which server. -->

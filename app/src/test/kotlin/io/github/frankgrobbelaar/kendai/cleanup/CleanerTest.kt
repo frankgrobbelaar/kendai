@@ -18,8 +18,10 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -56,7 +58,7 @@ class CleanerTest {
 
             val made =
                 cleanPages(File("scans.pdf"), scans, cleanup, to, folder.newFolder()) {
-                    progress = it
+                    progress = it.done
                 }
 
             assertEquals(listOf(Piece(0), Piece(2, Half.Left), Piece(2, Half.Right)), made.uncut())
@@ -177,7 +179,7 @@ class CleanerTest {
         val steps = mutableListOf<Float>()
 
         cleanPages(source, pages, cleanup, File(folder.root, "clean.pdf"), folder.newFolder()) {
-            steps += it
+            steps += it.done
         }
 
         assertEquals(listOf(0f, 1f / 3, 2f / 3, 1f), steps.distinct())
@@ -186,8 +188,8 @@ class CleanerTest {
         lateinit var work: Job
         work = launch {
             cleanPages(source, pages, cleanup, stopped, folder.newFolder()) {
-                told += it
-                if (it > 0f) work.cancel()
+                told += it.done
+                if (it.done > 0f) work.cancel()
             }
         }
         work.join()
@@ -235,6 +237,153 @@ class CleanerTest {
 
         assertEquals(ConvertFailure.Blank, (failure.exceptionOrNull() as? ConvertException)?.why)
     }
+
+    @Test
+    fun `Recognise text lays the words read over each page drawn again, read at 300 dpi`() =
+        runTest {
+            // Two pages 2 by 3 inches, scanned at 600 dpi.
+            val scan = FakePdfPages(List(2) { Pages.text(1200, 1800, seed = it) }, dpi = 600f)
+            val engine = FakeRecogniser()
+            var languages = emptyList<String>()
+            val cleanup =
+                Cleanup(
+                    Fixes(recognise = true),
+                    List(2) { PlannedPage(it) },
+                    languages = listOf("eng", "deu"),
+                )
+            val to = File(folder.root, "clean.pdf")
+            val steps = mutableListOf<CleanProgress>()
+
+            cleanPages(
+                File("scan.pdf"),
+                scan,
+                cleanup,
+                to,
+                folder.newFolder(),
+                recogniser = {
+                    languages = it
+                    engine
+                },
+            ) {
+                steps += it
+            }
+
+            assertEquals(listOf("eng", "deu"), languages)
+            assertEquals(listOf(300f, 300f), engine.pages.map { it.dpi })
+            assertEquals(1, engine.closed)
+            PDDocument.load(to).use { document ->
+                for (page in document.pages) {
+                    val (word) = textOn(page)
+                    assertEquals("Kendai", word.text)
+                    assertTrue(word.invisible)
+                    // Where the engine found it on the page read at half the size, from a tenth
+                    // of the way across and down to 40% across and 15% down.
+                    val (width, height) = page.mediaBox.width to page.mediaBox.height
+                    assertEquals(width * 0.1f, word.box.left, 0.5f)
+                    assertEquals(width * 0.4f, word.box.right, 0.5f)
+                    assertEquals(height * 0.9f, word.box.top, 0.5f)
+                    assertEquals(height * 0.85f, word.box.bottom, 0.5f)
+                }
+            }
+            // It says which page it's reading as it goes, never going back.
+            assertEquals(
+                listOf(Reading(1, 2), Reading(2, 2)),
+                steps.mapNotNull { it.reading }.distinct(),
+            )
+            assertTrue(steps.zipWithNext().all { (a, b) -> a.done <= b.done })
+            assertEquals(1f, steps.last().done)
+        }
+
+    @Test
+    fun `a scan's page kept as it is keeps its picture's bytes, with the words read on it`() =
+        runTest {
+            val source = File(folder.root, "scan.pdf")
+            val picture = jpeg(Pages.text(), 80)
+            PDDocument().use { document ->
+                val page = PDPage(PDRectangle(432f, 576f)).also(document::addPage)
+                val image = JPEGFactory.createFromByteArray(document, picture)
+                PDPageContentStream(document, page).use { it.drawImage(image, 0f, 0f, 432f, 576f) }
+                document.save(source)
+            }
+            val fixes =
+                Fixes(
+                    straighten = false,
+                    crop = false,
+                    whiten = false,
+                    sharpen = false,
+                    recognise = true,
+                )
+            val engine = FakeRecogniser()
+            val to = File(folder.root, "clean.pdf")
+
+            cleanPages(
+                source,
+                FakePdfPages(listOf(Pages.text())),
+                Cleanup(fixes, listOf(PlannedPage(0)), languages = listOf("eng")),
+                to,
+                folder.newFolder(),
+                recogniser = { engine },
+            ) {}
+
+            PDDocument.load(to).use { document ->
+                val page = document.getPage(0)
+                assertArrayEquals(picture, imageBytesOn(page))
+                assertEquals(listOf("Kendai"), textOn(page).map { it.text })
+            }
+            assertEquals(1, engine.closed)
+        }
+
+    @Test
+    fun `reading text stops partway through a page or between two, and lets the engine go`() =
+        runTest {
+            val scans = FakePdfPages(List(3) { Pages.text(seed = it) })
+            val cleanup =
+                Cleanup(
+                    Fixes(recognise = true),
+                    List(3) { PlannedPage(it) },
+                    languages = listOf("eng"),
+                )
+            val stopped = File(folder.root, "stopped.pdf")
+
+            // Stopped while the engine reads the first page.
+            val holding = FakeRecogniser(holding = true)
+            val partway = launch {
+                cleanPages(
+                    File("scans.pdf"),
+                    scans,
+                    cleanup,
+                    stopped,
+                    folder.newFolder(),
+                    recogniser = { holding },
+                ) {}
+            }
+            testScheduler.runCurrent()
+            assertEquals(1, holding.pages.size)
+            partway.cancel()
+            partway.join()
+            assertEquals(1, holding.closed)
+
+            // Stopped once the first page is done, before the second is read.
+            val engine = FakeRecogniser()
+            lateinit var between: Job
+            between = launch {
+                cleanPages(
+                    File("scans.pdf"),
+                    scans,
+                    cleanup,
+                    stopped,
+                    folder.newFolder(),
+                    recogniser = { engine },
+                ) {
+                    if (it.done >= 1f / 3) between.cancel()
+                }
+            }
+            between.join()
+            assertTrue(between.isCancelled)
+            assertEquals(1, engine.pages.size)
+            assertEquals(1, engine.closed)
+            assertFalse(stopped.exists())
+        }
 
     @Test
     fun `a comic keeps the pictures of pages nothing changes, and draws the rest again`() =
@@ -556,4 +705,41 @@ internal class FakePdfPages(
     override suspend fun protectedFromChanges() = protected
 
     override suspend fun close() = Unit
+}
+
+/**
+ * Reads "Kendai" on every page, a tenth of the way across, from a tenth of the way down to 15%,
+ * saying it's halfway through each first; or, if it's [holding], waits there until it's stopped.
+ * Keeps the size and resolution of each page it's given, and counts how often it's closed.
+ */
+internal class FakeRecogniser(private val holding: Boolean = false) : TextRecogniser {
+    /** A page read: its size and the resolution it was drawn at. */
+    data class Read(val width: Int, val height: Int, val dpi: Float)
+
+    val pages = mutableListOf<Read>()
+    var closed = 0
+        private set
+
+    override suspend fun read(page: Plane, dpi: Float, progress: (Float) -> Unit): List<TextLine> {
+        check(closed == 0) { "Read once it was closed" }
+        pages += Read(page.width, page.height, dpi)
+        progress(HALF)
+        if (holding) awaitCancellation()
+        val box =
+            PixelBox(
+                (page.width * 0.1f).roundToInt(),
+                (page.height * 0.1f).roundToInt(),
+                (page.width * 0.4f).roundToInt(),
+                (page.height * 0.15f).roundToInt(),
+            )
+        return listOf(TextLine(listOf(Word("Kendai", box))))
+    }
+
+    override fun close() {
+        closed++
+    }
+
+    private companion object {
+        const val HALF = 0.5f
+    }
 }

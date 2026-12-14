@@ -147,7 +147,10 @@ object JobWords {
             if (job.books.size > 1) {
                 add(resources.getString(R.string.job_book_of, progress.book + 1, job.books.size))
             }
-            if (pages != null) {
+            val reading = progress.reading
+            if (reading != null) {
+                add(resources.getString(R.string.job_recognising_page, reading.page, reading.pages))
+            } else if (pages != null) {
                 // The page it's on: the one after those done.
                 val page = ((progress.fraction * pages).toInt() + 1).coerceAtMost(pages)
                 add(resources.getString(R.string.job_page_of, page, pages))

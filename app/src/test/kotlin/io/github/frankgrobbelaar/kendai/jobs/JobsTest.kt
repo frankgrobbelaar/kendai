@@ -4,12 +4,14 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.cleanup.CleanProgress
 import io.github.frankgrobbelaar.kendai.cleanup.Cleaner
 import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.PageMoves
 import io.github.frankgrobbelaar.kendai.cleanup.Piece
 import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
+import io.github.frankgrobbelaar.kendai.cleanup.Reading
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.files.CountingSource
@@ -30,6 +32,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -63,7 +66,7 @@ class JobsTest {
     private val cleaner = Cleaner { source, _, cleanup, to, progress ->
         if (source.readText() == "bad") throw ConvertException(ConvertFailure.Damaged)
         if (source.readText() == "loops") throw StackOverflowError("A page tree loops")
-        progress(0.5f)
+        progress(CleanProgress(0.5f))
         to.writeText("Cleaned up ${source.name}")
         cleanup.pages.map { Piece(it.page) }
     }
@@ -145,6 +148,7 @@ class JobsTest {
             shelved += book to file
             moves += move
         },
+        cleaner: Cleaner = this@JobsTest.cleaner,
     ): Jobs {
         val io = StandardTestDispatcher(testScheduler)
         offline = FetchedBooks(offlineFolder, locations, allocate = { _, _ -> }, io = io)
@@ -199,6 +203,39 @@ class JobsTest {
         // And it comes back so when kendai starts again.
         assertEquals(job.cleanup, jobs().find(id)?.cleanup)
     }
+
+    @Test
+    fun `a Clean up job says which page's text it's reading, and pauses partway through one`() =
+        runTest {
+            var holding = true
+            val reading = Cleaner { source, _, cleanup, to, progress ->
+                progress(CleanProgress(0.5f, Reading(2, 4)))
+                if (holding) awaitCancellation()
+                to.writeText("Cleaned up ${source.name}")
+                cleanup.pages.map { Piece(it.page) }
+            }
+            val jobs = jobs(cleaner = reading)
+            val cleanup =
+                Cleanup(
+                    Fixes(recognise = true),
+                    List(4) { PlannedPage(it) },
+                    languages = listOf("eng"),
+                )
+            val id = jobs.cleanUp(book("Scan.pdf"), cleanup, BookFormat.Pdf)
+            advanceUntilIdle()
+            assertEquals(Reading(2, 4), jobs.job(id).progress.reading)
+
+            jobs.pause(id)
+            advanceUntilIdle()
+            assertEquals(Job.Status.Paused, jobs.job(id).status)
+            assertNull(jobs.job(id).progress.reading)
+
+            holding = false
+            jobs.resume(id)
+            advanceUntilIdle()
+            assertEquals(Job.Status.Ready, jobs.job(id).status)
+            assertEquals(listOf("eng"), jobs().find(id)?.cleanup?.languages)
+        }
 
     @Test
     fun `a cleaned-up book replaces its original under its name, its places going along`() =
@@ -754,6 +791,18 @@ class JobsTest {
         assertEquals(Progress(1, 0.5f, 10L), clock.done(0))
         time = 20_000
         assertEquals(Progress(1, 0.75f, 6L), clock.at(1, 0.5f))
+    }
+
+    @Test
+    fun `progress comes when another page's text is read, though it's the same percent`() {
+        val job = Job(1, BookFormat.Pdf, listOf(JobBook("a", "A", "1")))
+        val clock = ProgressClock(job, clock = { 0L })
+
+        assertEquals(Progress(0, 0.5f, null, Reading(32, 64)), clock.at(0, 0.5f, Reading(32, 64)))
+        assertNull(clock.at(0, 0.503f, Reading(32, 64)))
+        assertEquals(Reading(33, 64), clock.at(0, 0.506f, Reading(33, 64))?.reading)
+        // And so does its end.
+        assertEquals(Progress(0, 0.509f, null), clock.at(0, 0.509f))
     }
 
     private companion object {

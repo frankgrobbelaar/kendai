@@ -37,6 +37,7 @@ import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.recognition.Languages
+import io.github.frankgrobbelaar.kendai.recognition.TesseractRecogniser
 import io.github.frankgrobbelaar.kendai.servers.LiveServerCheck
 import io.github.frankgrobbelaar.kendai.servers.LiveServerShares
 import io.github.frankgrobbelaar.kendai.servers.Secrets
@@ -172,7 +173,7 @@ fun deviceContainer(application: Application): AppContainer {
         marks = marks,
         version = version,
         updates = Updates(version, application.cacheDir, settings, scope),
-        languages = Languages(File(application.filesDir, "tesseract"), scope),
+        languages = Languages(languagesFolder(application), scope),
         webViews = OfflineWebViews(),
         jobs = jobsFor(application, lasting, places, marks, library, offline),
         readAloud = ReadAloud(application, settings, scope),
@@ -280,15 +281,22 @@ private fun jobsFor(
             library.lookSoon()
         },
         offline = offline,
-        // Pages as big as the memory Android gives kendai allows, as an e-ink reader's is small.
+        // Pages as big as the memory Android gives kendai allows, as an e-ink reader's is small,
+        // their text read with the languages downloaded.
         cleaner =
             BookCleaner(
-                mostPixelsFor(application.getSystemService(ActivityManager::class.java).memoryClass)
+                mostPixelsFor(
+                    application.getSystemService(ActivityManager::class.java).memoryClass
+                ),
+                recogniser = { TesseractRecogniser.open(languagesFolder(application), it) },
             ),
         onBusy = { JobService.start(application) },
         onGone = { JobService.clearEnding(application, it) },
         onChanged = { library.lookSoon(setOf(it)) },
     )
+
+/** Where the languages Clean up reads text in are kept, in kendai's own files. */
+private fun languagesFolder(application: Application) = File(application.filesDir, "tesseract")
 
 /** [server]'s files, signing in with what [secrets] keeps for it. */
 private fun fileSystemFor(server: Server, secrets: Secrets): FileSystem =

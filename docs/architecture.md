@@ -1634,7 +1634,7 @@ language data from its repository on GitHub when the user asks for a language, a
     needs no more, and about as many pixels as the largest screens show across a page, 2,480
     across A4, against 2,400 on a 13.3-inch e-ink reader; a 600 dpi scan comes out with a quarter
     of its pixels. Its outline goes to the pages its pages became, and it keeps its title and
-    author. Its text is gone, until recognising text comes.
+    author. Its text is gone; Recognise text, for a scan, lays its own over the pages.
   - Any other PDF keeps its own pages (`PdfRearranger`): put in the order chosen, turned with their
     rotation, cropped and split with their crop boxes, so their text, links and outline stay, and a
     password that only stops changes is taken off. A page split in two is its own page and a copy
@@ -1662,6 +1662,19 @@ language data from its repository on GitHub when the user asks for a language, a
     can't be read leaves every picture as it was. Shrinking pictures takes what looking at the pages
     leaves of the job's progress, all of it if nothing looks at them, and stops after any picture
     when the job is paused or cancelled.
+  - With Recognise text, a scan's pages have their text read in the languages installed when the
+    job was started, every one of them (`Cleanup.languages`), by one Tesseract for the whole job,
+    opened when the first page is read and closed when the job ends, fails, is paused or is
+    cancelled (`BookCleaner`'s `recogniser`, a fake in tests). A page drawn again is read on its new
+    picture, each piece as it's saved; a page kept as it is is drawn whole, as it's shown, at no
+    more than 300 dpi, and a page's two halves are read once. A picture drawn at 600 dpi or more is
+    read shrunk by a whole factor, to at least 300 dpi but less than twice that, as Tesseract reads
+    300 dpi as well as any more, and sooner, and the boxes it finds are scaled back. Reading takes most of a
+    job's time, so the job says which page it's reading, "Recognising text · page 32 of 64 · 3 min
+    left", from the moment it starts on one; of a PDF kept as it is, looking at the pages takes 5%
+    of the progress, shrinking its pictures 10%, and reading the rest. A pause or cancel stops
+    Tesseract partway through the page; a paused Clean up starts its book again when it carries on,
+    as it always has.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the crop
     keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte; by
     default only the pages the crop cuts are drawn again. With Shrink, a page whose shorter side is
@@ -1683,8 +1696,10 @@ language data from its repository on GitHub when the user asks for a language, a
     manual (clean).pdf · 18 MB to 4.1 MB", in Jobs and in the notification. The job keeps the size
     of what it saved for that, as saving a book lets go of what it made.
 
-  PDFBox's fonts, character maps and glyph lists, 4.6 MB, are left out of the APK: only reading or
-  writing a PDF's text needs them. JPEG 2000 pictures would need jp2-android, which isn't there
+  PDFBox's fonts, character maps and glyph lists, 4.6 MB, are left out of the APK: only reading a
+  PDF's text with PDFBox, or writing it in PDFBox's fonts, needs them. The text layer is written in
+  a font of its own, as PDF objects, and tests read it back with PDFBox's parsers, as its text
+  stripper needs the glyph lists. JPEG 2000 pictures would need jp2-android, which isn't there
   either; PDFBox decodes a PDF's pictures only for Shrink, and only those Android can't.
 
 The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into

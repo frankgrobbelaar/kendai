@@ -191,7 +191,8 @@ internal object PdfRearranger {
      * Writes [source] to [to] with [pages] in it, with scratch files in [scratch], each with the
      * [text] read on it laid over it, if there is any, and its oversized pictures shrunk if it's to
      * [shrink], each decoded with no more than [mostPixels], telling [progress] how far that's got.
-     * [text] reads each page as it's shown, before it's cropped to the part it shows.
+     * [text] reads each page, given its index among [pages], as it's shown, before it's cropped to
+     * the part it shows.
      */
     suspend fun rearrange(
         source: File,
@@ -200,7 +201,7 @@ internal object PdfRearranger {
         scratch: File,
         shrink: Boolean = false,
         mostPixels: Int = MOST_PIXELS,
-        text: suspend (KeptPage) -> PageText? = { null },
+        text: suspend (Int, KeptPage) -> PageText? = { _, _ -> null },
         progress: (Float) -> Unit = {},
     ) {
         val memory = MemoryUsageSetting.setupTempFileOnly().setTempDir(scratch)
@@ -236,7 +237,7 @@ internal object PdfRearranger {
             val layers = TextLayers(it)
             kept.forEachIndexed { index, copy ->
                 val page = pages[index]
-                val read = text(page) ?: return@forEachIndexed
+                val read = text(index, page) ?: return@forEachIndexed
                 layers.lay(copy, read, boxes[page.page], copy.rotation, page.show)
             }
             if (shrink) PdfPictures.shrink(kept, mostPixels, progress)
