@@ -37,14 +37,10 @@ internal object PdfPictures {
      */
     suspend fun shrink(pages: List<PDPage>, mostPixels: Int, progress: (Float) -> Unit = {}) {
         val sizes = DrawnSizes()
-        try {
-            for (page in pages) {
-                currentCoroutineContext().ensureActive()
-                sizes.processPage(page)
-            }
-        } catch (_: IOException) {
+        for (page in pages) {
+            currentCoroutineContext().ensureActive()
             // A page whose drawing can't be read could draw any picture bigger: none is shrunk.
-            return
+            if (!sizes.measured(page)) return
         }
         val oversized = sizes.scales.filterValues { it < 1f }.toList()
         oversized.forEachIndexed { i, (stream, scale) ->
@@ -54,6 +50,9 @@ internal object PdfPictures {
         }
     }
 
+    // Whatever PDFBox or Android trips over in decoding a picture, it's one picture of many: it's
+    // left as it is, and the rest are shrunk.
+    @Suppress("TooGenericExceptionCaught")
     private fun shrink(image: PDImageXObject, scale: Float, mostPixels: Int) {
         val stream = image.cosObject
         val isJpeg = PDStream(stream).filters == listOf(COSName.DCT_DECODE)
@@ -72,7 +71,7 @@ internal object PdfPictures {
                     image.getImage(null, subsampling(image, width, height))?.let {
                         scaledDown(it, width, height)
                     }
-            } catch (_: IOException) {
+            } catch (_: Exception) {
                 // A picture that can't be decoded is left as it is.
                 null
             } ?: return
@@ -187,6 +186,17 @@ internal object PdfPictures {
             addOperator(DrawPicture())
         }
 
+        /** Follows [page]'s drawing: whether it could be read. */
+        // Whatever PDFBox trips over in a page's drawing, the book is kept as it was, unshrunk.
+        @Suppress("TooGenericExceptionCaught")
+        fun measured(page: PDPage): Boolean =
+            try {
+                processPage(page)
+                true
+            } catch (_: Exception) {
+                false
+            }
+
         private inner class DrawPicture : OperatorProcessor() {
             override fun getName() = "Do"
 
@@ -194,12 +204,23 @@ internal object PdfPictures {
                 val name = operands.firstOrNull() as? COSName ?: return
                 try {
                     when (val drawn = resources?.getXObject(name)) {
-                        is PDFormXObject -> showForm(drawn)
+                        is PDFormXObject -> shown(drawn)
                         is PDImageXObject -> placed(drawn)
                     }
                 } catch (_: IOException) {
                     // A picture or form that can't be read is left as it is.
                 }
+            }
+        }
+
+        /** Follows [form]'s drawing, unless it's drawn within as many forms as PDFBox draws. */
+        private fun shown(form: PDFormXObject) {
+            if (level >= MOST_FORMS) return
+            increaseLevel()
+            try {
+                showForm(form)
+            } finally {
+                decreaseLevel()
             }
         }
 
@@ -215,6 +236,12 @@ internal object PdfPictures {
     }
 
     private const val POINTS = 72f
+
+    /**
+     * How many forms deep a picture is followed, as PDFBox's own drawing follows them: a form that
+     * draws itself goes no further.
+     */
+    private const val MOST_FORMS = 50
 
     /** How many components an ICC profile has for grey, or red, green and blue. */
     private val ICC_COMPONENTS = setOf(1, 3)

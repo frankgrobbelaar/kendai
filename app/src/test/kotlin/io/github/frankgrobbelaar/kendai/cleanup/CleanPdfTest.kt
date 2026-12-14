@@ -6,13 +6,16 @@ import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.PDResources
 import com.tom_roush.pdfbox.pdmodel.common.PDPageLabelRange
 import com.tom_roush.pdfbox.pdmodel.common.PDPageLabels
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.common.PDStream
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB
+import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionGoTo
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
@@ -379,6 +382,33 @@ class CleanPdfTest {
         }
         assertArrayEquals(smallBytes, rawPicture(to, "Small"))
         assertTrue("${to.length()} against ${source.length()}", to.length() < source.length() / 2)
+    }
+
+    @Test
+    fun `Shrink follows a form drawn within itself only so deep, and still shrinks`() = runTest {
+        val big = Plane(600, 600).apply { kotlin.random.Random(8).nextBytes(levels) }
+        val pictures = picturesPdf("Big" to big)
+        // A form that draws itself, as a damaged PDF's can, drawn on the page too.
+        val source = File(folder.root, "loop.pdf")
+        PDDocument.load(pictures).use { document ->
+            val page = document.getPage(0)
+            val loop = PDFormXObject(document)
+            loop.bBox = PDRectangle(10f, 10f)
+            loop.resources = PDResources().apply { put(COSName.getPDFName("Loop"), loop) }
+            loop.stream.createOutputStream().use { it.write("/Loop Do".toByteArray()) }
+            page.resources.put(COSName.getPDFName("Loop"), loop)
+            val drawing = page.contents.readBytes().decodeToString() + " /Loop Do"
+            page.setContents(PDStream(document, drawing.toByteArray().inputStream()))
+            document.save(source)
+        }
+
+        PdfRearranger.rearrange(source, listOf(KeptPage(0)), to, folder.newFolder(), shrink = true)
+
+        PDDocument.load(to).use { document ->
+            val resources = document.getPage(0).resources
+            val shrunk = resources.getXObject(COSName.getPDFName("Big")) as PDImageXObject
+            assertEquals(300, shrunk.width)
+        }
     }
 
     @Test

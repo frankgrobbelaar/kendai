@@ -1594,9 +1594,12 @@ language data from its repository on GitHub when the user asks for a language, a
     any picture saving it again could change the look of: a mask, a picture with a see-through part,
     colours other than grey or red, green and blue (a JPEG's ICC profile can say those), or JPEG
     2000 or JBIG2, which neither can decode. A picture drawn only somewhere the drawing doesn't go,
-    such as a link's or a note's own look, is left as it is. Shrinking pictures takes what looking
-    at the pages leaves of the job's progress, all of it if nothing looks at them, and stops after
-    any picture when the job is paused or cancelled.
+    such as a link's or a note's own look, is left as it is. Forms within forms are followed 50
+    deep, as PDFBox's own drawing follows them, so a form that draws itself goes no further; a
+    picture that can't be decoded, however that fails, is left as it is, and a page whose drawing
+    can't be read leaves every picture as it was. Shrinking pictures takes what looking at the pages
+    leaves of the job's progress, all of it if nothing looks at them, and stops after any picture
+    when the job is paused or cancelled.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the crop
     keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte; by
     default only the pages the crop cuts are drawn again. With Shrink, a page whose shorter side is
