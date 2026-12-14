@@ -65,6 +65,18 @@ internal fun comicInfoWith(xml: String?, details: NewDetails, cover: Int?): Stri
 }
 
 /**
+ * [xml], a comic's ComicInfo.xml, for the comic once it has [pages] pages: the page count said
+ * again, and the list of its pages left out, as they've moved, been split or been left out.
+ * Everything else, such as its series or whether it's read right to left, stays.
+ */
+internal fun comicInfoFor(xml: String, pages: Int): String =
+    xml.replace(PAGE_LIST, "").replace(PAGE_COUNT, "<PageCount>$pages</PageCount>")
+
+private val PAGE_LIST =
+    Regex("""\s*<Pages\s*/>|\s*<Pages>.*?</Pages>""", RegexOption.DOT_MATCHES_ALL)
+private val PAGE_COUNT = Regex("""<PageCount>\s*\d*\s*</PageCount>""")
+
+/**
  * A ComicInfo.xml's [root], whose fields are written in place, or in their place if they're new.
  */
 private class ComicInfo(private val root: XmlElement) {

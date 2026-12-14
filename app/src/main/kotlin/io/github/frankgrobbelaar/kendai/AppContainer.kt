@@ -19,6 +19,7 @@ import io.github.frankgrobbelaar.kendai.books.OpenPdfs
 import io.github.frankgrobbelaar.kendai.cleanup.BookCleaner
 import io.github.frankgrobbelaar.kendai.cleanup.mostPixelsFor
 import io.github.frankgrobbelaar.kendai.convert.BookConverter
+import io.github.frankgrobbelaar.kendai.convert.samePages
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.DeviceStorageAccess
 import io.github.frankgrobbelaar.kendai.files.FileSystem
@@ -280,12 +281,11 @@ private fun jobsFor(
         // library finds it. Organise will carry its groups over here too.
         shelf = { book, file, move ->
             val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
-            val sameFormat = BookFormat.of(book.path) == BookFormat.of(file.name)
             places.carryOver(
                 book.fingerprint,
                 to = fingerprint,
                 move = move,
-                sameFormat = sameFormat,
+                samePages = samePages(BookFormat.of(book.path), BookFormat.of(file.name)),
             )
             marks.carryOver(from = book.fingerprint, to = fingerprint, move = move)
             library.lookSoon()

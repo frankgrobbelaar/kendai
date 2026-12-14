@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.convert
 
 import android.util.Log
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.BookKind
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
@@ -56,7 +57,7 @@ class ConvertException(val why: ConvertFailure, cause: Throwable? = null) :
 
 /**
  * Converts books from one format into another: into EPUB from formats Readium doesn't read, so they
- * open in the reader and can be saved as EPUBs.
+ * open in the reader and can be saved as EPUBs, and comics into CBZ, whose details can be fixed.
  */
 interface Converter {
     /** What a book in [format] can become, or null for nothing. */
@@ -72,7 +73,7 @@ interface Converter {
 
 /**
  * Kendai's own converters, since Calibre's are GPL: FB2, Kindle books, PDFs, Markdown and HTML into
- * EPUB.
+ * EPUB, and comics in RAR, 7z and tar archives into CBZ.
  */
 class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Converter {
     override fun targetOf(format: BookFormat): BookFormat? =
@@ -84,6 +85,9 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
             BookFormat.Pdf,
             BookFormat.Markdown,
             BookFormat.Html -> BookFormat.Epub
+            BookFormat.Cbr,
+            BookFormat.Cb7,
+            BookFormat.Cbt -> BookFormat.Cbz
             else -> null
         }
 
@@ -111,13 +115,14 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
     }
 
     /**
-     * Writes [source] as an EPUB to [to], telling [report] how far it got. Whatever goes wrong
-     * takes [to] away again and, unless it was stopping, says why the book wasn't converted.
+     * Writes [source] as an EPUB, or a comic as a CBZ, to [to], telling [report] how far it got.
+     * Whatever goes wrong takes [to] away again and, unless it was stopping, says why the book
+     * wasn't converted.
      */
     // Books are whatever people have on their devices. One that a converter trips over in a way
     // nobody foresaw is a damaged book, not a reason for kendai to stop.
     @Suppress("TooGenericExceptionCaught")
-    private fun write(source: File, format: BookFormat, to: File, report: (Float) -> Unit) {
+    private suspend fun write(source: File, format: BookFormat, to: File, report: (Float) -> Unit) {
         val reading = { done: Float -> report(done * READING) }
         val failure =
             try {
@@ -127,6 +132,9 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
                         pack(DocumentConverter.readMarkdown(source, reading), to, report)
                     BookFormat.Html -> pack(DocumentConverter.readHtml(source, reading), to, report)
                     BookFormat.Pdf -> PdfConverter.write(source, to, report)
+                    BookFormat.Cbr,
+                    BookFormat.Cb7,
+                    BookFormat.Cbt -> ComicConverter.write(source, to, report)
                     else -> KindleConverter.write(source, to, report)
                 }
                 return
@@ -160,6 +168,14 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
         const val READING = 0.9f
     }
 }
+
+/**
+ * Whether a book in [from], saved as one in [into] without Clean up moving its pages, has the same
+ * pages, one for one: written in its own format, or a comic converted to a CBZ, its pictures copied
+ * as they are.
+ */
+internal fun samePages(from: BookFormat?, into: BookFormat?): Boolean =
+    from == into || from?.kind == BookKind.Comic && into?.kind == BookKind.Comic
 
 /**
  * Why [source] wasn't converted or cleaned up, as [e] says; one nobody foresaw is noted down under

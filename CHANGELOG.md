@@ -5,6 +5,13 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Clean up: comics to CBZ.
+
+- Convert to CBZ, a new action for CBR, CB7 and CBT comics on the device, zips a comic again as a
+  CBZ: each page's picture copied as it is, in the order kendai shows them and named by its number,
+  then its ComicInfo.xml. Saved, the CBZ keeps your place, bookmarks, highlights and page layout,
+  and Fix the details works on it.
+
 ## 0.20.0 - 2026-12-14
 
 Clean up: Details.

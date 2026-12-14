@@ -99,21 +99,21 @@ class Places(
     /**
      * Gives the book [to], converted or cleaned up from the book [from], its place and layout: the
      * converters write a book the same way each time, so the place points into the same chapters,
-     * and Clean up says where its pages went ([move]). The pages' layout goes with them, and with a
-     * book in the [sameFormat], such as one whose details alone were written. A book with a place
-     * of its own keeps it.
+     * and Clean up says where its pages went ([move]). The pages' layout goes with them, and with
+     * [samePages], as a book whose details alone were written has, or a comic converted to a CBZ. A
+     * book with a place of its own keeps it.
      */
     suspend fun carryOver(
         from: String,
         to: String,
         move: PlaceMove? = null,
-        sameFormat: Boolean = false,
+        samePages: Boolean = false,
     ) =
         withContext(io) {
             if (dao.place(to) == null) dao.place(from)?.let { carryPlace(it, to, move) }
             if (dao.scroll(to) == null)
                 dao.scroll(from)?.let { dao.setLayout(LayoutEntity(to, it)) }
-            if ((move != null || sameFormat) && dao.pageLayout(to) == null) {
+            if ((move != null || samePages) && dao.pageLayout(to) == null) {
                 dao.pageLayout(from)?.let { dao.setPageLayout(it.copy(fingerprint = to)) }
             }
         }

@@ -103,7 +103,7 @@ class PlacesTest {
             places.keep("original", chapter41)
             places.setPageLayout("original", layout)
 
-            places.carryOver(from = "original", to = "written", sameFormat = true)
+            places.carryOver(from = "original", to = "written", samePages = true)
 
             assertEquals(chapter41, places.of("written"))
             assertEquals(layout, places.pageLayoutOf("written"))

@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
 import android.graphics.Bitmap
+import io.github.frankgrobbelaar.kendai.convert.CbzWriter
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.failureOf
@@ -354,8 +355,8 @@ private class Work(
 
     suspend fun comic(comic: ComicPageSource): List<Piece> {
         val made = mutableListOf<Piece>()
-        val digits = maxOf(LEAST_DIGITS, (cleanup.pages.size * 2).toString().length)
-        CbzWriter(to, digits).use { cbz ->
+        // Split in two, each page could be two.
+        CbzWriter(to, most = cleanup.pages.size * 2).use { cbz ->
             eachPage { _, planned ->
                 for ((piece, picture) in comicPages(comic, planned)) {
                     cbz.add(picture.first, picture.second)
@@ -551,7 +552,6 @@ private const val READING_SHRINK_SHARE = 0.1f
 /** How far through a page drawn again it is when its text starts to be read. */
 private const val READ_FROM = 0.2f
 
-private const val LEAST_DIGITS = 4
 private const val JPEG_QUALITY = 90
 private const val PNG_QUALITY = 100
 

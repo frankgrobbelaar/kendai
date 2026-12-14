@@ -26,7 +26,7 @@ lands on `main`:
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
-| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0 |
+| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0; converting comics built, for the next release |
 | 15 | Polish | Accessibility, performance, and the small things | |
 
 Releases come early, at iteration 5, so kendai can go onto a tablet or an e-ink reader for testing
@@ -136,7 +136,10 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
    FrontCover; a PDF's Info and XMP, added to its end when nothing else changes; and Fix the
    details, in the actions for one EPUB, FB2, PDF or CBZ on the device, for the details alone; see
    [architecture.md](architecture.md#clean-up).
-5. **The rest of converting:** CBR to CBZ, and garbled text guides to UTF-8.
+5. **The rest of converting:** CBR to CBZ, and garbled text guides to UTF-8. Built, for the next
+   release: Convert to CBZ, in the actions for CBR, CB7 and CBT comics on the device, each page's
+   picture copied as it is, in kendai's own order, so the place, bookmarks and page layout carry
+   over one for one; see [architecture.md](architecture.md#clean-up).
 
 A book on a server is cleaned up once a job can write to a server, and keeping a book's groups
 waits for Organise; both are under Left for later.
@@ -210,8 +213,9 @@ step follow the form and the pages grid.
     pixel black if any it stands for is, would keep it. Polish.
   - A cleaned comic's pages are stored in its CBZ, not deflated, so a comic whose own archive
     deflated them grows though each page comes out smaller: Rainy Days.cbr, a zip whose JPEGs
-    deflate from about 1.5 MB to 694 KB, comes out at 1.3 MB, and Shrink says it's no smaller.
-    Deflating an entry where that makes it smaller would keep it small. Polish.
+    deflate from about 1.5 MB to 694 KB, comes out at 1.3 MB, and Shrink says it's no smaller;
+    converted to a CBZ, it grows to about 1.5 MB. Deflating an entry where that makes it smaller
+    would keep it small. Polish.
   - CleanerTest's test of a 600 dpi scan drawn again halves the page in its own FakePdfPages, so
     it doesn't test that PdfPageSource draws at no more than 300 dpi. Polish.
   - On a page that isn't whitened, as a comic's isn't by default, a scanned comic's spine shadow
@@ -257,7 +261,8 @@ step follow the form and the pages grid.
   - A book's language, kind and description aren't offered. Polish.
   - A book on a server can't have its details written until a job can write to a server, as with
     the rest of Clean up.
-  - A CBR, CB7 or CBT has no Details until converting it to a CBZ comes, in the fifth slice.
+  - A CBR, CB7 or CBT has no Details of its own: converted to a CBZ, it has. Fix the details could
+    offer to convert it on the way. Polish.
   - An EPUB's own cover page, an XHTML page some EPUBs open with, still shows the old picture; the
     library and readers that show the cover-image show the new one. The old picture stays in the
     EPUB, unused. Polish.
@@ -279,7 +284,8 @@ step follow the form and the pages grid.
     its own would read better. Polish.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
-  - A comic's ComicInfo.xml is written back as UTF-8, whatever encoding it declares. Polish.
+  - A comic's ComicInfo.xml is written back as UTF-8, whatever encoding it declares, as Convert to
+    CBZ writes it too. Polish.
   - PDFBox needs about three times a PDF's size free while it writes one. Polish.
   - A blank scanned page whose spine shadow runs wider than the edge band, 8% of the page, is
     kept. Polish.

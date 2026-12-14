@@ -10,6 +10,7 @@ import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
+import io.github.frankgrobbelaar.kendai.convert.CbzWriter
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -627,7 +628,7 @@ class CleanerTest {
     fun `a comic's pages are stored in order, named by their number, with its ComicInfo`() {
         val to = File(folder.root, "clean.cbz")
 
-        CbzWriter(to, digits = 4).use {
+        CbzWriter(to, most = 2).use {
             it.add(byteArrayOf(1, 2, 3), "jpg")
             it.add(byteArrayOf(4, 5), "png")
             it.comicInfo("<ComicInfo/>")

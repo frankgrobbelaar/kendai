@@ -706,7 +706,8 @@ second `FetchedBooks`), until the user frees its room.
   highlights with it, so the new file opens where the old one was left (`Places.carryOver`,
   `Marks.carryOver`). A PDF's place is a page, which its EPUB doesn't have, so the EPUB opens as far
   through the book as the top of the screen was (`Locator.startProgression`), and its bookmarks
-  are placed the same way.
+  are placed the same way. A comic converted to a CBZ has the same pages, one for one, so it keeps
+  its page layout too, as a book whose details alone were written does (`samePages`).
 - **After Clean up:** a cleaned-up book that's saved takes its original's place, bookmarks,
   highlights and page layout with it, each place moved to the page its page became (`PageMoves`,
   from the pages the job made): a page split in two to its first half, and a place or bookmark on a
@@ -1663,8 +1664,8 @@ asks for a language, and fixing details.
   as a JPEG no more than 2,400 pixels long, and shown upright in the form. One that can't be read
   says so, and one over 20 MB says it's too big. What's typed and chosen outlives Android closing
   kendai, though a picture let go of with the cache meanwhile is to be picked again. The foot of the
-  screen stays above the keyboard. A CBR, CB7 or CBT has no details here, as it's converted to a
-  CBZ, a slice of its own.
+  screen stays above the keyboard. A CBR, CB7 or CBT has no details here: converted to a CBZ, it
+  has.
 - **Fix the details**, in the library's actions for one EPUB, FB2, PDF or CBZ on the device, opens
   Clean up for the details alone (`CleanUpBook.detailsOnly`), as an EPUB or an FB2, which has no
   pages to fix, always is: no fixes, no preview, and a button that writes them, once something's
@@ -1732,18 +1733,19 @@ asks for a language, and fixing details.
     it starts on one; of a PDF kept as it is, looking at the pages takes 5% of the progress,
     shrinking its pictures 10%, and reading the rest. A pause or cancel stops Tesseract partway
     through the page; a paused Clean up starts its book again when it carries on, as it always has.
-  - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the crop
-    keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte; by
-    default only the pages the crop cuts are drawn again. With Shrink, a page whose shorter side is
-    over 2,400 pixels is drawn again with 2,400 (`SHRUNK_SIDE`): the largest screens kendai reads
-    on, 13.3-inch e-ink readers of 2,400 by 3,200, show that many across a page, more than the
-    biggest tablets, about 1,850 by 2,960, so it still looks sharp on them; a long strip keeps its
-    length. A page Shrink alone changes keeps its picture if the new one isn't smaller. A page drawn
-    again is a PNG if its picture was one or it's black and white, and otherwise a JPEG at about its
-    own quality, so a page cropped isn't saved bigger than it was: a JPEG's, read from its luminance
-    table against the standard's, as the IJG's encoder scales it by quality (`Jpeg.qualityOf`), or
-    90 for a picture that doesn't say. Its ComicInfo.xml stays, saying the new page count, without
-    its list of pages, which no longer fits.
+  - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order, with at least four
+    digits, and stored, as pictures are compressed already, but for a BMP, which is deflated. Each
+    page the crop keeps whole, and that isn't split, turned or drawn again, keeps its picture byte
+    for byte; by default only the pages the crop cuts are drawn again. With Shrink, a page whose
+    shorter side is over 2,400 pixels is drawn again with 2,400 (`SHRUNK_SIDE`): the largest screens
+    kendai reads on, 13.3-inch e-ink readers of 2,400 by 3,200, show that many across a page, more
+    than the biggest tablets, about 1,850 by 2,960, so it still looks sharp on them; a long strip
+    keeps its length. A page Shrink alone changes keeps its picture if the new one isn't smaller. A
+    page drawn again is a PNG if its picture was one or it's black and white, and otherwise a JPEG
+    at about its own quality, so a page cropped isn't saved bigger than it was: a JPEG's, read from
+    its luminance table against the standard's, as the IJG's encoder scales it by quality
+    (`Jpeg.qualityOf`), or 90 for a picture that doesn't say. Its ComicInfo.xml stays, saying the
+    new page count, without its list of pages, which no longer fits.
   - Shrink never offers a bigger file. When it's all that changed a book, whatever else was chosen,
     because nothing else drew its pages again and every page was kept whole and in its place, a book
     that comes out no smaller isn't offered: the job stops, saying shrinking wouldn't make it any
@@ -1807,9 +1809,20 @@ asks for a language, and fixing details.
   no smaller, as it isn't all that changed.
 
 The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
-EPUB, described with the formats above. EPUB to AZW3, writing KF8, the newer Kindle format, is on
-hold: the documentation the Kindle reader follows leaves out parts a Kindle needs, so what kendai
-writes would have to be tried on a Kindle or in Amazon's Kindle Previewer, and neither is at hand.
+EPUB, described with the formats above, and comics into CBZ. EPUB to AZW3, writing KF8, the newer
+Kindle format, is on hold: the documentation the Kindle reader follows leaves out parts a Kindle
+needs, so what kendai writes would have to be tried on a Kindle or in Amazon's Kindle Previewer,
+and neither is at hand.
+
+- **Comics to CBZ** (`ComicConverter`): Convert to CBZ, in the library's actions for CBR, CB7 and
+  CBT comics on the device, reads a comic as the reader does (`ComicArchives`), libarchive's pages
+  on the way kept beside the CBZ in the job's folder, and zips each page's picture as it is, in the
+  reader's order, named by its number, as Clean up names them (`CbzWriter`), then its ComicInfo.xml,
+  page list and all, as kendai read it, in UTF-8. Other files in the archive, such as a scanner's
+  notes, are left out, as kendai's pages are its pictures alone. Its pages are the comic's, one for
+  one, so it keeps the place, bookmarks, highlights and page layout as they are, and its names are
+  ASCII, so Fix the details copies it as it copies any CBZ (`ZipRewrite`). A comic with no pages is
+  damaged.
 
 ## Tablets and e-ink
 
