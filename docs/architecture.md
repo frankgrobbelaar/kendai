@@ -1600,8 +1600,9 @@ language data from its repository on GitHub when the user asks for a language, a
     picture that doesn't say. Its ComicInfo.xml stays,
     saying the new page count, without its list of pages, which no longer fits.
 
-  - Shrink never offers a bigger file. Asked for alone, with every page kept in its place, a book
-    that comes out no smaller isn't offered: the job stops, saying shrinking wouldn't make it any
+  - Shrink never offers a bigger file. When it's all that changed a book, whatever else was
+    chosen, as when nothing else drew its pages again and every page was kept whole in its place,
+    a book that comes out no smaller isn't offered: the job stops, saying shrinking wouldn't make it any
     smaller. With other fixes, a book shrunk no smaller says so on the job's line, "Ready to save ·
     19 MB, no smaller than it was", rather than pass for shrunk. Once a book shrunk smaller is
     saved, its line says by how much, in the board's words for its done notice: "Saved as Router

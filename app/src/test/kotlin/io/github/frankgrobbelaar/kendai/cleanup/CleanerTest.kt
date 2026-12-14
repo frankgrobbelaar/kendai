@@ -310,9 +310,12 @@ class CleanerTest {
 
     @Test
     fun `Shrink alone that would make a book no smaller says so, and offers nothing`() = runTest {
-        val source = comic("01.png" to png(Pages.text(300, 400)), "02.png" to png(Pages.blank()))
+        // Pages that run to their edges, which the crop keeps whole, and neither is blank: with a
+        // comic's own fixes, Shrink is all that could change them.
+        val first = png(Pages.text(300, 400, paper = 120, margin = 20))
+        val second = png(Pages.text(300, 400, paper = 120, margin = 20, seed = 2))
+        val source = comic("01.png" to first, "02.png" to second)
         val to = File(folder.newFolder(), "clean.cbz")
-        val shrinkOnly = Fixes.forComics.copy(crop = false, dropBlank = false)
         val cleaner = BookCleaner { file, format, scratch ->
             PageSource.open(file, format, scratch)
         }
@@ -321,7 +324,7 @@ class CleanerTest {
             cleaner.clean(
                 source,
                 BookFormat.Cbz,
-                Cleanup(shrinkOnly, List(2) { PlannedPage(it) }),
+                Cleanup(Fixes.forComics, List(2) { PlannedPage(it) }),
                 to,
             ) {}
         }

@@ -132,21 +132,24 @@ internal suspend fun cleanPages(
             is ComicPageSource -> work.comic(pages)
             else -> error("Clean up can't read $source")
         }
-    // Asked only to shrink, it offers nothing that isn't smaller.
-    if (shrinksAlone(cleanup, pages.count) && to.length() >= source.length()) {
+    // Shrinking all it did, it offers nothing that isn't smaller.
+    if (shrinksAlone(cleanup, pages.count, made) && to.length() >= source.length()) {
         throw ConvertException(ConvertFailure.NotSmaller)
     }
     return made
 }
 
 /**
- * Whether Shrink is all [cleanup] does to a book of [count] pages: no other fix, and every page
- * kept in its place, unturned.
+ * Whether Shrink is all that changed a book of [count] pages into [made], whatever else was chosen:
+ * nothing else drew its pages again, and every page is kept, whole and in its place.
  */
-private fun shrinksAlone(cleanup: Cleanup, count: Int): Boolean =
+private fun shrinksAlone(cleanup: Cleanup, count: Int, made: List<Piece>): Boolean =
     cleanup.fixes.shrink &&
-        cleanup.fixes.count == 1 &&
-        cleanup.pages.map { it.page to it.turns } == List(count) { it to 0 }
+        !cleanup.fixes.redraws &&
+        made.size == count &&
+        made.withIndex().all { (i, piece) ->
+            piece.page == i && piece.half == null && piece.cut.whole
+        }
 
 /** Cleaning up one book as [cleanup] says, into [to]. */
 private class Work(
