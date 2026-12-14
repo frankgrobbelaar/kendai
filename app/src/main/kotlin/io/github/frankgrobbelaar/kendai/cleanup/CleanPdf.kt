@@ -43,7 +43,7 @@ internal class PdfPagesWriter(scratch: File, shrunk: Boolean = false) : Closeabl
             when {
                 page is Cleaned.Bilevel -> faxOf(picture.planes[0])
                 picture.grey -> greyOf(picture.planes[0])
-                else -> JPEGFactory.createFromByteArray(document, jpegOf(picture))
+                else -> JPEGFactory.createFromByteArray(document, jpegOf(picture, quality))
             }
         val width = page.picture.width * POINTS / dpi
         val height = page.picture.height * POINTS / dpi
@@ -85,17 +85,6 @@ internal class PdfPagesWriter(scratch: File, shrunk: Boolean = false) : Closeabl
 
     override fun close() = document.close()
 
-    private fun jpegOf(picture: Picture): ByteArray {
-        val bitmap = picture.toBitmap()
-        try {
-            return ByteArrayOutputStream()
-                .also { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
-                .toByteArray()
-        } finally {
-            bitmap.recycle()
-        }
-    }
-
     /** [plane] as a JPEG of one grey component, which PDFBox's own JPEGs can't be. */
     private fun greyOf(plane: Plane): PDImageXObject =
         PDImageXObject(
@@ -104,65 +93,83 @@ internal class PdfPagesWriter(scratch: File, shrunk: Boolean = false) : Closeabl
             COSName.DCT_DECODE,
             plane.width,
             plane.height,
-            BYTE_BITS,
+            Byte.SIZE_BITS,
             PDDeviceGray.INSTANCE,
         )
 
-    /**
-     * [plane], black and white, as a picture of one bit a pixel compressed as faxes are, CCITT
-     * Group 4, with PDFBox's own encoder, given the bits rather than the bitmap its CCITTFactory
-     * takes, which it reads wrongly on Android.
-     */
-    private fun faxOf(plane: Plane): PDImageXObject {
-        val rowBytes = (plane.width + BYTE_BITS - 1) / BYTE_BITS
-        val bits = ByteArray(rowBytes * plane.height)
-        for (y in 0 until plane.height) {
-            for (x in 0 until plane.width) {
-                // The encoder takes 1 for black.
-                if (plane[x, y] < LEVELS / 2) {
-                    val at = y * rowBytes + x / BYTE_BITS
-                    bits[at] = (bits[at].toInt() or (HIGH_BIT ushr (x % BYTE_BITS))).toByte()
-                }
-            }
-        }
-        val parameters =
-            COSDictionary().apply {
-                setInt(COSName.COLUMNS, plane.width)
-                setInt(COSName.ROWS, plane.height)
-            }
-        val fax = ByteArrayOutputStream()
-        FilterFactory.INSTANCE.getFilter(COSName.CCITTFAX_DECODE)
-            .encode(ByteArrayInputStream(bits), fax, parameters, 0)
-        val image =
-            PDImageXObject(
+    /** [plane], black and white, as a picture of one bit a pixel compressed as faxes are. */
+    private fun faxOf(plane: Plane): PDImageXObject =
+        PDImageXObject(
                 document,
-                ByteArrayInputStream(fax.toByteArray()),
+                ByteArrayInputStream(fax(plane)),
                 COSName.CCITTFAX_DECODE,
                 plane.width,
                 plane.height,
                 1,
                 PDDeviceGray.INSTANCE,
             )
-        // Group 4: coded in two dimensions throughout, as K < 0 says.
-        parameters.setInt(COSName.K, -1)
-        image.cosObject.setItem(COSName.DECODE_PARMS, parameters)
-        return image
-    }
+            .apply {
+                cosObject.setItem(COSName.DECODE_PARMS, faxParameters(plane.width, plane.height))
+            }
 
     private companion object {
         const val POINTS = 72f
         const val JPEG_QUALITY = 85
 
-        /**
-         * The IJG encoder's own default quality, in the middle of the 50 to 95 its guide suggests
-         * for photographs.
-         */
-        const val SHRUNK_QUALITY = 75
-        const val BYTE_BITS = 8
-        const val HIGH_BIT = 0x80
         const val PRODUCER = "kendai"
     }
 }
+
+/** [picture] as a JPEG at [quality], in colour, as Android writes them. */
+internal fun jpegOf(picture: Picture, quality: Int): ByteArray {
+    val bitmap = picture.toBitmap()
+    try {
+        return ByteArrayOutputStream()
+            .also { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+            .toByteArray()
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+/**
+ * [plane], black and white, as a picture of one bit a pixel compressed as faxes are, CCITT Group 4,
+ * by PDFBox's own encoder, given the bits rather than the bitmap its CCITTFactory takes, which it
+ * reads wrongly on Android.
+ */
+internal fun fax(plane: Plane): ByteArray {
+    val rowBytes = (plane.width + Byte.SIZE_BITS - 1) / Byte.SIZE_BITS
+    val bits = ByteArray(rowBytes * plane.height)
+    for (y in 0 until plane.height) {
+        for (x in 0 until plane.width) {
+            // The encoder takes 1 for black.
+            if (plane[x, y] < LEVELS / 2) {
+                val at = y * rowBytes + x / Byte.SIZE_BITS
+                bits[at] = (bits[at].toInt() or (HIGH_BIT ushr (x % Byte.SIZE_BITS))).toByte()
+            }
+        }
+    }
+    val fax = ByteArrayOutputStream()
+    FilterFactory.INSTANCE.getFilter(COSName.CCITTFAX_DECODE)
+        .encode(ByteArrayInputStream(bits), fax, faxParameters(plane.width, plane.height), 0)
+    return fax.toByteArray()
+}
+
+/** What a PDF's fax [width] by [height] pixels says of itself: Group 4, as K < 0 says. */
+internal fun faxParameters(width: Int, height: Int) =
+    COSDictionary().apply {
+        setInt(COSName.K, -1)
+        setInt(COSName.COLUMNS, width)
+        setInt(COSName.ROWS, height)
+    }
+
+private const val HIGH_BIT = 0x80
+
+/**
+ * The quality Shrink saves JPEGs at: the IJG encoder's own default, in the middle of the 50 to 95
+ * its guide suggests for photographs.
+ */
+internal const val SHRUNK_QUALITY = 75
 
 /**
  * A page of a PDF kept as it is: the original's [page], with more quarter [turns] clockwise, and
@@ -177,8 +184,18 @@ internal data class KeptPage(val page: Int, val turns: Int = 0, val show: Share 
  * a second page sharing the first's content, each cropped to its half.
  */
 internal object PdfRearranger {
-    /** Writes [source] to [to] with [pages] in it, with scratch files in [scratch]. */
-    fun rearrange(source: File, pages: List<KeptPage>, to: File, scratch: File) {
+    /**
+     * Writes [source] to [to] with [pages] in it, with scratch files in [scratch], and its
+     * oversized pictures shrunk if it's to [shrink], each decoded with no more than [mostPixels].
+     */
+    fun rearrange(
+        source: File,
+        pages: List<KeptPage>,
+        to: File,
+        scratch: File,
+        shrink: Boolean = false,
+        mostPixels: Int = MOST_PIXELS,
+    ) {
         val memory = MemoryUsageSetting.setupTempFileOnly().setTempDir(scratch)
         val document =
             try {
@@ -209,6 +226,7 @@ internal object PdfRearranger {
             tree.setItem(COSName.KIDS, COSArray())
             tree.setInt(COSName.COUNT, 0)
             kept.forEach(it::addPage)
+            if (shrink) PdfPictures.shrink(kept, mostPixels)
             it.save(to)
         }
     }

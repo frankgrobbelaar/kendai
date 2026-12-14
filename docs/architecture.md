@@ -1573,7 +1573,18 @@ language data from its repository on GitHub when the user asks for a language, a
     page kept if theirs was left out; form fields go with their pages, and page labels follow
     theirs. What can't follow is left out: named destinations, once what used them points at pages
     instead, the structure tree and article threads. So nothing points at a page left out, and it
-    isn't saved.
+    isn't saved. With Shrink, its oversized pictures are shrunk in place (`PdfPictures`), so its
+    text, links and outline still stay. The pages' drawing is followed, as PDFBox's
+    `PDFStreamEngine` reads it, for only what places pictures, so text, whose fonts aren't there,
+    isn't read: each picture's size where it's drawn largest says how many pixels 300 dpi gives
+    it. One with more is scaled down to that, decoded by Android if it's a JPEG, at half its size
+    or less where that still gives enough, or by PDFBox, and saved again in its place: a fax if it was black and
+    white, or a JPEG, grey if it is, at 75 or its own quality if that's lower. One that wouldn't
+    come out smaller keeps its bytes, and so does any picture saving it again could change the
+    look of: a mask, a picture with a see-through part, colours other than grey or red, green and
+    blue (a JPEG's ICC profile can say those), or JPEG 2000 or JBIG2, which neither can decode. A
+    picture drawn only somewhere the drawing doesn't go, such as a link's or a note's own look, is
+    left as it is.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the
     crop keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte;
     by default only the pages the crop cuts are drawn again. With Shrink, a page whose shorter side
@@ -1589,7 +1600,7 @@ language data from its repository on GitHub when the user asks for a language, a
 
   PDFBox's fonts, character maps and glyph lists, 4.6 MB, are left out of the APK: only reading or
   writing a PDF's text needs them. JPEG 2000 pictures would need jp2-android, which isn't there
-  either; PDFBox never decodes a PDF's pictures here.
+  either; PDFBox decodes a PDF's pictures only for Shrink, and only those Android can't.
 
 The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
 EPUB, described with the formats above. EPUB to AZW3, writing KF8, the newer Kindle format, is on

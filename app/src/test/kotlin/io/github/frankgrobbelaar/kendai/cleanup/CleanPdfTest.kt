@@ -28,6 +28,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import java.io.File
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -351,6 +352,101 @@ class CleanPdfTest {
         }
         return file
     }
+
+    @Test
+    fun `Shrink keeps a PDF's text, and shrinks only its oversized pictures`() {
+        val random = kotlin.random.Random(4)
+        // Grain, which a JPEG keeps smaller than Flate does, 600 pixels drawn an inch wide.
+        val big = Plane(600, 600).apply { random.nextBytes(levels) }
+        val small = Plane(100, 100).apply { random.nextBytes(levels) }
+        val source = picturesPdf("Big" to big, "Small" to small)
+        val smallBytes = rawPicture(source, "Small")
+
+        PdfRearranger.rearrange(source, listOf(KeptPage(0)), to, folder.newFolder(), shrink = true)
+
+        PDDocument.load(to).use { document ->
+            val page = document.getPage(0)
+            val drawing = page.contents.readBytes().decodeToString()
+            assertTrue(drawing, "(Loomings) Tj" in drawing)
+            assertNotNull(page.resources.cosObject.getCOSDictionary(COSName.FONT))
+            val shrunk = page.resources.getXObject(COSName.getPDFName("Big")) as PDImageXObject
+            assertEquals(300 to 300, shrunk.width to shrunk.height)
+            assertEquals(COSName.DCT_DECODE, shrunk.cosObject.getItem(COSName.FILTER))
+            assertEquals(PDDeviceGray.INSTANCE, shrunk.colorSpace)
+        }
+        assertArrayEquals(smallBytes, rawPicture(to, "Small"))
+        assertTrue("${to.length()} against ${source.length()}", to.length() < source.length() / 2)
+    }
+
+    @Test
+    fun `Shrink keeps an oversized picture as it was if it wouldn't come out smaller`() {
+        // A blank picture, which Flate keeps in a few hundred bytes.
+        val blank = Plane(600, 600).apply { levels.fill(WHITE.toByte()) }
+        val source = picturesPdf("Blank" to blank)
+        val bytes = rawPicture(source, "Blank")
+
+        PdfRearranger.rearrange(source, listOf(KeptPage(0)), to, folder.newFolder(), shrink = true)
+
+        assertArrayEquals(bytes, rawPicture(to, "Blank"))
+    }
+
+    /**
+     * A letter-size PDF of one page, with a line of text and these grey [pictures], deflated, each
+     * drawn an inch wide.
+     */
+    private fun picturesPdf(vararg pictures: Pair<String, Plane>): File {
+        val file = File(folder.root, "pictures.pdf")
+        PDDocument().use { document ->
+            val page = PDPage(PDRectangle.LETTER)
+            document.addPage(page)
+            val resources = com.tom_roush.pdfbox.pdmodel.PDResources()
+            val drawing = StringBuilder()
+            pictures.forEachIndexed { i, (name, plane) ->
+                val deflated = java.io.ByteArrayOutputStream()
+                java.util.zip.DeflaterOutputStream(deflated).use { it.write(plane.levels) }
+                val image =
+                    PDImageXObject(
+                        document,
+                        deflated.toByteArray().inputStream(),
+                        COSName.FLATE_DECODE,
+                        plane.width,
+                        plane.height,
+                        8,
+                        PDDeviceGray.INSTANCE,
+                    )
+                resources.put(COSName.getPDFName(name), image)
+                drawing.append("q 72 0 0 72 ${72 + 100 * i} 600 cm /$name Do Q ")
+            }
+            val font =
+                COSDictionary().apply {
+                    setItem(COSName.TYPE, COSName.FONT)
+                    setItem(COSName.SUBTYPE, COSName.TYPE1)
+                    setName(COSName.BASE_FONT, "Helvetica")
+                }
+            resources.cosObject.setItem(
+                COSName.FONT,
+                COSDictionary().apply { setItem(COSName.getPDFName("F1"), font) },
+            )
+            drawing.append("BT /F1 12 Tf 72 500 Td (Loomings) Tj ET")
+            page.resources = resources
+            page.setContents(
+                com.tom_roush.pdfbox.pdmodel.common.PDStream(
+                    document,
+                    drawing.toString().toByteArray().inputStream(),
+                )
+            )
+            document.save(file)
+        }
+        return file
+    }
+
+    /** The bytes of the picture called [name] on [pdf]'s first page, as they're saved. */
+    private fun rawPicture(pdf: File, name: String): ByteArray =
+        PDDocument.load(pdf).use { document ->
+            val resources = document.getPage(0).resources
+            val image = resources.getXObject(COSName.getPDFName(name)) as PDImageXObject
+            image.cosObject.createRawInputStream().use { it.readBytes() }
+        }
 
     /** Where [plane]'s black pixels are. */
     private fun blackOf(plane: Plane): List<Pair<Int, Int>> =

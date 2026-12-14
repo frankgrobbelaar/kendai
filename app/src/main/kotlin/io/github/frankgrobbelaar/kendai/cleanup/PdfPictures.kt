@@ -1,0 +1,210 @@
+package io.github.frankgrobbelaar.kendai.cleanup
+
+import com.tom_roush.pdfbox.contentstream.PDFStreamEngine
+import com.tom_roush.pdfbox.contentstream.operator.Operator
+import com.tom_roush.pdfbox.contentstream.operator.OperatorProcessor
+import com.tom_roush.pdfbox.contentstream.operator.state.Concatenate
+import com.tom_roush.pdfbox.contentstream.operator.state.Restore
+import com.tom_roush.pdfbox.contentstream.operator.state.Save
+import com.tom_roush.pdfbox.cos.COSArray
+import com.tom_roush.pdfbox.cos.COSBase
+import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.cos.COSStream
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.common.PDStream
+import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
+import java.io.IOException
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * A PDF's oversized pictures shrunk in place, for a PDF whose pages aren't drawn again, so its
+ * text, links and outline stay. Only a picture with more pixels than [SHRUNK_DPI] gives it where
+ * it's drawn largest is scaled down and saved again: as a fax if it was black and white, or as a
+ * JPEG, grey if it is, at no more than its own quality. One that wouldn't come out smaller keeps
+ * its bytes, as does one kendai can't read, or whose look saving it again could change: a mask, a
+ * picture with a see-through part, colours other than grey or red, green and blue, or JPEG 2000 or
+ * JBIG2.
+ */
+internal object PdfPictures {
+    /** Shrinks the oversized pictures [pages] draw, each decoded with no more than [mostPixels]. */
+    fun shrink(pages: List<PDPage>, mostPixels: Int) {
+        val sizes = DrawnSizes()
+        try {
+            pages.forEach(sizes::processPage)
+        } catch (_: IOException) {
+            // A page whose drawing can't be read could draw any picture bigger: none is shrunk.
+            return
+        }
+        for ((stream, scale) in sizes.scales) {
+            if (scale < 1f) shrink(PDImageXObject(PDStream(stream), null), scale, mostPixels)
+        }
+    }
+
+    private fun shrink(image: PDImageXObject, scale: Float, mostPixels: Int) {
+        val stream = image.cosObject
+        val isJpeg = PDStream(stream).filters == listOf(COSName.DCT_DECODE)
+        if (!shrinkable(image, isJpeg)) return
+        val fit =
+            minOf(scale.toDouble(), sqrt(mostPixels / (image.width.toDouble() * image.height)))
+        val width = (image.width * fit).roundToInt().coerceAtLeast(1)
+        val height = (image.height * fit).roundToInt().coerceAtLeast(1)
+        // A JPEG is decoded by Android, at half its size or less where that still gives enough, and
+        // its quality kept.
+        val jpeg = if (isJpeg) stream.createRawInputStream().use { it.readBytes() } else null
+        val bitmap =
+            try {
+                if (jpeg != null) decodedAtMost(jpeg, width * height, shorter = null)
+                else
+                    image.getImage(null, subsampling(image, width, height))?.let {
+                        scaledDown(it, width, height)
+                    }
+            } catch (_: IOException) {
+                // A picture that can't be decoded is left as it is.
+                null
+            } ?: return
+        val picture =
+            try {
+                bitmap.toPicture()
+            } finally {
+                bitmap.recycle()
+            }
+        val quality = minOf(SHRUNK_QUALITY, jpeg?.let(Jpeg::qualityOf) ?: SHRUNK_QUALITY)
+        val saved =
+            when {
+                image.bitsPerComponent == 1 &&
+                    stream.getDictionaryObject(COSName.COLORSPACE) == COSName.DEVICEGRAY ->
+                    Saved(fax(picture.luminance()), COSName.CCITTFAX_DECODE, 1, COSName.DEVICEGRAY)
+                picture.grey ->
+                    Saved(
+                        Jpeg.grey(picture.planes[0], quality),
+                        COSName.DCT_DECODE,
+                        Byte.SIZE_BITS,
+                        COSName.DEVICEGRAY,
+                    )
+                else ->
+                    Saved(
+                        jpegOf(picture, quality),
+                        COSName.DCT_DECODE,
+                        Byte.SIZE_BITS,
+                        COSName.DEVICERGB,
+                    )
+            }
+        if (saved.bytes.size < stream.length) saved.into(stream, picture.width, picture.height)
+    }
+
+    /**
+     * Whether [image] can be shrunk without changing how it looks: it's not a mask or masked, it's
+     * in grey or red, green and blue, as a JPEG's ICC profile can say too, and it's decoded by
+     * PDFBox or, if it's a JPEG, by Android.
+     */
+    private fun shrinkable(image: PDImageXObject, isJpeg: Boolean): Boolean {
+        val stream = image.cosObject
+        val plain = UNSHRINKABLE.none { stream.getDictionaryObject(it) != null }
+        val readable = PDStream(stream).filters.all { it in READABLE }
+        val colours =
+            when (val space = stream.getDictionaryObject(COSName.COLORSPACE)) {
+                COSName.DEVICEGRAY,
+                COSName.DEVICERGB -> true
+                is COSArray ->
+                    isJpeg &&
+                        space.getObject(0) == COSName.ICCBASED &&
+                        (space.getObject(1) as? COSStream)?.getInt(COSName.N) in ICC_COMPONENTS
+                else -> false
+            }
+        return plain &&
+            readable &&
+            colours &&
+            !image.isStencil &&
+            image.bitsPerComponent in 1..Byte.SIZE_BITS
+    }
+
+    /** How many of [image]'s pixels PDFBox reads one of, across and down, to give enough. */
+    private fun subsampling(image: PDImageXObject, width: Int, height: Int): Int =
+        minOf(image.width / width, image.height / height).coerceAtLeast(1)
+
+    /** A picture saved again: its [bytes], [filter], [bits] a component and [colours]. */
+    private class Saved(
+        val bytes: ByteArray,
+        val filter: COSName,
+        val bits: Int,
+        val colours: COSName,
+    ) {
+        /** Puts this in place of what [stream] had, [width] by [height] pixels. */
+        fun into(stream: COSStream, width: Int, height: Int) {
+            stream.createRawOutputStream().use { it.write(bytes) }
+            stream.setItem(COSName.FILTER, filter)
+            val parameters =
+                if (filter == COSName.CCITTFAX_DECODE) faxParameters(width, height) else null
+            stream.setItem(COSName.DECODE_PARMS, parameters)
+            stream.setInt(COSName.WIDTH, width)
+            stream.setInt(COSName.HEIGHT, height)
+            stream.setInt(COSName.BITS_PER_COMPONENT, bits)
+            stream.setItem(COSName.COLORSPACE, colours)
+            stream.removeItem(COSName.DL)
+        }
+    }
+
+    /**
+     * How far each picture the pages draw could be scaled and still have [SHRUNK_DPI] where it's
+     * drawn largest, as the pages' drawing places it: below 1 where it's oversized. Only what
+     * places pictures is followed, so their text, whose fonts kendai leaves out, isn't read.
+     */
+    private class DrawnSizes : PDFStreamEngine() {
+        val scales = HashMap<COSStream, Float>()
+
+        init {
+            addOperator(Concatenate())
+            addOperator(Save())
+            addOperator(Restore())
+            addOperator(DrawPicture())
+        }
+
+        private inner class DrawPicture : OperatorProcessor() {
+            override fun getName() = "Do"
+
+            override fun process(operator: Operator, operands: List<COSBase>) {
+                val name = operands.firstOrNull() as? COSName ?: return
+                try {
+                    when (val drawn = resources?.getXObject(name)) {
+                        is PDFormXObject -> showForm(drawn)
+                        is PDImageXObject -> placed(drawn)
+                    }
+                } catch (_: IOException) {
+                    // A picture or form that can't be read is left as it is.
+                }
+            }
+        }
+
+        private fun placed(image: PDImageXObject) {
+            if (image.width <= 0 || image.height <= 0) return
+            // The picture fills a square a point a side, which the matrix stretches to its size.
+            val matrix = graphicsState.currentTransformationMatrix
+            val width = hypot(matrix.scaleX, matrix.shearY) / POINTS
+            val height = hypot(matrix.shearX, matrix.scaleY) / POINTS
+            val scale = maxOf(width * SHRUNK_DPI / image.width, height * SHRUNK_DPI / image.height)
+            scales.merge(image.cosObject, scale) { old, new -> maxOf(old, new) }
+        }
+    }
+
+    private const val POINTS = 72f
+
+    /** How many components an ICC profile has for grey, or red, green and blue. */
+    private val ICC_COMPONENTS = setOf(1, 3)
+
+    /** What makes a picture's look depend on more than its own pixels. */
+    private val UNSHRINKABLE = listOf(COSName.SMASK, COSName.MASK, COSName.DECODE, COSName.F)
+
+    private val READABLE =
+        setOf(
+            COSName.FLATE_DECODE,
+            COSName.LZW_DECODE,
+            COSName.RUN_LENGTH_DECODE,
+            COSName.ASCII_HEX_DECODE,
+            COSName.ASCII85_DECODE,
+            COSName.CCITTFAX_DECODE,
+            COSName.DCT_DECODE,
+        )
+}

@@ -337,41 +337,41 @@ internal class ComicPageSource(
 
     private companion object {
         const val COMIC_INCHES = 10f
-
-        /**
-         * The picture in [bytes] with no more than [most] pixels, and its shorter side no longer
-         * than [shorter], scaled down to that if it's bigger, rather than to about that, as a
-         * page's can be most of the memory Android gives kendai; null if it can't be decoded.
-         */
-        fun decodedAtMost(bytes: ByteArray, most: Int, shorter: Int?): Bitmap? {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            val width = bounds.outWidth
-            val height = bounds.outHeight
-            if (width <= 0 || height <= 0) return null
-            val sideScale = if (shorter != null) shorter.toDouble() / minOf(width, height) else 1.0
-            val scale = minOf(1.0, sqrt(most / (width.toDouble() * height)), sideScale)
-            val wantedWidth = (width * scale).toInt().coerceAtLeast(1)
-            val wantedHeight = (height * scale).toInt().coerceAtLeast(1)
-            // Decoded at half or less where that still leaves enough, to save decoding it whole.
-            var sample = 1
-            while (width / (sample * 2) >= wantedWidth && height / (sample * 2) >= wantedHeight) {
-                sample *= 2
-            }
-            val options = BitmapFactory.Options().apply { inSampleSize = sample }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let {
-                scaledDown(it, wantedWidth, wantedHeight)
-            }
-        }
-
-        /** [bitmap] scaled down to [width] by [height] if it's bigger, which lets it go. */
-        private fun scaledDown(bitmap: Bitmap, width: Int, height: Int): Bitmap {
-            if (bitmap.width <= width && bitmap.height <= height) return bitmap
-            val scaled = bitmap.scale(width, height)
-            if (scaled !== bitmap) bitmap.recycle()
-            return scaled
-        }
     }
+}
+
+/**
+ * The picture in [bytes] with no more than [most] pixels, and its shorter side no longer than
+ * [shorter], scaled down to that if it's bigger, rather than to about that, as a page's can be most
+ * of the memory Android gives kendai; null if it can't be decoded.
+ */
+internal fun decodedAtMost(bytes: ByteArray, most: Int, shorter: Int?): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val width = bounds.outWidth
+    val height = bounds.outHeight
+    if (width <= 0 || height <= 0) return null
+    val sideScale = if (shorter != null) shorter.toDouble() / minOf(width, height) else 1.0
+    val scale = minOf(1.0, sqrt(most / (width.toDouble() * height)), sideScale)
+    val wantedWidth = (width * scale).toInt().coerceAtLeast(1)
+    val wantedHeight = (height * scale).toInt().coerceAtLeast(1)
+    // Decoded at half or less where that still leaves enough, to save decoding it whole.
+    var sample = 1
+    while (width / (sample * 2) >= wantedWidth && height / (sample * 2) >= wantedHeight) {
+        sample *= 2
+    }
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let {
+        scaledDown(it, wantedWidth, wantedHeight)
+    }
+}
+
+/** [bitmap] scaled down to [width] by [height] if it's bigger, which lets it go. */
+internal fun scaledDown(bitmap: Bitmap, width: Int, height: Int): Bitmap {
+    if (bitmap.width <= width && bitmap.height <= height) return bitmap
+    val scaled = bitmap.scale(width, height)
+    if (scaled !== bitmap) bitmap.recycle()
+    return scaled
 }
 
 /**

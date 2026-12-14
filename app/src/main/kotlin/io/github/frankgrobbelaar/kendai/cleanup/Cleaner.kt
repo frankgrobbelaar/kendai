@@ -38,11 +38,17 @@ fun interface Cleaner {
  * [open], given the book, its format and the scratch folder.
  */
 class BookCleaner
-internal constructor(private val open: suspend (File, BookFormat, File) -> PageSource) : Cleaner {
-    /** Drawing pages with no more than [mostPixels] each, as [mostPixelsFor] says. */
+internal constructor(
+    private val mostPixels: Int = MOST_PIXELS,
+    private val open: suspend (File, BookFormat, File) -> PageSource,
+) : Cleaner {
+    /** Drawing pages and pictures with no more than [mostPixels] each, as [mostPixelsFor] says. */
     constructor(
         mostPixels: Int = MOST_PIXELS
-    ) : this({ file, format, scratch -> PageSource.open(file, format, scratch, mostPixels) })
+    ) : this(
+        mostPixels,
+        { file, format, scratch -> PageSource.open(file, format, scratch, mostPixels) },
+    )
 
     override suspend fun clean(
         source: File,
@@ -84,7 +90,7 @@ internal constructor(private val open: suspend (File, BookFormat, File) -> PageS
             try {
                 val pages = open(source, format, scratch)
                 try {
-                    return cleanPages(source, pages, cleanup, to, scratch, progress)
+                    return cleanPages(source, pages, cleanup, to, scratch, mostPixels, progress)
                 } finally {
                     withContext(NonCancellable) { pages.close() }
                 }
@@ -107,7 +113,8 @@ internal constructor(private val open: suspend (File, BookFormat, File) -> PageS
 
 /**
  * Cleans up [source], whose [pages] are open, as [cleanup] says, into [to], with scratch files in
- * [scratch]: the pages it made. Tells [progress] how far it's got.
+ * [scratch], and pictures shrunk in place decoded with no more than [mostPixels]: the pages it
+ * made. Tells [progress] how far it's got.
  */
 internal suspend fun cleanPages(
     source: File,
@@ -115,9 +122,10 @@ internal suspend fun cleanPages(
     cleanup: Cleanup,
     to: File,
     scratch: File,
+    mostPixels: Int = MOST_PIXELS,
     progress: (Float) -> Unit,
 ): List<Piece> {
-    val work = Work(cleanup, to, scratch, progress)
+    val work = Work(cleanup, to, scratch, mostPixels, progress)
     return when (pages) {
         is PdfPages -> work.pdf(source, pages)
         is ComicPageSource -> work.comic(pages)
@@ -130,6 +138,7 @@ private class Work(
     val cleanup: Cleanup,
     val to: File,
     val scratch: File,
+    val mostPixels: Int,
     val progress: (Float) -> Unit,
 ) {
     private val fixes = cleanup.fixes
@@ -141,7 +150,14 @@ private class Work(
     suspend fun pdf(file: File, pdf: PdfPages): List<Piece> {
         if (!fixes.redraws) {
             val kept = keptPages(pdf)
-            PdfRearranger.rearrange(file, kept.map { it.first }, to, scratch)
+            PdfRearranger.rearrange(
+                file,
+                kept.map { it.first },
+                to,
+                scratch,
+                fixes.shrink,
+                mostPixels,
+            )
             return kept.map { it.second }
         }
         val made = mutableListOf<Piece>()
