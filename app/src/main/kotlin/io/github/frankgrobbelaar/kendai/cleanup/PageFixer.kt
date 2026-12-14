@@ -82,6 +82,9 @@ internal class PreviewedPage(
     val blank: Boolean,
 )
 
+/** How much darker than its paper a mark is, at least, on paper darker than white. */
+internal const val CONTRAST = 25
+
 /** What the [fixes] make of a page's picture. */
 internal class PageFixer(private val fixes: Fixes) {
     /**
@@ -96,6 +99,7 @@ internal class PageFixer(private val fixes: Fixes) {
         // The copy as it looks, and one whitened in place, which takes out shadows and stains.
         val light = page.luminance().shrunk(factor)
         val white = light.copy().also { Paper.whiten(Picture(listOf(it))) }
+        val colours = if (page.grey) null else page.planes.map { it.shrunk(factor) }
         val ink = inkOf(white)
         val parts =
             if (fixes.split && white.width > white.height * WIDE) {
@@ -106,15 +110,21 @@ internal class PageFixer(private val fixes: Fixes) {
             } else {
                 listOf(null to Share.Whole)
             }
-        val small = Small(light, white, ink, dpi / factor)
+        val small = Small(light, white, colours, ink, dpi / factor)
         return parts.map { (half, part) -> small.lookAt(part, half) }
     }
 
     /**
-     * A small copy of a page, as it looks, [light], and [white], whitened, darker than [ink] where
-     * there's ink, as if drawn at [dpi].
+     * A small copy of a page, as it looks, [light], and in [colours] if it's in colour, and
+     * [white], whitened, darker than [ink] where there's ink, as if drawn at [dpi].
      */
-    private inner class Small(val light: Plane, val white: Plane, val ink: Int, val dpi: Float) {
+    private inner class Small(
+        val light: Plane,
+        val white: Plane,
+        val colours: List<Plane>?,
+        val ink: Int,
+        val dpi: Float,
+    ) {
         /** How many pixels across a speck of dust is at most, at most a millimetre or so. */
         private val speck = pixels(SPECK_MM).coerceAtLeast(LEAST_SPECK)
 
@@ -143,8 +153,19 @@ internal class PageFixer(private val fixes: Fixes) {
             val bandY = Blobs.edgeBand(whitened.height) + (whitened.width * slope).roundToInt()
             val marks = Blobs.labelled(whitened, CONTENT, bandX, bandY)
             val borders = marks.maskOf { it.border }
-            val keep = keepOf(marks, borders)
-            val plain = light.levelled(skew, percentile(light.histogram(box), PAPER), box)
+            val paper = percentile(light.histogram(box), PAPER)
+            val plain = light.levelled(skew, paper, box)
+            // What whitening hides: pale colours, and if the page isn't whitened, its shades.
+            val art =
+                Art.boxOf(
+                    plain,
+                    colours?.map { it.levelled(skew, percentile(it.histogram(box), PAPER), box) },
+                    paper,
+                    marks.maskOf { true }.grown(),
+                    speck,
+                    keepsShades = !fixes.whiten,
+                )
+            val keep = keepOf(marks, borders, art)
             return PiecePlan(
                 half = half,
                 part = part,
@@ -159,15 +180,17 @@ internal class PageFixer(private val fixes: Fixes) {
         }
 
         /**
-         * The box the page's content fills, from its [marks] on a whitened copy, with a margin
-         * round it that stops short of its [borders]: any mark lighter than paper counts, so a pale
-         * drawing isn't cut, but not specks; and a page with little on it keeps half its width and
-         * height, so it isn't blown up.
+         * The box the page's content fills, from its [marks] on a whitened copy and the [art] that
+         * copy can't see, with a margin round it that stops short of its [borders]: any mark
+         * lighter than paper counts, so a pale drawing isn't cut, but not specks; and a page with
+         * little on it keeps half its width and height, so it isn't blown up.
          */
-        private fun keepOf(marks: Labelling, borders: Mask): Share {
+        private fun keepOf(marks: Labelling, borders: Mask, art: PixelBox?): Share {
             val width = marks.width
             val height = marks.height
-            val content = Blobs.contentOf(marks.blobs, width, height, speck) ?: return Share.Whole
+            val content =
+                listOfNotNull(Blobs.contentOf(marks.blobs, width, height, speck), art)
+                    .reduceOrNull(PixelBox::union) ?: return Share.Whole
             val margin = (minOf(width, height) * MARGIN).roundToInt().coerceAtLeast(2)
             val box = marginRound(content, margin, borders)
             val (left, right) = span(box.left, box.right, width)
@@ -423,8 +446,6 @@ internal class PageFixer(private val fixes: Fixes) {
         /** On white paper, anything darker than this is a mark, if only a pale one. */
         const val CONTENT = 215
 
-        /** How much darker than its paper a mark is, at least, on paper darker than white. */
-        const val CONTRAST = 25
         const val HALF = 0.5f
 
         /** The margin left round the content, as a share of the page's shorter side. */

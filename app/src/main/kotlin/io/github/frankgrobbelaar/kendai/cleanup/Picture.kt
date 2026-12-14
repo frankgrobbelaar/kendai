@@ -130,7 +130,7 @@ private const val RED_SHIFT = 16
 private const val GREEN_SHIFT = 8
 
 /** How far apart a pixel's red, green and blue are before it counts as coloured. */
-private const val TINT = 24
+internal const val TINT = 24
 
 /** How many of a picture's pixels are coloured before it's a colour picture, not a grey one. */
 private const val COLOURED = 0.002

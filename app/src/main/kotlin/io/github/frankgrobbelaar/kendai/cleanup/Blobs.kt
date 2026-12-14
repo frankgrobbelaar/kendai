@@ -92,6 +92,15 @@ data class PixelBox(val left: Int, val top: Int, val right: Int, val bottom: Int
     val width: Int
         get() = right - left
 
+    /** The box round this and [other]. */
+    fun union(other: PixelBox) =
+        PixelBox(
+            minOf(left, other.left),
+            minOf(top, other.top),
+            maxOf(right, other.right),
+            maxOf(bottom, other.bottom),
+        )
+
     val height: Int
         get() = bottom - top
 }

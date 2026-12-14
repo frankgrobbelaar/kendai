@@ -1477,14 +1477,21 @@ language data from its repository on GitHub when the user asks for a language, a
     counts change most sharply from line to line wins. A page without clear lines, as a picture
     is, isn't turned (`Skew`).
   - *Crop borders and margins*: the box the page's marks fill, found on the page levelled from its
-    dark blobs, by connected-component labelling (`Blobs`), leaving out dust, marks no more than
-    1.2 mm across, and the scanner's borders, which touch an edge and lie almost all within 8% of
-    the edges, or as much further as levelling the page slopes them. A margin of 2% of the page is
+    dark blobs, by connected-component labelling (`Blobs`), leaving out dust, marks no more than 1.2
+    mm across, and the scanner's borders, which touch an edge and lie almost all within 8% of the
+    edges, or as much further as levelling the page slopes them. The box also takes in the art
+    whitening hides (`Art`): pixels tinted away from the paper's colour, its lightest pixels', less
+    the paper's own tint darkened as each pixel is, so a shadow on yellowed paper isn't art; and on
+    a page that isn't whitened, as a comic's isn't, pixels lighter or darker than its paper by more
+    than a mark is, as a soft gradient, a pale wash or a screen tone is. A page whose lightest
+    colour is tinted more than paper is, cream's red, green and blue being up to about 60 apart,
+    shows no paper and is kept whole. So a comic's page drawn to its edges in pale colours keeps
+    them, where whitening alone took them for paper and cut them away. A margin of 2% of the page is
     left round it, each side's stopping short of a border, and a page with little on it keeps at
     least half its width and height. On a page straightened, whitened, sharpened or made black and
-    white, what's left of a border inside the box, as where one runs into a corner once the page
-    is levelled, is painted over with paper. A page only cropped, as a comic's are, is only cut,
-    so a drawing running off its edge is never painted over.
+    white, what's left of a border inside the box, as where one runs into a corner once the page is
+    levelled, is painted over with paper. A page only cropped, as a comic's are, is only cut, so a
+    drawing running off its edge is never painted over.
   - *Whiten the paper*: flat-field correction (`Paper`). The paper's level in each cell of a grid
     about 32 cells across is as light as nine in ten of its pixels; cells that are mostly ink, as a
     photo's are, take their neighbours'; and each pixel is divided by the paper under it, then the

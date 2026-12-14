@@ -24,8 +24,10 @@ Clean up: Shrink.
   changed, whatever else was chosen, stops, saying so, rather than offer it.
 - A page Clean up draws again in grey is saved as a grey picture, and one in black and white is
   compressed as faxes are, so both take less room.
-- A comic's page Clean up draws again, as cropping does, is saved at about its own quality, so a
-  cleaned comic is no longer bigger than it was.
+- A comic's page Clean up draws again, as cropping does, is saved at about its own quality, rather
+  than at a fixed one, so its picture isn't saved bigger than it was.
+- Crop borders keeps a comic's page whole where its art runs to the edge in pale colours, soft
+  gradients or tones, rather than taking them for paper and cutting them away.
 
 ## 0.17.0 - 2026-12-14
 

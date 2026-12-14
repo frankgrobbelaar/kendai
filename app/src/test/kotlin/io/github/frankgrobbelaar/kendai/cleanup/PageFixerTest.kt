@@ -143,6 +143,60 @@ class PageFixerTest {
         assertNull(comic.borders)
     }
 
+    @Test
+    fun `a comic's page drawn to its edges in pale colours is kept whole`() {
+        // Dark words in the middle of a page drawn edge to edge: pale yellow down its left, a soft
+        // gradient from pink to light blue down its right, and maybe a white balloon.
+        val words = Pages.text(margin = 120)
+        fun drawn(balloon: Boolean) =
+            colourPage(words) { x, y ->
+                when {
+                    balloon && x in 250 until 450 && y in 300 until 500 -> listOf(255, 255, 255)
+                    x < 300 -> listOf(255, 245, 150)
+                    else ->
+                        listOf(250, 195, 215).zip(listOf(200, 220, 250)) { pink, blue ->
+                            pink + (blue - pink) * y / 800
+                        }
+                }
+            }
+        val comic = PageFixer(Fixes.forComics)
+
+        // With the balloon, the pale colours stand out from its white, the lightest, as paper's;
+        // without it, the lightest colour, the yellow, is too tinted to be paper at all.
+        for (balloon in listOf(true, false)) {
+            val plan = comic.look(drawn(balloon), DPI, rightToLeft = false).single()
+            assertEquals("With a balloon: $balloon", Share.Whole, plan.keep)
+        }
+    }
+
+    @Test
+    fun `a comic's page is cropped to its paper, but not where its art runs off the edge`() {
+        // Dark words on white paper, and a pale yellow circle running off the page's right edge,
+        // which whitening takes for paper.
+        val page =
+            colourPage(Pages.text(margin = 120)) { x, y ->
+                val inCircle = (x - 600) * (x - 600) + (y - 400) * (y - 400) < 100 * 100
+                if (inCircle) listOf(255, 245, 150) else listOf(255, 255, 255)
+            }
+
+        val keep = PageFixer(Fixes.forComics).look(page, DPI, rightToLeft = false).single().keep
+
+        assertEquals(1f, keep.right)
+        assertTrue("keep $keep", keep.left > 0.1f && keep.top > 0.1f && keep.bottom < 0.9f)
+    }
+
+    /** A page in colour: [words]' ink, and elsewhere the red, green and blue [colour] gives. */
+    private fun colourPage(words: Plane, colour: (x: Int, y: Int) -> List<Int>): Picture {
+        val planes = List(3) { Plane(words.width, words.height) }
+        for (y in 0 until words.height) {
+            for (x in 0 until words.width) {
+                val levels = if (words[x, y] < 128) listOf(40, 40, 40) else colour(x, y)
+                planes.forEachIndexed { i, plane -> plane[x, y] = levels[i] }
+            }
+        }
+        return Picture(planes)
+    }
+
     private fun look(page: Picture) =
         PageFixer(Fixes()).look(page, DPI, rightToLeft = false).single()
 
