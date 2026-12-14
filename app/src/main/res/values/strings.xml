@@ -785,6 +785,7 @@
     <string name="clean_up_language_title">Download %s?</string>
     <string name="clean_up_language_body">Recognising text needs a language. %1$s is %2$s, from Tesseract\'s repository on GitHub, and stays until you remove it in Settings › Text recognition.</string>
     <string name="clean_up_waiting_language">Downloading %s to recognise the text…</string>
+    <string name="clean_up_language_lost">%s didn\'t download, so the text won\'t be recognised.</string>
     <string name="fix_shrink">Shrink</string>
     <string name="fix_shrink_body">Recompress oversized scans</string>
     <string name="clean_up_right_first">Right page first, as the book is read right to left</string>

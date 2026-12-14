@@ -1608,8 +1608,9 @@ language data from its repository on GitHub when the user asks for a language, a
   pictures, not a comic or a PDF with text, saying the languages it reads, "English · makes the
   text searchable". It starts on once a language is installed. With none, turning it on asks to
   download the device's language, or English, saying how big it is, then turns on; the switch says
-  how far the download's got, the job's button waits for it, and a download that fails turns it
-  off again, saying so. The job reads text in every language installed. A PDF a
+  how far the download's got, the job's button waits for it, and a download that fails, or is lost
+  as Android closes kendai, turns it off again, saying so on the switch and by the job's button,
+  which then starts the job without it. The job reads text in every language installed. A PDF a
   password protects from changes is told its copy won't be, as neither way of writing a PDF keeps
   the password. Turn, move or remove pages shows the pages small: those tapped are turned, moved a
   place together, removed or put back, a page removed staying where it was, dimmed. While blank

@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.ui.cleanup
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -261,6 +262,25 @@ class CleanUpScreenTest {
 
         show(manual.copy(hasText = true))
         compose.onNodeWithText("Recognise text").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a language lost on its way says so, on the switch and as the job starts without it`() {
+        val lost = Recognition(offers = english, lost = true)
+        show(manual.copy(recognition = lost))
+        compose.onNodeWithText("English didn't download. Try again.").assertExists()
+
+        show(
+            manual.copy(
+                recognition = lost,
+                step = CleanUpStep.Preview,
+                preview = PreviewPage(at = 0, page = 0),
+            )
+        )
+        compose
+            .onNodeWithText("English didn't download, so the text won't be recognised.")
+            .assertExists()
+        compose.onNodeWithText("Clean up 64 pages").assertIsEnabled()
     }
 
     private companion object {

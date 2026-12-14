@@ -267,7 +267,7 @@ private fun recognitionBody(recognition: Recognition): String {
                 language.name,
                 (stands.bytesDone * PERCENT / language.size).toInt(),
             )
-        stands == LanguageState.Failed ->
+        stands == LanguageState.Failed || recognition.lost ->
             stringResource(R.string.fix_recognise_failed, language.name)
         else -> stringResource(R.string.fix_recognise_none)
     }

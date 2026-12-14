@@ -106,6 +106,9 @@ internal fun PreviewStep(
                     // It starts once the language Recognise text needs is there.
                     state.waitsForLanguage && language != null ->
                         stringResource(R.string.clean_up_waiting_language, language.name)
+                    // Or, if that's lost, without it, as the switch, a step back, says too.
+                    state.recognition.lost && language != null ->
+                        stringResource(R.string.clean_up_language_lost, language.name)
                     state.looking -> stringResource(R.string.clean_up_looking)
                     else -> stringResource(R.string.clean_up_runs_as_job)
                 },

@@ -222,10 +222,27 @@ class CleanUpViewModelTest {
 
         assertFalse(failed.fixes.recognise)
         assertFalse(failed.waitsForLanguage)
+        assertTrue(failed.recognition.lost)
         // Off, it's off, with no language asked for.
         screen.recognise(false)
         assertFalse(screen.state.value.recognition.asking)
+        assertFalse(screen.state.value.recognition.lost)
     }
+
+    @Test
+    fun `Recognise text, its download lost as Android closed kendai, is turned off, saying so`() =
+        runTest {
+            val saved = SavedStateHandle()
+            val before = viewModel(saved = saved, languages = languages(installed = true))
+            before.state.first { it.open && it.recognition.ready }
+            before.recognise(true)
+
+            val after = viewModel(saved = parcelled(saved)).state.first { it.open }
+
+            assertFalse(after.fixes.recognise)
+            assertFalse(after.waitsForLanguage)
+            assertTrue(after.recognition.lost)
+        }
 
     @Test
     fun `a PDF a password protects from changes says so`() = runTest {

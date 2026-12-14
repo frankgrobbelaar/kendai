@@ -114,8 +114,9 @@ data class PreviewPage(
 
 /**
  * Recognise text's languages: those [installed], which it reads text in, every one; or, with none,
- * the one it [offers] to download, where that [stands], and whether Clean up is [asking] to
- * download it.
+ * the one it [offers] to download, where that [stands], whether Clean up is [asking] to download
+ * it, and whether Recognise text was turned off as it [lost] the language it was waiting for: a
+ * download failed or cancelled, or one lost with kendai as Android closed it.
  */
 @Immutable
 data class Recognition(
@@ -123,6 +124,7 @@ data class Recognition(
     val offers: Language? = null,
     val stands: LanguageState = LanguageState.Available,
     val asking: Boolean = false,
+    val lost: Boolean = false,
 ) {
     /** Whether there's a language to read text in. */
     val ready: Boolean
@@ -365,22 +367,28 @@ internal class CleanUpViewModel(
         val offered = languages.offered
         val offers =
             offered.firstOrNull { states[it.code] is LanguageState.Downloading } ?: suggested
+        val installed = installedOf(offered, states).toImmutableList()
         return now.copy(
-            installed = installedOf(offered, states).toImmutableList(),
+            installed = installed,
             offers = offers,
             stands = states[offers.code] ?: LanguageState.Available,
+            // Not lost once there's one, though Recognise text stays off till it's turned on.
+            lost = now.lost && installed.isEmpty(),
         )
     }
 
     /**
-     * [state], with Recognise text off if there's no language to read text in and none on its way:
-     * a download failed or cancelled, or a language removed meanwhile.
+     * [state], with Recognise text off, saying it lost its language, if there's none to read text
+     * in and none on its way: a download failed or cancelled, or a language removed meanwhile.
      */
     private fun settled(state: CleanUpUiState): CleanUpUiState {
         val recognition = state.recognition
         val none = !recognition.ready && !recognition.downloading
         return if (state.fixes.recognise && none) {
-            state.copy(fixes = state.fixes.copy(recognise = false))
+            state.copy(
+                fixes = state.fixes.copy(recognise = false),
+                recognition = recognition.copy(lost = true),
+            )
         } else {
             state
         }
@@ -397,7 +405,12 @@ internal class CleanUpViewModel(
                 it.copy(recognition = recognitionNow(it.recognition).copy(asking = true))
             }
         } else {
-            change { it.copy(fixes = it.fixes.copy(recognise = on)) }
+            change {
+                it.copy(
+                    fixes = it.fixes.copy(recognise = on),
+                    recognition = it.recognition.copy(lost = false),
+                )
+            }
         }
     }
 
@@ -406,7 +419,7 @@ internal class CleanUpViewModel(
         val language = _state.value.recognition.offers ?: return
         languages.download(language.code)
         _state.update {
-            it.copy(recognition = recognitionNow(it.recognition).copy(asking = false))
+            it.copy(recognition = recognitionNow(it.recognition).copy(asking = false, lost = false))
         }
         change { it.copy(fixes = it.fixes.copy(recognise = true)) }
     }
