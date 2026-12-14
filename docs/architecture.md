@@ -1508,9 +1508,10 @@ language data from its repository on GitHub when the user asks for a language, a
     read that way: as the reader was set to turn its pages, or else as the book says, as a comic's
     `ComicInfo.xml` can. Under the switch, Clean up says which half comes first.
 
-  CLAUDE.md names OpenCV and Leptonica for this. OpenCV isn't used: its Android library would add
-  137 MB of native code across the four ABIs to a 42 MB APK, for what these few hundred lines do.
-  Leptonica comes with Tesseract, for recognising text, and can take over any fix it does better.
+  The fixes are kendai's own Kotlin, from textbook methods, as CLAUDE.md records: OpenCV, the
+  first plan, would add 137 MB of native code across the four ABIs to a 42 MB APK, for what these
+  few hundred lines do. Leptonica comes with Tesseract, for recognising text, and can take over any
+  fix it does better.
 - **The pages** (`PageSource`): a PDF's are drawn through PDFium, on white, at the resolution they
   were scanned at: the size of the picture filling the page, read from its dictionary with PDFBox,
   its scratch files beside the new book, so nothing is decoded, kept between 150 and 400 dpi; 300
