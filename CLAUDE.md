@@ -125,8 +125,10 @@ Decided with the owner on 2026-11-24:
   Keystore key.
 - Coil 3 for covers. Read-aloud with Android's `TextToSpeech` in a media playback foreground
   service. Downloads, file changes and Clean up run as jobs in a data sync foreground service.
-- For Clean up, when it's built: Tesseract for text recognition, Leptonica and OpenCV for cleaning
-  pages, and PDFBox for writing PDFs.
+- For Clean up: kendai's own Kotlin cleans pages, from textbook methods; Tesseract, with the
+  Leptonica its Android builds bundle, recognises text; and PDFBox's Apache-licensed Android port
+  writes PDFs. OpenCV was the first plan for cleaning pages, but its Android library would add
+  about 137 MB to a 42 MB APK (changed with the owner on 2026-12-14, while building Clean up).
 - One `:app` module, Gradle Kotlin DSL with a version catalog. The same Gradle, AGP and Kotlin
   versions as tansu to start; versions live in `gradle/libs.versions.toml`.
 
