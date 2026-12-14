@@ -11,10 +11,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import io.github.frankgrobbelaar.kendai.cleanup.DetailsOffer
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.recognition.Language
 import io.github.frankgrobbelaar.kendai.recognition.LanguageState
+import io.github.frankgrobbelaar.kendai.ui.details.DetailsActions
+import io.github.frankgrobbelaar.kendai.ui.details.DetailsFields
+import io.github.frankgrobbelaar.kendai.ui.details.DetailsFormState
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
@@ -52,6 +56,14 @@ class CleanUpScreenTest {
             recognise = { asked += "recognise $it" },
             downloadLanguage = { asked += "download" },
             dismissLanguage = { asked += "not now" },
+            details =
+                DetailsActions(
+                    type = { asked += "type $it" },
+                    changeCover = { asked += "change cover" },
+                    keepCover = { asked += "keep cover" },
+                    coverOf = { null },
+                ),
+            chooseCover = { asked += "cover $it" },
         )
 
     /** The design's router manual: a scan of 64 pages, 18 MB, in Download. */
@@ -282,6 +294,58 @@ class CleanUpScreenTest {
             .assertExists()
         compose.onNodeWithText("Clean up 64 pages").assertIsEnabled()
     }
+
+    @Test
+    fun `the details come after Text and size, and a blank title holds back the preview`() {
+        val form = DetailsFormState(holmes, checkNotNull(DetailsOffer.of(BookFormat.Pdf)))
+        show(manual.copy(details = form))
+
+        compose.onNodeWithText("DETAILS").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Preview").assertIsEnabled()
+        show(manual.copy(details = form.copy(typed = holmes.copy(title = ""))))
+
+        compose.onNodeWithText("A book needs a title.").assertExists()
+        compose.onNodeWithText("Preview").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `an EPUB has only its details, and writes them once one's changed`() {
+        val form = DetailsFormState(holmes, checkNotNull(DetailsOffer.of(BookFormat.Epub)))
+        val novel = CleanUpUiState("The Valley of Fear", BookFormat.Epub, 412_000, "Books")
+        show(novel.copy(details = form))
+
+        compose.onNodeWithText("EPUB · 412 KB · Books").assertExists()
+        compose.onNodeWithText("PAGES").assertDoesNotExist()
+        compose.onNodeWithText("Shrink").assertDoesNotExist()
+        compose.onNodeWithText("Write the details").assertIsNotEnabled()
+        show(novel.copy(details = form.copy(typed = holmes.copy(author = "A. C. Doyle"))))
+        compose.onNodeWithText("Write the details").performClick()
+
+        assertEquals(listOf("start"), asked)
+    }
+
+    @Test
+    fun `a comic's cover is chosen from the pages it keeps`() {
+        val form = DetailsFormState(holmes, checkNotNull(DetailsOffer.of(BookFormat.Cbz)))
+        val pages = List(4) { PageChoice(it, removed = it == 1) }.toImmutableList()
+        show(
+            manual.copy(
+                format = BookFormat.Cbz,
+                pages = pages,
+                details = form,
+                step = CleanUpStep.Cover,
+            )
+        )
+
+        compose.onNodeWithText("Choose the cover").assertExists()
+        compose.onNodeWithContentDescription("Page 2").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Page 3").performClick()
+
+        assertEquals(listOf("cover 2"), asked)
+    }
+
+    private val holmes =
+        DetailsFields("The Valley of Fear", "Arthur Conan Doyle", "Sherlock Holmes", "4")
 
     private companion object {
         const val PICTURES = "make each page a picture"

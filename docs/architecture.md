@@ -865,7 +865,8 @@ so back goes up a folder before it leaves. A long press on a book starts choosin
 library's view model; while choosing, Back stops choosing first. The actions sheet offers what suits
 the books chosen: Keep offline for those on servers that aren't kept or on their way yet, a job for
 each server; Remove the offline copy for those kept, at once, as the server keeps the book;
-converting; and Clean up, for one PDF or comic on the device, which opens over the library.
+converting; and Clean up, for one PDF, comic, EPUB or FB2 on the device, which opens over the
+library.
 
 The keyboard resizes the window rather than panning it (`adjustResize`), so a screen with a text
 field makes room for it: the server forms pad for the keyboard, and the reader's search keeps to the
@@ -1465,9 +1466,10 @@ have no highlights, no menu for them and no Highlights tab in their Sections she
 
 ## Clean up
 
-Clean up mends a scanned PDF's or a comic's pages, in slices (see [plan.md](plan.md)): first the
-fixes below; then shrinking, Tesseract recognising text into an invisible text layer, with its
-language data from its repository on GitHub when the user asks for a language, and fixing details.
+Clean up mends a scanned PDF's or a comic's pages, and writes a book's details into its file, in
+slices (see [plan.md](plan.md)): first the fixes below; then shrinking, Tesseract recognising text
+into an invisible text layer, with its language data from its repository on GitHub when the user
+asks for a language, and fixing details.
 
 - **The fixes** (`cleanup/`) are kendai's own Kotlin, from textbook methods, on a page's picture as
   planes of levels (`Plane`, `Picture`): one for a grey page; red, green and blue for a colour one.
@@ -1639,6 +1641,22 @@ language data from its repository on GitHub when the user asks for a language, a
   outlined and the rest shaded, or hatched in e-ink, and the line it splits along marked. What's
   chosen outlives Android closing kendai behind it. Clean up starts the job and closes; the job
   counts pages, and its save sheet names a new file as the original, with "(clean)" after it.
+- **Details** in the screen come after Text and size, in a form of their own (`ui/details/`,
+  `DetailsForm`, which Manage books' Edit details is to use too): the title, author, series and
+  number, and cover, filled in from what kendai reads of the book (`BookDetails`), each only where
+  the format has a place for it (`DetailsOffer`). A PDF has a title and an author, and says it has
+  no place for a series or a cover; FB2 numbers a series in whole numbers, so the number field
+  takes only digits. Only what's typed differently, trimmed, is written (`DetailsFormState`); a
+  blank title, or a number that isn't one, holds the job back, saying why. A comic's cover is one
+  of the pages it keeps, chosen on a step of its own, the pages shown small, as Turn, move or remove
+  pages has them. An EPUB's or an FB2's is a picture from the system's photo picker, kept in
+  kendai's cache by `CoverPictures` until the job has its own copy: a JPEG or a PNG as it is, and
+  any other picture Android draws, such as a HEIC, drawn again as a JPEG no more than 2,400 pixels
+  long; one that can't be read says so. An EPUB or an FB2, on the device, has only the details, so
+  the library offers Clean up for it too, and its button starts the job, once something's changed.
+  What's typed and chosen outlives Android closing kendai, though a picture let go of with the
+  cache meanwhile is to be picked again. A CBR, CB7 or CBT has no details here, as it's converted to
+  a CBZ, a slice of its own.
 - **Writing** (`BookCleaner`) goes page by page, in the order chosen, each turned as chosen first.
   Pages are looked at about 1,600 pixels long to crop, split or leave out, as the screen looks at
   them, so the pages it said are left out are, and only those kept are drawn at full size. A page

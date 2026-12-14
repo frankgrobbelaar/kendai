@@ -759,6 +759,7 @@
     <string name="action_convert">Convert to %s</string>
     <string name="action_clean_up">Clean up</string>
     <string name="action_clean_up_detail">Straighten, crop and tidy its pages</string>
+    <string name="action_clean_up_details">Fix its title, author, series and cover</string>
     <plurals name="action_convert_detail">
         <item quantity="one">%1$d %2$s book</item>
         <item quantity="other">%1$d %2$s books</item>
@@ -847,4 +848,25 @@
     <string name="clean_up_later">Later</string>
     <string name="clean_up_remove">Remove</string>
     <string name="clean_up_put_back">Put back</string>
+    <string name="clean_up_details_heading">Details</string>
+    <string name="clean_up_fix_details">Fix the details</string>
+    <string name="clean_up_write_details">Write the details</string>
+    <string name="clean_up_cover_title">Choose the cover</string>
+    <string name="clean_up_cover_hint">The page shown as the comic\'s cover. The pages stay in their order.</string>
+    <!-- A book's details, as Clean up writes them into its file. -->
+    <string name="details_title">Title</string>
+    <string name="details_author">Author</string>
+    <string name="details_series">Series</string>
+    <string name="details_number">Number</string>
+    <string name="details_cover">Cover</string>
+    <string name="details_cover_own">As the book has it</string>
+    <string name="details_cover_page">Page %d</string>
+    <string name="details_cover_picture">A picture from your device</string>
+    <string name="details_change">Change</string>
+    <string name="details_keep_cover">Keep the book\'s own cover</string>
+    <string name="details_unreadable">Kendai can\'t read that picture. Try another.</string>
+    <string name="details_title_needed">A book needs a title.</string>
+    <string name="details_number_wrong">A number, such as 2 or 2.5.</string>
+    <string name="details_whole_number">A whole number, as FB2 has them.</string>
+    <string name="details_pdf">A PDF has no place for a series or a cover.</string>
 </resources>

@@ -90,7 +90,7 @@ fun ActionsSheet(
                     Action(
                         icon = KendaiIcons.CleanUp,
                         label = stringResource(R.string.action_clean_up),
-                        detail = stringResource(R.string.action_clean_up_detail),
+                        detail = stringResource(cleanUpDetailOf(cleanUp.format)),
                         onClick = { onCleanUp(cleanUp) },
                     )
                 }
@@ -98,6 +98,14 @@ fun ActionsSheet(
         }
     }
 }
+
+/** What Clean up does to a book in [format]: tidy its pages, or, in an EPUB or FB2, its details. */
+private fun cleanUpDetailOf(format: BookFormat): Int =
+    when (format) {
+        BookFormat.Epub,
+        BookFormat.Fb2 -> R.string.action_clean_up_details
+        else -> R.string.action_clean_up_detail
+    }
 
 /** Keep offline for the chosen books not kept yet, and freeing the room of those kept. */
 @Composable

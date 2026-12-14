@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.cleanup
 
+import android.net.Uri
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.runtime.Immutable
@@ -15,9 +16,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation3.runtime.NavKey
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
+import io.github.frankgrobbelaar.kendai.cleanup.DetailsOffer
 import io.github.frankgrobbelaar.kendai.cleanup.DrawnPage
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.LOOK_SIDE
+import io.github.frankgrobbelaar.kendai.cleanup.NewCover
 import io.github.frankgrobbelaar.kendai.cleanup.PageFixer
 import io.github.frankgrobbelaar.kendai.cleanup.PageSource
 import io.github.frankgrobbelaar.kendai.cleanup.PdfPages
@@ -30,12 +33,19 @@ import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
+import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.Found
 import io.github.frankgrobbelaar.kendai.recognition.Language
 import io.github.frankgrobbelaar.kendai.recognition.LanguageState
 import io.github.frankgrobbelaar.kendai.recognition.Languages
 import io.github.frankgrobbelaar.kendai.recognition.installedOf
+import io.github.frankgrobbelaar.kendai.ui.details.CoverPictures
+import io.github.frankgrobbelaar.kendai.ui.details.DetailsActions
+import io.github.frankgrobbelaar.kendai.ui.details.DetailsFields
+import io.github.frankgrobbelaar.kendai.ui.details.DetailsFormState
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
@@ -70,10 +80,14 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class CleanUpBook(val fingerprint: String, val path: String, val title: String) : NavKey
 
-/** Where Clean up is: choosing the fixes, then the pages, or looking at a page before and after. */
+/**
+ * Where Clean up is: choosing the fixes and details, then the pages, or a comic's cover, or looking
+ * at a page before and after.
+ */
 enum class CleanUpStep {
     Fixes,
     Pages,
+    Cover,
     Preview,
 }
 
@@ -140,8 +154,9 @@ data class Recognition(
  * once it's open, whether it [hasText], is [protectedFromChanges] by a password and is read
  * [rightToLeft]; or why it can't be cleaned up. The [fixes] and [pages] chosen, the pages [chosen]
  * on the pages step, the [step] it's at and the page it previews; what looking at the pages found
- * of those it's [looked] at, as the job will, and whether it's still [looking]; and the languages
- * for [recognition]. Once the job's [started], the screen goes.
+ * of those it's [looked] at, as the job will, and whether it's still [looking]; the languages for
+ * [recognition]; and the book's [details], once they're read, if its format has room for them. Once
+ * the job's [started], the screen goes.
  */
 @Immutable
 data class CleanUpUiState(
@@ -162,8 +177,20 @@ data class CleanUpUiState(
     val looked: ImmutableMap<Int, PageLook> = persistentMapOf(),
     val looking: Boolean = false,
     val recognition: Recognition = Recognition(),
+    val details: DetailsFormState? = null,
     val started: Boolean = false,
 ) {
+    /**
+     * Whether the book's details are all Clean up changes in it, as an EPUB's or an FB2's, which
+     * have no pages to fix.
+     */
+    val detailsOnly: Boolean
+        get() = format == BookFormat.Epub || format == BookFormat.Fb2
+
+    /** Whether the details, if there are any, can be written as they're typed. */
+    val detailsValid: Boolean
+        get() = details?.valid != false
+
     /** Whether the book's open, so its pages can be shown. */
     val open: Boolean
         get() = count > 0
@@ -250,6 +277,10 @@ internal class CleanUpActions(
     val downloadLanguage: () -> Unit,
     /** Leaves the language offered, and Recognise text off. */
     val dismissLanguage: () -> Unit,
+    /** The details form's. */
+    val details: DetailsActions,
+    /** Chooses an original's page as the comic's cover. */
+    val chooseCover: (page: Int) -> Unit,
 )
 
 /**
@@ -258,9 +289,10 @@ internal class CleanUpActions(
  * [jobs]. The book's pages come from [openPages], drawn one at a time, and are let go of in
  * [appScope] once the screen's gone. It's read right to left if [chosenRightToLeft] says the reader
  * was set so for it, or if it says nothing and the book says so. A scan's text is recognised in the
- * [languages] installed, or, with none, Clean up offers the one [suggested] to download. What's
- * chosen outlives Android closing kendai behind it. The book's file is read on [io], and its pages
- * are looked at and fixed on [compute].
+ * [languages] installed, or, with none, Clean up offers the one [suggested] to download. Its
+ * details are read from its file, and a picture picked to be its cover is kept by [keepPicture]
+ * until the job has it. What's chosen and typed outlives Android closing kendai behind it. The
+ * book's file is read on [io], and its pages are looked at and fixed on [compute].
  */
 internal class CleanUpViewModel(
     private val book: CleanUpBook,
@@ -268,6 +300,7 @@ internal class CleanUpViewModel(
     private val languages: Languages,
     private val openPages: suspend (File, BookFormat) -> PageSource,
     private val chosenRightToLeft: suspend () -> Boolean?,
+    private val keepPicture: (picked: String) -> File?,
     private val appScope: CoroutineScope,
     private val saved: SavedStateHandle,
     private val suggested: Language =
@@ -282,6 +315,9 @@ internal class CleanUpViewModel(
 
     /** The book's pages once it's open, or null if it can't be. */
     private val opened = CompletableDeferred<PageSource?>()
+
+    /** What the book says about itself, and its cover, once read; null if it has no details. */
+    private val found = CompletableDeferred<Found?>()
 
     /** One drawing at a time, as PDFium and a comic's archive want. */
     private val drawing = Mutex()
@@ -311,6 +347,13 @@ internal class CleanUpViewModel(
             }
         }
         viewModelScope.launch {
+            try {
+                readDetails()
+            } finally {
+                found.complete(null)
+            }
+        }
+        viewModelScope.launch {
             languages.states.collect {
                 val before = _state.value.fixes
                 _state.update { settled(it.copy(recognition = recognitionNow(it.recognition))) }
@@ -321,6 +364,8 @@ internal class CleanUpViewModel(
 
     private suspend fun open() {
         val format = format ?: return fail(ConvertFailure.Damaged)
+        // An EPUB or an FB2 has no pages to fix, only its details.
+        if (_state.value.detailsOnly) return openDetailsOnly()
         val pages =
             try {
                 // Handed on even if the screen's gone meanwhile, so it's closed rather than lost.
@@ -431,6 +476,115 @@ internal class CleanUpViewModel(
 
     private fun fail(why: ConvertFailure) {
         _state.update { it.copy(failure = why) }
+    }
+
+    /** Opens an EPUB or an FB2, whose details are all there is to change: its size and folder. */
+    private suspend fun openDetailsOnly() {
+        val (size, folder) = withContext(io) { file.length() to file.parentFile?.name }
+        _state.update { it.copy(size = size, folder = folder.orEmpty()) }
+    }
+
+    /**
+     * Reads what the book says about itself, to fill in its details, if its format has room for
+     * any, with what was typed before Android closed kendai, if it did.
+     */
+    private suspend fun readDetails() {
+        val format = format ?: return
+        val offer = DetailsOffer.of(format) ?: return
+        val form =
+            withContext(io) {
+                val book = BookDetails.read(file, format)
+                found.complete(book)
+                restoredDetails(DetailsFields.of(book.details), offer)
+            }
+        _state.update { it.copy(details = form) }
+    }
+
+    /** The details as typed now. */
+    fun typeDetails(typed: DetailsFields) = changeDetails { it.copy(typed = typed) }
+
+    /** Shows a comic's pages, to choose its cover from. */
+    fun showCover() = change { it.copy(step = CleanUpStep.Cover) }
+
+    /** Chooses the original's [page] as the comic's cover, back on the fixes. */
+    fun chooseCover(page: Int) {
+        changeDetails { it.copy(cover = NewCover.Page(page), unreadable = false) }
+        change { it.copy(step = CleanUpStep.Fixes) }
+    }
+
+    /** Keeps the cover the book has. */
+    fun keepCover() = changeDetails { it.copy(cover = null, unreadable = false) }
+
+    /**
+     * Makes the picture [picked] from the device the book's cover, once it's kept and the details
+     * are read, as they're read again if Android closed kendai while the picture was picked; or
+     * says it can't be read.
+     */
+    fun pickCover(picked: String) {
+        viewModelScope.launch {
+            val kept =
+                try {
+                    withContext(io) { keepPicture(picked) }
+                } catch (e: IOException) {
+                    Log.w(TAG, "The picture picked can't be read", e)
+                    null
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "The picture picked can't be read", e)
+                    null
+                }
+            _state.first { it.details != null }
+            changeDetails {
+                if (kept == null) it.copy(unreadable = true)
+                else it.copy(cover = NewCover.Picture(kept.path), unreadable = false)
+            }
+        }
+    }
+
+    /**
+     * The cover chosen, or the book's own if it's null, drawn small for the details; null if
+     * there's none, or it can't be drawn.
+     */
+    suspend fun coverOf(cover: NewCover?): ImageBitmap? {
+        if (cover is NewCover.Page) return thumbnail(cover.index)
+        val picture =
+            when (cover) {
+                is NewCover.Picture ->
+                    withContext(io) {
+                        try {
+                            File(cover.file).readBytes()
+                        } catch (_: IOException) {
+                            null
+                        }
+                    }
+                else -> found.await()?.cover
+            } ?: return null
+        return withContext(io) { CoverPictures.smallOf(picture) }?.asImageBitmap()
+    }
+
+    /** Changes the details, keeping them, so they outlive Android closing kendai. */
+    private fun changeDetails(change: (DetailsFormState) -> DetailsFormState) {
+        _state.update { state -> state.details?.let { state.copy(details = change(it)) } ?: state }
+        val form = _state.value.details ?: return
+        saved[DETAILS] = JSON.encodeToString(form.typed)
+        val cover = form.cover
+        if (cover == null) saved.remove<String>(COVER)
+        else saved[COVER] = JSON.encodeToString<NewCover>(cover)
+    }
+
+    /**
+     * The details form for a book that [has] these details, with what was typed before Android
+     * closed kendai, if it did, and the cover chosen, unless it's a picture let go of since.
+     */
+    private fun restoredDetails(has: DetailsFields, offer: DetailsOffer): DetailsFormState {
+        val typed = saved.get<String>(DETAILS)?.let { JSON.decodeFromString<DetailsFields>(it) }
+        val cover =
+            saved
+                .get<String>(COVER)
+                ?.let { JSON.decodeFromString<NewCover>(it) }
+                ?.takeIf {
+                    it !is NewCover.Picture || File(it.file).exists()
+                }
+        return DetailsFormState(has, offer, typed = typed ?: has, cover = cover)
     }
 
     fun setFixes(fixes: Fixes) {
@@ -665,13 +819,27 @@ internal class CleanUpViewModel(
 
     /**
      * Starts the job that cleans the book up, with the fixes and pages chosen, its text recognised
-     * in every language installed, once there's one.
+     * in every language installed, once there's one, and the details changed; or, for an EPUB or an
+     * FB2, only the details.
      */
     fun start() {
         val now = _state.value
+        if (starting || !now.detailsValid) return
+        if (now.detailsOnly) startDetails(now) else startCleanUp(now)
+    }
+
+    /** Starts the job that writes an EPUB's or an FB2's details, if any changed. */
+    private fun startDetails(now: CleanUpUiState) {
+        val changes = now.details?.changes ?: return
+        val format = format ?: return
+        starting = true
+        add(Cleanup(Fixes.none, emptyList(), details = changes), into = format, now)
+    }
+
+    private fun startCleanUp(now: CleanUpUiState) {
         val format = format ?: return
         val kept = now.pages.filterNot { it.removed }
-        if (!now.open || kept.isEmpty() || starting) return
+        if (!now.open || kept.isEmpty()) return
         // Not until the language Recognise text needs is there.
         if (now.waitsForLanguage) return
         starting = true
@@ -684,11 +852,32 @@ internal class CleanUpViewModel(
                 now.rightToLeft,
                 languages =
                     if (recognises) now.recognition.installed.map { it.code } else emptyList(),
+                details = now.details?.changes,
             )
         // Comics come out as CBZs, whatever their archive was.
         val into = if (format == BookFormat.Pdf) BookFormat.Pdf else BookFormat.Cbz
+        add(cleanup, into, now)
+    }
+
+    /**
+     * Adds the job that cleans the book up as [cleanup] says into a book in [into], as it is [now],
+     * and goes; a picture picked to be its cover goes with the job, and if it's gone meanwhile,
+     * Clean up says it can't be read.
+     */
+    private fun add(cleanup: Cleanup, into: BookFormat, now: CleanUpUiState) {
+        val picture = cleanup.details?.cover as? NewCover.Picture
         viewModelScope.launch {
-            jobs.cleanUp(JobBook(book.path, book.title, book.fingerprint, now.size), cleanup, into)
+            val original = JobBook(book.path, book.title, book.fingerprint, now.size)
+            try {
+                jobs.cleanUp(original, cleanup, into)
+            } catch (e: IOException) {
+                Log.w(TAG, "The picture picked can't be kept with the job", e)
+                starting = false
+                changeDetails { it.copy(cover = null, unreadable = true) }
+                return@launch
+            }
+            // The job has its own copy.
+            picture?.let { withContext(io) { File(it.file).delete() } }
             _state.update { it.copy(started = true) }
         }
     }
@@ -712,6 +901,8 @@ internal class CleanUpViewModel(
         private const val PAGES = "pages"
         private const val STEP = "step"
         private const val AT = "at"
+        private const val DETAILS = "details"
+        private const val COVER = "cover"
 
         /**
          * Where a packed page's number starts, after whether it's removed, its turns and whether
@@ -768,6 +959,16 @@ internal class CleanUpViewModel(
                     // As the reader turns its pages.
                     chosenRightToLeft = {
                         container.places.pageLayoutOf(book.fingerprint).rightToLeft
+                    },
+                    // Kept apart from the comic's cache, which is emptied as the book's opened.
+                    keepPicture = { picked ->
+                        CoverPictures.keep(
+                            read = {
+                                application.contentResolver.openInputStream(Uri.parse(picked))
+                            },
+                            folder =
+                                File(application.cacheDir, "clean-up-cover/${book.fingerprint}"),
+                        )
                     },
                     appScope = container.scope,
                     saved = createSavedStateHandle(),

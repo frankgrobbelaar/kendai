@@ -5,6 +5,24 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Clean up: Details.
+
+- Details, in Clean up after Text and size, write a book's title, author, series and number, and
+  cover into its file, filled in from what the book says. Only what you change is written; if
+  nothing's changed, nothing is.
+- Clean up is offered for EPUB and FB2 books on the device too, for their details alone, with a
+  picture from your photos as the cover. A JPEG or a PNG goes in as it is; any other picture is
+  saved as a JPEG.
+- A comic's cover is one of its pages, chosen on a step of its own and marked as the cover in its
+  ComicInfo.xml, which is made if it has none; the pages stay in their order. A PDF has a title
+  and an author, and says it has no place for a series or a cover.
+- Writing details changes nothing else: an EPUB's other files are kept byte for byte, an FB2 in an
+  older encoding, such as Windows-1251, is saved as UTF-8 with its text intact, and a PDF whose
+  details alone change has them added to its end. With other fixes, the details go into the book
+  they make.
+- Saved, the book keeps your place, bookmarks and highlights, and the library shows its new
+  details and cover.
+
 ## 0.19.0 - 2026-12-14
 
 Clean up: Recognise text.

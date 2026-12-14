@@ -1,18 +1,16 @@
 package io.github.frankgrobbelaar.kendai.ui.cleanup
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -25,9 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -37,10 +33,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.cleanup.CoverSource
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.recognition.Language
 import io.github.frankgrobbelaar.kendai.recognition.LanguageState
+import io.github.frankgrobbelaar.kendai.ui.details.CoverThumbnail
+import io.github.frankgrobbelaar.kendai.ui.details.DetailsActions
+import io.github.frankgrobbelaar.kendai.ui.details.DetailsForm
+import io.github.frankgrobbelaar.kendai.ui.details.DetailsFormState
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobWords
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
@@ -55,7 +56,6 @@ import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
 import io.github.frankgrobbelaar.kendai.ui.settings.LinkSetting
 import io.github.frankgrobbelaar.kendai.ui.settings.SwitchSetting
 import io.github.frankgrobbelaar.kendai.ui.settings.languagesValue
-import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
 /**
  * Clean up for [book], as on the design's Clean up boards, until its job starts, when it closes.
@@ -73,8 +73,12 @@ internal fun CleanUpRoute(
     LaunchedEffect(state.started) { if (state.started) closing() }
     BackHandler(enabled = state.step != CleanUpStep.Fixes, onBack = viewModel::back)
     val notifying = rememberAskToNotify()
+    val picker =
+        rememberLauncherForActivityResult(PickVisualMedia()) { picked ->
+            picked?.let { viewModel.pickCover(it.toString()) }
+        }
     val actions =
-        remember(viewModel, notifying) {
+        remember(viewModel, notifying, picker) {
             CleanUpActions(
                 setFixes = viewModel::setFixes,
                 showPages = viewModel::showPages,
@@ -95,12 +99,28 @@ internal fun CleanUpRoute(
                 recognise = viewModel::recognise,
                 downloadLanguage = viewModel::downloadLanguage,
                 dismissLanguage = viewModel::dismissLanguage,
+                details =
+                    DetailsActions(
+                        type = viewModel::typeDetails,
+                        // A comic's cover is one of its pages; an EPUB's or an FB2's, a picture.
+                        changeCover = {
+                            val from = viewModel.state.value.details?.offer?.cover
+                            if (from == CoverSource.Picture) {
+                                picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                            } else {
+                                viewModel.showCover()
+                            }
+                        },
+                        keepCover = viewModel::keepCover,
+                        coverOf = viewModel::coverOf,
+                    ),
+                chooseCover = viewModel::chooseCover,
             )
         }
     CleanUpScreen(state = state, actions = actions, onClose = onClose, modifier = modifier)
 }
 
-/** Clean up at the step it's at: the fixes, the pages, or the preview. */
+/** Clean up at the step it's at: the fixes, the pages, a comic's cover, or the preview. */
 @Composable
 internal fun CleanUpScreen(
     state: CleanUpUiState,
@@ -111,14 +131,15 @@ internal fun CleanUpScreen(
     when (state.step) {
         CleanUpStep.Fixes -> FixesStep(state, actions, onClose, modifier)
         CleanUpStep.Pages -> PagesStep(state, actions, modifier)
+        CleanUpStep.Cover -> CoverStep(state, actions, modifier)
         CleanUpStep.Preview -> PreviewStep(state, actions, modifier)
     }
 }
 
 /**
  * Choosing the fixes, as on the design's Choose the fixes board: the book, each fix a switch, the
- * pages to turn, move or remove, Recognise text and Shrink, under Text and size, and on to the
- * preview.
+ * pages to turn, move or remove, Recognise text and Shrink, under Text and size, then the book's
+ * details, and on to the preview. An EPUB or an FB2 has only its details, and starts from here.
  */
 @Composable
 private fun FixesStep(
@@ -130,13 +151,17 @@ private fun FixesStep(
     Column(modifier.fillMaxSize()) {
         KendaiTopBar(
             title = stringResource(R.string.clean_up_title),
-            subtitle = stringResource(R.string.clean_up_choose),
+            subtitle =
+                stringResource(
+                    if (state.detailsOnly) R.string.clean_up_fix_details
+                    else R.string.clean_up_choose
+                ),
             onBack = onClose,
             backIcon = KendaiIcons.Close,
             backDescription = stringResource(R.string.clean_up_close),
         )
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            BookLine(state, actions.thumbnail, Modifier.padding(horizontal = 20.dp))
+            BookLine(state, actions, Modifier.padding(horizontal = 20.dp))
             val failure = state.failure
             if (failure != null) {
                 val why = stringResource(JobWords.failureWords(failure))
@@ -150,13 +175,16 @@ private fun FixesStep(
                     modifier = Modifier.padding(20.dp),
                 )
             } else {
-                FixSwitches(state, actions.setFixes)
-                LinkSetting(
-                    label = stringResource(R.string.clean_up_arrange),
-                    value = keptLabel(state),
-                    onClick = actions.showPages,
-                )
-                SizeSwitches(state, actions)
+                if (!state.detailsOnly) {
+                    FixSwitches(state, actions.setFixes)
+                    LinkSetting(
+                        label = stringResource(R.string.clean_up_arrange),
+                        value = keptLabel(state),
+                        onClick = actions.showPages,
+                    )
+                    SizeSwitches(state, actions)
+                }
+                state.details?.let { DetailsSection(it, actions.details) }
             }
         }
         val recognition = state.recognition
@@ -164,14 +192,54 @@ private fun FixesStep(
         if (recognition.asking && offers != null) {
             DownloadLanguage(offers, actions.downloadLanguage, actions.dismissLanguage)
         }
+        FixesFooter(state, actions)
+    }
+}
+
+/**
+ * The foot of the fixes: on to the preview, once the book's open and its details, if they're there,
+ * can be written; or, for an EPUB or an FB2, writing its details, once one's changed.
+ */
+@Composable
+private fun FixesFooter(
+    state: CleanUpUiState,
+    actions: CleanUpActions,
+    modifier: Modifier = Modifier,
+) {
+    val details = state.details
+    if (state.detailsOnly) {
+        Footer(
+            note = stringResource(R.string.clean_up_nothing_changes),
+            action = stringResource(R.string.clean_up_write_details),
+            enabled = details != null && details.valid && details.changes != null,
+            onClick = actions.start,
+            modifier = modifier,
+        )
+    } else {
         Footer(
             note = stringResource(R.string.clean_up_nothing_changes),
             action = stringResource(R.string.clean_up_preview),
-            enabled = state.open && state.shown > 0,
+            enabled = state.open && state.shown > 0 && state.detailsValid,
             onClick = actions.showPreview,
+            modifier = modifier,
         )
     }
 }
+
+/** The book's details, under Details: its title, author, series and cover, as its format has. */
+@Composable
+private fun DetailsSection(
+    form: DetailsFormState,
+    actions: DetailsActions,
+    modifier: Modifier = Modifier,
+) =
+    Column(modifier) {
+        Overline(
+            text = stringResource(R.string.clean_up_details_heading),
+            modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 8.dp),
+        )
+        DetailsForm(form, actions, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp))
+    }
 
 /** A switch for each fix, under Pages, and what drawing a PDF's pages again does to its text. */
 @Composable
@@ -338,19 +406,24 @@ private fun keptLabel(state: CleanUpUiState): String? =
     }
 
 /**
- * The book: its first page, from its [thumbnail]s, as its cover; its title; and "Scanned PDF · 64
- * pages · 18 MB · Download".
+ * The book: its first page as its cover, or an EPUB's or an FB2's own cover; its title; and
+ * "Scanned PDF · 64 pages · 18 MB · Download".
  */
 @Composable
 private fun BookLine(
     state: CleanUpUiState,
-    thumbnail: suspend (page: Int) -> ImageBitmap?,
+    actions: CleanUpActions,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val cover by
-        produceState<ImageBitmap?>(null, state.open, thumbnail) {
-            if (state.open) value = thumbnail(0)
+        produceState<ImageBitmap?>(null, state.open, state.detailsOnly, actions) {
+            value =
+                when {
+                    state.detailsOnly -> actions.details.coverOf(null)
+                    state.open -> actions.thumbnail(0)
+                    else -> null
+                }
         }
     Row(
         modifier =
@@ -358,21 +431,7 @@ private fun BookLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            Modifier.size(width = 36.dp, height = 54.dp)
-                .clip(WashiCorners.Cover)
-                .background(colors.surfaceContainerLowest)
-                .border(1.dp, colors.outlineVariant, WashiCorners.Cover)
-        ) {
-            cover?.let {
-                Image(
-                    bitmap = it,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize(),
-                )
-            }
-        }
+        CoverThumbnail(cover)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = state.title,
@@ -391,10 +450,18 @@ private fun BookLine(
     }
 }
 
-/** "Scanned PDF · 64 pages · 18 MB · Download", once the book's open. */
+/**
+ * "Scanned PDF · 64 pages · 18 MB · Download", once the book's open, or "EPUB · 412 KB · Books" for
+ * one whose details are all Clean up changes.
+ */
 @Composable
 private fun metaOf(state: CleanUpUiState): String {
     if (state.failure != null) return state.format?.label.orEmpty()
+    if (state.detailsOnly && state.details != null) {
+        return listOf(state.format?.label.orEmpty(), sizeLabel(state.size), state.folder)
+            .filter { it.isNotEmpty() }
+            .joinToString(" · ")
+    }
     if (!state.open) return stringResource(R.string.clean_up_opening)
     val kind =
         when {

@@ -26,7 +26,7 @@ lands on `main`:
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
-| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0 |
+| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details built, for the next release |
 | 15 | Polish | Accessibility, performance, and the small things | |
 
 Releases come early, at iteration 5, so kendai can go onto a tablet or an e-ink reader for testing
@@ -130,7 +130,12 @@ Clean up comes in slices, each released on its own, the fixes the owner asked ab
    300 with Shrink or kept as it is, paused or cancelled partway through one; and the switch in
    Clean up, offering a language when there's none; see [architecture.md](architecture.md#clean-up).
 4. **Details:** the title, author, series and cover written into the file, for EPUB, PDF, FB2 and
-   CBZ, the formats where that's sound.
+   CBZ, the formats where that's sound. Built, for the next release: a form after Text and size,
+   filled in from the book, that writes only what's changed; an EPUB's OPF metadata, every other
+   entry copied byte for byte; an FB2's title-info, saved as UTF-8; a CBZ's ComicInfo.xml, its
+   cover a page marked FrontCover; a PDF's Info and XMP, added to its end when nothing else
+   changes; and EPUB and FB2 on the device offered for their details alone; see
+   [architecture.md](architecture.md#clean-up).
 5. **The rest of converting:** CBR to CBZ, and garbled text guides to UTF-8.
 
 A book on a server is cleaned up once a job can write to a server, and keeping a book's groups
@@ -138,7 +143,9 @@ waits for Organise; both are under Left for later.
 
 Done: the first slice, scans and comics, in 0.17.0. Clean up is in the actions sheet for one PDF or
 comic on the device; the steps the design has no board for, turning, moving and removing pages, are
-a grid of the pages with a bar of tools under it.
+a grid of the pages with a bar of tools under it. With Details, it's there for one EPUB or FB2 on
+the device too, and the board-less Details section and a comic's cover step follow the form and the
+pages grid.
 
 ## Left for later
 
@@ -244,6 +251,25 @@ a grid of the pages with a bar of tools under it.
     Japanese page a highlight could sit a character off. Search, selection and read-aloud find the
     right text; only where it's drawn is off. Measuring each character's ink in the page would
     place it exactly. Polish.
+- **Clean up, from Details:**
+  - Details kept in kendai rather than in the file, and editing many books at once, come with
+    Manage books' Edit details, slice 10, which is to use the same form.
+  - A book's language, kind and description aren't offered. Polish.
+  - A book on a server can't have its details written until a job can write to a server, as with
+    the rest of Clean up.
+  - A CBR, CB7 or CBT has no Details until converting it to a CBZ comes, in the fifth slice.
+  - An EPUB's own cover page, an XHTML page some EPUBs open with, still shows the old picture; the
+    library and readers that show the cover-image show the new one. The old picture stays in the
+    EPUB, unused. Polish.
+  - An FB2 author is split at the last word: "Ursula K. Le Guin" is written with "Guin" as the last
+    name. Separate fields, or knowing such names, would mend it. Polish.
+  - A comic's cover is a page marked FrontCover in ComicInfo.xml, which kendai and readers that
+    read ComicInfo's pages show; others show the first page. Moving the page to the front would
+    suit them too, but changes the comic's order. Polish, if it's seen.
+  - A JPEG picked as a cover is kept byte for byte, so one turned only by its EXIF orientation is
+    shown on its side by a reader that ignores it. Polish.
+  - Only the first author is read and written in an EPUB or an FB2, as the library shows it.
+    Polish.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
   - A comic's ComicInfo.xml is written back as UTF-8, whatever encoding it declares. Polish.

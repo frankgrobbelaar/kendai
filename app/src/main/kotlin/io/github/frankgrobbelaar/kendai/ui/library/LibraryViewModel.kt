@@ -615,7 +615,8 @@ internal fun LibraryUiState.choosing(
                     Conversion(it, books, books.map { it.format }.distinct().singleOrNull())
                 }
             }
-    // Clean up mends one PDF or comic at a time, on the device: a server's is left for later.
+    // Clean up mends one PDF or comic at a time, or writes an EPUB's or an FB2's details, on the
+    // device: a server's is left for later.
     val cleanUp =
         chosen.singleOrNull()?.takeIf { serverIdOf(it.path) == null && it.format in CLEANED_UP }
     return copy(
@@ -626,9 +627,20 @@ internal fun LibraryUiState.choosing(
     )
 }
 
-/** The formats Clean up mends: PDFs, and comics, whatever their archive. */
+/**
+ * The formats Clean up mends: PDFs, and comics, whatever their archive; and EPUB and FB2, whose
+ * details it writes.
+ */
 private val CLEANED_UP =
-    setOf(BookFormat.Pdf, BookFormat.Cbz, BookFormat.Cbr, BookFormat.Cb7, BookFormat.Cbt)
+    setOf(
+        BookFormat.Pdf,
+        BookFormat.Cbz,
+        BookFormat.Cbr,
+        BookFormat.Cb7,
+        BookFormat.Cbt,
+        BookFormat.Epub,
+        BookFormat.Fb2,
+    )
 
 /**
  * What Keep offline can do with the chosen books on servers: [keep] those not kept or on their way

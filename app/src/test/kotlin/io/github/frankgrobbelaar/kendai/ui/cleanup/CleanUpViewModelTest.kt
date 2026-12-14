@@ -1,7 +1,5 @@
 package io.github.frankgrobbelaar.kendai.ui.cleanup
 
-import android.os.Bundle
-import android.os.Parcel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -141,6 +139,7 @@ class CleanUpViewModelTest {
                 languages,
                 openPages = { _, _ -> pages },
                 chosenRightToLeft = { rightToLeft },
+                keepPicture = { null },
                 appScope = scope,
                 saved = saved,
                 io = background,
@@ -416,6 +415,7 @@ class CleanUpViewModelTest {
                         pages
                     },
                     chosenRightToLeft = { null },
+                    keepPicture = { null },
                     appScope = scope,
                     saved = SavedStateHandle(),
                     io = background,
@@ -431,39 +431,6 @@ class CleanUpViewModelTest {
         closed.await()
     }
 
-    /**
-     * What [saved] holds, through a Parcel, as Android keeps it while kendai is closed: only what a
-     * Bundle can keep.
-     */
-    private fun parcelled(saved: SavedStateHandle): SavedStateHandle {
-        val bundle = Bundle()
-        for (key in saved.keys()) {
-            when (val value = saved.get<Any>(key)) {
-                is String -> bundle.putString(key, value)
-                is IntArray -> bundle.putIntArray(key, value)
-                is Int -> bundle.putInt(key, value)
-                else -> error("$key holds $value, which isn't kept")
-            }
-        }
-        val parcel = Parcel.obtain()
-        try {
-            parcel.writeBundle(bundle)
-            parcel.setDataPosition(0)
-            val restored = checkNotNull(parcel.readBundle(javaClass.classLoader))
-            return SavedStateHandle(
-                saved.keys().associateWith { key ->
-                    when (saved.get<Any>(key)) {
-                        is String -> restored.getString(key)
-                        is IntArray -> restored.getIntArray(key)
-                        else -> restored.getInt(key)
-                    }
-                }
-            )
-        } finally {
-            parcel.recycle()
-        }
-    }
-
     @Test
     fun `a book that can't be opened says why`() = runTest {
         val locked =
@@ -473,6 +440,7 @@ class CleanUpViewModelTest {
                     languages(),
                     openPages = { _, _ -> throw ConvertException(ConvertFailure.Password) },
                     chosenRightToLeft = { null },
+                    keepPicture = { null },
                     appScope = scope,
                     saved = SavedStateHandle(),
                     io = background,

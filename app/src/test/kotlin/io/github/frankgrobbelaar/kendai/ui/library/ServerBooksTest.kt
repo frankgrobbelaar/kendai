@@ -45,15 +45,19 @@ class ServerBooksTest {
     }
 
     @Test
-    fun `Clean up is offered for one PDF or comic on the device, and not for a server's`() {
+    fun `Clean up is offered for one PDF, comic, EPUB or FB2 on the device, not a server's`() {
         val scan = book("/storage/emulated/0/Scans/Manual.pdf").copy(format = BookFormat.Pdf)
         val comic = book("server:nas/Comics/Nemo.cbz").copy(format = BookFormat.Cbz)
         val novel = book("/storage/emulated/0/Books/Moby-Dick.epub")
-        val state = LibraryUiState(recent = listOf(scan, comic, novel))
+        val story = book("/storage/emulated/0/Books/Valley.fb2").copy(format = BookFormat.Fb2)
+        val kindle = book("/storage/emulated/0/Books/Emma.azw3").copy(format = BookFormat.Azw3)
+        val state = LibraryUiState(recent = listOf(scan, comic, novel, story, kindle))
 
         assertEquals(scan, state.choosing(setOf(scan.path)) { null }.cleanUp)
         assertNull(state.choosing(setOf(comic.path)) { null }.cleanUp)
-        assertNull(state.choosing(setOf(novel.path)) { null }.cleanUp)
+        assertEquals(novel, state.choosing(setOf(novel.path)) { null }.cleanUp)
+        assertEquals(story, state.choosing(setOf(story.path)) { null }.cleanUp)
+        assertNull(state.choosing(setOf(kindle.path)) { null }.cleanUp)
         assertNull(state.choosing(setOf(scan.path, novel.path)) { null }.cleanUp)
     }
 }

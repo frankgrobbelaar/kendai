@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.cleanup.NewCover
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.SelectionMark
@@ -109,6 +111,47 @@ internal fun PagesStep(
     }
 }
 
+/**
+ * A comic's pages, those kept, to choose its cover from: the one chosen is marked, and choosing one
+ * goes back to the fixes. The pages stay in their order.
+ */
+@Composable
+internal fun CoverStep(
+    state: CleanUpUiState,
+    actions: CleanUpActions,
+    modifier: Modifier = Modifier,
+) {
+    val kept = remember(state.pages) { state.pages.filterNot { it.removed } }
+    val cover = (state.details?.cover as? NewCover.Page)?.index
+    Column(modifier.fillMaxSize()) {
+        KendaiTopBar(title = stringResource(R.string.clean_up_cover_title), onBack = actions.back)
+        Text(
+            text = stringResource(R.string.clean_up_cover_hint),
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = TILE),
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(kept, key = { it.page }) { choice ->
+                PageTile(
+                    choice = choice,
+                    leftOut = null,
+                    chosen = choice.page == cover,
+                    thumbnail = actions.thumbnail,
+                    onToggle = { actions.chooseCover(choice.page) },
+                    role = Role.RadioButton,
+                )
+            }
+        }
+    }
+}
+
 /** What TalkBack hears of a page turned one, two and three quarter turns clockwise. */
 private val TURNED =
     listOf(
@@ -126,7 +169,7 @@ private enum class LeftOut(val tag: Int, val description: Int, val dimmed: Boole
 
 /**
  * One page: its picture, turned as chosen, its number, whether it's chosen, and whether it's
- * [leftOut], or half of it.
+ * [leftOut], or half of it. It's one of many chosen together, or, as a [role] says, the one.
  */
 @Composable
 private fun PageTile(
@@ -136,6 +179,7 @@ private fun PageTile(
     thumbnail: suspend (Int) -> ImageBitmap?,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    role: Role = Role.Checkbox,
 ) {
     val colors = MaterialTheme.colorScheme
     val picture by
@@ -147,7 +191,7 @@ private fun PageTile(
     Column(
         modifier =
             modifier
-                .toggleable(value = chosen, role = Role.Checkbox, onValueChange = { onToggle() })
+                .toggleable(value = chosen, role = role, onValueChange = { onToggle() })
                 .semantics(mergeDescendants = true) { contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
