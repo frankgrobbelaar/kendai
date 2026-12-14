@@ -43,7 +43,9 @@ private const val BSD_2 = "BSD 2-Clause License"
 private const val BSD_3 = "BSD 3-Clause License"
 private const val OFL = "SIL Open Font License 1.1"
 
-/** What ships inside kendai, besides kendai itself. */
+/**
+ * What ships inside kendai, besides kendai itself, and the models Clean up downloads to read text.
+ */
 private val works =
     listOf(
         Work("Kendai", MIT, "https://github.com/frankgrobbelaar/kendai"),
@@ -73,6 +75,23 @@ private val works =
             notice =
                 "This product includes software developed at The Apache Software Foundation " +
                     "(http://www.apache.org/).",
+        ),
+        Work("Tesseract", APACHE, "https://github.com/tesseract-ocr/tesseract"),
+        Work("Tesseract's fast models", APACHE, "https://github.com/tesseract-ocr/tessdata_fast"),
+        Work("Tesseract4Android", APACHE, "https://github.com/adaptech-cz/Tesseract4Android"),
+        Work("tess-two, in Tesseract4Android", APACHE, "https://github.com/rmtheis/tess-two"),
+        Work("Leptonica", BSD_2, "https://github.com/DanBloomberg/leptonica"),
+        Work(
+            "libjpeg",
+            "IJG License",
+            "https://ijg.org",
+            // As its README asks of a program that ships it.
+            notice = "This software is based in part on the work of the Independent JPEG Group.",
+        ),
+        Work(
+            "libpng",
+            "PNG Reference Library License version 2",
+            "https://github.com/pnggroup/libpng",
         ),
         Work("libarchive", BSD_2, "https://github.com/libarchive/libarchive"),
         Work("libarchive for Android", APACHE, "https://github.com/zhanghai/libarchive-android"),

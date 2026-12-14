@@ -21,6 +21,9 @@ pdfium = "2.0.3"
 libarchive = "1.1.7"
 # PDFBox's Android port, which writes the PDFs Clean up makes.
 pdfbox = "2.0.27.0"
+# Tesseract 5 with Leptonica, built for Android, which recognises text for Clean up. Only on JitPack
+# (settings.gradle.kts).
+tesseract4android = "4.9.0"
 jsoup = "1.24.1"
 commonmark = "0.33.0"
 smbj = "0.15.0"
@@ -67,6 +70,7 @@ pdfium = { module = "io.legere:pdfiumandroid", version.ref = "pdfium" }
 pdfium-core = { module = "io.legere:pdfiumandroid-core", version.ref = "pdfium" }
 libarchive = { module = "me.zhanghai.android.libarchive:library", version.ref = "libarchive" }
 pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox" }
+tesseract4android = { module = "cz.adaptech.tesseract4android:tesseract4android", version.ref = "tesseract4android" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 commonmark = { module = "org.commonmark:commonmark", version.ref = "commonmark" }
 commonmark-ext-gfm-tables = { module = "org.commonmark:commonmark-ext-gfm-tables", version.ref = "commonmark" }

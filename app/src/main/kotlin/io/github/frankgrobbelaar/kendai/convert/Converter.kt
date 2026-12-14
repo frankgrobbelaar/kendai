@@ -40,6 +40,9 @@ enum class ConvertFailure {
 
     /** Shrinking, all that was asked for, would make the book no smaller. */
     NotSmaller,
+
+    /** A language its text was to be recognised in isn't downloaded any more. */
+    NoLanguage,
 }
 
 /** A conversion that failed, saying [why]. */

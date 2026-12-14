@@ -24,6 +24,10 @@ android {
         targetSdk = 37
         versionName = kendaiVersion
         versionCode = versionCodeOf(kendaiVersion)
+        // The native libraries kendai ships: 64-bit ARM for phones, 32-bit ARM for older e-ink
+        // readers and x86_64 for the emulator. No device with Android 11 is 32-bit x86, and leaving
+        // it out keeps a fourth copy of Tesseract's libraries out of the APK.
+        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     // The release key comes from the environment: the release workflow sets these from the
@@ -152,6 +156,9 @@ dependencies {
         // with; PDFBox only needs it for PDFs encrypted to a certificate.
         exclude(group = "org.bouncycastle")
     }
+    // Tesseract, with the Leptonica, libjpeg and libpng it's built with, which reads the text in
+    // scans for Clean up (recognition/TesseractRecogniser.kt).
+    implementation(libs.tesseract4android)
     implementation(libs.jsoup)
     // Markdown documents read as HTML, with GitHub's tables, struck words, bare links, task lists
     // and footnotes (convert/DocumentConverter.kt).

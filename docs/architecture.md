@@ -1521,6 +1521,22 @@ language data from its repository on GitHub when the user asks for a language, a
   first plan, would add 137 MB of native code across the four ABIs to a 42 MB APK, for what these
   few hundred lines do. Leptonica comes with Tesseract, for recognising text, and can take over any
   fix it does better.
+- **Reading text** (`recognition/TesseractRecogniser`, behind `cleanup/TextRecogniser`): Tesseract
+  5.5 with Leptonica 1.85, from tesseract4android 4.9.0, Apache-licensed, built with libjpeg and
+  libpng, all listed in Settings › Licences with libjpeg's notice. It's published only on JitPack,
+  so `settings.gradle.kts` takes that one group from there and nothing else. It reads a page's grey
+  picture, told its resolution, with the LSTM engine, the only one tessdata_fast's models have,
+  laying the page out into columns and blocks itself (`PSM_AUTO`, as Tesseract's own command does;
+  its API reads a page as one block otherwise). Lines and words come from walking what it read,
+  each with the box round it; a word with no letter or digit is kept only if Tesseract is at least
+  50% sure of it, as specks, rules and the edges of pictures are read as marks. Tesseract asks after
+  each word whether to stop, so a job paused or cancelled stops partway through a page: kendai says
+  stop from Tesseract's own progress callback, on the thread it reads on, as tesseract4android's
+  `stop()` from another thread could race that callback. R8 keeps the callback, which only the
+  native code calls, by name. Its native libraries are already stripped and come to about 7 MB an
+  ABI, so kendai ships three ABIs rather than four: arm64-v8a for phones, armeabi-v7a for older
+  e-ink readers and x86_64 for the emulator, leaving out 32-bit x86, which no device with Android 11
+  uses.
 - **The pages** (`PageSource`): a PDF's are drawn through PDFium, on white, at the resolution they
   were scanned at: the size of the picture filling the page, read from its dictionary with PDFBox,
   its scratch files beside the new book, so nothing is decoded, kept between 150 and 400 dpi; 300

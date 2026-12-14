@@ -26,4 +26,17 @@ class LicencesScreenTest {
             .onNodeWithText("developed at The Apache Software Foundation", substring = true)
             .assertExists()
     }
+
+    @Test
+    fun `libjpeg, in Tesseract, shows the notice its licence asks for`() {
+        compose.setContent { KendaiTheme { LicencesScreen(onBack = {}) } }
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("libjpeg"))
+        compose
+            .onNodeWithText(
+                "based in part on the work of the Independent JPEG Group",
+                substring = true,
+            )
+            .assertExists()
+    }
 }

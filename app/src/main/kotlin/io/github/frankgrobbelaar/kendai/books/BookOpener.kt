@@ -129,11 +129,12 @@ class BookOpener(
                     ConvertFailure.TooBig -> OpenFailure.TooBig
                     ConvertFailure.Locked -> OpenFailure.Locked
                     ConvertFailure.Password -> OpenFailure.Password
-                    // PDFs open as pages, not converted, and only Clean up leaves pages out, so
-                    // these don't come up.
+                    // PDFs open as pages, not converted, and only Clean up leaves pages out,
+                    // shrinks and recognises text, so these don't come up.
                     ConvertFailure.NoText,
                     ConvertFailure.Blank,
-                    ConvertFailure.NotSmaller -> OpenFailure.Damaged
+                    ConvertFailure.NotSmaller,
+                    ConvertFailure.NoLanguage -> OpenFailure.Damaged
                 }
             )
         } catch (_: IOException) {

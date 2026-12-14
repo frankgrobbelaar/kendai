@@ -27,3 +27,9 @@
 # PDFBox reads JPEG 2000 pictures through jp2-android, which kendai leaves out: Clean up never has
 # PDFBox decode a PDF's pictures, only read their sizes or move pages as they are.
 -dontwarn com.gemalto.jp2.**
+
+# Tesseract's native code calls this by name as it reads a page, to say how far it's got, so R8 sees
+# nothing call it.
+-keepclassmembers class com.googlecode.tesseract.android.TessBaseAPI {
+    void onProgressValues(int, int, int, int, int, int, int, int, int);
+}
