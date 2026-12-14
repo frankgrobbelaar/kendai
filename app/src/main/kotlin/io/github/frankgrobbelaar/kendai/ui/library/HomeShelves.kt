@@ -1,0 +1,244 @@
+package io.github.frankgrobbelaar.kendai.ui.library
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.ui.kit.BookCard
+import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
+import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
+import io.github.frankgrobbelaar.kendai.ui.kit.GroupTile
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
+import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
+
+/** A section's title, in Literata, ending with See all when it has [onSeeAll]. */
+@Composable
+internal fun Section(title: String, modifier: Modifier = Modifier, onSeeAll: (() -> Unit)? = null) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        if (onSeeAll != null)
+            LinkButton(text = stringResource(R.string.see_all), onClick = onSeeAll)
+    }
+}
+
+/**
+ * Home's lists, as on the design's Home board: the books being read, the groups pinned there, and
+ * the books found most recently, each with See all but the groups, which [onMenu] asks about. Books
+ * are tapped as [tapsOn] says, and each list keeps to the [edges] but Continue reading's cards,
+ * which scroll out to the screen's.
+ */
+internal fun LazyListScope.homeLists(
+    state: LibraryUiState,
+    tapsOn: (BookItem) -> Modifier,
+    organise: OrganiseActions,
+    onMenu: (String) -> Unit,
+    edges: Modifier,
+) {
+    val reading = state.reading.orEmpty()
+    if (reading.isNotEmpty()) {
+        item(key = "reading") {
+            Section(
+                title = stringResource(R.string.library_continue),
+                modifier = edges,
+                onSeeAll = { organise.onSeeAll(HomeList.ContinueReading) },
+            )
+        }
+        item(key = "reading-row") {
+            ReadingRow(books = reading, tapsOn = tapsOn, selectionOf = state::selectionOf)
+        }
+    }
+    if (state.pinned.isNotEmpty()) {
+        item(key = "pinned") {
+            Section(title = stringResource(R.string.library_pinned), modifier = edges)
+        }
+        items(state.pinned.chunked(PINNED_PER_ROW), key = { "pinned/${it.first().id}" }) {
+            PinnedRow(
+                groups = it,
+                onOpen = organise.onOpenPinned,
+                onMenu = onMenu,
+                modifier = edges.padding(top = 4.dp, bottom = 10.dp),
+            )
+        }
+    }
+    item(key = "recent") {
+        Section(
+            title = stringResource(R.string.library_recent),
+            modifier = edges,
+            onSeeAll = { organise.onSeeAll(HomeList.RecentlyAdded) },
+        )
+    }
+    items(state.recent.orEmpty(), key = { it.path }) {
+        BookRow(it, edges.then(tapsOn(it)), state.selectionOf(it))
+    }
+}
+
+/**
+ * Home's Continue reading, as on the design's Home board: the books being read as cards in a row
+ * that scrolls sideways, each tapped as [tapsOn] says, and chosen or not as [selectionOf] says.
+ */
+@Composable
+internal fun ReadingRow(
+    books: List<BookItem>,
+    tapsOn: (BookItem) -> Modifier,
+    selectionOf: (BookItem) -> Boolean?,
+    modifier: Modifier = Modifier,
+) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        // The cards scroll out to the screen's edges, starting in line with the list.
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        items(books, key = { it.path }) { book ->
+            BookCard(
+                book = book,
+                label = readingLabel(book),
+                modifier = tapsOn(book).width(96.dp),
+                selected = selectionOf(book),
+            )
+        }
+    }
+}
+
+/**
+ * A row of Home's pinned groups, two to a row as on the design's Home board: a tap opens one, and a
+ * long press asks what to do with it.
+ */
+@Composable
+internal fun PinnedRow(
+    groups: List<GroupItem>,
+    onOpen: (String) -> Unit,
+    onMenu: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val options = stringResource(R.string.group_options)
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        groups.forEach { group ->
+            GroupTile(
+                name = group.name,
+                detail = groupDetail(group),
+                covers = group.covers,
+                onClick = { onOpen(group.id) },
+                onLongClick = { onMenu(group.id) },
+                longPressLabel = options,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        repeat(PINNED_PER_ROW - groups.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+/** How many pinned groups Home shows in a row. */
+internal const val PINNED_PER_ROW = 2
+
+/**
+ * One of Home's lists on a page of its own, after See all: every book in it, as cards, each tapped
+ * as [tapsOn] says, and chosen or not as [selectionOf] says.
+ */
+@Composable
+internal fun SeeAllPage(
+    list: HomeList,
+    books: List<BookItem>,
+    tapsOn: (BookItem) -> Modifier,
+    selectionOf: (BookItem) -> Boolean?,
+    modifier: Modifier = Modifier,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 96.dp),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        if (books.isEmpty()) {
+            item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
+                when (list) {
+                    HomeList.ContinueReading ->
+                        EmptyState(
+                            icon = KendaiIcons.Library,
+                            title = stringResource(R.string.reading_none_title),
+                            body = stringResource(R.string.reading_none_body),
+                            modifier = Modifier.padding(top = 48.dp),
+                        )
+                    HomeList.RecentlyAdded ->
+                        EmptyState(
+                            icon = KendaiIcons.Library,
+                            title = stringResource(R.string.library_none_title),
+                            body = stringResource(R.string.library_none_body),
+                            modifier = Modifier.padding(top = 48.dp),
+                        )
+                }
+            }
+        }
+        items(books, key = { it.path }) { book ->
+            BookCard(
+                book = book,
+                label =
+                    when (list) {
+                        HomeList.ContinueReading -> readingLabel(book)
+                        HomeList.RecentlyAdded -> addedLabel(book)
+                    },
+                modifier = tapsOn(book),
+                selected = selectionOf(book),
+            )
+        }
+    }
+}
+
+/** The title of Home's [list], as its section and its own page say it. */
+@Composable
+internal fun listTitle(list: HomeList): String =
+    when (list) {
+        HomeList.ContinueReading -> stringResource(R.string.library_continue)
+        HomeList.RecentlyAdded -> stringResource(R.string.library_recent)
+    }
+
+/** How far through [book] is, as Continue reading says it: "Page 38 · 40%", or "61%". */
+@Composable
+private fun readingLabel(book: BookItem): String {
+    val progress = book.progress ?: return ""
+    val page = progress.page
+    return if (page != null) stringResource(R.string.reading_page, page, progress.percent)
+    else stringResource(R.string.reader_percent, progress.percent)
+}
+
+/**
+ * What Recently added's page says of [book] under its cover: how far through it is, or its format
+ * if it's never been opened, then where it is: "12% · NAS".
+ */
+@Composable
+private fun addedLabel(book: BookItem): String {
+    val progress = book.progress
+    val first =
+        if (progress != null) stringResource(R.string.reader_percent, progress.percent)
+        else book.format.label
+    return listOfNotNull(first, book.where).joinToString(" · ")
+}

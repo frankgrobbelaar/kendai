@@ -5,6 +5,17 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Organise: groups, and Continue reading on Home.
+
+- Groups, your own shelves: make them anywhere, inside one another as deep as you like, from the
+  new Groups view. Books from the device or a server go in as many as you like, from the selecting
+  bar or the actions sheet, which also moves them from one group to another and takes them out of
+  the group open. Files never move. A long press on a group pins it to Home, renames it, moves it
+  into another, or deletes it, which asks first whether the groups inside it go too; books are
+  never deleted with a group.
+- Home starts with Continue reading, the books you've started, each saying how far through you
+  are, then your pinned groups, then Recently added. Both lists have See all, which shows every
+  book in it.
 - A book saved by Clean up or a conversion, as a new file or in place of the original, keeps the
   original's groups, as it keeps its place, bookmarks and highlights.
 

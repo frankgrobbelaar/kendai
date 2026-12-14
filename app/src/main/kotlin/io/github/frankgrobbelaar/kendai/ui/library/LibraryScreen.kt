@@ -128,10 +128,9 @@ fun LibraryRoute(
         viewModel.recheckAccess()
         onPauseOrDispose {}
     }
-    // Back goes up a folder, then to the folder view's top, then out.
-    BackHandler(enabled = state.view == LibraryView.Folders && state.folder != null) {
-        viewModel.up()
-    }
+    // Back goes up a folder or a group, to the view's top, or from a page of Home's to Home,
+    // then out.
+    BackHandler(enabled = state.canGoUp, onBack = viewModel::up)
     // While choosing books, Back stops choosing first.
     BackHandler(enabled = state.selected.isNotEmpty(), onBack = viewModel::clearSelection)
     val notifying = rememberAskToNotify()
@@ -159,6 +158,7 @@ fun LibraryRoute(
                 onShowLookFailed = viewModel::showLookFailed,
                 onEdit = onEditServer,
             ),
+        organise = organiseActionsOf(viewModel),
         onConvert = { into ->
             notifying()
             viewModel.convert(into)
@@ -176,6 +176,23 @@ fun LibraryRoute(
         },
     )
 }
+
+/** What [viewModel] does with groups and Home's lists. */
+private fun organiseActionsOf(viewModel: LibraryViewModel) =
+    OrganiseActions(
+        onUp = viewModel::up,
+        onSeeAll = viewModel::seeAll,
+        onOpenGroup = viewModel::openGroup,
+        onOpenPinned = viewModel::openPinned,
+        onMake = viewModel::makeGroup,
+        onPin = viewModel::pinGroup,
+        onRename = viewModel::renameGroup,
+        onMove = viewModel::moveGroup,
+        onDelete = viewModel::deleteGroup,
+        onSetChosenIn = viewModel::setChosenIn,
+        onMoveChosenTo = viewModel::moveChosenTo,
+        onRemoveChosen = viewModel::removeChosen,
+    )
 
 /**
  * Asks Android to let kendai notify, unless it does already: a job says how it's going in a
@@ -199,9 +216,10 @@ internal fun rememberAskToNotify(): () -> Unit {
 }
 
 /**
- * The library, as on the design's library board: Home with what was added recently, and Folders
- * with the real folders that hold books. Pulling the list down looks for books again. A long press
- * on a book starts choosing books, as on the design's Selecting board, for the actions sheet.
+ * The library, as on the design's library board: Home with the books being read, the groups pinned
+ * there and what was added recently; Groups, the user's own shelves; and Folders, the real folders
+ * that hold books. Pulling the list down looks for books again. A long press on a book starts
+ * choosing books, as on the design's Selecting board, for the actions sheet.
  */
 @Composable
 fun LibraryScreen(
@@ -224,12 +242,19 @@ fun LibraryScreen(
     onKeepOffline: () -> Unit = {},
     onFreeOffline: () -> Unit = {},
     onOneBook: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
+    organise: OrganiseActions = OrganiseActions(),
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
     var acting by rememberSaveable { mutableStateOf(false) }
+    var asking by rememberSaveable(stateSaver = AskingSaver) { mutableStateOf<Asking?>(null) }
     val choosing = state.selected.isNotEmpty()
     // The actions are for the books chosen: once none are, they're closed for good.
-    LaunchedEffect(choosing) { if (!choosing) acting = false }
+    LaunchedEffect(choosing) {
+        if (!choosing) {
+            acting = false
+            if (asking?.aboutChosen == true) asking = null
+        }
+    }
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Top(
@@ -238,6 +263,8 @@ fun LibraryScreen(
                 onSelectAll = onSelectAll,
                 onClearSelection = onClearSelection,
                 onMore = { if (choosing) acting = true else sorting = true },
+                onAsk = { asking = it },
+                onUp = organise.onUp,
             )
             Shelves(
                 state = state,
@@ -248,48 +275,116 @@ fun LibraryScreen(
                 onAllowAccess = onAllowAccess,
                 onChooseFolders = onChooseFolders,
                 servers = servers,
+                organise = organise,
+                onAsk = { asking = it },
             )
         }
         LookSnackbar(state, servers, Modifier.align(Alignment.BottomCenter))
     }
-    if (sorting) {
-        SortSheet(
-            choice = state.folders,
-            onSort = onSort,
-            onLayout = onLayout,
-            onDismiss = { sorting = false },
+    if (sorting) SortSheet(state.folders, onSort, onLayout, onDismiss = { sorting = false })
+    if (acting && choosing) {
+        ChosenActions(
+            state = state,
+            onClose = { acting = false },
+            onAsk = { asking = it },
+            onConvert = onConvert,
+            onKeepOffline = onKeepOffline,
+            onFreeOffline = onFreeOffline,
+            onOneBook = onOneBook,
+            onRemoveFromGroup = organise.onRemoveChosen,
         )
     }
-    if (acting && choosing) {
-        ActionsSheet(
-            books = state.chosen,
-            conversions = state.conversions,
-            offline = state.offline,
-            onConvert = {
-                acting = false
-                onConvert(it)
-            },
-            onKeepOffline = {
-                acting = false
-                onKeepOffline()
-            },
-            onFreeOffline = {
-                acting = false
-                onFreeOffline()
-            },
-            onDismiss = { acting = false },
-            cleanUp = state.cleanUp,
-            fixDetails = state.fixDetails,
-            convertGuide = state.convertGuide,
-            // Choosing ends as the book's screen opens, which closes the sheet.
-            onOneBook = onOneBook,
+    asking?.let { question ->
+        GroupQuestions(
+            asking = question,
+            state = state,
+            actions = organise,
+            onAsk = { asking = it },
+            onDoneChoosing = onClearSelection,
         )
     }
 }
 
 /**
- * The library's top: its bar and the view chips; or, while books are being chosen, how many, and
- * Select all. More opens the actions for the books chosen, or the folder view's sort.
+ * The actions sheet for the books chosen in [state], which each action closes ([onClose]) as it's
+ * taken: putting the books in a group asks which ([onAsk]).
+ */
+@Composable
+private fun ChosenActions(
+    state: LibraryUiState,
+    onClose: () -> Unit,
+    onAsk: (Asking) -> Unit,
+    onConvert: (BookFormat) -> Unit,
+    onKeepOffline: () -> Unit,
+    onFreeOffline: () -> Unit,
+    onOneBook: (book: BookItem, action: OneBookAction) -> Unit,
+    onRemoveFromGroup: () -> Unit,
+) {
+    ActionsSheet(
+        books = state.chosen,
+        conversions = state.conversions,
+        offline = state.offline,
+        onConvert = {
+            onClose()
+            onConvert(it)
+        },
+        onKeepOffline = {
+            onClose()
+            onKeepOffline()
+        },
+        onFreeOffline = {
+            onClose()
+            onFreeOffline()
+        },
+        onDismiss = onClose,
+        cleanUp = state.cleanUp,
+        fixDetails = state.fixDetails,
+        convertGuide = state.convertGuide,
+        // Choosing ends as the book's screen opens, which closes the sheet.
+        onOneBook = onOneBook,
+        group = state.group?.name,
+        grouping =
+            Grouping(
+                onAdd = {
+                    onClose()
+                    onAsk(Asking.AddChosen)
+                },
+                onMove = {
+                    onClose()
+                    onAsk(Asking.MoveChosen)
+                },
+                onRemove = {
+                    onClose()
+                    onRemoveFromGroup()
+                },
+            ),
+    )
+}
+
+/**
+ * What can be done with groups and Home's lists from the library: going up from a page of Home's or
+ * a group, opening one, making, pinning, renaming, moving and deleting groups, and putting the
+ * books chosen in groups or taking them out.
+ */
+class OrganiseActions(
+    val onUp: () -> Unit = {},
+    val onSeeAll: (HomeList?) -> Unit = {},
+    val onOpenGroup: (String?) -> Unit = {},
+    val onOpenPinned: (String) -> Unit = {},
+    val onMake: (name: String, parent: String?, forChosen: ForChosen?) -> Unit = { _, _, _ -> },
+    val onPin: (id: String, pinned: Boolean) -> Unit = { _, _ -> },
+    val onRename: (id: String, name: String) -> Unit = { _, _ -> },
+    val onMove: (id: String, parent: String?) -> Unit = { _, _ -> },
+    val onDelete: (id: String, withGroupsInside: Boolean) -> Unit = { _, _ -> },
+    val onSetChosenIn: (id: String, inside: Boolean) -> Unit = { _, _ -> },
+    val onMoveChosenTo: (id: String) -> Unit = {},
+    val onRemoveChosen: () -> Unit = {},
+)
+
+/**
+ * The library's top: its bar and the view chips; a page of Home's or a group's bar, with Back; or,
+ * while books are being chosen, how many, and Select all. More opens the actions for the books
+ * chosen, the folder view's sort, or what to do with the group open.
  */
 @Composable
 private fun Top(
@@ -298,24 +393,62 @@ private fun Top(
     onSelectAll: () -> Unit,
     onClearSelection: () -> Unit,
     onMore: () -> Unit,
+    onAsk: (Asking) -> Unit,
+    onUp: () -> Unit,
 ) {
+    val seeing = state.seeing.takeIf { state.view == LibraryView.Home }
+    val group = state.group
     Column {
-        if (state.selected.isNotEmpty()) {
-            val count = state.selected.size
-            KendaiTopBar(
-                title = pluralStringResource(R.plurals.selected_count, count, count),
-                onBack = onClearSelection,
-                backIcon = KendaiIcons.Close,
-                backDescription = stringResource(R.string.selection_close),
-            ) {
-                MoreButton(onClick = onMore)
+        when {
+            state.selected.isNotEmpty() -> {
+                val count = state.selected.size
+                KendaiTopBar(
+                    title = pluralStringResource(R.plurals.selected_count, count, count),
+                    onBack = onClearSelection,
+                    backIcon = KendaiIcons.Close,
+                    backDescription = stringResource(R.string.selection_close),
+                ) {
+                    IconButton(onClick = { onAsk(Asking.AddChosen) }) {
+                        Icon(
+                            KendaiIcons.AddToGroup,
+                            contentDescription = stringResource(R.string.action_add_to_group),
+                        )
+                    }
+                    MoreButton(onClick = onMore)
+                }
+                SelectionLine(state, onSelectAll)
             }
-            SelectionLine(state, onSelectAll)
-        } else {
-            KendaiTopBar(title = stringResource(R.string.nav_library)) {
-                if (state.view == LibraryView.Folders) MoreButton(onClick = onMore)
+            seeing != null ->
+                KendaiTopBar(
+                    title = listTitle(seeing),
+                    subtitle = stringResource(R.string.library_home),
+                    onBack = onUp,
+                )
+            group != null ->
+                KendaiTopBar(
+                    title = group.name,
+                    subtitle = stringResource(R.string.library_groups),
+                    onBack = onUp,
+                ) {
+                    IconButton(onClick = { onAsk(Asking.NewGroup(group.id)) }) {
+                        Icon(
+                            KendaiIcons.Add,
+                            contentDescription = stringResource(R.string.groups_new),
+                        )
+                    }
+                    IconButton(onClick = { onAsk(Asking.Menu(group.id)) }) {
+                        Icon(
+                            KendaiIcons.More,
+                            contentDescription = stringResource(R.string.group_options),
+                        )
+                    }
+                }
+            else -> {
+                KendaiTopBar(title = stringResource(R.string.nav_library)) {
+                    if (state.view == LibraryView.Folders) MoreButton(onClick = onMore)
+                }
+                ViewChips(state.view, onView)
             }
-            ViewChips(state.view, onView)
         }
     }
 }
@@ -331,6 +464,8 @@ private fun Shelves(
     onAllowAccess: () -> Unit,
     onChooseFolders: () -> Unit,
     servers: ServerActions,
+    organise: OrganiseActions,
+    onAsk: (Asking) -> Unit,
 ) {
     when {
         !state.access ->
@@ -352,7 +487,21 @@ private fun Shelves(
                     onClick = onChooseFolders,
                 )
             }
-        else -> Views(state, taps, onRefresh, FolderTaps(onOpenFolder, onPlace), servers)
+        else ->
+            Views(
+                state = state,
+                taps = taps,
+                onRefresh = onRefresh,
+                folderTaps = FolderTaps(onOpenFolder, onPlace),
+                groupTaps =
+                    GroupTaps(
+                        onOpen = organise.onOpenGroup,
+                        onMenu = { onAsk(Asking.Menu(it)) },
+                        onNew = { onAsk(Asking.NewGroup(state.group?.id)) },
+                    ),
+                servers = servers,
+                organise = organise,
+            )
     }
 }
 
@@ -363,7 +512,7 @@ private fun MoreButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** The library's ways in: Home and Folders. */
+/** The library's ways in: Home, Groups and Folders. */
 @Composable
 private fun ViewChips(
     view: LibraryView,
@@ -372,7 +521,11 @@ private fun ViewChips(
 ) {
     val views = LibraryView.entries
     val labels =
-        listOf(stringResource(R.string.library_home), stringResource(R.string.library_folders))
+        listOf(
+            stringResource(R.string.library_home),
+            stringResource(R.string.library_groups),
+            stringResource(R.string.library_folders),
+        )
     Chips(
         count = views.size,
         label = { labels[it] },
@@ -391,17 +544,15 @@ private fun SelectionLine(
 ) {
     val count = state.books.size
     val books = pluralStringResource(R.plurals.count_books, count, count)
-    val place = placeName(state.place)
-    val where =
+    val seeing = state.seeing
+    val name =
         when (state.view) {
-            LibraryView.Home -> stringResource(R.string.selection_recent, books)
-            LibraryView.Folders ->
-                stringResource(
-                    R.string.selection_folder,
-                    state.shelf?.crumbs?.lastOrNull()?.name ?: place,
-                    books,
-                )
+            LibraryView.Home ->
+                if (seeing == null) stringResource(R.string.library_home) else listTitle(seeing)
+            LibraryView.Groups -> state.group?.name.orEmpty()
+            LibraryView.Folders -> state.shelf?.crumbs?.lastOrNull()?.name ?: placeName(state.place)
         }
+    val where = stringResource(R.string.selection_in, name, books)
     Row(
         modifier = modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -420,10 +571,10 @@ private fun SelectionLine(
  * What a tap on a book does: opens it, or with a long press starts choosing books with it. While
  * choosing, a tap chooses a book or puts it back.
  */
-private class BookTaps(val onOpen: (BookItem) -> Unit, val onToggle: (BookItem) -> Unit)
+internal class BookTaps(val onOpen: (BookItem) -> Unit, val onToggle: (BookItem) -> Unit)
 
 /** The [taps] on [book], [selected] or not while choosing, or null when not choosing. */
-private fun Modifier.taps(
+internal fun Modifier.taps(
     taps: BookTaps,
     book: BookItem,
     selected: Boolean?,
@@ -440,10 +591,13 @@ private fun Modifier.taps(
     }
 
 /** Whether [book] is chosen, while books are being chosen; null when they aren't. */
-private fun LibraryUiState.selectionOf(book: BookItem): Boolean? =
+internal fun LibraryUiState.selectionOf(book: BookItem): Boolean? =
     if (selected.isEmpty()) null else book.path in selected
 
-/** The view chosen, which a pull looks for books again in. Each keeps its own scroll position. */
+/**
+ * The view chosen, which a pull looks for books again in. Each keeps its own scroll position, as do
+ * Home's pages, each group and each folder.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Views(
@@ -451,17 +605,42 @@ private fun Views(
     taps: BookTaps,
     onRefresh: () -> Unit,
     folderTaps: FolderTaps,
+    groupTaps: GroupTaps,
     servers: ServerActions,
+    organise: OrganiseActions,
     modifier: Modifier = Modifier,
 ) {
     val saved = rememberSaveableStateHolder()
+    val select = stringResource(R.string.select)
+    val tapsOn = { book: BookItem -> Modifier.taps(taps, book, state.selectionOf(book), select) }
     PullToRefreshBox(
         isRefreshing = state.refreshing,
         onRefresh = onRefresh,
         modifier = modifier.fillMaxSize(),
     ) {
+        val seeing = state.seeing
         when (state.view) {
-            LibraryView.Home -> saved.SaveableStateProvider("home") { Home(state, taps, servers) }
+            LibraryView.Home ->
+                if (seeing == null) {
+                    saved.SaveableStateProvider("home") {
+                        Home(state, taps, servers, organise, onMenu = groupTaps.onMenu)
+                    }
+                } else {
+                    saved.SaveableStateProvider("home/$seeing") {
+                        state.reading?.let {
+                            SeeAllPage(
+                                list = seeing,
+                                books = state.books,
+                                tapsOn = tapsOn,
+                                selectionOf = state::selectionOf,
+                            )
+                        }
+                    }
+                }
+            LibraryView.Groups ->
+                saved.SaveableStateProvider("groups/${state.group?.id}") {
+                    GroupsView(state, taps, groupTaps)
+                }
             // Each place's folders too, so going back up returns to where you were.
             LibraryView.Folders ->
                 saved.SaveableStateProvider(
@@ -473,11 +652,17 @@ private fun Views(
     }
 }
 
+/**
+ * Home, as on the design's Home board: the books being read, the groups pinned there, and the books
+ * found most recently, each with See all but the groups, which a long press asks about.
+ */
 @Composable
 private fun Home(
     state: LibraryUiState,
     taps: BookTaps,
     servers: ServerActions,
+    organise: OrganiseActions,
+    onMenu: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val recent = state.recent ?: return
@@ -494,20 +679,23 @@ private fun Home(
             }
         }
     LaunchedEffect(offer) { if (offer && atTop) list.requestScrollToItem(0) }
+    // Continue reading's cards scroll out to the screen's edges; the rest keep the list's margins.
+    val edges = Modifier.padding(horizontal = 20.dp)
     LazyColumn(
         modifier.fillMaxSize(),
         state = list,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
     ) {
-        if (offer) item(key = "server-offer") { ServerOffer(servers) }
+        if (offer) item(key = "server-offer") { ServerOffer(servers, edges) }
         when {
-            recent.isNotEmpty() -> {
-                item(key = "recent") { Section(stringResource(R.string.library_recent)) }
-                items(recent, key = { it.path }) {
-                    val selected = state.selectionOf(it)
-                    BookRow(it, Modifier.taps(taps, it, selected, select), selected)
-                }
-            }
+            recent.isNotEmpty() ->
+                homeLists(
+                    state = state,
+                    tapsOn = { Modifier.taps(taps, it, state.selectionOf(it), select) },
+                    organise = organise,
+                    onMenu = onMenu,
+                    edges = edges,
+                )
             finding != null ->
                 item(key = "finding") {
                     EmptyState(
@@ -519,7 +707,7 @@ private fun Home(
                                 finding.found,
                                 finding.found,
                             ),
-                        modifier = Modifier.fillParentMaxSize(),
+                        modifier = edges.fillParentMaxSize(),
                     )
                 }
             else ->
@@ -528,7 +716,7 @@ private fun Home(
                         icon = KendaiIcons.Library,
                         title = stringResource(R.string.library_none_title),
                         body = stringResource(R.string.library_none_body),
-                        modifier = Modifier.fillParentMaxSize(),
+                        modifier = edges.fillParentMaxSize(),
                     )
                 }
         }
@@ -764,16 +952,6 @@ private fun LibrarySnackbar(
         )
         LinkButton(text = action, onClick = onAction, color = colors.inversePrimary)
     }
-}
-
-/** A section's title, in Literata. */
-@Composable
-private fun Section(title: String, modifier: Modifier = Modifier) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium,
-        modifier = modifier.padding(top = 8.dp, bottom = 4.dp).semantics { heading() },
-    )
 }
 
 /** What a tap in the folder view does: opens a folder, or its tab's top for null, or a place. */

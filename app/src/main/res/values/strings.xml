@@ -58,8 +58,15 @@
     <string name="finding_open">Open the library</string>
 
     <string name="library_home">Home</string>
+    <string name="library_groups">Groups</string>
     <string name="library_folders">Folders</string>
     <string name="library_recent">Recently added</string>
+    <string name="library_continue">Continue reading</string>
+    <string name="library_pinned">Pinned groups</string>
+    <string name="see_all">See all</string>
+    <string name="reading_page">Page %1$d · %2$d%%</string>
+    <string name="reading_none_title">Nothing being read</string>
+    <string name="reading_none_body">The books you\'ve started show here, the one you read last first.</string>
     <string name="library_device">Device</string>
     <string name="library_none_title">No books in your folders yet</string>
     <string name="library_none_body">Kendai looks again each time it opens, and whenever you pull the list down.</string>
@@ -101,6 +108,10 @@
     <plurals name="count_folders">
         <item quantity="one">%d folder</item>
         <item quantity="other">%d folders</item>
+    </plurals>
+    <plurals name="count_groups">
+        <item quantity="one">%d group</item>
+        <item quantity="other">%d groups</item>
     </plurals>
     <string name="sort_and_view">Sort and view</string>
     <string name="sort_by">Sort by</string>
@@ -733,13 +744,17 @@
     <string name="select">Select</string>
     <string name="select_all">Select all</string>
     <string name="selection_close">Stop choosing books</string>
-    <string name="selection_recent">Recently added · %s</string>
-    <string name="selection_folder">%1$s · %2$s</string>
+    <string name="selection_in">%1$s · %2$s</string>
     <string name="actions_two">%1$s and %2$s</string>
     <plurals name="actions_many">
         <item quantity="one">%1$s, %2$s and %3$d more</item>
         <item quantity="other">%1$s, %2$s and %3$d more</item>
     </plurals>
+    <string name="actions_kendai">In kendai</string>
+    <string name="actions_kendai_body">Files stay where they are</string>
+    <string name="action_add_to_group">Add to group</string>
+    <string name="action_move_to_group">Move to group</string>
+    <string name="action_remove_from_group">Remove from %s</string>
     <string name="actions_files">Files</string>
     <string name="actions_files_body">Asks before changing them</string>
     <string name="action_keep_offline">Keep offline</string>
@@ -766,7 +781,7 @@
         <item quantity="one">%1$d %2$s book</item>
         <item quantity="other">%1$d %2$s books</item>
     </plurals>
-    <string name="actions_none">Kendai can\'t do anything with these yet. For now it converts FB2 and Kindle books, PDFs, Markdown and HTML to EPUB, comics to CBZ, and one guide at a time to UTF-8; more comes with the next updates.</string>
+    <string name="actions_none">Kendai can\'t change these files yet. For now it converts FB2 and Kindle books, PDFs, Markdown and HTML to EPUB, comics to CBZ, and one guide at a time to UTF-8; more comes with the next updates.</string>
     <!-- Convert to UTF-8, for a guide written in an older encoding. -->
     <string name="convert_guide_written_in">Written in</string>
     <!-- "Japanese · Shift-JIS": what an encoding was for, and its name. -->
@@ -889,4 +904,69 @@
     <string name="details_number_long">At most 16 letters or digits.</string>
     <string name="details_too_big">That picture is over 20 MB, more than a cover needs. Try a smaller one.</string>
     <string name="details_pdf">A PDF has no place for a series or a cover.</string>
+
+    <!-- Groups: shelves of the user's own, and their books. -->
+    <string name="groups_pinned">Pinned to home</string>
+    <string name="groups_other">Other groups</string>
+    <string name="groups_new">New group</string>
+    <string name="groups_new_more">New group…</string>
+    <string name="groups_note">Long-press a group to pin, rename, move or delete it.</string>
+    <string name="groups_none_title">No groups yet</string>
+    <string name="groups_none_body">Groups are shelves of your own, inside one another as deep as you like. A book can be in several, and its files stay where they are.</string>
+    <string name="groups_inside">Groups inside</string>
+    <string name="groups_in">In %s</string>
+    <string name="group_empty_title">Nothing in %s yet</string>
+    <string name="group_empty_body">Long-press books anywhere in the library to choose them, then add them to this group from More.</string>
+    <string name="group_options">Pin, rename, move or delete</string>
+    <string name="group_pin">Pin to home</string>
+    <string name="group_pin_body">Shown under Pinned groups</string>
+    <string name="group_rename">Rename</string>
+    <string name="group_rename_title">Rename group</string>
+    <string name="group_move">Move into another group</string>
+    <string name="group_move_title">Move %s into</string>
+    <string name="group_move_top">The top of Groups</string>
+    <string name="group_delete">Delete</string>
+    <string name="group_delete_body">Its books stay in your library</string>
+    <string name="group_inside">Inside</string>
+    <string name="group_inside_described">Inside %s. Choose another group</string>
+    <string name="group_create">Create</string>
+    <string name="group_delete_title">Delete %s?</string>
+    <plurals name="group_delete_holds">
+        <item quantity="one">%1$s holds %2$d group.</item>
+        <item quantity="other">%1$s holds %2$d groups.</item>
+    </plurals>
+    <plurals name="group_delete_books_in_them">
+        <item quantity="one">The %d book in them stays in your library and on your devices.</item>
+        <item quantity="other">The %d books in them stay in your library and on your devices.</item>
+    </plurals>
+    <plurals name="group_delete_books">
+        <item quantity="one">Its %d book stays in your library and on your devices.</item>
+        <item quantity="other">Its %d books stay in your library and on your devices.</item>
+    </plurals>
+    <string name="group_delete_no_books">It holds no books.</string>
+    <string name="group_delete_only">Delete %s only; its groups move up</string>
+    <string name="group_delete_stays">%s stays.</string>
+    <string name="group_delete_stay">%s stay.</string>
+    <plurals name="group_delete_all">
+        <item quantity="one">Delete %1$s and the %2$d group in it</item>
+        <item quantity="other">Delete %1$s and the %2$d groups in it</item>
+    </plurals>
+    <plurals name="add_to_groups_title">
+        <item quantity="one">Add %d book to groups</item>
+        <item quantity="other">Add %d books to groups</item>
+    </plurals>
+    <string name="add_to_groups_note">A book can be in several groups. Files don\'t move.</string>
+    <plurals name="move_to_group_title">
+        <item quantity="one">Move %d book to a group</item>
+        <item quantity="other">Move %d books to a group</item>
+    </plurals>
+    <string name="move_to_group_note">Out of the groups it\'s in, into the one you choose. Files don\'t move.</string>
+    <string name="move_to_group_note_books">Out of the groups they\'re in, into the one you choose. Files don\'t move.</string>
+    <string name="move_to_group_note_from">Out of %s, into the group you choose. Files don\'t move.</string>
+    <string name="names_three">%1$s, %2$s and %3$s</string>
+    <plurals name="names_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
+    <string name="done">Done</string>
 </resources>

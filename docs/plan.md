@@ -21,7 +21,7 @@ lands on `main`:
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | Done: FB2, in 0.2.0; the text-guide reader, in 0.10.0; Markdown and HTML, in 0.11.0 |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | Done: adding, editing and removing SMB and SFTP servers in Settings, their books and folders in the library, and opening their books, in 0.15.0; then keeping books offline, and a server out of reach saying why, in 0.16.0 |
-| 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | |
+| 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | In progress: groups, and Home's Continue reading, pinned groups and See all, built, for the next release |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
@@ -96,7 +96,7 @@ Organise, once the server fixes have gone back to tansu. The order from there:
 5. **Copying the server fixes over to tansu**, whose SMB and SFTP code kendai's came from: work done
    in tansu's own repository.
 6. **Clean up**, the rest of iteration 14, in the slices below.
-7. **Organise**, iteration 9, with Continue reading on Home.
+7. **Organise**, iteration 9, with Continue reading on Home, in the slices below.
 8. **Manage books**, iteration 10.
 9. **Sync**, iteration 12.
 10. **Tablets and e-ink**, iteration 13.
@@ -153,6 +153,23 @@ a grid of the pages with a bar of tools under it. Fix the details opens it for o
 CBZ on the device, for the details alone, and the board-less Details section and a comic's cover
 step follow the form and the pages grid.
 
+Organise comes in slices, each released on its own:
+
+1. **Groups, and Home's Continue reading.** Built, for the next release: groups made anywhere and
+   inside one another, as deep as you like, from the Groups view; books from the device or a server
+   put in them, moved between them and taken out, from the actions sheet and the selecting bar,
+   their files never moving; a group pinned to Home, renamed, moved or deleted, which asks once
+   whether the groups inside it go too and never deletes a book; a book saved by Clean up or a
+   conversion kept in its original's groups; and Home's Continue reading, with how far through
+   each book is, then the pinned groups, then Recently added, both lists with See all. The groups
+   are Room's version 8, migrated to from 0.21.0's; see
+   [architecture.md](architecture.md#the-library).
+2. **Statuses and favourites, and hiding:** new, reading and finished, set by reading or by hand;
+   favourites; and hiding books or whole folders, with the hidden ones in Settings › Library
+   folders.
+3. **The automatic views:** by author, series in reading order, and by kind.
+4. **Search, filters and sorting,** with covers or a list wherever books are listed.
+
 ## Left for later
 
 - **A look through a server whose connection drops** while it reads a book's details says the server
@@ -166,7 +183,6 @@ step follow the form and the pages grid.
 - **Choosing folders inside kendai.** "Add another folder" uses Android's folder picker, which
   won't pick the Download folder itself or the top of the storage. Iteration 8 builds a folder
   chooser for servers; the device can use it too.
-- **Recently added's See all**, in iteration 9.
 - **Fetching a server's book, the small things**, from the review of 0.15.0. The fetch runs with
   the reader's screen rather than as a job, as CLAUDE.md asks of downloads, for the owner to
   decide: the job service keeps kendai going meanwhile, but if Android ends kendai mid-fetch anyway,
@@ -365,9 +381,21 @@ step follow the form and the pages grid.
   with polish.
 - **Time left in a chapter** is estimated from Readium's pages, about a thousand characters each,
   read at an average pace. Learning each reader's own pace can come with polish.
-- **The actions sheet** only offers keeping offline and converting for now; adding to a group,
-  marking finished, favourites, hiding, details, renaming, moving, sharing and deleting join it
-  with their iterations, and the selecting bar's group and finished buttons with them.
+- **The actions sheet** offers groups, keeping offline and converting, and for one book Clean up,
+  Fix the details and Convert to UTF-8, for now. Marking finished, favourites and hiding join it
+  with Organise's second slice, with the selecting bar's finished button; editing details,
+  renaming, moving, sharing and deleting with Manage books, iteration 10.
+- **A group's reading and finished counts,** under its name on the design's Organise board, come
+  with statuses, in Organise's second slice. Until then a group says how many books and groups it
+  holds.
+- **Home on a tablet** keeps the phone's single column; the board's two columns, the pinned groups
+  beside Recently added, come with iteration 13.
+- **A book row's More button**, on the design's boards, isn't there yet: a long press chooses a
+  book, and More in the selecting bar acts on it. Manage books, iteration 10.
+- **A missing book,** one whose every file has gone, stays in its groups, by its fingerprint, but
+  isn't shown or counted there until a file of it turns up again. The design's Missing rows and
+  sheet, with Find it and Remove from library, come with Manage books, iteration 10, when a book
+  can be removed from the library.
 - **A pull that finds a folder or book sorting before the first one on the screen** adds it above,
   out of sight, since the list keeps its first item where it was. Scrolling up shows it. Polish.
 - **The chapter in the bars** is the contents line at the start of the page's file. Where a line

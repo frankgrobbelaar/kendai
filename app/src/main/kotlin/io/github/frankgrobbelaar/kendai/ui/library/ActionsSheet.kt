@@ -29,11 +29,11 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 
 /**
  * What can be done with the chosen [books], as on the design's Every action board: one sheet for
- * one book or many, split by what each action touches. For now that's keeping them offline, or
- * freeing their room again, converting them, and for the one book, cleaning it up, if it's
- * [cleanUp], fixing its details, if it's [fixDetails], and converting it to UTF-8, if it's the
- * guide [convertGuide], under Files; kendai's own records come with groups, statuses and
- * favourites. [onOneBook] opens the screen for what's done to the one book.
+ * one book or many, split by what each action touches. In kendai, that's putting them in groups, as
+ * [grouping] asks, and taking them out of the [group] open, if one is. Among their files, that's
+ * keeping them offline, or freeing their room again, converting them, and for the one book,
+ * cleaning it up, if it's [cleanUp], fixing its details, if it's [fixDetails], and converting it to
+ * UTF-8, if it's the guide [convertGuide]; [onOneBook] opens the screen for what's done to it.
  */
 @Composable
 fun ActionsSheet(
@@ -49,6 +49,8 @@ fun ActionsSheet(
     fixDetails: BookItem? = null,
     convertGuide: BookItem? = null,
     onOneBook: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
+    group: String? = null,
+    grouping: Grouping = Grouping(),
 ) {
     val colors = MaterialTheme.colorScheme
     KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
@@ -68,6 +70,7 @@ fun ActionsSheet(
                     color = colors.onSurfaceVariant,
                 )
             }
+            GroupActions(group, grouping)
             Column {
                 Heading(
                     name = stringResource(R.string.actions_files),
@@ -94,6 +97,34 @@ fun ActionsSheet(
                 }
                 OneBookActions(cleanUp, fixDetails, convertGuide, onOneBook)
             }
+        }
+    }
+}
+
+/** Putting the books in groups, as [grouping] asks, or taking them out of the [group] open. */
+@Composable
+private fun GroupActions(group: String?, grouping: Grouping) {
+    Column {
+        Heading(
+            name = stringResource(R.string.actions_kendai),
+            note = stringResource(R.string.actions_kendai_body),
+        )
+        Action(
+            icon = KendaiIcons.AddToGroup,
+            label = stringResource(R.string.action_add_to_group),
+            onClick = grouping.onAdd,
+        )
+        Action(
+            icon = KendaiIcons.MoveToGroup,
+            label = stringResource(R.string.action_move_to_group),
+            onClick = grouping.onMove,
+        )
+        if (group != null) {
+            Action(
+                icon = KendaiIcons.Close,
+                label = stringResource(R.string.action_remove_from_group, group),
+                onClick = grouping.onRemove,
+            )
         }
     }
 }
@@ -195,14 +226,24 @@ private fun Heading(name: String, note: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** One action: its icon and name, and what it would act on. */
+/**
+ * What the actions sheet does with the books chosen about groups: asks which groups to [onAdd] them
+ * to or [onMove] them into, or takes them out of the group open, by [onRemove].
+ */
+class Grouping(
+    val onAdd: () -> Unit = {},
+    val onMove: () -> Unit = {},
+    val onRemove: () -> Unit = {},
+)
+
+/** One action: its icon and name, and what it would act on, if that needs saying. */
 @Composable
 private fun Action(
     icon: ImageVector,
     label: String,
-    detail: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    detail: String? = null,
 ) {
     Row(
         modifier =
@@ -219,11 +260,13 @@ private fun Action(
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = detail,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (detail != null) {
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

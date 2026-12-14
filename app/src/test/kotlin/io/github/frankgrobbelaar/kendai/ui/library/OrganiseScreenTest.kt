@@ -1,0 +1,271 @@
+package io.github.frankgrobbelaar.kendai.ui.library
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import io.github.frankgrobbelaar.kendai.library.BookCount
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.BookKind
+import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Home's Continue reading and pinned groups, See all, and the groups view with its questions. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w360dp-h780dp")
+class OrganiseScreenTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val calls = mutableListOf<String>()
+    private var stoppedChoosing = false
+
+    private val organise =
+        OrganiseActions(
+            onUp = { calls += "up" },
+            onSeeAll = { calls += "see all $it" },
+            onOpenGroup = { calls += "open $it" },
+            onOpenPinned = { calls += "open pinned $it" },
+            onMake = { name, parent, forChosen -> calls += "make $name in $parent for $forChosen" },
+            onPin = { id, pinned -> calls += "pin $id $pinned" },
+            onRename = { id, name -> calls += "rename $id $name" },
+            onMove = { id, parent -> calls += "move $id into $parent" },
+            onDelete = { id, deep -> calls += "delete $id, the groups inside too: $deep" },
+            onSetChosenIn = { id, inside -> calls += "chosen in $id $inside" },
+            onMoveChosenTo = { calls += "move chosen to $it" },
+            onRemoveChosen = { calls += "remove chosen" },
+        )
+
+    private fun show(state: () -> LibraryUiState) {
+        compose.setContent {
+            KendaiTheme {
+                LibraryScreen(
+                    state = state(),
+                    onView = {},
+                    onOpenFolder = {},
+                    onPlace = {},
+                    onRefresh = {},
+                    onAllowAccess = {},
+                    onChooseFolders = {},
+                    onOpenBook = {},
+                    onSort = {},
+                    onLayout = {},
+                    onToggle = {},
+                    onSelectAll = {},
+                    onClearSelection = { stoppedChoosing = true },
+                    onConvert = {},
+                    organise = organise,
+                )
+            }
+        }
+    }
+
+    private fun book(title: String, progress: Progress? = null) =
+        BookItem(
+            fingerprint = title,
+            path = "/storage/emulated/0/Books/$title.epub",
+            title = title,
+            author = "",
+            format = BookFormat.Epub,
+            meta = "EPUB · Books",
+            cover = null,
+            kind = BookKind.Book,
+            excerpt = "",
+            addedAt = 0,
+            where = "Books",
+            progress = progress,
+        )
+
+    private val games =
+        GroupItem("games", "Games", groups = 1, count = BookCount(22, BookKind.Guide))
+    private val starfall =
+        GroupItem("starfall", "Starfall Tactics", parent = "games", count = BookCount(9))
+    private val toRead = GroupItem("to-read", "To read", count = BookCount(8))
+    private val lines = listOf(GroupLine(games, 0), GroupLine(starfall, 1), GroupLine(toRead, 0))
+
+    private val moby = book("Moby-Dick", Progress(0.01f, 1, page = 3))
+    private val walkthrough = book("Starfall walkthrough", Progress(0.61f, 61))
+
+    @Test
+    fun `home says how far through the books being read are, with the groups pinned there`() {
+        show {
+            LibraryUiState(
+                recent = listOf(moby, walkthrough, book("Kokoro")),
+                reading = listOf(moby, walkthrough),
+                pinned = listOf(games.copy(pinned = true)),
+                groups = lines,
+            )
+        }
+
+        compose.onNodeWithText("Page 3 · 1%").assertIsDisplayed()
+        compose.onNodeWithText("61%").assertIsDisplayed()
+        compose.onNodeWithText("1 group · 22 guides").assertIsDisplayed()
+        compose.onNodeWithText("Games").performClick()
+        compose.onAllNodesWithText("See all")[0].performClick()
+
+        assertEquals(listOf("open pinned games", "see all ContinueReading"), calls)
+    }
+
+    @Test
+    fun `a list's own page shows its books as covers, and Back goes home`() {
+        show {
+            LibraryUiState(
+                recent = listOf(moby, book("Kokoro")),
+                reading = listOf(moby),
+                seeing = HomeList.RecentlyAdded,
+            )
+        }
+
+        compose.onNodeWithText("Recently added").assertIsDisplayed()
+        // How far through, if it's been opened, or else its format, then where it is.
+        compose.onNodeWithText("1% · Books").assertIsDisplayed()
+        compose.onNodeWithText("EPUB · Books").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        assertEquals(listOf("up"), calls)
+    }
+
+    @Test
+    fun `the groups view lists the pinned groups apart, and makes a group at the top`() {
+        show {
+            LibraryUiState(
+                view = LibraryView.Groups,
+                recent = emptyList(),
+                groups = lines,
+                groupShelf = GroupShelf(pinned = listOf(starfall), groups = listOf(games, toRead)),
+            )
+        }
+        compose.onNodeWithText("PINNED TO HOME").assertIsDisplayed()
+        compose.onNodeWithText("OTHER GROUPS").assertIsDisplayed()
+
+        compose.onNodeWithText("New group").performClick()
+        compose
+            .onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            .performTextInput("Tidewater")
+        compose
+            .onNodeWithContentDescription("Inside The top of Groups. Choose another group")
+            .performClick()
+        compose.onNode(hasText("Starfall Tactics") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("Create").performClick()
+
+        assertEquals(listOf("make Tidewater in starfall for null"), calls)
+    }
+
+    @Test
+    fun `a group's menu pins it at once, and deleting one that holds others asks about them`() {
+        show {
+            LibraryUiState(
+                view = LibraryView.Groups,
+                recent = emptyList(),
+                groups = lines,
+                groupShelf = GroupShelf(groups = listOf(games, toRead)),
+            )
+        }
+
+        compose.onNodeWithText("Games").performTouchInput { longClick() }
+        compose.onNodeWithText("Pin to home").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose
+            .onNodeWithText(
+                "Games holds 1 group. The 22 books in them stay in your library and on your devices."
+            )
+            .assertIsDisplayed()
+        compose.onNodeWithText("Starfall Tactics stays.").assertIsDisplayed()
+        compose.onNodeWithText("Delete Games and the 1 group in it").performClick()
+        compose.onNode(hasText("Delete") and hasAnyAncestor(isDialog())).performClick()
+
+        assertEquals(listOf("pin games true", "delete games, the groups inside too: true"), calls)
+    }
+
+    @Test
+    fun `inside a group, its groups come first, then its books, and the way back up`() {
+        show {
+            LibraryUiState(
+                view = LibraryView.Groups,
+                recent = emptyList(),
+                groups = lines,
+                groupShelf =
+                    GroupShelf(
+                        group = games,
+                        crumbs = listOf(games),
+                        groups = listOf(starfall),
+                        books = listOf(book("Retro manual")),
+                    ),
+            )
+        }
+
+        compose.onNodeWithText("GROUPS INSIDE").assertIsDisplayed()
+        compose.onNodeWithText("IN GAMES").assertIsDisplayed()
+        compose.onNodeWithText("Retro manual").assertIsDisplayed()
+        compose.onNodeWithText("Starfall Tactics").performClick()
+        compose.onNode(hasText("Groups") and hasClickAction()).performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        assertEquals(listOf("open starfall", "open null", "up"), calls)
+    }
+
+    @Test
+    fun `the books chosen are ticked into groups at once, and Done stops choosing them`() {
+        val kokoro = book("Kokoro")
+        show {
+            LibraryUiState(
+                recent = listOf(kokoro),
+                groups = lines,
+                selected = setOf(kokoro.path),
+                chosen = listOf(kokoro),
+                ticked = setOf("to-read"),
+            )
+        }
+
+        compose.onNodeWithContentDescription("Add to group").performClick()
+        compose.onNodeWithText("Add 1 book to groups").assertIsDisplayed()
+        compose.onNodeWithText("Starfall Tactics").performClick()
+        compose.onNodeWithText("To read").performClick()
+        compose.onNodeWithText("Done").performClick()
+
+        assertEquals(listOf("chosen in starfall true", "chosen in to-read false"), calls)
+        assertTrue(stoppedChoosing)
+    }
+
+    @Test
+    fun `the books chosen in a group move out of it into another, or come out of it`() {
+        val retro = book("Retro manual")
+        show {
+            LibraryUiState(
+                view = LibraryView.Groups,
+                recent = emptyList(),
+                groups = lines,
+                groupShelf =
+                    GroupShelf(group = games, crumbs = listOf(games), books = listOf(retro)),
+                selected = setOf(retro.path),
+                chosen = listOf(retro),
+            )
+        }
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Move to group").performClick()
+        compose
+            .onNodeWithText("Out of Games, into the group you choose. Files don't move.")
+            .assertIsDisplayed()
+        compose.onNodeWithText("To read").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Remove from Games").performClick()
+
+        assertEquals(listOf("move chosen to to-read", "remove chosen"), calls)
+    }
+}

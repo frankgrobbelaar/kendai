@@ -25,10 +25,16 @@ import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.FailedLook
 import io.github.frankgrobbelaar.kendai.library.Finding
+import io.github.frankgrobbelaar.kendai.library.GroupBookEntity
+import io.github.frankgrobbelaar.kendai.library.GroupEntity
+import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.Library
+import io.github.frankgrobbelaar.kendai.library.LibraryBook
 import io.github.frankgrobbelaar.kendai.library.Looks
+import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.servers.Servers
+import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -49,10 +55,26 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The library's ways in, as its chips show them. Groups, Authors and Series come later. */
+/** The library's ways in, as its chips show them. Authors and Series come later. */
 enum class LibraryView {
     Home,
+    Groups,
     Folders,
+}
+
+/** Home's lists that See all opens on a page of their own. */
+enum class HomeList {
+    ContinueReading,
+    RecentlyAdded,
+}
+
+/**
+ * What a group made for the books chosen does with them: puts them in it as well as their groups,
+ * or moves them into it.
+ */
+enum class ForChosen {
+    Add,
+    Move,
 }
 
 @Immutable
@@ -64,8 +86,26 @@ data class LibraryUiState(
     val access: Boolean = true,
     /** Whether the library holds any folders. */
     val hasFolders: Boolean = true,
-    /** The books found most recently, or null until they're read. */
+    /**
+     * The books found most recently, or null until they're read: the first few, or every one on
+     * Recently added's page.
+     */
     val recent: List<BookItem>? = null,
+    /**
+     * The books being read, the one read last first, or null until they're read: the first few, or
+     * every one on Continue reading's page.
+     */
+    val reading: List<BookItem>? = null,
+    /** Home's list open on a page of its own, after See all, or null for Home. */
+    val seeing: HomeList? = null,
+    /** The groups pinned to Home, in order of name. */
+    val pinned: List<GroupItem> = emptyList(),
+    /** Every group, each after the group it's in, for choosing one. */
+    val groups: List<GroupLine> = emptyList(),
+    /** What the groups view shows, or null until it's worked out. */
+    val groupShelf: GroupShelf? = null,
+    /** The groups that hold every one of the books chosen. */
+    val ticked: Set<String> = emptySet(),
     /** What the folder view shows, or null until it's worked out. */
     val shelf: Shelf? = null,
     /** The folder view's order and layout. */
@@ -108,14 +148,34 @@ data class LibraryUiState(
         get() = shelf?.place ?: Place.Device
 
     /**
-     * The books the view shows, which Select all chooses: on a server out of reach, those on its
-     * card, kept offline.
+     * The books the view shows, which Select all chooses: Home's lists, or the whole of the one See
+     * all opened; the open group's own books; or a folder's, and on a server out of reach, those on
+     * its card, kept offline.
      */
     val books: List<BookItem>
         get() =
             when (view) {
-                LibraryView.Home -> recent.orEmpty()
+                LibraryView.Home ->
+                    when (seeing) {
+                        null -> (reading.orEmpty() + recent.orEmpty()).distinctBy { it.path }
+                        HomeList.ContinueReading -> reading.orEmpty()
+                        HomeList.RecentlyAdded -> recent.orEmpty()
+                    }
+                LibraryView.Groups -> groupShelf?.books.orEmpty()
                 LibraryView.Folders -> unreached?.kept ?: shelf?.books.orEmpty()
+            }
+
+    /** The group the groups view has open, or null at its top or in another view. */
+    val group: GroupItem?
+        get() = groupShelf?.group?.takeIf { view == LibraryView.Groups }
+
+    /** Whether Back goes up first: from a page of Home's, a group or a folder. */
+    val canGoUp: Boolean
+        get() =
+            when (view) {
+                LibraryView.Home -> seeing != null
+                LibraryView.Groups -> group != null
+                LibraryView.Folders -> folder != null
             }
 }
 
@@ -184,6 +244,64 @@ private fun lookFailedOf(wrong: Wrong, servers: List<Server>): LookFailed? {
 /** The [places] the folder view has a tab for, and the one [shown]. */
 private class Placed(val places: List<Place>, val shown: Place)
 
+/**
+ * The library's [books] and its groups, from which Home and the groups view are worked out, each
+ * book said to be where the [servers] say: off the main thread, as they go through every book.
+ */
+private class Organised(
+    private val books: List<LibraryBook>,
+    groups: List<GroupEntity>,
+    members: List<GroupBookEntity>,
+    private val servers: List<Server>,
+    private val coverOf: (String) -> File,
+) {
+    val tree: GroupTree = run {
+        val held = members.mapTo(mutableSetOf()) { it.fingerprint }
+        val items =
+            books
+                .filter { it.book.fingerprint in held }
+                .associate { it.book.fingerprint to item(it) }
+        groupTreeOf(groups, members, items)
+    }
+
+    /** The books being read, the one read last first: the first few, or [all] of them. */
+    fun reading(all: Boolean): List<BookItem> =
+        books
+            .filter { it.progression?.let { through -> through < 1.0 } == true }
+            .sortedByDescending { it.readAt }
+            .let { if (all) it else it.take(HOME_READING) }
+            .map { item(it, page = true) }
+
+    /** The books found most recently: the first few, or [all] of them. */
+    fun recent(all: Boolean): List<BookItem> =
+        books
+            .sortedWith(
+                compareByDescending<LibraryBook> { it.book.addedAt }
+                    .thenBy(NaturalOrder) { it.book.title }
+            )
+            .let { if (all) it else it.take(HOME_RECENT) }
+            .map { item(it) }
+
+    private fun item(book: LibraryBook, page: Boolean = false) =
+        itemOf(book, coverOf, where = placeOf(book.path, servers), page = page)
+
+    private companion object {
+        /** How many books Home shows under Continue reading, and under Recently added. */
+        const val HOME_READING = 10
+        const val HOME_RECENT = 20
+    }
+}
+
+/** What Home shows: its own lists, or the one open on a page of its own. */
+private class HomeLists(
+    val seeing: HomeList?,
+    val reading: List<BookItem>,
+    val recent: List<BookItem>,
+)
+
+/** What's shown of the groups: those pinned, all of them, and the groups view, from [tree]. */
+private class GroupsShown(val tree: GroupTree, val shelf: GroupShelf?)
+
 /** Converting those of the chosen [books] that can become [into], all [from] one format or not. */
 @Immutable
 data class Conversion(val into: BookFormat, val books: List<BookItem>, val from: BookFormat?)
@@ -195,6 +313,7 @@ class LibraryViewModel(
     private val storageAccess: StorageAccess,
     private val jobs: Jobs,
     servers: Servers,
+    private val groups: Groups,
     private val saved: SavedStateHandle,
     /** The books kept offline. */
     private val offline: FetchedBooks,
@@ -204,6 +323,9 @@ class LibraryViewModel(
     private val serverList = servers.all.shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
     private val view = saved.getStateFlow(VIEW, LibraryView.Home.name).map(LibraryView::valueOf)
     private val folder = saved.getStateFlow<String?>(FOLDER, null)
+    private val seeing =
+        saved.getStateFlow<String?>(SEEING, null).map { it?.let(HomeList::valueOf) }
+    private val group = saved.getStateFlow<String?>(GROUP, null)
     private val access = MutableStateFlow(storageAccess.granted())
     private val refreshing = MutableStateFlow(false)
     private val selection = saved.getStateFlow(SELECTION, emptyList<String>()).map { it.toSet() }
@@ -248,9 +370,35 @@ class LibraryViewModel(
             kept to coming.mapTo(HashSet()) { it.fingerprint }
         }
 
-    private val recent =
-        combine(library.recentlyAdded, serverList) { books, servers ->
-                books.map { itemOf(it, library::coverOf, where = placeOf(it.path, servers)) }
+    // Shared by Home and the groups view, so the books are read once for both.
+    private val organised =
+        combine(library.books, groups.all, groups.members, serverList) {
+                books,
+                all,
+                members,
+                servers ->
+                Organised(books, all, members, servers, library::coverOf)
+            }
+            .flowOn(compute)
+            .shareIn(viewModelScope, SharingStarted.WhileSubscribed(), replay = 1)
+
+    private val home =
+        combine(organised, seeing) { organised, seeing ->
+                HomeLists(
+                    seeing = seeing,
+                    reading = organised.reading(all = seeing == HomeList.ContinueReading),
+                    recent = organised.recent(all = seeing == HomeList.RecentlyAdded),
+                )
+            }
+            .flowOn(compute)
+
+    // The groups view's shelf is worked out only while it's showing.
+    private val groupsShown =
+        combine(organised, view, group) { organised, view, open ->
+                GroupsShown(
+                    tree = organised.tree,
+                    shelf = if (view == LibraryView.Groups) organised.tree.shelfOf(open) else null,
+                )
             }
             .flowOn(compute)
 
@@ -333,18 +481,30 @@ class LibraryViewModel(
         }
 
     val state: StateFlow<LibraryUiState> =
-        combine(around, roots, recent, shelf, folder) { around, roots, recent, shelf, folder ->
+        combine(around, roots, home, shelf, folder) { around, roots, home, shelf, folder ->
                 around.copy(
                     folder = folder,
                     hasFolders = roots.isNotEmpty(),
-                    recent = recent,
+                    recent = home.recent,
+                    reading = home.reading,
+                    seeing = home.seeing,
                     shelf = shelf,
                 )
             }
-            // Before choosing, which is of the books shown, and a server out of reach shows its
-            // card.
+            // Before choosing, which is of the books shown: a group's, or a server's card while
+            // it's out of reach.
             .combine(reach) { state, reach -> state.reaching(reach) }
-            .combine(selection) { state, selection -> state.choosing(selection, jobs::targetOf) }
+            .combine(groupsShown) { state, shown ->
+                state.copy(
+                    pinned = shown.tree.pinned,
+                    groups = shown.tree.lines,
+                    groupShelf = shown.shelf,
+                ) to shown.tree
+            }
+            .combine(selection) { (state, tree), selection ->
+                val chosen = state.choosing(selection, jobs::targetOf)
+                chosen.copy(ticked = tree.holdingAll(chosen.chosen.map { it.fingerprint }))
+            }
             .combine(combine(offerServer, added, lookFailed, ::Triple)) {
                 state,
                 (offer, added, failed) ->
@@ -373,7 +533,38 @@ class LibraryViewModel(
 
     fun show(view: LibraryView) {
         clearSelection()
+        // Chosen from the chips, the groups view is its own, not a way back to Home.
+        saved[ENTERED] = null
         saved[VIEW] = view.name
+    }
+
+    /** Shows Home's [list] on a page of its own, or Home again when it's null. */
+    fun seeAll(list: HomeList?) {
+        clearSelection()
+        saved[SEEING] = list?.name
+    }
+
+    /** Opens the group with [id] in the groups view, or the view's top when it's null. */
+    fun openGroup(id: String?) {
+        clearSelection()
+        // Gone up past the pinned group opened from Home, Back no longer goes back there.
+        val entered = saved.get<String>(ENTERED)
+        if (entered != null && (id == null || entered !in upFrom(id))) saved[ENTERED] = null
+        saved[GROUP] = id
+    }
+
+    /** Opens the pinned group with [id] from Home: Back from it goes back to Home. */
+    fun openPinned(id: String) {
+        clearSelection()
+        saved[VIEW] = LibraryView.Groups.name
+        saved[GROUP] = id
+        saved[ENTERED] = id
+    }
+
+    /** The group with [id] and the groups it's in, up to the top. */
+    private fun upFrom(id: String): Set<String> {
+        val parents = state.value.groups.associate { it.group.id to it.group.parent }
+        return generateSequence(id) { parents[it] }.take(parents.size + 1).toSet()
     }
 
     /**
@@ -464,12 +655,85 @@ class LibraryViewModel(
         }
     }
 
+    /**
+     * Makes a group called [name] inside the group [parent], or at the top; for the books chosen,
+     * it holds them as [forChosen] says, and moving them stops choosing.
+     */
+    fun makeGroup(name: String, parent: String?, forChosen: ForChosen? = null) {
+        val books = chosenBooks()
+        val from = state.value.group?.id
+        if (forChosen == ForChosen.Move) clearSelection()
+        viewModelScope.launch {
+            val id = groups.make(name, parent)
+            when (forChosen) {
+                ForChosen.Add -> groups.add(id, books)
+                ForChosen.Move -> groups.moveBooks(books, from = from, to = id)
+                null -> Unit
+            }
+        }
+    }
+
     /** Frees the room the chosen books kept offline take, and stops choosing. */
     fun freeOffline() {
         val books = state.value.offline.free
         clearSelection()
         viewModelScope.launch { books.forEach { offline.remove(it.fingerprint) } }
     }
+
+    /** Shows the group with [id] on Home, or stops showing it there. */
+    fun pinGroup(id: String, pinned: Boolean) {
+        viewModelScope.launch { groups.pin(id, pinned) }
+    }
+
+    fun renameGroup(id: String, name: String) {
+        viewModelScope.launch { groups.rename(id, name) }
+    }
+
+    /** Moves the group with [id] into the group [parent], or to the top. */
+    fun moveGroup(id: String, parent: String?) {
+        viewModelScope.launch { groups.move(id, parent) }
+    }
+
+    /**
+     * Deletes the group with [id], and the groups in it if [withGroupsInside]; otherwise they move
+     * up. A group open that goes with it leaves the view on the group it was in.
+     */
+    fun deleteGroup(id: String, withGroupsInside: Boolean) {
+        val lines = state.value.groups
+        val group = lines.find { it.group.id == id }?.group ?: return
+        val gone = if (withGroupsInside) lines.inside(id).map { it.group.id } + id else listOf(id)
+        if (saved.get<String>(GROUP) in gone) saved[GROUP] = group.parent
+        if (saved.get<String>(ENTERED) in gone) saved[ENTERED] = null
+        viewModelScope.launch { groups.delete(id, withGroupsInside) }
+    }
+
+    /** Puts the books chosen in the group with [id], or takes them out of it; choosing goes on. */
+    fun setChosenIn(id: String, inside: Boolean) {
+        val books = chosenBooks()
+        viewModelScope.launch { if (inside) groups.add(id, books) else groups.remove(id, books) }
+    }
+
+    /**
+     * Moves the books chosen into the group with [id], out of the group open, or out of every group
+     * they're in anywhere else, and stops choosing.
+     */
+    fun moveChosenTo(id: String) {
+        val books = chosenBooks()
+        val from = state.value.group?.id
+        clearSelection()
+        viewModelScope.launch { groups.moveBooks(books, from = from, to = id) }
+    }
+
+    /** Takes the books chosen out of the group open, and stops choosing. */
+    fun removeChosen() {
+        val books = chosenBooks()
+        val from = state.value.group?.id ?: return
+        clearSelection()
+        viewModelScope.launch { groups.remove(from, books) }
+    }
+
+    /** The books chosen, by their fingerprints, each once however many of its files are chosen. */
+    private fun chosenBooks(): List<String> = state.value.chosen.map { it.fingerprint }.distinct()
 
     /** Converts the chosen books that can become [into], as a job, and stops choosing. */
     fun convert(into: BookFormat) {
@@ -484,8 +748,30 @@ class LibraryViewModel(
         saved[SELECTION] = ArrayList(paths)
     }
 
-    /** Up a folder in the folder view; from a library folder, to the view's top. */
+    /**
+     * Up from where the view is: from a page of Home's to Home, from a group to the group it's in,
+     * or to Home from the pinned group opened there, and up a folder in the folder view, from a
+     * library folder to the view's top.
+     */
     fun up() {
+        when (saved.get<String>(VIEW)?.let(LibraryView::valueOf) ?: LibraryView.Home) {
+            LibraryView.Home -> seeAll(null)
+            LibraryView.Groups -> upAGroup()
+            LibraryView.Folders -> upAFolder()
+        }
+    }
+
+    private fun upAGroup() {
+        val open = saved.get<String>(GROUP) ?: return
+        if (open == saved.get<String>(ENTERED)) {
+            saved[GROUP] = null
+            show(LibraryView.Home)
+        } else {
+            openGroup(state.value.groups.find { it.group.id == open }?.group?.parent)
+        }
+    }
+
+    private fun upAFolder() {
         val current = folder.value ?: return
         val root =
             roots.value
@@ -583,6 +869,9 @@ class LibraryViewModel(
         private const val SELECTION = "selection"
         private const val ADDED = "added"
         private const val PLACE = "place"
+        private const val SEEING = "seeing"
+        private const val GROUP = "group"
+        private const val ENTERED = "entered"
         private const val STOP_AFTER_MILLIS = 5_000L
 
         val Factory = viewModelFactory {
@@ -594,6 +883,7 @@ class LibraryViewModel(
                     storageAccess = container.storageAccess,
                     jobs = container.jobs,
                     servers = container.servers,
+                    groups = container.groups,
                     offline = container.offline,
                     saved = createSavedStateHandle(),
                 )

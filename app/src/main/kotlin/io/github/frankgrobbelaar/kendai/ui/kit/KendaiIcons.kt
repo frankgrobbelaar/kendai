@@ -26,12 +26,24 @@ object KendaiIcons {
     /** Download, as a language for reading text is: the same arrow down onto the phone. */
     val Download: ImageVector by lazy { line("download", DOWN) }
 
-    val Folder: ImageVector by lazy {
-        line(
-            "folder",
-            "M3.5 7.5a2 2 0 0 1 2-2h3.6l2.2 2.4h7.2a2 2 0 0 1 2 2v7.6a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z",
-        )
+    val Folder: ImageVector by lazy { line("folder", FOLDER) }
+
+    /** A folder with a plus: into a group, as well as any others. */
+    val AddToGroup: ImageVector by lazy { line("add-to-group", "${FOLDER}M12 11v5M9.5 13.5h5") }
+
+    /** A folder with an arrow into it: into a group, out of where it was. */
+    val MoveToGroup: ImageVector by lazy {
+        line("move-to-group", "${FOLDER}M9 13.5h6M13 11.5l2 2-2 2")
     }
+
+    /** A pin: shown on Home. */
+    val Pin: ImageVector by lazy { line("pin", "M9 4h6l-1 5 3 3H7l3-3zM12 12v8") }
+
+    /** A pencil: rename. */
+    val Rename: ImageVector by lazy { line("rename", "M5 19l1-4L15.5 5.5a2.1 2.1 0 0 1 3 3L9 18z") }
+
+    /** A bin: delete. */
+    val Delete: ImageVector by lazy { line("delete", "M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7") }
 
     val Chevron: ImageVector by lazy { line("chevron", "M9 6l6 6-6 6") }
 
@@ -42,11 +54,7 @@ object KendaiIcons {
 
     /** A folder with a tick: only the folders you choose. */
     val FolderChosen: ImageVector by lazy {
-        line(
-            "folder-chosen",
-            "M3.5 7.5a2 2 0 0 1 2-2h3.6l2.2 2.4h7.2a2 2 0 0 1 2 2v7.6a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" +
-                "M9 13.6l2.2 2.2 4.3-4.3",
-        )
+        line("folder-chosen", "${FOLDER}M9 13.6l2.2 2.2 4.3-4.3")
     }
 
     /** A shield with a tick: nothing is sent anywhere. */
@@ -252,6 +260,9 @@ object KendaiIcons {
 private const val DOWN = "M12 4v10M8 10l4 4 4-4M5 19.5h14"
 
 private const val NAS = "M4.5 4.5h15v6h-15zM4.5 13.5h15v6h-15zM8 7.5h.01M8 16.5h.01"
+
+private const val FOLDER =
+    "M3.5 7.5a2 2 0 0 1 2-2h3.6l2.2 2.4h7.2a2 2 0 0 1 2 2v7.6a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"
 
 private const val EYE =
     "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 " +

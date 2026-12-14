@@ -1,7 +1,9 @@
 package io.github.frankgrobbelaar.kendai.ui.kit
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -188,6 +191,138 @@ fun BookTile(book: BookItem, modifier: Modifier = Modifier, selected: Boolean? =
 }
 
 /**
+ * A book in a row or a grid of covers, as on the design's Home board: the cover, the title, a
+ * hairline with a seal rule as far through as it's been read, and [label], such as how far that is.
+ * While books are being chosen, its cover shows whether it's [selected]; null when they aren't.
+ */
+@Composable
+fun BookCard(
+    book: BookItem,
+    label: String,
+    modifier: Modifier = Modifier,
+    selected: Boolean? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box {
+            BookCover(
+                book,
+                Modifier.fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    // Outside the shadow, which clips what's drawn inside it to the cover.
+                    .then(
+                        if (selected == true) Modifier.chosenOutline(colors.primary) else Modifier
+                    )
+                    // A soft paper shadow; e-ink has none.
+                    .shadow(if (Washi.eink) 0.dp else 4.dp, WashiCorners.Cover),
+            )
+            if (selected != null) {
+                SelectionMark(selected, Modifier.align(Alignment.TopEnd).padding(6.dp))
+            }
+        }
+        Text(
+            text = book.title,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        ReadRule(book.progress?.fraction ?: 0f)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * How far a book's been read, as on a book card: a hairline, with a seal rule over it as far as
+ * [fraction] goes, from 0 to 1. The card's words say how far, so it says nothing itself.
+ */
+@Composable
+private fun ReadRule(fraction: Float, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val track = colors.outlineVariant
+    val fill = colors.primary
+    val hairline = Washi.ruleWidth
+    // 3 dp over a 1 dp hairline, and as much thicker than the 2 dp hairline e-ink has.
+    val read = hairline + 2.dp
+    Canvas(modifier.fillMaxWidth().height(hairline)) {
+        val y = size.height / 2
+        drawLine(track, Offset(0f, y), Offset(size.width, y), size.height)
+        if (fraction > 0f) {
+            drawLine(
+                fill,
+                Offset(0f, y),
+                Offset(size.width * fraction.coerceAtMost(1f), y),
+                read.toPx(),
+            )
+        }
+    }
+}
+
+/**
+ * A group as Home's pinned groups show it, as on the design's Home board: four of its [covers], its
+ * [name] and a [detail] such as what it holds. A tap opens it, and a long press asks what to do
+ * with it, as [longPressLabel] tells TalkBack.
+ */
+@Composable
+fun GroupTile(
+    name: String,
+    detail: String,
+    covers: List<BookItem>,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    longPressLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier
+            .clip(WashiCorners.Tile)
+            .background(colors.surfaceContainer)
+            .border(Washi.ruleWidth, colors.outlineVariant, WashiCorners.Tile)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = longPressLabel,
+            )
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(TILE_COVERS) { index ->
+                val slot = Modifier.weight(1f).height(42.dp)
+                val book = covers.getOrNull(index)
+                if (book != null) {
+                    BookCover(book, slot)
+                } else {
+                    Box(slot.background(colors.surfaceContainerHighest, WashiCorners.Cover))
+                }
+            }
+        }
+        Column {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
  * Whether a book is chosen, as on the design's Selecting board: a seal disc with a tick, or a faint
  * empty one, each with a paper edge.
  */
@@ -334,6 +469,9 @@ private fun RowText(title: String, detail: String, modifier: Modifier = Modifier
         )
     }
 }
+
+/** How many covers a group's tile shows. */
+private const val TILE_COVERS = 4
 
 /** Below this, a drawn cover has no room for words, as in a list's thumbnail. */
 private val SMALLEST_WITH_TEXT = 60.dp

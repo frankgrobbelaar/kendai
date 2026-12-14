@@ -9,12 +9,16 @@ import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
+import io.github.frankgrobbelaar.kendai.library.LibraryBook
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
+import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /** A book as the library shows it. */
 @Immutable
@@ -35,7 +39,32 @@ data class BookItem(
     val addedAt: Long,
     /** Its file's size, in bytes. */
     val size: Long = 0,
+    /**
+     * Where it is, as its line says: its folder's name or its server's; null where its line says
+     * its size instead.
+     */
+    val where: String? = null,
+    /** How far through it its reader has got, or null if it's never been opened. */
+    val progress: Progress? = null,
 )
+
+/** How far through a book its reader has got. */
+@Immutable
+data class Progress(
+    /** How far through, from 0 to 1. */
+    val fraction: Float,
+    /** How far through, in whole percent, as its reader says it. */
+    val percent: Int,
+    /**
+     * The page it's on, as its reader counts pages, where Continue reading says it; null for a
+     * guide, which has no pages, or when it isn't said.
+     */
+    val page: Int? = null,
+) {
+    /** Whether it's been read to the end. */
+    val finished: Boolean
+        get() = fraction >= 1f
+}
 
 /** Where the library's folders are: the device, or a server, each a tab in the folder view. */
 @Immutable
@@ -181,6 +210,34 @@ internal fun itemOf(shelved: ShelvedBook, coverOf: (String) -> File, where: Stri
         excerpt = book.excerpt,
         addedAt = book.addedAt,
         size = book.size,
+        where = where,
+    )
+}
+
+/**
+ * [book] as a book in a list, as [itemOf] makes one, with how far through it its place is; with
+ * [page], the page it's on too, as Continue reading says it.
+ */
+internal fun itemOf(
+    book: LibraryBook,
+    coverOf: (String) -> File,
+    where: String?,
+    page: Boolean = false,
+): BookItem = itemOf(book.shelved, coverOf, where).copy(progress = progressOf(book, page))
+
+/**
+ * How far through [book] its place is, as its reader says it, or null if it's never been opened:
+ * the guide reader counts what's read down to the percent, and the others to the nearest. With
+ * [page], it reads the page the place is on from its locator, which a guide's lines aren't.
+ */
+internal fun progressOf(book: LibraryBook, page: Boolean): Progress? {
+    val progression = book.progression?.coerceIn(0.0, 1.0) ?: return null
+    val guide = book.book.format == BookFormat.Txt
+    val percent = progression * PERCENT
+    return Progress(
+        fraction = progression.toFloat(),
+        percent = if (guide) floor(percent).toInt() else percent.roundToInt(),
+        page = if (page && !guide) book.locator?.let(::locatorOf)?.locations?.position else null,
     )
 }
 
@@ -192,6 +249,10 @@ private fun countOf(copies: List<ShelvedBook>): BookCount {
     val books = copies.map { it.book }.distinctBy { it.fingerprint }
     return BookCount(books.size, books.map { it.kind }.distinct().singleOrNull())
 }
+
+/** How many [books] there are, saying their kind when they're all one. */
+internal fun bookCountOf(books: Collection<BookItem>): BookCount =
+    BookCount(books.size, books.map { it.kind }.distinct().singleOrNull())
 
 internal fun orderOf(sort: SortBy): Comparator<BookItem> =
     when (sort) {
@@ -218,6 +279,8 @@ internal fun sizeLabel(bytes: Long, locale: Locale = Locale.getDefault()): Strin
         else "%.1f".format(locale, value)
     return "$number ${UNITS[unit]}"
 }
+
+private const val PERCENT = 100
 
 private val UNITS = listOf("B", "KB", "MB", "GB", "TB")
 private const val STEP = 1000.0

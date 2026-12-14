@@ -821,7 +821,8 @@ second `FetchedBooks`), until the user frees its room.
   Kindle EXTH records come with their reader. Covers are kept as small JPEGs in kendai's files and
   shown with Coil.
 - **Views** are worked out from the library's books off the main thread, never during composition:
-  the folder view from the copies' paths, and the home page from Room's most recently added. The
+  the folder view from the copies' paths, and Home and the groups view from every book in the
+  library with its place (`LibraryDao.books`) and the groups, read once for both (`Organised`). The
   folder view has a tab for each place the library has folders on (`Place`): the device, then each
   server in the order it was added, named as it is now. Each holds only its own folders and counts
   only their books, each once however many copies of it there are, as every count of books does, and
@@ -832,6 +833,24 @@ second `FetchedBooks`), until the user frees its room.
   and stays until ten seconds after the look ends. A screen reader hears it twice: that books are
   being found, as it comes into sight (its pane title, as a live region says only how it changes),
   then how many were.
+- **Home**, as on the design's board: Continue reading, the books whose place is short of the end,
+  the one read last first; the groups pinned there, two to a row; and Recently added. The first ten
+  being read and the twenty found last show, and See all opens a page of covers with every one.
+  Each card's rule and words say how far through a book is, as its reader says it: pages, comics
+  and EPUBs to the nearest percent and the guide reader down to it, with the page, from the place's
+  locator, for those that count pages (`progressOf`). Recently added's page says how far through
+  each book is, or its format if it's never been opened, and where it is.
+- **Groups** are kendai's own shelves (`Groups`): each has a name, the group it's in, if any, and
+  whether it's pinned to Home, and holds books by their fingerprints, so their files never move,
+  and a book stays in its groups while its files are out of the library, there again when they're
+  back. A group can go inside any other but itself or one inside it, which the move checks in its
+  transaction. Deleting one asks, when it holds groups, whether they go too or move up into the
+  group it was in; its books are never deleted. Each group counts the books in it and in the groups
+  inside it, each once and only those in the library, and shows its first four by title on its
+  tile (`groupTreeOf`); a group whose own group is gone, which kendai never leaves, is at the top.
+  Books chosen go into groups from the selecting bar or the actions sheet: ticked into as many as
+  you like, a group ticked when it holds them all, or moved into one, out of the group open, or
+  out of every group they're in when none is open; in a group, they can come out of it.
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to
@@ -871,9 +890,13 @@ One activity. The first run shows until the library has folders; then the three 
 its own Navigation 3 back stack, saved with the state of its screens and ViewModels. A screen opened
 from a place, such as Settings › Reading defaults, covers the bar or rail; back from a place's first
 screen goes to the library. The folder view's tab and way down are the library screen's own state,
-so back goes up a folder before it leaves. A long press on a book starts choosing books, held in the
-library's view model; while choosing, Back stops choosing first. The actions sheet offers what suits
-the books chosen: Keep offline for those on servers that aren't kept or on their way yet, a job for
+so back goes up a folder before it leaves. So are the group open and Home's page after See all:
+back goes up a group, or home from a page of Home's, and from a pinned group opened on Home, home
+again, until you go up past it. A long press on a book starts choosing books, held in the
+library's view model; while choosing, Back stops choosing first. The sheets and dialogs about
+groups are the library screen's saved state (`Asking`), so they stay as the screen turns. The
+actions sheet offers what suits the books chosen: Add to group, Move to group, and in a group,
+taking them out of it; Keep offline for those on servers that aren't kept or on their way yet, a job for
 each server; Remove the offline copy for those kept, at once, as the server keeps the book;
 converting; and for one book on the device, Clean up, for a PDF or a comic, Fix the details, for an
 EPUB, FB2, PDF or CBZ, and Convert to UTF-8, for a guide, each a screen that opens over the library

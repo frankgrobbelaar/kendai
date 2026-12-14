@@ -1,0 +1,333 @@
+package io.github.frankgrobbelaar.kendai.ui
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.room.Room
+import io.github.frankgrobbelaar.kendai.KendaiSettings
+import io.github.frankgrobbelaar.kendai.MainDispatcherRule
+import io.github.frankgrobbelaar.kendai.MemoryStore
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.Locations
+import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
+import io.github.frankgrobbelaar.kendai.jobs.Jobs
+import io.github.frankgrobbelaar.kendai.library.Covers
+import io.github.frankgrobbelaar.kendai.library.Groups
+import io.github.frankgrobbelaar.kendai.library.Library
+import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.places.PlaceEntity
+import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
+import io.github.frankgrobbelaar.kendai.servers.ServerStore
+import io.github.frankgrobbelaar.kendai.servers.Servers
+import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
+import io.github.frankgrobbelaar.kendai.ui.library.BookItem
+import io.github.frankgrobbelaar.kendai.ui.library.ForChosen
+import io.github.frankgrobbelaar.kendai.ui.library.HomeList
+import io.github.frankgrobbelaar.kendai.ui.library.LibraryUiState
+import io.github.frankgrobbelaar.kendai.ui.library.LibraryView
+import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
+import io.github.frankgrobbelaar.kendai.ui.library.Progress
+import java.io.File
+import kotlin.io.path.invariantSeparatorsPathString
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+/** The library's groups, Home's Continue reading and pinned groups, and See all. */
+@RunWith(RobolectricTestRunner::class)
+class OrganiseViewModelTest {
+    @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
+    @get:Rule val folder = TemporaryFolder()
+
+    private lateinit var database: LibraryDatabase
+    private var made = 0
+
+    private val root
+        get() = folder.root.toPath().invariantSeparatorsPathString
+
+    @Before
+    fun openDatabase() {
+        database =
+            Room.inMemoryDatabaseBuilder(
+                    RuntimeEnvironment.getApplication(),
+                    LibraryDatabase::class.java,
+                )
+                .allowMainThreadQueries()
+                .setQueryCoroutineContext(StandardTestDispatcher(main.dispatcher.scheduler))
+                .build()
+        Samples.epub(file("Books/Moby-Dick.epub"))
+        Samples.epub(
+            file("Books/Classics/Kokoro.epub"),
+            title = "Kokoro",
+            author = "Natsume Sōseki",
+        )
+        Samples.epub(
+            file("Books/Classics/Botchan.epub"),
+            title = "Botchan",
+            author = "Natsume Sōseki",
+        )
+    }
+
+    @After
+    fun closeDatabase() {
+        database.close()
+    }
+
+    private fun file(path: String) = File(folder.root, path).apply { parentFile?.mkdirs() }
+
+    private suspend fun TestScope.libraryScreen(): LibraryViewModel {
+        val servers =
+            Servers(ServerStore(MemoryStore()), StoredSecrets(MemoryStore(), ReversingCipher()))
+        val locations =
+            Locations(
+                device = DeviceFileSystem(),
+                serverOf = { servers.find(it) },
+                connect = { error("No servers here") },
+            )
+        val offline = FetchedBooks(File(folder.root, ".offline"), locations, allocate = { _, _ -> })
+        val library =
+            Library(
+                dao = database.library(),
+                files = locations,
+                covers = Covers(File(folder.root, ".covers")),
+                scope = backgroundScope,
+                storageRoot = root,
+            )
+        library.addFolders(listOf("$root/Books"))
+        val screen =
+            LibraryViewModel(
+                library = library,
+                settings = KendaiSettings(MemoryStore()),
+                storageAccess = { true },
+                jobs =
+                    Jobs(
+                        scope = backgroundScope,
+                        folder = File(folder.root, ".jobs"),
+                        converter = FakeConverter(),
+                        shelf = { _, _, _ -> },
+                        offline = offline,
+                    ),
+                servers = servers,
+                groups =
+                    Groups(
+                        database.groups(),
+                        io = StandardTestDispatcher(testScheduler),
+                        newId = { "group-${++made}" },
+                    ),
+                saved = SavedStateHandle(),
+                offline = offline,
+                compute = StandardTestDispatcher(testScheduler),
+            )
+        backgroundScope.launch { screen.state.collect {} }
+        return screen
+    }
+
+    /** The library's three books, once they're found. */
+    private suspend fun LibraryViewModel.books(): Map<String, BookItem> =
+        state.first { it.recent?.size == 3 }.recent.orEmpty().associateBy { it.title }
+
+    /** Waits for the state that [ready] says is the one, and returns it. */
+    private suspend fun LibraryViewModel.until(ready: (LibraryUiState) -> Boolean) =
+        state.first(ready)
+
+    @Test
+    fun `home's continue reading has the books being read, the one read last first`() = runTest {
+        val screen = libraryScreen()
+        val books = screen.books()
+        val places = database.places()
+        val page3 = """{"href": "c.xhtml", "type": "text/html", "locations": {"position": 3}}"""
+        places.keep(PlaceEntity(books.getValue("Moby-Dick").fingerprint, page3, 0.25, savedAt = 2))
+        places.keep(PlaceEntity(books.getValue("Kokoro").fingerprint, page3, 0.5, savedAt = 5))
+        // Read to the end, so no longer being read.
+        places.keep(PlaceEntity(books.getValue("Botchan").fingerprint, page3, 1.0, savedAt = 9))
+
+        val home = screen.until { state -> state.recent.orEmpty().all { it.progress != null } }
+
+        val reading = home.reading.orEmpty()
+        assertEquals(listOf("Kokoro", "Moby-Dick"), reading.map { it.title })
+        assertEquals(Progress(0.25f, 25, page = 3), reading.last().progress)
+        // Recently added says how far through, but not the page.
+        val botchan = home.recent.orEmpty().single { it.title == "Botchan" }
+        assertEquals(Progress(1f, 100), botchan.progress)
+    }
+
+    @Test
+    fun `see all shows a home list on its own page, and up goes back home`() = runTest {
+        val screen = libraryScreen()
+        val books = screen.books()
+
+        screen.seeAll(HomeList.RecentlyAdded)
+        val page = screen.until { it.seeing == HomeList.RecentlyAdded }
+        assertTrue(page.canGoUp)
+        assertEquals(books.values.map { it.path }.toSet(), page.books.map { it.path }.toSet())
+
+        screen.up()
+        val home = screen.until { it.seeing == null }
+        assertFalse(home.canGoUp)
+        assertEquals(LibraryView.Home, home.view)
+    }
+
+    @Test
+    fun `groups hold books from anywhere, nest, and show on home once pinned`() = runTest {
+        val screen = libraryScreen()
+        val books = screen.books()
+        screen.makeGroup("Japan", parent = null)
+        screen.until { it.groups.size == 1 }
+        screen.makeGroup(" Classics ", parent = "group-1")
+        screen.until { it.groups.size == 2 }
+
+        screen.toggle(books.getValue("Kokoro"))
+        screen.toggle(books.getValue("Moby-Dick"))
+        screen.until { it.selected.size == 2 }
+        screen.setChosenIn("group-2", inside = true)
+        assertEquals(setOf("group-2"), screen.until { it.ticked.isNotEmpty() }.ticked)
+        screen.clearSelection()
+
+        screen.show(LibraryView.Groups)
+        val top = screen.until { it.groupShelf != null }
+        assertEquals(
+            listOf("Japan" to 0, "Classics" to 1),
+            top.groups.map { it.group.name to it.depth },
+        )
+        assertEquals(listOf("Japan"), top.groupShelf?.groups?.map { it.name })
+        assertEquals(2, top.groups.first().group.count.books)
+
+        screen.openGroup("group-2")
+        val classics = screen.until { it.group?.id == "group-2" }
+        assertEquals(listOf("Japan", "Classics"), classics.groupShelf?.crumbs?.map { it.name })
+        assertEquals(listOf("Kokoro", "Moby-Dick"), classics.books.map { it.title })
+        assertTrue(classics.canGoUp)
+
+        screen.up()
+        assertEquals("group-1", screen.until { it.group?.id == "group-1" }.group?.id)
+        screen.pinGroup("group-2", pinned = true)
+        assertEquals(
+            listOf("Classics"),
+            screen.until { it.pinned.isNotEmpty() }.pinned.map { it.name },
+        )
+    }
+
+    @Test
+    fun `a pinned group opened from home goes back home, unless gone up past it`() = runTest {
+        val screen = libraryScreen()
+        screen.books()
+        screen.makeGroup("Games", parent = null)
+        screen.until { it.groups.size == 1 }
+        screen.makeGroup("Starfall", parent = "group-1")
+        screen.until { it.groups.size == 2 }
+
+        screen.openPinned("group-2")
+        assertEquals(LibraryView.Groups, screen.until { it.group?.id == "group-2" }.view)
+        screen.up()
+        val home = screen.until { it.view == LibraryView.Home }
+        assertNull(home.groupShelf)
+
+        screen.openPinned("group-2")
+        screen.until { it.group?.id == "group-2" }
+        screen.openGroup("group-1")
+        screen.until { it.group?.id == "group-1" }
+        screen.up()
+        val top = screen.until { it.groupShelf?.group == null && it.groupShelf != null }
+        assertEquals(LibraryView.Groups, top.view)
+        assertFalse(top.canGoUp)
+    }
+
+    @Test
+    fun `moving the books chosen takes them out of the group open, or every group elsewhere`() =
+        runTest {
+            val screen = libraryScreen()
+            val kokoro = screen.books().getValue("Kokoro")
+            listOf("To read", "Classics", "Favourites").forEachIndexed { index, name ->
+                screen.makeGroup(name, parent = null)
+                screen.until { it.groups.size == index + 1 }
+            }
+            screen.toggle(kokoro)
+            screen.until { it.selected.isNotEmpty() }
+            screen.setChosenIn("group-1", inside = true)
+            screen.setChosenIn("group-2", inside = true)
+            screen.until { it.ticked.size == 2 }
+
+            // Inside To read, out of it alone.
+            screen.show(LibraryView.Groups)
+            screen.openGroup("group-1")
+            screen.toggle(screen.until { it.group?.id == "group-1" }.books.single())
+            screen.until { it.selected.isNotEmpty() }
+            screen.moveChosenTo("group-3")
+            assertTrue(screen.until { it.group?.count?.books == 0 }.selected.isEmpty())
+
+            // From Home, out of every group.
+            screen.show(LibraryView.Home)
+            screen.until { it.view == LibraryView.Home && it.groupShelf == null }
+            screen.toggle(kokoro)
+            assertEquals(setOf("group-2", "group-3"), screen.until { it.ticked.size == 2 }.ticked)
+            screen.moveChosenTo("group-1")
+            screen.toggle(kokoro)
+            assertEquals(setOf("group-1"), screen.until { it.ticked == setOf("group-1") }.ticked)
+        }
+
+    @Test
+    fun `a group made for the books chosen holds them, and moving them there stops choosing`() =
+        runTest {
+            val screen = libraryScreen()
+            val books = screen.books()
+            screen.toggle(books.getValue("Botchan"))
+            screen.until { it.selected.isNotEmpty() }
+
+            screen.makeGroup("To read", parent = null, forChosen = ForChosen.Add)
+            assertEquals(setOf("group-1"), screen.until { it.ticked.isNotEmpty() }.ticked)
+
+            screen.makeGroup("Next", parent = null, forChosen = ForChosen.Move)
+            screen.until { it.groups.size == 2 && it.selected.isEmpty() }
+            screen.toggle(books.getValue("Botchan"))
+            assertEquals(setOf("group-2"), screen.until { it.ticked == setOf("group-2") }.ticked)
+        }
+
+    @Test
+    fun `removing books chosen leaves the rest, and deleting the group open shows its group`() =
+        runTest {
+            val screen = libraryScreen()
+            val books = screen.books()
+            screen.makeGroup("Japan", parent = null)
+            screen.until { it.groups.size == 1 }
+            screen.makeGroup("Classics", parent = "group-1")
+            screen.until { it.groups.size == 2 }
+            screen.toggle(books.getValue("Kokoro"))
+            screen.toggle(books.getValue("Botchan"))
+            screen.until { it.selected.size == 2 }
+            screen.setChosenIn("group-1", inside = true)
+            screen.until { it.ticked.isNotEmpty() }
+
+            screen.show(LibraryView.Groups)
+            screen.openGroup("group-1")
+            val japan = screen.until { it.group?.id == "group-1" && it.books.size == 2 }
+            screen.toggle(japan.books.single { it.title == "Kokoro" })
+            screen.until { it.selected.size == 1 }
+            screen.removeChosen()
+            assertEquals(
+                listOf("Botchan"),
+                screen.until { it.books.size == 1 }.books.map { it.title },
+            )
+            assertTrue(screen.state.value.selected.isEmpty())
+
+            screen.openGroup("group-2")
+            screen.until { it.group?.id == "group-2" }
+            screen.deleteGroup("group-2", withGroupsInside = false)
+            val back = screen.until { it.groups.size == 1 }
+            assertEquals("group-1", back.group?.id)
+            assertEquals(listOf("Japan"), back.groups.map { it.group.name })
+        }
+}

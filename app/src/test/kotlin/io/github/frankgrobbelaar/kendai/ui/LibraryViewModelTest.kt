@@ -18,6 +18,7 @@ import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Covers
+import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
@@ -146,6 +147,7 @@ class LibraryViewModelTest {
                 storageAccess = { granted },
                 jobs = jobs,
                 servers = servers,
+                groups = Groups(database.groups(), io = StandardTestDispatcher(testScheduler)),
                 saved = SavedStateHandle(),
                 offline = offline,
                 // On the test's scheduler, so none of its queries outlives the test's database.
