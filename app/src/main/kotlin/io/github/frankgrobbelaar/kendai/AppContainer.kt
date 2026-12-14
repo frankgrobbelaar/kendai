@@ -36,6 +36,7 @@ import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.recognition.Languages
 import io.github.frankgrobbelaar.kendai.servers.LiveServerCheck
 import io.github.frankgrobbelaar.kendai.servers.LiveServerShares
 import io.github.frankgrobbelaar.kendai.servers.Secrets
@@ -91,6 +92,8 @@ class AppContainer(
     /** The version installed, such as 0.1.0. */
     val version: String,
     val updates: Updates,
+    /** The languages Clean up reads text in, downloaded when asked. */
+    val languages: Languages,
     val webViews: OfflineWebViews,
     /** Converting books, one job at a time. */
     val jobs: Jobs,
@@ -144,14 +147,7 @@ fun deviceContainer(application: Application): AppContainer {
     val marks = Marks(database.marks())
     val secrets = StoredSecrets(store("secrets"))
     val servers = Servers(ServerStore(store("servers")), secrets)
-    val locations =
-        Locations(
-            device = files,
-            serverOf = servers::find,
-            connect = { fileSystemFor(it, secrets) },
-        )
-    // A server changed or removed is let go of, rather than kept connected with what it was.
-    lasting.launch { servers.all.collect { locations.keepOnly(it) } }
+    val locations = locationsFor(files, servers, secrets, lasting)
     val openPdfs = OpenPdfs()
     val library =
         Library(
@@ -176,6 +172,7 @@ fun deviceContainer(application: Application): AppContainer {
         marks = marks,
         version = version,
         updates = Updates(version, application.cacheDir, settings, scope),
+        languages = Languages(File(application.filesDir, "tesseract"), scope),
         webViews = OfflineWebViews(),
         jobs = jobsFor(application, lasting, places, marks, library, offline),
         readAloud = ReadAloud(application, settings, scope),
@@ -187,6 +184,27 @@ fun deviceContainer(application: Application): AppContainer {
         serverCheck = LiveServerCheck(::fileSystemFor),
         serverShares = LiveServerShares(::fileSystemFor),
     )
+}
+
+/**
+ * The [device]'s files and every one of the [servers]', by location, signing in with what [secrets]
+ * keeps. A server changed or removed is let go of in [scope], rather than kept connected with what
+ * it was.
+ */
+private fun locationsFor(
+    device: DeviceFileSystem,
+    servers: Servers,
+    secrets: Secrets,
+    scope: CoroutineScope,
+): Locations {
+    val locations =
+        Locations(
+            device = device,
+            serverOf = servers::find,
+            connect = { fileSystemFor(it, secrets) },
+        )
+    scope.launch { servers.all.collect { locations.keepOnly(it) } }
+    return locations
 }
 
 /**

@@ -17,6 +17,7 @@ import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.recognition.Languages
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
 import io.github.frankgrobbelaar.kendai.servers.ServerCheck
 import io.github.frankgrobbelaar.kendai.servers.ServerShares
@@ -83,6 +84,12 @@ class TestKendaiApplication : KendaiApplication() {
             // GitHub is never asked in tests.
             updates =
                 Updates(VERSION, cacheDir, settings, scope, get = { throw IOException("offline") }),
+            languages =
+                Languages(
+                    File(filesDir, "tesseract"),
+                    scope,
+                    get = { throw IOException("offline") },
+                ),
             webViews = OfflineWebViews {},
             jobs =
                 Jobs(

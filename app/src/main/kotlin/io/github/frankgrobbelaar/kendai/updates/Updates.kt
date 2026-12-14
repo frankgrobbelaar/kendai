@@ -1,12 +1,11 @@
 package io.github.frankgrobbelaar.kendai.updates
 
 import io.github.frankgrobbelaar.kendai.KendaiSettings
+import io.github.frankgrobbelaar.kendai.httpGet
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineDispatcher
@@ -78,7 +77,7 @@ class Updates(
     private val cache: File,
     private val settings: KendaiSettings,
     private val scope: CoroutineScope,
-    private val get: (url: String) -> InputStream = ::httpGet,
+    private val get: (url: String) -> InputStream = { httpGet(it, "kendai-updates") },
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -319,22 +318,4 @@ internal fun changesIn(notes: String): List<String> {
         }
     }
     return changes
-}
-
-private const val TIMEOUT_MILLIS = 15_000
-
-/**
- * Reads a URL over HTTPS. GitHub asks every client to name itself: this names nothing about you.
- */
-private fun httpGet(url: String): InputStream {
-    val connection = URL(url).openConnection() as HttpURLConnection
-    connection.connectTimeout = TIMEOUT_MILLIS
-    connection.readTimeout = TIMEOUT_MILLIS
-    connection.setRequestProperty("User-Agent", "kendai-updates")
-    val code = connection.responseCode
-    if (code != HttpURLConnection.HTTP_OK) {
-        connection.disconnect()
-        throw IOException("HTTP $code from $url")
-    }
-    return connection.inputStream
 }

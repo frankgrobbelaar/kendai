@@ -1537,6 +1537,24 @@ language data from its repository on GitHub when the user asks for a language, a
   ABI, so kendai ships three ABIs rather than four: arm64-v8a for phones, armeabi-v7a for older
   e-ink readers and x86_64 for the emulator, leaving out 32-bit x86, which no device with Android 11
   uses.
+- **Languages** (`recognition/Languages`): Tesseract's models from its tessdata_fast repository on
+  GitHub, the integer versions of its best ones, a few times faster and a fraction of the size, 1
+  to 8 MB each, for a little less accuracy, which suits a phone or an e-ink reader; tessdata_best's
+  are several times bigger and slower, and the first tessdata's carry the old engine too. Nothing
+  is bundled, and nothing is asked of GitHub until the user asks for a language. Each of the 25
+  offered, English, the major European languages, Japanese, Chinese and Korean, then more of
+  Europe's and Afrikaans, is pinned in code to one commit, tessdata_fast's newest, with its size
+  and SHA-256, as downloaded when it was pinned and checked against GitHub's own hashes of its
+  files. A download is read no further than its pinned size, into a file of its own, and kept, in
+  kendai's own files under `tesseract/tessdata`, only once its size and SHA-256 match; anything else
+  is thrown away, so Tesseract, which reads models in native code, never reads one that isn't the
+  one pinned. As kendai starts, a download stopped partway and any model that isn't the size
+  pinned are cleared away. Downloads run in the app's scope, so they go on when the screen that
+  asked goes, each with its progress at every whole percent and Cancel. A download isn't a job: jobs
+  run one at a time, first in, first out, so a language would wait behind the Clean up that needs
+  it, and they're about books, with a save at the end; a language is one small file, fetched while
+  the user waits on the screen that asked, as an update's APK is. Language downloads and updates
+  share `httpGet`, each naming only kendai in its User-Agent.
 - **The pages** (`PageSource`): a PDF's are drawn through PDFium, on white, at the resolution they
   were scanned at: the size of the picture filling the page, read from its dictionary with PDFBox,
   its scratch files beside the new book, so nothing is decoded, kept between 150 and 400 dpi; 300
