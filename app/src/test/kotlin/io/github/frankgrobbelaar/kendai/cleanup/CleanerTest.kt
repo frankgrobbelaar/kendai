@@ -4,8 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB
+import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
@@ -17,6 +19,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.random.Random
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -149,6 +153,48 @@ class CleanerTest {
             assertTrue(left.cropBox.upperRightX in 864 * 0.45f..864 * 0.55f)
             assertEquals(432f, first.cropBox.width, 0.01f)
         }
+    }
+
+    @Test
+    fun `pictures shrunk in place say how far they've got, and stop when asked`() = runTest {
+        // Three scanned pages, each a picture of grain drawn at 600 dpi.
+        val source = File(folder.root, "scans.pdf")
+        PDDocument().use { document ->
+            repeat(3) { i ->
+                val page = PDPage(PDRectangle.LETTER).also(document::addPage)
+                val grain = Plane(600, 600).apply { Random(i).nextBytes(levels) }
+                val picture = JPEGFactory.createFromByteArray(document, jpeg(grain, 90))
+                PDPageContentStream(document, page).use {
+                    it.drawImage(picture, 72f, 600f, 72f, 72f)
+                }
+            }
+            document.save(source)
+        }
+        // Only Shrink, so nothing looks at the pages, and the pictures take all of the progress.
+        val fixes = Fixes.forText.copy(dropBlank = false, shrink = true)
+        val cleanup = Cleanup(fixes, List(3) { PlannedPage(it) })
+        val pages = FakePdfPages(List(3) { Pages.text() })
+        val steps = mutableListOf<Float>()
+
+        cleanPages(source, pages, cleanup, File(folder.root, "clean.pdf"), folder.newFolder()) {
+            steps += it
+        }
+
+        assertEquals(listOf(0f, 1f / 3, 2f / 3, 1f), steps.distinct())
+        val stopped = File(folder.root, "stopped.pdf")
+        val told = mutableListOf<Float>()
+        lateinit var work: Job
+        work = launch {
+            cleanPages(source, pages, cleanup, stopped, folder.newFolder()) {
+                told += it
+                if (it > 0f) work.cancel()
+            }
+        }
+        work.join()
+        // Stopped after its first picture, it wrote nothing.
+        assertTrue(work.isCancelled)
+        assertEquals(listOf(0f, 1f / 3), told.distinct())
+        assertFalse(stopped.exists())
     }
 
     @Test

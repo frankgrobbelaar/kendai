@@ -192,9 +192,6 @@ a grid of the pages with a bar of tools under it.
   - A picture or comic page just over half as big again as Shrink keeps it is decoded whole before
     it's scaled down, as a comic's page already is when it's drawn, which a device with little
     memory may not have room for; the job then says the book's too big. Polish.
-  - A PDF's pictures are shrunk in place once the job's count of pages has reached the end, and
-    that can't be cancelled until it's done, so a big PDF with many pictures sits at its last page
-    for a while. Polish.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
   - A comic's ComicInfo.xml is written back as UTF-8, whatever encoding it declares. Polish.

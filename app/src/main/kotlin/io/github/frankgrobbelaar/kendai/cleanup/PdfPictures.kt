@@ -18,6 +18,8 @@ import java.io.IOException
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * A PDF's oversized pictures shrunk in place, for a PDF whose pages aren't drawn again, so its
@@ -29,17 +31,26 @@ import kotlin.math.sqrt
  * JBIG2.
  */
 internal object PdfPictures {
-    /** Shrinks the oversized pictures [pages] draw, each decoded with no more than [mostPixels]. */
-    fun shrink(pages: List<PDPage>, mostPixels: Int) {
+    /**
+     * Shrinks the oversized pictures [pages] draw, each decoded with no more than [mostPixels],
+     * telling [progress] how far it's got and stopping, if asked, after any picture.
+     */
+    suspend fun shrink(pages: List<PDPage>, mostPixels: Int, progress: (Float) -> Unit = {}) {
         val sizes = DrawnSizes()
         try {
-            pages.forEach(sizes::processPage)
+            for (page in pages) {
+                currentCoroutineContext().ensureActive()
+                sizes.processPage(page)
+            }
         } catch (_: IOException) {
             // A page whose drawing can't be read could draw any picture bigger: none is shrunk.
             return
         }
-        for ((stream, scale) in sizes.scales) {
-            if (scale < 1f) shrink(PDImageXObject(PDStream(stream), null), scale, mostPixels)
+        val oversized = sizes.scales.filterValues { it < 1f }.toList()
+        oversized.forEachIndexed { i, (stream, scale) ->
+            shrink(PDImageXObject(PDStream(stream), null), scale, mostPixels)
+            progress((i + 1f) / oversized.size)
+            currentCoroutineContext().ensureActive()
         }
     }
 

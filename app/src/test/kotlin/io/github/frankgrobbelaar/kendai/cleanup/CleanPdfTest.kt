@@ -30,6 +30,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import java.io.File
 import kotlin.math.abs
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,7 +162,7 @@ class CleanPdfTest {
     }
 
     @Test
-    fun `a PDF's own pages are put in order, turned, split and left out, as they are`() {
+    fun `a PDF's own pages are put in order, turned, split and left out, as they are`() = runTest {
         val source = pdf(432f to 576f, 864f to 576f, 432f to 576f)
 
         PdfRearranger.rearrange(
@@ -193,7 +194,7 @@ class CleanPdfTest {
     }
 
     @Test
-    fun `what points at a PDF's pages goes with them, and nothing at a page left out`() {
+    fun `what points at a PDF's pages goes with them, and nothing at a page left out`() = runTest {
         val halves = listOf(Share(0f, 0f, 0.5f, 1f), Share(0.5f, 0f, 1f, 1f))
         val plan = listOf(KeptPage(0)) + halves.map { KeptPage(2, show = it) } + KeptPage(3)
 
@@ -301,7 +302,7 @@ class CleanPdfTest {
     }
 
     @Test
-    fun `a PDF a password only protects from changes says so, and is kept without it`() {
+    fun `a PDF a password only protects from changes says so, and is kept without it`() = runTest {
         val source = File(folder.root, "protected.pdf")
         PDDocument().use { document ->
             document.addPage(PDPage(PDRectangle(400f, 300f)))
@@ -356,7 +357,7 @@ class CleanPdfTest {
     }
 
     @Test
-    fun `Shrink keeps a PDF's text, and shrinks only its oversized pictures`() {
+    fun `Shrink keeps a PDF's text, and shrinks only its oversized pictures`() = runTest {
         val random = kotlin.random.Random(4)
         // Grain, which a JPEG keeps smaller than Flate does, 600 pixels drawn an inch wide.
         val big = Plane(600, 600).apply { random.nextBytes(levels) }
@@ -381,7 +382,7 @@ class CleanPdfTest {
     }
 
     @Test
-    fun `Shrink keeps an oversized picture as it was if it wouldn't come out smaller`() {
+    fun `Shrink keeps an oversized picture as it was if it wouldn't come out smaller`() = runTest {
         // A blank picture, which Flate keeps in a few hundred bytes.
         val blank = Plane(600, 600).apply { levels.fill(WHITE.toByte()) }
         val source = picturesPdf("Blank" to blank)
@@ -473,7 +474,7 @@ class CleanPdfTest {
         }
 
     @Test
-    fun `Shrink keeps a picture's ICC profile`() {
+    fun `Shrink keeps a picture's ICC profile`() = runTest {
         // A photo in colour, as a JPEG with an ICC profile of red, green and blue.
         val random = kotlin.random.Random(6)
         val photo =
@@ -515,7 +516,7 @@ class CleanPdfTest {
     }
 
     @Test
-    fun `Shrink keeps a picture's few coloured pixels in colour`() {
+    fun `Shrink keeps a picture's few coloured pixels in colour`() = runTest {
         // A grey scan with a small blue signature, a ninth of a percent of it.
         val grey = ByteArray(600 * 600).also(kotlin.random.Random(7)::nextBytes)
         val rgb =

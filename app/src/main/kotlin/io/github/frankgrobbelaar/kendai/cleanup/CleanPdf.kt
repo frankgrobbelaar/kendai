@@ -186,15 +186,17 @@ internal data class KeptPage(val page: Int, val turns: Int = 0, val show: Share 
 internal object PdfRearranger {
     /**
      * Writes [source] to [to] with [pages] in it, with scratch files in [scratch], and its
-     * oversized pictures shrunk if it's to [shrink], each decoded with no more than [mostPixels].
+     * oversized pictures shrunk if it's to [shrink], each decoded with no more than [mostPixels],
+     * telling [progress] how far that's got.
      */
-    fun rearrange(
+    suspend fun rearrange(
         source: File,
         pages: List<KeptPage>,
         to: File,
         scratch: File,
         shrink: Boolean = false,
         mostPixels: Int = MOST_PIXELS,
+        progress: (Float) -> Unit = {},
     ) {
         val memory = MemoryUsageSetting.setupTempFileOnly().setTempDir(scratch)
         val document =
@@ -226,7 +228,7 @@ internal object PdfRearranger {
             tree.setItem(COSName.KIDS, COSArray())
             tree.setInt(COSName.COUNT, 0)
             kept.forEach(it::addPage)
-            if (shrink) PdfPictures.shrink(kept, mostPixels)
+            if (shrink) PdfPictures.shrink(kept, mostPixels, progress)
             it.save(to)
         }
     }

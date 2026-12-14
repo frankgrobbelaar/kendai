@@ -1567,46 +1567,49 @@ language data from its repository on GitHub when the user asks for a language, a
     of its pixels. Its outline goes to the pages its pages became, and it keeps its title and
     author. Its text is gone, until recognising text comes.
   - Any other PDF keeps its own pages (`PdfRearranger`): put in the order chosen, turned with their
-    rotation, cropped and split with their crop boxes, so their text, links and outline stay, and
-    a password that only stops changes is taken off. A page split in two is its own page and a
-    copy sharing its drawing, each cropped to a half, the copy with its own copies of the page's
-    links, notes and highlights. What points at pages goes with them (`PageReferences`): the
-    outline, links and the page the PDF opens at go where they went, or to the top of the nearest
-    page kept if theirs was left out; form fields go with their pages, and page labels follow
-    theirs. What can't follow is left out: named destinations, once what used them points at pages
-    instead, the structure tree and article threads. So nothing points at a page left out, and it
-    isn't saved. With Shrink, its oversized pictures are shrunk in place (`PdfPictures`), so its
-    text, links and outline still stay. The pages' drawing is followed, as PDFBox's
-    `PDFStreamEngine` reads it, for only what places pictures, so text, whose fonts aren't there,
-    isn't read: each picture's size where it's drawn largest says how many pixels 300 dpi gives
-    it. One with more is scaled down to that, decoded by Android if it's a JPEG, at half its size
-    or less where that still gives enough, or by PDFBox, and saved again in its place: a fax if it was black and
-    white, or a JPEG at 75 or its own quality if that's lower, grey only if it was grey or every pixel is, so a signature or an icon keeps its colour, and with its ICC profile, if it has one, and as many components, so its colours stay as they were. One that wouldn't
-    come out smaller keeps its bytes, and so does any picture saving it again could change the
-    look of: a mask, a picture with a see-through part, colours other than grey or red, green and
-    blue (a JPEG's ICC profile can say those), or JPEG 2000 or JBIG2, which neither can decode. A
-    picture drawn only somewhere the drawing doesn't go, such as a link's or a note's own look, is
-    left as it is.
-  - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the
-    crop keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte;
-    by default only the pages the crop cuts are drawn again. With Shrink, a page whose shorter side
-    is over 2,400 pixels is drawn again with 2,400 (`SHRUNK_SIDE`): the largest screens kendai
-    reads on, 13.3-inch e-ink readers of 2,400 by 3,200, show that many across a page, more than
-    the biggest tablets, about 1,850 by 2,960, so it still looks sharp on them; a long strip keeps
-    its length. A page Shrink alone changes keeps its picture if the new one isn't smaller. A page drawn again is a PNG if its
-    picture was one or it's black and white, and otherwise a JPEG at about its own quality, so a
-    page cropped isn't saved bigger than it was: a JPEG's, read from its luminance table against
-    the standard's, as the IJG's encoder scales it by quality (`Jpeg.qualityOf`), or 90 for a
-    picture that doesn't say. Its ComicInfo.xml stays,
-    saying the new page count, without its list of pages, which no longer fits.
-
-  - Shrink never offers a bigger file. When it's all that changed a book, whatever else was
-    chosen, as when nothing else drew its pages again and every page was kept whole in its place,
-    a book that comes out no smaller isn't offered: the job stops, saying shrinking wouldn't make it any
+    rotation, cropped and split with their crop boxes, so their text, links and outline stay, and a
+    password that only stops changes is taken off. A page split in two is its own page and a copy
+    sharing its drawing, each cropped to a half, the copy with its own copies of the page's links,
+    notes and highlights. What points at pages goes with them (`PageReferences`): the outline, links
+    and the page the PDF opens at go where they went, or to the top of the nearest page kept if
+    theirs was left out; form fields go with their pages, and page labels follow theirs. What can't
+    follow is left out: named destinations, once what used them points at pages instead, the
+    structure tree and article threads. So nothing points at a page left out, and it isn't saved.
+    With Shrink, its oversized pictures are shrunk in place (`PdfPictures`), so its text, links and
+    outline still stay. The pages' drawing is followed, as PDFBox's `PDFStreamEngine` reads it, for
+    only what places pictures, so text, whose fonts aren't there, isn't read: each picture's size
+    where it's drawn largest says how many pixels 300 dpi gives it. One with more is scaled down to
+    that, decoded by Android if it's a JPEG, at half its size or less where that still gives enough,
+    or by PDFBox, and saved again in its place: a fax if it was black and white, or a JPEG at 75 or
+    its own quality if that's lower, grey only if it was grey or every pixel is, so a signature or
+    an icon keeps its colour, and with its ICC profile, if it has one, and as many components, so
+    its colours stay as they were. One that wouldn't come out smaller keeps its bytes, and so does
+    any picture saving it again could change the look of: a mask, a picture with a see-through part,
+    colours other than grey or red, green and blue (a JPEG's ICC profile can say those), or JPEG
+    2000 or JBIG2, which neither can decode. A picture drawn only somewhere the drawing doesn't go,
+    such as a link's or a note's own look, is left as it is. Shrinking pictures takes what looking
+    at the pages leaves of the job's progress, all of it if nothing looks at them, and stops after
+    any picture when the job is paused or cancelled.
+  - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the crop
+    keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte; by
+    default only the pages the crop cuts are drawn again. With Shrink, a page whose shorter side is
+    over 2,400 pixels is drawn again with 2,400 (`SHRUNK_SIDE`): the largest screens kendai reads
+    on, 13.3-inch e-ink readers of 2,400 by 3,200, show that many across a page, more than the
+    biggest tablets, about 1,850 by 2,960, so it still looks sharp on them; a long strip keeps its
+    length. A page Shrink alone changes keeps its picture if the new one isn't smaller. A page drawn
+    again is a PNG if its picture was one or it's black and white, and otherwise a JPEG at about its
+    own quality, so a page cropped isn't saved bigger than it was: a JPEG's, read from its luminance
+    table against the standard's, as the IJG's encoder scales it by quality (`Jpeg.qualityOf`), or
+    90 for a picture that doesn't say. Its ComicInfo.xml stays, saying the new page count, without
+    its list of pages, which no longer fits.
+  - Shrink never offers a bigger file. When it's all that changed a book, whatever else was chosen,
+    because nothing else drew its pages again and every page was kept whole and in its place, a book
+    that comes out no smaller isn't offered: the job stops, saying shrinking wouldn't make it any
     smaller. With other fixes, a book shrunk no smaller says so on the job's line, "Ready to save ·
     19 MB, no smaller than it was", rather than pass for shrunk. Once a book shrunk smaller is
     saved, its line says by how much, in the board's words for its done notice: "Saved as Router
-    manual (clean).pdf · 18 MB to 4.1 MB", in Jobs and in the notification.
+    manual (clean).pdf · 18 MB to 4.1 MB", in Jobs and in the notification. The job keeps the size
+    of what it saved for that, as saving a book lets go of what it made.
 
   PDFBox's fonts, character maps and glyph lists, 4.6 MB, are left out of the APK: only reading or
   writing a PDF's text needs them. JPEG 2000 pictures would need jp2-android, which isn't there

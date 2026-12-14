@@ -167,7 +167,10 @@ private class Work(
 
     suspend fun pdf(file: File, pdf: PdfPages): List<Piece> {
         if (!fixes.redraws) {
-            val kept = keptPages(pdf)
+            // Shrinking pictures takes what looking at the pages leaves of the progress: all of it
+            // if they aren't looked at, half if they are.
+            val looking = if (!fixes.shrink) 1f else if (looks) LOOKING_SHARE else 0f
+            val kept = keptPages(pdf, looking)
             PdfRearranger.rearrange(
                 file,
                 kept.map { it.first },
@@ -175,7 +178,9 @@ private class Work(
                 scratch,
                 fixes.shrink,
                 mostPixels,
-            )
+            ) {
+                progress(looking + (1 - looking) * it)
+            }
             return kept.map { it.second }
         }
         val made = mutableListOf<Piece>()
@@ -197,11 +202,11 @@ private class Work(
 
     /**
      * Each of [pdf]'s pages looked at small, to crop, split or leave out, as it will be kept, and
-     * the page each becomes.
+     * the page each becomes. Looking at them all takes [share] of the progress.
      */
-    private suspend fun keptPages(pdf: PdfPages): List<Pair<KeptPage, Piece>> {
+    private suspend fun keptPages(pdf: PdfPages, share: Float): List<Pair<KeptPage, Piece>> {
         val kept = mutableListOf<Pair<KeptPage, Piece>>()
-        eachPage { planned ->
+        eachPage(share) { planned ->
             for (plan in plansFor(pdf, planned)) {
                 kept +=
                     KeptPage(planned.page, planned.turns, plan.keep.within(plan.part)) to
@@ -304,11 +309,11 @@ private class Work(
     }
 
     /** Does [action] with each page in turn, saying how far it's got, until it's cancelled. */
-    private suspend fun eachPage(action: suspend (PlannedPage) -> Unit) {
+    private suspend fun eachPage(share: Float = 1f, action: suspend (PlannedPage) -> Unit) {
         cleanup.pages.forEachIndexed { i, planned ->
             currentCoroutineContext().ensureActive()
             action(planned)
-            progress((i + 1f) / cleanup.pages.size)
+            progress(share * (i + 1f) / cleanup.pages.size)
         }
     }
 
@@ -349,6 +354,13 @@ private const val SCRATCH = "scratch"
 
 /** The longest side of a page drawn only to be looked at, in pixels, here and on the screen. */
 internal const val LOOK_SIDE = 1600
+
+/**
+ * The share of the progress looking at a PDF's pages takes when its pictures are shrunk after: an
+ * even split, as a scan has a picture a page, and each page is drawn, or its picture decoded, once
+ * for each.
+ */
+private const val LOOKING_SHARE = 0.5f
 private const val LEAST_DIGITS = 4
 private const val JPEG_QUALITY = 90
 private const val PNG_QUALITY = 100
