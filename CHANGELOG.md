@@ -7,6 +7,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 Clean up: Shrink.
 
+- Shrink, under Text and size in Clean up, saves a book's oversized pages smaller. It starts on
+  for scans and comics, and off for a PDF with text. A comic's page with more pixels than the
+  largest screens show across it, 2,400, is scaled down to that, at its own quality; every other
+  page keeps its picture as it was, as does a page that wouldn't come out smaller.
+
 - A page Clean up draws again in grey is saved as a grey picture, and one in black and white is
   compressed as faxes are, so both take less room.
 - A comic's page Clean up draws again, as cropping does, is saved at about its own quality, so a

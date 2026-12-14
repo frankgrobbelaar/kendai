@@ -183,23 +183,42 @@ private class Work(
         val digits = maxOf(LEAST_DIGITS, (cleanup.pages.size * 2).toString().length)
         CbzWriter(to, digits).use { cbz ->
             eachPage { planned ->
-                val plans = plansFor(comic, planned)
-                if (asItIs(planned, plans)) {
-                    cbz.add(comic.bytes(planned.page), comic.extension(planned.page))
-                    made += Piece(planned.page)
-                } else {
-                    val quality = qualityOf(comic, planned.page)
-                    for (piece in cleaned(comic, planned, plans)) {
-                        val (bytes, extension) = encoded(piece.cleaned, quality)
-                        cbz.add(bytes, extension)
-                        made += piece.piece
-                    }
+                for ((piece, picture) in comicPages(comic, planned)) {
+                    cbz.add(picture.first, picture.second)
+                    made += piece
                 }
             }
             if (made.isEmpty()) throw ConvertException(ConvertFailure.Blank)
             comic.comicInfo?.let { cbz.comicInfo(comicInfoFor(it, cbz.count)) }
         }
         return made
+    }
+
+    /**
+     * The pages [planned]'s comic page is kept as, each with its picture's bytes and extension: its
+     * own picture if nothing changes it, or if Shrink alone does and that's no smaller; or drawn
+     * again.
+     */
+    private suspend fun comicPages(
+        comic: ComicPageSource,
+        planned: PlannedPage,
+    ): List<Pair<Piece, Pair<ByteArray, String>>> {
+        val page = planned.page
+        val plans = plansFor(comic, planned)
+        val unchanged = asItIs(planned, plans)
+        if (unchanged && !(fixes.shrink && comic.oversized(page))) {
+            return listOf(Piece(page) to (comic.bytes(page) to comic.extension(page)))
+        }
+        val quality = qualityOf(comic, page)
+        return cleaned(comic, planned, plans).map { piece ->
+            val encoded = encoded(piece.cleaned, quality)
+            // A page Shrink alone changes stays as it was if that's no bigger.
+            val own = if (unchanged) comic.bytes(page) else null
+            val picture =
+                if (own != null && own.size <= encoded.first.size) own to comic.extension(page)
+                else encoded
+            piece.piece to picture
+        }
     }
 
     /**
@@ -246,7 +265,7 @@ private class Work(
 
     /** [planned]'s page drawn as big as it's saved, and turned, the page as drawn let go of. */
     private suspend fun drawn(pages: PageSource, planned: PlannedPage): DrawnPage {
-        val drawn = pages.draw(planned.page)
+        val drawn = pages.draw(planned.page, shrunk = fixes.shrink)
         return DrawnPage(drawn.picture.turned(planned.turns), drawn.dpi)
     }
 

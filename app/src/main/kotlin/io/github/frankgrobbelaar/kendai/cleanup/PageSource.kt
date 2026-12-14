@@ -47,8 +47,11 @@ internal interface PageSource {
     /** Whether the book says it's read right to left, as manga do. */
     val rightToLeft: Boolean
 
-    /** Page [index], its longest side at most [longest] pixels, or as big as it's saved if null. */
-    suspend fun draw(index: Int, longest: Int? = null): DrawnPage
+    /**
+     * Page [index], its longest side at most [longest] pixels, or as big as it's saved if null, and
+     * then no bigger than Shrink keeps a page if [shrunk].
+     */
+    suspend fun draw(index: Int, longest: Int? = null, shrunk: Boolean = false): DrawnPage
 
     /** Page [index] as a bitmap no longer than [longest] pixels, for a thumbnail. */
     suspend fun thumbnail(index: Int, longest: Int): Bitmap
@@ -132,7 +135,7 @@ private constructor(
             }
         }
 
-    override suspend fun draw(index: Int, longest: Int?): DrawnPage =
+    override suspend fun draw(index: Int, longest: Int?, shrunk: Boolean): DrawnPage =
         withContext(Dispatchers.IO) {
             val page = document.openPage(index) ?: throw ConvertException(ConvertFailure.Damaged)
             page.use {
@@ -295,15 +298,23 @@ internal class ComicPageSource(
     suspend fun bytes(index: Int): ByteArray =
         archive.bytes(index) ?: throw ConvertException(ConvertFailure.Damaged)
 
+    /** Whether picture [index] is bigger than Shrink keeps a page: its shorter side is longer. */
+    suspend fun oversized(index: Int): Boolean {
+        val bytes = bytes(index)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        return minOf(bounds.outWidth, bounds.outHeight) > SHRUNK_SIDE
+    }
+
     /** Picture [index]'s extension, lowercase, as its name has it. */
     fun extension(index: Int): String = archive.pictures[index].substringAfterLast('.').lowercase()
 
-    override suspend fun draw(index: Int, longest: Int?): DrawnPage =
+    override suspend fun draw(index: Int, longest: Int?, shrunk: Boolean): DrawnPage =
         withContext(Dispatchers.IO) {
             val bytes = bytes(index)
             val bitmap =
                 (if (longest != null) Pictures.whole(bytes, longest, longest)
-                else decodedAtMost(bytes, mostPixels))
+                else decodedAtMost(bytes, mostPixels, if (shrunk) SHRUNK_SIDE else null))
                     ?: throw ConvertException(ConvertFailure.Damaged)
             try {
                 // A comic doesn't say how big its pages are on paper; most are about 10 inches.
@@ -325,17 +336,18 @@ internal class ComicPageSource(
         const val COMIC_INCHES = 10f
 
         /**
-         * The picture in [bytes] with no more than [most] pixels, scaled down to that if it has
-         * more, rather than to about that, as a page's can be most of the memory Android gives
-         * kendai; null if it can't be decoded.
+         * The picture in [bytes] with no more than [most] pixels, and its shorter side no longer
+         * than [shorter], scaled down to that if it's bigger, rather than to about that, as a
+         * page's can be most of the memory Android gives kendai; null if it can't be decoded.
          */
-        fun decodedAtMost(bytes: ByteArray, most: Int): Bitmap? {
+        fun decodedAtMost(bytes: ByteArray, most: Int, shorter: Int?): Bitmap? {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             val width = bounds.outWidth
             val height = bounds.outHeight
             if (width <= 0 || height <= 0) return null
-            val scale = minOf(1.0, sqrt(most / (width.toDouble() * height)))
+            val sideScale = if (shorter != null) shorter.toDouble() / minOf(width, height) else 1.0
+            val scale = minOf(1.0, sqrt(most / (width.toDouble() * height)), sideScale)
             val wantedWidth = (width * scale).toInt().coerceAtLeast(1)
             val wantedHeight = (height * scale).toInt().coerceAtLeast(1)
             // Decoded at half or less where that still leaves enough, to save decoding it whole.
@@ -358,6 +370,14 @@ internal class ComicPageSource(
         }
     }
 }
+
+/**
+ * The shorter side Shrink keeps a comic's page to, in pixels: as many as the largest screens kendai
+ * reads on show across a page, the 2,400 of 13.3-inch e-ink readers' 2,400 by 3,200, more than the
+ * biggest tablets, about 1,850 by 2,960. A page of a comic is about 1 by 1.5, so it's 2,400 by
+ * 3,600 at most, under [MOST_PIXELS]; a long strip keeps its length.
+ */
+internal const val SHRUNK_SIDE = 2400
 
 /** The most pixels a page is drawn with to be cleaned up: an A4 page's at 300 dpi. */
 internal const val MOST_PIXELS = 9_000_000

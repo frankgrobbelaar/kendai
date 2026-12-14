@@ -14,6 +14,7 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlin.random.Random
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -118,8 +119,11 @@ class CleanerTest {
             suspend fun failureFrom(trouble: Throwable): ConvertFailure? {
                 val pages =
                     object : PdfPages by FakePdfPages(listOf(Pages.text())) {
-                        override suspend fun draw(index: Int, longest: Int?): DrawnPage =
-                            throw trouble
+                        override suspend fun draw(
+                            index: Int,
+                            longest: Int?,
+                            shrunk: Boolean,
+                        ): DrawnPage = throw trouble
                     }
                 val cleaner = BookCleaner { _, _, _ -> pages }
                 val to = File(folder.newFolder(), "clean.pdf")
@@ -213,6 +217,53 @@ class CleanerTest {
             val cropped = zip.getInputStream(zip.getEntry("0001.jpg")).readBytes()
             assertEquals(60, Jpeg.qualityOf(cropped))
             assertTrue("${cropped.size} bytes against ${page.size}", cropped.size < page.size)
+        }
+    }
+
+    @Test
+    fun `Shrink keeps a comic's small pages as they are and brings a bigger one down`() = runTest {
+        val small = png(Pages.text(300, 400))
+        // Grain throughout, as a page drawn and scanned has, which takes most of a JPEG's room.
+        val random = Random(3)
+        val grain = Plane(2600, 3000).apply { random.nextBytes(levels) }
+        val big = jpeg(grain, quality = 80)
+        val source = comic("01.png" to small, "02.jpg" to big)
+        val to = File(folder.root, "clean.cbz")
+        val shrinkOnly = Fixes.forComics.copy(crop = false, dropBlank = false)
+
+        val made = clean(source, Cleanup(shrinkOnly, listOf(PlannedPage(0), PlannedPage(1))), to)
+
+        assertEquals(listOf(Piece(0), Piece(1)), made)
+        ZipFile(to).use { zip ->
+            fun bytes(name: String) = zip.getInputStream(zip.getEntry(name)).readBytes()
+            assertArrayEquals(small, bytes("0001.png"))
+            val shrunk = bytes("0002.jpg")
+            val picture = BitmapFactory.decodeByteArray(shrunk, 0, shrunk.size)
+            // Its shorter side as many pixels as the largest screens show across a page.
+            assertEquals(2400 to 2769, picture.width to picture.height)
+            assertTrue("${shrunk.size} bytes against ${big.size}", shrunk.size < big.size)
+            assertEquals(80, Jpeg.qualityOf(shrunk))
+        }
+    }
+
+    @Test
+    fun `a comic's page Shrink would make bigger is kept as it was`() = runTest {
+        // Specks of black and white, which a PNG keeps small; scaled down, they're greys that
+        // won't be.
+        val random = Random(5)
+        val specks =
+            Plane(3000, 3000).apply {
+                for (i in levels.indices) levels[i] = if (random.nextBoolean()) 0 else -1
+            }
+        val page = png(specks)
+        val source = comic("01.png" to page)
+        val to = File(folder.root, "clean.cbz")
+        val shrinkOnly = Fixes.forComics.copy(crop = false, dropBlank = false)
+
+        clean(source, Cleanup(shrinkOnly, listOf(PlannedPage(0))), to)
+
+        ZipFile(to).use { zip ->
+            assertArrayEquals(page, zip.getInputStream(zip.getEntry("0001.png")).readBytes())
         }
     }
 
@@ -348,7 +399,7 @@ internal class FakePdfPages(
             OutlineEntry("Spread", 0, 2),
         )
 
-    override suspend fun draw(index: Int, longest: Int?) =
+    override suspend fun draw(index: Int, longest: Int?, shrunk: Boolean) =
         DrawnPage(Picture(listOf(pages[index].copy())), dpi)
 
     override suspend fun thumbnail(index: Int, longest: Int): Bitmap =

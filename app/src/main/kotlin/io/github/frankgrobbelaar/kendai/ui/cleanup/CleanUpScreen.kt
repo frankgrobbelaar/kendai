@@ -109,7 +109,8 @@ internal fun CleanUpScreen(
 
 /**
  * Choosing the fixes, as on the design's Choose the fixes board: the book, each fix a switch, the
- * pages to turn, move or remove, and on to the preview. Text recognition and shrinking come later.
+ * pages to turn, move or remove, and Shrink, under Text and size, and on to the preview. Text
+ * recognition joins Shrink later.
  */
 @Composable
 private fun FixesStep(
@@ -147,6 +148,7 @@ private fun FixesStep(
                     value = keptLabel(state),
                     onClick = actions.showPages,
                 )
+                SizeSwitches(state.fixes, actions.setFixes)
             }
         }
         Footer(
@@ -197,6 +199,22 @@ private fun FixSwitches(
         }
         if (state.hasText && fixes.redraws) Note(stringResource(R.string.clean_up_pictures))
         if (state.protectedFromChanges) Note(stringResource(R.string.clean_up_unprotected))
+    }
+
+/** The switches under Text and size: Shrink, as the board has it. */
+@Composable
+private fun SizeSwitches(fixes: Fixes, onFixes: (Fixes) -> Unit, modifier: Modifier = Modifier) =
+    Column(modifier) {
+        Overline(
+            text = stringResource(R.string.clean_up_size_heading),
+            modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 2.dp),
+        )
+        SwitchSetting(
+            label = stringResource(R.string.fix_shrink),
+            checked = fixes.shrink,
+            onChange = { onFixes(fixes.copy(shrink = it)) },
+            body = stringResource(R.string.fix_shrink_body),
+        )
     }
 
 /** Something the fixes chosen do that the reader should know before they start. */

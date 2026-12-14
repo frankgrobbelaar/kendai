@@ -1,9 +1,11 @@
 package io.github.frankgrobbelaar.kendai.ui.cleanup
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
@@ -11,6 +13,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,6 +77,21 @@ class CleanUpScreenTest {
         assertEquals(listOf("fixes $fixes", "pages", "preview", "close"), asked)
         // A scan has no text to lose.
         compose.onNodeWithText(PICTURES, substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Shrink is a switch under Text and size, on for scans and comics`() {
+        show(manual)
+
+        compose.onNodeWithText("TEXT AND SIZE").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Recompress oversized scans").assertExists()
+        compose.onNodeWithText("Shrink").performScrollTo().performClick()
+
+        assertEquals(listOf("fixes ${Fixes.forScans.copy(shrink = false)}"), asked)
+        assertTrue(Fixes.forScans.shrink && Fixes.forComics.shrink)
+        // A PDF with text is mostly made on a computer, its pictures no bigger than they need be.
+        assertFalse(Fixes.forText.shrink)
+        assertEquals(6, Fixes.forScans.count)
     }
 
     @Test
@@ -156,7 +175,7 @@ class CleanUpScreenTest {
     fun `the preview goes through the pages kept, and starts the job`() {
         show(manual.copy(step = CleanUpStep.Preview, preview = PreviewPage(at = 0, page = 0)))
 
-        compose.onNodeWithText("Router manual · 5 fixes").assertExists()
+        compose.onNodeWithText("Router manual · 6 fixes").assertExists()
         compose.onNodeWithText("Page 1 of 64").assertExists()
         compose.onNodeWithContentDescription("Next page").performClick()
         compose.onNodeWithText("Clean up 64 pages").performClick()

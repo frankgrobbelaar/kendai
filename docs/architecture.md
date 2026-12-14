@@ -1528,9 +1528,11 @@ language data from its repository on GitHub when the user asks for a language, a
   closing them once it's gone even if they were still opening, and draws one at a time. It fixes or
   looks at one page at a time, for memory's sake, a preview no longer wanted dropped while it waits
   its turn; a page the preview trips over, whatever stops it, says it can't be shown. It starts with
-  the fixes a book like it needs: a scan's are all but black and white and splitting; a PDF with
-  text on any page only leaves out blank pages, as the fixes that draw its pages again make them
-  pictures, which it says once one's on; a comic only crops and leaves out blank pages. A PDF a
+  the fixes a book like it needs: a scan's are all but black and white and splitting, with Shrink;
+  a PDF with text on any page only leaves out blank pages, as the fixes that draw its pages again
+  make them pictures, which it says once one's on, and as one made on a computer seldom has
+  pictures bigger than they need be; a comic only crops, leaves out blank pages and shrinks. Shrink
+  is under Text and size, as on the board, where recognising text will join it. A PDF a
   password protects from changes is told its copy won't be, as neither way of writing a PDF keeps
   the password. Turn, move or remove pages shows the pages small: those tapped are turned, moved a
   place together, removed or put back, a page removed staying where it was, dimmed. While blank
@@ -1569,7 +1571,11 @@ language data from its repository on GitHub when the user asks for a language, a
     isn't saved.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the
     crop keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte;
-    by default only the pages the crop cuts are drawn again. A page drawn again is a PNG if its
+    by default only the pages the crop cuts are drawn again. With Shrink, a page whose shorter side
+    is over 2,400 pixels is drawn again with 2,400 (`SHRUNK_SIDE`): the largest screens kendai
+    reads on, 13.3-inch e-ink readers of 2,400 by 3,200, show that many across a page, more than
+    the biggest tablets, about 1,850 by 2,960, so it still looks sharp on them; a long strip keeps
+    its length. A page Shrink alone changes keeps its picture if the new one isn't smaller. A page drawn again is a PNG if its
     picture was one or it's black and white, and otherwise a JPEG at about its own quality, so a
     page cropped isn't saved bigger than it was: a JPEG's, read from its luminance table against
     the standard's, as the IJG's encoder scales it by quality (`Jpeg.qualityOf`), or 90 for a

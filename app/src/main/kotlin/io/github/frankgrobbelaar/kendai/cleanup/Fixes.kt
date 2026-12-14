@@ -18,6 +18,11 @@ data class Fixes(
     val dropBlank: Boolean = true,
     /** Split two-page scans into their pages. */
     val split: Boolean = false,
+    /**
+     * Recompress oversized scans: pages and pictures with more pixels than the largest screens
+     * show, saved smaller.
+     */
+    val shrink: Boolean = false,
 ) {
     /**
      * Whether a page's pixels are drawn again, rather than only cropped, split, turned or moved, as
@@ -29,11 +34,14 @@ data class Fixes(
     /** How many are chosen. */
     val count: Int
         get() =
-            listOf(straighten, crop, whiten, sharpen, blackAndWhite, dropBlank, split).count { it }
+            listOf(straighten, crop, whiten, sharpen, blackAndWhite, dropBlank, split, shrink)
+                .count {
+                    it
+                }
 
     companion object {
-        /** A scan's, as the board starts them. */
-        val forScans = Fixes()
+        /** A scan's, as the board starts them, shrunk as scans are often far bigger than needed. */
+        val forScans = Fixes(shrink = true)
 
         /**
          * A PDF with text's: only blank pages left out, as straightening, whitening and sharpening
@@ -43,9 +51,9 @@ data class Fixes(
 
         /**
          * A comic's: drawn pages, mostly made on a computer, which only need their margins cropped,
-         * and blank pages left out.
+         * and blank pages left out, and those bigger than any screen shows shrunk.
          */
-        val forComics = Fixes(straighten = false, whiten = false, sharpen = false)
+        val forComics = Fixes(straighten = false, whiten = false, sharpen = false, shrink = true)
     }
 }
 

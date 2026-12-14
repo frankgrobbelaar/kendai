@@ -750,6 +750,9 @@
     <string name="fix_black_and_white">Black and white</string>
     <string name="fix_drop_blank">Remove blank pages</string>
     <string name="fix_split">Split two-page scans</string>
+    <string name="clean_up_size_heading">Text and size</string>
+    <string name="fix_shrink">Shrink</string>
+    <string name="fix_shrink_body">Recompress oversized scans</string>
     <string name="clean_up_right_first">Right page first, as the book is read right to left</string>
     <string name="clean_up_left_first">Left page first, as the book is read left to right</string>
     <string name="clean_up_unprotected">A password protects this PDF from changes. The cleaned-up copy won\'t have it.</string>
