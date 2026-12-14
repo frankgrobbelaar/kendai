@@ -92,6 +92,9 @@ data class PixelBox(val left: Int, val top: Int, val right: Int, val bottom: Int
     val width: Int
         get() = right - left
 
+    val height: Int
+        get() = bottom - top
+
     /** The box round this and [other]. */
     fun union(other: PixelBox) =
         PixelBox(
@@ -100,9 +103,6 @@ data class PixelBox(val left: Int, val top: Int, val right: Int, val bottom: Int
             maxOf(right, other.right),
             maxOf(bottom, other.bottom),
         )
-
-    val height: Int
-        get() = bottom - top
 }
 
 /** Finding the dark blobs on a page, and what they say about it. */
