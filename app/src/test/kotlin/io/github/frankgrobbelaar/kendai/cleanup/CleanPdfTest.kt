@@ -1,15 +1,33 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import com.tom_roush.pdfbox.cos.COSDictionary
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.common.PDPageLabelRange
+import com.tom_roush.pdfbox.pdmodel.common.PDPageLabels
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
+import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionGoTo
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationTextMarkup
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDDestination
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDNamedDestination
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageDestination
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageFitDestination
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageXYZDestination
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
@@ -121,6 +139,114 @@ class CleanPdfTest {
                 left.cosObject.getDictionaryObject(COSName.CONTENTS),
                 right.cosObject.getDictionaryObject(COSName.CONTENTS),
             )
+        }
+    }
+
+    @Test
+    fun `what points at a PDF's pages goes with them, and nothing at a page left out`() {
+        val halves = listOf(Share(0f, 0f, 0.5f, 1f), Share(0.5f, 0f, 1f, 1f))
+        val plan = listOf(KeptPage(0)) + halves.map { KeptPage(2, show = it) } + KeptPage(3)
+
+        PdfRearranger.rearrange(pdfWithLinks(), plan, to, folder.newFolder())
+
+        PDDocument.load(to).use { document ->
+            val pages = document.pages.toList()
+            val catalog = document.documentCatalog
+            fun pageOf(destination: PDDestination?) =
+                pages.indexOf((destination as PDPageDestination).page)
+            // The page left out's outline and links go to the nearest page kept, its first half.
+            val outline = catalog.documentOutline.children().map(::destinationOf)
+            assertEquals(listOf(0, 1, 1, 3), outline.map(::pageOf))
+            val (goTo, named) = pages[0].annotations.filterIsInstance<PDAnnotationLink>()
+            assertEquals(1, pageOf((goTo.action as PDActionGoTo).destination))
+            assertEquals(1, pageOf(named.destination))
+            // Read without the form's defaults, which need the fonts left out of the APK.
+            assertEquals(listOf("kept"), catalog.getAcroForm(null).fields.map { it.partialName })
+            assertEquals(
+                listOf("i", "1", "1", "2"),
+                catalog.pageLabels.labelsByPageIndices.toList(),
+            )
+            assertNull(catalog.cosObject.getDictionaryObject(COSName.STRUCT_TREE_ROOT))
+            assertNull(catalog.cosObject.getDictionaryObject(COSName.DESTS))
+            // Each half has its own highlight, on it.
+            val (first, second) = pages.subList(1, 3).map { it.annotations.single().cosObject }
+            assertNotSame(first, second)
+            assertSame(pages[2].cosObject, second.getDictionaryObject(COSName.P))
+        }
+        // Nothing points at the page left out, so it isn't saved.
+        val saved = to.readBytes().toString(Charsets.ISO_8859_1)
+        assertEquals(4, Regex("""/Type\s*/Page[^s]""").findAll(saved).count())
+    }
+
+    private fun destinationOf(item: PDOutlineItem): PDDestination? =
+        (item.action as? PDActionGoTo)?.destination ?: item.destination
+
+    /**
+     * A PDF of four pages and what points at them: an outline, links, a named destination, a form,
+     * page labels and a structure tree. Its second page is the one to leave out.
+     */
+    private fun pdfWithLinks(): File {
+        val source = File(folder.root, "linked.pdf")
+        PDDocument().use { document ->
+            val pages = List(4) { PDPage(PDRectangle(400f, 300f)).also(document::addPage) }
+            val catalog = document.documentCatalog
+            val dests = COSDictionary().apply { setItem("two", fit(pages[1])) }
+            catalog.cosObject.setItem(COSName.DESTS, dests)
+            catalog.documentOutline = outline(pages)
+            val (kept, gone) = widgets(document, pages)
+            pages[0].annotations =
+                listOf(kept, link(goTo(pages[1])), link(PDNamedDestination("two")))
+            pages[1].annotations = listOf(gone)
+            pages[2].annotations =
+                listOf(PDAnnotationTextMarkup(PDAnnotationTextMarkup.SUB_TYPE_HIGHLIGHT))
+            catalog.pageLabels = romanThenDecimal(document)
+            val tagged = COSDictionary().apply { setItem(COSName.PG, pages[1].cosObject) }
+            val structure = COSDictionary().apply { setItem(COSName.K, tagged) }
+            catalog.cosObject.setItem(COSName.STRUCT_TREE_ROOT, structure)
+            document.save(source)
+        }
+        return source
+    }
+
+    private fun fit(page: PDPage) = PDPageFitDestination().apply { this.page = page }
+
+    private fun goTo(page: PDPage) = PDActionGoTo().apply { destination = fit(page) }
+
+    private fun link(action: PDActionGoTo) = PDAnnotationLink().apply { this.action = action }
+
+    private fun link(destination: PDDestination) =
+        PDAnnotationLink().apply { this.destination = destination }
+
+    /**
+     * An outline going to the top of the first of [pages], to a named destination, and to the third
+     * and fourth pages, the third by an action.
+     */
+    private fun outline(pages: List<PDPage>) =
+        PDDocumentOutline().apply {
+            val top = PDPageXYZDestination().apply { page = pages[0] }
+            addLast(PDOutlineItem().apply { destination = top })
+            addLast(PDOutlineItem().apply { destination = PDNamedDestination("two") })
+            addLast(PDOutlineItem().apply { action = goTo(pages[2]) })
+            addLast(PDOutlineItem().apply { destination = fit(pages[3]) })
+        }
+
+    /** Pages labelled i and ii, then 1 on. */
+    private fun romanThenDecimal(document: PDDocument) =
+        PDPageLabels(document).apply {
+            setLabelItem(0, PDPageLabelRange().apply { style = PDPageLabelRange.STYLE_ROMAN_LOWER })
+            setLabelItem(2, PDPageLabelRange().apply { style = PDPageLabelRange.STYLE_DECIMAL })
+        }
+
+    /** A form with two fields, "kept" and "gone", and their widgets, on the first two [pages]. */
+    private fun widgets(document: PDDocument, pages: List<PDPage>): List<PDAnnotationWidget> {
+        val form = PDAcroForm(document).also { document.documentCatalog.acroForm = it }
+        val fields = listOf("kept", "gone").map { PDTextField(form).apply { partialName = it } }
+        form.fields = fields
+        return fields.mapIndexed { i, field ->
+            field.widgets.single().apply {
+                rectangle = PDRectangle(10f, 10f, 40f, 10f)
+                page = pages[i]
+            }
         }
     }
 

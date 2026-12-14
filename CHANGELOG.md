@@ -16,8 +16,9 @@ Clean up, for scans and comics.
   and is saved as a new file or in place of the original: a PDF stays a PDF, and a comic becomes a
   CBZ, each page nothing changes keeping its picture as it was. The new file keeps your place,
   bookmarks and highlights, each on the page it went to.
-- A PDF with text keeps it when it's only cropped, split, turned, moved or has pages left out; the
-  fixes that draw its pages again make them pictures, and Clean up says so.
+- A PDF with text keeps it when it's only cropped, split, turned, moved or has pages left out, its
+  outline and links going to the pages theirs became; the fixes that draw its pages again make
+  them pictures, and Clean up says so.
 - A book a job trips over in a way nobody foresaw stops that job, saying the book's damaged, rather
   than holding up every job after it until kendai starts again.
 

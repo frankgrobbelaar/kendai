@@ -1546,7 +1546,13 @@ language data from its repository on GitHub when the user asks for a language, a
   - Any other PDF keeps its own pages (`PdfRearranger`): put in the order chosen, turned with their
     rotation, cropped and split with their crop boxes, so their text, links and outline stay, and
     a password that only stops changes is taken off. A page split in two is its own page and a
-    copy sharing its drawing, each cropped to a half.
+    copy sharing its drawing, each cropped to a half, the copy with its own copies of the page's
+    links, notes and highlights. What points at pages goes with them (`PageReferences`): the
+    outline, links and the page the PDF opens at go where they went, or to the top of the nearest
+    page kept if theirs was left out; form fields go with their pages, and page labels follow
+    theirs. What can't follow is left out: named destinations, once what used them points at pages
+    instead, the structure tree and article threads. So nothing points at a page left out, and it
+    isn't saved.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the
     crop keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte;
     by default only the pages the crop cuts are drawn again. A page drawn again is a PNG if its

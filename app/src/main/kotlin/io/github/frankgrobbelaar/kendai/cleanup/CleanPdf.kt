@@ -133,9 +133,9 @@ internal data class KeptPage(val page: Int, val turns: Int = 0, val show: Share 
 
 /**
  * A PDF's own pages put in a new order, turned, cropped, split and left out, without drawing them
- * again, so their text, links and outline stay: what Clean up does when no fix changes a page's
- * pixels. A page shown twice, as a two-page scan's halves are, is a second page sharing the first's
- * content, each cropped to its half.
+ * again, so their text, links and outline stay, moved with them ([PageReferences]): what Clean up
+ * does when no fix changes a page's pixels. A page shown twice, as a two-page scan's halves are, is
+ * a second page sharing the first's content, each cropped to its half.
  */
 internal object PdfRearranger {
     /** Writes [source] to [to] with [pages] in it, with scratch files in [scratch]. */
@@ -165,6 +165,7 @@ internal object PdfRearranger {
                 copy.cropBox = rectangleOf(shownToPdf(page.show, boxes[page.page], rotation))
                 copy
             }
+            PageReferences(it, originals, kept, pages).move()
             val tree = it.documentCatalog.cosObject.getCOSDictionary(COSName.PAGES)
             tree.setItem(COSName.KIDS, COSArray())
             tree.setInt(COSName.COUNT, 0)
