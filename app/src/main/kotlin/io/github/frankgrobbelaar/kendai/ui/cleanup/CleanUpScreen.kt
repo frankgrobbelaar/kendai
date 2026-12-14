@@ -186,6 +186,13 @@ private fun FixSwitches(
                 label = stringResource(label),
                 checked = on,
                 onChange = { onFixes(fixes.with(label, it)) },
+                // Which half comes first, so a book read the other way can be told.
+                body =
+                    when {
+                        label != R.string.fix_split || !on -> null
+                        state.rightToLeft -> stringResource(R.string.clean_up_right_first)
+                        else -> stringResource(R.string.clean_up_left_first)
+                    },
             )
         }
         if (state.hasText && fixes.redraws) {

@@ -71,8 +71,19 @@ class CleanUpViewModelTest {
         scope.cancel()
     }
 
-    private fun viewModel(pages: PageSource = scan, saved: SavedStateHandle = SavedStateHandle()) =
-        CleanUpViewModel(book, jobs, openPages = { _, _ -> pages }, appScope = scope, saved = saved)
+    private fun viewModel(
+        pages: PageSource = scan,
+        saved: SavedStateHandle = SavedStateHandle(),
+        rightToLeft: Boolean? = null,
+    ) =
+        CleanUpViewModel(
+            book,
+            jobs,
+            openPages = { _, _ -> pages },
+            chosenRightToLeft = { rightToLeft },
+            appScope = scope,
+            saved = saved,
+        )
 
     @Test
     fun `a scan starts with a scan's fixes and all its pages, and a PDF with text without`() =
@@ -174,6 +185,23 @@ class CleanUpViewModelTest {
     }
 
     @Test
+    fun `a book is split in the order the reader turns its pages, or as it says`() = runTest {
+        val spread = Pages.sideBySide(Pages.text(), Pages.text(seed = 2))
+        val pdf = FakePdfPages(listOf(spread))
+        val asItSays = viewModel(pdf).state.first { it.open }
+        val manga = viewModel(pdf, rightToLeft = true)
+        val opened = manga.state.first { it.open }
+
+        manga.setFixes(opened.fixes.copy(split = true))
+        manga.start()
+
+        assertFalse(asItSays.rightToLeft)
+        assertTrue(opened.rightToLeft)
+        manga.state.first { it.started }
+        assertEquals(true, jobs.all.first { it.isNotEmpty() }.single().cleanup?.rightToLeft)
+    }
+
+    @Test
     fun `what was chosen comes back after Android closes kendai behind it`() = runTest {
         val saved = SavedStateHandle()
         val before = viewModel(saved = saved)
@@ -196,6 +224,7 @@ class CleanUpViewModelTest {
                 book,
                 jobs,
                 openPages = { _, _ -> throw ConvertException(ConvertFailure.Password) },
+                chosenRightToLeft = { null },
                 appScope = scope,
                 saved = SavedStateHandle(),
             )

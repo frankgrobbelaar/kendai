@@ -76,6 +76,14 @@ class CleanUpScreenTest {
     }
 
     @Test
+    fun `splitting says which half comes first`() {
+        show(manual.copy(fixes = Fixes.forScans.copy(split = true), rightToLeft = true))
+
+        compose.onNodeWithText("Right page first", substring = true).assertExists()
+        compose.onNodeWithText("Left page first", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `a PDF with text is told the fixes that make its pages pictures`() {
         show(manual.copy(hasText = true))
 

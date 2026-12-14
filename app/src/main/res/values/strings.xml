@@ -750,6 +750,8 @@
     <string name="fix_black_and_white">Black and white</string>
     <string name="fix_drop_blank">Remove blank pages</string>
     <string name="fix_split">Split two-page scans</string>
+    <string name="clean_up_right_first">Right page first, as the book is read right to left</string>
+    <string name="clean_up_left_first">Left page first, as the book is read left to right</string>
     <string name="clean_up_pictures">Straightening, whitening, sharpening and black and white make each page a picture, so its text can\'t be searched or selected.</string>
     <string name="clean_up_arrange">Turn, move or remove pages</string>
     <plurals name="clean_up_all_pages">

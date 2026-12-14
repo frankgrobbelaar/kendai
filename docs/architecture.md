@@ -1500,7 +1500,8 @@ language data from its repository on GitHub when the user asks for a language, a
   - *Split two-page scans*: a page more than 1.15 times as wide as it's tall splits at the clearest
     column near its middle, or at the middle where ink runs across, as a drawing over two pages
     does. Each half is straightened and cropped on its own, and they go right to left in a book
-    read that way.
+    read that way: as the reader was set to turn its pages, or else as the book says, as a comic's
+    `ComicInfo.xml` can. Under the switch, Clean up says which half comes first.
 
   CLAUDE.md names OpenCV and Leptonica for this. OpenCV isn't used: its Android library would add
   137 MB of native code across the four ABIs to a 42 MB APK, for what these few hundred lines do.

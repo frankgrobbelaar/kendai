@@ -203,12 +203,15 @@ internal class CleanUpActions(
  * Clean up for [book], as on the design's Clean up boards: the fixes, the pages turned, moved or
  * removed, a preview of any page before and after, and then a job that cleans it up, through
  * [jobs]. The book's pages come from [openPages], drawn one at a time, and are let go of in
- * [appScope] once the screen's gone. What's chosen outlives Android closing kendai behind it.
+ * [appScope] once the screen's gone. It's read right to left if [chosenRightToLeft] says the reader
+ * was set so for it, or if it says nothing and the book says so. What's chosen outlives Android
+ * closing kendai behind it.
  */
 internal class CleanUpViewModel(
     private val book: CleanUpBook,
     private val jobs: Jobs,
     private val openPages: suspend (File, BookFormat) -> PageSource,
+    private val chosenRightToLeft: suspend () -> Boolean?,
     private val appScope: CoroutineScope,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
@@ -252,6 +255,7 @@ internal class CleanUpViewModel(
                 return fail(e.why)
             }
         opened.complete(pages)
+        val rightToLeft = chosenRightToLeft() ?: pages.rightToLeft
         val text = (pages as? PdfPages)?.hasText() == true
         val (size, folder) = withContext(Dispatchers.IO) { file.length() to file.parentFile?.name }
         val restored = restore(pages.count)
@@ -261,7 +265,7 @@ internal class CleanUpViewModel(
                 folder = folder.orEmpty(),
                 count = pages.count,
                 hasText = text,
-                rightToLeft = pages.rightToLeft,
+                rightToLeft = rightToLeft,
                 fixes = restored?.fixes ?: fixesFor(format, text),
                 pages =
                     restored?.pages
@@ -566,6 +570,10 @@ internal class CleanUpViewModel(
                             cache.mkdirs()
                         }
                         PageSource.open(file, format, cache)
+                    },
+                    // As the reader turns its pages.
+                    chosenRightToLeft = {
+                        container.places.pageLayoutOf(book.fingerprint).rightToLeft
                     },
                     appScope = container.scope,
                     saved = createSavedStateHandle(),
