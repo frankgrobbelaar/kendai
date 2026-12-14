@@ -216,7 +216,10 @@ a grid of the pages with a bar of tools under it.
   - A page scanned at under 200 dpi is read as it is, though Tesseract reads such a page better
     scaled up to 300 dpi. Polish.
   - Every language installed is used for every scan, slower than one and sometimes less accurate;
-    a choice of languages for each job would mend both. Polish.
+    a choice of languages for each job would mend both. They're used in the order offered, so
+    English is Tesseract's main language whenever it's installed: on a Japanese page with English
+    and German installed too, the title was once read as Latin. The book's language, or else the
+    device's, should go first. Polish.
   - Removing a language a waiting or paused Clean up needs stops that job when it runs, saying
     there's no language; Settings could say so first. Polish.
   - Settings › Text recognition draws Chinese, Japanese and Korean own names in the device's font
@@ -225,7 +228,17 @@ a grid of the pages with a bar of tools under it.
   - Words are laid along level boxes, so on a page kept as it is that's skewed, a highlight sits a
     little off its slanting line; Straighten draws the page level first. Polish.
   - A paused Clean up starts its book again, which with Recognise text loses minutes of reading;
-    keeping the text read so far in the job's folder would save it. Polish.
+    keeping the text read so far in the job's folder would save it. And Android 15 lets data-sync
+    work run 6 hours a day, so a recognising job longer than that, starting again from its first
+    page each time, can never finish. Polish.
+  - Words Tesseract is barely sure of, such as "Ee" or "iil" read off photos and borders, go into
+    search and read-aloud; leaving out short words it's less than about 20% sure of would keep
+    them out. Polish.
+  - The job's "page 15 of 42" counts what's kept, each half of a split page its own, for a PDF
+    whose pages are kept as they are (`readsKept`), but the pages planned for one drawn again.
+    Polish.
+  - Clean up can't cancel the download it starts: turning Recognise text off leaves it running.
+    Polish.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
   - A comic's ComicInfo.xml is written back as UTF-8, whatever encoding it declares. Polish.
