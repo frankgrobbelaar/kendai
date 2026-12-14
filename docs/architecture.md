@@ -1524,20 +1524,23 @@ language data from its repository on GitHub when the user asks for a language, a
 - **Reading text** (`recognition/TesseractRecogniser`, behind `cleanup/TextRecogniser`): Tesseract
   5.5 with Leptonica 1.85, from tesseract4android 4.9.0, Apache-licensed, built with libjpeg and
   libpng, all listed in Settings › Licences with libjpeg's notice. It's published only on JitPack,
-  so `settings.gradle.kts` takes that one group from there and nothing else. It reads a page's grey
-  picture, told its resolution, with the LSTM engine, the only one tessdata_fast's models have,
-  laying the page out into columns and blocks itself (`PSM_AUTO`, as Tesseract's own command does;
-  its API reads a page as one block otherwise). Lines and words come from walking what it read,
-  each with the box round it; a word with no letter or digit is kept only if Tesseract is at least
-  50% sure of it, as specks, rules and the edges of pictures are read as marks. Tesseract asks after
-  each word whether to stop, so a job paused or cancelled stops partway through a page: kendai says
-  stop from Tesseract's own progress callback, on the thread it reads on, as tesseract4android's
-  `stop()` from another thread could race that callback. R8 keeps the callback, which only the
-  native code calls, by name. Its native libraries are already stripped and come to about 7 MB an
-  ABI, so kendai ships three ABIs rather than four: arm64-v8a for phones, armeabi-v7a for older
-  e-ink readers and x86_64 for the emulator, leaving out 32-bit x86, which no device with Android 11
-  uses. Tesseract and its libraries come to 21 MB of the APK across the three, and leaving out x86
-  takes 7.5 MB off, so the release APK goes from 42.8 MB in 0.18.0 to 56.3 MB.
+  so `settings.gradle.kts` takes that one group from there and nothing else, and as JitPack builds a
+  library from its source when it's first asked for, Gradle checks its files against the SHA-256s
+  pinned in `gradle/verification-metadata.xml` (see [development.md](development.md#versions)). It
+  reads a page's grey picture, told its resolution, with the LSTM engine, the only one
+  tessdata_fast's models have, laying the page out into columns and blocks itself (`PSM_AUTO`, as
+  Tesseract's own command does; its API reads a page as one block otherwise). Lines and words come
+  from walking what it read, each with the box round it; a word with no letter or digit is kept only
+  if Tesseract is at least 50% sure of it, as specks, rules and the edges of pictures are read as
+  marks. Tesseract asks after each word whether to stop, so a job paused or cancelled stops partway
+  through a page: kendai says stop from Tesseract's own progress callback, on the thread it reads
+  on, as tesseract4android's `stop()` from another thread could race that callback. R8 keeps the
+  callback, which only the native code calls, by name. Its native libraries are already stripped and
+  come to about 7 MB an ABI, so kendai ships three ABIs rather than four: arm64-v8a for phones,
+  armeabi-v7a for older e-ink readers and x86_64 for the emulator, leaving out 32-bit x86, which no
+  device with Android 11 uses. Tesseract and its libraries come to 21 MB of the APK across the
+  three, and leaving out x86 takes 7.5 MB off, so the release APK goes from 42.8 MB in 0.18.0 to
+  56.3 MB.
 - **Languages** (`recognition/Languages`): Tesseract's models from its tessdata_fast repository on
   GitHub, the integer versions of its best ones, a few times faster and a fraction of the size, 1 to
   8 MB each, for a little less accuracy, which suits a phone or an e-ink reader; tessdata_best's are

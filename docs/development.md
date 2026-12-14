@@ -52,3 +52,13 @@ reader shows ghosting.
 Dependabot opens one grouped pull request a week for Gradle libraries and one for GitHub Actions.
 Each must pass CI before it's merged. The versions themselves live in
 [gradle/libs.versions.toml](../gradle/libs.versions.toml).
+
+Gradle checks every library against
+[gradle/verification-metadata.xml](../gradle/verification-metadata.xml), which pins one:
+tesseract4android, the only library from JitPack. JitPack builds a library from its source when
+it's first asked for, so the same version could come back as other bytes, and Tesseract's native
+code reads the models and pages. Everything else, from Google's Maven and Maven Central, is trusted
+by a pattern. Dependabot opens tesseract4android's own pull request, outside the group, which fails
+until its new `.aar`, `.module` and `.pom` are pinned: check the `.aar` against the SHA-256 its
+`.module` gives and the `.sha1` JitPack serves beside it, then put the three files' SHA-256s in the
+file, in place of the old version's.

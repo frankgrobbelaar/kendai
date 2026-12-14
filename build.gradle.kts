@@ -25,6 +25,7 @@ spotless {
             "*.md",
             "docs/*.md",
             "gradle/*.toml",
+            "gradle/*.xml",
             ".github/**/*.yml",
             "app/src/**/*.xml",
         )

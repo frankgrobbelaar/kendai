@@ -22,7 +22,8 @@ libarchive = "1.1.7"
 # PDFBox's Android port, which writes the PDFs Clean up makes.
 pdfbox = "2.0.27.0"
 # Tesseract 5 with Leptonica, built for Android, which recognises text for Clean up. Only on JitPack
-# (settings.gradle.kts).
+# (settings.gradle.kts), its files pinned in gradle/verification-metadata.xml: a new version needs
+# its own pins (docs/development.md).
 tesseract4android = "4.9.0"
 jsoup = "1.24.1"
 commonmark = "0.33.0"

@@ -15,3 +15,6 @@ updates:
     groups:
       gradle:
         patterns: ["*"]
+        # Its own pull request, as it fails until its new files are pinned
+        # (docs/development.md), which would hold up the rest.
+        exclude-patterns: ["cz.adaptech.tesseract4android:*"]
