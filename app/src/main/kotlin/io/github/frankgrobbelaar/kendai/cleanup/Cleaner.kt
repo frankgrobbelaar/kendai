@@ -34,7 +34,7 @@ fun interface Cleaner {
  * Cleans up PDFs and comics, page by page, with what it needs meanwhile in a scratch folder beside
  * the new book. A PDF whose pages aren't drawn again keeps them as they are ([PdfRearranger]);
  * otherwise each page is drawn, fixed and written into a new PDF ([PdfPagesWriter]). A comic is
- * zipped again as a CBZ, a page nothing changes keeping its own picture. Books are opened with
+ * zipped again as a CBZ, each page nothing changes keeping its own picture. Books are opened with
  * [open], given the book, its format and the scratch folder.
  */
 class BookCleaner
@@ -135,6 +135,9 @@ private class Work(
     private val fixes = cleanup.fixes
     private val fixer = PageFixer(fixes)
 
+    /** Whether pages are looked at before they're kept: to straighten, crop, split or leave out. */
+    private val looks = fixes.straighten || fixes.crop || fixes.split || fixes.dropBlank
+
     suspend fun pdf(file: File, pdf: PdfPages): List<Piece> {
         if (!fixes.redraws) {
             val kept = keptPages(pdf)
@@ -144,7 +147,7 @@ private class Work(
         val made = mutableListOf<Piece>()
         PdfPagesWriter(scratch).use { writer ->
             eachPage { planned ->
-                for (piece in cleaned(pdf, planned)) {
+                for (piece in cleaned(pdf, planned, plansFor(pdf, planned))) {
                     writer.add(piece.cleaned, piece.dpi)
                     made += Piece(planned.page, piece.half)
                 }
@@ -164,15 +167,8 @@ private class Work(
      */
     private suspend fun keptPages(pdf: PdfPages): List<Pair<KeptPage, Piece>> {
         val kept = mutableListOf<Pair<KeptPage, Piece>>()
-        val looks = fixes.crop || fixes.split || fixes.dropBlank
         eachPage { planned ->
-            val plans =
-                if (looks) {
-                    kept(planned, looked(pdf, planned))
-                } else {
-                    listOf(PiecePlan(null, Share.Whole, 0f, Share.Whole, blank = false))
-                }
-            for (plan in plans) {
+            for (plan in plansFor(pdf, planned)) {
                 kept +=
                     KeptPage(planned.page, planned.turns, plan.keep.within(plan.part)) to
                         Piece(planned.page, plan.half)
@@ -187,15 +183,13 @@ private class Work(
         val digits = maxOf(LEAST_DIGITS, (cleanup.pages.size * 2).toString().length)
         CbzWriter(to, digits).use { cbz ->
             eachPage { planned ->
-                val unchanged = !fixes.redraws && !fixes.crop && !fixes.split && planned.turns == 0
-                if (unchanged) {
-                    if (kept(planned, looked(comic, planned)).isNotEmpty()) {
-                        cbz.add(comic.bytes(planned.page), comic.extension(planned.page))
-                        made += Piece(planned.page)
-                    }
+                val plans = plansFor(comic, planned)
+                if (asItIs(planned, plans)) {
+                    cbz.add(comic.bytes(planned.page), comic.extension(planned.page))
+                    made += Piece(planned.page)
                 } else {
                     val lossless = comic.extension(planned.page) in LOSSLESS
-                    for (piece in cleaned(comic, planned)) {
+                    for (piece in cleaned(comic, planned, plans)) {
                         val (bytes, extension) = encoded(piece.cleaned, lossless)
                         cbz.add(bytes, extension)
                         made += Piece(planned.page, piece.half)
@@ -209,25 +203,42 @@ private class Work(
     }
 
     /**
-     * The pieces kept of [planned]'s page, cleaned up. The page is drawn as big as it's saved, if
-     * any piece of it is, and let go of before they're saved, as it's often most of the memory the
-     * job has.
+     * The pieces of [planned]'s page kept, as [plans] says, cleaned up. The page is drawn as big as
+     * it's saved, if any piece of it is kept, and let go of before they're saved, as it's often
+     * most of the memory the job has.
      */
-    private suspend fun cleaned(pages: PageSource, planned: PlannedPage): List<CleanedPiece> {
-        val plans = kept(planned, looked(pages, planned))
+    private suspend fun cleaned(
+        pages: PageSource,
+        planned: PlannedPage,
+        plans: List<PiecePlan>,
+    ): List<CleanedPiece> {
         if (plans.isEmpty()) return emptyList()
         val page = drawn(pages, planned)
         return plans.map { CleanedPiece(it.half, fixer.draw(page.picture, it, page.dpi), page.dpi) }
     }
 
     /**
-     * The pieces of [planned]'s page, turned as it's planned, as looking at it drawn about 1,600
-     * pixels long finds them: as the screen finds them, so it says before the job which pages are
-     * left out.
+     * The pieces [planned]'s page is kept as, without the blank ones if they're left out: as
+     * looking at it turned as it's planned, drawn about 1,600 pixels long, finds them, as the
+     * screen does, so they're the pages it said; or the whole page, if nothing needs a look.
      */
-    private suspend fun looked(pages: PageSource, planned: PlannedPage): List<PiecePlan> {
+    private suspend fun plansFor(pages: PageSource, planned: PlannedPage): List<PiecePlan> {
+        if (!looks) return listOf(PiecePlan(null, Share.Whole, 0f, Share.Whole, blank = false))
         val small = pages.draw(planned.page, LOOK_SIDE)
-        return fixer.look(small.picture.turned(planned.turns), small.dpi, cleanup.rightToLeft)
+        val plans = fixer.look(small.picture.turned(planned.turns), small.dpi, cleanup.rightToLeft)
+        return if (fixes.dropBlank && !planned.keepBlank) plans.filterNot { it.blank } else plans
+    }
+
+    /**
+     * Whether [planned]'s page is kept as it is, its own picture: [plans] keeps all of it, in one
+     * piece, and nothing turns it or draws it again.
+     */
+    private fun asItIs(planned: PlannedPage, plans: List<PiecePlan>): Boolean {
+        val plan = plans.singleOrNull() ?: return false
+        return plan.part == Share.Whole &&
+            plan.keep == Share.Whole &&
+            planned.turns == 0 &&
+            !fixes.redraws
     }
 
     /** [planned]'s page drawn as big as it's saved, and turned, the page as drawn let go of. */
@@ -235,10 +246,6 @@ private class Work(
         val drawn = pages.draw(planned.page)
         return DrawnPage(drawn.picture.turned(planned.turns), drawn.dpi)
     }
-
-    /** [plans] for [planned]'s page without the blank ones, if they're left out. */
-    private fun kept(planned: PlannedPage, plans: List<PiecePlan>): List<PiecePlan> =
-        if (fixes.dropBlank && !planned.keepBlank) plans.filterNot { it.blank } else plans
 
     /** Does [action] with each page in turn, saying how far it's got, until it's cancelled. */
     private suspend fun eachPage(action: suspend (PlannedPage) -> Unit) {

@@ -41,7 +41,7 @@ data class Share(val left: Float, val top: Float, val right: Float, val bottom: 
  * A part of a page, as looking at it found: which [half] of a two-page scan it is, if any; the
  * [part] of the page it is; the [skew] that levels it, in degrees; the box to [keep] once it's
  * levelled; whether it's [blank]; and where the scanner's dark [borders] are on the part levelled,
- * to paint over with paper, if they're cropped.
+ * to paint over with paper, if they're cropped on a page drawn again.
  */
 internal data class PiecePlan(
     val half: Half?,
@@ -136,7 +136,9 @@ internal class PageFixer(private val fixes: Fixes) {
                 skew = skew,
                 keep = if (fixes.crop) keep else Share.Whole,
                 blank = blank(plain, keep, bandX, bandY),
-                borders = if (fixes.crop && !borders.empty) borders.grown() else null,
+                // A page only cropped is only cut, so a drawing running off its edge stays.
+                borders =
+                    if (fixes.crop && fixes.redraws && !borders.empty) borders.grown() else null,
             )
         }
 

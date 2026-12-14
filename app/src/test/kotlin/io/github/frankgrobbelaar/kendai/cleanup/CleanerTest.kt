@@ -143,11 +143,12 @@ class CleanerTest {
     @Test
     fun `a comic keeps the pictures of pages nothing changes, and draws the rest again`() =
         runTest {
-            val first = png(Pages.text(300, 400))
-            val last = png(Pages.text(300, 400, seed = 2))
+            // Pictures that run to their pages' edges, which the crop keeps whole.
+            val first = png(Pages.text(300, 400, paper = 120, margin = 20))
+            val last = png(Pages.text(300, 400, paper = 120, margin = 20, seed = 3))
             val info =
                 """<?xml version="1.0"?><ComicInfo><Series>Little Nemo</Series>""" +
-                    """<PageCount>3</PageCount><Pages><Page Image="0" Type="FrontCover"/>""" +
+                    """<PageCount>4</PageCount><Pages><Page Image="0" Type="FrontCover"/>""" +
                     "</Pages></ComicInfo>"
             val source = File(folder.root, "Nemo.cbz")
             ZipOutputStream(source.outputStream()).use { zip ->
@@ -155,7 +156,8 @@ class CleanerTest {
                     listOf(
                         "01.png" to first,
                         "02.png" to png(Pages.blank(300, 400)),
-                        "03.png" to last,
+                        "03.png" to png(Pages.text(300, 400, seed = 2)),
+                        "04.png" to last,
                         "ComicInfo.xml" to info.toByteArray(),
                     )) {
                     zip.putNextEntry(ZipEntry(name))
@@ -164,11 +166,9 @@ class CleanerTest {
                 }
             }
             val to = File(folder.root, "clean.cbz")
-            val cleanup =
-                Cleanup(
-                    Fixes.forComics.copy(crop = false),
-                    pages = listOf(PlannedPage(2), PlannedPage(1), PlannedPage(0, turns = 1)),
-                )
+            val planned =
+                listOf(PlannedPage(3), PlannedPage(2), PlannedPage(1), PlannedPage(0, turns = 1))
+            val cleanup = Cleanup(Fixes.forComics, planned)
 
             val pages = PageSource.open(source, BookFormat.Cbz, folder.newFolder())
             val made =
@@ -178,16 +178,19 @@ class CleanerTest {
                     pages.close()
                 }
 
-            assertEquals(listOf(Piece(2), Piece(0)), made)
+            assertEquals(listOf(Piece(3), Piece(2), Piece(0)), made)
             ZipFile(to).use { zip ->
+                fun picture(name: String) =
+                    BitmapFactory.decodeStream(zip.getInputStream(zip.getEntry(name)))
                 val names = zip.entries().toList().map { it.name }
-                assertEquals(listOf("0001.png", "0002.png", "ComicInfo.xml"), names)
+                assertEquals(listOf("0001.png", "0002.png", "0003.png", "ComicInfo.xml"), names)
                 assertArrayEquals(last, zip.getInputStream(zip.getEntry("0001.png")).readBytes())
-                val turned =
-                    BitmapFactory.decodeStream(zip.getInputStream(zip.getEntry("0002.png")))
+                val cropped = picture("0002.png")
+                assertTrue(cropped.width < 300 && cropped.height < 400)
+                val turned = picture("0003.png")
                 assertEquals(400 to 300, turned.width to turned.height)
                 val newInfo = zip.getInputStream(zip.getEntry("ComicInfo.xml")).reader().readText()
-                assertTrue(newInfo, "<PageCount>2</PageCount>" in newInfo && "<Pages" !in newInfo)
+                assertTrue(newInfo, "<PageCount>3</PageCount>" in newInfo && "<Pages" !in newInfo)
             }
         }
 

@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.cleanup
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -121,6 +122,11 @@ class PageFixerTest {
         val preview = fixer.preview(picture, DPI, rightToLeft = false).after.planes.single()
         assertTrue(preview[page.width / 2, 8] > 128)
         assertTrue(preview[page.width - 8, page.height / 2] > 128)
+        // A page only cropped, as a comic's is, is only cut: nothing on it is painted over, so a
+        // drawing running off its edge stays.
+        assertNotNull(plan.borders)
+        val comic = PageFixer(Fixes.forComics).look(picture, DPI, rightToLeft = false).single()
+        assertNull(comic.borders)
     }
 
     private fun look(page: Picture) =

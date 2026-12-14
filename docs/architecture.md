@@ -1476,8 +1476,10 @@ language data from its repository on GitHub when the user asks for a language, a
     1.2 mm across, and the scanner's borders, which touch an edge and lie almost all within 8% of
     the edges, or as much further as levelling the page slopes them. A margin of 2% of the page is
     left round it, each side's stopping short of a border, and a page with little on it keeps at
-    least half its width and height. On a page drawn again, what's left of a border inside the box,
-    as where one runs into a corner once the page is levelled, is painted over with paper.
+    least half its width and height. On a page straightened, whitened, sharpened or made black and
+    white, what's left of a border inside the box, as where one runs into a corner once the page
+    is levelled, is painted over with paper. A page only cropped, as a comic's are, is only cut,
+    so a drawing running off its edge is never painted over.
   - *Whiten the paper*: flat-field correction (`Paper`). The paper's level in each cell of a grid
     about 32 cells across is as light as nine in ten of its pixels; cells that are mostly ink, as a
     photo's are, take their neighbours'; and each pixel is divided by the paper under it, then the
@@ -1544,9 +1546,10 @@ language data from its repository on GitHub when the user asks for a language, a
     rotation, cropped and split with their crop boxes, so their text, links and outline stay, and
     a password that only stops changes is taken off. A page split in two is its own page and a
     copy sharing its drawing, each cropped to a half.
-  - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order and stored as they
-    are, a page nothing changes keeping its picture byte for byte. A page drawn again is a PNG if
-    its picture was one or it's black and white, and otherwise a JPEG. Its ComicInfo.xml stays,
+  - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order. Each page the
+    crop keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte;
+    by default only the pages the crop cuts are drawn again. A page drawn again is a PNG if its
+    picture was one or it's black and white, and otherwise a JPEG. Its ComicInfo.xml stays,
     saying the new page count, without its list of pages, which no longer fits.
 
   PDFBox's fonts, character maps and glyph lists, 4.6 MB, are left out of the APK: only reading or
