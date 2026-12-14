@@ -168,8 +168,9 @@ private class Work(
         eachPage { planned ->
             val plans =
                 if (looks) {
-                    val picture = pdf.draw(planned.page, LOOK_SIDE).picture
-                    kept(fixer.look(picture.turned(planned.turns), cleanup.rightToLeft))
+                    val drawn = pdf.draw(planned.page, LOOK_SIDE)
+                    val picture = drawn.picture.turned(planned.turns)
+                    kept(fixer.look(picture, drawn.dpi, cleanup.rightToLeft))
                 } else {
                     listOf(PiecePlan(null, Share.Whole, 0f, Share.Whole, blank = false))
                 }
@@ -190,8 +191,9 @@ private class Work(
             eachPage { planned ->
                 val unchanged = !fixes.redraws && !fixes.crop && !fixes.split && planned.turns == 0
                 if (unchanged) {
-                    val looked = comic.draw(planned.page, LOOK_SIDE).picture
-                    if (kept(fixer.look(looked, cleanup.rightToLeft)).isNotEmpty()) {
+                    val looked = comic.draw(planned.page, LOOK_SIDE)
+                    val plans = fixer.look(looked.picture, looked.dpi, cleanup.rightToLeft)
+                    if (kept(plans).isNotEmpty()) {
                         cbz.add(comic.bytes(planned.page), comic.extension(planned.page))
                         made += Piece(planned.page)
                     }
@@ -216,7 +218,7 @@ private class Work(
      */
     private suspend fun cleaned(pages: PageSource, planned: PlannedPage): List<CleanedPiece> {
         val page = drawn(pages, planned)
-        return kept(fixer.look(page.picture, cleanup.rightToLeft)).map {
+        return kept(fixer.look(page.picture, page.dpi, cleanup.rightToLeft)).map {
             CleanedPiece(it.half, fixer.draw(page.picture, it, page.dpi), page.dpi)
         }
     }

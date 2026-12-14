@@ -76,7 +76,8 @@ internal object Paper {
              * The paper under [picture], a small copy of a page: each cell's is how light its
              * lightest pixels are, those as light as nine in ten of its pixels or lighter, and the
              * cells that are mostly ink, as a big heading's or a photo's are, take their
-             * neighbours'. Null if too few cells show paper to go by.
+             * neighbours'. Null if too few cells show paper to go by, or if most are dark, as a
+             * dark page's are: dividing by them would make it white.
              */
             fun of(picture: Picture): Grid? {
                 val cell = (minOf(picture.width, picture.height) / CELLS).coerceAtLeast(MIN_CELL)
@@ -97,7 +98,7 @@ internal object Paper {
                 }
                 val median = tops.sorted()[tops.size / 2]
                 val known = BooleanArray(tops.size) { tops[it] >= median * MOSTLY_INK }
-                if (known.count { it } < tops.size * LEAST_PAPER) return null
+                if (median < DARK_PAPER || known.count { it } < tops.size * LEAST_PAPER) return null
                 planes.forEach { fillIn(it, known.copyOf(), columns, rows) }
                 planes.forEach { repeat(SMOOTHINGS) { _ -> smooth(it, columns, rows) } }
                 return Grid(columns, rows, cell, planes)
@@ -186,6 +187,9 @@ private inline fun forEachNeighbour(i: Int, columns: Int, rows: Int, action: (In
         }
     }
 }
+
+/** Paper darker than this isn't paper: the page is dark, as a photo or a night scene is. */
+internal const val DARK_PAPER = 140
 
 /** The longest side of the copy the paper is measured on, in pixels. */
 private const val LOOK_SIDE = 800

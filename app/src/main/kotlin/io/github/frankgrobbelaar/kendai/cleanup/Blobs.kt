@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import java.util.BitSet
 import kotlin.math.abs
 
 /**
@@ -23,6 +24,67 @@ internal class Blob(
      */
     val border: Boolean
         get() = touches && nearEdge >= area * BORDER_LIKE
+
+    /** How many pixels across it is, its width or its height, whichever is more. */
+    val extent: Int
+        get() = maxOf(right - left, bottom - top) + 1
+}
+
+/** Which pixels of a picture [width] by [height] are marked. */
+internal class Mask(val width: Int, val height: Int) {
+    private val bits = BitSet(width * height)
+
+    val empty: Boolean
+        get() = bits.isEmpty
+
+    operator fun get(x: Int, y: Int): Boolean = bits[y * width + x]
+
+    fun mark(x: Int, y: Int) = bits.set(y * width + x)
+
+    /** Whether any pixel of row [y] is marked from [from] up to, but not including, [to]. */
+    fun anyInRow(y: Int, from: Int, to: Int): Boolean {
+        val next = bits.nextSetBit(y * width + from)
+        return next >= 0 && next < y * width + to
+    }
+
+    /** Whether any pixel of column [x] is marked from [from] up to, but not including, [to]. */
+    fun anyInColumn(x: Int, from: Int, to: Int): Boolean = (from until to).any { this[x, it] }
+
+    /** This mask grown by a pixel all round, to cover the soft edge of what it marks. */
+    fun grown(): Mask {
+        val grown = Mask(width, height)
+        var i = bits.nextSetBit(0)
+        while (i >= 0) {
+            val x = i % width
+            val y = i / width
+            for (ny in maxOf(0, y - 1)..minOf(height - 1, y + 1)) {
+                for (nx in maxOf(0, x - 1)..minOf(width - 1, x + 1)) grown.mark(nx, ny)
+            }
+            i = bits.nextSetBit(i + 1)
+        }
+        return grown
+    }
+}
+
+/**
+ * The [blobs] on a page [width] by [height], and which each pixel is part of: [labels] holds the
+ * index of its blob plus one, or 0 for a pixel in none.
+ */
+internal class Labelling(
+    val width: Int,
+    val height: Int,
+    private val labels: IntArray,
+    val blobs: List<Blob>,
+) {
+    /** The pixels of the blobs [chosen] says. */
+    fun maskOf(chosen: (Blob) -> Boolean): Mask {
+        val mask = Mask(width, height)
+        val wanted = BooleanArray(blobs.size) { chosen(blobs[it]) }
+        for (i in labels.indices) {
+            if (labels[i] > 0 && wanted[labels[i] - 1]) mask.mark(i % width, i / width)
+        }
+        return mask
+    }
 }
 
 /** A box of pixels: from [left] and [top] up to, but not including, [right] and [bottom]. */
@@ -37,10 +99,27 @@ data class PixelBox(val left: Int, val top: Int, val right: Int, val bottom: Int
 /** Finding the dark blobs on a page, and what they say about it. */
 internal object Blobs {
     /**
-     * The blobs on [page] darker than [darkerThan], by two-pass connected-component labelling with
-     * union-find, the textbook way.
+     * The blobs on [page] darker than [darkerThan], as [labelled] finds them, those up to [bandX]
+     * pixels from its left or right edge, or [bandY] from its top or bottom, near the edges.
      */
-    fun of(page: Plane, darkerThan: Int): List<Blob> {
+    fun of(
+        page: Plane,
+        darkerThan: Int,
+        bandX: Int = edgeBand(page.width),
+        bandY: Int = edgeBand(page.height),
+    ): List<Blob> = labelled(page, darkerThan, bandX, bandY).blobs
+
+    /**
+     * The blobs on [page] darker than [darkerThan], and which each pixel is part of, by two-pass
+     * connected-component labelling with union-find, the textbook way. Those up to [bandX] pixels
+     * from its left or right edge, or [bandY] from its top or bottom, are near the edges.
+     */
+    fun labelled(
+        page: Plane,
+        darkerThan: Int,
+        bandX: Int = edgeBand(page.width),
+        bandY: Int = edgeBand(page.height),
+    ): Labelling {
         val width = page.width
         val labels = IntArray(width * page.height)
         val sets = UnionFind()
@@ -59,11 +138,25 @@ internal object Blobs {
                 labels[i] = if (label == 0) sets.add() else label
             }
         }
-        return measured(labels, sets, width, page.height)
+        return measured(labels, sets, page, bandX, bandY)
     }
 
-    /** Each set of [labels]' extent, area and how much of it is near the edges. */
-    private fun measured(labels: IntArray, sets: UnionFind, width: Int, height: Int): List<Blob> {
+    /** How far in from an edge of a page [size] pixels across counts as near it. */
+    fun edgeBand(size: Int): Int = (size * EDGE).toInt()
+
+    /**
+     * Each set of [labels]' extent, area and how much of it is up to [bandX] pixels from the left
+     * or right of [page], or [bandY] from its top or bottom; and [labels] made each pixel's blob.
+     */
+    private fun measured(
+        labels: IntArray,
+        sets: UnionFind,
+        page: Plane,
+        bandX: Int,
+        bandY: Int,
+    ): Labelling {
+        val width = page.width
+        val height = page.height
         val count = sets.size + 1
         val left = IntArray(count) { width }
         val top = IntArray(count) { height }
@@ -71,14 +164,13 @@ internal object Blobs {
         val bottom = IntArray(count) { -1 }
         val area = IntArray(count)
         val near = IntArray(count)
-        val bandX = (width * EDGE).toInt()
-        val bandY = (height * EDGE).toInt()
         for (y in 0 until height) {
             val nearY = y < bandY || y >= height - bandY
             for (x in 0 until width) {
                 val label = labels[y * width + x]
                 if (label == 0) continue
                 val root = sets.find(label)
+                labels[y * width + x] = root
                 left[root] = minOf(left[root], x)
                 top[root] = minOf(top[root], y)
                 right[root] = maxOf(right[root], x)
@@ -87,25 +179,25 @@ internal object Blobs {
                 if (nearY || x < bandX || x >= width - bandX) near[root]++
             }
         }
-        return (1 until count)
-            .filter { area[it] > 0 }
-            .map {
-                val touches =
-                    left[it] == 0 ||
-                        top[it] == 0 ||
-                        right[it] == width - 1 ||
-                        bottom[it] == height - 1
-                Blob(left[it], top[it], right[it], bottom[it], area[it], near[it], touches)
-            }
+        val roots = (1 until count).filter { area[it] > 0 }
+        val blobs = roots.map {
+            val touches =
+                left[it] == 0 || top[it] == 0 || right[it] == width - 1 || bottom[it] == height - 1
+            Blob(left[it], top[it], right[it], bottom[it], area[it], near[it], touches)
+        }
+        val index = IntArray(count)
+        roots.forEachIndexed { i, root -> index[root] = i + 1 }
+        for (i in labels.indices) labels[i] = index[labels[i]]
+        return Labelling(width, height, labels, blobs)
     }
 
     /**
      * The box the page's own content fills, from [blobs] found on a page [width] by [height]: those
-     * of at least [smallest] pixels, as a speck of dust isn't content, that aren't borders. Null if
-     * there's none.
+     * more than [speck] pixels across, as dust isn't content, that aren't borders. Null if there's
+     * none.
      */
-    fun contentOf(blobs: List<Blob>, width: Int, height: Int, smallest: Int): PixelBox? {
-        val content = blobs.filter { it.area >= smallest && !it.border }
+    fun contentOf(blobs: List<Blob>, width: Int, height: Int, speck: Int): PixelBox? {
+        val content = blobs.filter { it.extent > speck && !it.border }
         if (content.isEmpty()) return null
         return PixelBox(
             content.minOf { it.left },
@@ -116,12 +208,16 @@ internal object Blobs {
     }
 
     /**
-     * Whether a page [width] by [height] with [blobs] is blank: its ink, leaving out specks smaller
-     * than [smallest] and borders, covers almost none of it, as a page number alone does.
+     * Whether a page [width] by [height] with [blobs] is blank: leaving out its borders, its marks
+     * more than [speck] pixels across cover almost none of it, as a page number alone does, and its
+     * specks little of it, as dust does.
      */
-    fun blank(blobs: List<Blob>, width: Int, height: Int, smallest: Int): Boolean =
-        blobs.filter { it.area >= smallest && !it.border }.sumOf { it.area.toLong() } <
-            width.toLong() * height * BLANK
+    fun blank(blobs: List<Blob>, width: Int, height: Int, speck: Int): Boolean {
+        val (marks, specks) = blobs.filterNot { it.border }.partition { it.extent > speck }
+        val area = width.toLong() * height
+        return marks.sumOf { it.area.toLong() } < area * BLANK &&
+            specks.sumOf { it.area.toLong() } < area * DUST
+    }
 
     /**
      * Where a two-page scan's gutter runs on [page], in pixels across: the column near the middle
@@ -196,8 +292,11 @@ private const val EDGE = 0.08f
 /** How much of a blob must be near the edges for it to be a border, if it touches one. */
 private const val BORDER_LIKE = 0.9f
 
-/** How much of a page its ink covers at most for it to be blank. */
-private const val BLANK = 0.0002f
+/** How much of a page its marks cover at most for it to be blank: a page number's worth. */
+private const val BLANK = 0.0001f
+
+/** How much of a page its specks cover at most for it to be blank: dust, not tiny print. */
+private const val DUST = 0.001f
 
 /** How far from either side a gutter can be, as a share of the page's width. */
 private const val GUTTER_FROM = 0.38f

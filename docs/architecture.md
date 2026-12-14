@@ -1471,21 +1471,30 @@ language data from its repository on GitHub when the user asks for a language, a
     is counted along lines at each slope from -6° to 6°, coarsely then finely, and the slope whose
     counts change most sharply from line to line wins. A page without clear lines, as a picture
     is, isn't turned (`Skew`).
-  - *Crop borders and margins*: the box the page's marks fill, from its dark blobs, found by
-    connected-component labelling (`Blobs`), leaving out specks and the scanner's borders, which
-    touch an edge and lie almost all within 8% of the edges. A margin of 2% of the page is left
-    round it, and a page with little on it keeps at least half its width and height.
+  - *Crop borders and margins*: the box the page's marks fill, found on the page levelled from its
+    dark blobs, by connected-component labelling (`Blobs`), leaving out dust, marks no more than
+    1.2 mm across, and the scanner's borders, which touch an edge and lie almost all within 8% of
+    the edges, or as much further as levelling the page slopes them. A margin of 2% of the page is
+    left round it, each side's stopping short of a border, and a page with little on it keeps at
+    least half its width and height. On a page drawn again, what's left of a border inside the box,
+    as where one runs into a corner once the page is levelled, is painted over with paper.
   - *Whiten the paper*: flat-field correction (`Paper`). The paper's level in each cell of a grid
     about 32 cells across is as light as nine in ten of its pixels; cells that are mostly ink, as a
     photo's are, take their neighbours'; and each pixel is divided by the paper under it, then the
     levels stretched so the paper is white. It takes out yellowed paper, a spine's shadow and uneven
     light, and on a colour page, plane by plane, the paper's tint; a page whose only colour was its
-    paper's is then kept grey, in a third of the memory.
+    paper's is then kept grey, in a third of the memory. A page most of whose cells are darker
+    than 140 isn't whitened: it's a dark page, a photo or a night scene, which dividing by its own
+    levels would make white.
   - *Sharpen the text*: unsharp masking, and specks taken out: dark blobs no more than 2 pixels
     across at 300 dpi, with paper all round, painted over with it (`despeckle`).
   - *Black and white*: whitened, then Otsu's threshold.
-  - *Leave out blank pages*: a page whose ink covers less than 0.02% of it, as a page number alone
-    does.
+  - *Leave out blank pages*: judged on the page as it looks, levelled, not whitened, as whitening
+    a dark page or a pale wash makes it white. A blank page is light, its middle level 140 or more,
+    and darker than its paper, below 215 or 25 levels below paper that isn't white, so pencil
+    counts, only in the scanner's borders, outside the box the crop keeps, in marks covering less
+    than 0.01% of it, as a page number alone does, and in specks no more than 1.2 mm across
+    covering less than 0.1% of it, as dust does.
   - *Split two-page scans*: a page more than 1.15 times as wide as it's tall splits at the clearest
     column near its middle, or at the middle where ink runs across, as a drawing over two pages
     does. Each half is straightened and cropped on its own, and they go right to left in a book

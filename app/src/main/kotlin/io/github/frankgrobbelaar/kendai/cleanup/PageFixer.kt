@@ -1,8 +1,10 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.tan
 
 /** A box in shares of a picture's width and height, from its top left corner. */
 data class Share(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -38,7 +40,8 @@ data class Share(val left: Float, val top: Float, val right: Float, val bottom: 
 /**
  * A part of a page, as looking at it found: which [half] of a two-page scan it is, if any; the
  * [part] of the page it is; the [skew] that levels it, in degrees; the box to [keep] once it's
- * levelled; and whether it's [blank].
+ * levelled; whether it's [blank]; and where the scanner's dark [borders] are on the part levelled,
+ * to paint over with paper, if they're cropped.
  */
 internal data class PiecePlan(
     val half: Half?,
@@ -46,6 +49,7 @@ internal data class PiecePlan(
     val skew: Float,
     val keep: Share,
     val blank: Boolean,
+    val borders: Mask? = null,
 )
 
 /** A cleaned page's [picture], as it's saved. */
@@ -74,67 +78,138 @@ internal class PreviewedPage(
 /** What the [fixes] make of a page's picture. */
 internal class PageFixer(private val fixes: Fixes) {
     /**
-     * The parts [page] becomes, as looking at a small copy of it finds them: one, or a two-page
-     * scan's halves, right to left if the book is read [rightToLeft].
+     * The parts [page], drawn at [dpi], becomes, as looking at a small copy of it finds them: one,
+     * or a two-page scan's halves, right to left if the book is read [rightToLeft].
      */
-    fun look(page: Picture, rightToLeft: Boolean): List<PiecePlan> {
+    fun look(page: Picture, dpi: Float, rightToLeft: Boolean): List<PiecePlan> {
         if (minOf(page.width, page.height) < SMALLEST) {
             return listOf(PiecePlan(null, Share.Whole, 0f, Share.Whole, blank = false))
         }
         val factor = ceil(maxOf(page.width, page.height) / LOOK_SIDE.toFloat()).toInt()
-        // A copy, as it's whitened in place.
-        val small = page.luminance().shrunk(factor).let { if (it in page.planes) it.copy() else it }
-        Paper.whiten(Picture(listOf(small)))
-        val ink = inkOf(small)
+        // The copy as it looks, and one whitened in place, which takes out shadows and stains.
+        val light = page.luminance().shrunk(factor)
+        val white = light.copy().also { Paper.whiten(Picture(listOf(it))) }
+        val ink = inkOf(white)
         val parts =
-            if (fixes.split && small.width > small.height * WIDE) {
-                val gutter = Blobs.gutterOf(small, ink) / small.width.toFloat()
+            if (fixes.split && white.width > white.height * WIDE) {
+                val gutter = Blobs.gutterOf(white, ink) / white.width.toFloat()
                 val left = Half.Left to Share(0f, 0f, gutter, 1f)
                 val right = Half.Right to Share(gutter, 0f, 1f, 1f)
                 if (rightToLeft) listOf(right, left) else listOf(left, right)
             } else {
                 listOf(null to Share.Whole)
             }
-        return parts.map { (half, part) -> lookAt(small, part, half, ink) }
-    }
-
-    /** The [part] of [small], a whitened copy of a page, darker than [ink] where there's ink. */
-    private fun lookAt(small: Plane, part: Share, half: Half?, ink: Int): PiecePlan {
-        val box = part.of(small.width, small.height)
-        var plane = small.cropped(box.left, box.top, box.right, box.bottom)
-        val skew = if (fixes.straighten) Skew.of(plane, ink) else 0f
-        if (skew != 0f) plane = plane.levelled(skew, WHITE)
-        val blank = Blobs.blank(Blobs.of(plane, ink), plane.width, plane.height, SPECK)
-        val keep = if (fixes.crop) keepOf(plane) else Share.Whole
-        return PiecePlan(half, part, skew, keep, blank)
+        val small = Small(light, white, ink, dpi / factor)
+        return parts.map { (half, part) -> small.lookAt(part, half) }
     }
 
     /**
-     * The box of [plane], a whitened copy of a page, its content fills, with a margin round it: any
-     * mark lighter than paper counts, so a pale drawing isn't cut, and a page with little on it
-     * keeps half its width and height, so it isn't blown up.
+     * A small copy of a page, as it looks, [light], and [white], whitened, darker than [ink] where
+     * there's ink, as if drawn at [dpi].
      */
-    private fun keepOf(plane: Plane): Share {
-        val content =
-            Blobs.contentOf(Blobs.of(plane, CONTENT), plane.width, plane.height, SPECK)
-                ?: return Share.Whole
-        val margin = (minOf(plane.width, plane.height) * MARGIN).roundToInt().coerceAtLeast(2)
-        fun span(from: Int, to: Int, size: Int): Pair<Float, Float> {
-            val least = (size * LEAST_KEPT).roundToInt()
-            var start = from - margin
-            var end = to + margin
-            if (end - start < least) {
-                val middle = (from + to) / 2
-                start = middle - least / 2
-                end = start + least
-            }
-            val shift = maxOf(0, -start) - maxOf(0, end - size)
-            return (start + shift).coerceIn(0, size) / size.toFloat() to
-                (end + shift).coerceIn(0, size) / size.toFloat()
+    private inner class Small(val light: Plane, val white: Plane, val ink: Int, val dpi: Float) {
+        /** How many pixels across a speck of dust is at most, at most a millimetre or so. */
+        private val speck = (SPECK_MM * dpi / MM_PER_INCH).roundToInt().coerceAtLeast(LEAST_SPECK)
+
+        /** The [part] of the page, which is its [half] or the whole of it, as it will be kept. */
+        fun lookAt(part: Share, half: Half?): PiecePlan {
+            val box = part.of(white.width, white.height)
+            val skew =
+                if (fixes.straighten) {
+                    Skew.of(white.cropped(box.left, box.top, box.right, box.bottom), ink)
+                } else {
+                    0f
+                }
+            // The part level, as it will be, so its borders are found as they'll be cropped.
+            val whitened = white.levelled(skew, WHITE, box)
+            val slope = abs(tan(Math.toRadians(skew.toDouble())))
+            // A border along a side runs into the page as far again as levelling slopes it.
+            val bandX = Blobs.edgeBand(whitened.width) + (whitened.height * slope).roundToInt()
+            val bandY = Blobs.edgeBand(whitened.height) + (whitened.width * slope).roundToInt()
+            val marks = Blobs.labelled(whitened, CONTENT, bandX, bandY)
+            val borders = marks.maskOf { it.border }
+            val keep = keepOf(marks, borders)
+            val plain = light.levelled(skew, percentile(light.histogram(box), PAPER), box)
+            return PiecePlan(
+                half = half,
+                part = part,
+                skew = skew,
+                keep = if (fixes.crop) keep else Share.Whole,
+                blank = blank(plain, keep, bandX, bandY),
+                borders = if (fixes.crop && !borders.empty) borders.grown() else null,
+            )
         }
-        val (left, right) = span(content.left, content.right, plane.width)
-        val (top, bottom) = span(content.top, content.bottom, plane.height)
-        return Share(left, top, right, bottom)
+
+        /**
+         * The box the page's content fills, from its [marks] on a whitened copy, with a margin
+         * round it that stops short of its [borders]: any mark lighter than paper counts, so a pale
+         * drawing isn't cut, but not specks; and a page with little on it keeps half its width and
+         * height, so it isn't blown up.
+         */
+        private fun keepOf(marks: Labelling, borders: Mask): Share {
+            val width = marks.width
+            val height = marks.height
+            val content = Blobs.contentOf(marks.blobs, width, height, speck) ?: return Share.Whole
+            val margin = (minOf(width, height) * MARGIN).roundToInt().coerceAtLeast(2)
+            val box = marginRound(content, margin, borders)
+            val (left, right) = span(box.left, box.right, width)
+            val (top, bottom) = span(box.top, box.bottom, height)
+            return Share(left, top, right, bottom)
+        }
+
+        /**
+         * [content] with [margin] pixels round it, each side's stopping short of [borders], so no
+         * sliver of a scanner's dark edge is kept.
+         */
+        private fun marginRound(content: PixelBox, margin: Int, borders: Mask): PixelBox {
+            fun clearRow(y: Int) = !borders.anyInRow(y, content.left, content.right)
+            val top = reach(content.top, -1, margin, borders.height, ::clearRow)
+            val bottom = reach(content.bottom - 1, 1, margin, borders.height, ::clearRow) + 1
+            fun clearColumn(x: Int) = !borders.anyInColumn(x, top, bottom)
+            val left = reach(content.left, -1, margin, borders.width, ::clearColumn)
+            val right = reach(content.right - 1, 1, margin, borders.width, ::clearColumn) + 1
+            return PixelBox(left, top, right, bottom)
+        }
+
+        /**
+         * From the line at [edge], the furthest of up to [margin] steps of [step] that stay within
+         * the [size] lines and land each time on a line [clear] says is clear.
+         */
+        private fun reach(
+            edge: Int,
+            step: Int,
+            margin: Int,
+            size: Int,
+            clear: (Int) -> Boolean,
+        ): Int {
+            var at = edge
+            repeat(margin) {
+                val next = at + step
+                if (next !in 0 until size || !clear(next)) return at
+                at = next
+            }
+            return at
+        }
+
+        /**
+         * Whether [plain], the part as it looks, level, is blank: it's light, as paper is, and it's
+         * darker than its paper, even a little, as pencil is, only in specks, borders, or outside
+         * the box it [keeps], which the crop would cut away. It's judged as it looks, not whitened,
+         * as whitening a dark page or a pale wash makes it white.
+         */
+        private fun blank(plain: Plane, keeps: Share, bandX: Int, bandY: Int): Boolean {
+            val paper = percentile(plain.histogram(), HALF)
+            if (paper < DARK_PAPER) return false
+            val box = keeps.of(plain.width, plain.height)
+            val marks =
+                Blobs.of(plain, minOf(CONTENT, paper - CONTRAST), bandX, bandY).filter {
+                    it.right >= box.left &&
+                        it.left < box.right &&
+                        it.bottom >= box.top &&
+                        it.top < box.bottom
+                }
+            return Blobs.blank(marks, plain.width, plain.height, speck)
+        }
     }
 
     /** [plan]'s part of [page], drawn at [dpi], cut to what it keeps, level, and fixed. */
@@ -145,7 +220,7 @@ internal class PageFixer(private val fixes: Fixes) {
      * by the boxes kept rather than cut, so the page lines up with itself before.
      */
     fun preview(page: Picture, dpi: Float, rightToLeft: Boolean): PreviewedPage {
-        val plans = look(page, rightToLeft).sortedBy { it.part.left }
+        val plans = look(page, dpi, rightToLeft).sortedBy { it.part.left }
         val drawn = plans.map { toned(cut(page, it.copy(keep = Share.Whole)), dpi).picture }
         return PreviewedPage(
             after = if (drawn.size == 1) drawn[0] else sideBySide(drawn),
@@ -162,7 +237,7 @@ internal class PageFixer(private val fixes: Fixes) {
     private fun cut(page: Picture, plan: PiecePlan): Picture {
         val part = plan.part.of(page.width, page.height)
         val keep = plan.keep.of(part.width, part.height)
-        return page.map { plane ->
+        val piece = page.map { plane ->
             if (plan.skew == 0f) {
                 plane.cropped(
                     part.left + keep.left,
@@ -173,6 +248,32 @@ internal class PageFixer(private val fixes: Fixes) {
             } else {
                 // The corners turned in are paper, which whitening makes white.
                 plane.levelled(plan.skew, percentile(plane.histogram(part), PAPER), part, keep)
+            }
+        }
+        plan.borders?.let { paintOver(piece, it, part, keep) }
+        return piece
+    }
+
+    /**
+     * Paints [borders], found on a small copy of a part [part] big, with paper on [piece], cut from
+     * the part at [keep]: what the crop leaves of a scanner's dark edges, as where one runs into a
+     * corner once the page is levelled.
+     */
+    private fun paintOver(piece: Picture, borders: Mask, part: PixelBox, keep: PixelBox) {
+        val across = borders.width.toFloat() / part.width
+        val down = borders.height.toFloat() / part.height
+        val columns =
+            IntArray(piece.width) { x ->
+                ((keep.left + x + HALF) * across).toInt().coerceIn(0, borders.width - 1)
+            }
+        for (plane in piece.planes) {
+            val paper = percentile(plane.histogram(), PAPER).toByte()
+            for (y in 0 until piece.height) {
+                val row = ((keep.top + y + HALF) * down).toInt().coerceIn(0, borders.height - 1)
+                if (!borders.anyInRow(row, 0, borders.width)) continue
+                for (x in 0 until piece.width) {
+                    if (borders[columns[x], row]) plane.levels[y * piece.width + x] = paper
+                }
             }
         }
     }
@@ -209,6 +310,23 @@ internal class PageFixer(private val fixes: Fixes) {
     private fun whitened(picture: Picture): Picture {
         Paper.whiten(picture)
         return picture.plain()
+    }
+
+    /**
+     * [start] to [end] of a side [size] pixels long, as shares of it: at least [LEAST_KEPT] of it,
+     * round their middle, and within it.
+     */
+    private fun span(start: Int, end: Int, size: Int): Pair<Float, Float> {
+        val least = (size * LEAST_KEPT).roundToInt()
+        var from = start
+        var to = end
+        if (to - from < least) {
+            from = (start + end) / 2 - least / 2
+            to = from + least
+        }
+        val shift = maxOf(0, -from) - maxOf(0, to - size)
+        return (from + shift).coerceIn(0, size) / size.toFloat() to
+            (to + shift).coerceIn(0, size) / size.toFloat()
     }
 
     /** The level below which [plane] has ink: Otsu's, kept to where ink can be on paper. */
@@ -248,11 +366,20 @@ internal class PageFixer(private val fixes: Fixes) {
         /** How much wider than tall a page is, at least, to be a two-page scan. */
         const val WIDE = 1.15f
 
-        /** How many pixels of a small copy a blob has, at least, not to be a speck. */
-        const val SPECK = 5
+        /**
+         * How many millimetres across a speck of dust is at most: a full stop is less, and a letter
+         * more, even in small print.
+         */
+        const val SPECK_MM = 1.2f
+        const val MM_PER_INCH = 25.4f
+        const val LEAST_SPECK = 2
 
-        /** On a whitened page, anything darker than this is a mark, if only a pale one. */
+        /** On white paper, anything darker than this is a mark, if only a pale one. */
         const val CONTENT = 215
+
+        /** How much darker than its paper a mark is, at least, on paper darker than white. */
+        const val CONTRAST = 25
+        const val HALF = 0.5f
 
         /** The margin left round the content, as a share of the page's shorter side. */
         const val MARGIN = 0.02f

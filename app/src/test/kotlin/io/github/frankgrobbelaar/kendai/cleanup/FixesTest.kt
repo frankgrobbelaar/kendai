@@ -91,7 +91,7 @@ class FixesTest {
         Pages.fill(page, 0, 0, 25, 800, 10)
         page[300, 20] = 0
         val content =
-            Blobs.contentOf(Blobs.of(page, darkerThan = 128), page.width, page.height, smallest = 5)
+            Blobs.contentOf(Blobs.of(page, darkerThan = 128), page.width, page.height, speck = 5)
         assertNotNull(content)
         assertEquals(100, content!!.left)
         assertEquals(100, content.top)
@@ -101,11 +101,36 @@ class FixesTest {
     @Test
     fun `a page with nothing but a page number on it is blank, one with a line isn't`() {
         val numbered = Pages.blank()
-        Pages.fill(numbered, 290, 760, 296, 768, 30)
-        assertTrue(Blobs.blank(Blobs.of(numbered, 128), 600, 800, smallest = 5))
+        Pages.fill(numbered, 290, 760, 294, 768, 30)
+        assertTrue(Blobs.blank(Blobs.of(numbered, 128), 600, 800, speck = 3))
         val line = Pages.blank()
         Pages.fill(line, 100, 400, 500, 412, 30)
-        assertFalse(Blobs.blank(Blobs.of(line, 128), 600, 800, smallest = 5))
+        assertFalse(Blobs.blank(Blobs.of(line, 128), 600, 800, speck = 3))
+    }
+
+    @Test
+    fun `dust doesn't keep a page from being blank, but a page of tiny print isn't`() {
+        val dusty = Pages.blank()
+        for (i in 0 until 40) Pages.fill(
+            dusty,
+            50 + i * 12,
+            100 + i * 15,
+            52 + i * 12,
+            102 + i * 15,
+            0,
+        )
+        assertTrue(Blobs.blank(Blobs.of(dusty, 128), 600, 800, speck = 3))
+        // Print so small its letters are each the size of a speck still covers too much to be dust.
+        val tiny = Pages.blank()
+        for (y in 100 until 700 step 8) for (x in 100 until 500 step 4) Pages.fill(
+            tiny,
+            x,
+            y,
+            x + 2,
+            y + 3,
+            0,
+        )
+        assertFalse(Blobs.blank(Blobs.of(tiny, 128), 600, 800, speck = 3))
     }
 
     @Test
@@ -162,8 +187,31 @@ class FixesTest {
     }
 
     @Test
-    fun `blank pages and nothing dark are told apart from content`() {
-        assertNull(Blobs.contentOf(emptyList(), 10, 10, smallest = 1))
+    fun `a page with nothing dark has no content and is blank, and a word is content`() {
+        val empty = Blobs.of(Pages.blank(), darkerThan = 128)
+        assertTrue(empty.isEmpty())
+        assertNull(Blobs.contentOf(empty, 600, 800, speck = 3))
+        assertTrue(Blobs.blank(empty, 600, 800, speck = 3))
+        val worded = Pages.blank()
+        Pages.fill(worded, 200, 300, 260, 312, 30)
+        val word = Blobs.of(worded, darkerThan = 128)
+        assertEquals(PixelBox(200, 300, 260, 312), Blobs.contentOf(word, 600, 800, speck = 3))
+        assertFalse(Blobs.blank(word, 600, 800, speck = 3))
+    }
+
+    @Test
+    fun `a labelling marks the pixels of the blobs chosen, and a mask grows by a pixel`() {
+        val page = Pages.blank()
+        Pages.fill(page, 0, 0, 600, 20, 10)
+        Pages.fill(page, 200, 300, 260, 312, 30)
+        val borders = Blobs.labelled(page, darkerThan = 128).maskOf { it.border }
+        assertTrue(borders[300, 10])
+        assertFalse(borders[230, 305])
+        assertTrue(borders.anyInRow(19, 0, 600))
+        assertFalse(borders.anyInRow(20, 0, 600))
+        assertTrue(borders.grown().anyInRow(20, 0, 600))
+        assertTrue(borders.anyInColumn(5, 0, 20))
+        assertFalse(borders.anyInColumn(5, 20, 800))
     }
 
     private fun Blob.box() = PixelBox(left, top, right + 1, bottom + 1)
