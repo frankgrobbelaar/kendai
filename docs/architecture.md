@@ -966,19 +966,27 @@ second `FetchedBooks`), until the user frees its room.
   state, so it outlives a turn of the screen or kendai being closed behind its back. It's worked
   out only while it's open, off the main thread, from the books Home and the groups have and every
   book's authors: `SearchIndex` keeps each book's title, series, the author its line shows and
-  every author it names, in the library's order of titles, made again only as they change. Each is
-  kept as it's searched (`searchKeyOf`): in small letters, in Unicode's compatibility decomposition
-  without its combining accents (U+0300 to U+036F, so kana keep their marks), its spaces tidied,
-  as the words typed are, so "soseki" finds "Sōseki". A book is found when every word typed is
-  somewhere among them, any part of a word, once the typing has paused for 300 ms; at once for
-  words cleared, and for those it opens with. The library's queries leave hidden books out, so it
-  never finds one. While it's open, what it found is the books shown (`LibraryUiState.books`):
+  every author it names, in the library's order of titles, made again whenever anything Home and
+  the groups are worked out from changes (the books, the groups or the servers), or the authors
+  do, once for a burst of changes (`conflate`). Each is kept as it's searched (`searchKeyOf`), as
+  the words typed are: in Unicode's compatibility decomposition, so "№" is "No", then in small
+  letters, a final "ς" as "σ", without its combining accents (U+0300 to U+036F, so kana keep their
+  marks) or apostrophes, typed or printed, its other punctuation as spaces and its spaces tidied,
+  so "soseki" finds "Sōseki", "ender's" "Ender’s" and "doyle, arthur" Arthur Conan Doyle. A book
+  is found when every word typed is somewhere among them, any part of a word, once the typing has
+  paused for 300 ms; at once for words cleared, and for those it opens with. The field takes 100
+  characters at most, which the saved state keeps twice, the view model's and the field's. The
+  library's queries leave hidden books out, so it never finds one. While it's open, what it found is the books shown (`LibraryUiState.books`):
   long presses choose among them, Select all chooses them all, the actions sheet acts on them, never
   taking them out of a group open under it, and Back stops choosing, then closes it, back on the
   view under it, which keeps where it was scrolled to, as the views' saved state is kept above
-  them (`Shelves`). Showing another view closes it too. A line under its bar says how many match,
+  them (`Shelves`). Showing another view closes it too, and it isn't shown while the library
+  can't show books, without All files access or folders. A line under its bar says how many match,
   or shows the empty state for nothing typed or nothing found, one polite live region for them
-  all, so TalkBack hears each change after what's typed, as it doesn't hear a region come.
+  all, so TalkBack hears each change after what's typed, as it doesn't hear a region come: how
+  many match alone, and that none do without the words, so it isn't said again for each word.
+  The keyboard comes up with the field while it's empty, and again as the screen turns if it was
+  up; Back from a book shows what was found, without it.
 - **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
   the library knows its folders and files (a device path, or `server:<id>/path`), hides every file
   in it at any depth, matched on the path and a slash, so `Comics 2` isn't in `Comics`. The

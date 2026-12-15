@@ -74,6 +74,7 @@
     <string name="library_search_start_title">Search your library</string>
     <string name="library_search_start_body">Type part of a title, an author or a series. Accents and capitals don\'t matter.</string>
     <string name="library_search_none_title">No books match “%s”</string>
+    <string name="library_search_none">No books match</string>
     <string name="library_search_none_body">Try part of a title, an author or a series. Hidden books aren\'t searched.</string>
     <string name="library_search_named">“%s”</string>
     <string name="library_recent">Recently added</string>

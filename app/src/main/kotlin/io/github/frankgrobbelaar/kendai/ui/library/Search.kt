@@ -55,7 +55,7 @@ internal class SearchIndex(
 
     /** The books with every one of [words] in their title, an author or their series, if any. */
     fun find(words: String): List<BookItem> {
-        val wanted = searchKeyOf(words).split(' ').filter { it.isNotEmpty() }
+        val wanted = searchKeyOf(words).split(' ').filter { it.isNotEmpty() }.distinct()
         if (wanted.isEmpty()) return emptyList()
         return keyed
             .filter { (_, keys) -> wanted.all { word -> keys.any { word in it } } }
@@ -64,14 +64,23 @@ internal class SearchIndex(
 }
 
 /**
- * What [text] is searched as: in small letters, without the accents letters are written with, its
- * spaces tidied, so "Sōseki" is found by "soseki" and "ÉMILE" by "émile". Kana keep their marks,
- * which make other sounds rather than accents.
+ * What [text] is searched as: its letters as plain as Unicode writes them, "№" as "No", in small
+ * letters, a final "ς" as "σ", without accents or apostrophes, other punctuation as spaces, and its
+ * spaces tidied. So "Sōseki" is found by "soseki", "ÉMILE" by "émile", "Ender’s" by "ender's" and
+ * "Doyle, Arthur" by "doyle arthur". Kana keep their marks, which make other sounds rather than
+ * accents.
  */
-internal fun searchKeyOf(text: String): String =
-    tidy(
-        ACCENTS.replace(Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFKD), "")
-    )
+internal fun searchKeyOf(text: String): String {
+    val plain = Normalizer.normalize(text, Normalizer.Form.NFKD).lowercase(Locale.ROOT)
+    val bare = APOSTROPHES.replace(ACCENTS.replace(plain.replace('ς', 'σ'), ""), "")
+    return tidy(PUNCTUATION.replace(bare, " "))
+}
 
 /** The marks Unicode writes accents with, once they're apart from their letters. */
 private val ACCENTS = Regex("[\\u0300-\\u036f]")
+
+/** Apostrophes as keyboards type them and as books print them, which part no words. */
+private val APOSTROPHES = Regex("""['\u2018\u2019\u02bc]""")
+
+/** The rest of Unicode's punctuation, which parts words as a space does. */
+private val PUNCTUATION = Regex("\\p{P}")

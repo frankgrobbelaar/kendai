@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -582,8 +583,10 @@ class LibraryViewModel(
                 if (!open) {
                     flowOf(null)
                 } else {
+                    // A look's burst of changes builds the index once, for the last of them.
                     val looking =
-                        combine(organised, library.authors) { organised, authors ->
+                        combine(organised, library.authors, ::Pair).conflate().map {
+                            (organised, authors) ->
                             organised.searchIndex(authors)
                         }
                     val asked =
@@ -698,8 +701,10 @@ class LibraryViewModel(
                 state.copy(categories = shown?.takeIf { it.view == state.view }?.shelf)
             }
             .combine(reach) { state, reach -> state.reaching(reach) }
-            // The search's books are chosen in its place.
-            .combine(searchShelf) { state, search -> state.copy(search = search) }
+            // The search's books are chosen in its place, while the library can show books.
+            .combine(searchShelf) { state, search ->
+                state.copy(search = search?.takeIf { state.access && state.hasFolders })
+            }
             .combine(groupsShown) { state, shown ->
                 state.copy(
                     pinned = shown.tree.pinned,

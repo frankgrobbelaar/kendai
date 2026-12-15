@@ -131,7 +131,7 @@ class SearchScreenTest {
         // How many match, said politely as it changes, between the field and the books.
         val count =
             compose
-                .onNodeWithContentDescription("2 books match. Sorted by title")
+                .onNodeWithContentDescription("2 books match")
                 .assert(polite)
                 .getUnclippedBoundsInRoot()
         val first =
@@ -181,7 +181,7 @@ class SearchScreenTest {
         state = searching("zebra")
         compose
             .onNodeWithContentDescription(
-                "No books match “zebra”. Try part of a title, an author or a series. " +
+                "No books match. Try part of a title, an author or a series. " +
                     "Hidden books aren't searched."
             )
             .assert(polite)

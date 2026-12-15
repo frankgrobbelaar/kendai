@@ -119,6 +119,27 @@ class SearchTest {
     }
 
     @Test
+    fun `apostrophes don't count, either way round, and other punctuation parts words`() {
+        val books = listOf(book("Ender’s Game", "Orson Scott Card"), book("Moby-Dick"))
+
+        assertEquals(listOf("Ender’s Game"), find("ender's", books))
+        assertEquals(listOf("Ender’s Game"), find("ENDERS", books))
+        assertEquals(listOf("Moby-Dick"), find("moby dick", books))
+        assertEquals(
+            listOf("The Adventures of Sherlock Holmes", "The Hound of the Baskervilles"),
+            find("Doyle, Arthur"),
+        )
+    }
+
+    @Test
+    fun `letters are found however Unicode writes them`() {
+        val books = listOf(book("Symphony № 5"), book("ΟΔΥΣΣΕΥΣ"))
+
+        assertEquals(listOf("Symphony № 5"), find("no 5", books))
+        assertEquals(listOf("ΟΔΥΣΣΕΥΣ"), find("οδυσσευσ", books))
+    }
+
+    @Test
     fun `kana keep their marks, which aren't accents`() {
         val books = listOf(book("ガイド"), book("カイト"))
 

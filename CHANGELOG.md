@@ -8,8 +8,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 Organise: search.
 
 - Search, in the library's bar, finds books as you type, by any part of their titles, any of their
-  authors or their series, accents and capitals aside, every word you type somewhere in a book's
-  details. Hidden books never show.
+  authors or their series, accents, capitals and punctuation aside, every word you type somewhere
+  in a book's details. Hidden books never show.
 - It says how many books match, listed by title, each opened with a tap. They're chosen, marked,
   starred, hidden and put in groups as in any list, and Select all chooses them all. Back goes back
   to where you were.

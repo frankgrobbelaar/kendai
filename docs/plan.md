@@ -451,7 +451,13 @@ Organise comes in slices, each released on its own:
     board draws them. Its rows have no More, as A book row's More button, below, says.
   - It finds any part of a word, each word typed anywhere among a book's title, authors and
     series, as the spec doesn't say how. Letters Unicode doesn't write as accented, such as "ø",
-    "ł" and "ß", are found only by themselves. Polish.
+    "ł", "đ" and "ß", are found only by themselves. Polish.
+  - **SearchIndex speed,** polish: cache each book's `BookItem` as the index is built, instead of
+    calling `itemOf` for each match at each search; work out `NaturalOrder`'s sort keys once, as
+    its regex split runs on every compare; and pass `selected` to `FoundBooks` instead of the
+    whole state, so the rows don't all recompose for each search.
+  - **Keyboard insets,** polish: read `WindowInsets.ime` as the search is laid out, instead of in
+    composition, which recomposes it at each step of the keyboard's motion.
 - **Reading on after a book is laid out again:** the first place a reader saves after a book opens
   never counts as reading on, but a book laid out again while it's open can land a page away and
   count, ending a status marked by hand: a reflowed book turned the other way up or given another

@@ -1,10 +1,12 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,8 +23,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,11 +34,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -85,8 +92,7 @@ internal fun SearchBar(
     val text = rememberTextFieldState(typed)
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    // Back from a book to what was found shows the books, until the field is touched or cleared.
-    var keyboardOnFocus by remember { mutableStateOf(typed.isEmpty()) }
+    var keyboardOnFocus by rememberKeyboardOnFocus(typed)
     val type by rememberUpdatedState(onType)
     LaunchedEffect(text) { snapshotFlow { text.text.toString() }.collect { type(it) } }
     LaunchedEffect(focus) { focus.requestFocus() }
@@ -101,6 +107,8 @@ internal fun SearchBar(
         }
         BasicTextField(
             state = text,
+            // Words enough for any search, and few enough to keep in the saved state.
+            inputTransformation = InputTransformation.maxLengthTrim(MOST_TYPED),
             lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions =
                 KeyboardOptions(
@@ -136,6 +144,30 @@ internal fun SearchBar(
         )
     }
 }
+
+/**
+ * Whether the keyboard comes up with the search's field: while it's empty, and again as the screen
+ * turns if it was up. Back from a book to what was found shows the books, until the field is
+ * touched or cleared, so only a turn keeps whether the keyboard was up.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun rememberKeyboardOnFocus(typed: String): MutableState<Boolean> {
+    val activity = LocalActivity.current
+    val keyboardUp by rememberUpdatedState(WindowInsets.isImeVisible)
+    return rememberSaveable(
+        stateSaver =
+            Saver<Boolean, Boolean>(
+                save = { keyboardUp && activity?.isChangingConfigurations == true },
+                restore = { it },
+            )
+    ) {
+        mutableStateOf(typed.isEmpty())
+    }
+}
+
+/** The most characters the search's field takes. */
+private const val MOST_TYPED = 100
 
 /** Clears what's typed in the search's field. */
 @Composable
@@ -248,7 +280,10 @@ private enum class Showing(val fills: Boolean) {
     Finding(fills = false),
 }
 
-/** What TalkBack says of what [search] shows: its [showing] as the screen says it. */
+/**
+ * What TalkBack says of what [search] shows: its [showing] as the screen says it, but how many
+ * match alone, and that none do without the words, so a change says only what changed.
+ */
 @Composable
 private fun saidOf(showing: Showing, search: SearchShelf): String =
     when (showing) {
@@ -256,11 +291,12 @@ private fun saidOf(showing: Showing, search: SearchShelf): String =
             stringResource(R.string.library_search_start_title) +
                 ". " +
                 stringResource(R.string.library_search_start_body)
+        // Said once as nothing matches, not again for each word typed after.
         Showing.None ->
-            stringResource(R.string.library_search_none_title, search.words.orEmpty()) +
+            stringResource(R.string.library_search_none) +
                 ". " +
                 stringResource(R.string.library_search_none_body)
-        Showing.Books -> matchesOf(search) + ". " + stringResource(R.string.library_search_sorted)
+        Showing.Books -> matchesOf(search)
         Showing.Finding -> ""
     }
 
