@@ -38,6 +38,7 @@ import io.github.frankgrobbelaar.kendai.ui.library.OfflineChoice
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -321,8 +322,17 @@ class LibraryViewModelTest {
         yield()
 
         nasFiles.reachable = true
-        library.lookSoon(setOf("nas")).await()
+        // NAS answers once the screen shows the look under way, so that's among the states seen,
+        // however quick the look; each yield lets the collector take the state just shown.
+        val answer = CompletableDeferred<Unit>()
+        nasFiles.holding = answer
+        val look = library.lookSoon(setOf("nas"))
+        screen.state.first { it.finding != null }
+        yield()
+        answer.complete(Unit)
+        look.await()
         screen.state.first { it.finding == null && it.lookFailed == null }
+        yield()
 
         val done = seen.dropWhile { it.finding == null }.filter { it.finding == null }
         assertTrue(done.isNotEmpty())

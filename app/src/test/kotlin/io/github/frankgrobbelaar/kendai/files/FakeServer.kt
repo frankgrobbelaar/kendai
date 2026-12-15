@@ -4,6 +4,7 @@ import java.util.Queue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 
 /** A server's files for tests, held in memory: folders, and files with their bytes. */
 class FakeServer(private val host: String = "nas") : FileSystem {
@@ -12,6 +13,9 @@ class FakeServer(private val host: String = "nas") : FileSystem {
 
     /** Whether it answers; one that doesn't is out of reach. */
     @Volatile var reachable = true
+
+    /** What listing waits for before it answers, as a slow server keeps a look going. */
+    @Volatile var holding: CompletableDeferred<Unit>? = null
 
     /**
      * Whether it opens files: one that lists its folders but won't open them dropped in between.
@@ -112,6 +116,7 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     }
 
     override suspend fun list(path: String): List<Entry> {
+        holding?.await()
         listed += path
         bug?.let { throw it }
         if (path == stopsAnsweringAt) reachable = false
