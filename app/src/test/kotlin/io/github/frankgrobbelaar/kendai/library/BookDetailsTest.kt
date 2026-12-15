@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.library
 
 import io.github.frankgrobbelaar.kendai.books.pdfTitleOf
+import io.github.frankgrobbelaar.kendai.files.FileSource
 import java.io.File
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -45,10 +46,98 @@ class BookDetailsTest {
         val found = BookDetails.read(Samples.fb2(file("valley.fb2")), BookFormat.Fb2)
 
         assertEquals(
-            Details("The Valley of Fear", "Arthur Conan Doyle", "Sherlock Holmes", 4.0, "4"),
+            Details(
+                "The Valley of Fear",
+                "Arthur Conan Doyle",
+                "Sherlock Holmes",
+                4.0,
+                "4",
+                authors = listOf(Author("Arthur Conan Doyle", sortName = "Doyle, Arthur Conan")),
+            ),
             found.details,
         )
         assertArrayEquals(Samples.PNG, found.cover)
+    }
+
+    @Test
+    fun `an EPUB names every author once, with the names it gives to sort them by`() {
+        val creators =
+            """<dc:creator opf:file-as="Doyle, Arthur Conan">Arthur Conan Doyle</dc:creator>
+            <dc:creator id="bell">Joseph  Bell </dc:creator>
+            <meta refines="#bell" property="file-as">Bell, Joseph</meta>
+            <dc:creator>ARTHUR CONAN   doyle</dc:creator>
+            <dc:creator> </dc:creator>"""
+        val epub = Samples.epub(file("study.epub"), creators = creators)
+
+        val details = BookDetails.read(epub, BookFormat.Epub).details
+
+        // The first stays the author the library shows, as it was.
+        assertEquals("Arthur Conan Doyle", details.author)
+        assertEquals(
+            listOf(
+                Author("Arthur Conan Doyle", "Doyle, Arthur Conan"),
+                Author("Joseph Bell", "Bell, Joseph"),
+            ),
+            details.authors,
+        )
+    }
+
+    @Test
+    fun `an FB2 names every author, sorted by their last names where they have them`() {
+        val authors =
+            "<author><first-name>Arkady</first-name><last-name>Strugatsky</last-name></author>" +
+                "<author><first-name>Boris</first-name><last-name>Strugatsky</last-name></author>" +
+                "<author><first-name>Homer</first-name></author>" +
+                "<author><nickname>anon</nickname></author>"
+        val fb2 = Samples.fb2(file("picnic.fb2"), title = "Roadside Picnic", authors = authors)
+
+        val details = BookDetails.read(fb2, BookFormat.Fb2).details
+
+        assertEquals("Arkady Strugatsky", details.author)
+        assertEquals(
+            listOf(
+                Author("Arkady Strugatsky", "Strugatsky, Arkady"),
+                Author("Boris Strugatsky", "Strugatsky, Boris"),
+                Author("Homer"),
+            ),
+            details.authors,
+        )
+    }
+
+    @Test
+    fun `a comic's writers are parted by commas, and its number is kept as it writes it`() {
+        val cbz =
+            Samples.cbz(file("saga.cbz"), writer = "Brian K. Vaughan, Fiona Staples", number = "1A")
+
+        val details = BookDetails.read(cbz, BookFormat.Cbz).details
+
+        assertEquals("Brian K. Vaughan, Fiona Staples", details.author)
+        assertEquals(listOf(Author("Brian K. Vaughan"), Author("Fiona Staples")), details.authors)
+        assertEquals(null to "1A", details.seriesIndex to details.seriesNumber)
+    }
+
+    @Test
+    fun `a PDF's authors are parted by semicolons, as its commas can part a surname`() {
+        assertEquals(
+            listOf(Author("Doyle, Arthur Conan"), Author("Joseph Bell")),
+            authorsIn(" Doyle, Arthur Conan ;Joseph Bell; ;joseph bell", PDF_AUTHORS),
+        )
+        // Any other book's one author is the whole line.
+        assertEquals(listOf(Author("Smith; Jones")), authorsIn("Smith; Jones"))
+        assertEquals(emptyList<Author>(), authorsIn("  "))
+    }
+
+    @Test
+    fun `a book read again gives its details alone, or nothing where it can't be read`() {
+        val epub = Samples.epub(file("moby.epub"))
+        val broken = Samples.text(file("Broken.epub"), "this is not a zip")
+
+        val again = FileSource(epub).use { BookDetails.readAgain(it, epub.name, BookFormat.Epub) }
+        val none =
+            FileSource(broken).use { BookDetails.readAgain(it, broken.name, BookFormat.Epub) }
+
+        assertEquals(BookDetails.read(epub, BookFormat.Epub).details, again)
+        assertNull(none)
     }
 
     @Test
@@ -160,7 +249,15 @@ class BookDetailsTest {
         for (name in listOf("Tale.mobi", "Locked.azw")) {
             val found = BookDetails.read(file(name), checkNotNull(BookFormat.of(name)))
 
-            assertEquals(Details("A Tale of Two Cities", author = "Charles Dickens"), found.details)
+            // A record for each author.
+            assertEquals(
+                Details(
+                    "A Tale of Two Cities",
+                    author = "Charles Dickens",
+                    authors = listOf(Author("Charles Dickens"), Author("Hablot K. Browne")),
+                ),
+                found.details,
+            )
             assertArrayEquals(Samples.PNG, found.cover)
         }
         val two = BookDetails.read(file("Two.azw3"), BookFormat.Azw3)

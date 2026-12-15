@@ -48,7 +48,8 @@ class BookStatesTest {
         val library = database.library()
         library.changeFolders(gone = emptyList(), added = folders.map { FolderEntity(it, 1) })
         library.putBook(
-            BookEntity(title, title, "", "", null, BookFormat.Epub, BookKind.Book, 1, 1, false, "")
+            BookEntity(title, title, "", "", null, BookFormat.Epub, BookKind.Book, 1, 1, false, ""),
+            authors = emptyList(),
         )
         for (path in paths) library.putCopy(CopyEntity(path, title, parentOf(path), 1, 1))
     }

@@ -5,6 +5,7 @@ import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.common.PDMetadata
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
+import io.github.frankgrobbelaar.kendai.library.Author
 import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Details
@@ -127,7 +128,18 @@ class DetailsWritersTest {
         )
 
         val found = BookDetails.read(out, BookFormat.Fb2)
-        assertEquals(Details("The Hound", "A. C. Doyle", "Holmes", 5.0, "5"), found.details)
+        // Written as a first and a last name, it's sorted by the last.
+        assertEquals(
+            Details(
+                "The Hound",
+                "A. C. Doyle",
+                "Holmes",
+                5.0,
+                "5",
+                authors = listOf(Author("A. C. Doyle", sortName = "Doyle, A. C.")),
+            ),
+            found.details,
+        )
         assertArrayEquals(jpeg, found.cover)
         val text = out.readText()
         assertTrue(text.contains("<first-name>A. C.</first-name><last-name>Doyle</last-name>"))

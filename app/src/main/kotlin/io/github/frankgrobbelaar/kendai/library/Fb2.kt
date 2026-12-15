@@ -9,44 +9,53 @@ import org.xmlpull.v1.XmlPullParser
  * cover's picture last, as a Base64 binary.
  */
 internal object Fb2 {
-    fun read(source: Source, fallback: Details): Found =
+    /**
+     * The details of the FB2 book [source] reads, with its [cover] if it's wanted; if it isn't, the
+     * book is read only as far as its title-info, where the details are.
+     */
+    fun read(source: Source, fallback: Details, cover: Boolean = true): Found =
         source.inputStream().buffered().use { input ->
             val parser = bookXmlParser(forgiving = true).apply { setInput(input, null) }
-            val book = Book()
-            while (parser.next() != XmlPullParser.END_DOCUMENT && book.cover == null) {
+            val book = Book(wantsCover = cover)
+            while (!book.done && parser.next() != XmlPullParser.END_DOCUMENT) {
                 when (parser.eventType) {
                     XmlPullParser.START_TAG -> book.start(parser)
                     XmlPullParser.END_TAG -> book.end(local(parser.name))
                 }
             }
-            val author =
-                listOf(book.first, book.middle, book.last)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" ")
+            val authors = tidied(book.authors)
             Found(
                 Details(
                     title = book.title.ifBlank { fallback.title },
-                    author = author,
+                    author = authors.firstOrNull()?.name.orEmpty(),
                     series = book.series,
                     seriesIndex = seriesIndexOf(book.number),
                     seriesNumber = book.number,
+                    authors = authors,
                 ),
                 book.cover,
             )
         }
 
-    private class Book {
+    private class Book(private val wantsCover: Boolean) {
         var title = ""
-        var first = ""
-        var middle = ""
-        var last = ""
+        val authors = mutableListOf<Author>()
+        private var first = ""
+        private var middle = ""
+        private var last = ""
         var series = ""
         var number = ""
         var coverId: String? = null
         var cover: ByteArray? = null
         private var inTitleInfo = false
         private var inAuthor = false
-        private var authorDone = false
+
+        /** Whether the title-info, with all the details but the cover's picture, has been read. */
+        private var described = false
+
+        /** Whether all that's wanted has been read: the details, and the cover if it's wanted. */
+        val done: Boolean
+            get() = cover != null || (!wantsCover && described)
 
         fun start(parser: XmlPullParser) {
             val name = local(parser.name)
@@ -55,7 +64,7 @@ internal object Fb2 {
                 name == "binary" -> binary(parser)
                 !inTitleInfo -> Unit
                 name == "book-title" -> title = parser.nextText().trim()
-                name == "author" && !authorDone -> inAuthor = true
+                name == "author" -> startAuthor()
                 inAuthor -> author(name, parser)
                 name == "sequence" && series.isEmpty() -> {
                     series = parser.getAttributeValue(null, "name").orEmpty()
@@ -67,13 +76,23 @@ internal object Fb2 {
 
         fun end(name: String) {
             when (name) {
-                "title-info" -> inTitleInfo = false
+                "title-info" -> {
+                    inTitleInfo = false
+                    described = true
+                }
                 "author" ->
                     if (inAuthor) {
                         inAuthor = false
-                        authorDone = true
+                        authors += authorOf(first, middle, last)
                     }
             }
+        }
+
+        private fun startAuthor() {
+            inAuthor = true
+            first = ""
+            middle = ""
+            last = ""
         }
 
         private fun author(name: String, parser: XmlPullParser) {
@@ -92,9 +111,18 @@ internal object Fb2 {
         }
 
         /** An image's link, whatever its namespace prefix: `l:href`, `xlink:href`. */
-        private fun hrefOf(parser: XmlPullParser): String? =
-            (0 until parser.attributeCount)
-                .firstOrNull { local(parser.getAttributeName(it)) == "href" }
-                ?.let(parser::getAttributeValue)
+        private fun hrefOf(parser: XmlPullParser): String? = parser.attribute("href")
+    }
+
+    /**
+     * An author by their [first], [middle] and [last] names, sorted by their last name before the
+     * others if they have one.
+     */
+    private fun authorOf(first: String, middle: String, last: String): Author {
+        val given = listOf(first, middle).filter { it.isNotBlank() }.joinToString(" ")
+        return Author(
+            name = listOf(given, last).filter { it.isNotBlank() }.joinToString(" "),
+            sortName = if (last.isBlank() || given.isEmpty()) last else "$last, $given",
+        )
     }
 }

@@ -18,5 +18,14 @@ internal fun bookXmlParser(forgiving: Boolean = false): XmlPullParser =
         }
     }
 
+/**
+ * The value of the current tag's attribute called [name], whatever its namespace prefix: `href` is
+ * `l:href` or `xlink:href`, and `file-as` is `opf:file-as`.
+ */
+internal fun XmlPullParser.attribute(name: String): String? =
+    (0 until attributeCount)
+        .firstOrNull { local(getAttributeName(it)) == name }
+        ?.let(::getAttributeValue)
+
 /** Android's parser's own feature for reading XML that isn't quite well formed. */
 private const val RELAXED = "http://xmlpull.org/v1/doc/features.html#relaxed"

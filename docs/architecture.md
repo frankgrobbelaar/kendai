@@ -745,9 +745,12 @@ second `FetchedBooks`), until the user frees its room.
   user says of their books (`BookStates.kt`): the status each is marked by hand and when, the
   favourites, the books hidden, by fingerprint, and the folders hidden, by location. Version 9
   brought the last four, migrated to from 0.22.0's version 8 by Room's automatic migration, which
-  adds their tables; edited details join as their iteration lands. Each version of the schema is
-  kept in `app/schemas`, so later ones can be migrated to; the migrations from 0.21.0's and
-  0.22.0's are tested on databases made as they were (`LibraryDatabaseTest`).
+  adds their tables. Version 10 brought every author of each book, in its order, with the name the
+  book gives to sort them by (`Authors.kt`), and each book's number in its series as it writes it,
+  migrated to from 0.23.0's version 9 (see Reading details again, below); edited details join as
+  their iteration lands. Each version of the schema is kept in `app/schemas`, so later ones can be
+  migrated to; the migrations from 0.21.0's, 0.22.0's and 0.23.0's are tested on databases made as
+  they were (`LibraryDatabaseTest`).
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
   when the list is pulled down, skipping hidden folders and the storage's `Android` folder, and
   going at most 32 folders deep. A link can lead back up to a folder it's in, so a walk keeps the
@@ -829,10 +832,33 @@ second `FetchedBooks`), until the user frees its room.
   author and its first page, drawn by PDFium, a Markdown document's front matter title or first
   heading, an HTML title and a text guide's first lines, falling back to the file name. A PDF title
   that only names the file it was made from ("Microsoft Word - report.docx") gives way to the file's
-  name. A series' number is kept as the book writes it, and as a number to sort by if it's one; an
-  EPUB's series is its collection of type series, or else one with no type, or else Calibre's.
-  Kindle EXTH records come with their reader. Covers are kept as small JPEGs in kendai's files and
-  shown with Coil.
+  name. A series' number is kept as the book writes it ("1A", "2.5"), and as a number to sort by
+  if it's one; an EPUB's series is its collection of type series, or else one with no type, or
+  else Calibre's. Kindle EXTH records come with their reader. Covers are kept as small JPEGs in
+  kendai's files and shown with Coil.
+- **Authors:** every author a book names is kept, in its order (`Details.authors`): an EPUB's
+  creators, each with EPUB 2's `opf:file-as` or EPUB 3's `file-as` refinement as the name to sort
+  it by; an FB2's authors, sorted by their last names ("Doyle, Arthur Conan") where they have one;
+  a Kindle book's EXTH author records; a comic's `ComicInfo.xml` writers, parted by commas, as
+  ComicInfo parts them; and a PDF's author, parted by semicolons, as its commas often part a
+  surname from the rest of a name. Each is kept once, however it's spaced or cased, with its spaces
+  tidied. The author a book's line shows stays the first it names, or a comic's or PDF's whole
+  line, as Fix the details edits it.
+- **Reading details again:** 0.23.0 kept a book's first author only, or a comic's or PDF's one
+  line of them, and its series number only as the number it was. Its database's migration
+  (`LibraryDatabase.ReadDetailsAgain`) writes each book's number as the number it was ("2", "2.5")
+  and its authors as that line names them, parted as their format parts them, so the views have
+  every book at once, without reading a file. It marks to be read again (`RereadEntity`) only the
+  books that may say more: the EPUB, FB2 and Kindle books with an author, which can name others and
+  the names to sort them by, and the EPUB and FB2 books and comics in a series whose number wasn't
+  a number, such as "1A"; a PDF says nothing more, and a book known only in part is read whole
+  anyway. The next look that finds one of their files unchanged reads its details again, once,
+  without its cover (`BookDetails.readAgain`): an EPUB's package, an FB2 as far as its title-info,
+  a comic's archive only as far as its `ComicInfo.xml`, and a Kindle book's headers. Looks run in
+  the background, so this never holds up kendai opening; a server's books are read again on its
+  next look, as a pull or opening its folder asks. A read that fails, or a server that stops
+  answering, leaves the book for the next look; details that can't be read, such as a damaged
+  file's, or that are cut short, keep what was known of it.
 - **Views** are worked out from the library's books off the main thread, never during composition:
   the folder view from the copies' paths, and Home and the groups view from every book in the
   library with its place (`LibraryDao.books`) and the groups, read once for both (`Organised`). The

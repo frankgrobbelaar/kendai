@@ -291,7 +291,13 @@ class Library(
     private suspend fun lookThrough(servers: Set<String>): Look {
         val known = dao.copies().associateBy { it.path }
         val folders = dao.folderList()
-        val look = Look(known, dao.wholeFingerprints().toMutableSet(), serversOf(folders))
+        val look =
+            Look(
+                known,
+                dao.wholeFingerprints().toMutableSet(),
+                serversOf(folders),
+                dao.rereads().toMutableSet(),
+            )
         for (folder in folders) {
             val server = serverIdOf(folder)
             if (server == null || server in servers) {
@@ -391,15 +397,20 @@ class Library(
         look.seen += entry.path
         val copy = look.known[entry.path]
         when {
-            copy == null || copy.size != entry.size || copy.modified != entry.modified ->
-                read(entry, format, folder, look)
+            copy == null ||
+                copy.size != entry.size ||
+                copy.modified != entry.modified ||
+                copy.fingerprint in look.rereads -> read(entry, format, folder, look)
             // Found through a folder that took the place of the one it was found in before.
             copy.folder != folder -> dao.putCopy(copy.copy(folder = folder))
         }
         state.update { it.copy(finding = Finding(look.seen.size, look.new)) }
     }
 
-    /** Reads a new or changed file: its fingerprint, and the book's details if it's a new book. */
+    /**
+     * Reads a new or changed file, or one whose book's details are to be read again: its
+     * fingerprint, and the book's details if it's a new book, or they're to be read again.
+     */
     private suspend fun read(entry: Entry, format: BookFormat, folder: String, look: Look) {
         val server = serverIdOf(entry.path)
         // A server that stopped answering isn't asked for its other books: each would wait it out.
@@ -429,7 +440,7 @@ class Library(
 
     /**
      * Adds the copy [source] reads, with its book's details if it's a new book, or one known only
-     * in part.
+     * in part, or its details read again if they're to be.
      */
     private suspend fun addCopy(
         source: Source,
@@ -442,10 +453,34 @@ class Library(
         if (fingerprint !in look.fingerprints) {
             val found = BookDetails.read(source, entry.name, format)
             val partial = cutShort(source)
-            if (dao.putBook(bookOf(fingerprint, found, format, entry.size, partial))) look.new++
+            val book = bookOf(fingerprint, found, format, entry.size, partial)
+            if (dao.putBook(book, found.details.authors)) look.new++
             if (!partial) look.fingerprints += fingerprint
+            look.rereads -= fingerprint
+        } else if (look.rereads.remove(fingerprint)) {
+            readAgain(source, entry.name, format, fingerprint)
         }
         dao.putCopy(CopyEntity(entry.path, fingerprint, folder, entry.size, entry.modified))
+    }
+
+    /**
+     * Reads the details of the book [fingerprint] again, without its cover, for what kendai didn't
+     * keep of them before ([LibraryDatabase.ReadDetailsAgain]). Details that can't be read, or are
+     * cut short, leave what's known of the book as it is. A read that fails is tried again next
+     * time.
+     */
+    private suspend fun readAgain(
+        source: Source,
+        name: String,
+        format: BookFormat,
+        fingerprint: String,
+    ) {
+        val details = BookDetails.readAgain(source, name, format)
+        if (details != null && !cutShort(source)) {
+            dao.readAgain(fingerprint, details.seriesNumber, details.authors)
+        } else {
+            dao.forgetReread(fingerprint)
+        }
     }
 
     /**
@@ -482,6 +517,7 @@ class Library(
             hasCover = found.cover?.let { covers.keep(fingerprint, it) } == true,
             excerpt = details.excerpt,
             partial = partial,
+            seriesNumber = details.seriesNumber,
         )
     }
 
@@ -493,6 +529,8 @@ class Library(
         val known: Map<String, CopyEntity>,
         val fingerprints: MutableSet<String>,
         val held: Set<String>,
+        /** The books whose details are to be read again, once. */
+        val rereads: MutableSet<String>,
     ) {
         val seen = mutableSetOf<String>()
         val unread = mutableSetOf<String>()

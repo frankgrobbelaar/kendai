@@ -19,53 +19,61 @@ import java.util.zip.ZipException
  * to be, and RAR, 7z and tar archives, which can only be read front to back, are gone through once.
  */
 internal object ComicDetails {
-    fun read(source: Source, fallback: Details): Found =
+    /**
+     * The details of the comic [source] reads, with its [cover] if it's wanted; if it isn't, an
+     * archive read front to back is read only as far as its ComicInfo.xml.
+     */
+    fun read(source: Source, fallback: Details, cover: Boolean = true): Found =
         when (Container.of(source)) {
             Container.Zip ->
                 try {
-                    Zip.of(source).use { fromZip(it, fallback) }
+                    Zip.of(source).use { fromZip(it, fallback, cover) }
                 } catch (_: IllegalArgumentException) {
                     // Names that aren't UTF-8, from an old ZIP made on Windows: libarchive reads
                     // them.
-                    fromArchive(source, fallback)
+                    fromArchive(source, fallback, cover)
                 } catch (_: ZipException) {
                     // Names Android refuses, such as "../page.jpg": libarchive reads them too.
-                    fromArchive(source, fallback)
+                    fromArchive(source, fallback, cover)
                 }
             Container.Rar,
             Container.SevenZip,
-            Container.Tar -> fromArchive(source, fallback)
+            Container.Tar -> fromArchive(source, fallback, cover)
             Container.Pdf,
             null -> Found(fallback)
         }
 
     /** A ZIP's comic, its cover the page ComicInfo.xml marks as its front cover, or its first. */
-    private fun fromZip(zip: Zip, fallback: Details): Found {
+    private fun fromZip(zip: Zip, fallback: Details, cover: Boolean): Found {
         val info = zip.names.find(::isComicInfo)?.let(zip::bytesOf)
+        if (!cover) return Found(detailsOf(info, fallback))
         val pages = comicPagesOf(zip.names)
         val front = info?.let { comicFrontCoverOf(it.toString(Charsets.UTF_8)) }
         val cover = (front?.let(pages::getOrNull) ?: pages.firstOrNull())?.let(zip::coverOf)
         return Found(detailsOf(info, fallback), cover)
     }
 
-    /** Goes through the archive once, keeping the first page in page order, wherever it is. */
-    private fun fromArchive(source: Source, fallback: Details): Found {
+    /**
+     * Goes through the archive once, keeping the first page in page order, wherever it is, if the
+     * [cover] is wanted.
+     */
+    private fun fromArchive(source: Source, fallback: Details, cover: Boolean): Found {
         var first: String? = null
-        var cover: ByteArray? = null
+        var picture: ByteArray? = null
         var info: ByteArray? = null
         Libarchive.Reader.of(source).use { reader ->
-            while (reader.next()) {
+            while ((cover || info == null) && reader.next()) {
                 if (!reader.isFile) continue
                 val name = reader.name
                 if (isComicInfo(name) && info == null) {
                     info = reader.bytes()
-                } else if (isComicPage(name) && comesBefore(name, first)) {
+                } else if (cover && isComicPage(name) && comesBefore(name, first)) {
                     first = name
-                    cover = if (reader.size <= MAX_ENTRY_BYTES) reader.cover() else null
+                    picture = if (reader.size <= MAX_ENTRY_BYTES) reader.cover() else null
                 }
             }
         }
-        return Found(detailsOf(info, fallback), cover)
+        return Found(detailsOf(info, fallback), picture)
     }
 
     /** Whether the page called [name] comes before the [first] so far, as page order has it. */
@@ -89,12 +97,14 @@ internal object ComicDetails {
     private fun detailsOf(info: ByteArray?, fallback: Details): Details {
         val fields = info?.let { comicInfoOf(it.toString(Charsets.UTF_8)) } ?: return fallback
         val number = fields["Number"].orEmpty().trim()
+        val writers = fields["Writer"].orEmpty()
         return Details(
             title = comicTitleOf(fields) ?: fallback.title,
-            author = fields["Writer"].orEmpty(),
+            author = writers,
             series = fields["Series"].orEmpty(),
             seriesIndex = seriesIndexOf(number),
             seriesNumber = number,
+            authors = authorsIn(writers, COMIC_AUTHORS),
         )
     }
 }

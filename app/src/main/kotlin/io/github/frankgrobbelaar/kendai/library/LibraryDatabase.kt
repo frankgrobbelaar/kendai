@@ -47,6 +47,11 @@ data class BookEntity(
      * without downloading it. The first copy read whole completes them.
      */
     @ColumnInfo(defaultValue = "0") val partial: Boolean = false,
+    /**
+     * Its number in its [series] as it writes it, for that number as the book has it: "1A" or
+     * "2.5". [seriesIndex] is the number it is, if it's one.
+     */
+    @ColumnInfo(defaultValue = "") val seriesNumber: String = "",
 )
 
 /**
@@ -65,6 +70,7 @@ data class CompletedBook(
     val hasCover: Boolean,
     val excerpt: String,
     val partial: Boolean,
+    val seriesNumber: String,
 ) {
     companion object {
         fun of(book: BookEntity) =
@@ -81,6 +87,7 @@ data class CompletedBook(
                     hasCover = hasCover,
                     excerpt = excerpt,
                     partial = partial,
+                    seriesNumber = seriesNumber,
                 )
             }
     }
@@ -151,7 +158,7 @@ private const val SHOWN =
         "(SELECT 1 FROM hidden_folders h WHERE substr(c.path, 1, length(h.path) + 1) = h.path || '/')"
 
 @Dao
-abstract class LibraryDao {
+abstract class LibraryDao : DetailsDao() {
     @Query("SELECT path FROM folders ORDER BY path") abstract fun folders(): Flow<List<String>>
 
     @Query("SELECT path FROM folders ORDER BY path") abstract suspend fun folderList(): List<String>
@@ -220,16 +227,20 @@ abstract class LibraryDao {
     protected abstract suspend fun booksOnlyBetween(from: String, to: String): Int
 
     /**
-     * Adds [book] unless it's known, and says whether it was new. A book known only in part takes
-     * [book]'s details instead, keeping when it was found.
+     * Adds [book] by its [authors] unless it's known, and says whether it was new. A book known
+     * only in part takes [book]'s details and [authors] instead, keeping when it was found.
      */
     @Transaction
-    open suspend fun putBook(book: BookEntity): Boolean {
-        if (isPartial(book.fingerprint)) {
+    open suspend fun putBook(book: BookEntity, authors: List<Author>): Boolean {
+        val new = !isPartial(book.fingerprint)
+        if (new) {
+            if (addBook(book) == -1L) return false
+        } else {
             completeBook(CompletedBook.of(book))
-            return false
         }
-        return addBook(book) != -1L
+        setAuthors(book.fingerprint, authors)
+        forgetReread(book.fingerprint)
+        return new
     }
 
     @Query("SELECT EXISTS (SELECT 1 FROM books WHERE fingerprint = :fingerprint AND partial)")
@@ -299,8 +310,10 @@ abstract class LibraryDao {
             FavouriteEntity::class,
             HiddenBookEntity::class,
             HiddenFolderEntity::class,
+            AuthorEntity::class,
+            RereadEntity::class,
         ],
-    version = 9,
+    version = 10,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
@@ -319,6 +332,8 @@ abstract class LibraryDao {
             AutoMigration(from = 7, to = 8),
             // 9: statuses marked by hand, favourites, and the books and folders hidden.
             AutoMigration(from = 8, to = 9),
+            // 10: every author of each book, and series numbers as the books write them.
+            AutoMigration(from = 9, to = 10, spec = LibraryDatabase.ReadDetailsAgain::class),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -346,6 +361,51 @@ abstract class LibraryDatabase : RoomDatabase() {
         private companion object {
             const val KINDLE_BOOKS =
                 "SELECT fingerprint FROM books WHERE format IN ('Mobi', 'Azw', 'Azw3')"
+        }
+    }
+
+    /**
+     * Kendai used to keep only a book's first author, or a comic's or PDF's one line of them, and
+     * its series number only if it was a number. Each book's number is written as the number it
+     * was, and its authors are what that line names, so every book is in the views by author and
+     * series at once. The books that may say more are read again, once, as the next look finds each
+     * ([RereadEntity]): the EPUB, FB2 and Kindle books with an author, which can name others and
+     * the names to sort them by, and the EPUB and FB2 books and comics in a series whose number
+     * isn't a number, as "1A". A PDF says nothing more, and a book known only in part is read whole
+     * anyway.
+     */
+    class ReadDetailsAgain : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "UPDATE books SET seriesNumber = CASE WHEN seriesIndex = CAST(seriesIndex AS " +
+                    "INTEGER) THEN CAST(CAST(seriesIndex AS INTEGER) AS TEXT) ELSE " +
+                    "CAST(seriesIndex AS TEXT) END WHERE seriesIndex IS NOT NULL"
+            )
+            db.query("SELECT fingerprint, author, format FROM books WHERE author != ''").use { rows
+                ->
+                while (rows.moveToNext()) {
+                    val separator = authorSeparatorOf(BookFormat.valueOf(rows.getString(2)))
+                    authorsIn(rows.getString(1), separator).forEachIndexed { i, author ->
+                        db.execSQL(ADD_AUTHOR, arrayOf<Any>(rows.getString(0), i, author.name))
+                    }
+                }
+            }
+            db.execSQL(
+                "INSERT INTO rereads (fingerprint) SELECT fingerprint FROM books WHERE NOT " +
+                    "partial AND ((author != '' AND format IN ($MORE_AUTHORS)) OR (series != '' " +
+                    "AND seriesIndex IS NULL AND format IN ($NUMBERED)))"
+            )
+        }
+
+        private companion object {
+            const val ADD_AUTHOR =
+                "INSERT INTO authors (fingerprint, position, name, sortName) VALUES (?, ?, ?, '')"
+
+            /** The formats that can name more authors than kendai kept, and sort names. */
+            const val MORE_AUTHORS = "'Epub', 'Fb2', 'Mobi', 'Azw', 'Azw3'"
+
+            /** The formats that can number a book in its series with more than a number. */
+            const val NUMBERED = "'Epub', 'Fb2', 'Cbz', 'Cbr', 'Cb7', 'Cbt'"
         }
     }
 }

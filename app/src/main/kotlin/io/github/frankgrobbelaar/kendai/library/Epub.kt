@@ -6,18 +6,22 @@ import org.xmlpull.v1.XmlPullParser
 
 /** An EPUB's details and cover, from its package document (the OPF). */
 internal object Epub {
-    fun read(zip: Zip, fallback: Details): Found {
+    /** The details of the EPUB [zip] holds, with its [cover] if it's wanted. */
+    fun read(zip: Zip, fallback: Details, cover: Boolean = true): Found {
         val opfPath = zip.textOf(CONTAINER)?.let(::rootfileOf) ?: return Found(fallback)
         val opf = parse(zip.textOf(opfPath) ?: return Found(fallback))
         val details =
             Details(
                 title = opf.title.ifBlank { fallback.title },
-                author = opf.creator,
+                author = opf.creators.firstOrNull()?.name.orEmpty(),
                 series = opf.series,
                 seriesIndex = seriesIndexOf(opf.number),
                 seriesNumber = opf.number,
+                authors = tidied(opf.creators.map { Author(it.name, opf.sortNameOf(it)) }),
             )
-        return Found(details, opf.coverHref()?.let { zip.coverOf(resolve(opfPath, it)) })
+        val picture =
+            if (cover) opf.coverHref()?.let { zip.coverOf(resolve(opfPath, it)) } else null
+        return Found(details, picture)
     }
 
     /** The package document's path, from `META-INF/container.xml`. */
@@ -38,7 +42,7 @@ internal object Epub {
             if (parser.eventType != XmlPullParser.START_TAG) continue
             when (local(parser.name)) {
                 "title" -> if (opf.title.isEmpty()) opf.title = parser.nextText().trim()
-                "creator" -> if (opf.creator.isEmpty()) opf.creator = parser.nextText().trim()
+                "creator" -> creator(parser, opf)
                 "meta" -> meta(parser, opf)
                 "item" ->
                     opf.items +=
@@ -53,7 +57,18 @@ internal object Epub {
         return opf
     }
 
-    /** EPUB 2's named metas (the cover, Calibre's series) and EPUB 3's collections. */
+    /** A creator of the book, an author, with EPUB 2's name to sort them by, if it has one. */
+    private fun creator(parser: XmlPullParser, opf: Opf) {
+        val id = parser.getAttributeValue(null, "id")
+        val fileAs = parser.attribute("file-as")
+        val name = parser.nextText().trim()
+        if (name.isNotEmpty()) opf.creators += Creator(name, id, fileAs)
+    }
+
+    /**
+     * EPUB 2's named metas (the cover, Calibre's series), EPUB 3's collections, and what refines
+     * them and the creators.
+     */
     private fun meta(parser: XmlPullParser, opf: Opf) {
         val content = parser.getAttributeValue(null, "content").orEmpty()
         when (parser.getAttributeValue(null, "name")) {
@@ -65,7 +80,8 @@ internal object Epub {
             "belongs-to-collection" ->
                 opf.collections += parser.getAttributeValue(null, "id") to parser.nextText().trim()
             "collection-type",
-            "group-position" ->
+            "group-position",
+            "file-as" ->
                 parser.getAttributeValue(null, "refines")?.let { refines ->
                     opf.refinements[refines.trim().removePrefix("#") to property] =
                         parser.nextText().trim()
@@ -75,7 +91,7 @@ internal object Epub {
 
     private class Opf {
         var title = ""
-        var creator = ""
+        val creators = mutableListOf<Creator>()
         var calibreSeries = ""
         var calibreNumber = ""
 
@@ -106,6 +122,10 @@ internal object Epub {
                 return collection.first?.let { refinements[it to "group-position"] }.orEmpty()
             }
 
+        /** The name to sort [creator] by: EPUB 2's, else EPUB 3's, else nothing. */
+        fun sortNameOf(creator: Creator): String =
+            creator.fileAs ?: creator.id?.let { refinements[it to "file-as"] }.orEmpty()
+
         private fun typeOf(collection: Pair<String?, String>): String? =
             collection.first?.let { refinements[it to "collection-type"] }
 
@@ -120,6 +140,9 @@ internal object Epub {
                 ?.href
         }
     }
+
+    /** A creator, by the [id] metas refine it by, and with EPUB 2's name to sort it by. */
+    private class Creator(val name: String, val id: String?, val fileAs: String?)
 
     private class Item(
         val id: String,

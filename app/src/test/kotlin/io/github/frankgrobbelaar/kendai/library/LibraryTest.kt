@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
@@ -122,6 +123,58 @@ class LibraryTest {
         assertEquals(setOf("Books/Starfall.txt"), library.shelvedPaths())
         val after = library.shelved.first().single().book.fingerprint
         assertNotEquals(before, after)
+    }
+
+    @Test
+    fun `a book known from before every author was kept is read again, once`() = runTest {
+        val creators =
+            """<dc:creator opf:file-as="Doyle, Arthur Conan">Arthur Conan Doyle</dc:creator>
+                <dc:creator>Joseph Bell</dc:creator>"""
+        Samples.epub(file("Books/Study.epub"), title = "A Study in Scarlet", creators = creators)
+        Samples.text(file("Books/Broken.epub"), "this is not a zip")
+        val library = library()
+        library.addFolders(listOf("$root/Books"))
+        library.lookSoon().await()
+        val books = library.shelved.first().associate { it.path.substringAfterLast('/') to it.book }
+        val study = checkNotNull(books["Study.epub"]).fingerprint
+        val broken = checkNotNull(books["Broken.epub"]).fingerprint
+        // As kendai's database was before: the first author alone, each book to be read again.
+        asBefore(study, "Arthur Conan Doyle")
+        asBefore(broken, "Broken")
+        files.opened.clear()
+
+        library.lookSoon().await()
+        library.lookSoon().await()
+
+        assertEquals(
+            listOf(
+                AuthorEntity(study, 0, "Arthur Conan Doyle", "Doyle, Arthur Conan"),
+                AuthorEntity(study, 1, "Joseph Bell", ""),
+            ),
+            database.library().authors().first().filter { it.fingerprint == study },
+        )
+        // A book whose details can't be read keeps what was known of it.
+        assertEquals(
+            listOf(AuthorEntity(broken, 0, "Broken", "")),
+            database.library().authors().first().filter { it.fingerprint == broken },
+        )
+        assertEquals(emptyList<String>(), database.library().rereads())
+        // Each opened once, by the first look.
+        assertEquals(
+            listOf("Broken.epub", "Study.epub"),
+            files.opened.map { it.substringAfterLast('/') }.sorted(),
+        )
+    }
+
+    /** The book [fingerprint] by [author] alone, to be read again, as kendai's database was. */
+    private fun asBefore(fingerprint: String, author: String) {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DELETE FROM authors WHERE fingerprint = ?", arrayOf(fingerprint))
+        db.execSQL(
+            "INSERT INTO authors (fingerprint, position, name, sortName) VALUES (?, 0, ?, '')",
+            arrayOf(fingerprint, author),
+        )
+        db.execSQL("INSERT INTO rereads (fingerprint) VALUES (?)", arrayOf(fingerprint))
     }
 
     @Test
@@ -252,7 +305,10 @@ class LibraryTest {
             return inner.list(path)
         }
 
-        override suspend fun open(path: String) = inner.open(path)
+        /** The paths of the files opened, in order. */
+        val opened = CopyOnWriteArrayList<String>()
+
+        override suspend fun open(path: String) = inner.open(path).also { opened += path }
 
         /** Starts a look with [start] and returns once it's held at its first listing. */
         suspend fun <T> holding(start: () -> T): T {

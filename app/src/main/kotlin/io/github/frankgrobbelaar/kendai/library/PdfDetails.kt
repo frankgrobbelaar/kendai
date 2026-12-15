@@ -24,15 +24,19 @@ import kotlin.math.roundToInt
  * only name the file it was made from, and its first page as the cover.
  */
 internal object PdfDetails {
-    fun read(source: Source, fallback: Details): Found {
+    /** The details of the PDF [source] reads, with its [cover] if it's wanted. */
+    fun read(source: Source, fallback: Details, cover: Boolean = true): Found {
         // PDFium is only asked about what really is a PDF.
         if (Container.of(source) != Container.Pdf) return Found(fallback)
         return when (source) {
-            is FileSource -> open(source.file).use { Found(detailsOf(it, fallback), coverOf(it)) }
-            is ReadAhead -> fromServer(source, fallback)
-            else -> open(source).use { Found(detailsOf(it, fallback), coverOf(it)) }
+            is FileSource -> open(source.file).use { found(it, fallback, cover) }
+            is ReadAhead -> fromServer(source, fallback, cover)
+            else -> open(source).use { found(it, fallback, cover) }
         }
     }
+
+    private fun found(pdf: PdfDocument, fallback: Details, cover: Boolean) =
+        Found(detailsOf(pdf, fallback), if (cover) coverOf(pdf) else null)
 
     /**
      * PDFium holds a lock the reader needs while it reads, so a PDF on a server is read from memory
@@ -40,24 +44,28 @@ internal object PdfDetails {
      * first, then whatever else it turns out to need. The cover can take far more than the title
      * and author, which are kept if it's too much.
      */
-    private fun fromServer(source: ReadAhead, fallback: Details): Found {
+    private fun fromServer(source: ReadAhead, fallback: Details, cover: Boolean): Found {
         source.fetch(0, ENDS)
         source.fetch((source.size - ENDS).coerceAtLeast(0), ENDS)
         val details = source.fromHeld { held -> open(held).use { detailsOf(it, fallback) } }
-        val cover =
+        if (!cover) return Found(details)
+        val picture =
             try {
                 source.fromHeld { held -> open(held).use { coverOf(it) } }
             } catch (_: ReadAhead.TooMuch) {
                 null
             }
-        return Found(details, cover)
+        return Found(details, picture)
     }
 
+    /** The PDF's title and author, and the authors that names, parted by semicolons. */
     private fun detailsOf(pdf: PdfDocument, fallback: Details): Details {
         val meta = pdf.getDocumentMeta()
+        val author = meta.author?.trim().orEmpty()
         return fallback.copy(
             title = pdfTitleOf(meta.title) ?: fallback.title,
-            author = meta.author?.trim().orEmpty(),
+            author = author,
+            authors = authorsIn(author, PDF_AUTHORS),
         )
     }
 

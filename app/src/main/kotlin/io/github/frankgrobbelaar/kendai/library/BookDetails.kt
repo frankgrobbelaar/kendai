@@ -6,11 +6,23 @@ import io.github.frankgrobbelaar.kendai.files.FileSource
 import io.github.frankgrobbelaar.kendai.files.Source
 import java.io.File
 import java.io.IOException
+import java.text.Normalizer
+import java.util.Locale
 import org.xmlpull.v1.XmlPullParserException
+
+/**
+ * One of a book's authors: their [name] as the book writes it, and the name to sort them by, as
+ * "Doyle, Arthur Conan", if the book gives one.
+ */
+data class Author(val name: String, val sortName: String = "")
 
 /** What a book says about itself. */
 data class Details(
     val title: String,
+    /**
+     * Its author as the library shows it: the first the book names, or the whole of a comic's or a
+     * PDF's one line of them.
+     */
     val author: String = "",
     val series: String = "",
     val seriesIndex: Double? = null,
@@ -18,11 +30,65 @@ data class Details(
     val seriesNumber: String = "",
     /** The first lines of a plain-text guide, to draw its cover from. */
     val excerpt: String = "",
+    /** Every author the book names, each once, in its order. */
+    val authors: List<Author> = authorsIn(author),
 )
 
 /** A book's place in its series, from its [number] as the book writes it, if that's a number. */
 internal fun seriesIndexOf(number: String): Double? =
     number.toDoubleOrNull()?.takeIf { it.isFinite() }
+
+/** ComicInfo.xml's Writer parts the comic's writers with commas. */
+internal const val COMIC_AUTHORS = ','
+
+/**
+ * A PDF's Author parts its authors, by habit, with semicolons: its commas often part a surname from
+ * the rest of a name, as in "Doyle, Arthur Conan".
+ */
+internal const val PDF_AUTHORS = ';'
+
+/**
+ * How [format] parts the authors on its one line of them: a comic's and a PDF's do; the others name
+ * each author on their own.
+ */
+internal fun authorSeparatorOf(format: BookFormat): Char? =
+    when (format) {
+        BookFormat.Cbz,
+        BookFormat.Cbr,
+        BookFormat.Cb7,
+        BookFormat.Cbt -> COMIC_AUTHORS
+        BookFormat.Pdf -> PDF_AUTHORS
+        else -> null
+    }
+
+/**
+ * The authors named in [line], parted by [separator] where the book's format parts them so: each
+ * once, however its name is spaced or cased, with its spaces tidied.
+ */
+internal fun authorsIn(line: String, separator: Char? = null): List<Author> =
+    tidied((if (separator == null) listOf(line) else line.split(separator)).map(::Author))
+
+/**
+ * [authors] with their spaces tidied, each once however its name is spaced or cased, leaving out
+ * those without a name.
+ */
+internal fun tidied(authors: List<Author>): List<Author> =
+    authors
+        .map { Author(tidy(it.name), tidy(it.sortName)) }
+        .filter { it.name.isNotEmpty() }
+        .distinctBy { matchKeyOf(it.name) }
+
+/** [name] trimmed, with each run of spaces inside it one space. */
+internal fun tidy(name: String): String = name.trim().replace(SPACES, " ")
+
+/**
+ * What a name is matched by, so spellings that differ only in their spaces, their case or how their
+ * accents are encoded are one name: "Ursula K. Le Guin" and "ursula k. le guin".
+ */
+internal fun matchKeyOf(name: String): String =
+    tidy(Normalizer.normalize(name, Normalizer.Form.NFC)).lowercase(Locale.ROOT)
+
+private val SPACES = Regex("\\s+")
 
 /** A book's details, and its cover picture as the book holds it, if it has one. */
 class Found(val details: Details, val cover: ByteArray? = null)
@@ -47,37 +113,52 @@ object BookDetails {
      * The details of the book called [name] that [source] reads: a file on the device, or on a
      * server, read a part at a time.
      */
+    fun read(source: Source, name: String, format: BookFormat): Found =
+        readOrNull(source, name, format, cover = true) ?: Found(Details(titleFromName(name)))
+
+    /**
+     * The details alone of the book called [name] that [source] reads, never its cover, as a book
+     * kendai knows is read again: null where they can't be read, as from a damaged file, where
+     * [read] falls back to the file's name.
+     */
+    fun readAgain(source: Source, name: String, format: BookFormat): Details? =
+        readOrNull(source, name, format, cover = false)?.details
+
     @Suppress("TooGenericExceptionCaught")
-    fun read(source: Source, name: String, format: BookFormat): Found {
-        val fallback = Details(title = titleFromName(name))
-        return try {
-            readAs(format, source, name, fallback)
+    private fun readOrNull(source: Source, name: String, format: BookFormat, cover: Boolean) =
+        try {
+            readAs(format, source, name, Details(title = titleFromName(name)), cover)
         } catch (_: IOException) {
-            Found(fallback)
+            null
         } catch (_: XmlPullParserException) {
-            Found(fallback)
+            null
         } catch (_: IllegalArgumentException) {
             // A cover that isn't valid Base64.
-            Found(fallback)
+            null
         } catch (e: RuntimeException) {
             Log.w(TAG, "Couldn't read the details of $name", e)
-            Found(fallback)
+            null
         } catch (e: OutOfMemoryError) {
             // What reading them took is let go of as this returns, as a conversion's is.
             Log.w(TAG, "Not enough memory to read the details of $name", e)
-            Found(fallback)
+            null
         }
-    }
 
-    private fun readAs(format: BookFormat, source: Source, name: String, fallback: Details): Found =
+    private fun readAs(
+        format: BookFormat,
+        source: Source,
+        name: String,
+        fallback: Details,
+        cover: Boolean,
+    ): Found =
         when (format) {
-            BookFormat.Epub -> Zip.of(source).use { Epub.read(it, fallback) }
-            BookFormat.Fb2 -> Fb2.read(source, fallback)
-            BookFormat.Pdf -> PdfDetails.read(source, fallback)
+            BookFormat.Epub -> Zip.of(source).use { Epub.read(it, fallback, cover) }
+            BookFormat.Fb2 -> Fb2.read(source, fallback, cover)
+            BookFormat.Pdf -> PdfDetails.read(source, fallback, cover)
             BookFormat.Cbz,
             BookFormat.Cbr,
             BookFormat.Cb7,
-            BookFormat.Cbt -> ComicDetails.read(source, fallback)
+            BookFormat.Cbt -> ComicDetails.read(source, fallback, cover)
             BookFormat.Txt -> Found(fallback.copy(excerpt = PlainText.excerptOf(source)))
             // A document's title as its book has it, read from its start.
             BookFormat.Markdown ->
@@ -94,13 +175,12 @@ object BookDetails {
                 )
             BookFormat.Mobi,
             BookFormat.Azw,
-            BookFormat.Azw3 -> KindleDetails.read(source, fallback)
+            BookFormat.Azw3 -> KindleDetails.read(source, fallback, cover)
         }
 
     /** A title from a file's name: without its extension, with underscores as spaces. */
     internal fun titleFromName(name: String): String =
-        name.substringBeforeLast('.').replace('_', ' ').replace(SPACES, " ").trim().ifEmpty { name }
+        tidy(name.substringBeforeLast('.').replace('_', ' ')).ifEmpty { name }
 
     private const val TAG = "BookDetails"
-    private val SPACES = Regex("\\s+")
 }

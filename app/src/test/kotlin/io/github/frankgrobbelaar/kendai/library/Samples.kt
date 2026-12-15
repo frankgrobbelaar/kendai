@@ -20,12 +20,14 @@ object Samples {
      * book locked with Readium's own DRM, LCP, carries. A [fixed] one is laid out in fixed pages,
      * as a picture book is, read right to left if it's [rightToLeft]. Each of its [chapters] is the
      * body of a page of its own, in reading order: the first is text.xhtml, the next text2.xhtml,
-     * or text.xml and text2.xml if that's their [extension].
+     * or text.xml and text2.xml if that's their [extension]. Its [creators] are its author, unless
+     * it's given others.
      */
     fun epub(
         file: File,
         title: String = "Moby-Dick",
         author: String = "Herman Melville",
+        creators: String = "<dc:creator>$author</dc:creator>",
         cover: ByteArray? = PNG,
         locked: Boolean = false,
         fixed: Boolean = false,
@@ -44,11 +46,11 @@ object Samples {
         val opf =
             """<?xml version="1.0" encoding="UTF-8"?>
             <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
-              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
                 <dc:identifier id="id">urn:kendai:sample:${file.name}</dc:identifier>
                 <dc:language>en</dc:language>
                 <dc:title>$title</dc:title>
-                <dc:creator>$author</dc:creator>
+                $creators
                 <meta property="belongs-to-collection" id="s">Sea stories</meta>
                 <meta property="group-position" refines="#s">2</meta>
                 $layout
@@ -93,18 +95,21 @@ object Samples {
             """<body><nav epub:type="toc"><ol><li><a href="text.xhtml">Loomings</a></li></ol></nav>""" +
             "</body></html>"
 
-    /** An FB2 with its title, author, series and a cover kept as Base64, after its [chapter]. */
+    /** An FB2 with its title, [authors], series and a cover kept as Base64, after its [chapter]. */
     fun fb2(
         file: File,
         title: String = "The Valley of Fear",
         chapter: String = "Chapter one.",
+        authors: String =
+            "<author><first-name>Arthur</first-name><middle-name>Conan</middle-name>" +
+                "<last-name>Doyle</last-name></author>",
     ): File {
         file.writeText(
             """<?xml version="1.0" encoding="UTF-8"?>
             <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
               <description>
                 <title-info>
-                  <author><first-name>Arthur</first-name><middle-name>Conan</middle-name><last-name>Doyle</last-name></author>
+                  $authors
                   <book-title>$title</book-title>
                   <coverpage><image l:href="#cover.png"/></coverpage>
                   <sequence name="Sherlock Holmes" number="4"/>
@@ -122,10 +127,16 @@ object Samples {
      * A CBZ with pages numbered the way people do and, unless it's [plain], a ComicInfo.xml, which
      * says the comic is read right to left if it's [manga].
      */
-    fun cbz(file: File, manga: Boolean = false, plain: Boolean = false): File {
+    fun cbz(
+        file: File,
+        manga: Boolean = false,
+        plain: Boolean = false,
+        writer: String = "Winsor McCay",
+        number: String = "1",
+    ): File {
         val info =
-            "<?xml version=\"1.0\"?><ComicInfo><Series>Little Nemo</Series><Number>1</Number>" +
-                "<Writer>Winsor McCay</Writer>" +
+            "<?xml version=\"1.0\"?><ComicInfo><Series>Little Nemo</Series>" +
+                "<Number>$number</Number><Writer>$writer</Writer>" +
                 (if (manga) "<Manga>YesAndRightToLeft</Manga>" else "") +
                 "</ComicInfo>"
         return zip(

@@ -212,6 +212,57 @@ class LibraryDatabaseTest {
             }
         }
 
+    @Test
+    fun `0_23_0's database has each book's authors and number, and those that may say more to read`() =
+        runTest {
+            databaseAt(version = 9).use { old ->
+                old.execSQL("INSERT INTO folders (path, addedAt) VALUES ('/Books', 1)")
+                for ((fingerprint, details) in OLD_BOOKS) {
+                    old.execSQL(
+                        "INSERT INTO books (fingerprint, title, author, series, seriesIndex, " +
+                            "format, kind, partial, size, addedAt, hasCover, excerpt) VALUES " +
+                            "('$fingerprint', $details, 1000, 2, 0, '')"
+                    )
+                    old.execSQL(
+                        "INSERT INTO copies (path, fingerprint, folder, size, modified) " +
+                            "VALUES ('/Books/$fingerprint', '$fingerprint', '/Books', 1000, 3)"
+                    )
+                }
+            }
+
+            val database =
+                Room.databaseBuilder(application, LibraryDatabase::class.java, NAME).build()
+            try {
+                val library = database.library()
+                assertEquals(
+                    listOf(
+                        "dune" to "Frank Herbert",
+                        "moby" to "Herman Melville",
+                        "saga" to "Brian K. Vaughan",
+                        // A PDF's authors are parted by semicolons, a comic's by commas.
+                        "study" to "Doyle, Arthur Conan",
+                        "study" to "Joseph Bell",
+                        "watchmen" to "Alan Moore",
+                        "watchmen" to "Dave Gibbons",
+                    ),
+                    library.authors().first().map { it.fingerprint to it.name },
+                )
+                assertEquals(
+                    mapOf("dune" to "2.5", "watchmen" to "1"),
+                    library
+                        .books()
+                        .first()
+                        .associate { it.book.fingerprint to it.book.seriesNumber }
+                        .filterValues { it.isNotEmpty() },
+                )
+                // An EPUB with an author can name more, and a comic's number can be "1A"; a book
+                // known in part is read whole anyway.
+                assertEquals(listOf("moby", "saga"), library.rereads().sorted())
+            } finally {
+                database.close()
+            }
+        }
+
     /**
      * An empty database as the kendai with database [version] made it, from the schema Room wrote
      * for that version, which is what Room's own MigrationTestHelper reads.
@@ -249,6 +300,22 @@ class LibraryDatabaseTest {
 
         /** How a schema names the table it makes. */
         const val TABLE_NAME = "\${TABLE_NAME}"
+
+        /**
+         * Books as 0.23.0 kept them, by their fingerprints: their titles, authors, series, numbers,
+         * formats and kinds, and whether they're known only in part.
+         */
+        val OLD_BOOKS =
+            mapOf(
+                "moby" to "'Moby-Dick', 'Herman Melville', '', NULL, 'Epub', 'Book', 0",
+                "watchmen" to
+                    "'Watchmen 1', 'Alan Moore, Dave Gibbons', 'Watchmen', 1.0, 'Cbz', 'Comic', 0",
+                "saga" to "'Saga 1A', 'Brian K. Vaughan', 'Saga', NULL, 'Cbz', 'Comic', 0",
+                "study" to
+                    "'A Study', 'Doyle, Arthur Conan; Joseph Bell', '', NULL, 'Pdf', 'Book', 0",
+                "dune" to "'Dune Messiah', 'Frank Herbert', 'Dune', 2.5, 'Fb2', 'Book', 1",
+                "notes" to "'Notes', '', '', NULL, 'Txt', 'Guide', 0",
+            )
 
         /** Readium's locator for Moby-Dick's first chapter, as JSON. */
         const val LOCATOR = """{"href": "OEBPS/ch1.xhtml", "type": "application/xhtml+xml"}"""

@@ -7,15 +7,24 @@ import io.github.frankgrobbelaar.kendai.files.Source
  * the title, the author and which picture is the cover. A book locked with DRM still says these.
  */
 internal object KindleDetails {
-    fun read(source: Source, fallback: Details): Found =
+    /** The details of the Kindle book [source] reads, with its [cover] if it's wanted. */
+    fun read(source: Source, fallback: Details, cover: Boolean = true): Found =
         KindleFile.open(source).use { kindle ->
             val headers = kindle.first
             val title =
                 headers.exth.text(Exth.UPDATED_TITLE)
                     ?: headers.fullName.ifBlank { null }
                     ?: fallback.title
-            val author = headers.exth.text(Exth.AUTHOR).orEmpty()
-            Found(fallback.copy(title = title, author = author), coverOf(kindle))
+            // A record for each author.
+            val authors = headers.exth.texts(Exth.AUTHOR)
+            Found(
+                fallback.copy(
+                    title = title,
+                    author = authors.firstOrNull().orEmpty(),
+                    authors = tidied(authors.map(::Author)),
+                ),
+                if (cover) coverOf(kindle) else null,
+            )
         }
 
     /** The cover's picture, or else its thumbnail, as the book holds it; null if it has neither. */

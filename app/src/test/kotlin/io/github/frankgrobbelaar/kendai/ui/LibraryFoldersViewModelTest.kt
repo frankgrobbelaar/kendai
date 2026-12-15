@@ -160,7 +160,7 @@ class LibraryFoldersViewModelTest {
     ) {
         val book =
             BookEntity(title, title, "", "", null, format, format.kind, 1, 1, false, excerpt = "")
-        database.library().putBook(book)
+        database.library().putBook(book, authors = emptyList())
         database.library().putCopy(CopyEntity(path, title, folder, 1, 1))
     }
 
