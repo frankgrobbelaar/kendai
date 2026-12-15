@@ -458,6 +458,8 @@ Organise comes in slices, each released on its own:
     whole state, so the rows don't all recompose for each search.
   - **Keyboard insets,** polish: read `WindowInsets.ime` as the search is laid out, instead of in
     composition, which recomposes it at each step of the keyboard's motion.
+  - **Keyboard on turning,** polish: turning the phone while typing still puts the keyboard away.
+    The search keeps that it was up, but it doesn't come back on the emulator; find out why.
 - **Reading on after a book is laid out again:** the first place a reader saves after a book opens
   never counts as reading on, but a book laid out again while it's open can land a page away and
   count, ending a status marked by hand: a reflowed book turned the other way up or given another

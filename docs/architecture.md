@@ -985,8 +985,8 @@ second `FetchedBooks`), until the user frees its room.
   or shows the empty state for nothing typed or nothing found, one polite live region for them
   all, so TalkBack hears each change after what's typed, as it doesn't hear a region come: how
   many match alone, and that none do without the words, so it isn't said again for each word.
-  The keyboard comes up with the field while it's empty, and again as the screen turns if it was
-  up; Back from a book shows what was found, without it.
+  The keyboard comes up with the field while it's empty; Back from a book shows what was found,
+  without it. Turning the phone while typing still puts it away, which the plan leaves for later.
 - **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
   the library knows its folders and files (a device path, or `server:<id>/path`), hides every file
   in it at any depth, matched on the path and a slash, so `Comics 2` isn't in `Comics`. The
