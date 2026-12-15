@@ -257,6 +257,7 @@ ${hero(latest, repository)}
     <li>Keeps groups of your own, nested as deep as you like, with books from the device and your servers, and starts Home with the books you're reading and the groups you pin.</li>
     <li>Marks books new, being read or finished, as you read them or by hand, stars your favourites, and hides books or whole folders without deleting anything.</li>
     <li>Finds books by author, by series in reading order, or by kind: books, comics, guides and documents.</li>
+    <li>Searches the library by title, author or series as you type, accents and capitals ignored.</li>
     <li>Brings in folders from your NAS or another computer too, over SMB or SFTP, at home or from anywhere through the Tailscale app, and keeps the books you choose offline. Books you opened lately open again too when the server's out of reach.</li>
     <li>Reads EPUB, FB2 and Kindle books and Markdown and HTML documents with your choice of theme, font and size, in pages or scrolling, and PDFs and comics (CBZ, CBR, CB7 and CBT) with zoom and two pages side by side on a wide screen.</li>
     <li>Opens text guides, such as games' walkthroughs, in a reader of their own, with their maps and tables lined up as their authors drew them.</li>

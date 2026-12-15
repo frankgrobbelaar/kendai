@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.25.0 - 2026-12-15
+
 Organise: search.
 
 - Search, in the library's bar, finds books as you type, by any part of their titles, any of their
