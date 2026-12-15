@@ -854,8 +854,10 @@ second `FetchedBooks`), until the user frees its room.
   locator, for those that count pages (`progressOf`); only a finished book, read to its end, says
   100% (`LibraryBook.finished`). Continue reading has the books whose status is being read, as
   reading set it or marked so by hand, the one read or marked last first; one marked before it's
-  ever opened says its format, as it has no progress. A row at its start goes back to it when a
-  book lands first, so the book shows. Recently added's page
+  ever opened says its format, as it has no progress. When a book lands first, a row at its start
+  stays there to show it: it asks once the book is in, before the row's measure would keep the
+  card that was first in place (`LazyListState.requestScrollToItem`, from a `SideEffect`).
+  Recently added's page
   says how far through each book is, or its format if it's never been opened, and where it is. The
   selecting line names the list Select all chooses: on Home, Recently added.
 - **Groups** are kendai's own shelves (`Groups`): each has a name, the group it's in, if any, and

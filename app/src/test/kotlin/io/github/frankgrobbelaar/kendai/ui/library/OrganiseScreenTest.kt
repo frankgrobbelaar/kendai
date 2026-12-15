@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
@@ -139,11 +141,14 @@ class OrganiseScreenTest {
     fun `a book that comes first in Continue reading shows, as the row was at its start`() {
         var reading by mutableStateOf((1..6).map { book("Book $it", Progress(0.1f, 10)) })
         show { LibraryUiState(recent = listOf(book("Dune")), reading = reading) }
-        compose.onNodeWithText("Book 1").assertIsDisplayed()
+        // The first card starts in line with the list, past the row's padding.
+        compose.onNodeWithText("Book 1").assertLeftPositionInRootIsEqualTo(20.dp)
 
         reading = listOf(book("Kokoro", Progress(0.2f, 20))) + reading
 
-        compose.onNodeWithText("Kokoro").assertIsDisplayed()
+        // All of it, not a sliver of it in the padding with the card that was first kept in line.
+        compose.onNodeWithText("Kokoro").assertLeftPositionInRootIsEqualTo(20.dp)
+        compose.onNodeWithText("Book 1").assertLeftPositionInRootIsEqualTo(130.dp)
     }
 
     @Test
