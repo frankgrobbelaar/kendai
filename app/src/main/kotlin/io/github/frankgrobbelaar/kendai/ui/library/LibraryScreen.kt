@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -178,7 +179,7 @@ fun LibraryRoute(
     )
 }
 
-/** What [viewModel] does with groups and Home's lists. */
+/** What [viewModel] does with groups, Home's lists, marks and the search. */
 private fun organiseActionsOf(viewModel: LibraryViewModel) =
     OrganiseActions(
         onUp = viewModel::up,
@@ -201,6 +202,12 @@ private fun organiseActionsOf(viewModel: LibraryViewModel) =
                 onHide = viewModel.marking::hide,
             ),
         onHideFolder = viewModel.marking::hideFolder,
+        search =
+            LibrarySearchActions(
+                onOpen = viewModel.search::open,
+                onType = viewModel.search::type,
+                onClose = viewModel.search::close,
+            ),
     )
 
 /**
@@ -392,7 +399,7 @@ private fun ChosenActions(
  * What can be done with groups and Home's lists from the library: going up from a page of Home's, a
  * group or an author's, a series' or a kind's page, opening one, making, pinning, renaming, moving
  * and deleting groups, and putting the books chosen in groups or taking them out; then [marking]
- * the books chosen, and hiding a folder ([onHideFolder]).
+ * the books chosen, hiding a folder ([onHideFolder]), and the [search].
  */
 class OrganiseActions(
     val onUp: () -> Unit = {},
@@ -411,13 +418,14 @@ class OrganiseActions(
     val onOpenCategory: (LibraryView, String) -> Unit = { _, _ -> },
     val marking: MarkActions = MarkActions(),
     val onHideFolder: (path: String) -> Unit = {},
+    val search: LibrarySearchActions = LibrarySearchActions(),
 )
 
 /**
- * The library's top: its bar and the view chips; the bar of a page of Home's, a group, or an
- * author's, a series' or a kind's page, with Back, which goes up as [organise] does; or, while
- * books are being chosen, the selecting bar. More opens the actions for the books chosen, the
- * folder view's sort, or what to do with the group open.
+ * The library's top: its bar, with Search, and the view chips; the search's bar; the bar of a page
+ * of Home's, a group, or an author's, a series' or a kind's page, with Back, which goes up as
+ * [organise] does; or, while books are being chosen, the selecting bar. More opens the actions for
+ * the books chosen, the folder view's sort, or what to do with the group open.
  */
 @Composable
 private fun Top(
@@ -432,6 +440,7 @@ private fun Top(
     val seeing = state.seeing.takeIf { state.view == LibraryView.Home }
     val group = state.group
     val category = state.category
+    val searching = state.search
     Column {
         when {
             state.selected.isNotEmpty() ->
@@ -443,6 +452,8 @@ private fun Top(
                     onAsk = onAsk,
                     onMark = organise.marking.onMark,
                 )
+            searching != null ->
+                SearchBar(searching.typed, organise.search.onType, organise.search.onClose)
             seeing != null ->
                 KendaiTopBar(
                     title = listTitle(seeing),
@@ -474,14 +485,34 @@ private fun Top(
                     subtitle = viewName(state.view),
                     onBack = organise.onUp,
                 )
-            else -> {
-                KendaiTopBar(title = stringResource(R.string.nav_library)) {
-                    if (state.view == LibraryView.Folders) MoreButton(onClick = onMore)
-                }
-                ViewChips(state.view, onView)
-            }
+            else -> LibraryBar(state, onView, onSearch = organise.search.onOpen, onMore = onMore)
         }
     }
+}
+
+/**
+ * The library's own bar, with Search ([onSearch]) once there are books to search, and the folder
+ * view's More, over the view chips.
+ */
+@Composable
+private fun LibraryBar(
+    state: LibraryUiState,
+    onView: (LibraryView) -> Unit,
+    onSearch: () -> Unit,
+    onMore: () -> Unit,
+) {
+    KendaiTopBar(title = stringResource(R.string.nav_library)) {
+        if (state.access && state.hasFolders) {
+            IconButton(onClick = onSearch) {
+                Icon(
+                    KendaiIcons.Search,
+                    contentDescription = stringResource(R.string.library_search),
+                )
+            }
+        }
+        if (state.view == LibraryView.Folders) MoreButton(onClick = onMore)
+    }
+    ViewChips(state.view, onView)
 }
 
 /**
@@ -526,7 +557,10 @@ private fun ChoosingBar(
     }
 }
 
-/** The library's books; or, when there are none to show yet, why, and what to do about it. */
+/**
+ * The library's books, or what the search found; or, when there are none to show yet, why, and what
+ * to do about it.
+ */
 @Composable
 private fun Shelves(
     state: LibraryUiState,
@@ -540,6 +574,9 @@ private fun Shelves(
     organise: OrganiseActions,
     onAsk: (Asking) -> Unit,
 ) {
+    // Here, so each view keeps where it was scrolled to while the search is over it.
+    val saved = rememberSaveableStateHolder()
+    val search = state.search
     when {
         !state.access ->
             EmptyState(
@@ -560,9 +597,11 @@ private fun Shelves(
                     onClick = onChooseFolders,
                 )
             }
+        search != null -> SearchResults(state, search, taps)
         else ->
             Views(
                 state = state,
+                saved = saved,
                 taps = taps,
                 onRefresh = onRefresh,
                 folderTaps = FolderTaps(onOpenFolder, onPlace, organise.onHideFolder),
@@ -616,7 +655,7 @@ private fun viewName(view: LibraryView): String =
         }
     )
 
-/** Under the top bar while choosing: what the view holds, and Select all. */
+/** Under the top bar while choosing: what the view or the search holds, and Select all. */
 @Composable
 private fun SelectionLine(
     state: LibraryUiState,
@@ -629,14 +668,20 @@ private fun SelectionLine(
     val books =
         if (category == null) pluralStringResource(R.plurals.count_books, count, count)
         else categoryCount(category.count.kind, count, series = state.view == LibraryView.Series)
+    val search = state.search
     val name =
-        when (state.view) {
-            LibraryView.Home -> listTitle(state.seeing ?: HomeList.RecentlyAdded)
-            LibraryView.Groups -> state.group?.name.orEmpty()
-            LibraryView.Folders -> state.shelf?.crumbs?.lastOrNull()?.name ?: placeName(state.place)
-            LibraryView.Authors,
-            LibraryView.Series,
-            LibraryView.Kinds -> category?.let { categoryName(it.name) }.orEmpty()
+        if (search != null) {
+            stringResource(R.string.library_search_named, search.words.orEmpty())
+        } else {
+            when (state.view) {
+                LibraryView.Home -> listTitle(state.seeing ?: HomeList.RecentlyAdded)
+                LibraryView.Groups -> state.group?.name.orEmpty()
+                LibraryView.Folders ->
+                    state.shelf?.crumbs?.lastOrNull()?.name ?: placeName(state.place)
+                LibraryView.Authors,
+                LibraryView.Series,
+                LibraryView.Kinds -> category?.let { categoryName(it.name) }.orEmpty()
+            }
         }
     val where = stringResource(R.string.selection_in, name, books)
     Row(
@@ -688,6 +733,7 @@ internal fun LibraryUiState.selectionOf(book: BookItem): Boolean? =
 @Composable
 private fun Views(
     state: LibraryUiState,
+    saved: SaveableStateHolder,
     taps: BookTaps,
     onRefresh: () -> Unit,
     folderTaps: FolderTaps,
@@ -696,7 +742,6 @@ private fun Views(
     organise: OrganiseActions,
     modifier: Modifier = Modifier,
 ) {
-    val saved = rememberSaveableStateHolder()
     val select = stringResource(R.string.select)
     val tapsOn = { book: BookItem -> Modifier.taps(taps, book, state.selectionOf(book), select) }
     PullToRefreshBox(

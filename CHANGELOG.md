@@ -5,6 +5,17 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Organise: search.
+
+- Search, in the library's bar, finds books as you type, by any part of their titles, any of their
+  authors or their series, accents and capitals aside, every word you type somewhere in a book's
+  details. Hidden books never show.
+- It says how many books match, listed by title, each opened with a tap. They're chosen, marked,
+  starred, hidden and put in groups as in any list, and Select all chooses them all. Back goes back
+  to where you were.
+- What you typed and what it found stay through a turn of the screen, or kendai being closed in
+  the background.
+
 ## 0.24.0 - 2026-12-15
 
 Organise: views by author, series and kind.

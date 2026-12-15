@@ -1,0 +1,311 @@
+package io.github.frankgrobbelaar.kendai.ui.library
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
+import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
+import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
+import io.github.frankgrobbelaar.kendai.ui.theme.Washi
+import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
+import kotlin.math.roundToInt
+
+/**
+ * The search's bar, as on the design's search board: Back, then the field what's [typed] goes in,
+ * which comes with the keyboard up while it's empty and has Clear once it isn't. The words are
+ * searched for as they're typed ([onType]).
+ */
+@Composable
+internal fun SearchBar(
+    typed: String,
+    onType: (String) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val text = rememberTextFieldState(typed)
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Back from a book to what was found shows the books, until the field is touched or cleared.
+    var keyboardOnFocus by remember { mutableStateOf(typed.isEmpty()) }
+    val type by rememberUpdatedState(onType)
+    LaunchedEffect(text) { snapshotFlow { text.text.toString() }.collect { type(it) } }
+    LaunchedEffect(focus) { focus.requestFocus() }
+    val label = stringResource(R.string.library_search_field)
+    Row(
+        modifier = modifier.fillMaxWidth().height(60.dp).padding(start = 4.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        IconButton(onClick = onClose) {
+            Icon(KendaiIcons.Back, contentDescription = stringResource(R.string.back))
+        }
+        BasicTextField(
+            state = text,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            keyboardOptions =
+                KeyboardOptions(
+                    imeAction = ImeAction.Search,
+                    showKeyboardOnFocus = keyboardOnFocus,
+                ),
+            // The books are found as the words are typed: the key only puts the keyboard away.
+            onKeyboardAction = { keyboard?.hide() },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+            cursorBrush = SolidColor(colors.primary),
+            modifier =
+                Modifier.weight(1f)
+                    .focusRequester(focus)
+                    .background(colors.surfaceContainer, WashiCorners.Button)
+                    .border(Washi.ruleWidth, colors.primary, WashiCorners.Button)
+                    .semantics { contentDescription = label },
+            decorator = { field ->
+                Row(
+                    Modifier.heightIn(min = 48.dp).padding(start = 12.dp, end = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) { field() }
+                    if (text.text.isNotEmpty()) {
+                        ClearButton {
+                            text.clearText()
+                            keyboardOnFocus = true
+                            focus.requestFocus()
+                            keyboard?.show()
+                        }
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** Clears what's typed in the search's field. */
+@Composable
+private fun ClearButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            KendaiIcons.Close,
+            contentDescription = stringResource(R.string.library_search_clear),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/**
+ * What the search found, as on the design's search board: how many books match, sorted by title,
+ * over their rows, each tapped as [taps] says; or, before anything's typed and when nothing
+ * matches, an empty state. TalkBack says each as it changes, politely, after what's typed.
+ */
+@Composable
+internal fun SearchResults(
+    state: LibraryUiState,
+    search: SearchShelf,
+    taps: BookTaps,
+    modifier: Modifier = Modifier,
+) {
+    val words = search.words
+    val showing =
+        when {
+            words == null -> if (search.typed.isBlank()) Showing.Start else Showing.Finding
+            words.isBlank() -> Showing.Start
+            search.books.isEmpty() -> Showing.None
+            else -> Showing.Books
+        }
+    val said = saidOf(showing, search)
+    val density = LocalDensity.current
+    // The library isn't laid out above the keyboard, which comes up over its bar too: as much of
+    // the search as it covers is kept clear, so what it found and its empty states stay in sight.
+    var below by remember { mutableIntStateOf(0) }
+    val covered = (WindowInsets.ime.getBottom(density) - below).coerceAtLeast(0)
+    Column(
+        modifier
+            .fillMaxSize()
+            .onPlaced {
+                below = it.findRootCoordinates().size.height - it.boundsInRoot().bottom.roundToInt()
+            }
+            .padding(bottom = with(density) { covered.toDp() })
+    ) {
+        // One node says them all, so TalkBack hears each change, as it doesn't hear a node come.
+        Box(
+            Modifier.fillMaxWidth()
+                .then(if (showing.fills) Modifier.weight(1f) else Modifier)
+                .clearAndSetSemantics {
+                    contentDescription = said
+                    liveRegion = LiveRegionMode.Polite
+                }
+        ) {
+            when (showing) {
+                Showing.Start ->
+                    EmptyState(
+                        icon = KendaiIcons.Search,
+                        title = stringResource(R.string.library_search_start_title),
+                        body = stringResource(R.string.library_search_start_body),
+                    )
+                Showing.None ->
+                    EmptyState(
+                        icon = KendaiIcons.Search,
+                        title = stringResource(R.string.library_search_none_title, words.orEmpty()),
+                        body = stringResource(R.string.library_search_none_body),
+                    )
+                Showing.Books -> MatchLine(search)
+                Showing.Finding -> Unit
+            }
+        }
+        if (showing == Showing.Books) FoundBooks(state, search, taps, Modifier.weight(1f))
+    }
+}
+
+/** The books [search] found, a row each, tapped as [taps] says, chosen as [state] says. */
+@Composable
+private fun FoundBooks(
+    state: LibraryUiState,
+    search: SearchShelf,
+    taps: BookTaps,
+    modifier: Modifier = Modifier,
+) {
+    val select = stringResource(R.string.select)
+    // Other words start at the top.
+    val list = rememberSaveable(search.words, saver = LazyListState.Saver) { LazyListState() }
+    LazyColumn(
+        modifier = modifier,
+        state = list,
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
+    ) {
+        items(search.books, key = { "book/${it.path}" }) { book ->
+            val selected = state.selectionOf(book)
+            BookRow(book, Modifier.taps(taps, book, selected, select), selected)
+        }
+    }
+}
+
+/** What the search shows under its bar, which [fills] the room left or sits over the books. */
+private enum class Showing(val fills: Boolean) {
+    /** Nothing's typed yet. */
+    Start(fills = true),
+    /** Nothing matches. */
+    None(fills = true),
+    Books(fills = false),
+    /** The books for what's typed are still being found. */
+    Finding(fills = false),
+}
+
+/** What TalkBack says of what [search] shows: its [showing] as the screen says it. */
+@Composable
+private fun saidOf(showing: Showing, search: SearchShelf): String =
+    when (showing) {
+        Showing.Start ->
+            stringResource(R.string.library_search_start_title) +
+                ". " +
+                stringResource(R.string.library_search_start_body)
+        Showing.None ->
+            stringResource(R.string.library_search_none_title, search.words.orEmpty()) +
+                ". " +
+                stringResource(R.string.library_search_none_body)
+        Showing.Books -> matchesOf(search) + ". " + stringResource(R.string.library_search_sorted)
+        Showing.Finding -> ""
+    }
+
+/** "5 books match", the count in bold, and "Sorted by title", as the search board says them. */
+@Composable
+private fun MatchLine(search: SearchShelf, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val count = bookCountLabel(search.count)
+    val line = matchesOf(search)
+    val at = line.indexOf(count)
+    Row(
+        modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text =
+                buildAnnotatedString {
+                    if (at < 0) {
+                        append(line)
+                    } else {
+                        append(line.take(at))
+                        withStyle(
+                            SpanStyle(fontWeight = FontWeight.Bold, color = colors.onSurface)
+                        ) {
+                            append(count)
+                        }
+                        append(line.drop(at + count.length))
+                    }
+                },
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.library_search_sorted),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+    }
+}
+
+/** "5 books match", or "1 comic matches". */
+@Composable
+private fun matchesOf(search: SearchShelf): String =
+    pluralStringResource(
+        R.plurals.library_search_match,
+        search.count.books,
+        bookCountLabel(search.count),
+    )

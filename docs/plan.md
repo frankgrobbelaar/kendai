@@ -21,7 +21,7 @@ lands on `main`:
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | Done: FB2, in 0.2.0; the text-guide reader, in 0.10.0; Markdown and HTML, in 0.11.0 |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | Done: adding, editing and removing SMB and SFTP servers in Settings, their books and folders in the library, and opening their books, in 0.15.0; then keeping books offline, and a server out of reach saying why, in 0.16.0 |
-| 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | In progress: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0 |
+| 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | In progress: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search built, for the next release |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
@@ -186,7 +186,14 @@ Organise comes in slices, each released on its own:
    author of each book and its series number as it writes it are Room's version 10, migrated to from
    0.23.0's, the books that may say more read again once by the next look; see
    [architecture.md](architecture.md#the-library).
-4. **Search, filters and sorting,** with covers or a list wherever books are listed.
+4. **Search.** Built, for the next release: Search in the library's bar opens a field over the view
+   showing that finds books as you type, once the typing pauses, by any part of their titles, any of
+   their authors or their series, every word typed somewhere among them, accents and capitals
+   aside, never a hidden book. What's found is counted and listed by title, then chosen and acted
+   on as in any list, Select all choosing it all, and Back goes back to the view under it; what's
+   typed, what's found and what's chosen outlive a turn of the screen or kendai being closed behind
+   its back. See [architecture.md](architecture.md#the-library).
+5. **Filters and sorting,** with covers or a list wherever books are listed.
 
 ## Left for later
 
@@ -407,7 +414,7 @@ Organise comes in slices, each released on its own:
   change a book chosen, and hides a folder from a long press on it in Folders, which no board
   shows. The canvas can catch up with polish.
 - **Favourites show only in the actions sheet,** as Remove from favourites, for now, as the boards
-  show no star elsewhere: the filters, in Organise's fourth slice, find them.
+  show no star elsewhere: the filters, in Organise's fifth slice, find them.
 - **The views by author, series and kind,** beyond the design's series board:
   - Kinds is a view of its own, a chip after Series, as no board draws one; its rows, and the
     authors', are drawn as the board draws a series, as they're shelves of the same sort, and a
@@ -418,7 +425,7 @@ Organise comes in slices, each released on its own:
   - The rows are in order of their names, accents and case aside: authors by the names their
     books give to sort them by, or else their names, so an author no book gives one for sorts by
     their first name; series by their names, not as the board happens to list them; and kinds in
-    kendai's order. Sorting comes with Organise's fourth slice.
+    kendai's order. Sorting comes with Organise's fifth slice.
   - A book's kind is only kendai's guess from its format, for now: changing it comes with Manage
     books' Edit details, iteration 10.
   - Names are matched however they're spaced or capitalised, but not otherwise: "A. C. Doyle" and
@@ -432,6 +439,19 @@ Organise comes in slices, each released on its own:
   - A book on a server known from before the update shows its first author only, and its number
     only if it was one, until kendai next looks through its server: a pull, or opening one of its
     folders.
+- **Search, beyond the design's search board:**
+  - The board's filter chips, Books, Not finished, Anywhere and Any format, aren't there: they come
+    with the filters, Organise's fifth slice. Until sorting comes with them, "Sorted by title" is
+    said, not chosen.
+  - Search is on the library's own bar, in every view, as the boards draw it, and searches the
+    whole library wherever it's opened; a group's, an author's, a series' or a kind's page, and
+    See all's, have none. It hides while the library can't show books: before its folders are
+    chosen, or without All files access.
+  - Before anything's typed, and when nothing matches, it shows empty states of its own, as no
+    board draws them. Its rows have no More, as A book row's More button, below, says.
+  - It finds any part of a word, each word typed anywhere among a book's title, authors and
+    series, as the spec doesn't say how. Letters Unicode doesn't write as accented, such as "ø",
+    "ł" and "ß", are found only by themselves. Polish.
 - **Reading on after a book is laid out again:** the first place a reader saves after a book opens
   never counts as reading on, but a book laid out again while it's open can land a page away and
   count, ending a status marked by hand: a reflowed book turned the other way up or given another

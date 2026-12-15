@@ -63,6 +63,19 @@
     <string name="library_authors">Authors</string>
     <string name="library_series">Series</string>
     <string name="library_kinds">Kinds</string>
+    <string name="library_search">Search</string>
+    <string name="library_search_field">Search the library</string>
+    <string name="library_search_clear">Clear the search</string>
+    <plurals name="library_search_match">
+        <item quantity="one">%s matches</item>
+        <item quantity="other">%s match</item>
+    </plurals>
+    <string name="library_search_sorted">Sorted by title</string>
+    <string name="library_search_start_title">Search your library</string>
+    <string name="library_search_start_body">Type part of a title, an author or a series. Accents and capitals don\'t matter.</string>
+    <string name="library_search_none_title">No books match “%s”</string>
+    <string name="library_search_none_body">Try part of a title, an author or a series. Hidden books aren\'t searched.</string>
+    <string name="library_search_named">“%s”</string>
     <string name="library_recent">Recently added</string>
     <string name="library_continue">Continue reading</string>
     <string name="library_pinned">Pinned groups</string>

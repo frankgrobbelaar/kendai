@@ -43,13 +43,16 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -58,6 +61,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 
 /**
@@ -160,17 +164,26 @@ data class LibraryUiState(
     val outOfReach: Map<String, FetchFailure> = emptyMap(),
     /** The server the folder view shows, while it's out of reach, with its books kept offline. */
     val unreached: Unreached? = null,
+    /** The library's search, over the view, while it's open, or null. */
+    val search: SearchShelf? = null,
 ) {
     /** The place the folder view shows, with what it shows of it, so they're never out of step. */
     val place: Place
         get() = shelf?.place ?: Place.Device
 
     /**
-     * The books the view shows, which Select all chooses: Home's lists, or the whole of the one See
-     * all opened; the open group's own books; a folder's, and on a server out of reach, those on
-     * its card, kept offline; or those of the author, series or kind open.
+     * The books shown, which Select all chooses: those the search found while it's open, or else
+     * the view's.
      */
     val books: List<BookItem>
+        get() = search?.books ?: viewBooks
+
+    /**
+     * The books the view shows: Home's lists, or the whole of the one See all opened; the open
+     * group's own books; a folder's, and on a server out of reach, those on its card, kept offline;
+     * or those of the author, series or kind open.
+     */
+    private val viewBooks: List<BookItem>
         get() =
             when (view) {
                 LibraryView.Home ->
@@ -188,32 +201,42 @@ data class LibraryUiState(
 
     /**
      * The list the selecting line names, which Select all chooses: on Home, Recently added, or the
-     * list See all opened; elsewhere, the books the view shows.
+     * list See all opened; elsewhere, and in the search, the books shown.
      */
     val listed: List<BookItem>
-        get() = if (view == LibraryView.Home && seeing == null) recent.orEmpty() else books
-
-    /** The group the groups view has open, or null at its top or in another view. */
-    val group: GroupItem?
-        get() = groupShelf?.group?.takeIf { view == LibraryView.Groups }
-
-    /** The author, series or kind whose page is open, or null at its view's top or elsewhere. */
-    val category: CategoryItem?
-        get() = categories?.open
+        get() =
+            if (search == null && view == LibraryView.Home && seeing == null) recent.orEmpty()
+            else books
 
     /**
-     * Whether Back goes up first: from a page of Home's, a group, a folder, or an author's page.
+     * The group the groups view has open, or null at its top, in another view, or in the search,
+     * whose books aren't taken out of it.
+     */
+    val group: GroupItem?
+        get() = groupShelf?.group?.takeIf { view == LibraryView.Groups && search == null }
+
+    /**
+     * The author, series or kind whose page is open, or null at its view's top, elsewhere, or in
+     * the search.
+     */
+    val category: CategoryItem?
+        get() = categories?.open?.takeIf { search == null }
+
+    /**
+     * Whether Back goes up first: out of the search, or from a page of Home's, a group, a folder,
+     * or an author's page.
      */
     val canGoUp: Boolean
         get() =
-            when (view) {
-                LibraryView.Home -> seeing != null
-                LibraryView.Groups -> group != null
-                LibraryView.Folders -> folder != null
-                LibraryView.Authors,
-                LibraryView.Series,
-                LibraryView.Kinds -> category != null
-            }
+            search != null ||
+                when (view) {
+                    LibraryView.Home -> seeing != null
+                    LibraryView.Groups -> group != null
+                    LibraryView.Folders -> folder != null
+                    LibraryView.Authors,
+                    LibraryView.Series,
+                    LibraryView.Kinds -> category != null
+                }
 }
 
 /**
@@ -352,9 +375,11 @@ private class Organised(
      * with the page known by [open], its books said to be where they are, as a group's are.
      */
     fun categories(view: LibraryView, authors: List<AuthorEntity>, open: String?): CategoryShelf? =
-        categoryShelfOf(view, books, authors, open) { book ->
-            itemOf(book, coverOf, where = serverNameOf(book.path, servers) ?: device)
-        }
+        categoryShelfOf(view, books, authors, open, ::placed)
+
+    /** The books as the search looks through them, by the [authors] each names. */
+    fun searchIndex(authors: List<AuthorEntity>): SearchIndex =
+        SearchIndex(books, authors, ::placed)
 
     /** The books found most recently: the first few, or [all] of them. */
     fun recent(all: Boolean): List<BookItem> =
@@ -368,6 +393,10 @@ private class Organised(
 
     private fun item(book: LibraryBook, page: Boolean = false) =
         itemOf(book, coverOf, where = placeOf(book.path, servers), page = page)
+
+    /** [book] said to be on the device or its server, as a group's books are. */
+    private fun placed(book: LibraryBook) =
+        itemOf(book, coverOf, where = serverNameOf(book.path, servers) ?: device)
 
     private companion object {
         /** How many books Home shows under Continue reading, and under Recently added. */
@@ -399,7 +428,7 @@ private class GroupsShown(val organised: Organised, val shelf: GroupShelf?) {
 @Immutable
 data class Conversion(val into: BookFormat, val books: List<BookItem>, val from: BookFormat?)
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class LibraryViewModel(
     private val library: Library,
     private val settings: KendaiSettings,
@@ -538,6 +567,42 @@ class LibraryViewModel(
         }
     }
 
+    // What's typed in the search while it's open; null while it's closed.
+    private val typed = saved.getStateFlow<String?>(QUERY, null)
+
+    // The books the search finds, worked out only while it's open, from the books Home and the
+    // groups have, with their authors, once the typing pauses; at once for words cleared, and for
+    // those it opens with, as after kendai's closed behind its back. Opened again with words, as
+    // the screen comes back, it shows what it found before until it's found them again.
+    private val found =
+        typed
+            .map { it != null }
+            .distinctUntilChanged()
+            .flatMapLatest { open ->
+                if (!open) {
+                    flowOf(null)
+                } else {
+                    val looking =
+                        combine(organised, library.authors) { organised, authors ->
+                            organised.searchIndex(authors)
+                        }
+                    val asked =
+                        typed.filterNotNull().withIndex().debounce { (i, words) ->
+                            if (i == 0 || words.isBlank()) 0L else SEARCH_PAUSE_MILLIS
+                        }
+                    combine(looking, asked) { index, (_, words) ->
+                            val books = index.find(words)
+                            SearchShelf(words = words, books = books, count = bookCountOf(books))
+                        }
+                        .flowOn(compute)
+                }
+            }
+
+    private val searchShelf =
+        combine(typed, found) { typed, found ->
+            typed?.let { (found ?: SearchShelf()).copy(typed = it) }
+        }
+
     // A server just added, which the library says how it's going with until it's seen.
     private val added =
         saved.getStateFlow<String?>(ADDED, null).flatMapLatest { id ->
@@ -633,6 +698,8 @@ class LibraryViewModel(
                 state.copy(categories = shown?.takeIf { it.view == state.view }?.shelf)
             }
             .combine(reach) { state, reach -> state.reaching(reach) }
+            // The search's books are chosen in its place.
+            .combine(searchShelf) { state, search -> state.copy(search = search) }
             .combine(groupsShown) { state, shown ->
                 state.copy(
                     pinned = shown.tree.pinned,
@@ -676,6 +743,7 @@ class LibraryViewModel(
 
     fun show(view: LibraryView) {
         clearSelection()
+        saved[QUERY] = null
         // Chosen from the chips, the groups view is its own, not a way back to Home.
         saved[ENTERED] = null
         saved[VIEW] = view.name
@@ -887,6 +955,32 @@ class LibraryViewModel(
     /** Opens the pages of the views by author, series and kind. */
     val categories = Categories()
 
+    /** Searches the library, over the view showing. */
+    val search = Search()
+
+    /**
+     * The library's search, as on the design's search board: what's typed is kept in the saved
+     * state, so it outlives a turn of the screen or kendai being closed behind its back.
+     */
+    inner class Search internal constructor() {
+        /** Opens the search, with nothing typed yet. */
+        fun open() {
+            clearSelection()
+            saved[QUERY] = ""
+        }
+
+        /** Searches for the [words] typed, once the typing pauses, while the search is open. */
+        fun type(words: String) {
+            if (saved.get<String>(QUERY) != null) saved[QUERY] = words
+        }
+
+        /** Closes the search, back to the view under it. */
+        fun close() {
+            clearSelection()
+            saved[QUERY] = null
+        }
+    }
+
     /** The pages of the views by author, series and kind, each view keeping its own open. */
     inner class Categories internal constructor() {
         /**
@@ -952,11 +1046,16 @@ class LibraryViewModel(
     }
 
     /**
-     * Up from where the view is: from a page of Home's to Home, from a group to the group it's in,
-     * or to Home from the pinned group opened there, up a folder in the folder view, from a library
-     * folder to the view's top, and from an author's, a series' or a kind's page to its view's top.
+     * Up from where the view is: out of the search, from a page of Home's to Home, from a group to
+     * the group it's in, or to Home from the pinned group opened there, up a folder in the folder
+     * view, from a library folder to the view's top, and from an author's, a series' or a kind's
+     * page to its view's top.
      */
     fun up() {
+        if (saved.get<String>(QUERY) != null) {
+            search.close()
+            return
+        }
         when (val view = saved.get<String>(VIEW)?.let(LibraryView::valueOf) ?: LibraryView.Home) {
             LibraryView.Home -> seeAll(null)
             LibraryView.Groups -> upAGroup()
@@ -1081,7 +1180,11 @@ class LibraryViewModel(
         private const val AUTHOR = "author"
         private const val SERIES = "series"
         private const val KIND = "kind"
+        private const val QUERY = "query"
         private const val STOP_AFTER_MILLIS = 5_000L
+
+        /** How long the typing pauses before the search looks for what's typed. */
+        private const val SEARCH_PAUSE_MILLIS = 300L
 
         /** Where the page open in [view] is kept, if it's a view by author, series or kind. */
         private fun openKeyOf(view: LibraryView): String? =
