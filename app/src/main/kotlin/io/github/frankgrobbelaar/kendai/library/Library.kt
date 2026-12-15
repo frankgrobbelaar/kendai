@@ -81,6 +81,9 @@ class Library(
     /** Every book in the library, each once, with where it was left if it was opened. */
     val books: Flow<List<LibraryBook>> = dao.books()
 
+    /** Every book's authors, each book's in their order. */
+    val authors: Flow<List<AuthorEntity>> = dao.authors()
+
     val shelved: Flow<List<ShelvedBook>> = dao.shelved()
 
     private val state = MutableStateFlow(Looks())

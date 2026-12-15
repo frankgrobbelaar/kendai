@@ -23,6 +23,7 @@ import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
+import io.github.frankgrobbelaar.kendai.library.AuthorEntity
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.FailedLook
@@ -58,11 +59,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The library's ways in, as its chips show them. Authors and Series come later. */
+/**
+ * The library's ways in, as its chips show them: Home, the user's groups, the real folders, and the
+ * views kendai works out from the books' own details, by author, series and kind.
+ */
 enum class LibraryView {
     Home,
     Groups,
     Folders,
+    Authors,
+    Series,
+    Kinds,
 }
 
 /** Home's lists that See all opens on a page of their own. */
@@ -107,6 +114,11 @@ data class LibraryUiState(
     val groups: List<GroupLine> = emptyList(),
     /** What the groups view shows, or null until it's worked out. */
     val groupShelf: GroupShelf? = null,
+    /**
+     * What the view by author, series or kind shows, or null until it's worked out, and in the
+     * other views.
+     */
+    val categories: CategoryShelf? = null,
     /** The groups that hold every one of the books chosen. */
     val ticked: Set<String> = emptySet(),
     /** What the books chosen are marked, for the actions that would change it. */
@@ -154,8 +166,8 @@ data class LibraryUiState(
 
     /**
      * The books the view shows, which Select all chooses: Home's lists, or the whole of the one See
-     * all opened; the open group's own books; or a folder's, and on a server out of reach, those on
-     * its card, kept offline.
+     * all opened; the open group's own books; a folder's, and on a server out of reach, those on
+     * its card, kept offline; or those of the author, series or kind open.
      */
     val books: List<BookItem>
         get() =
@@ -168,6 +180,9 @@ data class LibraryUiState(
                     }
                 LibraryView.Groups -> groupShelf?.books.orEmpty()
                 LibraryView.Folders -> unreached?.kept ?: shelf?.books.orEmpty()
+                LibraryView.Authors,
+                LibraryView.Series,
+                LibraryView.Kinds -> categories?.books.orEmpty()
             }
 
     /**
@@ -181,13 +196,22 @@ data class LibraryUiState(
     val group: GroupItem?
         get() = groupShelf?.group?.takeIf { view == LibraryView.Groups }
 
-    /** Whether Back goes up first: from a page of Home's, a group or a folder. */
+    /** The author, series or kind whose page is open, or null at its view's top or elsewhere. */
+    val category: CategoryItem?
+        get() = categories?.open
+
+    /**
+     * Whether Back goes up first: from a page of Home's, a group, a folder, or an author's page.
+     */
     val canGoUp: Boolean
         get() =
             when (view) {
                 LibraryView.Home -> seeing != null
                 LibraryView.Groups -> group != null
                 LibraryView.Folders -> folder != null
+                LibraryView.Authors,
+                LibraryView.Series,
+                LibraryView.Kinds -> category != null
             }
 }
 
@@ -321,6 +345,15 @@ private class Organised(
             others = known.any { it?.favourite != true },
         )
     }
+
+    /**
+     * What the view by author, series or kind [view] shows, each book by the [authors] it names,
+     * with the page known by [open], its books said to be where they are, as a group's are.
+     */
+    fun categories(view: LibraryView, authors: List<AuthorEntity>, open: String?): CategoryShelf? =
+        categoryShelfOf(view, books, authors, open) { book ->
+            itemOf(book, coverOf, where = serverNameOf(book.path, servers) ?: device)
+        }
 
     /** The books found most recently: the first few, or [all] of them. */
     fun recent(all: Boolean): List<BookItem> =
@@ -471,6 +504,23 @@ class LibraryViewModel(
             }
             .flowOn(compute)
 
+    // A view by author, series or kind is worked out only while it's showing, from the books Home
+    // and the groups have, and says which it is, so it's never shown in another.
+    private val categoryShelf = view.flatMapLatest { view ->
+        val open = openKeyOf(view)
+        if (open == null) {
+            flowOf(null)
+        } else {
+            combine(organised, library.authors, saved.getStateFlow<String?>(open, null)) {
+                    organised,
+                    authors,
+                    key ->
+                    organised.categories(view, authors, key)?.let { view to it }
+                }
+                .flowOn(compute)
+        }
+    }
+
     // A server just added, which the library says how it's going with until it's seen.
     private val added =
         saved.getStateFlow<String?>(ADDED, null).flatMapLatest { id ->
@@ -560,8 +610,11 @@ class LibraryViewModel(
                     shelf = shelf,
                 )
             }
-            // Before choosing, which is of the books shown: a group's, or a server's card while
-            // it's out of reach.
+            // Before choosing, which is of the books shown: an author's, a series' or a kind's, a
+            // group's, or a server's card while it's out of reach.
+            .combine(categoryShelf) { state, shown ->
+                state.copy(categories = shown?.takeIf { it.first == state.view }?.second)
+            }
             .combine(reach) { state, reach -> state.reaching(reach) }
             .combine(groupsShown) { state, shown ->
                 state.copy(
@@ -814,6 +867,23 @@ class LibraryViewModel(
     /** Marks the books chosen and the folders shown in kendai, as their sheets ask. */
     val marking = Marking()
 
+    /** Opens the pages of the views by author, series and kind. */
+    val categories = Categories()
+
+    /** The pages of the views by author, series and kind, each view keeping its own open. */
+    inner class Categories internal constructor() {
+        /**
+         * Opens the page of the author, series or kind known by [key] in the view showing, or the
+         * view's top for null. Another view, as a tap from one gone can come to, opens nothing.
+         */
+        fun open(key: String?) {
+            val view = saved.get<String>(VIEW)?.let(LibraryView::valueOf) ?: return
+            val open = openKeyOf(view) ?: return
+            clearSelection()
+            saved[open] = key
+        }
+    }
+
     /**
      * What's marked in kendai, never in the files: the books chosen, which each mark stops
      * choosing, and the folders the folder view shows.
@@ -866,14 +936,17 @@ class LibraryViewModel(
 
     /**
      * Up from where the view is: from a page of Home's to Home, from a group to the group it's in,
-     * or to Home from the pinned group opened there, and up a folder in the folder view, from a
-     * library folder to the view's top.
+     * or to Home from the pinned group opened there, up a folder in the folder view, from a library
+     * folder to the view's top, and from an author's, a series' or a kind's page to its view's top.
      */
     fun up() {
         when (saved.get<String>(VIEW)?.let(LibraryView::valueOf) ?: LibraryView.Home) {
             LibraryView.Home -> seeAll(null)
             LibraryView.Groups -> upAGroup()
             LibraryView.Folders -> upAFolder()
+            LibraryView.Authors,
+            LibraryView.Series,
+            LibraryView.Kinds -> categories.open(null)
         }
     }
 
@@ -988,7 +1061,21 @@ class LibraryViewModel(
         private const val SEEING = "seeing"
         private const val GROUP = "group"
         private const val ENTERED = "entered"
+        private const val AUTHOR = "author"
+        private const val SERIES = "series"
+        private const val KIND = "kind"
         private const val STOP_AFTER_MILLIS = 5_000L
+
+        /** Where the page open in [view] is kept, if it's a view by author, series or kind. */
+        private fun openKeyOf(view: LibraryView): String? =
+            when (view) {
+                LibraryView.Authors -> AUTHOR
+                LibraryView.Series -> SERIES
+                LibraryView.Kinds -> KIND
+                LibraryView.Home,
+                LibraryView.Groups,
+                LibraryView.Folders -> null
+            }
 
         val Factory = viewModelFactory {
             initializer {

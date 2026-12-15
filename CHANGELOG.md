@@ -5,6 +5,23 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Organise: views by author, series and kind.
+
+- Three new views, after Folders: Authors, Series and Kinds. Each has a row for every author,
+  series or kind, with three of its covers, how many books it has and how far through them you
+  are: how many you've finished, then the one you're reading, or how many you haven't started. A
+  tap opens its page, with its books, chosen, marked, starred, hidden and put in groups as in any
+  list; Back goes up. Hidden books stay out of them all.
+- Authors: a book with several authors is under each of them, a name matched however it's spaced
+  or capitalised, in order of the names books give to sort their authors by, such as "Doyle,
+  Arthur Conan", or else of their names. The books that name no author come last.
+- Series: each in reading order, numbered as its books number themselves, "1A" and "2.5"
+  included, the books without a number last; a series' row says who wrote it.
+- Kinds: books, comics, guides and documents, as kendai tells them apart by their formats.
+- Kendai now keeps every author a book names, and its number in its series as the book writes it.
+  After the update, the books that may say more are read again once, in the background, without
+  their covers; those on a server as kendai next looks through it.
+
 ## 0.23.0 - 2026-12-15
 
 Organise: statuses, favourites and hiding.

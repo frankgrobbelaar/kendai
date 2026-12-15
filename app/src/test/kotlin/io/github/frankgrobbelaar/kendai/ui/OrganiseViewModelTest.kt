@@ -23,6 +23,7 @@ import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.ui.library.BookItem
+import io.github.frankgrobbelaar.kendai.ui.library.CategoryName
 import io.github.frankgrobbelaar.kendai.ui.library.ForChosen
 import io.github.frankgrobbelaar.kendai.ui.library.HomeList
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryUiState
@@ -49,7 +50,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
-/** The library's groups, Home's Continue reading and pinned groups, and See all. */
+/**
+ * The library's groups, Home's Continue reading and pinned groups, See all, statuses and hiding,
+ * and the views by author, series and kind.
+ */
 @RunWith(RobolectricTestRunner::class)
 class OrganiseViewModelTest {
     @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
@@ -91,7 +95,9 @@ class OrganiseViewModelTest {
 
     private fun file(path: String) = File(folder.root, path).apply { parentFile?.mkdirs() }
 
-    private suspend fun TestScope.libraryScreen(): LibraryViewModel {
+    private suspend fun TestScope.libraryScreen(
+        saved: SavedStateHandle = SavedStateHandle()
+    ): LibraryViewModel {
         val servers =
             Servers(ServerStore(MemoryStore()), StoredSecrets(MemoryStore(), ReversingCipher()))
         val locations =
@@ -131,7 +137,7 @@ class OrganiseViewModelTest {
                         newId = { "group-${++made}" },
                     ),
                 states = BookStates(database.states(), io = StandardTestDispatcher(testScheduler)),
-                saved = SavedStateHandle(),
+                saved = saved,
                 offline = offline,
                 deviceName = "Device",
                 compute = StandardTestDispatcher(testScheduler),
@@ -480,6 +486,83 @@ class OrganiseViewModelTest {
         states.unhideFolder(classics)
         states.unhide(books.getValue("Kokoro").fingerprint)
         screen.until { it.recent?.size == 3 && it.readingTitles() == listOf("Kokoro") }
+    }
+
+    /** The names of the rows of the view by author, series or kind showing. */
+    private fun LibraryUiState.rowNames(): List<String> =
+        categories?.rows.orEmpty().map { (it.name as CategoryName.Named).text }
+
+    @Test
+    fun `the views by author, series and kind each keep a page open, which up leaves`() = runTest {
+        val saved = SavedStateHandle()
+        val screen = libraryScreen(saved)
+        screen.books()
+
+        screen.show(LibraryView.Authors)
+        val authors = screen.until { it.categories?.rows?.size == 2 }
+        assertEquals(listOf("Herman Melville", "Natsume Sōseki"), authors.rowNames())
+        screen.categories.open(authors.categories?.rows?.last()?.key)
+        val soseki = screen.until { it.category != null }
+        assertEquals(listOf("Botchan", "Kokoro"), soseki.books.map { it.title })
+        assertTrue(soseki.canGoUp)
+        screen.selectAll()
+        assertEquals(2, screen.until { it.selected.isNotEmpty() }.chosen.size)
+
+        // Each view keeps its own page, the series' books in reading order, then by title.
+        screen.show(LibraryView.Series)
+        val series = screen.until { it.view == LibraryView.Series && it.categories != null }
+        assertEquals(listOf("Sea stories"), series.rowNames())
+        assertTrue(series.selected.isEmpty())
+        screen.categories.open(series.categories?.rows?.single()?.key)
+        val sea = screen.until { it.view == LibraryView.Series && it.category != null }
+        assertEquals(listOf("Botchan", "Kokoro", "Moby-Dick"), sea.books.map { it.title })
+        // And they outlive kendai being closed behind its back.
+        val again = libraryScreen(SavedStateHandle(saved.keys().associateWith { saved[it] }))
+        again.show(LibraryView.Authors)
+        assertEquals(
+            listOf("Botchan", "Kokoro"),
+            again.until { it.category != null }.books.map { it.title },
+        )
+
+        again.up()
+
+        val top = again.until { it.view == LibraryView.Authors && it.categories?.rows?.size == 2 }
+        assertFalse(top.canGoUp)
+        assertEquals(emptyList<BookItem>(), top.books)
+        again.show(LibraryView.Kinds)
+        val kinds = again.until { it.view == LibraryView.Kinds && it.categories != null }
+        assertEquals(listOf(3), kinds.categories?.rows.orEmpty().map { it.count.books })
+    }
+
+    @Test
+    fun `a page asked for in a view that has none, as from a row gone, opens nothing`() = runTest {
+        val screen = libraryScreen()
+        screen.books()
+        screen.show(LibraryView.Groups)
+        screen.until { it.view == LibraryView.Groups }
+
+        screen.categories.open("herman melville")
+        screen.show(LibraryView.Authors)
+
+        val authors = screen.until { it.view == LibraryView.Authors && it.categories != null }
+        assertNull(authors.category)
+        assertEquals(2, authors.categories?.rows?.size)
+    }
+
+    @Test
+    fun `hidden books leave the views by author, series and kind, and their counts`() = runTest {
+        val screen = libraryScreen()
+        val books = screen.books()
+        screen.show(LibraryView.Series)
+        screen.until { it.categories?.rows?.singleOrNull()?.count?.books == 3 }
+
+        BookStates(database.states(), io = StandardTestDispatcher(testScheduler))
+            .hide(listOf(books.getValue("Moby-Dick").fingerprint))
+
+        screen.until { it.categories?.rows?.singleOrNull()?.count?.books == 2 }
+        screen.show(LibraryView.Authors)
+        val authors = screen.until { it.view == LibraryView.Authors && it.categories != null }
+        assertEquals(listOf("Natsume Sōseki"), authors.rowNames())
     }
 
     @Test

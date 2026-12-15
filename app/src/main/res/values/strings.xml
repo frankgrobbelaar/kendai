@@ -60,6 +60,9 @@
     <string name="library_home">Home</string>
     <string name="library_groups">Groups</string>
     <string name="library_folders">Folders</string>
+    <string name="library_authors">Authors</string>
+    <string name="library_series">Series</string>
+    <string name="library_kinds">Kinds</string>
     <string name="library_recent">Recently added</string>
     <string name="library_continue">Continue reading</string>
     <string name="library_pinned">Pinned groups</string>
@@ -121,6 +124,18 @@
     <plurals name="count_finished">
         <item quantity="one">%d finished</item>
         <item quantity="other">%d finished</item>
+    </plurals>
+    <plurals name="count_not_started">
+        <item quantity="one">not started %d</item>
+        <item quantity="other">not started %d</item>
+    </plurals>
+    <plurals name="count_volumes">
+        <item quantity="one">%d volume</item>
+        <item quantity="other">%d volumes</item>
+    </plurals>
+    <plurals name="count_parts">
+        <item quantity="one">%d part</item>
+        <item quantity="other">%d parts</item>
     </plurals>
     <string name="sort_and_view">Sort and view</string>
     <string name="sort_by">Sort by</string>
@@ -987,5 +1002,14 @@
         <item quantity="one">%1$s and %2$d more</item>
         <item quantity="other">%1$s and %2$d more</item>
     </plurals>
+    <string name="authors_none">No author</string>
+    <string name="kinds_books">Books</string>
+    <string name="kinds_comics">Comics</string>
+    <string name="kinds_guides">Guides</string>
+    <string name="kinds_documents">Documents</string>
+    <string name="category_reading">reading %s</string>
+    <string name="series_numbered">%1$s. %2$s</string>
+    <string name="series_none_title">No series yet</string>
+    <string name="series_none_body">A book is in a series when its own details name one, as Fix the details can. Each series shows here in reading order.</string>
     <string name="done">Done</string>
 </resources>

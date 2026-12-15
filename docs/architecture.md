@@ -860,8 +860,9 @@ second `FetchedBooks`), until the user frees its room.
   answering, leaves the book for the next look; details that can't be read, such as a damaged
   file's, or that are cut short, keep what was known of it.
 - **Views** are worked out from the library's books off the main thread, never during composition:
-  the folder view from the copies' paths, and Home and the groups view from every book in the
-  library with its place (`LibraryDao.books`) and the groups, read once for both (`Organised`). The
+  the folder view from the copies' paths, and Home, the groups view and the views by author, series
+  and kind from every book in the library with its place (`LibraryDao.books`), the groups and the
+  books' authors, read once for them all (`Organised`). The
   folder view has a tab for each place the library has folders on (`Place`): the device, then each
   server in the order it was added, named as it is now. Each holds only its own folders and counts
   only their books, each once however many copies of it there are, as every count of books does, and
@@ -920,6 +921,28 @@ second `FetchedBooks`), until the user frees its room.
   choosing. A long press on a
   folder in the folder view offers to hide it (`FolderMenu`); a sheet left open over an older view
   hides nothing. These are the view model's `Marking`, apart from its other actions.
+- **Authors, Series and Kinds** (`Categories.kt`, `CategoryViews.kt`) are chips after Folders, each
+  worked out only while it shows, as the books or their authors change (`categoryShelfOf`). An
+  author is a name as its books write it, matched however it's spaced or capitalised (`matchKeyOf`:
+  Unicode's composed form, its spaces tidied, in small letters), and shown as most of its books
+  spell it, one in mixed case before one in capitals only. A book with several authors is under
+  each, and those that name none are under No author, last. Authors are in the natural order of the
+  name most of their books give to sort them by, or else of their names. A series is matched as an
+  author is, its books in reading order (`SeriesPlace`): those with a number first, by its value,
+  "1" before "1A" before "1.5", a decimal comma read as a point and "½" a half; then those numbered
+  in words, such as "Annual"; then those with none, each by title; series are in order of their
+  names. Kinds are kendai's four, guessed from the formats, in that order. Each row, as the
+  design's series board draws a series, has its first three books' covers, the first in front, how
+  many books it has (a series' volumes if they're comics, its parts if they're guides or documents,
+  after the author most of its books name, or else their kind), how many are finished, then the
+  book being read, the one read or marked last, or else how many aren't started, and a rule as far
+  as its books are read, a finished book counting whole. A tap opens its page, drawn as a group's,
+  its books by title, a series' in reading order with their numbers, chosen and acted on as in any
+  list. Each view keeps its own page open, by its key, in the saved state (`Categories.open`), so it
+  outlives a turn of the screen or kendai being closed behind its back; Back goes to the view's
+  top, and a page whose books have all gone, hidden or moved away, shows the view's top too. A row
+  or page shows only in its own view, so one worked out for the view before never shows in the
+  next.
 - **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
   the library knows its folders and files (a device path, or `server:<id>/path`), hides every file
   in it at any depth, matched on the path and a slash, so `Comics 2` isn't in `Comics`. The

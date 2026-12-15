@@ -193,6 +193,7 @@ private fun organiseActionsOf(viewModel: LibraryViewModel) =
         onSetChosenIn = viewModel::setChosenIn,
         onMoveChosenTo = viewModel::moveChosenTo,
         onRemoveChosen = viewModel::removeChosen,
+        onOpenCategory = viewModel.categories::open,
         marking =
             MarkActions(
                 onMark = viewModel.marking::status,
@@ -388,10 +389,10 @@ private fun ChosenActions(
 }
 
 /**
- * What can be done with groups and Home's lists from the library: going up from a page of Home's or
- * a group, opening one, making, pinning, renaming, moving and deleting groups, and putting the
- * books chosen in groups or taking them out; then [marking] the books chosen, and hiding a folder
- * ([onHideFolder]).
+ * What can be done with groups and Home's lists from the library: going up from a page of Home's, a
+ * group or an author's, a series' or a kind's page, opening one, making, pinning, renaming, moving
+ * and deleting groups, and putting the books chosen in groups or taking them out; then [marking]
+ * the books chosen, and hiding a folder ([onHideFolder]).
  */
 class OrganiseActions(
     val onUp: () -> Unit = {},
@@ -406,14 +407,17 @@ class OrganiseActions(
     val onSetChosenIn: (id: String, inside: Boolean) -> Unit = { _, _ -> },
     val onMoveChosenTo: (id: String) -> Unit = {},
     val onRemoveChosen: () -> Unit = {},
+    /** Opens the page of the author, series or kind with this key in the view showing. */
+    val onOpenCategory: (String) -> Unit = {},
     val marking: MarkActions = MarkActions(),
     val onHideFolder: (path: String) -> Unit = {},
 )
 
 /**
- * The library's top: its bar and the view chips; a page of Home's or a group's bar, with Back,
- * which goes up as [organise] does; or, while books are being chosen, the selecting bar. More opens
- * the actions for the books chosen, the folder view's sort, or what to do with the group open.
+ * The library's top: its bar and the view chips; the bar of a page of Home's, a group, or an
+ * author's, a series' or a kind's page, with Back, which goes up as [organise] does; or, while
+ * books are being chosen, the selecting bar. More opens the actions for the books chosen, the
+ * folder view's sort, or what to do with the group open.
  */
 @Composable
 private fun Top(
@@ -427,6 +431,7 @@ private fun Top(
 ) {
     val seeing = state.seeing.takeIf { state.view == LibraryView.Home }
     val group = state.group
+    val category = state.category
     Column {
         when {
             state.selected.isNotEmpty() ->
@@ -463,6 +468,12 @@ private fun Top(
                         )
                     }
                 }
+            category != null ->
+                KendaiTopBar(
+                    title = categoryName(category.name),
+                    subtitle = viewName(state.view),
+                    onBack = organise.onUp,
+                )
             else -> {
                 KendaiTopBar(title = stringResource(R.string.nav_library)) {
                     if (state.view == LibraryView.Folders) MoreButton(onClick = onMore)
@@ -574,7 +585,7 @@ private fun MoreButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** The library's ways in: Home, Groups and Folders. */
+/** The library's ways in: Home, Groups, Folders, Authors, Series and Kinds. */
 @Composable
 private fun ViewChips(
     view: LibraryView,
@@ -582,20 +593,28 @@ private fun ViewChips(
     modifier: Modifier = Modifier,
 ) {
     val views = LibraryView.entries
-    val labels =
-        listOf(
-            stringResource(R.string.library_home),
-            stringResource(R.string.library_groups),
-            stringResource(R.string.library_folders),
-        )
     Chips(
         count = views.size,
-        label = { labels[it] },
+        label = { viewName(views[it]) },
         selected = views.indexOf(view),
         onSelect = { onView(views[it]) },
         modifier = modifier,
     )
 }
+
+/** What [view] is called, as its chip and its pages' bars say. */
+@Composable
+private fun viewName(view: LibraryView): String =
+    stringResource(
+        when (view) {
+            LibraryView.Home -> R.string.library_home
+            LibraryView.Groups -> R.string.library_groups
+            LibraryView.Folders -> R.string.library_folders
+            LibraryView.Authors -> R.string.library_authors
+            LibraryView.Series -> R.string.library_series
+            LibraryView.Kinds -> R.string.library_kinds
+        }
+    )
 
 /** Under the top bar while choosing: what the view holds, and Select all. */
 @Composable
@@ -611,6 +630,9 @@ private fun SelectionLine(
             LibraryView.Home -> listTitle(state.seeing ?: HomeList.RecentlyAdded)
             LibraryView.Groups -> state.group?.name.orEmpty()
             LibraryView.Folders -> state.shelf?.crumbs?.lastOrNull()?.name ?: placeName(state.place)
+            LibraryView.Authors,
+            LibraryView.Series,
+            LibraryView.Kinds -> state.category?.let { categoryName(it.name) }.orEmpty()
         }
     val where = stringResource(R.string.selection_in, name, books)
     Row(
@@ -707,6 +729,13 @@ private fun Views(
                     "folders/${state.place.serverId}/${state.shelf?.folder}"
                 ) {
                     Folders(state, taps, folderTaps, servers)
+                }
+            // And each author's, series' and kind's page.
+            LibraryView.Authors,
+            LibraryView.Series,
+            LibraryView.Kinds ->
+                saved.SaveableStateProvider("${state.view}/${state.category?.key}") {
+                    CategoryView(state, taps, organise.onOpenCategory)
                 }
         }
     }

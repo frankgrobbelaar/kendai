@@ -4,7 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -33,7 +35,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Home's Continue reading and pinned groups, See all, and the groups view with its questions. */
+/**
+ * Home's Continue reading and pinned groups, See all, the groups view with its questions, and the
+ * views by author, series and kind.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h780dp")
 class OrganiseScreenTest {
@@ -63,6 +68,7 @@ class OrganiseScreenTest {
                     onHide = { calls += "hide" },
                 ),
             onHideFolder = { calls += "hide folder $it" },
+            onOpenCategory = { calls += "open category $it" },
         )
 
     private fun show(state: () -> LibraryUiState) {
@@ -390,5 +396,172 @@ class OrganiseScreenTest {
         compose.onNodeWithText("Hide from the library").performClick()
 
         assertEquals(listOf("hide folder ${comics.path}"), calls)
+    }
+
+    private val hound = book("The Hound of the Baskervilles").copy(seriesNumber = "5")
+
+    private val holmes =
+        CategoryItem(
+            key = "sherlock holmes",
+            name = CategoryName.Named("Sherlock Holmes"),
+            count = BookCount(9, BookKind.Book),
+            by = "Arthur Conan Doyle",
+            covers = listOf(book("A Study in Scarlet"), book("The Sign of the Four"), hound),
+            finished = 4,
+            fresh = 4,
+            reading = hound,
+            progress = 0.48f,
+        )
+
+    private val nemo =
+        CategoryItem(
+            key = "little nemo",
+            name = CategoryName.Named("Little Nemo"),
+            count = BookCount(3, BookKind.Comic),
+            by = "Winsor McCay",
+            covers = listOf(book("Little Nemo in Slumberland")),
+            fresh = 2,
+            reading = book("Little Nemo in Slumberland").copy(seriesNumber = "1"),
+            progress = 0.13f,
+        )
+
+    private val tactics =
+        CategoryItem(
+            key = "starfall tactics",
+            name = CategoryName.Named("Starfall Tactics"),
+            count = BookCount(9, BookKind.Guide),
+            finished = 2,
+            fresh = 6,
+            progress = 0.28f,
+        )
+
+    @Test
+    fun `the series view says who wrote each series, how far through it you are, and what's next`() {
+        show {
+            LibraryUiState(
+                view = LibraryView.Series,
+                recent = emptyList(),
+                categories = CategoryShelf(rows = listOf(holmes, nemo, tactics)),
+            )
+        }
+
+        compose.onNodeWithText("Arthur Conan Doyle · 9 books").assertIsDisplayed()
+        compose
+            .onNodeWithText("4 finished · reading 5. The Hound of the Baskervilles")
+            .assertIsDisplayed()
+        compose.onNodeWithText("Winsor McCay · 3 volumes").assertIsDisplayed()
+        compose.onNodeWithText("reading 1. Little Nemo in Slumberland").assertIsDisplayed()
+        // A series with no author says what kind its books are.
+        compose.onNodeWithText("Guides · 9 parts").assertIsDisplayed()
+        compose.onNodeWithText("2 finished · not started 6").assertIsDisplayed()
+        compose.onNodeWithText("Series").assertIsSelected()
+        // Each name beside its covers, and each row below the last, at least as tall as its covers.
+        val first = compose.onNodeWithText("Sherlock Holmes", useUnmergedTree = true)
+        first.assertLeftPositionInRootIsEqualTo(102.dp)
+        val firstEnd =
+            compose
+                .onNodeWithText(
+                    "4 finished · reading 5. The Hound of the Baskervilles",
+                    useUnmergedTree = true,
+                )
+                .getUnclippedBoundsInRoot()
+                .bottom
+        val second =
+            compose.onNodeWithText("Little Nemo", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(second.top > firstEnd)
+        assertTrue(second.top - first.getUnclippedBoundsInRoot().top >= 120.dp)
+
+        compose.onNodeWithText("Little Nemo").performClick()
+
+        assertEquals(listOf("open category little nemo"), calls)
+    }
+
+    @Test
+    fun `a series' page numbers its books in reading order, under its name`() {
+        val study = book("A Study in Scarlet").copy(seriesNumber = "1")
+        val sign = book("The Sign of the Four").copy(seriesNumber = "2")
+        show {
+            LibraryUiState(
+                view = LibraryView.Series,
+                recent = emptyList(),
+                categories =
+                    CategoryShelf(open = holmes, books = listOf(study, sign, book("Annual"))),
+            )
+        }
+
+        compose.onNodeWithText("Sherlock Holmes").assertIsDisplayed()
+        compose.onNodeWithText("Series").assertIsDisplayed()
+        // In their order, a row each.
+        val one =
+            compose
+                .onNodeWithText("1. A Study in Scarlet", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+        val two =
+            compose
+                .onNodeWithText("2. The Sign of the Four", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+        assertTrue(two.top > one.bottom)
+        assertTrue(two.top - one.top >= 70.dp)
+        // A book without a number is named as it is.
+        compose.onNodeWithText("Annual", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        assertEquals(listOf("up"), calls)
+    }
+
+    @Test
+    fun `choosing on an author's page names it`() {
+        val emma = book("Emma")
+        val austen = CategoryItem("jane austen", CategoryName.Named("Jane Austen"), BookCount(2))
+        show {
+            LibraryUiState(
+                view = LibraryView.Authors,
+                recent = emptyList(),
+                categories = CategoryShelf(open = austen, books = listOf(emma, book("Persuasion"))),
+                selected = setOf(emma.path),
+                chosen = listOf(emma),
+            )
+        }
+
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        compose.onNodeWithText("Jane Austen · 2 books").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the books with no author have a row of their own, kinds are named, and series can be none`() {
+        var view by mutableStateOf(LibraryView.Authors)
+        show {
+            val row =
+                when (view) {
+                    LibraryView.Authors -> CategoryItem("", CategoryName.NoAuthor, BookCount(2))
+                    else ->
+                        CategoryItem(
+                            "Comic",
+                            CategoryName.OfKind(BookKind.Comic),
+                            BookCount(3, BookKind.Comic),
+                            fresh = 3,
+                        )
+                }
+            LibraryUiState(
+                view = view,
+                recent = emptyList(),
+                categories =
+                    CategoryShelf(
+                        rows = if (view == LibraryView.Series) emptyList() else listOf(row)
+                    ),
+            )
+        }
+        compose.onNodeWithText("No author").assertIsDisplayed()
+        compose.onNodeWithText("2 books").assertIsDisplayed()
+
+        view = LibraryView.Kinds
+        compose.onNodeWithText("Comics").assertIsDisplayed()
+        // The chip chosen, past the screen's edge at first, is brought into sight.
+        compose.onNodeWithText("Kinds").assertIsSelected().assertIsDisplayed()
+        compose.onNodeWithText("3 comics").assertIsDisplayed()
+        compose.onNodeWithText("not started 3").assertIsDisplayed()
+
+        view = LibraryView.Series
+        compose.onNodeWithText("No series yet").assertIsDisplayed()
     }
 }

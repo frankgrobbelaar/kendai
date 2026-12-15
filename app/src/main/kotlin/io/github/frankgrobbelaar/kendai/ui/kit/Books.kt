@@ -149,20 +149,21 @@ private fun TitleCover(title: String, author: String, modifier: Modifier = Modif
 }
 
 /**
- * A book in a list, as on the design's Kit · Book row: a small cover, its title and its line, then
- * [trailing]. While books are being chosen, it ends with whether it's [selected]; null when they
- * aren't.
+ * A book in a list, as on the design's Kit · Book row: a small cover, its [title] and its line,
+ * then [trailing]. While books are being chosen, it ends with whether it's [selected]; null when
+ * they aren't.
  */
 @Composable
 fun BookRow(
     book: BookItem,
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
+    title: String = book.title,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     ListRow(modifier) {
         BookCover(book, Modifier.width(36.dp).height(54.dp))
-        RowText(title = book.title, detail = book.meta, modifier = Modifier.weight(1f))
+        RowText(title = title, detail = book.meta, modifier = Modifier.weight(1f))
         if (selected != null) SelectionMark(selected)
         trailing()
     }
@@ -245,11 +246,12 @@ fun BookCard(
 }
 
 /**
- * How far a book's been read, as on a book card: a hairline, with a seal rule over it as far as
- * [fraction] goes, from 0 to 1. The card's words say how far, so it says nothing itself.
+ * How far a book's been read, as on a book card, or a series, as on the design's series board: a
+ * hairline, with a seal rule over it as far as [fraction] goes, from 0 to 1. The words with it say
+ * how far, so it says nothing itself.
  */
 @Composable
-private fun ReadRule(fraction: Float, modifier: Modifier = Modifier) {
+fun ReadRule(fraction: Float, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val track = colors.outlineVariant
     val fill = colors.primary
