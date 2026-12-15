@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.23.0 - 2026-12-15
+
 Organise: statuses, favourites and hiding.
 
 - Books are new, being read or finished: as far as you've read them, or as you mark them from the
