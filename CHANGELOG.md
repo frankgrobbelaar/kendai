@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.24.0 - 2026-12-15
+
 Organise: views by author, series and kind.
 
 - Three new views, after Folders: Authors, Series and Kinds. Each has a row for every author,
