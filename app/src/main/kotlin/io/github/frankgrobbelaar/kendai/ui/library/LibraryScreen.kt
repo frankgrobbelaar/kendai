@@ -407,8 +407,8 @@ class OrganiseActions(
     val onSetChosenIn: (id: String, inside: Boolean) -> Unit = { _, _ -> },
     val onMoveChosenTo: (id: String) -> Unit = {},
     val onRemoveChosen: () -> Unit = {},
-    /** Opens the page of the author, series or kind with this key in the view showing. */
-    val onOpenCategory: (String) -> Unit = {},
+    /** Opens the page of the author, series or kind with this key in this view, if it's showing. */
+    val onOpenCategory: (LibraryView, String) -> Unit = { _, _ -> },
     val marking: MarkActions = MarkActions(),
     val onHideFolder: (path: String) -> Unit = {},
 )
@@ -624,7 +624,11 @@ private fun SelectionLine(
     modifier: Modifier = Modifier,
 ) {
     val count = state.listed.size
-    val books = pluralStringResource(R.plurals.count_books, count, count)
+    val category = state.category
+    // An author's, a series' or a kind's books are counted as its row counts them: "20 comics".
+    val books =
+        if (category == null) pluralStringResource(R.plurals.count_books, count, count)
+        else categoryCount(category.count.kind, count, series = state.view == LibraryView.Series)
     val name =
         when (state.view) {
             LibraryView.Home -> listTitle(state.seeing ?: HomeList.RecentlyAdded)
@@ -632,7 +636,7 @@ private fun SelectionLine(
             LibraryView.Folders -> state.shelf?.crumbs?.lastOrNull()?.name ?: placeName(state.place)
             LibraryView.Authors,
             LibraryView.Series,
-            LibraryView.Kinds -> state.category?.let { categoryName(it.name) }.orEmpty()
+            LibraryView.Kinds -> category?.let { categoryName(it.name) }.orEmpty()
         }
     val where = stringResource(R.string.selection_in, name, books)
     Row(

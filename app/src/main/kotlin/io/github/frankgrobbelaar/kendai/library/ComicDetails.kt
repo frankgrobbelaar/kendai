@@ -103,7 +103,7 @@ internal object ComicDetails {
             author = writers,
             series = fields["Series"].orEmpty(),
             seriesIndex = seriesIndexOf(number),
-            seriesNumber = number,
+            seriesNumber = seriesNumberOf(number),
             authors = authorsIn(writers, COMIC_AUTHORS),
         )
     }

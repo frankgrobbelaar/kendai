@@ -255,9 +255,10 @@ class LibraryDatabaseTest {
                         .associate { it.book.fingerprint to it.book.seriesNumber }
                         .filterValues { it.isNotEmpty() },
                 )
-                // An EPUB with an author can name more, and a comic's number can be "1A"; a book
-                // known in part is read whole anyway.
-                assertEquals(listOf("moby", "saga"), library.rereads().sorted())
+                // An EPUB with an author can name more, an FB2 without one can name them by a
+                // nickname, and a comic's number can be "1A"; a book known in part is read whole
+                // anyway.
+                assertEquals(listOf("moby", "prutkov", "saga"), library.rereads().sorted())
             } finally {
                 database.close()
             }
@@ -315,6 +316,7 @@ class LibraryDatabaseTest {
                     "'A Study', 'Doyle, Arthur Conan; Joseph Bell', '', NULL, 'Pdf', 'Book', 0",
                 "dune" to "'Dune Messiah', 'Frank Herbert', 'Dune', 2.5, 'Fb2', 'Book', 1",
                 "notes" to "'Notes', '', '', NULL, 'Txt', 'Guide', 0",
+                "prutkov" to "'Fruits of Reflection', '', '', NULL, 'Fb2', 'Book', 0",
             )
 
         /** Readium's locator for Moby-Dick's first chapter, as JSON. */

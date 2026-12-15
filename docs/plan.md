@@ -415,17 +415,20 @@ Organise comes in slices, each released on its own:
   - An author's, a series' or a kind's page is drawn as a group's: Back, its name, the view's name
     under it, then its books, as no board draws one. A series' page numbers its books, "5. The
     Hound of the Baskervilles", as the board's rows number the book being read.
-  - The rows are in order of their names: authors by the names their books give to sort them by,
-    or else their names, so an author no book gives one for sorts by their first name; series by
-    their names, not as the board happens to list them; and kinds in kendai's order. Sorting comes
-    with Organise's fourth slice.
+  - The rows are in order of their names, accents and case aside: authors by the names their
+    books give to sort them by, or else their names, so an author no book gives one for sorts by
+    their first name; series by their names, not as the board happens to list them; and kinds in
+    kendai's order. Sorting comes with Organise's fourth slice.
   - A book's kind is only kendai's guess from its format, for now: changing it comes with Manage
     books' Edit details, iteration 10.
   - Names are matched however they're spaced or capitalised, but not otherwise: "A. C. Doyle" and
     "Arthur Conan Doyle" are two authors. Editing details, iteration 10, can make them one.
   - A PDF's authors are parted by semicolons only, as its commas often part a surname from the
     rest of a name; one that parts them with commas or "and" names one author. Polish.
-  - A series named in words ("Annual") comes after its numbered books, in the order of their words.
+  - A series number in words ("Annual"), or in digits other than 0 to 9, comes after its numbered
+    books, in the order of their words.
+  - An EPUB's creators whose role isn't author, such as its translators and illustrators, aren't
+    among its authors; an EPUB that names none as its author has every creator as one.
   - A book on a server known from before the update shows its first author only, and its number
     only if it was one, until kendai next looks through its server: a pull, or opening one of its
     folders.

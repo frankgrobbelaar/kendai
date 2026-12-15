@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -382,6 +383,9 @@ private class HomeLists(
     val recent: List<BookItem>,
 )
 
+/** What the view by author, series or kind [view] shows, with the page [key] asked for open. */
+private class CategoriesShown(val view: LibraryView, val key: String?, val shelf: CategoryShelf)
+
 /**
  * What's shown of the groups: those pinned, all of them, and the groups view, from [organised],
  * which also says what the books chosen are marked.
@@ -505,19 +509,32 @@ class LibraryViewModel(
             .flowOn(compute)
 
     // A view by author, series or kind is worked out only while it's showing, from the books Home
-    // and the groups have, and says which it is, so it's never shown in another.
+    // and the groups have, with their authors for the view by author alone, and says which it is,
+    // so it's never shown in another.
     private val categoryShelf = view.flatMapLatest { view ->
         val open = openKeyOf(view)
         if (open == null) {
             flowOf(null)
         } else {
-            combine(organised, library.authors, saved.getStateFlow<String?>(open, null)) {
+            val authors = if (view == LibraryView.Authors) library.authors else flowOf(emptyList())
+            combine(organised, authors, saved.getStateFlow<String?>(open, null)) {
                     organised,
                     authors,
                     key ->
-                    organised.categories(view, authors, key)?.let { view to it }
+                    organised.categories(view, authors, key)?.let { CategoriesShown(view, key, it) }
                 }
                 .flowOn(compute)
+                .onEach { shown -> if (shown != null) closeIfGone(open, shown) }
+        }
+    }
+
+    /**
+     * Closes the page [shown] had open if its books have all gone, as when they're hidden, so it
+     * doesn't open again by itself when they're back; unless another's been opened since.
+     */
+    private fun closeIfGone(open: String, shown: CategoriesShown) {
+        if (shown.key != null && shown.shelf.open == null && saved.get<String>(open) == shown.key) {
+            saved[open] = null
         }
     }
 
@@ -613,7 +630,7 @@ class LibraryViewModel(
             // Before choosing, which is of the books shown: an author's, a series' or a kind's, a
             // group's, or a server's card while it's out of reach.
             .combine(categoryShelf) { state, shown ->
-                state.copy(categories = shown?.takeIf { it.first == state.view }?.second)
+                state.copy(categories = shown?.takeIf { it.view == state.view }?.shelf)
             }
             .combine(reach) { state, reach -> state.reaching(reach) }
             .combine(groupsShown) { state, shown ->
@@ -873,12 +890,12 @@ class LibraryViewModel(
     /** The pages of the views by author, series and kind, each view keeping its own open. */
     inner class Categories internal constructor() {
         /**
-         * Opens the page of the author, series or kind known by [key] in the view showing, or the
-         * view's top for null. Another view, as a tap from one gone can come to, opens nothing.
+         * Opens the page of the author, series or kind known by [key] in [view], or its top for
+         * null, while [view] is showing: a tap on a row of a view gone opens nothing.
          */
-        fun open(key: String?) {
-            val view = saved.get<String>(VIEW)?.let(LibraryView::valueOf) ?: return
+        fun open(view: LibraryView, key: String?) {
             val open = openKeyOf(view) ?: return
+            if (view != saved.get<String>(VIEW)?.let(LibraryView::valueOf)) return
             clearSelection()
             saved[open] = key
         }
@@ -940,13 +957,13 @@ class LibraryViewModel(
      * folder to the view's top, and from an author's, a series' or a kind's page to its view's top.
      */
     fun up() {
-        when (saved.get<String>(VIEW)?.let(LibraryView::valueOf) ?: LibraryView.Home) {
+        when (val view = saved.get<String>(VIEW)?.let(LibraryView::valueOf) ?: LibraryView.Home) {
             LibraryView.Home -> seeAll(null)
             LibraryView.Groups -> upAGroup()
             LibraryView.Folders -> upAFolder()
             LibraryView.Authors,
             LibraryView.Series,
-            LibraryView.Kinds -> categories.open(null)
+            LibraryView.Kinds -> categories.open(view, null)
         }
     }
 

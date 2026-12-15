@@ -7,8 +7,12 @@ import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.LibraryBook
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
+import io.github.frankgrobbelaar.kendai.library.authorSeparatorOf
+import io.github.frankgrobbelaar.kendai.library.authorsIn
 import io.github.frankgrobbelaar.kendai.library.matchKeyOf
+import io.github.frankgrobbelaar.kendai.library.naturalOrderBy
 import io.github.frankgrobbelaar.kendai.library.tidy
+import java.text.Collator
 
 /** What a row of a view by author, series or kind is called. */
 @Immutable
@@ -34,7 +38,7 @@ data class CategoryItem(
     val key: String,
     val name: CategoryName,
     val count: BookCount,
-    /** Who wrote a series: the author most of its books name, or empty if none does. */
+    /** Who wrote a series: the author most of its books name first, or empty if none does. */
     val by: String = "",
     /** Its first books, in its page's order, for their covers: the first in front. */
     val covers: List<BookItem> = emptyList(),
@@ -143,15 +147,22 @@ private fun byKind(books: List<LibraryBook>): List<Category> {
     }
 }
 
-/** [categories] in the natural order of what they're sorted by, then of their keys. */
-private fun inOrder(categories: List<Pair<String, Category>>): List<Category> =
-    categories
+/**
+ * [categories] in the order of what they're sorted by, as people look a name up: in their
+ * language's order of letters, accents and case aside, so "Émile" is with the E's, and numbers by
+ * their value; then as they're written, then by their keys.
+ */
+private fun inOrder(categories: List<Pair<String, Category>>): List<Category> {
+    val names = naturalOrderBy(Collator.getInstance().apply { strength = Collator.PRIMARY })
+    return categories
         .sortedWith(
-            compareBy<Pair<String, Category>, String>(NaturalOrder) { it.first }
+            compareBy<Pair<String, Category>, String>(names) { it.first }
+                .thenBy(NaturalOrder) { it.first }
                 .thenBy { it.first }
                 .thenBy { it.second.key }
         )
         .map { it.second }
+}
 
 private fun byTitle(books: List<LibraryBook>): List<LibraryBook> =
     books.sortedWith(
@@ -170,13 +181,17 @@ private fun inReadingOrder(books: List<LibraryBook>): List<LibraryBook> =
         .map { it.second }
 
 /**
- * Who wrote a series: the author most of its [books] name, however it's spaced or cased, the first
- * in reading order of those named as often.
+ * Who wrote a series: the author most of its [books] name first, however it's spaced or cased, the
+ * first in reading order of those named as often. A comic's or a PDF's line of authors is parted as
+ * for the view by author, so a comic's writer comes without its artists.
  */
 private fun authorOf(books: List<LibraryBook>): String {
-    val named = books.map { tidy(it.book.author) }.filter { it.isNotEmpty() }
+    val named = books.mapNotNull { firstAuthorOf(it) }
     return mostCommon(named.groupBy(::matchKeyOf).values.maxByOrNull { it.size }.orEmpty())
 }
+
+private fun firstAuthorOf(book: LibraryBook): String? =
+    authorsIn(book.book.author, authorSeparatorOf(book.book.format)).firstOrNull()?.name
 
 /**
  * The spelling most of [names] have; of those as common, one in mixed case before one in capitals
@@ -253,9 +268,13 @@ private constructor(private val rank: Int, private val value: Double, private va
             val written = number.trim()
             if (written.isEmpty()) return SeriesPlace(NONE, 0.0, "")
             if (written == HALF) return SeriesPlace(NUMBERED, HALF_VALUE, "")
-            val numbered = NUMBER.matchEntire(written) ?: return SeriesPlace(WORDS, 0.0, written)
-            val (value, rest) = numbered.destructured
-            return SeriesPlace(NUMBERED, value.replace(',', '.').toDouble(), rest)
+            val numbered = NUMBER.matchEntire(written)
+            val value = numbered?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
+            return if (numbered == null || value == null) {
+                SeriesPlace(WORDS, 0.0, written)
+            } else {
+                SeriesPlace(NUMBERED, value, numbered.groupValues[2])
+            }
         }
 
         private const val NUMBERED = 0
@@ -264,7 +283,10 @@ private constructor(private val rank: Int, private val value: Double, private va
         private const val HALF = "½"
         private const val HALF_VALUE = 0.5
 
-        /** A number, whole or with decimals, and whatever follows it, such as the "A" of "1A". */
-        private val NUMBER = Regex("""(-?\d+(?:[.,]\d+)?)\s*(.*)""")
+        /**
+         * A number, whole or with decimals, and whatever follows it, such as the "A" of "1A". Its
+         * digits are 0 to 9 only: Android's \d is any script's, which a Double can't be read from.
+         */
+        private val NUMBER = Regex("""(-?[0-9]+(?:[.,][0-9]+)?)\s*(.*)""")
     }
 }

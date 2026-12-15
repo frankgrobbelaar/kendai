@@ -370,9 +370,9 @@ abstract class LibraryDatabase : RoomDatabase() {
      * was, and its authors are what that line names, so every book is in the views by author and
      * series at once. The books that may say more are read again, once, as the next look finds each
      * ([RereadEntity]): the EPUB, FB2 and Kindle books with an author, which can name others and
-     * the names to sort them by, and the EPUB and FB2 books and comics in a series whose number
-     * isn't a number, as "1A". A PDF says nothing more, and a book known only in part is read whole
-     * anyway.
+     * the names to sort them by, and the FB2 books without one, which can be by a nickname; and the
+     * EPUB and FB2 books and comics in a series whose number isn't a number, as "1A". A PDF says
+     * nothing more, and a book known only in part is read whole anyway.
      */
     class ReadDetailsAgain : AutoMigrationSpec {
         override fun onPostMigrate(db: SupportSQLiteDatabase) {
@@ -392,8 +392,8 @@ abstract class LibraryDatabase : RoomDatabase() {
             }
             db.execSQL(
                 "INSERT INTO rereads (fingerprint) SELECT fingerprint FROM books WHERE NOT " +
-                    "partial AND ((author != '' AND format IN ($MORE_AUTHORS)) OR (series != '' " +
-                    "AND seriesIndex IS NULL AND format IN ($NUMBERED)))"
+                    "partial AND ((format IN ($MORE_AUTHORS) AND (author != '' OR format = " +
+                    "'Fb2')) OR (series != '' AND seriesIndex IS NULL AND format IN ($NUMBERED)))"
             )
         }
 

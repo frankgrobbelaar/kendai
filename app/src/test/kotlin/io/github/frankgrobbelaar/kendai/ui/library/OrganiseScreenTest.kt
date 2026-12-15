@@ -68,7 +68,7 @@ class OrganiseScreenTest {
                     onHide = { calls += "hide" },
                 ),
             onHideFolder = { calls += "hide folder $it" },
-            onOpenCategory = { calls += "open category $it" },
+            onOpenCategory = { view, key -> calls += "open category $view $key" },
         )
 
     private fun show(state: () -> LibraryUiState) {
@@ -473,7 +473,7 @@ class OrganiseScreenTest {
 
         compose.onNodeWithText("Little Nemo").performClick()
 
-        assertEquals(listOf("open category little nemo"), calls)
+        assertEquals(listOf("open category Series little nemo"), calls)
     }
 
     @Test
@@ -525,6 +525,28 @@ class OrganiseScreenTest {
 
         compose.onNodeWithText("1 selected").assertIsDisplayed()
         compose.onNodeWithText("Jane Austen · 2 books").assertIsDisplayed()
+    }
+
+    @Test
+    fun `choosing on a kind's page counts its books as its row does`() {
+        val nemo = book("Little Nemo in Slumberland")
+        val comics =
+            CategoryItem(
+                "Comic",
+                CategoryName.OfKind(BookKind.Comic),
+                BookCount(2, BookKind.Comic),
+            )
+        show {
+            LibraryUiState(
+                view = LibraryView.Kinds,
+                recent = emptyList(),
+                categories = CategoryShelf(open = comics, books = listOf(nemo, book("Watchmen"))),
+                selected = setOf(nemo.path),
+                chosen = listOf(nemo),
+            )
+        }
+
+        compose.onNodeWithText("Comics · 2 comics").assertIsDisplayed()
     }
 
     @Test

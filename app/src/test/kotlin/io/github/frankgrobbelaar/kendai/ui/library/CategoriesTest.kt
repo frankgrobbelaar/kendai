@@ -86,6 +86,65 @@ class CategoriesTest {
             }
 
     @Test
+    fun `authors and series are in order with their accents and case aside, numbers by value`() {
+        val books =
+            listOf(
+                book("Germinal", series = "Les Rougon-Macquart"),
+                book("White Teeth", series = "apple"),
+                book("The Plague", series = "Part 10"),
+                book("The Fall", series = "Part 2"),
+                book("Nana", series = "Éclair"),
+            )
+        val authors =
+            authors(
+                "Germinal" to listOf("Émile Zola"),
+                "Nana" to listOf("Émile Zola"),
+                "White Teeth" to listOf("Zadie Smith"),
+                "The Plague" to listOf("albert camus"),
+                "The Fall" to listOf("albert camus"),
+            )
+
+        assertEquals(
+            listOf("albert camus", "Émile Zola", "Zadie Smith"),
+            shelf(LibraryView.Authors, books, authors).rows.map { it.named },
+        )
+        assertEquals(
+            listOf("apple", "Éclair", "Les Rougon-Macquart", "Part 2", "Part 10"),
+            shelf(LibraryView.Series, books).rows.map { it.named },
+        )
+    }
+
+    @Test
+    fun `a series is by the author its books name first, a comic's writer without its artist`() {
+        val saga =
+            (1..2).map {
+                book(
+                    "Saga $it",
+                    author = "Brian K. Vaughan, Fiona Staples",
+                    series = "Saga",
+                    number = "$it",
+                    format = BookFormat.Cbz,
+                )
+            }
+
+        assertEquals("Brian K. Vaughan", shelf(LibraryView.Series, saga).rows.single().by)
+    }
+
+    @Test
+    fun `a number in another script's digits is put with those in words, and never fails`() {
+        // Android's \d is any script's digit, which a Double can't be read from.
+        val books =
+            listOf("１", "٣", "1٣", "2").map {
+                book("Volume $it", series = "Series", number = it)
+            }
+
+        val page = shelf(LibraryView.Series, books, open = "series").books
+
+        assertEquals(listOf("Volume 1٣", "Volume 2"), page.take(2).map { it.title })
+        assertEquals(4, page.size)
+    }
+
+    @Test
     fun `a book is under each of its authors, matched however they're cased, then those with none`() {
         val books =
             listOf(

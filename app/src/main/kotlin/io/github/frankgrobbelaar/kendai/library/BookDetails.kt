@@ -38,6 +38,18 @@ data class Details(
 internal fun seriesIndexOf(number: String): Double? =
     number.toDoubleOrNull()?.takeIf { it.isFinite() }
 
+/**
+ * A book's number in its series as the book writes it, but a whole number written with decimals, as
+ * Calibre writes every number ("5.0"), as the whole number it is ("5"), as kendai kept numbers
+ * before. "1.5" and "1A" stay as they're written.
+ */
+internal fun seriesNumberOf(written: String): String {
+    val number = written.trim()
+    return WHOLE_NUMBER.matchEntire(number)?.groupValues?.get(1) ?: number
+}
+
+private val WHOLE_NUMBER = Regex("""(-?[0-9]+)[.,]0+""")
+
 /** ComicInfo.xml's Writer parts the comic's writers with commas. */
 internal const val COMIC_AUTHORS = ','
 

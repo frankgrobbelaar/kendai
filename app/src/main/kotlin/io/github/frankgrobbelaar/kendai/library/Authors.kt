@@ -38,12 +38,18 @@ abstract class DetailsDao {
     @Query("SELECT fingerprint FROM rereads") abstract suspend fun rereads(): List<String>
 
     /**
-     * The book [fingerprint]'s details read again: its [seriesNumber] as it writes it, and its
-     * [authors], which take the place of those it had. It isn't read again after this.
+     * The book [fingerprint]'s details read again: its [author] as the library shows it, its
+     * [seriesNumber] as it writes it, and its [authors], which take the place of those it had. It
+     * isn't read again after this.
      */
     @Transaction
-    open suspend fun readAgain(fingerprint: String, seriesNumber: String, authors: List<Author>) {
-        setSeriesNumber(fingerprint, seriesNumber)
+    open suspend fun readAgain(
+        fingerprint: String,
+        author: String,
+        seriesNumber: String,
+        authors: List<Author>,
+    ) {
+        setDetails(fingerprint, author, seriesNumber)
         setAuthors(fingerprint, authors)
         forgetReread(fingerprint)
     }
@@ -62,8 +68,15 @@ abstract class DetailsDao {
         )
     }
 
-    @Query("UPDATE books SET seriesNumber = :seriesNumber WHERE fingerprint = :fingerprint")
-    protected abstract suspend fun setSeriesNumber(fingerprint: String, seriesNumber: String)
+    @Query(
+        "UPDATE books SET author = :author, seriesNumber = :seriesNumber " +
+            "WHERE fingerprint = :fingerprint"
+    )
+    protected abstract suspend fun setDetails(
+        fingerprint: String,
+        author: String,
+        seriesNumber: String,
+    )
 
     @Query("DELETE FROM authors WHERE fingerprint = :fingerprint")
     protected abstract suspend fun removeAuthors(fingerprint: String)

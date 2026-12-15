@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.ui.kit.BookCover
 import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
@@ -41,19 +42,20 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 /**
  * The views by author, series and kind, as on the design's series board: at the top, a row for
  * each, with three of its covers, how many books it has and how far through them the reader is; a
- * tap opens its page ([onOpen]), with its books, a series' in reading order with their numbers.
+ * tap opens its page ([onOpen], with the view it's in), with its books, a series' in reading order
+ * with their numbers.
  */
 @Composable
 internal fun CategoryView(
     state: LibraryUiState,
     taps: BookTaps,
-    onOpen: (String) -> Unit,
+    onOpen: (LibraryView, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shelf = state.categories ?: return
     val numbered = state.view == LibraryView.Series
     if (shelf.open == null) {
-        CategoryRows(shelf.rows, numbered, onOpen, modifier)
+        CategoryRows(shelf.rows, state.view, onOpen, modifier)
     } else {
         val select = stringResource(R.string.select)
         LazyColumn(
@@ -73,14 +75,15 @@ internal fun CategoryView(
     }
 }
 
-/** A row for each author, series or kind; or, with none, why. */
+/** A row for each author, series or kind in [view]; or, with none, why. */
 @Composable
 private fun CategoryRows(
     rows: List<CategoryItem>,
-    numbered: Boolean,
-    onOpen: (String) -> Unit,
+    view: LibraryView,
+    onOpen: (LibraryView, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val numbered = view == LibraryView.Series
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
@@ -105,7 +108,9 @@ private fun CategoryRows(
                 }
             }
         }
-        items(rows, key = { "row/${it.key}" }) { CategoryRow(it, numbered, onOpen) }
+        items(rows, key = { "row/${it.key}" }) { row ->
+            CategoryRow(row, numbered, onOpen = { onOpen(view, row.key) })
+        }
     }
 }
 
@@ -118,7 +123,7 @@ private fun CategoryRows(
 private fun CategoryRow(
     item: CategoryItem,
     numbered: Boolean,
-    onOpen: (String) -> Unit,
+    onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -128,7 +133,7 @@ private fun CategoryRow(
             modifier
                 .fillMaxWidth()
                 .ruleUnder()
-                .clickable { onOpen(item.key) }
+                .clickable(onClick = onOpen)
                 .padding(vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -200,16 +205,27 @@ private fun kindName(kind: BookKind): String =
 
 /**
  * How many books [item] has; for a series, as on the design's series board, its author's name
- * before them, or else what kind they are, and they're its volumes if they're comics, or its parts
- * if they're guides or documents: "Winsor McCay · 3 volumes", "Guides · 9 parts".
+ * before them, or else what kind they are: "Winsor McCay · 3 volumes", "Guides · 9 parts".
  */
 @Composable
 private fun categoryDetail(item: CategoryItem, numbered: Boolean): String {
-    if (!numbered) return bookCountLabel(item.count)
-    val count = item.count.books
-    val books =
+    val books = categoryCount(item.count.kind, item.count.books, series = numbered)
+    if (!numbered) return books
+    val kind = item.count.kind?.takeIf { it != BookKind.Book }
+    val by = item.by.ifEmpty { kind?.let { kindName(it) }.orEmpty() }
+    return listOf(by, books).filter { it.isNotEmpty() }.joinToString(" · ")
+}
+
+/**
+ * [count] books, all of [kind] if it's known, as an author's, a series' or a kind's row counts
+ * them: "20 comics"; a [series]' as on the design's series board, its volumes if they're comics, or
+ * its parts if they're guides or documents.
+ */
+@Composable
+internal fun categoryCount(kind: BookKind?, count: Int, series: Boolean): String =
+    if (series) {
         pluralStringResource(
-            when (item.count.kind) {
+            when (kind) {
                 BookKind.Comic -> R.plurals.count_volumes
                 BookKind.Guide,
                 BookKind.Document -> R.plurals.count_parts
@@ -219,10 +235,9 @@ private fun categoryDetail(item: CategoryItem, numbered: Boolean): String {
             count,
             count,
         )
-    val kind = item.count.kind?.takeIf { it != BookKind.Book }
-    val by = item.by.ifEmpty { kind?.let { kindName(it) }.orEmpty() }
-    return listOf(by, books).filter { it.isNotEmpty() }.joinToString(" · ")
-}
+    } else {
+        bookCountLabel(BookCount(count, kind))
+    }
 
 /**
  * How many of [item]'s books are finished, then the one being read, its title strong, or else how

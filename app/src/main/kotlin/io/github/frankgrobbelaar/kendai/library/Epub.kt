@@ -10,14 +10,15 @@ internal object Epub {
     fun read(zip: Zip, fallback: Details, cover: Boolean = true): Found {
         val opfPath = zip.textOf(CONTAINER)?.let(::rootfileOf) ?: return Found(fallback)
         val opf = parse(zip.textOf(opfPath) ?: return Found(fallback))
+        val authors = tidied(opf.authors.map { Author(it.name, opf.sortNameOf(it)) })
         val details =
             Details(
                 title = opf.title.ifBlank { fallback.title },
-                author = opf.creators.firstOrNull()?.name.orEmpty(),
+                author = authors.firstOrNull()?.name.orEmpty(),
                 series = opf.series,
                 seriesIndex = seriesIndexOf(opf.number),
-                seriesNumber = opf.number,
-                authors = tidied(opf.creators.map { Author(it.name, opf.sortNameOf(it)) }),
+                seriesNumber = seriesNumberOf(opf.number),
+                authors = authors,
             )
         val picture =
             if (cover) opf.coverHref()?.let { zip.coverOf(resolve(opfPath, it)) } else null
@@ -57,17 +58,20 @@ internal object Epub {
         return opf
     }
 
-    /** A creator of the book, an author, with EPUB 2's name to sort them by, if it has one. */
+    /**
+     * A creator of the book, with EPUB 2's role for them and name to sort them by, if it has them.
+     */
     private fun creator(parser: XmlPullParser, opf: Opf) {
         val id = parser.getAttributeValue(null, "id")
         val fileAs = parser.attribute("file-as")
+        val role = parser.attribute("role")
         val name = parser.nextText().trim()
-        if (name.isNotEmpty()) opf.creators += Creator(name, id, fileAs)
+        if (name.isNotEmpty()) opf.creators += Creator(name, id, fileAs, role)
     }
 
     /**
      * EPUB 2's named metas (the cover, Calibre's series), EPUB 3's collections, and what refines
-     * them and the creators.
+     * them and the creators, with the creators' roles.
      */
     private fun meta(parser: XmlPullParser, opf: Opf) {
         val content = parser.getAttributeValue(null, "content").orEmpty()
@@ -86,6 +90,12 @@ internal object Epub {
                     opf.refinements[refines.trim().removePrefix("#") to property] =
                         parser.nextText().trim()
                 }
+            // A creator can have several roles, as an author who drew the pictures too.
+            "role" ->
+                parser.getAttributeValue(null, "refines")?.let { refines ->
+                    opf.roles.getOrPut(refines.trim().removePrefix("#"), ::mutableSetOf) +=
+                        parser.nextText().trim()
+                }
         }
     }
 
@@ -100,6 +110,9 @@ internal object Epub {
 
         /** What the metas refining an element say: by its id and their property. */
         val refinements = mutableMapOf<Pair<String, String>, String>()
+
+        /** EPUB 3's roles for the creators, by their ids. */
+        val roles = mutableMapOf<String, MutableSet<String>>()
         var coverId: String? = null
         val items = mutableListOf<Item>()
 
@@ -122,6 +135,19 @@ internal object Epub {
                 return collection.first?.let { refinements[it to "group-position"] }.orEmpty()
             }
 
+        /**
+         * The creators who wrote the book: those whose role is author, or who have none, as the
+         * translators, illustrators and others the book names aren't; or, as in an anthology whose
+         * editors alone are named, every creator, if none did.
+         */
+        val authors: List<Creator>
+            get() = creators.filter(::wrote).ifEmpty { creators }
+
+        private fun wrote(creator: Creator): Boolean {
+            val all = setOfNotNull(creator.role) + creator.id?.let { roles[it] }.orEmpty()
+            return all.isEmpty() || all.any { it.trim().equals(AUTHOR, ignoreCase = true) }
+        }
+
         /** The name to sort [creator] by: EPUB 2's, else EPUB 3's, else nothing. */
         fun sortNameOf(creator: Creator): String =
             creator.fileAs ?: creator.id?.let { refinements[it to "file-as"] }.orEmpty()
@@ -141,8 +167,11 @@ internal object Epub {
         }
     }
 
-    /** A creator, by the [id] metas refine it by, and with EPUB 2's name to sort it by. */
-    private class Creator(val name: String, val id: String?, val fileAs: String?)
+    /**
+     * A creator, by the [id] metas refine it by, and with EPUB 2's name to sort it by and its role
+     * (MARC's relator code, as "aut" for an author or "trl" for a translator).
+     */
+    private class Creator(val name: String, val id: String?, val fileAs: String?, val role: String?)
 
     private class Item(
         val id: String,
@@ -171,6 +200,9 @@ internal object Epub {
         bookXmlParser().apply { setInput(StringReader(xml)) }
 
     private const val CONTAINER = "META-INF/container.xml"
+
+    /** MARC's relator code for an author. */
+    private const val AUTHOR = "aut"
 }
 
 /** An element's name without its namespace prefix: `dc:title` is `title`. */

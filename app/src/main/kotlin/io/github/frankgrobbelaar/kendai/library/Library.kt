@@ -399,22 +399,31 @@ class Library(
     private suspend fun take(entry: Entry, format: BookFormat, folder: String, look: Look) {
         look.seen += entry.path
         val copy = look.known[entry.path]
-        when {
-            copy == null ||
-                copy.size != entry.size ||
-                copy.modified != entry.modified ||
-                copy.fingerprint in look.rereads -> read(entry, format, folder, look)
+        if (copy == null || copy.size != entry.size || copy.modified != entry.modified) {
+            read(entry, format, look) { addCopy(it, entry, format, folder, look) }
+        } else {
             // Found through a folder that took the place of the one it was found in before.
-            copy.folder != folder -> dao.putCopy(copy.copy(folder = folder))
+            if (copy.folder != folder) dao.putCopy(copy.copy(folder = folder))
+            // Unchanged, so its fingerprint is known: only its book's details are read, if they're
+            // to be read again, which on a server spares the five reads that fingerprint it.
+            if (look.rereads.remove(copy.fingerprint)) {
+                read(entry, format, look) { readAgain(it, entry.name, format, copy.fingerprint) }
+            }
         }
         state.update { it.copy(finding = Finding(look.seen.size, look.new)) }
     }
 
     /**
-     * Reads a new or changed file, or one whose book's details are to be read again: its
-     * fingerprint, and the book's details if it's a new book, or they're to be read again.
+     * Opens [entry] for [reading], on a server through memory, so the many small reads it takes are
+     * a few requests ([ReadAhead]). A file that can't be opened or read keeps what was known of it,
+     * and is read again next time.
      */
-    private suspend fun read(entry: Entry, format: BookFormat, folder: String, look: Look) {
+    private suspend fun read(
+        entry: Entry,
+        format: BookFormat,
+        look: Look,
+        reading: suspend (Source) -> Unit,
+    ) {
         val server = serverIdOf(entry.path)
         // A server that stopped answering isn't asked for its other books: each would wait it out.
         if (server in look.outOfReach) return
@@ -427,7 +436,7 @@ class Library(
         try {
             val opened = files.open(entry.path)
             val source = if (server == null) opened else ReadAhead(opened).also { ahead = it }
-            source.use { addCopy(it, entry, format, folder, look) }
+            source.use { reading(it) }
         } catch (_: IOException) {
             // Gone or locked since it was listed, a read that failed, or the connection lost. It's
             // read again next time, and until then it keeps what was known of it; a lost connection
@@ -468,9 +477,9 @@ class Library(
 
     /**
      * Reads the details of the book [fingerprint] again, without its cover, for what kendai didn't
-     * keep of them before ([LibraryDatabase.ReadDetailsAgain]). Details that can't be read, or are
-     * cut short, leave what's known of the book as it is. A read that fails is tried again next
-     * time.
+     * keep of them before ([LibraryDatabase.ReadDetailsAgain]). A read that fails, as when the
+     * connection's lost, fails here, so they're read again next time. Details that can't be read,
+     * or are cut short, leave what's known of the book as it is, for good.
      */
     private suspend fun readAgain(
         source: Source,
@@ -479,10 +488,12 @@ class Library(
         fingerprint: String,
     ) {
         val details = BookDetails.readAgain(source, name, format)
-        if (details != null && !cutShort(source)) {
-            dao.readAgain(fingerprint, details.seriesNumber, details.authors)
-        } else {
+        // Settled before anything's forgotten: a read that failed fails here.
+        val short = cutShort(source)
+        if (details == null || short) {
             dao.forgetReread(fingerprint)
+        } else {
+            dao.readAgain(fingerprint, details.author, details.seriesNumber, details.authors)
         }
     }
 

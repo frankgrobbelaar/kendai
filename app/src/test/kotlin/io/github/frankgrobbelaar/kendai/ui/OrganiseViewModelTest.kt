@@ -501,7 +501,7 @@ class OrganiseViewModelTest {
         screen.show(LibraryView.Authors)
         val authors = screen.until { it.categories?.rows?.size == 2 }
         assertEquals(listOf("Herman Melville", "Natsume Sōseki"), authors.rowNames())
-        screen.categories.open(authors.categories?.rows?.last()?.key)
+        screen.categories.open(LibraryView.Authors, authors.categories?.rows?.last()?.key)
         val soseki = screen.until { it.category != null }
         assertEquals(listOf("Botchan", "Kokoro"), soseki.books.map { it.title })
         assertTrue(soseki.canGoUp)
@@ -513,7 +513,7 @@ class OrganiseViewModelTest {
         val series = screen.until { it.view == LibraryView.Series && it.categories != null }
         assertEquals(listOf("Sea stories"), series.rowNames())
         assertTrue(series.selected.isEmpty())
-        screen.categories.open(series.categories?.rows?.single()?.key)
+        screen.categories.open(LibraryView.Series, series.categories?.rows?.single()?.key)
         val sea = screen.until { it.view == LibraryView.Series && it.category != null }
         assertEquals(listOf("Botchan", "Kokoro", "Moby-Dick"), sea.books.map { it.title })
         // And they outlive kendai being closed behind its back.
@@ -535,19 +535,39 @@ class OrganiseViewModelTest {
     }
 
     @Test
-    fun `a page asked for in a view that has none, as from a row gone, opens nothing`() = runTest {
+    fun `a page asked for in a view not showing, as from a row gone, opens nothing`() = runTest {
         val screen = libraryScreen()
         screen.books()
-        screen.show(LibraryView.Groups)
-        screen.until { it.view == LibraryView.Groups }
+        screen.show(LibraryView.Series)
+        screen.until { it.view == LibraryView.Series && it.categories != null }
 
-        screen.categories.open("herman melville")
+        screen.categories.open(LibraryView.Authors, "herman melville")
+        screen.categories.open(LibraryView.Groups, "herman melville")
         screen.show(LibraryView.Authors)
 
         val authors = screen.until { it.view == LibraryView.Authors && it.categories != null }
         assertNull(authors.category)
         assertEquals(2, authors.categories?.rows?.size)
     }
+
+    @Test
+    fun `a page whose books are all hidden closes, so it doesn't open again when they're back`() =
+        runTest {
+            val screen = libraryScreen()
+            val moby = screen.books().getValue("Moby-Dick").fingerprint
+            screen.show(LibraryView.Authors)
+            screen.until { it.categories?.rows?.size == 2 }
+            screen.categories.open(LibraryView.Authors, "herman melville")
+            screen.until { it.category != null }
+            val states = BookStates(database.states(), io = StandardTestDispatcher(testScheduler))
+
+            states.hide(listOf(moby))
+            screen.until { it.categories?.rows?.size == 1 && it.category == null }
+            states.unhide(moby)
+
+            val back = screen.until { it.categories?.rows?.size == 2 || it.category != null }
+            assertNull(back.category)
+        }
 
     @Test
     fun `hidden books leave the views by author, series and kind, and their counts`() = runTest {

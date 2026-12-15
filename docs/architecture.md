@@ -837,32 +837,43 @@ second `FetchedBooks`), until the user frees its room.
   else Calibre's. Kindle EXTH records come with their reader. Covers are kept as small JPEGs in
   kendai's files and shown with Coil.
 - **Authors:** every author a book names is kept, in its order (`Details.authors`): an EPUB's
-  creators, each with EPUB 2's `opf:file-as` or EPUB 3's `file-as` refinement as the name to sort
-  it by; an FB2's authors, sorted by their last names ("Doyle, Arthur Conan") where they have one;
+  creators who wrote it, those whose role (EPUB 2's `opf:role`, EPUB 3's `role` refinements) is
+  `aut` or who have none, not its translators, illustrators and the rest, or every creator if none
+  wrote it, as an anthology may name its editors alone, each with EPUB 2's `opf:file-as` or EPUB
+  3's `file-as` refinement as the name to sort it by; an FB2's authors, sorted by their last names
+  ("Doyle, Arthur Conan") where they have one, or known by their nickname if that's all they have;
   a Kindle book's EXTH author records; a comic's `ComicInfo.xml` writers, parted by commas, as
   ComicInfo parts them; and a PDF's author, parted by semicolons, as its commas often part a
   surname from the rest of a name. Each is kept once, however it's spaced or cased, with its spaces
   tidied. The author a book's line shows stays the first it names, or a comic's or PDF's whole
-  line, as Fix the details edits it.
+  line, as Fix the details edits it. A series number is kept as the book writes it, "1A" or "1.5",
+  but a whole number written with decimals, as Calibre writes every number ("5.0"), is kept as the
+  whole number it is ("5"), as the numbers kept before were (`seriesNumberOf`).
 - **Reading details again:** 0.23.0 kept a book's first author only, or a comic's or PDF's one
   line of them, and its series number only as the number it was. Its database's migration
   (`LibraryDatabase.ReadDetailsAgain`) writes each book's number as the number it was ("2", "2.5")
   and its authors as that line names them, parted as their format parts them, so the views have
   every book at once, without reading a file. It marks to be read again (`RereadEntity`) only the
   books that may say more: the EPUB, FB2 and Kindle books with an author, which can name others and
-  the names to sort them by, and the EPUB and FB2 books and comics in a series whose number wasn't
-  a number, such as "1A"; a PDF says nothing more, and a book known only in part is read whole
-  anyway. The next look that finds one of their files unchanged reads its details again, once,
-  without its cover (`BookDetails.readAgain`): an EPUB's package, an FB2 as far as its title-info,
-  a comic's archive only as far as its `ComicInfo.xml`, and a Kindle book's headers. Looks run in
-  the background, so this never holds up kendai opening; a server's books are read again on its
-  next look, as a pull or opening its folder asks. A read that fails, or a server that stops
-  answering, leaves the book for the next look; details that can't be read, such as a damaged
-  file's, or that are cut short, keep what was known of it.
+  the names to sort them by, an EPUB's first creator perhaps not its author; the FB2 books without
+  one, which can be by a nickname; and the EPUB and FB2 books and comics in a series whose number
+  wasn't a number, such as "1A". A PDF says nothing more, and a book known only in part is read
+  whole anyway. The next look that finds one of their files unchanged reads its details again,
+  once, without its cover (`BookDetails.readAgain`): an EPUB's package, an FB2 as far as its
+  title-info, a comic's archive only as far as its `ComicInfo.xml`, and a Kindle book's headers.
+  It reads only that: the book is known by its copy's fingerprint, so the file isn't fingerprinted
+  again, which on a server would be five more reads of it, and its copy isn't written again. The
+  book's author line, number and authors take the place of those it had. Looks run in the
+  background, so this never holds up kendai opening; a server's books are read again on its next
+  look, as a pull or opening its folder asks. A read that fails, on a server as when its
+  connection's lost, fails the read of that book as a new book's would, before anything's
+  forgotten, so it's read again by the next look that reaches it; details that can't be read, such
+  as a damaged file's, or that are cut short, keep what was known of it, for good.
 - **Views** are worked out from the library's books off the main thread, never during composition:
   the folder view from the copies' paths, and Home, the groups view and the views by author, series
-  and kind from every book in the library with its place (`LibraryDao.books`), the groups and the
-  books' authors, read once for them all (`Organised`). The
+  and kind from every book in the library with its place (`LibraryDao.books`) and the groups, read
+  once for them all (`Organised`), and for the view by author the books' authors too
+  (`LibraryViewModel.categoryShelf`). The
   folder view has a tab for each place the library has folders on (`Place`): the device, then each
   server in the order it was added, named as it is now. Each holds only its own folders and counts
   only their books, each once however many copies of it there are, as every count of books does, and
@@ -922,27 +933,34 @@ second `FetchedBooks`), until the user frees its room.
   folder in the folder view offers to hide it (`FolderMenu`); a sheet left open over an older view
   hides nothing. These are the view model's `Marking`, apart from its other actions.
 - **Authors, Series and Kinds** (`Categories.kt`, `CategoryViews.kt`) are chips after Folders, each
-  worked out only while it shows, as the books or their authors change (`categoryShelfOf`). An
+  worked out only while it shows, as the books change, or for Authors their authors
+  (`categoryShelfOf`). An
   author is a name as its books write it, matched however it's spaced or capitalised (`matchKeyOf`:
   Unicode's composed form, its spaces tidied, in small letters), and shown as most of its books
   spell it, one in mixed case before one in capitals only. A book with several authors is under
-  each, and those that name none are under No author, last. Authors are in the natural order of the
-  name most of their books give to sort them by, or else of their names. A series is matched as an
+  each, and those that name none are under No author, last. Authors are in order of the name most
+  of their books give to sort them by, or else of their names, as people look a name up: in their
+  language's order of letters (`Collator`), accents and case aside, so "Émile" is with the E's,
+  numbers by their value. A series is matched as an
   author is, its books in reading order (`SeriesPlace`): those with a number first, by its value,
   "1" before "1A" before "1.5", a decimal comma read as a point and "½" a half; then those numbered
-  in words, such as "Annual"; then those with none, each by title; series are in order of their
-  names. Kinds are kendai's four, guessed from the formats, in that order. Each row, as the
+  in words, such as "Annual", and those whose digits aren't 0 to 9; then those with none, each by
+  title; series are in order of their names, as authors are. Kinds are kendai's four, guessed from
+  the formats, in that order. Each row, as the
   design's series board draws a series, has its first three books' covers, the first in front, how
   many books it has (a series' volumes if they're comics, its parts if they're guides or documents,
-  after the author most of its books name, or else their kind), how many are finished, then the
+  after the author most of its books name first, a comic's writer without its artists, or else
+  their kind), how many are finished, then the
   book being read, the one read or marked last, or else how many aren't started, and a rule as far
   as its books are read, a finished book counting whole. A tap opens its page, drawn as a group's,
   its books by title, a series' in reading order with their numbers, chosen and acted on as in any
-  list. Each view keeps its own page open, by its key, in the saved state (`Categories.open`), so it
-  outlives a turn of the screen or kendai being closed behind its back; Back goes to the view's
-  top, and a page whose books have all gone, hidden or moved away, shows the view's top too. A row
-  or page shows only in its own view, so one worked out for the view before never shows in the
-  next.
+  list, the selecting bar counting them as the row does ("20 comics"). Each view keeps its own page
+  open, by its key, in the saved state (`Categories.open`, which opens a page only in the view
+  showing, so a tap on a row of a view gone opens nothing), so it outlives a turn of the screen or
+  kendai being closed behind its back; Back goes to the view's top. A page whose books have all
+  gone, hidden or moved away, shows the view's top, and is closed, so it doesn't open again by
+  itself when they're back. A row or page shows only in its own view, so one worked out for the
+  view before never shows in the next.
 - **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
   the library knows its folders and files (a device path, or `server:<id>/path`), hides every file
   in it at any depth, matched on the path and a slash, so `Comics 2` isn't in `Comics`. The

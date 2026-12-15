@@ -249,6 +249,48 @@ class ServerLibraryTest {
             assertEquals(before.map { "$it, again" }.toSet(), library.titles())
         }
 
+    @Test
+    fun `a book's details are read again alone, and a connection lost meanwhile leaves that for next time`() =
+        runTest {
+            val creators =
+                "<dc:creator>Arthur Conan Doyle</dc:creator><dc:creator>Joseph Bell</dc:creator>"
+            // Big enough that the samples that fingerprint it are more than its details take.
+            val cover = Random(2).nextBytes(2 * 1024 * 1024)
+            val file = File(folder.newFolder(), "book.epub")
+            Samples.epub(file, title = "A Study in Scarlet", creators = creators, cover = cover)
+            nas.put("/Books/Study.epub", file.readBytes())
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            library.lookSoon(setOf("nas")).await()
+            val study = library.shelved.first().single().book.fingerprint
+            database.asBefore(study, "Arthur Conan Doyle")
+
+            nas.answers = false
+            library.lookSoon(setOf("nas")).await()
+
+            assertEquals(listOf(study), database.library().rereads())
+            assertEquals(listOf("Arthur Conan Doyle"), authorsOf(study))
+
+            nas.answers = true
+            nas.opened.clear()
+            library.lookSoon(setOf("nas")).await()
+
+            assertEquals(listOf("Arthur Conan Doyle", "Joseph Bell"), authorsOf(study))
+            assertEquals(emptyList<String>(), database.library().rereads())
+            // Its details alone: not its cover, nor the five samples of it that fingerprint it.
+            assertTrue(nas.read < 5 * 64 * 1024)
+        }
+
+    private suspend fun authorsOf(fingerprint: String) =
+        database
+            .library()
+            .authors()
+            .first()
+            .filter { it.fingerprint == fingerprint }
+            .map {
+                it.name
+            }
+
     /** A book whose cover is more than a server's book is read for in place. */
     private fun bigBook(): ByteArray {
         val cover = Random(1).nextBytes(17 * 1024 * 1024)

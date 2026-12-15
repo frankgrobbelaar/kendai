@@ -139,8 +139,8 @@ class LibraryTest {
         val study = checkNotNull(books["Study.epub"]).fingerprint
         val broken = checkNotNull(books["Broken.epub"]).fingerprint
         // As kendai's database was before: the first author alone, each book to be read again.
-        asBefore(study, "Arthur Conan Doyle")
-        asBefore(broken, "Broken")
+        database.asBefore(study, "Arthur Conan Doyle")
+        database.asBefore(broken, "Broken")
         files.opened.clear()
 
         library.lookSoon().await()
@@ -164,17 +164,6 @@ class LibraryTest {
             listOf("Broken.epub", "Study.epub"),
             files.opened.map { it.substringAfterLast('/') }.sorted(),
         )
-    }
-
-    /** The book [fingerprint] by [author] alone, to be read again, as kendai's database was. */
-    private fun asBefore(fingerprint: String, author: String) {
-        val db = database.openHelper.writableDatabase
-        db.execSQL("DELETE FROM authors WHERE fingerprint = ?", arrayOf(fingerprint))
-        db.execSQL(
-            "INSERT INTO authors (fingerprint, position, name, sortName) VALUES (?, 0, ?, '')",
-            arrayOf(fingerprint, author),
-        )
-        db.execSQL("INSERT INTO rereads (fingerprint) VALUES (?)", arrayOf(fingerprint))
     }
 
     @Test
@@ -323,4 +312,15 @@ class LibraryTest {
             held?.complete(Unit)
         }
     }
+}
+
+/** The book [fingerprint] by [author] alone, to be read again, as kendai's database was. */
+internal fun LibraryDatabase.asBefore(fingerprint: String, author: String) {
+    val db = openHelper.writableDatabase
+    db.execSQL("DELETE FROM authors WHERE fingerprint = ?", arrayOf(fingerprint))
+    db.execSQL(
+        "INSERT INTO authors (fingerprint, position, name, sortName) VALUES (?, 0, ?, '')",
+        arrayOf(fingerprint, author),
+    )
+    db.execSQL("INSERT INTO rereads (fingerprint) VALUES (?)", arrayOf(fingerprint))
 }

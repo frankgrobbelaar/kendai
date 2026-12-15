@@ -90,6 +90,9 @@ class BookDetailsTest {
                 "<author><first-name>Homer</first-name></author>" +
                 "<author><nickname>anon</nickname></author>"
         val fb2 = Samples.fb2(file("picnic.fb2"), title = "Roadside Picnic", authors = authors)
+        val prutkov = "<author><nickname>Kozma Prutkov</nickname></author>"
+        val fruits =
+            Samples.fb2(file("fruits.fb2"), title = "Fruits of Reflection", authors = prutkov)
 
         val details = BookDetails.read(fb2, BookFormat.Fb2).details
 
@@ -99,8 +102,68 @@ class BookDetailsTest {
                 Author("Arkady Strugatsky", "Strugatsky, Arkady"),
                 Author("Boris Strugatsky", "Strugatsky, Boris"),
                 Author("Homer"),
+                // One with no name but the one they write under is known by that.
+                Author("anon"),
             ),
             details.authors,
+        )
+        assertEquals("Kozma Prutkov", BookDetails.read(fruits, BookFormat.Fb2).details.author)
+    }
+
+    @Test
+    fun `an EPUB's authors are the creators who wrote it, not those who translated or drew it`() {
+        // EPUB 2 gives a creator's role with it, EPUB 3 in metas refining it, as many as it has.
+        val epub2 =
+            """<dc:creator opf:role="trl">Constance Garnett</dc:creator>
+            <dc:creator opf:role="aut">Fyodor Dostoevsky</dc:creator>"""
+        val epub3 =
+            """<dc:creator id="writer">Fyodor Dostoevsky</dc:creator>
+            <meta refines="#writer" property="role" scheme="marc:relators">aut</meta>
+            <dc:creator id="translator">Constance Garnett</dc:creator>
+            <meta refines="#translator" property="role" scheme="marc:relators">trl</meta>
+            <dc:creator id="artist">Edward Gorey</dc:creator>
+            <meta refines="#artist" property="role" scheme="marc:relators">ill</meta>
+            <meta refines="#artist" property="role" scheme="marc:relators">aut</meta>"""
+        // An anthology may name only its editors: they're its authors then.
+        val editors =
+            """<dc:creator opf:role="edt">Ellen Datlow</dc:creator>
+            <dc:creator opf:role="edt">Terri Windling</dc:creator>"""
+
+        fun authorsOf(creators: String) =
+            BookDetails.read(Samples.epub(file("book.epub"), creators = creators), BookFormat.Epub)
+                .details
+                .let { it.author to it.authors.map(Author::name) }
+
+        assertEquals("Fyodor Dostoevsky" to listOf("Fyodor Dostoevsky"), authorsOf(epub2))
+        assertEquals(
+            "Fyodor Dostoevsky" to listOf("Fyodor Dostoevsky", "Edward Gorey"),
+            authorsOf(epub3),
+        )
+        assertEquals(
+            "Ellen Datlow" to listOf("Ellen Datlow", "Terri Windling"),
+            authorsOf(editors),
+        )
+    }
+
+    @Test
+    fun `a whole number written with decimals is kept as the whole number it is`() {
+        // As Calibre writes every number.
+        val metas =
+            """<dc:creator>Arthur Conan Doyle</dc:creator>
+            <meta property="belongs-to-collection" id="holmes">Sherlock Holmes</meta>
+            <meta property="collection-type" refines="#holmes">series</meta>
+            <meta property="group-position" refines="#holmes">5.0</meta>"""
+        val epub = Samples.epub(file("hound.epub"), creators = metas)
+
+        val details = BookDetails.read(epub, BookFormat.Epub).details
+
+        assertEquals("Sherlock Holmes" to "5", details.series to details.seriesNumber)
+        assertEquals(5.0, checkNotNull(details.seriesIndex), 0.0)
+        assertEquals(
+            listOf("7", "2", "-1", "1.5", "10.05", "1A", "2.0A", "Annual"),
+            listOf(" 7.00 ", "2,0", "-1.0", "1.5", "10.05", "1A", "2.0A", "Annual").map {
+                seriesNumberOf(it)
+            },
         )
     }
 

@@ -145,22 +145,28 @@ private const val CHUNK = 64 * 1024
  * Names in the order people number things: `page2` before `page10`. Digits compare by value, the
  * rest by letter, ignoring case.
  */
-internal val NaturalOrder: Comparator<String> = Comparator { a, b ->
-    val left = chunksOf(a)
-    val right = chunksOf(b)
-    for (i in 0 until minOf(left.size, right.size)) {
-        val x = left[i]
-        val y = right[i]
-        val order =
-            if (x.first().isDigit() && y.first().isDigit()) {
-                compareValuesBy(x, y, { it.trimStart('0').length }, { it.trimStart('0') })
-            } else {
-                x.compareTo(y, ignoreCase = true)
-            }
-        if (order != 0) return@Comparator order
-    }
-    left.size - right.size
+internal val NaturalOrder: Comparator<String> = naturalOrderBy { a, b ->
+    a.compareTo(b, ignoreCase = true)
 }
+
+/** Names in the order people number things, as [NaturalOrder], the rest by [letters]. */
+internal fun naturalOrderBy(letters: Comparator<in String>): Comparator<String> =
+    Comparator { a, b ->
+        val left = chunksOf(a)
+        val right = chunksOf(b)
+        for (i in 0 until minOf(left.size, right.size)) {
+            val x = left[i]
+            val y = right[i]
+            val order =
+                if (x.first().isDigit() && y.first().isDigit()) {
+                    compareValuesBy(x, y, { it.trimStart('0').length }, { it.trimStart('0') })
+                } else {
+                    letters.compare(x, y)
+                }
+            if (order != 0) return@Comparator order
+        }
+        left.size - right.size
+    }
 
 private val CHUNKS = Regex("\\d+|\\D+")
 

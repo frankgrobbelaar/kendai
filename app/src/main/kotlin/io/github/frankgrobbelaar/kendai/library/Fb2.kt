@@ -30,7 +30,7 @@ internal object Fb2 {
                     author = authors.firstOrNull()?.name.orEmpty(),
                     series = book.series,
                     seriesIndex = seriesIndexOf(book.number),
-                    seriesNumber = book.number,
+                    seriesNumber = seriesNumberOf(book.number),
                     authors = authors,
                 ),
                 book.cover,
@@ -43,6 +43,7 @@ internal object Fb2 {
         private var first = ""
         private var middle = ""
         private var last = ""
+        private var nickname = ""
         var series = ""
         var number = ""
         var coverId: String? = null
@@ -83,7 +84,7 @@ internal object Fb2 {
                 "author" ->
                     if (inAuthor) {
                         inAuthor = false
-                        authors += authorOf(first, middle, last)
+                        authors += authorOf(first, middle, last, nickname)
                     }
             }
         }
@@ -93,6 +94,7 @@ internal object Fb2 {
             first = ""
             middle = ""
             last = ""
+            nickname = ""
         }
 
         private fun author(name: String, parser: XmlPullParser) {
@@ -100,6 +102,7 @@ internal object Fb2 {
                 "first-name" -> first = parser.nextText().trim()
                 "middle-name" -> middle = parser.nextText().trim()
                 "last-name" -> last = parser.nextText().trim()
+                "nickname" -> nickname = parser.nextText().trim()
             }
         }
 
@@ -116,13 +119,18 @@ internal object Fb2 {
 
     /**
      * An author by their [first], [middle] and [last] names, sorted by their last name before the
-     * others if they have one.
+     * others if they have one; or, with none of them, by the [nickname] they write under.
      */
-    private fun authorOf(first: String, middle: String, last: String): Author {
+    private fun authorOf(first: String, middle: String, last: String, nickname: String): Author {
         val given = listOf(first, middle).filter { it.isNotBlank() }.joinToString(" ")
-        return Author(
-            name = listOf(given, last).filter { it.isNotBlank() }.joinToString(" "),
-            sortName = if (last.isBlank() || given.isEmpty()) last else "$last, $given",
-        )
+        val name = listOf(given, last).filter { it.isNotBlank() }.joinToString(" ")
+        return if (name.isEmpty()) {
+            Author(nickname)
+        } else {
+            Author(
+                name,
+                sortName = if (last.isBlank() || given.isEmpty()) last else "$last, $given",
+            )
+        }
     }
 }
