@@ -41,11 +41,10 @@ second `FetchedBooks`), until the user frees its room.
   Share and Open with hand them (see The library), one folder for each fingerprint, holding the
   copy under its file's own name, which the readers go by, cut if need be to the 255 bytes a name
   can take on Android, keeping its extension, between characters as they're seen (`cutToBytes`).
-  The cache,
-  as every copy can be fetched again: Android takes the space back when the phone runs short,
-  clearing kendai's cache in Android's settings empties it, and it's never backed up. Books kept
-  offline are in kendai's own files instead, which Android leaves alone and kendai doesn't back up,
-  with no cap: each stays until its room is freed.
+  The cache, as every copy can be fetched again: Android takes the space back when the phone runs
+  short, clearing kendai's cache in Android's settings empties it, and it's never backed up. Books
+  kept offline are in kendai's own files instead, which Android leaves alone and kendai doesn't
+  back up, with no cap: each stays until its room is freed.
 - **Never half a file:** a copy is written to a partial file, named after this run of kendai, as
   long as the file from the start, synced to the disk and moved into its fingerprint's folder only
   once it's whole, so a partial file never opens. A fetch called off, or that fails, deletes its
@@ -1263,13 +1262,13 @@ Rename, which asks once (`RenameBooksDialog`), a name typed for one book given t
 files, each keeping its extension, which typed as well isn't doubled (`typedName`), and what no
 card or server takes refused, or names from several books' details, as "Author – Title", made fit
 (`cleanName`, `fittedName`, cut short between characters as they're seen, so a letter keeps its
-accent and a flag its two halves); Move or copy to…, a screen of its own (`MoveBooks`, with each book's
-paths); and last Delete, in the seal's colour, with how much all their files free, which asks once
-what, how much and where (`DeleteBooksDialog`), a row for each file with its place, and its
-folders too where a book has several. Each starts a job (`FileChange`). The question open is saved
-with the actions for the books chosen (`FileQuestion`, and `ReadingQuestion` for Export and Clear
-reading data), so it goes once they're no longer chosen. Each of the sheet's rows is at least 48 dp
-tall.
+accent and a flag its two halves); Move or copy to…, a screen of its own (`MoveBooks`, with each
+book's paths); and last Delete, in the seal's colour, with how much all their files free, which
+asks once what, how much and where (`DeleteBooksDialog`), a row for each file with its place, and
+its folders too where a book has several. Each starts a job (`FileChange`). The question open is
+saved with the actions for the books chosen (`FileQuestion`, and `ReadingQuestion` for Export and
+Clear reading data), so it goes once they're no longer chosen. Each of the sheet's rows is at
+least 48 dp tall.
 Move or copy (`ui/move`) reads the books as the library shows them (`Library.shelvedAt`) and opens
 where the first is, with a tab for the device and each server, as the Folders view has them, from
 the top of the device's storage, or where kendai starts on a server: each folder in the one open
@@ -2252,15 +2251,16 @@ asks for a language, and fixing details.
     3's collection of type series, or else the one with no type, as kendai reads it, with its group
     position, and as Calibre's `calibre:series` and `calibre:series_index` metas, which EPUB 2 books
     use and an EPUB 3 that has them keeps in step;
-    a cover, a new manifest item beside the package document, EPUB 3's only `cover-image`, taken
-    from an EPUB 2's old cover too where one strays there, which EPUB 2's `cover` meta names too;
-    and an EPUB 3's `dcterms:modified`. A ZIP whose names aren't UTF-8, and don't say they are,
-    as an older tool wrote them in its computer's code page, has them read in one that gives each
-    back as it's stored, and written again so: a byte a character (ISO 8859-1), unless a name from
-    Windows has a backslash's byte but no slash, which Commons Compress takes for a DOS path's, as
-    a character's second byte can be in Japanese and Chinese, when Windows' Japanese code page, GBK
-    and Big5 are tried first. One that's encrypted, whose names say they're UTF-8 but for one that
-    isn't, or that none of those reads as it's stored, can't be copied raw, so it isn't written.
+    a cover, a new manifest item beside the package document, which EPUB 2's `cover` meta names
+    too, and EPUB 3's only `cover-image`, taken from an EPUB 2's old cover too where one strays
+    there; and an EPUB 3's `dcterms:modified`. A ZIP whose names aren't UTF-8, and don't say they
+    are, as an older tool wrote them in its computer's code page, has them read in one that gives
+    each back as it's stored, and written again so: a byte a character (ISO 8859-1), unless a name
+    from Windows has a backslash's byte but no slash, which Commons Compress takes for a DOS
+    path's, as a character's second byte can be in Japanese and Chinese, when Windows' Japanese
+    code page, GBK and Big5 are tried first. One that's encrypted, whose names say they're UTF-8
+    but for one that isn't, or that none of those reads as it's stored, can't be copied raw, so it
+    isn't written.
   - An FB2 (`Fb2DetailsWriter`) is read and written a token at a time, in UTF-8 whatever it was
     in, its declaration saying so, even after white space, as its encoding is found there, so its
     text stays character for character; only its
