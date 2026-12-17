@@ -5,6 +5,27 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Polish: smaller fixes from the plan.
+
+- Search finds letters such as "ø", "ł", "đ" and "ß" by their plain letters, so "lodz" finds
+  "Łódź" and "strasse" finds "Straße", either way round.
+- Groups nested many levels deep keep room for their names in the group sheets: once the deepest
+  would be cramped on the screen, each level goes in a little less.
+- A group with groups in it, whose own books are all finished and hidden, says so under its groups,
+  with Show finished books, rather than leaving the books out without a word.
+- TalkBack passes over a book's cover as a picture and reads each book the same whatever its cover:
+  a tile's title then its author, format and size or place, and a card's title, author and how far
+  through it is.
+- A look through a server whose connection drops while it reads a book makes the connection again
+  and reads the book once more, so the server is said to be out of reach only if it drops again.
+- A bookmark in a fixed-layout EPUB shows the first words of its page, read from the book. Pages
+  that are only a picture, as a comic's are, still go by their number.
+- A book's own cover that its EXIF turns or mirrors, as a phone's photo can be, shows upright in
+  the library, once it's read from now on: covers already kept stay as they are.
+- A comic whose ComicInfo.xml is in an encoding other than UTF-8, as it declares, shows its title
+  and details as written, in the library and as it's read: "Rêverie", not "R�verie". A ZIP's front
+  cover is found in one too.
+
 ## 0.29.0 - 2026-12-17
 
 Manage books: share, open with, show in folder, clear reading data, and export highlights and notes.

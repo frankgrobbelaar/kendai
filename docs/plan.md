@@ -251,9 +251,6 @@ Manage books comes in slices, each released on its own:
 
 ## Left for later
 
-- **A look through a server whose connection drops** while it reads a book's details says the server
-  is out of reach, though a new connection would work, until Try again looks again. Reading the
-  details again on a new connection, as fetching a book does, can come with polish.
 - **A find already on the screen** in a guide still offers Back, to the line you're on, though
   the guide didn't move. Polish.
 - **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,
@@ -371,8 +368,9 @@ Manage books comes in slices, each released on its own:
     EPUB 3's cover-image is taken from the old cover). Polish.
   - A JPEG or PNG cover up to 20 MB goes in as it is; one over 2,400 pixels could be made smaller,
     mostly for FB2, which holds it in Base64. Polish.
-  - A book's own cover with an EXIF rotation shows on its side in the library (`Covers.smallOf`).
-    Polish.
+  - A book's own cover kept on its side, before covers were turned upright as their EXIF says,
+    stays so, as reading details again (`ReadDetailsAgain`) leaves covers alone. Reading kept
+    covers again, those whose picture EXIF turns, would mend it. Polish.
   - Only the first author is written in an EPUB or an FB2, the one the library's book rows show;
     the library reads them all since Organise's third slice. Polish.
   - Fix the details opens a screen headed Clean up, with Fix the details under it; a heading of
@@ -398,12 +396,10 @@ Manage books comes in slices, each released on its own:
   - A comic's page over 64 MB fails Convert to CBZ as damaged. Polish.
   - A solid RAR or 7z whose stored order isn't its pages' order starts again from its start each
     time the order goes back, with no progress shown while it's listed. Polish.
-  - The library reads a comic's ComicInfo.xml as UTF-8 whatever encoding it declares, so a title
-    in ISO 8859-1, "Rêverie", shows as "R�verie". Polish.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
-  - Clean up writes a comic's ComicInfo.xml back as UTF-8, whatever encoding it declares; Convert
-    to CBZ copies it as it is. Polish.
+  - Clean up reads a comic's ComicInfo.xml as UTF-8, and writes it back so, whatever encoding it
+    declares (`ComicPageSource.comicInfo`); Convert to CBZ copies it as it is. Polish.
   - PDFBox needs about three times a PDF's size free while it writes one. Polish.
   - A blank scanned page whose spine shadow runs wider than the edge band, 8% of the page, is
     kept. Polish.
@@ -450,8 +446,6 @@ Manage books comes in slices, each released on its own:
   changed there; they always scroll, so there's no choice of pages or scrolling for them. A PDF
   can't be set to pages or scrolling on its own, as a reflowed book can, and comics only turn
   pages. Iteration 7.
-- **A bookmark's first words** are read off the page Readium shows, so a fixed-layout EPUB's
-  and a comic's bookmarks have none and go by their page.
 - **Swiping to a book's very first or last screen** can leave the page between two screens when
   the drag goes past the middle of the screen, until the next swipe. Readium 3.4 only lets the
   first chapter turn back while it's more than half a screen from its start, and the last chapter
@@ -634,8 +628,7 @@ Manage books comes in slices, each released on its own:
   - Before anything's typed, and when nothing matches, it shows empty states of its own, as no
     board draws them. Its rows have no More, as A book row's More button, below, says.
   - It finds any part of a word, each word typed anywhere among a book's title, authors and
-    series, as the spec doesn't say how. Letters Unicode doesn't write as accented, such as "ø",
-    "ł", "đ" and "ß", are found only by themselves. Polish.
+    series, as the spec doesn't say how.
   - **SearchIndex speed,** polish: cache each book's `BookItem` as the index is built, instead of
     calling `itemOf` for each match at each search; work out `NaturalOrder`'s sort keys once, as
     its regex split runs on every compare; and pass `selected` to `FoundBooks` instead of the
@@ -647,11 +640,6 @@ Manage books comes in slices, each released on its own:
 - **Filters and sorting, the small things**, from the slice's review. Polish:
   - The Sort and view sheet closes if Android closes kendai behind its back: as kendai comes back,
     no list shows until the library's loaded, which closes it (`SortAndViewSheet`).
-  - A group with groups in it, whose own books are all finished and hidden, lists its groups with
-    no word of the books hidden, as only an empty page says so.
-  - TalkBack on a book's tile reads a drawn cover's title and author, or a guide's first lines, then
-    the title again, while a real cover gives no author or format. It's older than the slice, but
-    every list can show covers now.
   - The Kind and Format chips appear only once the search's index is built, so on a big library the
     chips shift along as they come.
   - With the place filter set to a server out of reach, a book with a copy on the device too is
@@ -679,8 +667,6 @@ Manage books comes in slices, each released on its own:
 - **Every opened book's locator** is read with the library's books each time they change, for
   Continue reading's page. Measure it with thousands of opened books, and read the page only for
   the books shown if it's slow. Polish.
-- **Groups nested very deep** run out of room in a phone's group sheets, each level indented 33 dp,
-  past about nine levels. Polish.
 - **A missing book,** one whose every file has gone, stays in its groups, by its fingerprint, but
   isn't shown or counted there until a file of it turns up again. The design's Missing rows and
   sheet, with Find it and Remove from library, come with Manage books, iteration 10, when a book
