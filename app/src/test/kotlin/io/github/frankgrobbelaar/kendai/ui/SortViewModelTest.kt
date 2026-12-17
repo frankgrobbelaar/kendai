@@ -180,7 +180,9 @@ class SortViewModelTest {
         val soseki = screen.until { it.titles() == listOf("Botchan", "Kokoro") }
         assertEquals(BookList.Authors, soseki.bookList)
         screen.sorting.sort(BookList.Authors, SortBy.Progress)
-        screen.until { it.titles() == listOf("Kokoro", "Botchan") }
+        // With the order they're in, so the list can show them from the top.
+        val sorted = screen.until { it.titles() == listOf("Kokoro", "Botchan") }
+        assertEquals(SortBy.Progress, sorted.categories?.sortedBy)
 
         // A series' page is in the series' own order, then by title, until it's set otherwise.
         screen.openPage(LibraryView.Series, "Sea stories")
@@ -216,6 +218,7 @@ class SortViewModelTest {
         screen.openGroup("group-1")
         val shelf = screen.until { it.group != null && it.books.size == 3 }
         assertEquals(BookList.Groups, shelf.bookList)
+        assertEquals(SortBy.Title, shelf.groupShelf?.sortedBy)
 
         screen.sorting.showFinished(BookList.Groups, false)
         screen.until { it.titles() == listOf("Kokoro", "Moby-Dick") }
@@ -241,6 +244,7 @@ class SortViewModelTest {
             val reading = screen.until { it.titles() == listOf("Moby-Dick", "Kokoro") }
             assertEquals(BookList.ContinueReading, reading.bookList)
             assertEquals(SortAndView(SortBy.LastRead, Layout.Covers), reading.sortAndView)
+            assertEquals(SortBy.LastRead, reading.seeingSortedBy)
             screen.sorting.sort(BookList.ContinueReading, SortBy.Title)
             screen.sorting.layout(BookList.ContinueReading, Layout.List)
             screen.until {
@@ -275,6 +279,7 @@ class SortViewModelTest {
             screen.sorting.sort(BookList.Folders, SortBy.Progress)
             val classics = screen.until { it.titles() == listOf("Kokoro", "Botchan") }
             assertEquals(BookList.Folders, classics.bookList)
+            assertEquals(SortBy.Progress, classics.shelf?.sortedBy)
             screen.sorting.sort(BookList.Folders, SortBy.LastRead)
             screen.until { it.titles() == listOf("Botchan", "Kokoro") }
 
@@ -283,6 +288,7 @@ class SortViewModelTest {
             screen.search.type("o")
             val found = screen.until { it.search?.words == "o" && it.books.size == 3 }
             assertEquals(BookList.Search, found.bookList)
+            assertEquals(SortBy.Title, found.search?.sortedBy)
             assertEquals(listOf("Botchan", "Kokoro", "Moby-Dick"), found.titles())
             screen.sorting.sort(BookList.Search, SortBy.LastRead)
             screen.until { it.titles() == listOf("Botchan", "Moby-Dick", "Kokoro") }

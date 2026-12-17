@@ -800,6 +800,7 @@ private fun Views(
                                 list = seeing,
                                 books = state.books,
                                 choice = state.sortAndView,
+                                sortedBy = state.seeingSortedBy,
                                 finishedHidden = state.finishedHidden,
                                 tapsOn = tapsOn,
                                 selectionOf = state::selectionOf,
@@ -1166,7 +1167,7 @@ private fun Folders(
             return@Column
         }
         Crumbs(placeName(state.place), shelf, onOpenFolder)
-        BookGrid {
+        BookGrid(sortedBy = shelf.sortedBy) {
             folderRows(shelf, onOpen = onOpenFolder, onAsk = { asked = it })
             books(state, shelf, onShowFinishedBooks) { book ->
                 Modifier.taps(taps, book, state.selectionOf(book), select)

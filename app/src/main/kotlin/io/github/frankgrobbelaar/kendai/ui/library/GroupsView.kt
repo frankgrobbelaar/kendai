@@ -64,7 +64,7 @@ internal fun GroupsView(
         }
         Column(modifier.fillMaxSize()) {
             GroupCrumbs(shelf.crumbs, groupTaps.onOpen)
-            BookGrid {
+            BookGrid(sortedBy = shelf.sortedBy) {
                 val none = shelf.groups.isEmpty() && shelf.books.isEmpty()
                 when {
                     // Its books are there, but finished, and hidden.

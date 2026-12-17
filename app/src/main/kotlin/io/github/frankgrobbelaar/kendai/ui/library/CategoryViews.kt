@@ -64,7 +64,7 @@ internal fun CategoryView(
         val tapsOn = { book: BookItem ->
             Modifier.taps(taps, book, state.selectionOf(book), select)
         }
-        BookGrid(modifier, top = 4.dp) {
+        BookGrid(modifier, sortedBy = shelf.sortedBy, top = 4.dp) {
             // Every author, series and kind has books, so with none shown, they're all finished.
             if (shelf.books.isEmpty()) allFinished(onShowFinishedBooks)
             bookItems(

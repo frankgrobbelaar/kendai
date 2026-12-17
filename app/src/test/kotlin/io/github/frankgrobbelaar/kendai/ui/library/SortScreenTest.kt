@@ -1,10 +1,13 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -12,6 +15,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.BookList
@@ -46,10 +50,16 @@ class SortScreenTest {
         )
 
     private fun show(state: LibraryUiState) {
+        showing(state)
+    }
+
+    /** Shows [state], which the test then changes, as the view model would. */
+    private fun showing(state: LibraryUiState): MutableState<LibraryUiState> {
+        val shown = mutableStateOf(state)
         compose.setContent {
             KendaiTheme {
                 LibraryScreen(
-                    state = state,
+                    state = shown.value,
                     onView = {},
                     onOpenFolder = {},
                     onPlace = {},
@@ -65,6 +75,7 @@ class SortScreenTest {
                 )
             }
         }
+        return shown
     }
 
     private fun book(title: String) =
@@ -114,6 +125,56 @@ class SortScreenTest {
             .onAllNodesWithText(title, useUnmergedTree = true)
             .onLast()
             .getUnclippedBoundsInRoot()
+
+    /** That [title]'s book is the first the list of books shows, at its top. */
+    private fun assertFirst(title: String) {
+        val list = compose.onNode(hasScrollToIndexAction()).getUnclippedBoundsInRoot()
+        val below = boundsOf(title).top - list.top
+        assertTrue("$title is $below below the list's top", below >= 0.dp && below < 70.dp)
+    }
+
+    @Test
+    fun `sorted again, a list shows from its top, though new books and covers keep its place`() {
+        val folder = "/storage/emulated/0/Books"
+        fun inFolder(books: List<BookItem>, sortedBy: SortBy, choice: SortAndView) =
+            LibraryUiState(
+                view = LibraryView.Folders,
+                recent = emptyList(),
+                shelf =
+                    Shelf(
+                        folder = folder,
+                        crumbs = listOf(Crumb("Books", folder)),
+                        books = books,
+                        count = BookCount(books.size),
+                        sortedBy = sortedBy,
+                    ),
+                lists = choosing(BookList.Folders, choice),
+            )
+        val byTitle = (1..40).map { book("Book %02d".format(it)) }
+        val shown = showing(inFolder(byTitle, SortBy.Title, SortAndView()))
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(20)
+        assertFirst("Book 21")
+
+        // A book found ahead of it, in the same order, leaves the list where it was.
+        val more = listOf(book("Book 00")) + byTitle
+        shown.value = inFolder(more, SortBy.Title, SortAndView())
+        assertFirst("Book 21")
+
+        // Sorted by author, the list stays until its books come in their new order, a moment
+        // later, then shows them from the top, not around the book that was first.
+        shown.value = inFolder(more, SortBy.Title, SortAndView(SortBy.Author))
+        assertFirst("Book 21")
+        val byAuthor = more.reversed()
+        shown.value = inFolder(byAuthor, SortBy.Author, SortAndView(SortBy.Author))
+        assertFirst("Book 40")
+
+        // Laid out as covers, it keeps its place, where from the top that book would be six lines
+        // down, out of sight.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(15)
+        assertFirst("Book 25")
+        shown.value = inFolder(byAuthor, SortBy.Author, SortAndView(SortBy.Author, Layout.Covers))
+        compose.onAllNodesWithText("Book 25", useUnmergedTree = true).onLast().assertIsDisplayed()
+    }
 
     @Test
     fun `covers lay a list's books out three to a line on a phone`() {

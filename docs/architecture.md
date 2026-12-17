@@ -1040,7 +1040,11 @@ second `FetchedBooks`), until the user frees its room.
   kind's pages, from the open group's menu, and from the search's "Sorted by …" line. Covers are a
   lazy grid of covers at least 96 dp wide, three to a line on a phone, each with its title, See
   all's as Home's cards; List is the rows, a line each in the same grid, so either keeps the same
-  keys. The search has no Show finished books, as its status filter does that, nor has Continue
+  keys, and switching keeps the book first in view, as the library's changes and coming back from
+  a book do. A list sorted again shows from its top, as the grid would otherwise keep that book in
+  view wherever the new order puts it: each list's books come with the order they were arranged in
+  (`sortedBy`), a moment after the choice, and `BookGrid` asks for its top as they come, before
+  the measure that brings them in (`requestScrollToItem`). The search has no Show finished books, as its status filter does that, nor has Continue
   reading's page, which never lists a finished book.
 - **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
   the library knows its folders and files (a device path, or `server:<id>/path`), hides every file

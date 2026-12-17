@@ -15,27 +15,44 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 
 /**
  * A list of books, as on the design's Sort and view board: as many columns of covers as fit, three
- * on a phone, with what isn't a cover across them, [top] room above it all.
+ * on a phone, with what isn't a cover across them, [top] room above it all. Sorted again, as
+ * [sortedBy] says once its books are in their new order, it shows them from the top.
  */
 @Composable
 internal fun BookGrid(
     modifier: Modifier = Modifier,
+    sortedBy: SortBy? = null,
     state: LazyGridState = rememberLazyGridState(),
     top: Dp = 0.dp,
     content: LazyGridScope.() -> Unit,
 ) {
+    val shownSortedBy = remember { mutableStateOf(sortedBy) }
+    // A grid keeps the book that was first in view where it is, wherever a new order puts it, so a
+    // list sorted again asks for its top. It asks as the books come in their new order, a moment
+    // after the choice, before the measure that brings them in. A new layout, the library's
+    // changes and coming back from a book keep the order, and so where the list was.
+    SideEffect {
+        if (sortedBy != shownSortedBy.value) {
+            if (sortedBy != null && shownSortedBy.value != null) state.requestScrollToItem(0)
+            shownSortedBy.value = sortedBy
+        }
+    }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 96.dp),
         modifier = modifier.fillMaxSize(),

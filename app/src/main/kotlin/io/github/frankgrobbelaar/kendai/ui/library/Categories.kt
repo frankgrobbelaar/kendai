@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
 import androidx.compose.runtime.Immutable
+import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.library.AuthorEntity
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookKind
@@ -60,6 +61,11 @@ data class CategoryShelf(
     val rows: List<CategoryItem> = emptyList(),
     val open: CategoryItem? = null,
     val books: List<BookItem> = emptyList(),
+    /**
+     * The order [books] are in, as their Sort and view arranged them, which comes with them, after
+     * the choice, as they're arranged again; null before they are.
+     */
+    val sortedBy: SortBy? = null,
 )
 
 /** An author, a series or a kind of book, with its [books] in its page's order. */

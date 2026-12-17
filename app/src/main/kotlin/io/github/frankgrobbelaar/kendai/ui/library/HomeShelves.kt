@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.SortAndView
+import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.ui.kit.BookCard
 import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
@@ -186,19 +187,21 @@ internal const val PINNED_PER_ROW = 2
  * One of Home's lists on a page of its own, after See all: every book in it, as [choice] arranges
  * them, as cards or rows, each tapped as [tapsOn] says, and chosen or not as [selectionOf] says;
  * or, when they're all finished and [finishedHidden], a way to show them ([onShowFinishedBooks]).
+ * Sorted again, as [sortedBy] says once they're in their new order, it shows them from the top.
  */
 @Composable
 internal fun SeeAllPage(
     list: HomeList,
     books: List<BookItem>,
     choice: SortAndView,
+    sortedBy: SortBy?,
     finishedHidden: Boolean,
     tapsOn: (BookItem) -> Modifier,
     selectionOf: (BookItem) -> Boolean?,
     onShowFinishedBooks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BookGrid(modifier) {
+    BookGrid(modifier, sortedBy = sortedBy) {
         if (books.isEmpty() && finishedHidden) allFinished(onShowFinishedBooks)
         if (books.isEmpty() && !finishedHidden) {
             item(key = "none", span = { GridItemSpan(maxLineSpan) }) {

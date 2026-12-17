@@ -301,7 +301,7 @@ private fun FoundBooks(
         rememberSaveable(search.words, search.filters, saver = LazyGridState.Saver) {
             LazyGridState()
         }
-    BookGrid(modifier, state = grid) {
+    BookGrid(modifier, sortedBy = search.sortedBy, state = grid) {
         bookItems(
             books = search.books,
             layout = state.sortAndView.layout,

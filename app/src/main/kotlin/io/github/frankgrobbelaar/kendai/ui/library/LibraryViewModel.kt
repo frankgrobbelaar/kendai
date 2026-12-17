@@ -119,6 +119,11 @@ data class LibraryUiState(
     val seeing: HomeList? = null,
     /** Whether the page See all opened leaves out finished books, so, left empty, it says why. */
     val finishedHidden: Boolean = false,
+    /**
+     * The order the page See all opened is in, as its Sort and view arranged it, which comes with
+     * its books, after the choice, as they're arranged again; null on Home.
+     */
+    val seeingSortedBy: SortBy? = null,
     /** The groups pinned to Home, in order of name. */
     val pinned: List<GroupItem> = emptyList(),
     /** Every group, each after the group it's in, for choosing one. */
@@ -463,14 +468,15 @@ private class Organised(
 }
 
 /**
- * What Home shows: its own lists, or the one open on a page of its own, which may leave out
- * finished books ([finishedHidden]).
+ * What Home shows: its own lists, or the one open on a page of its own, in the order it was
+ * [sortedBy], which may leave out finished books ([finishedHidden]).
  */
 private class HomeLists(
     val seeing: HomeList?,
     val reading: List<BookItem>,
     val recent: List<BookItem>,
     val finishedHidden: Boolean,
+    val sortedBy: SortBy?,
 )
 
 /** What the view by author, series or kind [view] shows, with the page [key] asked for open. */
@@ -596,6 +602,7 @@ class LibraryViewModel(
                         seeing == HomeList.RecentlyAdded &&
                             page?.finished == false &&
                             organised.hasFinished(),
+                    sortedBy = page?.sort,
                 )
             }
             .flowOn(compute)
@@ -610,7 +617,7 @@ class LibraryViewModel(
                         if (view != LibraryView.Groups) null
                         else
                             organised.tree.shelfOf(open).let {
-                                it.copy(books = it.books.arranged(choice))
+                                it.copy(books = it.books.arranged(choice), sortedBy = choice.sort)
                             },
                 )
             }
@@ -630,7 +637,12 @@ class LibraryViewModel(
                     key,
                     choice ->
                     organised.categories(view, key)?.let {
-                        CategoriesShown(view, key, it.copy(books = it.books.arranged(choice)))
+                        val arranged = it.books.arranged(choice)
+                        CategoriesShown(
+                            view,
+                            key,
+                            it.copy(books = arranged, sortedBy = choice.sort),
+                        )
                     }
                 }
                 .flowOn(compute)
@@ -690,6 +702,7 @@ class LibraryViewModel(
                                 looked = words.isNotBlank() || filters.set,
                                 books = books,
                                 count = bookCountOf(books),
+                                sortedBy = choice.sort,
                                 kinds = index.kinds,
                                 formats = index.formats,
                             )
@@ -792,6 +805,7 @@ class LibraryViewModel(
                     reading = home.reading,
                     seeing = home.seeing,
                     finishedHidden = home.finishedHidden,
+                    seeingSortedBy = home.sortedBy,
                     shelf = shelf,
                 )
             }
