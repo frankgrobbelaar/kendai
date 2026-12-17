@@ -1250,7 +1250,8 @@ Edit details, for up to 500, as their paths go with its screen (`BookScreens`); 
 highlights and notes and, in the seal's colour, Clear reading data, while the books have something
 of either (`ChosenReading`), each asking once (`ReadingQuestion`, see The library);
 Keep offline for those on servers that aren't kept or on their way yet, a job for each server;
-Remove the offline copy for those kept, at once, as the server keeps the book; Share, for up to
+Remove the offline copy for those kept, at once, as the server keeps the book, though a copy open,
+as in the reader, which may read it again, is deleted only once it's closed; Share, for up to
 500, and for one book Open with… and Show in folder, which the folder view doesn't offer, but in
 its search, as it shows the book's folder already (`OutsideActions`, see The library); converting;
 and for one book on the device, Clean up, for a PDF or a comic, Fix the details, for an EPUB, FB2,

@@ -541,6 +541,39 @@ class FetchedBooksTest {
     }
 
     @Test
+    fun `a copy removed while it's open goes once it's closed, and isn't opened meanwhile`() =
+        runTest {
+            put("/Books/Kokoro.epub", MB)
+            val fetched = fetched()
+            val kokoro = fetched.fetch("server:nas/Books/Kokoro.epub")
+
+            fetched.remove(kokoro.fingerprint)
+
+            // The reader that has it open reads on, though it isn't kept.
+            assertTrue(kokoro.file.isFile)
+            assertEquals(emptySet<String>(), fetched.fingerprints.value)
+            assertNull(fetched.kept(kokoro.fingerprint))
+            kokoro.close()
+            assertFalse(File(folder, kokoro.fingerprint).exists())
+        }
+
+    @Test
+    fun `a copy kept again before the one being removed is closed stays`() = runTest {
+        put("/Books/Kokoro.epub", MB)
+        val fetched = fetched()
+        val old = fetched.fetch("server:nas/Books/Kokoro.epub")
+        fetched.remove(old.fingerprint)
+
+        fetched.fetchAndClose("/Books/Kokoro.epub")
+        old.close()
+
+        assertEquals(setOf(old.fingerprint), fetched.fingerprints.value)
+        val again = fetched.kept(old.fingerprint)
+        assertTrue(again?.file?.isFile == true)
+        again?.close()
+    }
+
+    @Test
     fun `a book there's no room for on the phone isn't fetched`() = runTest {
         put("/Books/Little Nemo.cbz", 3 * MB)
         val asked = mutableListOf<Long>()

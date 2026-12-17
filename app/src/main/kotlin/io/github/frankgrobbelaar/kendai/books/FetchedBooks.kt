@@ -64,6 +64,12 @@ class FetchedBooks(
      */
     private val open = mutableMapOf<File, Int>()
 
+    /**
+     * The fingerprints of the copies removed while they were open, as in the reader, which may read
+     * them again: each is deleted once it's closed. Held as [open] is.
+     */
+    private val removing = mutableSetOf<String>()
+
     private val keptNow = MutableStateFlow(emptySet<String>())
 
     private val openingNow = MutableStateFlow(emptyList<Opening>())
@@ -77,10 +83,11 @@ class FetchedBooks(
      */
     val fingerprints: StateFlow<Set<String>> = keptNow.asStateFlow()
 
-    /** The copy of the book with [fingerprint], opened, if one is kept. */
+    /** The copy of the book with [fingerprint], opened, if one is kept and isn't being removed. */
     suspend fun kept(fingerprint: String): FetchedCopy? =
         withContext(io) {
             synchronized(open) {
+                if (fingerprint in removing) return@synchronized null
                 copiesIn(File(folder, fingerprint))
                     .maxByOrNull { it.lastModified() }
                     ?.let { opened(it, fingerprint) }
@@ -239,14 +246,19 @@ class FetchedBooks(
             }
         }
 
-    /** Deletes the copy kept of the book with [fingerprint], if there is one, freeing its room. */
+    /**
+     * Deletes the copy kept of the book with [fingerprint], if there is one, freeing its room: at
+     * once, or, while it's open, as in the reader, which may read it again, once it's closed.
+     */
     suspend fun remove(fingerprint: String) {
         require(fingerprint.isNotEmpty() && fingerprint.all { it.isLetterOrDigit() }) {
             "Not a fingerprint: $fingerprint"
         }
         withContext(io) {
             synchronized(open) {
-                File(folder, fingerprint).deleteRecursively()
+                val kept = File(folder, fingerprint)
+                if (open.keys.any { it.parentFile == kept }) removing += fingerprint
+                else kept.deleteRecursively()
                 keptNow.update { it - fingerprint }
             }
         }
@@ -264,6 +276,8 @@ class FetchedBooks(
                 StandardCopyOption.REPLACE_EXISTING,
                 StandardCopyOption.ATOMIC_MOVE,
             )
+            // Kept again before an old copy that was being removed is closed: it stays.
+            removing -= fingerprint
             keptNow.update { it + fingerprint }
             opened(copy, fingerprint)
         }
@@ -278,10 +292,16 @@ class FetchedBooks(
         return FetchedCopy(copy, fingerprint) { closed(copy) }
     }
 
+    /** Closes [copy], deleting its book's copies once none is open, if they're being removed. */
     private fun closed(copy: File) {
         synchronized(open) {
             val left = open[copy]?.minus(1) ?: return
             if (left > 0) open[copy] = left else open -= copy
+            val kept = copy.parentFile
+            if (kept != null && kept.name in removing && open.keys.none { it.parentFile == kept }) {
+                removing -= kept.name
+                kept.deleteRecursively()
+            }
         }
     }
 
