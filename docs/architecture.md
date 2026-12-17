@@ -1170,8 +1170,9 @@ second `FetchedBooks`), until the user frees its room.
   kind's pages, from the open group's menu, and from the search's "Sorted by …" line. Covers are a
   lazy grid of covers at least 96 dp wide, three to a line on a phone, each with its title, See
   all's as Home's cards; TalkBack passes over a cover, its own or drawn, as a picture, and hears a
-  tile's title then its line, as a row's, and a card's title, author and label. List is the rows,
-  a line each in the same grid, so either keeps the same
+  tile's title then its line, as a row's, and a card's title, author and label, the title's
+  description saying what follows it, as Android's accessibility leaves out a part that takes no
+  room. List is the rows, a line each in the same grid, so either keeps the same
   keys, and switching keeps the book first in view, as the library's changes and coming back from
   a book do. A list sorted again shows from its top, as the grid would otherwise keep that book in
   view wherever the new order puts it: each list's books come with the order they were arranged in

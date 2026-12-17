@@ -7,7 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -79,7 +80,7 @@ class BooksTest {
             shown = book
             compose.waitForIdle()
 
-            assertEquals(listOf("Kokoro", line), spoken())
+            assertEquals(listOf("Kokoro, $line"), spoken())
         }
     }
 
@@ -96,7 +97,7 @@ class BooksTest {
             }
         }
 
-        assertEquals(listOf("Kokoro", "Natsume Sōseki", "61%"), spoken())
+        assertEquals(listOf("Kokoro, Natsume Sōseki", "61%"), spoken())
     }
 
     @Test
@@ -114,9 +115,23 @@ class BooksTest {
         compose.onNodeWithText("Natsume Sōseki").assertDoesNotExist()
     }
 
-    /** What TalkBack reads of the one book on the screen, a tap away. */
-    private fun spoken(): List<String> =
-        compose.onNode(hasClickAction()).fetchSemanticsNode().config[SemanticsProperties.Text].map {
-            it.text
+    /**
+     * What TalkBack reads of the one book on the screen, a tap away: what Android's accessibility
+     * is given of each part of it, in order, its description if it has one, or else its text. A
+     * part Android isn't given, such as one with no room on the screen, says nothing.
+     */
+    private fun spoken(): List<String> {
+        val book = compose.onNode(hasClickAction(), useUnmergedTree = true).fetchSemanticsNode()
+        val android = checkNotNull((book.root as ViewRootForTest).view.accessibilityNodeProvider)
+        return book.parts().mapNotNull { part ->
+            android
+                .createAccessibilityNodeInfo(part.id)
+                ?.let { it.contentDescription ?: it.text }
+                ?.toString()
         }
+    }
+
+    private fun SemanticsNode.parts(): List<SemanticsNode> = children.flatMap {
+        listOf(it) + it.parts()
+    }
 }
