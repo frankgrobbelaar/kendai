@@ -5,6 +5,30 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Manage books: details and editing.
+
+- The actions sheet starts with Details, for one book, as on the design's board: its cover, title
+  and author, Continue reading, then its series, format and size, pages, where each of its files
+  is, when it was added and last read, how far it's read, its groups, kind and language, and its
+  description.
+- Edit details, last under In kendai in the sheet and in Details' bar, edits one book, or up to 500
+  at once: title, author, series and number, language, kind and description for one book, and
+  author, series, language and kind for several. What several books differ in stays as each has it
+  unless something's typed. A series given to several can number them in order from 1, in the
+  order shown, each moved up or down.
+- What's edited is kept in kendai, by the book, so it works for every format and on read-only
+  servers, and it's what the library shows everywhere: the rows and covers, Home, the search, the
+  Authors, Series and Kinds views, sorting and filters. Reading the book's file again never undoes
+  it. Empty a field to go back to what the file says.
+- One book's cover can be one of its pages, for a PDF or a comic on this device, or a picture from
+  the device.
+- "Also write into the files" writes the title, author, series and number, and a new cover, into
+  EPUB, PDF, FB2 and CBZ files on this device, as far as each format has room for them, after
+  asking once how many files, how much and where. A job writes each file again and saves it in
+  place of the old one; one whose file changed meanwhile waits in Jobs to be saved by hand.
+- Kendai reads a book's description and language from EPUBs, FB2s, comics' ComicInfo.xml and Kindle
+  books, for Details and Edit details.
+
 ## 0.26.0 - 2026-12-17
 
 Organise: filters, sorting, and covers or a list.

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,8 +63,9 @@ import kotlinx.coroutines.flow.collectLatest
 /**
  * A labelled one-line field, as on the design's forms: the label above, (optional) after it if it
  * is, and a hint below where one helps. A [secret] field hides what's typed, with a button to show
- * it. The label and hint are part of the field, so TalkBack knows the field by them. The keyboard's
- * action key does [onKeyboardAction], where there's one.
+ * it; a [paragraphs] one takes several lines, growing as they're typed. The label and hint are part
+ * of the field, so TalkBack knows the field by them. The keyboard's action key does
+ * [onKeyboardAction], where there's one.
  */
 @Composable
 fun KendaiField(
@@ -77,6 +79,7 @@ fun KendaiField(
     inputTransformation: InputTransformation? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onKeyboardAction: KeyboardActionHandler? = null,
+    paragraphs: Boolean = false,
 ) {
     var shown by rememberSaveable { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
@@ -86,7 +89,7 @@ fun KendaiField(
     val colors = MaterialTheme.colorScheme
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
     val decorator = TextFieldDecorator { field ->
-        FieldFrame(label = label, optional = optional, hint = hint, focused = focused) {
+        FieldFrame(label, optional, hint, focused, paragraphs) {
             Box(Modifier.weight(1f).padding(start = 14.dp, end = if (secret) 0.dp else 14.dp)) {
                 if (state.text.isEmpty() && placeholder != null) {
                     Text(
@@ -133,7 +136,7 @@ fun KendaiField(
             textStyle = textStyle,
             keyboardOptions = keyboardOptions,
             onKeyboardAction = onKeyboardAction,
-            lineLimits = TextFieldLineLimits.SingleLine,
+            lineLimits = if (paragraphs) PARAGRAPHS else TextFieldLineLimits.SingleLine,
             interactionSource = interaction,
             cursorBrush = SolidColor(colors.primary),
             decorator = decorator,
@@ -170,6 +173,7 @@ private fun FieldFrame(
     optional: Boolean,
     hint: String?,
     focused: Boolean,
+    paragraphs: Boolean,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -191,14 +195,19 @@ private fun FieldFrame(
         Row(
             modifier =
                 Modifier.fillMaxWidth()
-                    .height(48.dp)
+                    .then(
+                        if (paragraphs) Modifier.heightIn(min = 48.dp) else Modifier.height(48.dp)
+                    )
                     .clip(WashiCorners.Button)
                     .background(colors.surfaceContainer)
                     .border(
                         width = Washi.ruleWidth,
                         color = if (focused) colors.primary else colors.outlineVariant,
                         shape = WashiCorners.Button,
-                    ),
+                    )
+                    // Lines of paragraphs keep off the box's top and bottom, as one line is
+                    // centred in it.
+                    .padding(vertical = if (paragraphs) 12.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
@@ -230,6 +239,9 @@ private fun ShowButton(shown: Boolean, onClick: () -> Unit, modifier: Modifier =
  * What a hidden password's characters are to accessibility services, as Android's own show them.
  */
 private const val DOT = "\u2022"
+
+/** A field for paragraphs: four lines before anything's typed, growing as they are. */
+private val PARAGRAPHS = TextFieldLineLimits.MultiLine(minHeightInLines = 4)
 
 /** How long the keyboard's height stays the same before it's taken to have stopped moving. */
 private const val KEYBOARD_STILL_MILLIS = 100L

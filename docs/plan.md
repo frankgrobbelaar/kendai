@@ -205,12 +205,18 @@ Organise comes in slices, each released on its own:
 
 Manage books comes in slices, each released on its own:
 
-1. **Details and editing.** Built, for the next release: what kendai keeps of a book's details as
-   the user edits them, by its fingerprint, so they follow it wherever its files are and work for
-   every format and on servers: its title, author, series and number, language, kind, description
-   and cover, laid over its file's own wherever the library shows it, and never overwritten by
-   reading the file again. They're Room's version 11, migrated to from 0.26.0's; see
-   [architecture.md](architecture.md#the-library).
+1. **Details and editing.** Built, for the next release: the actions sheet split as on the design's
+   Every action board, In kendai and Files, with Details first for one book and Edit details last
+   under In kendai. Details shows one book as on its board, with where each of its files is. Edit
+   details edits one book, or up to 500: what several differ in stays as each has it unless
+   something's typed, and a series given to several numbers them in the order shown, each moved up
+   or down. One book's cover can be one of its pages, a PDF's or a comic's on the device, or a
+   picture. What's edited is kept in kendai by the book's fingerprint, so it follows the book
+   wherever its files are and works for every format and on servers: laid over the file's own
+   wherever the library shows it, and never overwritten by reading the file again. It's Room's
+   version 11, migrated to from 0.26.0's. Also write into the files writes the title, author,
+   series, number and a new cover into EPUB, PDF, FB2 and CBZ files on the device, through Clean
+   up's jobs, after asking once. See [architecture.md](architecture.md#the-library).
 2. **Delete, rename, and move or copy.**
 3. **Share, open with, show in folder, clear reading data, and export highlights and notes.**
 
@@ -316,9 +322,9 @@ Manage books comes in slices, each released on its own:
     right text; only where it's drawn is off. Measuring each character's ink in the page would
     place it exactly. Polish.
 - **Clean up, from Details:**
-  - Details kept in kendai rather than in the file, and editing many books at once, come with
-    Manage books' Edit details, slice 10, which is to use the same form.
-  - A book's language, kind and description aren't offered. Polish.
+  - Fix the details writes into the file only; Edit details keeps details in kendai, and writes them
+    into files when asked, through the same jobs. The two could become one with polish.
+  - A book's language, kind and description aren't offered: Edit details has them. Polish.
   - A book on a server can't have its details written until a job can write to a server, as with
     the rest of Clean up.
   - A CBR, CB7 or CBT has no Details of its own: converted to a CBZ, it has. Fix the details could
@@ -425,9 +431,38 @@ Manage books comes in slices, each released on its own:
   with polish.
 - **Time left in a chapter** is estimated from Readium's pages, about a thousand characters each,
   read at an average pace. Learning each reader's own pace can come with polish.
-- **The actions sheet** offers groups, statuses, favourites, hiding, keeping offline and
-  converting, and for one book Clean up, Fix the details and Convert to UTF-8, for now. Editing
-  details, renaming, moving, sharing and deleting join it with Manage books, iteration 10.
+- **The actions sheet** offers Details, groups, statuses, favourites, hiding, Edit details, keeping
+  offline and converting, and for one book Clean up, Fix the details and Convert to UTF-8, for now.
+  Deleting, renaming, moving and copying join it with Manage books' second slice; sharing, opening
+  with, showing in its folder, clearing reading data and exporting highlights with the third.
+- **Details, beyond the design's board:**
+  - Where is text, not a link, until Show in folder comes with Manage books' third slice. A book
+    with several files has a line for each.
+  - Its bar has Edit details but no More: what's done to the book is in the actions sheet, and
+    the rest comes with the next slices.
+  - Kind and Language rows are added, as Edit details edits them.
+  - Pages show once the book's been opened, counted from where its reader left it: exactly for a
+    PDF or a comic, and about, for a reflowed book, once it's ten pages in. Counting them from the
+    file can come with polish.
+  - A book's description and language are read from its file each time Details or Edit details
+    opens, not kept: a book on a server out of reach shows neither, and kendai reads neither from
+    a PDF. Polish.
+- **Edit details, beyond the design's board:**
+  - Title, number, description and cover are one book's; several books share author, series,
+    language and kind. The board's three books have no Kind, which the spec asks for.
+  - The numbered list moves each book with up and down buttons, as the board shows none, and they
+    suit TalkBack.
+  - Emptying a field takes it back to what the file says, so a series can be written over in
+    kendai but not taken away. Polish.
+  - The languages offered are the device's first, then every language Android names, without
+    regions.
+  - Also write into the files writes into EPUB, PDF, FB2 and CBZ files on the device, as Fix the
+    details does, so its note says so rather than the board's "and comics": a file on a server waits
+    until a job can write to a server, and a CBR, CB7, CBT, Kindle book or document can't be
+    written. Their edits stay in kendai, as the screen says. Language, kind and description stay in
+    kendai too, as do a number a format can't take, such as 1A in an EPUB or 2.5 in an FB2, and a
+    PDF's or a CBR's cover.
+  - A cover kept in kendai is written into a file only when it's picked, not later. Polish.
 - **Marking beyond the boards:** the design's actions sheet has Mark finished and Favourite; kendai
   also offers Mark reading, Mark new and Remove from favourites there, each only when it would
   change a book chosen, and hides a folder from a long press on it in Folders, which no board
@@ -445,10 +480,9 @@ Manage books comes in slices, each released on its own:
     books give to sort them by, or else their names, so an author no book gives one for sorts by
     their first name; series by their names, not as the board happens to list them; and kinds in
     kendai's order. Sort and view sorts the books on a page, not the rows, as no board sorts them.
-  - A book's kind is only kendai's guess from its format, for now: changing it comes with Manage
-    books' Edit details, iteration 10.
+  - A book's kind is kendai's guess from its format, until Edit details changes it.
   - Names are matched however they're spaced or capitalised, but not otherwise: "A. C. Doyle" and
-    "Arthur Conan Doyle" are two authors. Editing details, iteration 10, can make them one.
+    "Arthur Conan Doyle" are two authors, until Edit details gives their books one name.
   - A PDF's authors are parted by semicolons only, as its commas often part a surname from the
     rest of a name; one that parts them with commas or "and" names one author. Polish.
   - A series number in words ("Annual"), or in digits other than 0 to 9, comes after its numbered

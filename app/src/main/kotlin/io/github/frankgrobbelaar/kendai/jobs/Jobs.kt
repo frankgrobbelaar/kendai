@@ -141,10 +141,16 @@ class Jobs(
 
     /**
      * Cleans up [book] as [cleanup] says, into a new book in [into], after the jobs before it, once
-     * the jobs kendai had are back. A picture to be its cover is copied into the job's own folder,
-     * so it's there however long the job waits.
+     * the jobs kendai had are back; one that [replaces] its book saves the new book in its place
+     * once it's ready. A picture to be its cover is copied into the job's own folder, so it's there
+     * however long the job waits.
      */
-    suspend fun cleanUp(book: JobBook, cleanup: Cleanup, into: BookFormat): Long = add { id ->
+    suspend fun cleanUp(
+        book: JobBook,
+        cleanup: Cleanup,
+        into: BookFormat,
+        replaces: Boolean = false,
+    ): Long = add { id ->
         val details = cleanup.details
         val picture = details?.cover as? NewCover.Picture
         val kept =
@@ -158,7 +164,7 @@ class Jobs(
                 }
                 cleanup.copy(details = details.copy(cover = NewCover.Picture(copy.path)))
             }
-        Job(id, into, listOf(book), cleanup = kept)
+        Job(id, into, listOf(book), cleanup = kept, replaces = replaces)
     }
 
     /** Adds the job made with its id after the others, once the jobs kendai had are back. */
@@ -331,6 +337,11 @@ class Jobs(
             if (started) {
                 val done = work.await()
                 change(job.id) { done }
+                // Asked for already: what it made takes its book's place. A save that fails
+                // leaves it ready, to be saved by hand.
+                if (done.replaces && done.status == Job.Status.Ready) {
+                    saver.save(done.id, Saving.Replace)
+                }
             } else {
                 work.cancel()
             }

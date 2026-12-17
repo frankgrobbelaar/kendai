@@ -31,7 +31,6 @@ import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
-import io.github.frankgrobbelaar.kendai.ui.library.Conversion
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryUiState
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryView
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
@@ -456,10 +455,10 @@ class LibraryViewModelTest {
 
             val choosing = screen.state.first { it.selected.size == 2 }
             assertEquals(listOf(moby, valley).map { it.path }.toSet(), choosing.selected)
-            assertEquals(
-                listOf(Conversion(BookFormat.Epub, listOf(valley), from = BookFormat.Fb2)),
-                choosing.conversions,
-            )
+            // By its file, as the book may have been listed again since, its authors read.
+            val conversion = choosing.conversions.single()
+            assertEquals(BookFormat.Epub to BookFormat.Fb2, conversion.into to conversion.from)
+            assertEquals(listOf(valley.path), conversion.books.map { it.path })
 
             screen.convert(BookFormat.Epub)
 

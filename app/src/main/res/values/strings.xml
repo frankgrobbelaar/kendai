@@ -982,6 +982,74 @@
     <string name="details_too_big">That picture is over 20 MB, more than a cover needs. Try a smaller one.</string>
     <string name="details_pdf">A PDF has no place for a series or a cover.</string>
 
+    <!-- Manage books: a book's details, and editing them. -->
+    <string name="details_heading">Details</string>
+    <string name="details_continue">Continue reading</string>
+    <string name="details_read">Read</string>
+    <string name="details_dot">%1$s · %2$s</string>
+    <string name="details_format">Format</string>
+    <string name="details_pages">Pages</string>
+    <string name="details_pages_about">About %d</string>
+    <string name="details_where">Where</string>
+    <string name="details_added">Added</string>
+    <string name="details_last_read">Last read</string>
+    <string name="details_never">Not yet</string>
+    <string name="details_progress">Progress</string>
+    <string name="details_percent">%d%%</string>
+    <string name="details_groups">Groups</string>
+    <string name="details_kind">Kind</string>
+    <string name="details_language">Language</string>
+    <string name="details_description">Description</string>
+    <string name="details_gone_title">Not in the library now</string>
+    <string name="details_gone_body">Its files have gone from the library\'s folders.</string>
+    <string name="book_kind_book">Book</string>
+    <string name="book_kind_comic">Comic</string>
+    <string name="book_kind_guide">Guide</string>
+    <string name="book_kind_document">Document</string>
+    <string name="action_details">Details</string>
+    <string name="action_edit_details">Edit details</string>
+    <string name="action_edit_details_most">500 at a time</string>
+    <plurals name="edit_books">
+        <item quantity="one">Edit %d book</item>
+        <item quantity="other">Edit %d books</item>
+    </plurals>
+    <plurals name="edit_books_names">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
+    <string name="edit_close">Close without saving</string>
+    <string name="edit_keep">Kept as each book has it</string>
+    <string name="edit_number_them">Number them in order from 1</string>
+    <string name="edit_move_up">Move %s up</string>
+    <string name="edit_move_down">Move %s down</string>
+    <string name="edit_language_own">As the book has it</string>
+    <string name="edit_language_own_named">As the book has it: %s</string>
+    <string name="edit_language_change">%1$s: %2$s. Change</string>
+    <string name="edit_cover_kept">Kept in kendai</string>
+    <string name="edit_cover_from_page">A page of the book</string>
+    <string name="edit_pages_title">Choose a page</string>
+    <string name="edit_pages_failed">Kendai can\'t open this book\'s pages. A picture from your device can be its cover.</string>
+    <string name="edit_kept">Details are kept in kendai, so they work for every format and on read-only servers. Empty a field to go back to what the file says.</string>
+    <plurals name="edit_write">
+        <item quantity="one">Also write into the file</item>
+        <item quantity="other">Also write into the files</item>
+    </plurals>
+    <string name="edit_write_body">EPUB, PDF, FB2 and CBZ on this device. Asks first. Language, kind and description stay in kendai.</string>
+    <plurals name="edit_write_some">
+        <item quantity="one">%1$d of %2$d book: EPUB, PDF, FB2 and CBZ on this device. Asks first.</item>
+        <item quantity="other">%1$d of %2$d books: EPUB, PDF, FB2 and CBZ on this device. Asks first.</item>
+    </plurals>
+    <plurals name="edit_write_none">
+        <item quantity="one">Kendai writes details only into EPUB, PDF, FB2 and CBZ files on this device, so this book\'s stay in kendai.</item>
+        <item quantity="other">Kendai writes details only into EPUB, PDF, FB2 and CBZ files on this device, so these books\' stay in kendai.</item>
+    </plurals>
+    <plurals name="edit_write_title">
+        <item quantity="one">Write the details into %d file?</item>
+        <item quantity="other">Write the details into %d files?</item>
+    </plurals>
+    <string name="edit_write_where">%s on this device. Each file is written again with its new details, in place of the old one.</string>
+    <string name="edit_write_button">Write</string>
+
     <!-- Groups: shelves of the user's own, and their books. -->
     <string name="groups_pinned">Pinned to home</string>
     <string name="groups_other">Other groups</string>

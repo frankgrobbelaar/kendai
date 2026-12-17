@@ -144,7 +144,7 @@ data class DetailsFormState(
 }
 
 /** Whether [number], typed into a series' number, is one as these numbers are written. */
-private fun SeriesNumbers.allow(number: String): Boolean =
+internal fun SeriesNumbers.allow(number: String): Boolean =
     when (this) {
         SeriesNumbers.Decimal -> DECIMAL.matches(number)
         SeriesNumbers.Whole -> WHOLE.matches(number)
@@ -154,8 +154,10 @@ private fun SeriesNumbers.allow(number: String): Boolean =
 private val WHOLE = Regex("""-?\d+""")
 private val DECIMAL = Regex("""-?\d+([.,]\d+)?""")
 
-/** How long a comic's number in its series can be, as 1A, ½ or Annual are. */
-private const val MOST_TEXT = 16
+/**
+ * How long a comic's number in its series can be, as 1A, ½ or Annual are, and one kept in kendai.
+ */
+internal const val MOST_TEXT = 16
 
 /** What the details form asks for, as the user fills it in. */
 @Immutable
@@ -344,7 +346,7 @@ internal fun CoverThumbnail(picture: ImageBitmap?, modifier: Modifier = Modifier
 
 /** A line under the fields, as a field's hint is: what's wrong, or what a format can't hold. */
 @Composable
-private fun FormNote(text: String, modifier: Modifier = Modifier) =
+internal fun FormNote(text: String, modifier: Modifier = Modifier) =
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
@@ -357,14 +359,16 @@ private fun FormNote(text: String, modifier: Modifier = Modifier) =
  * what's typed itself, from [value] when it's first shown.
  */
 @Composable
-private fun DetailsField(
+internal fun DetailsField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     hint: String? = null,
+    placeholder: String? = null,
     inputTransformation: InputTransformation? = null,
     keyboardOptions: KeyboardOptions = WORDS,
+    paragraphs: Boolean = false,
 ) {
     val typed = rememberTextFieldState(value)
     val current by rememberUpdatedState(value)
@@ -377,8 +381,10 @@ private fun DetailsField(
         state = typed,
         modifier = modifier,
         hint = hint,
+        placeholder = placeholder,
         inputTransformation = inputTransformation,
         keyboardOptions = keyboardOptions,
+        paragraphs = paragraphs,
     )
 }
 

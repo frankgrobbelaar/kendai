@@ -158,6 +158,25 @@ class Library(
     fun coverOf(name: String): File = covers.fileOf(name)
 
     /**
+     * The book [fingerprint] as the library shows it, with one of its files and where it was left,
+     * as it changes; null while it has no file in the library's folders.
+     */
+    fun bookOf(fingerprint: String): Flow<LibraryBook?> = dao.book(fingerprint)
+
+    /** Where each of the book [fingerprint]'s files in the library's folders is, as they change. */
+    fun copiesOf(fingerprint: String): Flow<List<String>> = dao.copiesOf(fingerprint)
+
+    /**
+     * The books with files at [paths], each once, in the order of the first of its files there,
+     * with that file: as their files have them, without the details edited in kendai.
+     */
+    suspend fun ownBooksAt(paths: List<String>): List<ShelvedBook> =
+        withContext(io) {
+            val found = paths.chunked(BATCH).flatMap { dao.ownBooksAt(it) }.associateBy { it.path }
+            paths.mapNotNull(found::get).distinctBy { it.book.fingerprint }
+        }
+
+    /**
      * What the file at [path] says of its book beyond what the library keeps, read again: its
      * description and language, on a server a part at a time. Nothing, from a PDF, which says
      * neither, or a file that can't be read now, as on a server out of reach, which is for another
@@ -172,9 +191,11 @@ class Library(
                 val source = if (serverIdOf(path) == null) opened else ReadAhead(opened)
                 val details = source.use { BookDetails.readAgain(it, nameOf(path), format) }
                 About(details?.description.orEmpty(), details?.language.orEmpty())
-            } catch (_: IOException) {
+            } catch (e: IOException) {
+                Log.w(TAG, "Couldn't read a book's description again", e)
                 About()
-            } catch (_: FileSystemException) {
+            } catch (e: FileSystemException) {
+                Log.w(TAG, "Couldn't read a book's description again", e)
                 About()
             }
         }

@@ -112,6 +112,7 @@ fun LibraryRoute(
     addedServer: String? = null,
     onAnnounce: () -> Unit = {},
     onOneBook: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
+    onEditBooks: (List<BookItem>) -> Unit = {},
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -167,13 +168,29 @@ fun LibraryRoute(
             viewModel.keepOffline()
         },
         onFreeOffline = viewModel::freeOffline,
-        onOneBook = { book, action ->
-            // Choosing ends as the book's screen opens, as it does once books are converted.
+        screens = screensOf(viewModel, onOneBook, onEditBooks),
+    )
+}
+
+/**
+ * Opens the screen for one book chosen ([onOneBook]), or Edit details for those chosen
+ * ([onEditBooks]), ending the choosing as it opens, as it ends once books are converted.
+ */
+private fun screensOf(
+    viewModel: LibraryViewModel,
+    onOneBook: (book: BookItem, action: OneBookAction) -> Unit,
+    onEditBooks: (List<BookItem>) -> Unit,
+) =
+    BookScreens(
+        onOne = { book, action ->
             viewModel.clearSelection()
             onOneBook(book, action)
         },
+        onEdit = { books ->
+            viewModel.clearSelection()
+            onEditBooks(books)
+        },
     )
-}
 
 /** What [viewModel] does with groups, Home's lists, marks and the search. */
 private fun organiseActionsOf(viewModel: LibraryViewModel) =
@@ -258,7 +275,7 @@ fun LibraryScreen(
     servers: ServerActions = ServerActions({}, {}, {}, {}, {}, {}),
     onKeepOffline: () -> Unit = {},
     onFreeOffline: () -> Unit = {},
-    onOneBook: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
+    screens: BookScreens = BookScreens(),
     organise: OrganiseActions = OrganiseActions(),
 ) {
     var sortOpen by rememberSaveable { mutableStateOf(false) }
@@ -306,7 +323,7 @@ fun LibraryScreen(
             onConvert = onConvert,
             onKeepOffline = onKeepOffline,
             onFreeOffline = onFreeOffline,
-            onOneBook = onOneBook,
+            screens = screens,
             organise = organise,
         )
     }
@@ -335,7 +352,7 @@ private fun ChosenActions(
     onConvert: (BookFormat) -> Unit,
     onKeepOffline: () -> Unit,
     onFreeOffline: () -> Unit,
-    onOneBook: (book: BookItem, action: OneBookAction) -> Unit,
+    screens: BookScreens,
     organise: OrganiseActions,
 ) {
     val marking = organise.marking
@@ -359,8 +376,8 @@ private fun ChosenActions(
         cleanUp = state.cleanUp,
         fixDetails = state.fixDetails,
         convertGuide = state.convertGuide,
-        // Choosing ends as the book's screen opens, which closes the sheet.
-        onOneBook = onOneBook,
+        // Choosing ends as the books' screen opens, which closes the sheet.
+        screens = screens,
         group = state.group?.name,
         grouping =
             Grouping(

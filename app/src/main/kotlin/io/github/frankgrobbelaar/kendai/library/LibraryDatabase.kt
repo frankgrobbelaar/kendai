@@ -181,6 +181,20 @@ internal const val EDITED_BOOK =
 /** The details the user edited in kendai `e` of each book `b`, if it has any. */
 internal const val EDITED = "LEFT JOIN edits e ON e.fingerprint = b.fingerprint"
 
+/**
+ * The books `b` in the library's folders as [LibraryBook]s, each with every one of its files `c`
+ * there, until they're grouped by book: where it was left, its status marked by hand and whether
+ * it's a favourite.
+ */
+private const val LIBRARY_BOOKS =
+    "SELECT $EDITED_BOOK, MIN(c.path) AS path, p.locator AS locator, " +
+        "p.progression AS progression, p.savedAt AS readAt, s.status AS marked, " +
+        "s.setAt AS markedAt, v.fingerprint IS NOT NULL AS favourite FROM copies c " +
+        "JOIN books b ON b.fingerprint = c.fingerprint JOIN folders f ON f.path = c.folder " +
+        "$EDITED LEFT JOIN places p ON p.fingerprint = b.fingerprint " +
+        "LEFT JOIN statuses s ON s.fingerprint = b.fingerprint " +
+        "LEFT JOIN favourites v ON v.fingerprint = b.fingerprint"
+
 @Dao
 abstract class LibraryDao : DetailsDao() {
     @Query("SELECT path FROM folders ORDER BY path") abstract fun folders(): Flow<List<String>>
@@ -298,17 +312,29 @@ abstract class LibraryDao : DetailsDao() {
      * Every book in the library's folders, each once, with one of its files, where it was left, its
      * status marked by hand and whether it's a favourite, leaving out those hidden.
      */
-    @Query(
-        "SELECT $EDITED_BOOK, MIN(c.path) AS path, p.locator AS locator, " +
-            "p.progression AS progression, p.savedAt AS readAt, s.status AS marked, " +
-            "s.setAt AS markedAt, v.fingerprint IS NOT NULL AS favourite FROM copies c " +
-            "JOIN books b ON b.fingerprint = c.fingerprint JOIN folders f ON f.path = c.folder " +
-            "$EDITED LEFT JOIN places p ON p.fingerprint = b.fingerprint " +
-            "LEFT JOIN statuses s ON s.fingerprint = b.fingerprint " +
-            "LEFT JOIN favourites v ON v.fingerprint = b.fingerprint " +
-            "WHERE $SHOWN GROUP BY b.fingerprint"
-    )
+    @Query("$LIBRARY_BOOKS WHERE $SHOWN GROUP BY b.fingerprint")
     abstract fun books(): Flow<List<LibraryBook>>
+
+    /**
+     * The book [fingerprint], as [books] has it, with one of its files in the library's folders,
+     * hidden or not; null while it has none.
+     */
+    @Query("$LIBRARY_BOOKS WHERE b.fingerprint = :fingerprint GROUP BY b.fingerprint")
+    abstract fun book(fingerprint: String): Flow<LibraryBook?>
+
+    /** Where the book [fingerprint]'s files in the library's folders are, in order. */
+    @Query(
+        "SELECT c.path FROM copies c JOIN folders f ON f.path = c.folder " +
+            "WHERE c.fingerprint = :fingerprint ORDER BY c.path"
+    )
+    abstract fun copiesOf(fingerprint: String): Flow<List<String>>
+
+    /** The books with files at [paths], with those files, as the files have them, unedited. */
+    @Query(
+        "SELECT b.*, c.path AS path, NULL AS editedCover FROM copies c " +
+            "JOIN books b ON b.fingerprint = c.fingerprint WHERE c.path IN (:paths)"
+    )
+    abstract suspend fun ownBooksAt(paths: List<String>): List<ShelvedBook>
 
     /** Every file of every book, for the folder view, leaving out those hidden. */
     @Query(

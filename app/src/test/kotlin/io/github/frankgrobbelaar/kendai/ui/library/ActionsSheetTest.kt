@@ -39,7 +39,8 @@ class ActionsSheetTest {
                     cleanUp = cleanUp,
                     fixDetails = book.takeIf { it.format != BookFormat.Txt },
                     convertGuide = book.takeIf { it.format == BookFormat.Txt },
-                    onOneBook = { chosen, action -> opened += chosen.path to action },
+                    screens =
+                        BookScreens(onOne = { chosen, action -> opened += chosen.path to action }),
                 )
             }
         }

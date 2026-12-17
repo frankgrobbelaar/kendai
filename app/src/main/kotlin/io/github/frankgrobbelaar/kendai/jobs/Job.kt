@@ -45,6 +45,12 @@ data class Job(
     val cleanup: Cleanup? = null,
     /** The encoding its one guide was written in, for a job writing it again in UTF-8. */
     val encoding: TextEncoding? = null,
+    /**
+     * Whether what it makes takes its one book's place as soon as it's ready, as the user said so
+     * already: Edit details writing details into a book's file. Saved by hand, as any other job, if
+     * that fails.
+     */
+    val replaces: Boolean = false,
     @Transient val progress: Progress = Progress(),
     /** Whether what it converted is being saved now. */
     @Transient val saving: Boolean = false,

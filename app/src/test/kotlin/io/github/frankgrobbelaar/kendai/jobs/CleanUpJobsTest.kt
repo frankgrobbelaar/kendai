@@ -104,6 +104,32 @@ class CleanUpJobsTest {
     }
 
     @Test
+    fun `a job that replaces its book saves it in its place once it's ready`() = runTest {
+        val jobs = jobs()
+        val cleanup = Cleanup(Fixes.none, emptyList(), details = NewDetails(title = "Emma"))
+        val id = jobs.cleanUp(book("Emma.epub"), cleanup, BookFormat.Epub, replaces = true)
+        advanceUntilIdle()
+
+        assertEquals(Job.Status.Saved, jobs.all.value.single { it.id == id }.status)
+        assertEquals("Details of Emma.epub", File(books, "Emma.epub").readText())
+        assertEquals(listOf<PlaceMove?>(null), moves)
+    }
+
+    @Test
+    fun `a job whose book changed meanwhile waits to be saved by hand`() = runTest {
+        val jobs = jobs()
+        val emma = book("Emma.epub")
+        val cleanup = Cleanup(Fixes.none, emptyList(), details = NewDetails(title = "Emma"))
+        val id = jobs.cleanUp(emma, cleanup, BookFormat.Epub, replaces = true)
+        File(emma.path).writeText("Emma, changed")
+        advanceUntilIdle()
+
+        assertEquals(Job.Status.Ready, jobs.all.value.single { it.id == id }.status)
+        assertEquals("Emma, changed", File(emma.path).readText())
+        assertEquals(emptyList<PlaceMove?>(), moves)
+    }
+
+    @Test
     fun `a guide is converted to UTF-8 from the encoding chosen, which kendai keeps`() = runTest {
         val id = jobs().convertGuide(book("Walkthrough.txt"), TextEncoding.ShiftJis)
         advanceUntilIdle()

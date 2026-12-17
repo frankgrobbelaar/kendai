@@ -26,19 +26,21 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.ui.convert.UTF_8
+import io.github.frankgrobbelaar.kendai.ui.details.MOST_EDITED
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 
 /**
  * What can be done with the chosen [books], as on the design's Every action board: one sheet for
- * one book or many, split by what each action touches. In kendai, that's putting them in groups, as
- * [grouping] asks, and taking them out of the [group] open, if one is, then marking them a status,
- * starring them or taking their stars away, and hiding them, as [marking] asks, each offered when
- * it would change what [marks] says of one of them. Among their files, that's keeping them offline,
- * or freeing their room again, converting them, and for the one book, cleaning it up, if it's
- * [cleanUp], fixing its details, if it's [fixDetails], and converting it to UTF-8, if it's the
- * guide [convertGuide]; [onOneBook] opens the screen for what's done to it.
+ * one book or many, split by what each action touches. In kendai, that's the one book's Details,
+ * putting them in groups, as [grouping] asks, and taking them out of the [group] open, if one is,
+ * then marking them a status, starring them or taking their stars away, and hiding them, as
+ * [marking] asks, each offered when it would change what [marks] says of one of them, and editing
+ * their details. Among their files, that's keeping them offline, or freeing their room again,
+ * converting them, and for the one book, cleaning it up, if it's [cleanUp], fixing its details, if
+ * it's [fixDetails], and converting it to UTF-8, if it's the guide [convertGuide]. [screens] opens
+ * the screen for what's done to them.
  */
 @Composable
 fun ActionsSheet(
@@ -53,7 +55,7 @@ fun ActionsSheet(
     cleanUp: BookItem? = null,
     fixDetails: BookItem? = null,
     convertGuide: BookItem? = null,
-    onOneBook: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
+    screens: BookScreens = BookScreens(),
     group: String? = null,
     grouping: Grouping = Grouping(),
     marks: ChosenMarks = ChosenMarks(),
@@ -79,7 +81,7 @@ fun ActionsSheet(
                     color = colors.onSurfaceVariant,
                 )
             }
-            KendaiActions(group, grouping, marks, marking)
+            KendaiActions(books, screens, Groups(group, grouping), marks, marking)
             Column {
                 Heading(
                     name = stringResource(R.string.actions_files),
@@ -104,29 +106,40 @@ fun ActionsSheet(
                         onClick = { onConvert(conversion.into) },
                     )
                 }
-                OneBookActions(cleanUp, fixDetails, convertGuide, onOneBook)
+                OneBookActions(cleanUp, fixDetails, convertGuide, screens.onOne)
             }
         }
     }
 }
 
 /**
- * Putting the books in groups, as [grouping] asks, and in the [group] open, moving them out of it
- * into another or taking them out of it; then marking them, as [marking] asks, what would change
- * one of them by [marks].
+ * The one book's Details, which [screens] opens; putting the [books] in groups, and in the group
+ * open, moving them out of it into another or taking them out of it, as [groups] asks; marking
+ * them, as [marking] asks, what would change one of them by [marks]; and editing their details, for
+ * as many as Edit details takes, which [screens] opens.
  */
 @Composable
 private fun KendaiActions(
-    group: String?,
-    grouping: Grouping,
+    books: List<BookItem>,
+    screens: BookScreens,
+    groups: Groups,
     marks: ChosenMarks,
     marking: MarkActions,
 ) {
+    val group = groups.open
+    val grouping = groups.grouping
     Column {
         Heading(
             name = stringResource(R.string.actions_kendai),
             note = stringResource(R.string.actions_kendai_body),
         )
+        books.singleOrNull()?.let { book ->
+            Action(
+                icon = KendaiIcons.Info,
+                label = stringResource(R.string.action_details),
+                onClick = { screens.onOne(book, OneBookAction.Details) },
+            )
+        }
         Action(
             icon = KendaiIcons.AddToGroup,
             label = stringResource(R.string.action_add_to_group),
@@ -145,8 +158,28 @@ private fun KendaiActions(
             )
         }
         MarkingActions(marks, marking)
+        val tooMany = books.size > MOST_EDITED
+        Action(
+            icon = KendaiIcons.Rename,
+            label = stringResource(R.string.action_edit_details),
+            onClick = { screens.onEdit(books) },
+            enabled = !tooMany,
+            detail = if (tooMany) stringResource(R.string.action_edit_details_most) else null,
+        )
     }
 }
+
+/**
+ * What opens a screen of its own for the books chosen: [onOne] for what's done to one book, and
+ * [onEdit] for Edit details, which takes [MOST_EDITED] at a time.
+ */
+class BookScreens(
+    val onOne: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
+    val onEdit: (books: List<BookItem>) -> Unit = {},
+)
+
+/** The group [open], if one is, and putting the books chosen in groups, as [grouping] asks. */
+private class Groups(val open: String?, val grouping: Grouping)
 
 /**
  * Marking the books a status by hand, starring them or taking their stars away, and hiding them, as
@@ -246,6 +279,8 @@ private fun OneBookActions(
 
 /** What's done to the one book chosen, each in a screen of its own. */
 enum class OneBookAction {
+    /** Its details, as the library knows them. */
+    Details,
     CleanUp,
 
     /** Clean up for the book's details alone. */
@@ -320,7 +355,10 @@ class MarkActions(
     val onHide: () -> Unit = {},
 )
 
-/** One action: its icon and name, and what it would act on, if that needs saying. */
+/**
+ * One action: its icon and name, and what it would act on, if that needs saying, or why it can't be
+ * taken, when it isn't [enabled].
+ */
 @Composable
 private fun Action(
     icon: ImageVector,
@@ -328,20 +366,24 @@ private fun Action(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     detail: String? = null,
+    enabled: Boolean = true,
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = 44.dp)
-                .clickable(role = Role.Button, onClick = onClick),
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        val ink = if (enabled) colors.onSurface else colors.onSurfaceVariant
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = ink)
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
+            color = ink,
             modifier = Modifier.weight(1f),
         )
         if (detail != null) {

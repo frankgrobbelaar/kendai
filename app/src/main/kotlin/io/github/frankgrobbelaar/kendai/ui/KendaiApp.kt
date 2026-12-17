@@ -51,6 +51,10 @@ import io.github.frankgrobbelaar.kendai.ui.cleanup.CleanUpBook
 import io.github.frankgrobbelaar.kendai.ui.cleanup.CleanUpRoute
 import io.github.frankgrobbelaar.kendai.ui.convert.ConvertGuide
 import io.github.frankgrobbelaar.kendai.ui.convert.ConvertGuideRoute
+import io.github.frankgrobbelaar.kendai.ui.details.BookDetailsPage
+import io.github.frankgrobbelaar.kendai.ui.details.BookDetailsRoute
+import io.github.frankgrobbelaar.kendai.ui.details.EditBooks
+import io.github.frankgrobbelaar.kendai.ui.details.EditBooksRoute
 import io.github.frankgrobbelaar.kendai.ui.folders.ChooseFoldersRoute
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobsRoute
 import io.github.frankgrobbelaar.kendai.ui.jobs.jobsToSeeTo
@@ -346,6 +350,9 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
                 onOneBook = { book, action ->
                     history.open(screenFor(book, action), from = LibraryHome)
                 },
+                onEditBooks = { books ->
+                    history.open(EditBooks(books.map { it.path }), from = LibraryHome)
+                },
             )
         }
         bookScreens(keyIn, history, crossings)
@@ -401,6 +408,17 @@ private fun EntryProviderScope<NavKey>.bookScreens(
     entry<CleanUpBook>(keyIn) { book ->
         CleanUpRoute(book = book, onClose = { history.leave(book) })
     }
+    entry<BookDetailsPage>(keyIn) { page ->
+        BookDetailsRoute(
+            page = page,
+            onRead = { history.open(ReadBook(it.fingerprint, it.path, it.title), from = page) },
+            onEdit = { history.open(EditBooks(listOf(page.path)), from = page) },
+            onBack = { history.leave(page) },
+        )
+    }
+    entry<EditBooks>(keyIn) { books ->
+        EditBooksRoute(key = books, onClose = { history.leave(books) })
+    }
     entry<ConvertGuide>(keyIn) { guide ->
         ConvertGuideRoute(book = guide, onClose = { history.leave(guide) })
     }
@@ -409,6 +427,7 @@ private fun EntryProviderScope<NavKey>.bookScreens(
 /** The screen the actions open for [action] on [book]. */
 private fun screenFor(book: BookItem, action: OneBookAction): NavKey =
     when (action) {
+        OneBookAction.Details -> BookDetailsPage(book.fingerprint, book.path)
         OneBookAction.CleanUp,
         OneBookAction.FixDetails ->
             CleanUpBook(book.fingerprint, book.path, book.title, action == OneBookAction.FixDetails)

@@ -134,6 +134,25 @@ class EditsTest {
     }
 
     @Test
+    fun `one book is read with its edits and its files, or as a file has it to edit`() = runTest {
+        study()
+        val library = database.library()
+        library.changeFolders(gone = emptyList(), added = listOf(FolderEntity("/Copies", 1)))
+        library.putCopy(CopyEntity("/Copies/Study.epub", "study", "/Copies", 1, 1))
+        edits.save(listOf(EditEntity("study", title = "A Study")))
+
+        assertEquals("A Study", library.book("study").first()?.book?.title)
+        assertNull(library.book("sign").first())
+        assertEquals(
+            listOf("/Books/Study.epub", "/Copies/Study.epub"),
+            library.copiesOf("study").first(),
+        )
+        val own = library.ownBooksAt(listOf("/Copies/Study.epub")).single()
+        assertEquals("A Study in Scarlet", own.book.title)
+        assertEquals("/Copies/Study.epub", own.path)
+    }
+
+    @Test
     fun `reading a book's file again leaves its edits as they are`() = runTest {
         study()
         edits.save(listOf(EditEntity("study", author = "Arthur Conan Doyle")))

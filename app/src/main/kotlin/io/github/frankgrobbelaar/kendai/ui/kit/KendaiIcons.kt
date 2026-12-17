@@ -53,6 +53,9 @@ object KendaiIcons {
     /** A chevron pointing down: a menu of choices opens under it. */
     val Dropdown: ImageVector by lazy { line("dropdown", "M6 9l6 6 6-6") }
 
+    /** Up, as moving something up a list. */
+    val Up: ImageVector by lazy { line("up", "M6 15l6-6 6 6") }
+
     val Back: ImageVector by lazy { line("back", "M19 12H5M11 6l-6 6 6 6") }
 
     /** A folder with a tick: only the folders you choose. */

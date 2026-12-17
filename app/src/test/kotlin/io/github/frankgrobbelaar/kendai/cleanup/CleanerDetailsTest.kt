@@ -58,6 +58,28 @@ class CleanerDetailsTest {
         }
 
     @Test
+    fun `a PDF whose details alone are asked for, its pages not planned, keeps them as they were`() =
+        runTest {
+            val source = File(folder.root, "scans.pdf")
+            PDDocument().use { document ->
+                repeat(3) { document.addPage(PDPage()) }
+                document.save(source)
+            }
+            val to = File(folder.root, "clean.pdf")
+            val cleaner = BookCleaner(open = { _, _, _ -> scans })
+            // As Edit details asks.
+            val cleanup = Cleanup(Fixes.none, emptyList(), details = NewDetails(title = "Ledger"))
+
+            val made = cleaner.clean(source, BookFormat.Pdf, cleanup, to) {}
+
+            assertEquals(List(3) { Piece(it) }, made)
+            PDDocument.load(to).use { document ->
+                assertEquals(3, document.numberOfPages)
+                assertEquals("Ledger", document.documentInformation.title)
+            }
+        }
+
+    @Test
     fun `an EPUB's details are all Clean up writes in it`() = runTest {
         val source = Samples.epub(File(folder.root, "moby.epub"))
         val to = File(folder.root, "clean.epub")

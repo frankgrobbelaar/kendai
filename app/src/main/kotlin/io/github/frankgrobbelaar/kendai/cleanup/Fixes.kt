@@ -192,12 +192,19 @@ data class Cleanup(
     val languages: List<String> = emptyList(),
     val details: NewDetails? = null,
 ) {
-    /** Whether all it does to a book of [count] pages is write its details: each page stays. */
+    /**
+     * Whether all it does to a book of [count] pages is write its details: each page stays, as it's
+     * planned one by one, or as none is, when only the details were asked for, as Edit details
+     * asks.
+     */
     fun detailsAlone(count: Int): Boolean =
         details != null &&
             fixes.count == 0 &&
-            pages.size == count &&
-            pages.withIndex().all { (index, page) -> page.page == index && page.turns == 0 }
+            (pages.isEmpty() ||
+                pages.size == count &&
+                    pages.withIndex().all { (index, page) ->
+                        page.page == index && page.turns == 0
+                    })
 }
 
 /** Half a share, a picture's middle. */

@@ -1,0 +1,122 @@
+package io.github.frankgrobbelaar.kendai.ui.details
+
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.BookKind
+import io.github.frankgrobbelaar.kendai.ui.library.BookItem
+import io.github.frankgrobbelaar.kendai.ui.library.Progress
+import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w360dp-h780dp")
+class BookDetailsScreenTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val book =
+        BookItem(
+            fingerprint = "study",
+            path = "/storage/emulated/0/Books/Holmes/Study.epub",
+            title = "A Study in Scarlet",
+            author = "Arthur Conan Doyle",
+            format = BookFormat.Epub,
+            meta = "",
+            cover = null,
+            kind = BookKind.Book,
+            excerpt = "",
+            addedAt = 1_789_000_000_000,
+            size = 412_000,
+            progress = Progress(0.35f, 35),
+        )
+
+    private val shown =
+        ShownDetails(
+            book = book,
+            series = "Sherlock Holmes",
+            seriesNumber = "5",
+            kind = BookKind.Book,
+            pages = PageCount(240, exact = false),
+            copies =
+                listOf(
+                    CopyPlace(server = "NAS", folders = listOf("Books", "Holmes")),
+                    CopyPlace(server = null, folders = listOf("Download")),
+                ),
+            groups = listOf("Mysteries", "To read"),
+            language = "en",
+            description = "Holmes meets Watson.",
+        )
+
+    @Test
+    fun `details show the book's rows, as on the board`() {
+        val read = mutableListOf<BookItem>()
+        var edits = 0
+        compose.setContent {
+            KendaiTheme {
+                BookDetailsScreen(
+                    state = BookDetailsUiState(shown),
+                    onRead = { read += it },
+                    onEdit = { edits++ },
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Sherlock Holmes · 5").assertExists()
+        compose.onNodeWithText("EPUB · 412 KB").assertExists()
+        compose.onNodeWithText("About 240").assertExists()
+        compose.onNodeWithText("NAS › Books › Holmes\nDevice › Download").assertExists()
+        compose.onNodeWithText("Mysteries · To read").performScrollTo().assertExists()
+        compose.onNodeWithText("35%").performScrollTo().assertExists()
+        compose.onNodeWithText("English").performScrollTo().assertExists()
+        compose.onNodeWithText("Holmes meets Watson.").performScrollTo().assertExists()
+
+        compose.onNodeWithText("Continue reading").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Edit details").performClick()
+
+        assertEquals(listOf(book), read)
+        assertEquals(1, edits)
+    }
+
+    @Test
+    fun `a book never opened is read from the start, and says when it was last read`() {
+        compose.setContent {
+            KendaiTheme {
+                BookDetailsScreen(
+                    state = BookDetailsUiState(shown.copy(book = book.copy(progress = null))),
+                    onRead = {},
+                    onEdit = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Read").assertExists()
+        compose.onNodeWithText("Not yet").assertExists()
+    }
+
+    @Test
+    fun `a book no longer in the library says so, with nothing to edit`() {
+        compose.setContent {
+            KendaiTheme {
+                BookDetailsScreen(
+                    state = BookDetailsUiState(gone = true),
+                    onRead = {},
+                    onEdit = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Not in the library now").assertExists()
+        compose.onNodeWithContentDescription("Edit details").assertDoesNotExist()
+    }
+}
