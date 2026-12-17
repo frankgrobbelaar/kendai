@@ -669,8 +669,9 @@ second `FetchedBooks`), until the user frees its room.
   PDF's from PDFium's text of its page; a comic's pages, and a fixed-layout page that's a picture,
   have none) and a name if the reader gives it one. How far through is placed finer than
   Readium's page, which a big font can make two screens (`Pages.progressionOf`). The ribbon marks
-  the page at once, and the
-  words follow when they've been read; the changes are made in the app's scope, one at a time
+  the page at once, and the words follow when they've been read, a fixed-layout page's off the
+  main thread and in the reader's scope, so the screen turning doesn't lose them (`withTextAt`);
+  the changes are made in the app's scope, one at a time
   and in order (`Bookmarking`), and a place is only marked once, so a quick second tap can't mark
   it twice. A page is bookmarked if a bookmark falls between where the screen starts and where
   the next one would (`onScreen`; Readium counts a right-to-left chapter's screens backwards), or

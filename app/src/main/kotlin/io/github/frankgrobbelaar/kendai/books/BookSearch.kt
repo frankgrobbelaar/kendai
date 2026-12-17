@@ -158,16 +158,17 @@ private const val ELLIPSIS = "…"
 private val SENTENCE_END = Regex("""[.!?][”’"')\]]*\s|[。！？][」』”’）)]*""")
 
 /**
- * The text of the page [locator] is on, read from the book off the main thread; null if it has
- * none, or isn't a page of HTML, as a picture isn't, or can't be read.
+ * What [read] finds in the text of the page [locator] is on, the text read from the book and gone
+ * through off the main thread; null if the page has none, or isn't a page of HTML, as a picture
+ * isn't, or can't be read.
  */
-internal suspend fun Publication.textAt(locator: Locator): ChapterText? {
+internal suspend fun <T> Publication.withTextAt(locator: Locator, read: (ChapterText) -> T): T? {
     val link = linkWithHref(locator.href.removeFragment()) ?: return null
     // A picture's bytes aren't a page to read words from.
     if (link.mediaType?.isHtml != true) return null
     return withContext(Dispatchers.IO) {
         try {
-            textOf(link)
+            textOf(link)?.let(read)
         } catch (_: ReadException) {
             null
         }

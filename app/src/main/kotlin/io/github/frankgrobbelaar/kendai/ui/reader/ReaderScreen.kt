@@ -155,7 +155,7 @@ class ReaderActions(
      * Gives a fixed-layout book's page marked at a place the first words of its text, read from the
      * book, as the page can't be asked for them.
      */
-    val describePage: suspend (Locator) -> Unit,
+    val describePage: (Locator) -> Unit,
     val bookmarks: BookmarkActions,
     val highlights: HighlightActions,
     val search: SearchActions,

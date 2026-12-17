@@ -83,13 +83,15 @@ data class BookmarkRow(
  * The reader's bookmarks in the book with [fingerprint], for its reader to change: each change is
  * made in [scope], the app's, so it's made even if the book is left at once, and in the order
  * they're asked for. Each place marked is placed by [place] first, as finely as the book allows.
- * [wordsAt] reads the first words of a page from the book, for a page that can't be asked for them.
+ * [wordsAt] reads the first words of a page from the book, for a page that can't be asked for them,
+ * in [reading], the reader's.
  */
 class Bookmarking(
     private val marks: Marks,
     private val fingerprint: String,
     private val scope: CoroutineScope,
     private val place: (Locator) -> Locator = { it },
+    private val reading: CoroutineScope = scope,
     private val wordsAt: suspend (Locator) -> String = { "" },
 ) {
     private val changes = Mutex()
@@ -115,12 +117,14 @@ class Bookmarking(
 
     /**
      * Says the page marked at [locator] starts with the words [wordsAt] reads, if it has any, as a
-     * fixed-layout page's are read. They're read as the caller waits, so a reader that's left stops
-     * reading them.
+     * fixed-layout page's are read. They're read in [reading], so they still come if the screen
+     * turns meanwhile, and are no longer read once the reader's left.
      */
-    suspend fun describePage(locator: Locator) {
-        val words = wordsAt(locator)
-        if (words.isNotEmpty()) describe(locator, words)
+    fun describePage(locator: Locator) {
+        reading.launch {
+            val words = wordsAt(locator)
+            if (words.isNotEmpty()) describe(locator, words)
+        }
     }
 
     fun rename(id: String, name: String) = change { marks.name(id, name) }

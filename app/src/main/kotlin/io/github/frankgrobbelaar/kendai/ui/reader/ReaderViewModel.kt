@@ -29,7 +29,7 @@ import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.Searched
-import io.github.frankgrobbelaar.kendai.books.textAt
+import io.github.frankgrobbelaar.kendai.books.withTextAt
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.places.Bookmark
 import io.github.frankgrobbelaar.kendai.places.Highlight
@@ -238,7 +238,7 @@ class ReaderViewModel(
     /**
      * The reader's bookmarks in the book, each placed as finely as its chapter allows, a
      * fixed-layout page's with the first words of its text, read from the book, as the page can't
-     * be asked.
+     * be asked, while the book's open.
      */
     val bookmarks =
         Bookmarking(
@@ -246,7 +246,8 @@ class ReaderViewModel(
             fingerprint = book.fingerprint,
             scope = appScope,
             place = ::placedFinely,
-            wordsAt = { publication?.textAt(it)?.text?.let(::excerptOf).orEmpty() },
+            reading = viewModelScope,
+            wordsAt = { publication?.withTextAt(it) { page -> excerptOf(page.text) }.orEmpty() },
         )
 
     /** The reader's highlights in the book, each placed as finely as its chapter allows. */
@@ -565,7 +566,7 @@ class ReaderViewModel(
      * book, as a fixed-layout page can't be asked; null if they aren't found there.
      */
     private suspend fun lettersOf(locator: Locator): IntRange? =
-        publication?.textAt(locator)?.lettersOf(locator.text)
+        publication?.withTextAt(locator) { it.lettersOf(locator.text) }
 
     /**
      * Where the reader is now, as the rendition reports it. A book that opens at its end offers to
