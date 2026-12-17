@@ -88,6 +88,30 @@ class LibraryTest {
     }
 
     @Test
+    fun `a file renamed, moved, copied or deleted shows at once, as the next look finds it`() =
+        runTest {
+            Samples.epub(file("Books/Moby-Dick.epub"))
+            val library = library()
+            library.addFolders(listOf("$root/Books"))
+            library.lookSoon().await()
+            val moby = library.shelved.first().single().book.fingerprint
+            val renamed = file("Books/Classics/Melville - Moby-Dick.epub")
+            File(folder.root, "Books/Moby-Dick.epub").renameTo(renamed)
+            val entry = files.find(renamed.toPath().invariantSeparatorsPathString)
+
+            library.filesChanged(moby, from = "$root/Books/Moby-Dick.epub", to = entry)
+
+            assertEquals(setOf("Books/Classics/Melville - Moby-Dick.epub"), library.shelvedPaths())
+            // A copy outside the library's folders isn't one of its files; a deleted one goes.
+            library.filesChanged(moby, from = null, to = entry?.copy(path = "$root/Elsewhere.epub"))
+            library.filesChanged(moby, from = entry?.path, to = null)
+            assertEquals(emptySet<String>(), library.shelvedPaths())
+            File(folder.root, "Books/Classics").deleteRecursively()
+            library.lookSoon().await()
+            assertEquals(emptySet<String>(), library.shelvedPaths())
+        }
+
+    @Test
     fun `nested folders that look alike on the device are walked through, as nothing loops`() =
         runTest {
             Samples.epub(file("Books/Batman/Batman/Batman/Year One.epub"), title = "Year One")

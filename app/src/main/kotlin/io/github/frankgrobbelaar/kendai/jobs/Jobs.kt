@@ -16,6 +16,7 @@ import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.Converter
 import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.convert.noSpace
+import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -48,11 +49,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * The jobs: converting books, cleaning up a book with the [cleaner], or keeping books on servers
- * [offline], one job at a time in the order they were started. A job can be paused, resumed or
- * cancelled, and one that stopped can be tried again. A converted or cleaned-up job waits for
- * [save]; a book kept offline is kept as it comes. [onBusy] is told whenever there's work, so
- * kendai can stay alive for it, and [onGone] when a job is saved or thrown away.
+ * The jobs: converting books, cleaning up a book with the [cleaner], keeping books on servers
+ * [offline], or deleting, renaming, moving or copying books' files with the [changer], one job at a
+ * time in the order they were started. A job can be paused, resumed or cancelled, and one that
+ * stopped can be tried again. A converted or cleaned-up job waits for [save]; a book kept offline
+ * is kept as it comes, and a file changed is changed as it comes, which [filed] is told. [onBusy]
+ * is told whenever there's work, so kendai can stay alive for it, and [onGone] when a job is saved
+ * or thrown away.
  *
  * Jobs are kept in [folder] with the books they made, so a job kendai was closed in the middle of
  * comes back paused, and one waiting to be saved still waits. Finished ones are kept for a week.
@@ -72,6 +75,8 @@ class Jobs(
     private val openBooks: OpenBooks = OpenBooks(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val changer: FileChanger = FileChanger(DeviceFileSystem(io), io),
+    private val filed: FileShelf = FileShelf.Nobody,
 ) {
     private val journal = JobsJournal(File(folder, JOURNAL))
     private val jobs = MutableStateFlow(emptyList<Job>())
@@ -83,6 +88,18 @@ class Jobs(
     private val writes = Channel<Unit>(Channel.CONFLATED)
     private val stops = ConcurrentHashMap<Long, Stop>()
     private val saver = Saver()
+
+    private val changes =
+        ChangeJobs(
+            changer,
+            filed,
+            openBooks,
+            clock,
+            current = { id -> jobs.value.find { it.id == id } },
+            show = ::show,
+            change = ::change,
+            writeDown = ::writeDown,
+        )
 
     /** Held while the running job is chosen or stopped, so the two never cross. */
     private val lock = Any()
@@ -107,6 +124,11 @@ class Jobs(
         scope.launch {
             loaded.await()
             for (signal in wake) work()
+        }
+        scope.launch(io) {
+            loaded.await()
+            // What a change was in the middle of as kendai stopped, undone as it starts again.
+            jobs.value.filter { it.writing != null }.forEach { changes.undo(it) }
         }
         scope.launch(io) {
             loaded.await()
@@ -175,6 +197,15 @@ class Jobs(
                 .forEach { cancel(it.id) }
         }
         return add { id -> cleanUpJob(id, book, cleanup, into, replaces) }
+    }
+
+    /**
+     * Changes [books]' files as [change] says, after the jobs before it, once the jobs kendai had
+     * are back. [servers] names the servers it reaches, if any, as they were when it began.
+     */
+    suspend fun changeFiles(books: List<JobBook>, change: FileChange, servers: String = ""): Long {
+        require(books.isNotEmpty()) { "A job changes at least one book's file" }
+        return add { id -> Job(id, into = null, books = books, change = change, from = servers) }
     }
 
     /** A job with [id] that cleans up [book], as [cleanUp] adds. */
@@ -250,6 +281,7 @@ class Jobs(
                     status = Job.Status.Queued,
                     failures = emptyMap(),
                     notKept = emptyMap(),
+                    unchanged = emptyMap(),
                     finishedAt = null,
                 )
             } else {
@@ -336,10 +368,16 @@ class Jobs(
         jobs.update { list -> list.map { if (it.id == id) change(it) else it } }
     }
 
-    /** Lets word of a [forgotten] job go, and deletes its files off the main thread. */
+    /**
+     * Lets word of a [forgotten] job go, and deletes its files off the main thread, undoing what a
+     * change was in the middle of.
+     */
     private fun clearAway(forgotten: Job) {
         onGone(forgotten.id)
-        scope.launch(io) { filesOf(forgotten.id).deleteRecursively() }
+        scope.launch(io) {
+            changes.undo(forgotten)
+            filesOf(forgotten.id).deleteRecursively()
+        }
     }
 
     /** Deletes the files none of the [owners] owns: those of jobs gone while kendai was closed. */
@@ -455,21 +493,29 @@ class Jobs(
     private fun Job.replacesNow(open: Map<String, Int>): Boolean =
         replaces && status == Job.Status.Ready && !saving && books.none { it.fingerprint in open }
 
-    /** [job] stopped by [e]: the books it has left count as damaged, or too big for memory. */
+    /**
+     * [job] stopped by [e]: the books it has left count as damaged, or too big for memory, or for a
+     * change, as not changed.
+     */
     private fun stopped(job: Job, e: Throwable): Job {
         val why = if (e is OutOfMemoryError) ConvertFailure.TooBig else ConvertFailure.Damaged
-        return job.copy(
-            status = Job.Status.Stopped,
-            failures = job.failures + job.left.associate { it.path to why },
-            finishedAt = clock(),
-            progress = Progress(),
-        )
+        val stopped =
+            job.copy(status = Job.Status.Stopped, finishedAt = clock(), progress = Progress())
+        return if (job.change != null) {
+            stopped.copy(
+                unchanged = job.unchanged + job.left.associate { it.path to ChangeFailure.Failed }
+            )
+        } else {
+            stopped.copy(failures = job.failures + job.left.associate { it.path to why })
+        }
     }
 
     private suspend fun run(start: Job): Job {
         val into = start.into
         val cleanup = start.cleanup
+        val change = start.change
         return when {
+            change != null -> changes.run(start, change)
             into == null -> runDownload(start)
             cleanup != null -> runCleanup(start, into, cleanup)
             else -> runConversion(start, into)
@@ -660,7 +706,10 @@ class Jobs(
     private fun broughtBack(): List<Job> {
         val now = clock()
         return journal.read().mapNotNull { job ->
-            val made = job.made.filterValues { File(it.file).length() == it.size }
+            // A change's files are the books' own, changed as each was done.
+            val made =
+                if (job.change != null) job.made
+                else job.made.filterValues { File(it.file).length() == it.size }
             when {
                 job.finishedAt != null && !job.active && job.status != Job.Status.Ready ->
                     job.takeIf { now - job.finishedAt < KEPT_MILLIS }

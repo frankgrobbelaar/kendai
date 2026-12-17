@@ -136,6 +136,10 @@ class FakeServer(private val host: String = "nas") : FileSystem {
         files -= path
     }
 
+    /** The paths of the files on it. */
+    val paths: Set<String>
+        get() = files.keys.toSet()
+
     /** The bytes of the file at [path], or null if there's none. */
     fun bytesOf(path: String): ByteArray? = files[path]?.first
 

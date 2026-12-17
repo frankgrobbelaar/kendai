@@ -702,6 +702,23 @@
     <string name="job_keep_unreadable">%s couldn\'t read it</string>
     <string name="job_keep_server_gone">%s isn\'t one of kendai\'s servers any more</string>
     <string name="job_keep_stopped_body">Try again carries on from where it stopped.</string>
+    <string name="job_deleting">Deleting %s</string>
+    <string name="job_deleted">Deleted %s</string>
+    <string name="job_renaming">Renaming %s</string>
+    <string name="job_renamed">Renamed %s</string>
+    <string name="job_moving">Moving %1$s to %2$s</string>
+    <string name="job_moved">Moved %1$s to %2$s</string>
+    <string name="job_copying">Copying %1$s to %2$s</string>
+    <string name="job_copied">Copied %1$s to %2$s</string>
+    <string name="job_waits_for_reader">Waits until %s is closed in the reader</string>
+    <plurals name="job_unchanged_some">
+        <item quantity="one">%d left as it was</item>
+        <item quantity="other">%d left as they were</item>
+    </plurals>
+    <string name="job_change_locked">Kendai isn\'t allowed to change the file</string>
+    <string name="job_change_read_only">The file is on storage that can only be read</string>
+    <string name="job_change_no_space">There\'s no room for it there</string>
+    <string name="job_change_failed">The file couldn\'t be changed</string>
     <plurals name="job_books">
         <item quantity="one">%d book</item>
         <item quantity="other">%d books</item>

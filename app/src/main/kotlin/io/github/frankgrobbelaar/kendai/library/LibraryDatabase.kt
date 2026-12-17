@@ -309,6 +309,13 @@ abstract class LibraryDao : DetailsDao() {
     @Query("DELETE FROM copies WHERE path IN (:paths)")
     abstract suspend fun removeCopies(paths: List<String>)
 
+    /** Puts [copy] in the place of the copy at [from], either of them if given, in one go. */
+    @Transaction
+    open suspend fun replaceCopy(from: String?, copy: CopyEntity?) {
+        from?.let { removeCopies(listOf(it)) }
+        copy?.let { putCopy(it) }
+    }
+
     /**
      * The books found most recently in the library's folders, each once, with one of its files,
      * leaving out those hidden.

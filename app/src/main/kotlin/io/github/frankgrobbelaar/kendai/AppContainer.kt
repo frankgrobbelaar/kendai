@@ -23,12 +23,17 @@ import io.github.frankgrobbelaar.kendai.convert.BookConverter
 import io.github.frankgrobbelaar.kendai.convert.samePages
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.DeviceStorageAccess
+import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.files.SftpFileSystem
 import io.github.frankgrobbelaar.kendai.files.SmbFileSystem
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.deviceStorageRoot
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
+import io.github.frankgrobbelaar.kendai.jobs.FileChanger
+import io.github.frankgrobbelaar.kendai.jobs.FileShelf
+import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.JobService
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -61,6 +66,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -164,15 +170,7 @@ fun deviceContainer(application: Application): AppContainer {
     val locations = locationsFor(files, servers, secrets, lasting)
     val openPdfs = OpenPdfs()
     val openBooks = OpenBooks()
-    val library =
-        Library(
-            dao = database.library(),
-            files = locations,
-            covers = covers,
-            scope = lasting,
-            storageRoot = root,
-            openPdfs = openPdfs,
-        )
+    val library = libraryFor(database, locations, covers, lasting, root, openPdfs)
     val offline = offlineBooks(application, locations, scope)
     // Kept in kendai's own files.
     val languages = Languages(File(application.filesDir, "tesseract"), scope)
@@ -194,7 +192,8 @@ fun deviceContainer(application: Application): AppContainer {
         updates = Updates(version, application.cacheDir, settings, scope),
         languages = languages,
         webViews = OfflineWebViews(),
-        jobs = jobsFor(application, lasting, kept, library, offline, languages, openBooks),
+        jobs =
+            jobsFor(application, lasting, kept, library, offline, languages, openBooks, locations),
         readAloud = ReadAloud(application, settings, scope),
         openPdfs = openPdfs,
         openBooks = openBooks,
@@ -206,6 +205,27 @@ fun deviceContainer(application: Application): AppContainer {
         serverShares = LiveServerShares(::fileSystemFor),
     )
 }
+
+/**
+ * The library of the books in kendai's folders, read through [files], looking through them in
+ * [scope], with the device's storage at [root].
+ */
+private fun libraryFor(
+    database: LibraryDatabase,
+    files: FileSystem,
+    covers: Covers,
+    scope: CoroutineScope,
+    root: String,
+    openPdfs: OpenPdfs,
+) =
+    Library(
+        dao = database.library(),
+        files = files,
+        covers = covers,
+        scope = scope,
+        storageRoot = root,
+        openPdfs = openPdfs,
+    )
 
 /**
  * The [device]'s files and every one of the [servers]', by location, signing in with what [secrets]
@@ -307,6 +327,7 @@ private fun jobsFor(
     offline: FetchedBooks,
     languages: Languages,
     openBooks: OpenBooks,
+    locations: FileSystem,
 ) =
     Jobs(
         scope = scope,
@@ -347,7 +368,32 @@ private fun jobsFor(
         onGone = { JobService.clearEnding(application, it) },
         onChanged = { library.lookSoon(setOf(it)) },
         openBooks = openBooks,
+        changer = FileChanger(locations),
+        filed = FiledChanges(library, offline),
     )
+
+/**
+ * Tells the [library] of each book's file changed at once, as the next look would find, and frees a
+ * book's room [offline] once it has no file left on a server for it to stand in for.
+ */
+private class FiledChanges(private val library: Library, private val offline: FetchedBooks) :
+    FileShelf {
+    override suspend fun deleted(book: JobBook) {
+        library.filesChanged(book.fingerprint, from = book.path, to = null)
+        freeOffline(book)
+    }
+
+    override suspend fun placed(book: JobBook, to: Entry, copied: Boolean) {
+        library.filesChanged(book.fingerprint, from = book.path.takeIf { !copied }, to = to)
+        if (!copied) freeOffline(book)
+    }
+
+    private suspend fun freeOffline(book: JobBook) {
+        if (book.fingerprint !in offline.fingerprints.value) return
+        val onServers = library.copiesOf(book.fingerprint).first().any { serverIdOf(it) != null }
+        if (!onServers) offline.remove(book.fingerprint)
+    }
+}
 
 /** [server]'s files, signing in with what [secrets] keeps for it. */
 private fun fileSystemFor(server: Server, secrets: Secrets): FileSystem =

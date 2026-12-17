@@ -167,6 +167,21 @@ class Library(
     fun copiesOf(fingerprint: String): Flow<List<String>> = dao.copiesOf(fingerprint)
 
     /**
+     * Takes note at once that the book [fingerprint] has lost its file at [from], deleted or moved
+     * away, and has one at [to], moved, renamed or copied there, as the next look would find: one
+     * in none of the library's folders isn't one of its files.
+     */
+    suspend fun filesChanged(fingerprint: String, from: String?, to: Entry?) {
+        val copy = to?.let { file ->
+            dao.folderList()
+                .filter { file.path.startsWith(it.trimEnd('/') + "/") }
+                .maxByOrNull { it.length }
+                ?.let { CopyEntity(file.path, fingerprint, it, file.size, file.modified) }
+        }
+        dao.replaceCopy(from, copy)
+    }
+
+    /**
      * The fingerprint of the book whose file is at [path], as it changes; null while there's none.
      */
     fun fingerprintAt(path: String): Flow<String?> = dao.fingerprintAt(path).distinctUntilChanged()

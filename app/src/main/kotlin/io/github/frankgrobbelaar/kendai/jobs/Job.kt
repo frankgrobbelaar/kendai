@@ -11,18 +11,25 @@ import kotlinx.serialization.Transient
 
 /**
  * Converting one or more books [into] another format, a guide from an older [encoding] into UTF-8,
- * cleaning up a book into a new one in [into], or keeping books on a server offline, when [into] is
- * null. Jobs are immutable: [Jobs] replaces a job with its next state as it runs. The books it made
- * wait in kendai's own storage until they're saved; books kept offline are kept as each one comes.
+ * cleaning up a book into a new one in [into], keeping books on a server offline, when [into] is
+ * null, or deleting, renaming, moving or copying books' files, as its [change] says. Jobs are
+ * immutable: [Jobs] replaces a job with its next state as it runs. The books it made wait in
+ * kendai's own storage until they're saved; books kept offline are kept as each one comes, and
+ * files are changed as each one's done.
  */
 @Serializable
 data class Job(
     val id: Long,
-    /** The format a conversion makes its books into, or null for keeping them offline. */
+    /**
+     * The format a conversion makes its books into, or null for keeping them offline or a change.
+     */
     val into: BookFormat?,
     val books: List<JobBook>,
     val status: Status = Status.Queued,
-    /** What each book became, by its path: converted, until it's saved, or kept offline. */
+    /**
+     * What each book became, by its path: converted, until it's saved, kept offline, or its file as
+     * it is after a change, none for one deleted.
+     */
     val made: Map<String, Made> = emptyMap(),
     /** The books that couldn't be converted, by their paths. */
     val failures: Map<String, ConvertFailure> = emptyMap(),
@@ -52,6 +59,12 @@ data class Job(
      */
     val replaces: Boolean = false,
     @Transient val progress: Progress = Progress(),
+    /** What it does to its books' files, for a job that deletes, renames, moves or copies them. */
+    val change: FileChange? = null,
+    /** The books whose files couldn't be changed, by their paths. */
+    val unchanged: Map<String, ChangeFailure> = emptyMap(),
+    /** The hidden file a change is using for the book it's on, if it is. */
+    val writing: Writing? = null,
     /** Whether what it converted is being saved now. */
     @Transient val saving: Boolean = false,
 ) {
@@ -72,17 +85,23 @@ data class Job(
         Saved,
     }
 
-    /** Whether it keeps books offline, rather than converting them. */
+    /** Whether it keeps books offline, rather than converting them or changing their files. */
     val keepsOffline: Boolean
-        get() = into == null
+        get() = into == null && change == null
+
+    /** Whether the user can pause it: anything but a file change, which can only be cancelled. */
+    val pauses: Boolean
+        get() = change == null
 
     /** Still to finish: queued, running or paused. */
     val active: Boolean
         get() = status == Status.Queued || status == Status.Running || status == Status.Paused
 
-    /** The books still to convert or keep, which a resumed job carries on with. */
+    /** The books still to convert, keep or change, which a resumed job carries on with. */
     val left: List<JobBook>
-        get() = books.filter { it.path !in made && it.path !in failures && it.path !in notKept }
+        get() = books.filter {
+            it.path !in made && it.path !in failures && it.path !in notKept && it.path !in unchanged
+        }
 
     /** The converted or kept books' size, in bytes. */
     val madeBytes: Long
@@ -111,11 +130,13 @@ data class JobBook(
 /**
  * How far the running job has got: the [book] it's on, counting from 0, and how much of the whole
  * job is done. [secondsLeft] is a guess from the time so far, once there's enough to go on. While a
- * Clean up job recognises a book's text, it says the page it's [reading].
+ * Clean up job recognises a book's text, it says the page it's [reading]; a change [waiting] waits
+ * for the reader to close the book it's on.
  */
 data class Progress(
     val book: Int = 0,
     val fraction: Float = 0f,
     val secondsLeft: Long? = null,
     val reading: Reading? = null,
+    val waiting: Boolean = false,
 )

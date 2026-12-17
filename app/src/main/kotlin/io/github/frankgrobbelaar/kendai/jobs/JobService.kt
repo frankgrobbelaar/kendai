@@ -130,10 +130,20 @@ class JobService : Service() {
             // A save can't be stopped halfway, and copying a few books is too quick to measure.
             notification.setProgress(0, 0, true)
         } else {
-            notification
-                .setProgress(PROGRESS_MAX, (job.progress.fraction * PROGRESS_MAX).toInt(), false)
-                .addAction(0, getString(R.string.job_pause), action(ACTION_PAUSE, job.id))
-                .addAction(0, getString(R.string.cancel), action(ACTION_CANCEL, job.id))
+            notification.setProgress(
+                PROGRESS_MAX,
+                (job.progress.fraction * PROGRESS_MAX).toInt(),
+                false,
+            )
+            // A file change can only be cancelled, as a pause in the middle of one helps nobody.
+            if (job.pauses) {
+                notification.addAction(
+                    0,
+                    getString(R.string.job_pause),
+                    action(ACTION_PAUSE, job.id),
+                )
+            }
+            notification.addAction(0, getString(R.string.cancel), action(ACTION_CANCEL, job.id))
         }
         return notification.build()
     }

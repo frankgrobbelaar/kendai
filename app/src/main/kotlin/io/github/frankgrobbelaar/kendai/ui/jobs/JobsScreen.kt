@@ -263,7 +263,9 @@ private fun Actions(
 ) {
     when (job.status) {
         Job.Status.Running -> {
-            CardButton(KendaiIcons.Pause, stringResource(R.string.job_pause), onPause)
+            if (job.pauses) {
+                CardButton(KendaiIcons.Pause, stringResource(R.string.job_pause), onPause)
+            }
             CardButton(KendaiIcons.Cancel, stringResource(R.string.cancel), onCancel)
         }
         Job.Status.Paused -> {
@@ -301,8 +303,9 @@ private fun CardButton(icon: ImageVector, description: String, onClick: () -> Un
 private fun Stopped(job: Job, onDismiss: () -> Unit) {
     Text(
         text =
-            if (job.keepsOffline) stringResource(R.string.job_keep_stopped_body)
-            else pluralStringResource(R.plurals.job_stopped_body, job.books.size),
+            if (job.keepsOffline || job.change != null) {
+                stringResource(R.string.job_keep_stopped_body)
+            } else pluralStringResource(R.plurals.job_stopped_body, job.books.size),
         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

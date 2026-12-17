@@ -4,6 +4,9 @@ import android.content.res.Resources
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.files.nameOf
+import io.github.frankgrobbelaar.kendai.jobs.ChangeFailure
+import io.github.frankgrobbelaar.kendai.jobs.FileChange
 import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.ui.convert.UTF_8
 import io.github.frankgrobbelaar.kendai.ui.kit.dayOf
@@ -18,18 +21,27 @@ object JobWords {
     /**
      * "Converting Kokoro to EPUB", or "Converted 3 books to EPUB" once it's done, counting only the
      * books it could convert, or a guide "to UTF-8"; "Cleaning up Kokoro", or "Cleaned up Kokoro";
-     * "Downloading Kokoro", or "Kept offline: Kokoro" once it's done.
+     * "Downloading Kokoro", or "Kept offline: Kokoro" once it's done; "Deleting Kokoro", "Renaming
+     * 3 books", "Moving Kokoro to Classics" or "Copying 3 books to NAS", or "Deleted Kokoro" and so
+     * on once it's done.
      */
     fun title(job: Job, resources: Resources): String {
         val done = job.status == Job.Status.Ready || job.status == Job.Status.Saved
         val books =
-            if (done) job.books.filter { it.path !in job.failures && it.path !in job.notKept }
-            else job.books
+            if (done) {
+                job.books.filter {
+                    it.path !in job.failures && it.path !in job.notKept && it.path !in job.unchanged
+                }
+            } else {
+                job.books
+            }
         val what =
             books.singleOrNull()?.title
                 ?: resources.getQuantityString(R.plurals.job_books, books.size, books.size)
         val into = job.into
+        val change = job.change
         return when {
+            change != null -> changeTitle(change, done, what, resources)
             job.cleanup != null ->
                 resources.getString(
                     if (done) R.string.job_cleaned_up else R.string.job_cleaning_up,
@@ -45,6 +57,28 @@ object JobWords {
             else -> resources.getString(R.string.job_keeping, what)
         }
     }
+
+    /** What a [change] does to [what], or [done] once it's done. */
+    private fun changeTitle(
+        change: FileChange,
+        done: Boolean,
+        what: String,
+        resources: Resources,
+    ): String =
+        when (change) {
+            FileChange.Delete ->
+                resources.getString(if (done) R.string.job_deleted else R.string.job_deleting, what)
+            is FileChange.Rename ->
+                resources.getString(if (done) R.string.job_renamed else R.string.job_renaming, what)
+            is FileChange.Move -> {
+                val words =
+                    when {
+                        change.copies -> if (done) R.string.job_copied else R.string.job_copying
+                        else -> if (done) R.string.job_moved else R.string.job_moving
+                    }
+                resources.getString(words, what, change.named.ifEmpty { nameOf(change.into) })
+            }
+        }
 
     /**
      * How it's going: "Book 2 of 3 · 40% · 1 min left", for Clean up "Page 32 of 64 · 3 min left",
@@ -65,8 +99,24 @@ object JobWords {
             Job.Status.Ready -> ready(job, resources)
             Job.Status.Stopped -> stopped(job, resources)
             Job.Status.Saved ->
-                if (job.keepsOffline) kept(job, resources) else saved(job, resources)
+                when {
+                    job.keepsOffline -> kept(job, resources)
+                    job.change != null -> changed(job, resources)
+                    else -> saved(job, resources)
+                }
         }
+
+    /** When a change was done, and how many files it left as they were, if any: "today". */
+    private fun changed(job: Job, resources: Resources): String {
+        val parts = buildList {
+            job.finishedAt?.let { add(dayOf(it)) }
+            val missed = job.unchanged.size
+            if (missed > 0) {
+                add(resources.getQuantityString(R.plurals.job_unchanged_some, missed, missed))
+            }
+        }
+        return parts.joinToString(" · ")
+    }
 
     /** "Paused", "Paused · 1 of 3 converted", or for a download, "Paused at 18 of 64 MB". */
     private fun paused(job: Job, resources: Resources): String =
@@ -143,6 +193,12 @@ object JobWords {
 
     private fun running(job: Job, resources: Resources): String {
         val progress = job.progress
+        if (progress.waiting) {
+            return resources.getString(
+                R.string.job_waits_for_reader,
+                job.books[progress.book].title,
+            )
+        }
         // An EPUB or an FB2 has no pages Clean up goes through: how far, then.
         val pages = job.cleanup?.pages?.size?.takeIf { it > 0 }
         val parts = buildList {
@@ -191,6 +247,8 @@ object JobWords {
     private fun stopped(job: Job, resources: Resources): String {
         val missed = job.notKept.values.lastOrNull()
         if (job.keepsOffline && missed != null) return notKeptWords(missed, job.from, resources)
+        val unchanged = job.unchanged.values.lastOrNull()
+        if (unchanged != null) return unchangedWords(unchanged, job.from, resources)
         val why = job.failures.values.singleOrNull()
         return when {
             job.books.size > 1 || why == null -> resources.getString(R.string.job_failed_all)
@@ -209,6 +267,18 @@ object JobWords {
             FetchFailure.ServerGone -> resources.getString(R.string.job_keep_server_gone, from)
             FetchFailure.KeyChanged -> resources.getString(R.string.key_changed_title, from)
             else -> resources.getString(R.string.server_refused, from)
+        }
+
+    /** What kept a book's file from being changed, through the servers called [from], if any. */
+    private fun unchangedWords(why: ChangeFailure, from: String, resources: Resources): String =
+        when (why) {
+            ChangeFailure.Gone -> resources.getString(R.string.job_failed_missing)
+            ChangeFailure.Locked -> resources.getString(R.string.job_change_locked)
+            ChangeFailure.ReadOnly -> resources.getString(R.string.job_change_read_only)
+            ChangeFailure.NoSpace -> resources.getString(R.string.job_change_no_space)
+            ChangeFailure.OutOfReach -> resources.getString(R.string.job_keep_out_of_reach, from)
+            ChangeFailure.Refused -> resources.getString(R.string.server_refused, from)
+            ChangeFailure.Failed -> resources.getString(R.string.job_change_failed)
         }
 
     /** What went wrong with a book, in a few words. */
