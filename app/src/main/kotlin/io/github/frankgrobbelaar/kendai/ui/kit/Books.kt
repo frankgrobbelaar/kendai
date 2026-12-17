@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,7 +60,8 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
 /**
  * A book's cover, at the size [modifier] gives it, as on the design's Kit · Book card: its own
- * picture, a plain-text guide's first lines, or one drawn from its title.
+ * picture, a plain-text guide's first lines, or one drawn from its title. It's a picture, which
+ * TalkBack passes over, as what's around it names the book.
  */
 @Composable
 fun BookCover(book: BookItem, modifier: Modifier = Modifier) {
@@ -75,8 +81,9 @@ fun BookCover(book: BookItem, modifier: Modifier = Modifier) {
                         .background(colors.surfaceContainer)
                         .then(if (Washi.eink) edge else Modifier),
             )
-        book.excerpt.isNotEmpty() -> GuideCover(book.excerpt, modifier.then(edge))
-        else -> TitleCover(book.title, book.author, modifier)
+        book.excerpt.isNotEmpty() ->
+            GuideCover(book.excerpt, modifier.then(edge).clearAndSetSemantics {})
+        else -> TitleCover(book.title, book.author, modifier.clearAndSetSemantics {})
     }
 }
 
@@ -170,9 +177,9 @@ fun BookRow(
 }
 
 /**
- * A book in a grid of covers: the cover, then its [title]. While books are being chosen, as on the
- * design's Selecting board, its cover shows whether it's [selected], with a seal outline when it
- * is; null when they aren't.
+ * A book in a grid of covers: the cover, then its [title], which TalkBack follows with the book's
+ * line, as a row's. While books are being chosen, as on the design's Selecting board, its cover
+ * shows whether it's [selected], with a seal outline when it is; null when they aren't.
  */
 @Composable
 fun BookTile(
@@ -194,19 +201,15 @@ fun BookTile(
                 SelectionMark(selected, Modifier.align(Alignment.TopEnd).padding(6.dp))
             }
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        TileTitle(title, heard = book.meta)
     }
 }
 
 /**
- * A book in a row or a grid of covers, as on the design's Home board: the cover, the title, a
- * hairline with a seal rule as far through as it's been read, and [label], such as how far that is.
- * While books are being chosen, its cover shows whether it's [selected]; null when they aren't.
+ * A book in a row or a grid of covers, as on the design's Home board: the cover, the title, which
+ * TalkBack follows with its author, a hairline with a seal rule as far through as it's been read,
+ * and [label], such as how far that is. While books are being chosen, its cover shows whether it's
+ * [selected]; null when they aren't.
  */
 @Composable
 fun BookCard(
@@ -233,12 +236,7 @@ fun BookCard(
                 SelectionMark(selected, Modifier.align(Alignment.TopEnd).padding(6.dp))
             }
         }
-        Text(
-            text = book.title,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        TileTitle(book.title, heard = book.author)
         ReadRule(book.progress?.fraction ?: 0f)
         Text(
             text = label,
@@ -247,6 +245,25 @@ fun BookCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * A book's [title] under its cover, which TalkBack follows with what else it says of the book,
+ * [heard], such as its line, "Jane Austen · EPUB · 520 KB", as a row has it. Every cover is a
+ * picture to TalkBack, so a book is read the same whether it has a cover of its own or one drawn.
+ */
+@Composable
+private fun TileTitle(title: String, heard: String) {
+    Box {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        // Heard, not seen: it takes no room.
+        if (heard.isNotEmpty()) Spacer(Modifier.semantics { text = AnnotatedString(heard) })
     }
 }
 
