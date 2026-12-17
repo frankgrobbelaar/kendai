@@ -42,6 +42,14 @@ object KendaiIcons {
     /** A pencil: rename. */
     val Rename: ImageVector by lazy { line("rename", "M5 19l1-4L15.5 5.5a2.1 2.1 0 0 1 3 3L9 18z") }
 
+    /** A letter and a text cursor: rename a file. */
+    val RenameFile: ImageVector by lazy {
+        line("rename-file", "M4 18l4-11 4 11M5.5 14h5M15.5 6h4M17.5 6v12M15.5 18h4")
+    }
+
+    /** A page over another: move or copy a file. */
+    val MoveOrCopy: ImageVector by lazy { line("move-or-copy", "M9 9h10v10H9zM5 15V5h10") }
+
     /** A bin: delete. */
     val Delete: ImageVector by lazy { line("delete", "M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7") }
 

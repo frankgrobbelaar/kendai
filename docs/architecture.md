@@ -1179,6 +1179,12 @@ Keep offline for those on servers that aren't kept or on their way yet, a job fo
 Remove the offline copy for those kept, at once, as the server keeps the book; converting; and for
 one book on the device, Clean up, for a PDF or a comic, Fix the details, for an EPUB, FB2, PDF or
 CBZ, and Convert to UTF-8, for a guide, each a screen that opens over the library (`OneBookAction`).
+Under Files too, for up to 500: Rename, which asks once (`RenameBooksDialog`), a name typed for
+one book, its extension kept and what no card or server takes refused, or names from several books'
+details, as "Author – Title", made fit (`cleanName`, `fittedName`); and last Delete, in the seal's
+colour, which asks once what, how much and where (`DeleteBooksDialog`). Each starts a job
+(`FileChange`). The question open is saved with the actions for the books chosen
+(`FileQuestion`), so it goes once they're no longer chosen.
 Convert to UTF-8 opened from the guide reader takes the reader's place, as there's nothing to go
 back to there.
 

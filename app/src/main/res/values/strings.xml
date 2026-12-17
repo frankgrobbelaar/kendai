@@ -852,6 +852,36 @@
     <string name="folder_hide_body">Its files stay where they are. Settings › Library folders brings it back.</string>
     <string name="actions_files">Files</string>
     <string name="actions_files_body">Asks before changing them</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_move_or_copy">Move or copy to…</string>
+    <string name="action_delete">Delete</string>
+    <string name="delete_one_title">Delete %s for good?</string>
+    <plurals name="delete_title">
+        <item quantity="one">Delete %d book for good?</item>
+        <item quantity="other">Delete %d books for good?</item>
+    </plurals>
+    <string name="delete_body">%s. There\'s no trash.</string>
+    <string name="rename_one_title">Rename %s</string>
+    <plurals name="rename_title">
+        <item quantity="one">Rename %d book</item>
+        <item quantity="other">Rename %d books</item>
+    </plurals>
+    <string name="rename_one_body">%s.</string>
+    <string name="rename_body">%s. A name that\'s taken gets a number.</string>
+    <string name="rename_name">Name</string>
+    <string name="rename_extension">Ends in .%s, as now</string>
+    <string name="rename_bad">A name can\'t have %s in it</string>
+    <string name="rename_from_details">Name it from its details</string>
+    <string name="rename_author_title">Author – Title</string>
+    <string name="rename_title_only">Title</string>
+    <string name="files_this_device">this device</string>
+    <plurals name="files_on">
+        <item quantity="one">%1$d on %2$s</item>
+        <item quantity="other">%1$d on %2$s</item>
+    </plurals>
+    <string name="files_in_folder">%1$s (%2$s)</string>
+    <string name="files_and">%1$s and %2$s</string>
+    <string name="files_size_where">%1$s: %2$s</string>
     <string name="action_keep_offline">Keep offline</string>
     <!-- "2 on NAS": how many of the chosen books Keep offline keeps, and their server. -->
     <plurals name="action_keep_offline_on">
@@ -876,7 +906,6 @@
         <item quantity="one">%1$d %2$s book</item>
         <item quantity="other">%1$d %2$s books</item>
     </plurals>
-    <string name="actions_none">Kendai can\'t change these files yet. For now it converts FB2 and Kindle books, PDFs, Markdown and HTML to EPUB, comics to CBZ, and one guide at a time to UTF-8; more comes with the next updates.</string>
     <!-- Convert to UTF-8, for a guide written in an older encoding. -->
     <string name="convert_guide_written_in">Written in</string>
     <!-- "Japanese · Shift-JIS": what an encoding was for, and its name. -->

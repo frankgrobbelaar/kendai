@@ -1,0 +1,179 @@
+package io.github.frankgrobbelaar.kendai.ui.library
+
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import io.github.frankgrobbelaar.kendai.files.deviceStorageRoot
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.BookKind
+import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The questions asked once before books' files are deleted or renamed, and the sheet's rows. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w360dp-h780dp")
+class FileDialogsTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val nas = Place.OnServer("nas", "NAS")
+
+    private fun book(path: String, size: Long = 1000, title: String = "", author: String = "") =
+        BookItem(
+            fingerprint = path,
+            path = path,
+            title = title.ifEmpty { path.substringAfterLast('/').substringBefore('.') },
+            author = author,
+            format = BookFormat.Epub,
+            meta = "",
+            cover = null,
+            kind = BookKind.Book,
+            excerpt = "",
+            addedAt = 0,
+            size = size,
+        )
+
+    @Test
+    fun `the books' places are counted, the most first, each with the folder they're in`() {
+        val books =
+            listOf(
+                book("/storage/emulated/0/Download/Kokoro.epub"),
+                book("server:nas/Books/Holmes/Hound.epub"),
+                book("server:nas/Books/Holmes/Scandal.epub"),
+            )
+
+        val places = placesOf(books, listOf(Place.Device, nas), "/storage/emulated/0")
+
+        assertEquals(
+            listOf(
+                InPlace("NAS", 2, listOf("Books", "Holmes")),
+                InPlace(null, 1, listOf("Download")),
+            ),
+            places,
+        )
+        assertEquals("NAS", serversNamed(books.map { it.path }, listOf(Place.Device, nas)))
+        // Books in several folders say no one folder.
+        val apart = books + book("server:nas/Comics/Tintin.cbz")
+        assertEquals(null, placesOf(apart, listOf(nas), "/").first().folders)
+    }
+
+    @Test
+    fun `deleting asks once, saying what, how much and where`() {
+        val root = deviceStorageRoot()
+        val books =
+            listOf(
+                book("server:nas/Books/Holmes/Hound.epub", size = 4_000_000),
+                book("server:nas/Books/Holmes/Scandal.epub", size = 3_400_000),
+                book("$root/Download/Kokoro.epub", size = 1_000_000),
+            )
+        var deleted = 0
+        compose.setContent {
+            KendaiTheme {
+                DeleteBooksDialog(books, listOf(Place.Device, nas), onDelete = { deleted++ }, {})
+            }
+        }
+
+        compose.onNodeWithText("Delete 3 books for good?").assertExists()
+        compose
+            .onNodeWithText(
+                "8.4 MB: 2 on NAS (Books › Holmes) and 1 on this device (Download). " +
+                    "There's no trash."
+            )
+            .assertExists()
+        compose.onNodeWithText("Kokoro").assertExists()
+        compose.onNodeWithText("This device").assertExists()
+        compose.onNodeWithText("Delete").performClick()
+
+        assertEquals(1, deleted)
+    }
+
+    @Test
+    fun `renaming a book keeps its extension, and won't take a name a card can't`() {
+        val kokoro = book("${deviceStorageRoot()}/Books/Kokoro.epub", author = "Natsume Soseki")
+        val renamed = mutableListOf<Map<String, String>>()
+        compose.setContent {
+            KendaiTheme {
+                RenameBooksDialog(listOf(kokoro), listOf(Place.Device), { renamed += it }, {})
+            }
+        }
+
+        compose.onNodeWithText("Ends in .epub, as now").assertExists()
+        compose.onNodeWithText("Rename").assertIsNotEnabled()
+        compose.onNodeWithText("Kokoro").performTextReplacement("Kokoro: a novel?")
+        compose.onNodeWithText("A name can't have : ? in it").assertExists()
+        compose.onNodeWithText("Rename").assertIsNotEnabled()
+        compose.onNodeWithText("Name it from its details").performClick()
+        compose.onNodeWithText("Rename").assertIsEnabled().performClick()
+
+        assertEquals(listOf(mapOf(kokoro.path to "Natsume Soseki – Kokoro.epub")), renamed)
+    }
+
+    @Test
+    fun `renaming several books names them from their details, as asked`() {
+        val books =
+            listOf(
+                book("/Books/kokoro.epub", title = "Kokoro", author = "Natsume Soseki"),
+                book("/Books/hound.pdf", title = "The Hound: A Mystery", author = ""),
+            )
+        val renamed = mutableListOf<Map<String, String>>()
+        compose.setContent {
+            KendaiTheme { RenameBooksDialog(books, emptyList(), { renamed += it }, {}) }
+        }
+
+        compose.onNodeWithText("Natsume Soseki – Kokoro.epub").assertExists()
+        compose.onNodeWithText("The Hound - A Mystery.pdf").assertExists()
+        compose.onNodeWithText("Title").performClick()
+        compose.onNodeWithText("Kokoro.epub").assertExists()
+        compose.onNodeWithText("Rename").performClick()
+
+        assertEquals(
+            listOf(
+                mapOf(
+                    "/Books/kokoro.epub" to "Kokoro.epub",
+                    "/Books/hound.pdf" to "The Hound - A Mystery.pdf",
+                )
+            ),
+            renamed,
+        )
+    }
+
+    @Test
+    fun `the sheet's files are renamed, moved or copied, and deleted, saying how much`() {
+        val taken = mutableListOf<String>()
+        val books = listOf(book("/Books/Kokoro.epub", size = 412_000))
+        compose.setContent {
+            KendaiTheme {
+                ActionsSheet(
+                    books = books,
+                    conversions = emptyList(),
+                    offline = OfflineChoice(),
+                    onConvert = {},
+                    onKeepOffline = {},
+                    onFreeOffline = {},
+                    onDismiss = {},
+                    screens = BookScreens(onMove = { taken += "move ${it.size}" }),
+                    files =
+                        FileActions(
+                            onRename = { taken += "rename" },
+                            onDelete = { taken += "delete" },
+                        ),
+                )
+            }
+        }
+
+        compose.onNodeWithText("Rename").performScrollTo().performClick()
+        compose.onNodeWithText("Move or copy to…").performScrollTo().performClick()
+        compose.onNodeWithText("412 KB").performScrollTo().assertExists()
+        compose.onNodeWithText("Delete").performScrollTo().performClick()
+
+        assertEquals(listOf("rename", "move 1", "delete"), taken)
+    }
+}

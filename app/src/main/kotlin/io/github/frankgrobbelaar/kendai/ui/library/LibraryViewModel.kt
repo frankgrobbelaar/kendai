@@ -22,6 +22,7 @@ import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.isServerTop
 import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
+import io.github.frankgrobbelaar.kendai.jobs.FileChange
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.AuthorEntity
@@ -987,6 +988,28 @@ class LibraryViewModel(
         }
     }
 
+    /** Deletes the files of the books chosen for good, in a job, and stops choosing. */
+    fun delete() = changeChosen(FileChange.Delete)
+
+    /**
+     * Gives the files of the books chosen the [names] asked for, by their paths, in a job, and
+     * stops choosing.
+     */
+    fun rename(names: Map<String, String>) = changeChosen(FileChange.Rename(names))
+
+    /** Changes the files of the books chosen as [change] says, in a job, and stops choosing. */
+    private fun changeChosen(change: FileChange) {
+        val state = state.value
+        val books =
+            state.chosen
+                .distinctBy { it.path }
+                .map { JobBook(it.path, it.title, it.fingerprint, it.size) }
+        if (books.isEmpty()) return
+        val servers = serversNamed(books.map { it.path }, state.places)
+        clearSelection()
+        viewModelScope.launch { jobs.changeFiles(books, change, servers) }
+    }
+
     /**
      * Makes a group called [name] inside the group [parent], or at the top; for the books chosen,
      * it holds them as [forChosen] says, and moving them stops choosing.
@@ -1429,6 +1452,12 @@ internal fun LibraryUiState.withOffline(kept: Set<String>, coming: Set<String>):
 /** Where the book at [path] is, as a list says: its folder's name, or the name of its server. */
 internal fun placeOf(path: String, servers: List<Server>): String =
     serverNameOf(path, servers) ?: folderNameOf(path)
+
+/** The names of the servers [paths] are on, among [places], as a job names them: "NAS, Seedbox". */
+internal fun serversNamed(paths: List<String>, places: List<Place>): String {
+    val names = places.filterIsInstance<Place.OnServer>().associate { it.serverId to it.name }
+    return paths.mapNotNull(::serverIdOf).distinct().mapNotNull(names::get).joinToString(", ")
+}
 
 /** The name of the server [path] is on, as [servers] say it; null for a path on the device. */
 private fun serverNameOf(path: String, servers: List<Server>): String? {

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.R
@@ -37,10 +38,11 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Overline
  * putting them in groups, as [grouping] asks, and taking them out of the [group] open, if one is,
  * then marking them a status, starring them or taking their stars away, and hiding them, as
  * [marking] asks, each offered when it would change what [marks] says of one of them, and editing
- * their details. Among their files, that's keeping them offline, or freeing their room again,
- * converting them, and for the one book, cleaning it up, if it's [cleanUp], fixing its details, if
- * it's [fixDetails], and converting it to UTF-8, if it's the guide [convertGuide]. [screens] opens
- * the screen for what's done to them.
+ * their details. Among their files, that's renaming them, moving or copying them, keeping them
+ * offline, or freeing their room again, converting them, and for the one book, cleaning it up, if
+ * it's [cleanUp], fixing its details, if it's [fixDetails], and converting it to UTF-8, if it's the
+ * guide [convertGuide], and last, deleting them. Renaming and deleting ask first, as [files] says,
+ * and [screens] opens the screen for what else is done to them.
  */
 @Composable
 fun ActionsSheet(
@@ -60,8 +62,8 @@ fun ActionsSheet(
     grouping: Grouping = Grouping(),
     marks: ChosenMarks = ChosenMarks(),
     marking: MarkActions = MarkActions(),
+    files: FileActions = FileActions(),
 ) {
-    val colors = MaterialTheme.colorScheme
     KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
         // Taller than a small screen with every action, so it scrolls.
         Column(
@@ -78,7 +80,7 @@ fun ActionsSheet(
                 Text(
                     text = namesOf(books),
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             KendaiActions(books, screens, Groups(group, grouping), marks, marking)
@@ -87,16 +89,7 @@ fun ActionsSheet(
                     name = stringResource(R.string.actions_files),
                     note = stringResource(R.string.actions_files_body),
                 )
-                val one = listOfNotNull(cleanUp, fixDetails, convertGuide)
-                val none = conversions.isEmpty() && one.isEmpty()
-                if (none && offline.keep.isEmpty() && offline.free.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.actions_none),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                }
+                RenameAndMove(books, onRename = files.onRename, onMove = screens.onMove)
                 OfflineActions(offline, onKeep = onKeepOffline, onFree = onFreeOffline)
                 conversions.forEach { conversion ->
                     Action(
@@ -107,8 +100,54 @@ fun ActionsSheet(
                     )
                 }
                 OneBookActions(cleanUp, fixDetails, convertGuide, screens.onOne)
+                val tooMany = books.size > MOST_EDITED
+                Action(
+                    icon = KendaiIcons.Delete,
+                    label = stringResource(R.string.action_delete),
+                    onClick = files.onDelete,
+                    enabled = !tooMany,
+                    detail =
+                        if (tooMany) stringResource(R.string.action_edit_details_most)
+                        else sizeLabel(books.sumOf { it.size }),
+                    seal = true,
+                )
             }
         }
+    }
+}
+
+/**
+ * What asks once before the chosen books' files are renamed ([onRename]) or deleted ([onDelete]).
+ */
+class FileActions(val onRename: () -> Unit = {}, val onDelete: () -> Unit = {})
+
+/**
+ * Renaming the [books]' files, which asks first ([onRename]), and moving or copying them, which
+ * opens a screen ([onMove]): as many at a time as Edit details takes.
+ */
+@Composable
+private fun RenameAndMove(
+    books: List<BookItem>,
+    onRename: () -> Unit,
+    onMove: (books: List<BookItem>) -> Unit,
+) {
+    val tooMany = books.size > MOST_EDITED
+    val most = if (tooMany) stringResource(R.string.action_edit_details_most) else null
+    Column {
+        Action(
+            icon = KendaiIcons.RenameFile,
+            label = stringResource(R.string.action_rename),
+            onClick = onRename,
+            enabled = !tooMany,
+            detail = most,
+        )
+        Action(
+            icon = KendaiIcons.MoveOrCopy,
+            label = stringResource(R.string.action_move_or_copy),
+            onClick = { onMove(books) },
+            enabled = !tooMany,
+            detail = most,
+        )
     }
 }
 
@@ -170,12 +209,14 @@ private fun KendaiActions(
 }
 
 /**
- * What opens a screen of its own for the books chosen: [onOne] for what's done to one book, and
- * [onEdit] for Edit details, which takes [MOST_EDITED] at a time.
+ * What opens a screen of its own for the books chosen: [onOne] for what's done to one book,
+ * [onEdit] for Edit details, and [onMove] for Move or copy, which each take [MOST_EDITED] at a
+ * time.
  */
 class BookScreens(
     val onOne: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
     val onEdit: (books: List<BookItem>) -> Unit = {},
+    val onMove: (books: List<BookItem>) -> Unit = {},
 )
 
 /** The group [open], if one is, and putting the books chosen in groups, as [grouping] asks. */
@@ -357,7 +398,7 @@ class MarkActions(
 
 /**
  * One action: its icon and name, and what it would act on, if that needs saying, or why it can't be
- * taken, when it isn't [enabled].
+ * taken, when it isn't [enabled]. One that can't be undone, as Delete, is in the [seal]'s colour.
  */
 @Composable
 private fun Action(
@@ -367,6 +408,7 @@ private fun Action(
     modifier: Modifier = Modifier,
     detail: String? = null,
     enabled: Boolean = true,
+    seal: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -378,11 +420,17 @@ private fun Action(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        val ink = if (enabled) colors.onSurface else colors.onSurfaceVariant
+        val ink =
+            when {
+                !enabled -> colors.onSurfaceVariant
+                seal -> colors.primary
+                else -> colors.onSurface
+            }
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = ink)
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (seal) FontWeight.SemiBold else null,
             color = ink,
             modifier = Modifier.weight(1f),
         )

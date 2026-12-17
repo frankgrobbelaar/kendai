@@ -113,6 +113,7 @@ fun LibraryRoute(
     onAnnounce: () -> Unit = {},
     onOneBook: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
     onEditBooks: (List<BookItem>) -> Unit = {},
+    onMoveBooks: (List<BookItem>) -> Unit = {},
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -163,23 +164,21 @@ fun LibraryRoute(
             viewModel.convert(into)
         },
         modifier = modifier,
-        onKeepOffline = {
-            notifying()
-            viewModel.keepOffline()
-        },
-        onFreeOffline = viewModel::freeOffline,
-        screens = screensOf(viewModel, onOneBook, onEditBooks),
+        screens = screensOf(viewModel, onOneBook, onEditBooks, onMoveBooks),
+        changes = fileChangesOf(viewModel, notifying),
     )
 }
 
 /**
- * Opens the screen for one book chosen ([onOneBook]), or Edit details for those chosen
- * ([onEditBooks]), ending the choosing as it opens, as it ends once books are converted.
+ * Opens the screen for one book chosen ([onOneBook]), or Edit details ([onEditBooks]) or Move or
+ * copy ([onMoveBooks]) for those chosen, ending the choosing as it opens, as it ends once books are
+ * converted.
  */
 private fun screensOf(
     viewModel: LibraryViewModel,
     onOneBook: (book: BookItem, action: OneBookAction) -> Unit,
     onEditBooks: (List<BookItem>) -> Unit,
+    onMoveBooks: (List<BookItem>) -> Unit,
 ) =
     BookScreens(
         onOne = { book, action ->
@@ -189,6 +188,31 @@ private fun screensOf(
         onEdit = { books ->
             viewModel.clearSelection()
             onEditBooks(books)
+        },
+        onMove = { books ->
+            viewModel.clearSelection()
+            onMoveBooks(books)
+        },
+    )
+
+/**
+ * What [viewModel] does to the files of the books chosen, asking first to tell how the jobs it
+ * starts go ([notifying]).
+ */
+private fun fileChangesOf(viewModel: LibraryViewModel, notifying: () -> Unit) =
+    FileChanges(
+        onKeepOffline = {
+            notifying()
+            viewModel.keepOffline()
+        },
+        onFreeOffline = viewModel::freeOffline,
+        onDelete = {
+            notifying()
+            viewModel.delete()
+        },
+        onRename = {
+            notifying()
+            viewModel.rename(it)
         },
     )
 
@@ -273,10 +297,9 @@ fun LibraryScreen(
     onConvert: (BookFormat) -> Unit,
     modifier: Modifier = Modifier,
     servers: ServerActions = ServerActions({}, {}, {}, {}, {}, {}),
-    onKeepOffline: () -> Unit = {},
-    onFreeOffline: () -> Unit = {},
     screens: BookScreens = BookScreens(),
     organise: OrganiseActions = OrganiseActions(),
+    changes: FileChanges = FileChanges(),
 ) {
     var sortOpen by rememberSaveable { mutableStateOf(false) }
     var acting by rememberSaveable { mutableStateOf(false) }
@@ -315,16 +338,16 @@ fun LibraryScreen(
         LookSnackbar(state, servers, Modifier.align(Alignment.BottomCenter))
     }
     SortAndViewSheet(state, sortOpen, organise.sorting, onClose = { sortOpen = false })
-    if (acting && choosing) {
+    if (choosing) {
         ChosenActions(
             state = state,
+            acting = acting,
             onClose = { acting = false },
             onAsk = { asking = it },
             onConvert = onConvert,
-            onKeepOffline = onKeepOffline,
-            onFreeOffline = onFreeOffline,
             screens = screens,
             organise = organise,
+            changes = changes,
         )
     }
     asking?.let { question ->
@@ -340,22 +363,50 @@ fun LibraryScreen(
 }
 
 /**
- * The actions sheet for the books chosen in [state], which each action closes ([onClose]) as it's
- * taken: putting the books in a group asks which ([onAsk]), and [organise] takes them out of the
- * group open and marks them.
+ * The actions sheet for the books chosen in [state], while [acting], and the question its Rename or
+ * Delete asks once before [changes] changes their files. The question is about the books chosen, so
+ * it goes with them, as this does.
  */
 @Composable
 private fun ChosenActions(
     state: LibraryUiState,
+    acting: Boolean,
     onClose: () -> Unit,
     onAsk: (Asking) -> Unit,
     onConvert: (BookFormat) -> Unit,
-    onKeepOffline: () -> Unit,
-    onFreeOffline: () -> Unit,
     screens: BookScreens,
     organise: OrganiseActions,
+    changes: FileChanges,
+) {
+    var question by rememberSaveable { mutableStateOf<FileQuestion?>(null) }
+    if (acting) {
+        ChosenSheet(state, onClose, onAsk, onConvert, screens, organise, changes) { question = it }
+    }
+    question?.let { FileQuestions(it, state, changes, onClose = { question = null }) }
+}
+
+/**
+ * The actions sheet for the books chosen in [state], which each action closes ([onClose]) as it's
+ * taken: putting the books in a group asks which ([onAsk]), [organise] takes them out of the group
+ * open and marks them, and [changes] changes their files, but for Rename and Delete, which ask
+ * first ([onQuestion]).
+ */
+@Composable
+private fun ChosenSheet(
+    state: LibraryUiState,
+    onClose: () -> Unit,
+    onAsk: (Asking) -> Unit,
+    onConvert: (BookFormat) -> Unit,
+    screens: BookScreens,
+    organise: OrganiseActions,
+    changes: FileChanges,
+    onQuestion: (FileQuestion) -> Unit,
 ) {
     val marking = organise.marking
+    fun closing(action: () -> Unit): () -> Unit = {
+        onClose()
+        action()
+    }
     ActionsSheet(
         books = state.chosen,
         conversions = state.conversions,
@@ -364,14 +415,8 @@ private fun ChosenActions(
             onClose()
             onConvert(it)
         },
-        onKeepOffline = {
-            onClose()
-            onKeepOffline()
-        },
-        onFreeOffline = {
-            onClose()
-            onFreeOffline()
-        },
+        onKeepOffline = closing(changes.onKeepOffline),
+        onFreeOffline = closing(changes.onFreeOffline),
         onDismiss = onClose,
         cleanUp = state.cleanUp,
         fixDetails = state.fixDetails,
@@ -381,18 +426,9 @@ private fun ChosenActions(
         group = state.group?.name,
         grouping =
             Grouping(
-                onAdd = {
-                    onClose()
-                    onAsk(Asking.AddChosen)
-                },
-                onMove = {
-                    onClose()
-                    onAsk(Asking.MoveChosen)
-                },
-                onRemove = {
-                    onClose()
-                    organise.onRemoveChosen()
-                },
+                onAdd = closing { onAsk(Asking.AddChosen) },
+                onMove = closing { onAsk(Asking.MoveChosen) },
+                onRemove = closing(organise.onRemoveChosen),
             ),
         marks = state.marks,
         marking =
@@ -405,10 +441,12 @@ private fun ChosenActions(
                     onClose()
                     marking.onFavour(it)
                 },
-                onHide = {
-                    onClose()
-                    marking.onHide()
-                },
+                onHide = closing(marking.onHide),
+            ),
+        files =
+            FileActions(
+                onRename = closing { onQuestion(FileQuestion.Rename) },
+                onDelete = closing { onQuestion(FileQuestion.Delete) },
             ),
     )
 }
