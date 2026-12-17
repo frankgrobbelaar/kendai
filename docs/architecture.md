@@ -1338,9 +1338,11 @@ makes a folder, renames a file within its file system and deletes one; `Location
 does the reading side. None ever replaces what's there: making or renaming over a name that's taken
 fails, saying so. Making and renaming aren't tried again on a new connection, as one that went
 through before the connection dropped would then be found as a name taken; deleting is, as a file
-deleted already is deleted enough. A write fails with `Unwritable`, saying why: the name taken, the
-device or server full, storage that can only be read (an SD card locked, an SMB share the login can
-only read, as the server says when it's opened, or a server saying so), or something else. A rename
+deleted already is deleted enough. A file another has deleted but still has open, as an SMB server
+says, is gone to a read or a delete, but to anything else it's a file in use. A write fails with
+`Unwritable`, saying why: the name taken, the device or server full, storage that can only be read
+(an SD card locked, an SMB share the login can only read, as the server says when it's opened, or a
+server saying so), or something else. A rename
 says when its target is on another volume, as the SD card is from the device's own storage, or
 another server, which only a copy reaches, and says a file that isn't there is gone, whatever's at
 its new name. On the device a rename is `java.nio`'s move in one step, looked for first, as java.nio
@@ -1436,7 +1438,9 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   pull of the library. Settings › Sync says how the last one went: when it finished, or what went
   wrong, in words (`SyncProblem`): a server that didn't answer, a folder gone, locked or read-only,
   a full server, a login turned away, files a newer kendai wrote or that couldn't be read or
-  replaced, books too big to sync, or changes dated more than a day ahead.
+  replaced, books too big to sync, or changes dated more than a day ahead. A change the server
+  turned down without saying why, as for a file in use, is something that went wrong, as a bug is,
+  not the folder read-only.
 - **Choosing the folder** (`SyncFolderViewModel`) lists one server's folders a level at a time,
   from where kendai starts on it, as Move or copy does, saying when kendai syncs through the folder
   open already, from another device. It leaves that kendai folder out, the one with sync files

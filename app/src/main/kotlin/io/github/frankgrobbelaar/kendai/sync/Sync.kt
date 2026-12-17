@@ -73,7 +73,10 @@ sealed interface SyncProblem {
      */
     data object Ahead : SyncProblem
 
-    /** Something kendai didn't expect, as a bug would make. */
+    /**
+     * Something kendai didn't expect, as a bug would make, or the server saying no to a change
+     * without saying why, as to a file in use.
+     */
     data object Unexpected : SyncProblem
 }
 
@@ -219,8 +222,13 @@ private fun problemOf(e: FileSystemException): SyncProblem =
         is FileSystemException.NotFound -> SyncProblem.FolderGone
         is FileSystemException.AccessDenied -> SyncProblem.Locked
         is FileSystemException.Unwritable ->
-            if (e.why == FileSystemException.Unwritable.Why.NoSpace) SyncProblem.Full
-            else SyncProblem.ReadOnly
+            when (e.why) {
+                FileSystemException.Unwritable.Why.NoSpace -> SyncProblem.Full
+                FileSystemException.Unwritable.Why.ReadOnly -> SyncProblem.ReadOnly
+                // Not why the server said no: it may not say no next time.
+                FileSystemException.Unwritable.Why.NameTaken,
+                FileSystemException.Unwritable.Why.Other -> SyncProblem.Unexpected
+            }
         is FileSystemException.AuthFailed,
         is FileSystemException.BadKey,
         is FileSystemException.SecurityKeyNeeded,

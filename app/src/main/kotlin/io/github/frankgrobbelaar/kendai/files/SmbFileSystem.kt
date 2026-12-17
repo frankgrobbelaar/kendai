@@ -91,8 +91,8 @@ class SmbFileSystem(
         }
 
     override suspend fun find(path: String): Entry? =
-        onShare(path) { share ->
-            try {
+        try {
+            onShare(path) { share ->
                 val info = share.getFileInformation(smbPath(path))
                 val folder = info.standardInformation.isDirectory
                 Entry(
@@ -102,9 +102,9 @@ class SmbFileSystem(
                     size = if (folder) 0 else info.standardInformation.endOfFile,
                     modified = info.basicInformation.lastWriteTime.toEpochMillis(),
                 )
-            } catch (e: SMBApiException) {
-                if (e.status.name in NOT_FOUND) null else throw e
             }
+        } catch (_: FileSystemException.NotFound) {
+            null
         }
 
     // Not tried again on a new connection: one made before the old one dropped would be found
@@ -147,14 +147,21 @@ class SmbFileSystem(
                     } catch (e: SMBApiException) {
                         // A share over more than one disk, which only a copy crosses.
                         if (e.status.name == "STATUS_NOT_SAME_DEVICE") false
-                        else throw mapped(to, e, writing = true)
+                        else throw smbRefusalOf(e, to, server, writing = true)
                     }
                 }
         }
 
     // Tried again on a new connection, as a file deleted already is deleted enough.
     override suspend fun delete(path: String) =
-        onShare(path, writing = true, retry = true) { share -> share.rm(smbPath(path)) }
+        onShare(path, writing = true, retry = true) { share ->
+            try {
+                share.rm(smbPath(path))
+            } catch (e: SMBApiException) {
+                // So is one another has deleted but still has open.
+                throw if (e.status.name == DELETE_PENDING) FileSystemException.NotFound(path) else e
+            }
+        }
 
     /**
      * Asks the server which shares it has, for when [Server.share] isn't one of them. On a
@@ -306,27 +313,12 @@ class SmbFileSystem(
         try {
             block()
         } catch (e: SMBApiException) {
-            throw mapped(path, e, writing)
+            throw smbRefusalOf(e, path, server, writing)
         } catch (expected: RuntimeException) {
             // smbj's own failures, of whatever kind, not the server answering no.
             throw smbFailureOf(expected, server)
         } catch (e: IOException) {
             throw FileSystemException.Unreachable(server.host, e)
-        }
-
-    /** What the server saying no to [path] means, for a call that's [writing] or one that isn't. */
-    private fun mapped(path: String, e: SMBApiException, writing: Boolean): FileSystemException =
-        when (e.status.name) {
-            in LOGIN_REFUSED -> FileSystemException.AuthFailed(server.host, e)
-            "STATUS_BAD_NETWORK_NAME" -> FileSystemException.ShareMissing(server.share)
-            "STATUS_ACCESS_DENIED",
-            "STATUS_CANNOT_DELETE" -> FileSystemException.AccessDenied(path)
-            in NOT_FOUND -> FileSystemException.NotFound(path)
-            // The server ended the session or the share: connect again.
-            in SESSION_GONE -> FileSystemException.Unreachable(server.host, e)
-            else ->
-                if (writing) FileSystemException.Unwritable(path, smbWhyOf(e.status.name), e)
-                else FileSystemException.Unreadable(path, e)
         }
 
     /** A new file on the share, written on the connection it was made on. */
@@ -372,25 +364,6 @@ class SmbFileSystem(
         /** The share every SMB server has for its named pipes, and the pipe that lists shares. */
         const val IPC = "IPC$"
         const val SRVSVC_PIPE = "srvsvc"
-        val LOGIN_REFUSED =
-            setOf(
-                "STATUS_LOGON_FAILURE",
-                "STATUS_WRONG_PASSWORD",
-                "STATUS_ACCOUNT_DISABLED",
-                "STATUS_ACCOUNT_RESTRICTION",
-                "STATUS_ACCOUNT_LOCKED_OUT",
-                "STATUS_ACCOUNT_EXPIRED",
-                "STATUS_PASSWORD_EXPIRED",
-                "STATUS_PASSWORD_MUST_CHANGE",
-            )
-        val NOT_FOUND =
-            setOf(
-                "STATUS_OBJECT_NAME_NOT_FOUND",
-                "STATUS_OBJECT_PATH_NOT_FOUND",
-                "STATUS_NOT_A_DIRECTORY",
-                // Deleted by another, which still has it open: as good as gone.
-                "STATUS_DELETE_PENDING",
-            )
 
         /** smbj wants share-relative paths with backslashes. */
         fun smbPath(path: String) = path.trim('/').replace('/', '\\')
@@ -428,6 +401,51 @@ private class SmbSource(private val file: SmbFile) : Source {
 
     override fun close() = smbIo { file.close() }
 }
+
+/**
+ * What [server] saying no to [path] means, for a call that's [writing] or one that isn't. A file
+ * another has deleted, but still has open, is as good as gone to a read, while to a change it's a
+ * file in use, not a folder gone; [SmbFileSystem.delete] takes it as gone too.
+ */
+internal fun smbRefusalOf(
+    e: SMBApiException,
+    path: String,
+    server: Server,
+    writing: Boolean,
+): FileSystemException =
+    when (e.status.name) {
+        in LOGIN_REFUSED -> FileSystemException.AuthFailed(server.host, e)
+        "STATUS_BAD_NETWORK_NAME" -> FileSystemException.ShareMissing(server.share)
+        "STATUS_ACCESS_DENIED",
+        "STATUS_CANNOT_DELETE" -> FileSystemException.AccessDenied(path)
+        in NOT_FOUND -> FileSystemException.NotFound(path)
+        DELETE_PENDING ->
+            if (writing) FileSystemException.Unwritable(path, smbWhyOf(e.status.name), e)
+            else FileSystemException.NotFound(path)
+        // The server ended the session or the share: connect again.
+        in SESSION_GONE -> FileSystemException.Unreachable(server.host, e)
+        else ->
+            if (writing) FileSystemException.Unwritable(path, smbWhyOf(e.status.name), e)
+            else FileSystemException.Unreadable(path, e)
+    }
+
+private val LOGIN_REFUSED =
+    setOf(
+        "STATUS_LOGON_FAILURE",
+        "STATUS_WRONG_PASSWORD",
+        "STATUS_ACCOUNT_DISABLED",
+        "STATUS_ACCOUNT_RESTRICTION",
+        "STATUS_ACCOUNT_LOCKED_OUT",
+        "STATUS_ACCOUNT_EXPIRED",
+        "STATUS_PASSWORD_EXPIRED",
+        "STATUS_PASSWORD_MUST_CHANGE",
+    )
+
+private val NOT_FOUND =
+    setOf("STATUS_OBJECT_NAME_NOT_FOUND", "STATUS_OBJECT_PATH_NOT_FOUND", "STATUS_NOT_A_DIRECTORY")
+
+/** What the server says of a file another has deleted, but still has open. */
+private const val DELETE_PENDING = "STATUS_DELETE_PENDING"
 
 /** Why a server said no to a change, as SMB's status [name] says. */
 private fun smbWhyOf(name: String): FileSystemException.Unwritable.Why =

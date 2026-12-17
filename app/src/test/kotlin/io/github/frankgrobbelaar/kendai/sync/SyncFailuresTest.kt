@@ -8,6 +8,7 @@ import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.FileSystemException.Unwritable
+import io.github.frankgrobbelaar.kendai.files.Sink
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -166,6 +167,34 @@ class SyncFailuresTest {
         assertEquals(emptyList<String>(), server.asked)
         assertEquals(1, synced.filesThere().count { it.startsWith(MOBY) })
         assertEquals(emptyList<String>(), tablet.highlights())
+    }
+
+    @Test
+    fun `a change the server says no to is said as why, when it says why`() = runTest {
+        var why = Unwritable.Why.Other
+        val files =
+            object : FileSystem by server {
+                override suspend fun create(path: String): Sink = throw Unwritable(path, why)
+            }
+        val phone = device("phone", files)
+        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+
+        val said =
+            Unwritable.Why.entries.associateWith {
+                why = it
+                phone.syncs()
+                phone.sync.state.first().problem
+            }
+
+        val expected =
+            mapOf(
+                Unwritable.Why.NameTaken to SyncProblem.Unexpected,
+                Unwritable.Why.NoSpace to SyncProblem.Full,
+                Unwritable.Why.ReadOnly to SyncProblem.ReadOnly,
+                // A file in use, as one another is deleting is: that's not the folder read-only.
+                Unwritable.Why.Other to SyncProblem.Unexpected,
+            )
+        assertEquals(expected, said)
     }
 
     @Test

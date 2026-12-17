@@ -8,6 +8,7 @@ import com.hierynomus.smbj.common.SMBRuntimeException
 import com.hierynomus.smbj.session.SMB2GuestSigningRequiredException
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.IOException
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -48,6 +49,34 @@ class SmbFailuresTest {
     /** What a read of a file fails with when smbj fails with [e]. */
     private fun readFailingWith(e: Exception): IOException =
         assertThrows(IOException::class.java) { smbIo { throw e } }
+
+    @Test
+    fun `a file another is deleting is gone to a read, but to a change it's in use`() {
+        val pending =
+            SMBApiException(
+                NtStatus.STATUS_DELETE_PENDING.value,
+                SMB2MessageCommandCode.SMB2_CREATE,
+                null,
+            )
+        val missing =
+            SMBApiException(
+                NtStatus.STATUS_OBJECT_PATH_NOT_FOUND.value,
+                SMB2MessageCommandCode.SMB2_CREATE,
+                null,
+            )
+        val path = "/Books/kendai/a.json"
+
+        assertTrue(
+            smbRefusalOf(pending, path, nas, writing = false) is FileSystemException.NotFound
+        )
+        val changing = smbRefusalOf(pending, path, nas, writing = true)
+        assertEquals(
+            FileSystemException.Unwritable.Why.Other,
+            (changing as FileSystemException.Unwritable).why,
+        )
+        // While what isn't there at all is gone to either.
+        assertTrue(smbRefusalOf(missing, path, nas, writing = true) is FileSystemException.NotFound)
+    }
 
     @Test
     fun `a server that signs every connection turns a guest away, and a login let in as one`() {
