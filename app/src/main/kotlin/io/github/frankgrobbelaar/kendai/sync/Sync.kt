@@ -55,8 +55,17 @@ sealed interface SyncProblem {
     /** Files a newer kendai wrote, which this one leaves alone. */
     data class Newer(val files: Int) : SyncProblem
 
-    /** Files in the kendai folder that aren't sync files kendai can read, left alone. */
+    /**
+     * Files in the kendai folder left alone: not sync files kendai can read, or ones the server
+     * wouldn't let kendai read, or replace once what they held was in another.
+     */
     data class Unreadable(val files: Int) : SyncProblem
+
+    /**
+     * Files dated more than a day ahead of this device's clock, taken as changed a day from now: a
+     * clock on one of the user's devices is wrong.
+     */
+    data class Ahead(val files: Int) : SyncProblem
 
     /** Something kendai didn't expect, as a bug would make. */
     data object Unexpected : SyncProblem
@@ -142,7 +151,8 @@ class Sync(
         syncing.value = true
         try {
             val me = settings.device()
-            val run = SyncRun(files, folder, LocalData(database, me), database.syncFiles(), me)
+            val local = LocalData(database, me)
+            val run = SyncRun(files, folder, local, database.syncFiles(), me, now = clock())
             val report = withContext(io) { run.run() }
             settings.synced(folder, clock())
             problem.value = report.problem
@@ -158,7 +168,9 @@ class Sync(
             currentCoroutineContext().ensureActive()
             Log.e(TAG, "Something cut a sync short", expected)
             problem.value = SyncProblem.Unexpected
-        } catch (expected: Exception) {
+        } catch (expected: Throwable) {
+            // Whatever else went wrong, running out of memory too, ends this sync alone: the next
+            // one asked for still runs.
             Log.e(TAG, "Couldn't sync", expected)
             problem.value = SyncProblem.Unexpected
         } finally {
@@ -177,6 +189,7 @@ private val SyncReport.problem: SyncProblem?
         when {
             newer > 0 -> SyncProblem.Newer(newer)
             unreadable > 0 -> SyncProblem.Unreadable(unreadable)
+            ahead > 0 -> SyncProblem.Ahead(ahead)
             else -> null
         }
 

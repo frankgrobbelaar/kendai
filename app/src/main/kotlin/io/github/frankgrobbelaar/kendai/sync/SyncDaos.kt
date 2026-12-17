@@ -103,8 +103,6 @@ abstract class SyncedBooksDao {
     @Query("DELETE FROM removals WHERE fingerprint = :book AND $OF_BOOKS")
     abstract suspend fun forgetRemovals(book: String)
 
-    @Upsert abstract suspend fun put(place: PlaceEntity)
-
     @Upsert abstract suspend fun putDevicePlaces(places: List<DevicePlaceEntity>)
 
     @Upsert abstract suspend fun putBookmarks(bookmarks: List<BookmarkEntity>)

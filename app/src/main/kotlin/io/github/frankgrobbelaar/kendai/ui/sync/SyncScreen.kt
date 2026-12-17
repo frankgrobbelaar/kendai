@@ -487,6 +487,8 @@ private fun problemText(problem: SyncProblem, folder: SyncFolder): String {
             pluralStringResource(R.plurals.sync_newer, problem.files, problem.files)
         is SyncProblem.Unreadable ->
             pluralStringResource(R.plurals.sync_unreadable, problem.files, problem.files)
+        is SyncProblem.Ahead ->
+            pluralStringResource(R.plurals.sync_ahead, problem.files, problem.files)
         SyncProblem.Unexpected -> stringResource(R.string.sync_unexpected)
     }
 }

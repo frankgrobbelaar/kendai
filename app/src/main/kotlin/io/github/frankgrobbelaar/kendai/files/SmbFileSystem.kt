@@ -388,6 +388,8 @@ class SmbFileSystem(
                 "STATUS_OBJECT_NAME_NOT_FOUND",
                 "STATUS_OBJECT_PATH_NOT_FOUND",
                 "STATUS_NOT_A_DIRECTORY",
+                // Deleted by another, which still has it open: as good as gone.
+                "STATUS_DELETE_PENDING",
             )
 
         /** smbj wants share-relative paths with backslashes. */

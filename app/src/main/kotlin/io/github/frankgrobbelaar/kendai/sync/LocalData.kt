@@ -122,15 +122,17 @@ internal class LocalData(private val database: LibraryDatabase, private val me: 
         if (kept != here) put(kept)
     }
 
-    /** Puts what [file] says of its book in place of what the rows held of it. */
+    /**
+     * Puts what [file] says of its book in place of what the rows held of it, but for where this
+     * device left it, which only this device changes: it stays, unless the book's reading data was
+     * cleared since.
+     */
     private suspend fun put(file: BookFile) {
         val book = file.book
         val cover = books.edits(listOf(book)).singleOrNull()?.cover
         forget(book)
         val (own, others) = file.places.partition { it.device == me }
-        own.singleOrNull()?.let {
-            books.put(PlaceEntity(book, it.locator, it.progression, savedAt = it.at))
-        }
+        if (own.isEmpty()) books.forgetPlace(book)
         books.putDevicePlaces(
             others.map { DevicePlaceEntity(book, it.device, it.locator, it.progression, it.at) }
         )
@@ -160,9 +162,8 @@ internal class LocalData(private val database: LibraryDatabase, private val me: 
         books.putRemovals(removalsIn(file))
     }
 
-    /** Forgets everything sync keeps of the book with fingerprint [book]. */
+    /** Forgets everything sync keeps of the book with fingerprint [book], but its place here. */
     private suspend fun forget(book: String) {
-        books.forgetPlace(book)
         books.forgetDevicePlaces(book)
         books.forgetBookmarks(book)
         books.forgetHighlights(book)
@@ -276,19 +277,19 @@ internal class LocalData(private val database: LibraryDatabase, private val me: 
     private fun HiddenBookEntity.synced() = SyncedFlag(changedAt, device.said())
 
     /** The details edited, or null if only the cover is, which stays on this device. */
-    private fun EditEntity.synced(): SyncedEdits? =
+    private fun EditEntity.synced(): SyncedEdits? = shared?.let {
         SyncedEdits(
-                at = changedAt,
-                device = device.said(),
-                title = title,
-                author = author,
-                series = series,
-                seriesNumber = seriesNumber,
-                language = language,
-                kind = kind,
-                description = description,
-            )
-            .takeUnless { copy(cover = null).none }
+            at = changedAt,
+            device = device.said(),
+            title = it.title,
+            author = it.author,
+            series = it.series,
+            seriesNumber = it.seriesNumber,
+            language = it.language,
+            kind = it.kind,
+            description = it.description,
+        )
+    }
 
     private fun editOf(book: String, edits: SyncedEdits?, cover: String?) =
         EditEntity(

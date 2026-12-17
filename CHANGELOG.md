@@ -24,7 +24,8 @@ one of your servers.
   another device made too.
 - Kendai syncs as it starts, when you pull down the library and on Sync now, quietly, without a
   notification. Settings › Sync says when it last synced, or what went wrong, such as the server
-  not answering or files from a newer kendai, which are left alone.
+  not answering, files from a newer kendai, which are left alone, or files dated more than a day
+  ahead, as a device whose clock is wrong dates them.
 - More › Stop syncing stops it: what's on the device stays, and so does what's in the folder.
 - Sync files hold only reading data, never anything about your servers or their logins.
 

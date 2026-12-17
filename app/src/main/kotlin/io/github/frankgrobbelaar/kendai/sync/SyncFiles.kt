@@ -6,11 +6,7 @@ import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import java.security.MessageDigest
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The version of the sync files this kendai writes, and the newest it reads. A change an older
@@ -180,22 +176,24 @@ private val json = Json { ignoreUnknownKeys = true }
 internal fun <T> bytesOf(serializer: KSerializer<T>, file: T): ByteArray =
     json.encodeToString(serializer, file).toByteArray()
 
-/** What [bytes] say, as a sync file of this kendai's version or an older one. */
-internal fun <T> readOf(serializer: KSerializer<T>, bytes: ByteArray): Read<T> =
-    try {
-        val tree = json.parseToJsonElement(bytes.decodeToString()).jsonObject
-        val version = tree["version"]?.jsonPrimitive?.intOrNull
-        when {
-            version == null -> Read.Broken
-            version > SYNC_VERSION -> Read.Newer
-            else -> Read.Fine(json.decodeFromJsonElement(serializer, tree))
-        }
-    } catch (_: SerializationException) {
-        Read.Broken
+/**
+ * What [bytes] say, as a sync file of this kendai's version or an older one. They're read straight
+ * into what they hold, its version first, never into a tree of all of it, which takes far more.
+ */
+internal fun <T> readOf(serializer: KSerializer<T>, bytes: ByteArray): Read<T> {
+    val text = bytes.decodeToString()
+    return try {
+        val version = json.decodeFromString(Versioned.serializer(), text).version
+        if (version > SYNC_VERSION) Read.Newer
+        else Read.Fine(json.decodeFromString(serializer, text))
     } catch (_: IllegalArgumentException) {
-        // What saying a JSON that isn't an object is one throws.
+        // What JSON that isn't a sync file throws, a SerializationException among them.
         Read.Broken
     }
+}
+
+/** A sync file's version alone, read past everything else in it. */
+@Serializable private data class Versioned(val version: Int)
 
 /** What a sync file's name says of it: whose it is, by its [key], and what it holds, by [hash]. */
 internal data class SyncName(val key: String, val hash: String)

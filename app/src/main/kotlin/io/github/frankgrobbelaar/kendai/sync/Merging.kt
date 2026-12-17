@@ -87,3 +87,31 @@ private fun loopIn(groups: Map<String, SyncedGroup>): List<SyncedGroup>? {
     }
     return null
 }
+
+/**
+ * This file with nothing in it changed later than [latest]: what's dated later, as a clock far
+ * ahead dates it, or a file made to win forever, is taken as changed then, so it can't stay newest
+ * for long, and nothing made after it on this device is lost to it.
+ */
+internal fun BookFile.notAfter(latest: Long): BookFile =
+    copy(
+        places = places.map { it.notAfter(latest) { at -> copy(at = at) } },
+        bookmarks = bookmarks.map { it.notAfter(latest) { at -> copy(at = at) } },
+        highlights = highlights.map { it.notAfter(latest) { at -> copy(at = at) } },
+        status = status?.notAfter(latest) { at -> copy(at = at) },
+        favourite = favourite?.notAfter(latest) { at -> copy(at = at) },
+        hidden = hidden?.notAfter(latest) { at -> copy(at = at) },
+        edits = edits?.notAfter(latest) { at -> copy(at = at) },
+        cleared = cleared?.notAfter(latest) { at -> copy(at = at) },
+    )
+
+/** This file with nothing in it changed later than [latest], as [BookFile.notAfter] has it. */
+internal fun GroupsFile.notAfter(latest: Long): GroupsFile =
+    copy(
+        groups = groups.map { it.notAfter(latest) { at -> copy(at = at) } },
+        members = members.map { it.notAfter(latest) { at -> copy(at = at) } },
+    )
+
+/** This, or if it changed later than [latest], what [changedAt] makes of it changed then. */
+private inline fun <T : Stamped> T.notAfter(latest: Long, changedAt: T.(Long) -> T): T =
+    if (at > latest) changedAt(latest) else this

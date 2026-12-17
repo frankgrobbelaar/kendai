@@ -1376,9 +1376,13 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   group, by its id, with its name, the group it's in and whether it's pinned, and each book in a
   group. What's been taken away stays, marked `removed`, so it's taken away everywhere. They hold
   reading data, never anything of the servers or their logins. What's as it starts out isn't
-  written, and what this kendai doesn't know is ignored, so a later one can add to them; a change
-  this one would read wrong comes with a new version, whose files it leaves alone, saying so, as it
-  does a file it can't read or one over 64 MB. Neither stops the rest.
+  written, and what this kendai doesn't know is ignored, so a later one can add to them, though
+  this one drops what it didn't know when it writes a file afresh; a change this one would read
+  wrong comes with a new version, whose files it leaves alone, saying so, as it does a file it
+  can't read or one over 4 MB. A file is read straight into what it holds, never into a tree of all
+  of it, and 4 MB is many times a book's with thousands of highlights. A file the server won't let
+  kendai read, or take away once what it held is in another, is left too, and said. None of them
+  stops the rest.
 - **Merging:** thing by thing, the newest change wins, wherever it was made: each device's place,
   each bookmark, highlight, group and book in a group by its id, and a book's status, star, hiding
   and edits each as one. A tie goes to the higher device id, then to the one whose `toString()`,
@@ -1391,8 +1395,12 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   its reading data was cleared, a millisecond after if this device's clock is behind them
   (`stampAfter`, in `Stamps.kt`): a clock set back, or one behind another device's, never loses a
   change made since. Clearing reading data is stamped after all it clears, and deleting a group
-  after it and its books last changed. Clocks a little apart only change which of two changes made
-  moments apart wins.
+  after it and its books last changed. A change dated more than a day ahead of this device's
+  clock, as a clock far ahead or a file made to win dates it, is taken as made a day from now,
+  and Settings › Sync says files are dated ahead (`SyncProblem.Ahead`): until that clock is put
+  right, what it changes beats what the others change for up to a day, and its files are written
+  afresh each sync. Where this device left a book is its own: what a file says of it never counts.
+  Clocks a little apart only change which of two changes made moments apart wins.
 - **A sync** (`SyncRun`) lists the kendai folder, then takes the groups, and the books 200 at a
   time. When a book's only file there is the one the last sync kept, and the book's data here is
   as it was then, there's nothing to do (`sync_files` keeps, for each, that file and a hash of what
@@ -1414,12 +1422,14 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   one sync at a time, one asked for meanwhile following it, once (`Sync.syncSoon`, as
   `Library.lookSoon`). Changes made offline keep when they were made, so they wait for the next
   sync. Choosing another folder, or Stop syncing, cancels the sync running; stopping leaves what's
-  on the device, and the folder's files, as they are.
+  on the device, and the folder's files, as they are. Whatever a sync trips over, running out of
+  memory too, ends that sync alone: the next one asked for still runs.
 - **Not a job:** a sync is small and quick, and never something to wait on, so it runs quietly in
   the app's scope rather than queueing behind a long Clean up, or showing a notification for every
   pull of the library. Settings › Sync says how the last one went: when it finished, or what went
   wrong, in words (`SyncProblem`): a server that didn't answer, a folder gone, locked or read-only,
-  a full server, a login turned away, or files a newer kendai wrote or that couldn't be read.
+  a full server, a login turned away, or files a newer kendai wrote, that couldn't be read or
+  replaced, or that are dated ahead.
 - **Choosing the folder** (`SyncFolderViewModel`) lists one server's folders a level at a time,
   from where kendai starts on it, as Move or copy does, saying when kendai syncs through the folder
   open already, from another device.

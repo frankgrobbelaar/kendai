@@ -3,9 +3,14 @@ package io.github.frankgrobbelaar.kendai.sync
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.books.OpenBooks
+import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.FileSystemException.Unwritable
 import io.github.frankgrobbelaar.kendai.files.SftpFileSystem
+import io.github.frankgrobbelaar.kendai.files.Sink
+import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.files.hostKeyOf
 import io.github.frankgrobbelaar.kendai.library.BookEntity
 import io.github.frankgrobbelaar.kendai.library.BookFormat.Epub
@@ -30,10 +35,13 @@ import java.io.File
 import java.nio.file.Files
 import java.security.KeyPairGenerator
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.KSerializer
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory
 import org.apache.sshd.common.keyprovider.KeyPairProvider
 import org.apache.sshd.server.SshServer
@@ -41,6 +49,7 @@ import org.apache.sshd.server.auth.password.PasswordAuthenticator
 import org.apache.sshd.sftp.server.SftpSubsystemFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -505,6 +514,19 @@ class SyncTest {
     private fun bookFile(vararg bookmarks: SyncedBookmark) =
         BookFile(SYNC_VERSION, MOBY, bookmarks = bookmarks.sortedBy { it.id })
 
+    /** Puts [file] in the kendai folder as the file of [key], as another device would. */
+    private fun <T> put(key: String, serializer: KSerializer<T>, file: T): String {
+        val bytes = bytesOf(serializer, file)
+        return "$FOLDER/kendai/${syncNameOf(key, bytes)}".also { server.put(it, bytes) }
+    }
+
+    /** What the one file of [key] in the kendai folder holds. */
+    private fun bookThere(key: String = MOBY): BookFile {
+        val name = filesThere().single { it.startsWith(key) }
+        val read = readOf(BookFile.serializer(), server.bytesOf("$FOLDER/kendai/$name")!!)
+        return (read as Read.Fine).file
+    }
+
     @Test
     fun `a book read only on another device opens where it was left, and shows it, until it's read here`() =
         runTest {
@@ -555,6 +577,230 @@ class SyncTest {
                 assertNull(device.readingData.tallies.first()[MOBY])
             }
         }
+
+    @Test
+    fun `a clock set back, or one behind, still lets what's changed since win`() = runTest {
+        val phone = device("phone")
+        val tablet = device("tablet")
+        phone.now = 5_000L
+        phone.places.keep(MOBY, at(0.2))
+        phone.states.hide(listOf(TYPEE))
+        phone.syncs()
+        tablet.syncs()
+
+        // The phone's clock is set back, and the tablet's was behind all along.
+        phone.now = 1_000L
+        phone.places.keep(MOBY, at(0.4))
+        tablet.states.unhide(TYPEE)
+        phone.syncs()
+        tablet.syncs()
+        phone.syncs()
+
+        assertEquals(mapOf("phone" to 0.4), tablet.othersPlaces())
+        assertFalse(phone.hidden(TYPEE))
+        assertFalse(tablet.hidden(TYPEE))
+    }
+
+    @Test
+    fun `what's dated far ahead is taken as changed a day from now, and said`() = runTest {
+        val phone = device("phone")
+        val forever = SyncedStatus(Long.MAX_VALUE, "laptop", status = ReadingStatus.Finished)
+        put(MOBY, BookFile.serializer(), BookFile(SYNC_VERSION, MOBY, status = forever))
+        val loop =
+            listOf(
+                SyncedGroup("a", Long.MAX_VALUE, "laptop", name = "A", parent = "b"),
+                SyncedGroup("b", Long.MAX_VALUE, "laptop", name = "B", parent = "a"),
+            )
+        put(GROUPS, GroupsFile.serializer(), GroupsFile(SYNC_VERSION, groups = loop))
+
+        phone.syncs()
+
+        assertEquals(SyncProblem.Ahead(2), phone.sync.state.first().problem)
+        val day = 24L * 60 * 60 * 1000
+        assertEquals(
+            1_000L + day,
+            phone.database.syncedBooks().statuses(listOf(MOBY)).single().setAt,
+        )
+        // A loop of groups so dated still leaves none.
+        assertNull(phone.groupOf("B").parent)
+        assertEquals("b", phone.groupOf("A").parent)
+
+        phone.states.mark(listOf(MOBY), ReadingStatus.Reading)
+        phone.syncs()
+
+        // Marked again here, after it, it's newer.
+        assertEquals(ReadingStatus.Reading, phone.status(MOBY))
+        assertEquals(ReadingStatus.Reading, bookThere().status?.status)
+        assertNull(phone.sync.state.first().problem)
+    }
+
+    @Test
+    fun `where this device left a book stays its own, whatever a file says of it`() = runTest {
+        val phone = device("phone")
+        phone.places.keep(MOBY, at(0.2))
+        val later = SyncedPlace("phone", 2_000L, "{}", 0.9)
+        put(MOBY, BookFile.serializer(), BookFile(SYNC_VERSION, MOBY, places = listOf(later)))
+
+        phone.syncs()
+
+        assertEquals(0.2, phone.database.places().place(MOBY)?.progression)
+        assertEquals(listOf(0.2), bookThere().places.map { it.progression })
+    }
+
+    @Test
+    fun `a cover changed alone doesn't make older details beat newer ones`() = runTest {
+        val phone = device("phone")
+        val tablet = device("tablet")
+        phone.edits.save(listOf(EditEntity(MOBY, title = "Moby Dick")))
+        phone.syncs()
+        tablet.syncs()
+
+        tablet.now = 2_000L
+        tablet.edits.save(listOf(EditEntity(MOBY, title = "Moby-Dick")))
+        tablet.syncs()
+        phone.now = 3_000L
+        phone.edits.save(listOf(EditEntity(MOBY, title = "Moby Dick", cover = "moby-3000")))
+        phone.syncs()
+
+        assertEquals("Moby-Dick", phone.edit(MOBY)?.title)
+        assertEquals("moby-3000", phone.edit(MOBY)?.cover)
+    }
+
+    @Test
+    fun `files too big, or the server won't let go, are left alone, and the rest sync`() = runTest {
+        val big = "$FOLDER/kendai/$TYPEE.0123456789abcdef.json"
+        server.put(big, ByteArray(5 * 1024 * 1024) { ' '.code.toByte() })
+        val omoo = BookFile(SYNC_VERSION, OMOO, favourite = SyncedFlag(1, "laptop"))
+        val locked = put(OMOO, BookFile.serializer(), omoo)
+        server.unreadable[locked] = FileSystemException.AccessDenied(locked)
+        val stuck = put(MOBY, BookFile.serializer(), bookFile(SyncedBookmark("one", 1, "laptop")))
+        val files =
+            object : FileSystem by server {
+                override suspend fun delete(path: String) {
+                    if (path == stuck) {
+                        throw FileSystemException.Unwritable(path, Unwritable.Why.Other)
+                    }
+                    server.delete(path)
+                }
+            }
+        val phone = device("phone", files)
+        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+
+        phone.syncs()
+
+        assertEquals(SyncProblem.Unreadable(3), phone.sync.state.first().problem)
+        assertTrue(server.paths.containsAll(listOf(big, locked, stuck)))
+        // The book's file the server let go of was replaced.
+        assertEquals(2, filesThere().count { it.startsWith(MOBY) })
+        assertEquals(2, phone.bookmarks().size)
+    }
+
+    @Test
+    fun `a sync that fails, out of memory even, leaves the next to run`() = runTest {
+        var failing = true
+        val files =
+            object : FileSystem by server {
+                override suspend fun list(path: String): List<Entry> {
+                    if (failing) {
+                        failing = false
+                        throw OutOfMemoryError("A file too big to hold")
+                    }
+                    return server.list(path)
+                }
+            }
+        val phone = device("phone", files)
+        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+
+        phone.syncs()
+
+        assertEquals(SyncProblem.Unexpected, phone.sync.state.first().problem)
+
+        phone.syncs()
+
+        assertNull(phone.sync.state.first().problem)
+        assertEquals(1, filesThere().size)
+    }
+
+    @Test
+    fun `syncs asked for while one runs are all answered by one more`() = runTest {
+        val phone = device("phone")
+        phone.syncs()
+        val kendai = "$FOLDER/kendai"
+        val before = server.listed.count { it == kendai }
+
+        val first = phone.sync.syncSoon()
+        phone.sync.state.first { it.syncing }
+        val more = List(3) { phone.sync.syncSoon() }
+        (listOf(first) + more).awaitAll()
+
+        assertEquals(before + 2, server.listed.count { it == kendai })
+    }
+
+    @Test
+    fun `two syncs at once, each part-way through the other, still end in step`() = runTest {
+        val waiting = CompletableDeferred<Unit>()
+        val writing = CompletableDeferred<Unit>()
+        val phoneFiles =
+            object : FileSystem by server {
+                override suspend fun create(path: String): Sink {
+                    if (!waiting.isCompleted) {
+                        waiting.complete(Unit)
+                        writing.await()
+                    }
+                    return server.create(path)
+                }
+            }
+        val phone = device("phone", phoneFiles)
+        val tablet = device("tablet")
+        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+        tablet.marks.bookmark(MOBY, at(0.2), "Some years ago")
+        tablet.states.favour(listOf(MOBY), favourite = true)
+
+        // The phone reads the folder, then waits to write while the tablet syncs whole.
+        phone.sync.syncThrough(FOLDER)
+        waiting.await()
+        tablet.syncs()
+        writing.complete(Unit)
+        phone.sync.syncSoon().await()
+        tablet.syncs()
+
+        for (device in listOf(phone, tablet)) {
+            assertEquals(listOf("Call me Ishmael.", "Some years ago"), device.bookmarks())
+            assertTrue(device.favourite(MOBY))
+        }
+        assertEquals(1, filesThere().count { it.startsWith(MOBY) })
+    }
+
+    @Test
+    fun `a change made while a sync runs stays, and goes with the next`() = runTest {
+        val tablet = device("tablet")
+        tablet.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+        tablet.syncs()
+        lateinit var phone: Device
+        var changing = true
+        val phoneFiles =
+            object : FileSystem by server {
+                override suspend fun open(path: String): Source {
+                    if (changing) {
+                        changing = false
+                        phone.marks.bookmark(MOBY, at(0.2), "Some years ago")
+                    }
+                    return server.open(path)
+                }
+            }
+        phone = device("phone", phoneFiles)
+
+        phone.syncs()
+        tablet.syncs()
+
+        assertEquals(listOf("Call me Ishmael.", "Some years ago"), phone.bookmarks())
+        assertEquals(listOf("Call me Ishmael."), tablet.bookmarks())
+
+        phone.syncs()
+        tablet.syncs()
+
+        assertEquals(listOf("Call me Ishmael.", "Some years ago"), tablet.bookmarks())
+    }
 
     @Test
     fun `two devices keep in step through a real SFTP server`() = runTest {
