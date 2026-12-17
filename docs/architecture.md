@@ -1014,13 +1014,16 @@ second `FetchedBooks`), until the user frees its room.
   text either side, emptied (`FORGOTTEN`). All that says a book's been read comes from its place
   and its mark, so it's new everywhere at once: out of Continue reading, without progress on its
   cover, and new to the search's status filter. Groups, favourites, hidden books, edits and layouts
-  stay. Export (`ExportDialog`) reads the highlights as they're kept, each book's in reading order,
-  those on one page of a PDF or a comic, which all start as far through the book, by where on the
-  page they start, and the books in the view's order, and writes them as plain text, a part for
-  each book, as the reader's Export writes one (`exportText`): where each is, by its page in a PDF
-  or a comic, or how far through the book, as the library doesn't open books to name their
-  chapters, then its words and note. Save writes it through Android's file picker, as the reader's
-  does (`saveText`), and Share sends it as the reader's does (`shareText`).
+  stay. Export (`ExportDialog`) reads the highlights once, as it opens, as they're kept, each
+  book's in reading order, those on one page of a PDF or a comic, which all start as far through
+  the book, by where on the page they start, and the books in the view's order: so what it says is
+  what it writes, naming the books it leaves out, those without highlights and those whose
+  highlights can't be read back. Until they're read, the library's counts stand in. It writes them
+  as plain text, off the main thread, a part for each book, as the reader's Export writes one
+  (`exportText`): where each is, by its page in a PDF or a comic, or how far through the book, as
+  the library doesn't open books to name their chapters, then its words and note. Save writes it
+  through Android's file picker, as the reader's does (`saveText`), and Share sends it as the
+  reader's does (`shareText`).
 - **Handing books to other apps** (`OtherApps.kt`): Share and Open with hand over a file of each
   book (`handedOf`): the first on the device, else one on a server, whose copy kept offline or
   fetched before is taken if there's one, or else it's fetched, a book at a time, by

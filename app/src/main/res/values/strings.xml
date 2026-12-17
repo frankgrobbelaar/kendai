@@ -1127,6 +1127,8 @@
     </plurals>
     <string name="export_left_out_one">%s has no highlights, so it\'s left out.</string>
     <string name="export_left_out">%s have no highlights, so they\'re left out.</string>
+    <string name="export_unreadable_one">Kendai can\'t read the highlights of %s, so it\'s left out.</string>
+    <string name="export_unreadable">Kendai can\'t read the highlights of %s, so they\'re left out.</string>
     <!-- Where a highlight is in a book without pages: "12% through". -->
     <string name="export_through">%d%% through</string>
 

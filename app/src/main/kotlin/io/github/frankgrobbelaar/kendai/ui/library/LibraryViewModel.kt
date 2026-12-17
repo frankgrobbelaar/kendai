@@ -327,13 +327,8 @@ internal fun chosenReadingOf(
     )
 }
 
-/** A book's highlights as Export writes them, under its [title] and [author]. */
-@Immutable
-data class ExportedBook(
-    val title: String,
-    val author: String,
-    val highlights: List<ExportedHighlight>,
-)
+/** The [book]'s highlights as Export writes them, under its title and author. */
+@Immutable data class ExportedBook(val book: BookItem, val highlights: List<ExportedHighlight>)
 
 /**
  * The [statuses] the books chosen have, and whether some are [favourites] and some [others], so the
@@ -1327,14 +1322,15 @@ class LibraryViewModel(
         }
 
         /**
-         * The highlights of the books chosen that have any, each book's in reading order, the books
-         * in the view's order: read as they're kept, not as the screen last counted them.
+         * The highlights of the books chosen that have any that can be read back, each book's in
+         * reading order, the books in the view's order: read as they're kept, not as the screen
+         * last counted them.
          */
         suspend fun exported(): List<ExportedBook> {
             val books = state.value.chosen.distinctBy { it.fingerprint }
             val highlights = readingData.highlights(books.map { it.fingerprint })
             return books.mapNotNull { book ->
-                highlights[book.fingerprint]?.let { ExportedBook(book.title, book.author, it) }
+                highlights[book.fingerprint]?.let { ExportedBook(book, it) }
             }
         }
     }

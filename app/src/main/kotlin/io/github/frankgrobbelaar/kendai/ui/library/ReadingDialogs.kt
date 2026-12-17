@@ -4,11 +4,15 @@ import android.content.res.Resources
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -16,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.places.ExportedHighlight
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
@@ -27,7 +32,9 @@ import io.github.frankgrobbelaar.kendai.ui.reader.TEXT
 import io.github.frankgrobbelaar.kendai.ui.reader.saveText
 import io.github.frankgrobbelaar.kendai.ui.reader.shareText
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The question asked once about what reading has left of the books chosen. */
 enum class ReadingQuestion {
@@ -142,8 +149,10 @@ private fun lostOf(reading: ChosenReading): String {
 
 /**
  * Export highlights and notes, for the [books] chosen: how many highlights go into the text file,
- * from the books [reading] says have any, and which books are left out with none; then it's saved
- * where the user chooses, or shared, as [changes] has the highlights, and closes ([onClose]).
+ * and which books are left out with none; then it's saved where the user chooses, or shared, and
+ * closes ([onClose]). The highlights are read once, as it opens, as [changes] has them, so what it
+ * says is what's written: a book whose highlights can't be read back is left out too. Until they're
+ * in, what [reading] counted stands in, with nothing yet to save or share.
  */
 @Composable
 private fun ExportDialog(
@@ -152,7 +161,9 @@ private fun ExportDialog(
     changes: ReadingChanges,
     onClose: () -> Unit,
 ) {
-    val exported = reading.exported
+    val read = readOnce(changes)
+    val written = read.orEmpty()
+    val exported = read?.map { it.book } ?: reading.exported
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -169,9 +180,7 @@ private fun ExportDialog(
                 scope.launch {
                     busy = true
                     val saved =
-                        saveText(context.contentResolver, file) {
-                            exportText(resources, changes.exported())
-                        }
+                        saveText(context.contentResolver, file) { textOf(resources, written) }
                     busy = false
                     val said =
                         if (saved) R.string.reader_export_saved else R.string.reader_export_failed
@@ -187,13 +196,12 @@ private fun ExportDialog(
             LinkButton(text = stringResource(R.string.cancel), onClick = onClose)
             RuleButton(
                 text = stringResource(R.string.action_share),
-                enabled = !busy && exported.isNotEmpty(),
+                enabled = !busy && written.isNotEmpty(),
                 onClick = {
                     scope.launch {
                         busy = true
-                        val text = exportText(resources, changes.exported())
                         val subject = resources.getString(R.string.reader_export_subject, from)
-                        shareText(context, text, subject)
+                        shareText(context, textOf(resources, written), subject)
                         busy = false
                         done()
                     }
@@ -201,46 +209,72 @@ private fun ExportDialog(
             )
             InkButton(
                 text = stringResource(R.string.save),
-                enabled = !busy && exported.isNotEmpty(),
+                enabled = !busy && written.isNotEmpty(),
                 onClick = { saveTo.launch(resources.getString(R.string.reader_export_file, from)) },
             )
         },
     ) {
         if (exported.isNotEmpty()) {
             Text(
-                text = stringResource(R.string.export_body, highlightsOf(reading), from),
+                text = stringResource(R.string.export_body, highlightsOf(reading, read), from),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        LeftOut(books, exported)
+        LeftOut(books, counted = reading.exported, exported = exported)
     }
 }
 
-/** "12 highlights (4 with notes)": the highlights Export writes, as [reading] counts them. */
+/** The highlights [changes] has for Export, read once, as it opens: null until they're in. */
 @Composable
-private fun highlightsOf(reading: ChosenReading): String {
-    val highlights =
-        pluralStringResource(R.plurals.export_highlights, reading.highlights, reading.highlights)
-    return if (reading.notes == 0) highlights
-    else pluralStringResource(R.plurals.export_notes, reading.notes, highlights, reading.notes)
+private fun readOnce(changes: ReadingChanges): List<ExportedBook>? =
+    produceState<List<ExportedBook>?>(initialValue = null) { value = changes.exported() }.value
+
+/**
+ * "12 highlights (4 with notes)": the highlights Export writes, those [read], once they are, or
+ * else as [reading] counted them.
+ */
+@Composable
+private fun highlightsOf(reading: ChosenReading, read: List<ExportedBook>?): String {
+    val count = read?.sumOf { it.highlights.size } ?: reading.highlights
+    val notes =
+        read?.sumOf { book -> book.highlights.count { it.note.isNotBlank() } } ?: reading.notes
+    val highlights = pluralStringResource(R.plurals.export_highlights, count, count)
+    return if (notes == 0) highlights
+    else pluralStringResource(R.plurals.export_notes, notes, highlights, notes)
+}
+
+/** The [books]' highlights as [exportText] writes them, made off the main thread. */
+private suspend fun textOf(resources: Resources, books: List<ExportedBook>): String =
+    withContext(Dispatchers.Default) { exportText(resources, books) }
+
+/**
+ * Which of the [books] chosen Export leaves out, if any aren't [exported]: those with no
+ * highlights, and those [counted] with some, none of which can be read back.
+ */
+@Composable
+private fun LeftOut(books: List<BookItem>, counted: List<BookItem>, exported: List<BookItem>) {
+    val (unreadable, none) =
+        remember(books, counted, exported) {
+            val with = exported.mapTo(HashSet()) { it.fingerprint }
+            val some = counted.mapTo(HashSet()) { it.fingerprint }
+            books.filterNot { it.fingerprint in with }.partition { it.fingerprint in some }
+        }
+    if (none.isEmpty() && unreadable.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LeftOutLine(none, R.string.export_left_out_one, R.string.export_left_out)
+        LeftOutLine(unreadable, R.string.export_unreadable_one, R.string.export_unreadable)
+    }
 }
 
 /**
- * Which of the [books] chosen Export leaves out, having no highlights, if any aren't [exported].
+ * That the [books] are left out, in [one]'s words for one book or [several]'s, if there are any.
  */
 @Composable
-private fun LeftOut(books: List<BookItem>, exported: List<BookItem>) {
-    val left =
-        remember(books, exported) {
-            val with = exported.mapTo(HashSet()) { it.fingerprint }
-            books.filterNot { it.fingerprint in with }
-        }
-    if (left.isEmpty()) return
-    val names = namesOf(left.map { it.title })
+private fun LeftOutLine(books: List<BookItem>, @StringRes one: Int, @StringRes several: Int) {
+    if (books.isEmpty()) return
     Text(
         text =
-            if (left.size == 1) stringResource(R.string.export_left_out_one, names)
-            else stringResource(R.string.export_left_out, names),
+            stringResource(if (books.size == 1) one else several, namesOf(books.map { it.title })),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -248,7 +282,7 @@ private fun LeftOut(books: List<BookItem>, exported: List<BookItem>) {
 
 /** "Kokoro", "Kokoro and Moby-Dick", or "Kokoro and 3 more". */
 @Composable
-private fun namesOf(titles: List<String>): String =
+internal fun namesOf(titles: List<String>): String =
     when (titles.size) {
         1 -> titles.single()
         2 -> stringResource(R.string.files_and, titles[0], titles[1])
@@ -262,11 +296,11 @@ private fun namesOf(titles: List<String>): String =
  * its note, as the reader's Export writes one book's.
  */
 internal fun exportText(resources: Resources, books: List<ExportedBook>): String =
-    books.joinToString("\n\n") { book ->
+    books.joinToString("\n\n") { (book, highlights) ->
         buildString {
             append(book.title).append('\n')
             if (book.author.isNotBlank()) append(book.author).append('\n')
-            for (highlight in book.highlights) {
+            for (highlight in highlights) {
                 append('\n').append(whereOf(resources, highlight)).append('\n')
                 append('“').append(highlight.words).append('”').append('\n')
                 if (highlight.note.isNotBlank()) {

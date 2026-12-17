@@ -527,11 +527,14 @@ class OrganiseViewModelTest {
             val exported = screen.reading.exported()
 
             val order = chosen.chosen.map { it.title }.filter { it != "Botchan" }
-            assertEquals(order, exported.map { it.title })
+            assertEquals(order, exported.map { it.book.title })
             assertEquals(order, chosen.chosenReading.exported.map { it.title })
             assertEquals(
                 listOf("Call me Ishmael." to "Famous", "Some years ago" to ""),
-                exported.single { it.title == "Moby-Dick" }.highlights.map { it.words to it.note },
+                exported
+                    .single { it.book.title == "Moby-Dick" }
+                    .highlights
+                    .map { it.words to it.note },
             )
         }
 

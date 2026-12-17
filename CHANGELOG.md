@@ -28,7 +28,7 @@ Manage books: share, open with, show in folder, clear reading data, and export h
   its title and author, then each highlight in reading order, those on one page of a PDF or comic
   in the page's order, with its page, or how far through the book it is, its words and its note.
   Save puts the file where you choose; Share sends it to an app. Books without highlights are left
-  out, and the question names them.
+  out, and the question names them, as it does a book whose highlights can't be read back.
 
 ## 0.28.0 - 2026-12-17
 

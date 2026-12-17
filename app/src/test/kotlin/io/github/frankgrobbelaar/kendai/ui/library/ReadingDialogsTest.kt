@@ -94,23 +94,28 @@ class ReadingDialogsTest {
 
     @Test
     fun `export counts the highlights, names the books left out, and shares the text`() {
-        val moby = book("Moby-Dick")
-        val highlights = listOf(ExportedHighlight("Call me Ishmael.", "Famous", null, 0.01))
+        val moby = book("Moby-Dick").copy(author = "Herman Melville")
+        val highlights =
+            listOf(
+                ExportedHighlight("Call me Ishmael.", "Famous", null, 0.01),
+                ExportedHighlight("Some years ago", " ", null, 0.02),
+            )
         ask(
             ReadingQuestion.Export,
             listOf(moby, book("Kokoro"), book("Botchan")),
-            ChosenReading(highlights = 3, notes = 1, exported = listOf(moby)),
-            exported = listOf(ExportedBook("Moby-Dick", "Herman Melville", highlights)),
+            ChosenReading(highlights = 2, notes = 1, exported = listOf(moby)),
+            exported = listOf(ExportedBook(moby, highlights)),
         )
 
         compose
-            .onNodeWithText("3 highlights (1 with a note) from Moby-Dick, as a text file.")
+            .onNodeWithText("2 highlights (1 with a note) from Moby-Dick, as a text file.")
             .assertExists()
         compose
             .onNodeWithText("Kokoro and Botchan have no highlights, so they're left out.")
             .assertExists()
         compose.onNodeWithText("Share").performClick()
-        compose.waitForIdle()
+        // The text is made off the main thread.
+        compose.waitUntil(WAIT_MILLIS) { done.isNotEmpty() }
 
         val chooser = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
         val sent = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
@@ -123,6 +128,9 @@ class ReadingDialogsTest {
             “Call me Ishmael.”
             Note: Famous
 
+            2% through
+            “Some years ago”
+
             """
                 .trimIndent(),
             sent?.getStringExtra(Intent.EXTRA_TEXT),
@@ -132,12 +140,31 @@ class ReadingDialogsTest {
     }
 
     @Test
+    fun `a book whose highlights can't be read back is named as left out, as it's read`() {
+        val moby = book("Moby-Dick")
+        val kokoro = book("Kokoro")
+        ask(
+            ReadingQuestion.Export,
+            listOf(moby, kokoro, book("Botchan")),
+            // Counted with highlights, though Kokoro's can't be read back.
+            ChosenReading(highlights = 3, exported = listOf(moby, kokoro)),
+            exported =
+                listOf(ExportedBook(moby, listOf(ExportedHighlight("Loomings", "", null, 0.0)))),
+        )
+
+        compose.onNodeWithText("1 highlight from Moby-Dick, as a text file.").assertExists()
+        compose.onNodeWithText("Botchan has no highlights, so it's left out.").assertExists()
+        compose
+            .onNodeWithText("Kendai can't read the highlights of Kokoro, so it's left out.")
+            .assertExists()
+    }
+
+    @Test
     fun `the text exported has a part for each book, its highlights in reading order`() {
         val books =
             listOf(
                 ExportedBook(
-                    title = "Moby-Dick",
-                    author = "Herman Melville",
+                    book = book("Moby-Dick").copy(author = "Herman Melville"),
                     highlights =
                         listOf(
                             ExportedHighlight("Call me Ishmael.", "Famous", null, 0.004),
@@ -145,8 +172,7 @@ class ReadingDialogsTest {
                         ),
                 ),
                 ExportedBook(
-                    title = "Router manual",
-                    author = "",
+                    book = book("Router manual"),
                     highlights =
                         listOf(ExportedHighlight("Router settings", "Reset first", page = 5, 0.5)),
                 ),
@@ -177,5 +203,9 @@ class ReadingDialogsTest {
                 .trimIndent(),
             text,
         )
+    }
+
+    private companion object {
+        const val WAIT_MILLIS = 5_000L
     }
 }
