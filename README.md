@@ -41,7 +41,7 @@ encrypted. Besides your own servers, kendai only talks to GitHub.
 
 ## Status
 
-Version 0.27.0 reads EPUB, FB2, Kindle books, PDFs, comics, and Markdown and HTML documents from the
+Version 0.28.0 reads EPUB, FB2, Kindle books, PDFs, comics, and Markdown and HTML documents from the
 device and from SMB and SFTP servers, such as a NAS, at home or from anywhere through the Tailscale
 app, keeping the ones you choose offline. It converts FB2, Kindle books, PDFs and documents on the
 device to EPUB, comics to CBZ and garbled guides to UTF-8, cleans up scanned PDFs and comics,
@@ -53,7 +53,8 @@ deep as you like and pinned to Home, which starts with the books you're reading.
 new, being read or finished, starred, and hidden, alone or by folder, and found by author, by series
 in reading order or by kind, or searched for by title, author or series, filtered, sorted, and shown
 as covers or a list. A book's details can be seen and edited, for one book or many, and written into
-its file. Every book has bookmarks, Back goes back after a jump, and every book with text can be
+its file, and books' files can be deleted, renamed, and moved or copied between the device and
+servers. Every book has bookmarks, Back goes back after a jump, and every book with text can be
 searched. EPUB, FB2 and Kindle books, PDFs and documents can be highlighted, with notes, and words
 looked up in the phone's dictionary. Text guides, as games' walkthroughs are, open in a reader of
 their own, their maps and tables lined up as their authors drew them. The rest is being built in

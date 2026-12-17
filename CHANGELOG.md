@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.28.0 - 2026-12-17
+
 Manage books: delete, rename, and move or copy.
 
 - The actions sheet's Files start with Rename and Move or copy to…, and end with Delete, in red,
