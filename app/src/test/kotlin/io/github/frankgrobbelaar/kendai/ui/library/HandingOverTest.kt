@@ -85,6 +85,8 @@ class HandingOverTest {
 
     @Test
     fun `books gone from the phone are said to be left out of what's handed over`() {
+        // That's said before the rest are handed over, so it doesn't matter that the provider
+        // can't link to this file, outside its folders, nor to any on Windows.
         show(
             Handing.Ready(
                 HandOver.Share,

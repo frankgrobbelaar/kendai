@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai
 
+import androidx.core.content.FileProvider
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
@@ -123,8 +124,28 @@ class TestKendaiApplication : KendaiApplication() {
         )
     }
 
+    override fun onCreate() {
+        forgetFileProviderPaths()
+        super.onCreate()
+    }
+
     companion object {
         @Volatile var granted = true
         const val VERSION = "0.1.0"
     }
+}
+
+/**
+ * Forgets the folders FileProvider links to files in, as a new process starts without them. It
+ * reads them into a static map, `sCache`, from the context of the first to ask, and Robolectric
+ * gives each test new folders but keeps statics for all the tests in a sandbox: after one test
+ * makes a link, a later one's files lie outside the folders kept, and its links fail with "Failed
+ * to find configured root".
+ */
+private fun forgetFileProviderPaths() {
+    val paths =
+        FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null)
+            as MutableMap<*, *>
+    // FileProvider reads and fills the map holding its lock.
+    synchronized(paths) { paths.clear() }
 }
