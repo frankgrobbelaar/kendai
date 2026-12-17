@@ -669,6 +669,9 @@ Manage books comes in slices, each released on its own:
   can be removed from the library.
 - **A pull that finds a folder or book sorting before the first one on the screen** adds it above,
   out of sight, since the list keeps its first item where it was. Scrolling up shows it. Polish.
+- **A book chosen during a look** is let go if the look then finds another file of it whose path
+  sorts first: Home lists a book by its first file by path, and a choice is kept by the file the
+  book was listed by. Polish.
 - **The chapter in the bars** is the contents line at the start of the page's file. Where a line
   that points inside a file (`#scene-2`) starts isn't known, so a file holding several chapters
   shows its first throughout. Finding those lines on the page can come with polish.

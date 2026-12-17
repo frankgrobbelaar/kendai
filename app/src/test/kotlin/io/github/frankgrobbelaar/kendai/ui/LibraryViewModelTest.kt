@@ -516,15 +516,23 @@ class LibraryViewModelTest {
         runTest {
             // Moby-Dick in two folders, as one book.
             file("Books/Moby-Dick.epub").copyTo(file("Books/Classics/Moby-Dick.epub"))
+            val classics = "$root/Books/Classics/Moby-Dick.epub"
             val screen = libraryScreen()
-            val recent = screen.state.first { it.recent?.size == 2 }.recent.orEmpty()
+            // Home lists a book by its first file by path: Classics', once the look has found it.
+            // Linux lists a folder's files in no set order, so the look may find the other first,
+            // and a book chosen by a file it's then no longer listed by is let go.
+            val recent =
+                screen.state
+                    .first { state -> state.recent.orEmpty().any { it.path == classics } }
+                    .recent
+                    .orEmpty()
             val moby = recent.single { it.title == "Moby-Dick" }
 
             screen.toggle(moby)
 
             val both = screen.state.first { it.chosenFiles.singleOrNull()?.size == 2 }.chosenFiles
             assertEquals(moby.path, both.single().first().path)
-            val paths = setOf("$root/Books/Moby-Dick.epub", "$root/Books/Classics/Moby-Dick.epub")
+            val paths = setOf("$root/Books/Moby-Dick.epub", classics)
             assertEquals(paths, both.single().map { it.path }.toSet())
 
             screen.clearSelection()
@@ -534,12 +542,12 @@ class LibraryViewModelTest {
             screen.toggle(checkNotNull(shelf).books.single { it.title == "Moby-Dick" })
 
             val one = screen.state.first { it.chosenFiles.isNotEmpty() }.chosenFiles
-            assertEquals(listOf(listOf("$root/Books/Classics/Moby-Dick.epub")), one.pathsOf())
+            assertEquals(listOf(listOf(classics)), one.pathsOf())
             screen.files.delete()
 
             jobs.all.first { all -> all.any { it.status == Job.Status.Saved } }
             assertTrue(File("$root/Books/Moby-Dick.epub").exists())
-            assertFalse(File("$root/Books/Classics/Moby-Dick.epub").exists())
+            assertFalse(File(classics).exists())
         }
 
     private fun List<List<BookItem>>.pathsOf() = map { files -> files.map { it.path } }
