@@ -7,9 +7,9 @@ import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.LibraryBook
-import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
+import io.github.frankgrobbelaar.kendai.library.alphabetical
 import io.github.frankgrobbelaar.kendai.library.tidy
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.text.Normalizer
@@ -149,7 +149,7 @@ internal class SearchIndex(
         val byBook = authors.groupBy({ it.fingerprint }, { it.name })
         books
             .sortedWith(
-                compareBy<LibraryBook, String>(NaturalOrder) { it.book.title }.thenBy { it.path }
+                compareBy<LibraryBook, String>(alphabetical()) { it.book.title }.thenBy { it.path }
             )
             .map { book ->
                 // The author its line shows too, for a book whose authors aren't all known yet.

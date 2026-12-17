@@ -39,6 +39,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
@@ -266,6 +267,7 @@ class SortViewModelTest {
             val books = screen.books()
             read(books.getValue("Kokoro"), progression = 0.5, at = 2)
             read(books.getValue("Botchan"), progression = 0.1, at = 9)
+            read(books.getValue("Moby-Dick"), progression = 0.05, at = 5)
             screen.show(LibraryView.Folders)
             screen.open("$root/Books/Classics")
             screen.until { it.shelf?.folder == "$root/Books/Classics" && it.books.size == 2 }
@@ -283,8 +285,55 @@ class SortViewModelTest {
             assertEquals(BookList.Search, found.bookList)
             assertEquals(listOf("Botchan", "Kokoro", "Moby-Dick"), found.titles())
             screen.sorting.sort(BookList.Search, SortBy.LastRead)
-            screen.until { it.titles() == listOf("Botchan", "Kokoro", "Moby-Dick") }
+            screen.until { it.titles() == listOf("Botchan", "Moby-Dick", "Kokoro") }
             screen.sorting.sort(BookList.Search, SortBy.Progress)
             screen.until { it.titles() == listOf("Kokoro", "Botchan", "Moby-Dick") }
+        }
+
+    @Test
+    fun `recently added's page says its books are finished only when it's hiding some`() = runTest {
+        val screen = libraryScreen()
+        val books = screen.books()
+        screen.seeAll(HomeList.RecentlyAdded)
+        screen.sorting.showFinished(BookList.RecentlyAdded, false)
+
+        // With none finished, there's nothing to hide.
+        val none = screen.until { it.seeing == HomeList.RecentlyAdded && !it.sortAndView.finished }
+        assertEquals(3, none.books.size)
+        assertFalse(none.finishedHidden)
+
+        read(books.getValue("Botchan"), progression = 1.0, at = 3)
+        val hiding = screen.until { it.finishedHidden }
+        assertEquals(setOf("Kokoro", "Moby-Dick"), hiding.titles().toSet())
+    }
+
+    @Test
+    fun `by author goes by the names authors are sorted by, as the view by author has them`() =
+        runTest {
+            Samples.epub(
+                file("Books/Emma.epub"),
+                title = "Emma",
+                creators = """<dc:creator opf:file-as="Austen, Jane">Jane Austen</dc:creator>""",
+            )
+            Samples.epub(
+                file("Books/Scarlet.epub"),
+                title = "A Study in Scarlet",
+                creators =
+                    """<dc:creator opf:file-as="Doyle, Arthur Conan">Arthur Conan Doyle</dc:creator>""",
+            )
+            Samples.epub(file("Books/Nana.epub"), title = "Nana", author = "Émile Zola")
+            Samples.epub(file("Books/Teeth.epub"), title = "White Teeth", author = "Zadie Smith")
+            val screen = libraryScreen()
+            screen.show(LibraryView.Folders)
+            screen.open("$root/Books")
+            screen.until { it.shelf?.folder == "$root/Books" && it.books.size == 5 }
+
+            screen.sorting.sort(BookList.Folders, SortBy.Author)
+
+            // Austen and Doyle by their surnames, then Émile with the E's, by their names.
+            screen.until {
+                it.titles() ==
+                    listOf("Emma", "A Study in Scarlet", "Nana", "Moby-Dick", "White Teeth")
+            }
         }
 }

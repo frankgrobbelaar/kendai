@@ -232,6 +232,36 @@ class SortScreenTest {
     }
 
     @Test
+    fun `recently added's page, empty with nothing finished to hide, says the library is empty`() {
+        show(recentlyAdded(finishedHidden = false))
+
+        compose.onNodeWithText("No books in your folders yet").assertIsDisplayed()
+        compose.onNodeWithText("Every book here is finished").assertDoesNotExist()
+    }
+
+    @Test
+    fun `recently added's page, its books all finished and hidden, says so`() {
+        show(recentlyAdded(finishedHidden = true))
+
+        compose.onNodeWithText("Every book here is finished").assertIsDisplayed()
+        compose.onNodeWithText("No books in your folders yet").assertDoesNotExist()
+    }
+
+    /** Recently added's page with nothing in it, hiding finished books. */
+    private fun recentlyAdded(finishedHidden: Boolean) =
+        LibraryUiState(
+            recent = emptyList(),
+            reading = emptyList(),
+            seeing = HomeList.RecentlyAdded,
+            finishedHidden = finishedHidden,
+            lists =
+                choosing(
+                    BookList.RecentlyAdded,
+                    SortAndView(SortBy.Added, Layout.Covers, finished = false),
+                ),
+        )
+
+    @Test
     fun `the search says how its books are sorted, which opens their sort and view`() {
         show(
             LibraryUiState(

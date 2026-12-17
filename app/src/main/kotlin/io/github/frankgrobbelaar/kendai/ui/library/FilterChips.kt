@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,6 +54,7 @@ internal fun FilterRow(
     modifier: Modifier = Modifier,
 ) {
     var open by rememberSaveable { mutableStateOf<Filter?>(null) }
+    val focus = LocalFocusManager.current
     val now = search.filters
     val shown =
         Filter.entries.filter {
@@ -79,7 +81,11 @@ internal fun FilterRow(
                 label = label,
                 set = value != null,
                 said = stringResource(R.string.filter_said, filterName(filter), label),
-                onClick = { open = filter },
+                onClick = {
+                    // The field lets go first, so the sheet doesn't bring its keyboard back.
+                    focus.clearFocus()
+                    open = filter
+                },
             )
         }
         FavouritesChip(now.favourites, onSet = { onFilter(now.copy(favourites = it)) })

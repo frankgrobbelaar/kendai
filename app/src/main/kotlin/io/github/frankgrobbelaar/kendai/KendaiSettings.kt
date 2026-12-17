@@ -37,7 +37,7 @@ enum class Layout {
 enum class SortBy {
     /** Each book's place in its series, as a series' page has them. */
     SeriesOrder,
-    /** The book read or marked last first, then those never opened. */
+    /** The book read last first, then those never read; when a book was marked doesn't count. */
     LastRead,
     Title,
     /** The books with no author last. */

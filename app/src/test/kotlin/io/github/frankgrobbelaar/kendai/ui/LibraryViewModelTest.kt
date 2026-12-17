@@ -23,6 +23,7 @@ import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
 import io.github.frankgrobbelaar.kendai.servers.Secret
@@ -543,6 +544,24 @@ class LibraryViewModelTest {
             nasFiles.reachable = true
             screen.retryLook()
             screen.state.first { it.unreached == null && it.outOfReach.isEmpty() }
+        }
+
+    @Test
+    fun `a server out of reach's card lists every book kept offline, finished books hidden or not`() =
+        runTest {
+            val screen = nasOutOfReachWithNemoKept()
+            screen.toggle(checkNotNull(screen.state.value.unreached).kept.single())
+            screen.state.first { it.selected.isNotEmpty() }
+            screen.marking.status(ReadingStatus.Finished)
+            screen.state.first {
+                it.unreached?.kept?.singleOrNull()?.status == ReadingStatus.Finished
+            }
+
+            screen.sorting.showFinished(BookList.Folders, false)
+
+            // Kept offline, it still opens, as the card says, so it's listed.
+            val hiding = screen.state.first { !it.sortAndView.finished && it.unreached != null }
+            assertEquals(listOf("Little Nemo"), hiding.unreached?.kept?.map { it.title })
         }
 
     @Test

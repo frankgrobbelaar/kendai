@@ -35,9 +35,9 @@ import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryBook
 import io.github.frankgrobbelaar.kendai.library.Looks
-import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
+import io.github.frankgrobbelaar.kendai.library.alphabetical
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import java.io.File
@@ -117,6 +117,8 @@ data class LibraryUiState(
     val reading: List<BookItem>? = null,
     /** Home's list open on a page of its own, after See all, or null for Home. */
     val seeing: HomeList? = null,
+    /** Whether the page See all opened leaves out finished books, so, left empty, it says why. */
+    val finishedHidden: Boolean = false,
     /** The groups pinned to Home, in order of name. */
     val pinned: List<GroupItem> = emptyList(),
     /** Every group, each after the group it's in, for choosing one. */
@@ -296,7 +298,9 @@ private fun LibraryUiState.reaching(reach: Reach): LibraryUiState {
     val unreached =
         if (server == null || why == null) null
         else {
-            val kept = reach.kept[id].orEmpty().arranged(lists.getValue(BookList.Folders))
+            // Every book kept offline shows, finished or not, as the card says they still open.
+            val choice = lists.getValue(BookList.Folders).copy(finished = true)
+            val kept = reach.kept[id].orEmpty().arranged(choice)
             Unreached(server, why, kept)
         }
     return copy(outOfReach = reach.why, unreached = unreached)
@@ -344,11 +348,13 @@ private fun lookFailedOf(wrong: Wrong, servers: List<Server>): LookFailed? {
 private class Placed(val places: List<Place>, val shown: Place)
 
 /**
- * The library's [books] and its groups, from which Home and the groups view are worked out, each
- * book said to be where the [servers] say: off the main thread, as they go through every book.
+ * The library's [books], with every one of their [authors], and its groups, from which Home, the
+ * groups view, the views by author, series and kind, and the search are worked out, each book said
+ * to be where the [servers] say: off the main thread, as they go through every book.
  */
 private class Organised(
     private val books: List<LibraryBook>,
+    private val authors: List<AuthorEntity>,
     groups: List<GroupEntity>,
     members: List<GroupBookEntity>,
     private val servers: List<Server>,
@@ -358,6 +364,8 @@ private class Organised(
 ) {
     private val byFingerprint = books.associateBy { it.book.fingerprint }
 
+    private val authorKeys = authorKeysOf(books, authors)
+
     val tree: GroupTree = run {
         val held = members.mapTo(mutableSetOf()) { it.fingerprint }
         val items =
@@ -365,7 +373,7 @@ private class Organised(
                 .filter { it.book.fingerprint in held }
                 .associate { book ->
                     val where = serverNameOf(book.path, servers) ?: device
-                    book.book.fingerprint to itemOf(book, coverOf, where = where)
+                    book.book.fingerprint to itemOf(book, coverOf, where, authorKey = keyOf(book))
                 }
         groupTreeOf(groups, members, items) { byFingerprint[it]?.status }
     }
@@ -385,6 +393,9 @@ private class Organised(
         }
     }
 
+    /** Whether any book is finished. */
+    fun hasFinished(): Boolean = books.any { it.status == ReadingStatus.Finished }
+
     /** What the books with these [fingerprints] are marked. */
     fun marksOf(fingerprints: Collection<String>): ChosenMarks {
         if (fingerprints.isEmpty()) return ChosenMarks()
@@ -400,14 +411,14 @@ private class Organised(
     }
 
     /**
-     * What the view by author, series or kind [view] shows, each book by the [authors] it names,
-     * with the page known by [open], its books said to be where they are, as a group's are.
+     * What the view by author, series or kind [view] shows, each book by the authors it names, with
+     * the page known by [open], its books said to be where they are, as a group's are.
      */
-    fun categories(view: LibraryView, authors: List<AuthorEntity>, open: String?): CategoryShelf? =
+    fun categories(view: LibraryView, open: String?): CategoryShelf? =
         categoryShelfOf(view, books, authors, open, ::placed)
 
-    /** The books as the search looks through them, by the [authors] each names and its [files]. */
-    fun searchIndex(authors: List<AuthorEntity>, files: List<ShelvedBook>): SearchIndex =
+    /** The books as the search looks through them, by the authors each names and its [files]. */
+    fun searchIndex(files: List<ShelvedBook>): SearchIndex =
         SearchIndex(books, authors, files, ::placed)
 
     /**
@@ -421,7 +432,7 @@ private class Organised(
             books
                 .sortedWith(
                     compareByDescending<LibraryBook> { it.book.addedAt }
-                        .thenBy(NaturalOrder) { it.book.title }
+                        .thenBy(alphabetical()) { it.book.title }
                 )
                 .take(HOME_RECENT)
                 .map { item(it) }
@@ -431,15 +442,18 @@ private class Organised(
     fun item(shelved: ShelvedBook): BookItem {
         val book = byFingerprint[shelved.book.fingerprint]
         return if (book == null) itemOf(shelved, coverOf, where = null)
-        else itemOf(book.copy(path = shelved.path), coverOf, where = null)
+        else itemOf(book.copy(path = shelved.path), coverOf, where = null, authorKey = keyOf(book))
     }
 
     private fun item(book: LibraryBook, page: Boolean = false) =
-        itemOf(book, coverOf, where = placeOf(book.path, servers), page = page)
+        itemOf(book, coverOf, placeOf(book.path, servers), page, authorKey = keyOf(book))
 
     /** [book] said to be on the device or its server, as a group's books are. */
     private fun placed(book: LibraryBook) =
-        itemOf(book, coverOf, where = serverNameOf(book.path, servers) ?: device)
+        itemOf(book, coverOf, serverNameOf(book.path, servers) ?: device, authorKey = keyOf(book))
+
+    /** What [book] is sorted by by author: its first author's sort name, or its author line. */
+    private fun keyOf(book: LibraryBook) = authorKeys[book.book.fingerprint] ?: book.book.author
 
     private companion object {
         /** How many books Home shows under Continue reading, and under Recently added. */
@@ -448,11 +462,15 @@ private class Organised(
     }
 }
 
-/** What Home shows: its own lists, or the one open on a page of its own. */
+/**
+ * What Home shows: its own lists, or the one open on a page of its own, which may leave out
+ * finished books ([finishedHidden]).
+ */
 private class HomeLists(
     val seeing: HomeList?,
     val reading: List<BookItem>,
     val recent: List<BookItem>,
+    val finishedHidden: Boolean,
 )
 
 /** What the view by author, series or kind [view] shows, with the page [key] asked for open. */
@@ -497,7 +515,8 @@ class LibraryViewModel(
     private val group = saved.getStateFlow<String?>(GROUP, null)
     private val access = MutableStateFlow(storageAccess.granted())
     private val refreshing = MutableStateFlow(false)
-    private val selection = saved.getStateFlow(SELECTION, emptyList<String>()).map { it.toSet() }
+    // The books chosen, in memory, and in the saved state as far as it takes them.
+    private val choice = Choosing(saved)
     private val lists = settings.choices.map { it.lists }.distinctUntilChanged()
     private val roots = library.folders.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -533,12 +552,13 @@ class LibraryViewModel(
 
     // Shared by Home and the groups view, so the books are read once for both.
     private val organised =
-        combine(library.books, groups.all, groups.members, serverList) {
+        combine(library.books, library.authors, groups.all, groups.members, serverList) {
                 books,
+                authors,
                 all,
                 members,
                 servers ->
-                Organised(books, all, members, servers, library::coverOf, deviceName)
+                Organised(books, authors, all, members, servers, library::coverOf, deviceName)
             }
             .flowOn(compute)
             .shareIn(viewModelScope, SharingStarted.WhileSubscribed(), replay = 1)
@@ -571,6 +591,11 @@ class LibraryViewModel(
                     reading =
                         organised.reading(page?.takeIf { seeing == HomeList.ContinueReading }),
                     recent = organised.recent(page?.takeIf { seeing == HomeList.RecentlyAdded }),
+                    // Recently added's page lists every book, so it leaves out any finished.
+                    finishedHidden =
+                        seeing == HomeList.RecentlyAdded &&
+                            page?.finished == false &&
+                            organised.hasFinished(),
                 )
             }
             .flowOn(compute)
@@ -592,21 +617,19 @@ class LibraryViewModel(
             .flowOn(compute)
 
     // A view by author, series or kind is worked out only while it's showing, from the books Home
-    // and the groups have, with their authors for the view by author alone, and says which it is,
-    // so it's never shown in another.
+    // and the groups have, with their authors, and says which it is, so it's never shown in
+    // another.
     private val categoryShelf = view.flatMapLatest { view ->
         val open = openKeyOf(view)
         if (open == null) {
             flowOf(null)
         } else {
-            val authors = if (view == LibraryView.Authors) library.authors else flowOf(emptyList())
             val choice = view.pages?.let(::choiceOf) ?: flowOf(SortAndView())
-            combine(organised, authors, saved.getStateFlow<String?>(open, null), choice) {
+            combine(organised, saved.getStateFlow<String?>(open, null), choice) {
                     organised,
-                    authors,
                     key,
                     choice ->
-                    organised.categories(view, authors, key)?.let {
+                    organised.categories(view, key)?.let {
                         CategoriesShown(view, key, it.copy(books = it.books.arranged(choice)))
                     }
                 }
@@ -634,7 +657,7 @@ class LibraryViewModel(
             .distinctUntilChanged()
 
     // The books the search finds, worked out only while it's open, from the books Home and the
-    // groups have, with their authors and their files, once the typing pauses; at once for words
+    // groups have, with their authors, and their files, once the typing pauses; at once for words
     // cleared, for those it opens with, as after kendai's closed behind its back, and for the
     // filters. Opened again with words, as the screen comes back, it shows what it found before
     // until it's found them again.
@@ -648,11 +671,10 @@ class LibraryViewModel(
                 } else {
                     // A look's burst of changes builds the index once, for the last of them.
                     val looking =
-                        combine(organised, library.authors, library.shelved, ::Triple)
-                            .conflate()
-                            .map { (organised, authors, files) ->
-                                organised.searchIndex(authors, files)
-                            }
+                        combine(organised, library.shelved, ::Pair).conflate().map {
+                            (organised, files) ->
+                            organised.searchIndex(files)
+                        }
                     val asked =
                         typed.filterNotNull().withIndex().debounce { (i, words) ->
                             if (i == 0 || words.isBlank()) 0L else SEARCH_PAUSE_MILLIS
@@ -769,6 +791,7 @@ class LibraryViewModel(
                     recent = home.recent,
                     reading = home.reading,
                     seeing = home.seeing,
+                    finishedHidden = home.finishedHidden,
                     shelf = shelf,
                 )
             }
@@ -789,8 +812,8 @@ class LibraryViewModel(
                     groupShelf = shown.shelf,
                 ) to shown.organised
             }
-            .combine(selection) { (state, organised), selection ->
-                val chosen = state.choosing(selection, jobs::targetOf)
+            .combine(choice.books) { (state, organised), books ->
+                val chosen = state.choosing(books.pathsIn(state.listed), jobs::targetOf)
                 val fingerprints = chosen.chosen.map { it.fingerprint }.distinct()
                 chosen.copy(
                     ticked = organised.tree.holdingAll(fingerprints),
@@ -916,8 +939,10 @@ class LibraryViewModel(
      * that the view no longer shows are let go, so they aren't chosen again if they come back.
      */
     fun toggle(book: BookItem) {
-        val shown = state.value.books.mapTo(mutableSetOf()) { it.path }
-        val chosen = saved.get<List<String>>(SELECTION).orEmpty().filter { it in shown }
+        val now = state.value
+        val shown = now.books.mapTo(mutableSetOf()) { it.path }
+        // The choice as it is, not as the state last showed it, so taps in a row all count.
+        val chosen = choice.books.value.pathsIn(now.listed).filter { it in shown }
         choose(if (book.path in chosen) chosen - book.path else chosen + book.path)
     }
 
@@ -1151,9 +1176,12 @@ class LibraryViewModel(
         viewModelScope.launch { jobs.convert(asked, into) }
     }
 
-    /** Chooses the books with these [paths], which outlive kendai being closed behind its back. */
-    private fun choose(paths: List<String>) {
-        saved[SELECTION] = ArrayList(paths)
+    /**
+     * Chooses the books with these [paths], which outlive kendai being closed behind its back, as
+     * far as the saved state takes them ([Choosing]).
+     */
+    private fun choose(paths: Collection<String>) {
+        choice.choose(paths, state.value.listed.map { it.path })
     }
 
     /**
@@ -1274,7 +1302,6 @@ class LibraryViewModel(
     companion object {
         private const val VIEW = "view"
         private const val FOLDER = "folder"
-        private const val SELECTION = "selection"
         private const val ADDED = "added"
         private const val PLACE = "place"
         private const val SEEING = "seeing"

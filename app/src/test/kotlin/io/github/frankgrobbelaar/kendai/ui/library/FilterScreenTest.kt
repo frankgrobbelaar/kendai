@@ -5,6 +5,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -18,7 +20,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
@@ -95,7 +96,7 @@ class FilterScreenTest {
                     filters = filters,
                     looked = filters.set,
                     books = books,
-                    count = BookCount(books.size, BookKind.Book),
+                    count = bookCountOf(books),
                     kinds = listOf(BookKind.Book, BookKind.Comic),
                     formats = listOf(BookFormat.Epub, BookFormat.Cbz),
                 ),
@@ -162,6 +163,26 @@ class FilterScreenTest {
     }
 
     @Test
+    fun `a filter's sheet or the sort's takes the field's focus, so the keyboard stays down`() {
+        show(filtering(SearchFilters(status = StatusFilter.NotFinished)))
+        val field = compose.onNodeWithContentDescription("Search the library")
+        // Opened with nothing typed, the search's field has the keyboard.
+        field.assertIsFocused()
+
+        compose.onNodeWithContentDescription("Kind: Any kind").performClick()
+        field.assertIsNotFocused()
+        compose.onNode(hasText("Comics") and hasAnyAncestor(isDialog())).performClick()
+        // Nothing focused as the sheet closes, the keyboard doesn't come back with it.
+        field.assertIsNotFocused()
+
+        // Tapped, the field takes it back, until the sort's sheet opens.
+        field.performClick()
+        field.assertIsFocused()
+        compose.onNodeWithText("Sorted by title").performClick()
+        field.assertIsNotFocused()
+    }
+
+    @Test
     fun `favourites is set and taken away with a tap`() {
         show(filtering(SearchFilters(favourites = true)))
 
@@ -179,11 +200,14 @@ class FilterScreenTest {
     }
 
     @Test
-    fun `with no words, the filters list their books, named as the search's for select all`() {
-        show(filtering(SearchFilters(kind = BookKind.Book)).copy(selected = setOf(books[0].path)))
+    fun `with no words, the filters list their books, named and counted as the search's`() {
+        val comics = books.map { it.copy(kind = BookKind.Comic) }
+        val filtered = filtering(SearchFilters(kind = BookKind.Comic), books = comics)
+        show(filtered.copy(selected = setOf(comics[0].path)))
 
         compose.onNodeWithText("Botchan", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("Search · 2 books").assertExists()
+        // As the count says them, "2 comics match".
+        compose.onNodeWithText("Search · 2 comics").assertExists()
         compose.onNodeWithText("Select all").performClick()
 
         assertTrue(selectedAll)

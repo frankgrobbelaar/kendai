@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -80,7 +81,9 @@ import kotlin.math.roundToInt
 /**
  * The search's bar, as on the design's search board: Back, then the field what's [typed] goes in,
  * which comes with the keyboard up while it's empty and has Clear once it isn't. The words are
- * searched for as they're typed ([onType]).
+ * searched for as they're typed ([onType]). The keyboard comes up as the search opens, as the
+ * field's tapped and with Clear; a filter's or Sort and view's sheet takes the field's focus away
+ * first, so closing it doesn't bring the keyboard back.
  */
 @Composable
 internal fun SearchBar(
@@ -249,6 +252,7 @@ internal fun SearchResults(
 @Composable
 private fun SortLink(sort: SortBy, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
     Row(
         modifier =
             modifier
@@ -256,8 +260,11 @@ private fun SortLink(sort: SortBy, onClick: () -> Unit, modifier: Modifier = Mod
                 .clickable(
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.sort_and_view),
-                    onClick = onClick,
-                )
+                ) {
+                    // The field lets go first, so the sheet doesn't bring its keyboard back.
+                    focus.clearFocus()
+                    onClick()
+                }
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),

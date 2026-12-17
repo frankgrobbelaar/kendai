@@ -7,12 +7,11 @@ import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.LibraryBook
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
+import io.github.frankgrobbelaar.kendai.library.alphabetical
 import io.github.frankgrobbelaar.kendai.library.authorSeparatorOf
 import io.github.frankgrobbelaar.kendai.library.authorsIn
 import io.github.frankgrobbelaar.kendai.library.matchKeyOf
-import io.github.frankgrobbelaar.kendai.library.naturalOrderBy
 import io.github.frankgrobbelaar.kendai.library.tidy
-import java.text.Collator
 
 /** What a row of a view by author, series or kind is called. */
 @Immutable
@@ -120,13 +119,38 @@ private fun byAuthor(books: List<LibraryBook>, authors: List<AuthorEntity>): Lis
     }
     val sorted = named.map { (key, entries) ->
         val name = mostCommon(entries.map { it.second.name })
-        val sortName = mostCommon(entries.map { it.second.sortName }.filter { it.isNotEmpty() })
         val its = entries.map { it.first }.distinctBy { it.book.fingerprint }
-        sortName.ifEmpty { name } to Category(key, CategoryName.Named(name), byTitle(its))
+        sortKeyOf(entries.map { it.second }) to
+            Category(key, CategoryName.Named(name), byTitle(its))
     }
     val noAuthor = Category(NO_AUTHOR, CategoryName.NoAuthor, byTitle(nameless))
     return inOrder(sorted) + listOf(noAuthor).filter { it.books.isNotEmpty() }
 }
+
+/**
+ * What each of [books] that names an author is sorted by by author, by its fingerprint: what its
+ * first author is sorted by in the view by author ([sortKeyOf]), so their books keep together.
+ */
+internal fun authorKeysOf(
+    books: List<LibraryBook>,
+    authors: List<AuthorEntity>,
+): Map<String, String> {
+    val shelved = books.mapTo(mutableSetOf()) { it.book.fingerprint }
+    val named = authors.filter { it.name.isNotBlank() && it.fingerprint in shelved }
+    val keys = named.groupBy { matchKeyOf(it.name) }.mapValues { (_, its) -> sortKeyOf(its) }
+    return named
+        .groupBy { it.fingerprint }
+        .mapValues { (_, its) -> keys.getValue(matchKeyOf(its.minBy { it.position }.name)) }
+}
+
+/**
+ * What the author named by these [entries] is sorted by: the name most of their books give to sort
+ * them by, "Doyle, Arthur Conan", or else the name most give.
+ */
+private fun sortKeyOf(entries: List<AuthorEntity>): String =
+    mostCommon(entries.map { it.sortName }.filter { it.isNotEmpty() }).ifEmpty {
+        mostCommon(entries.map { it.name })
+    }
 
 /** The [books] in a series, each series in reading order, by its name. */
 private fun bySeries(books: List<LibraryBook>): List<Category> =
@@ -153,21 +177,18 @@ private fun byKind(books: List<LibraryBook>): List<Category> {
  * language's order of letters, accents and case aside, so "Émile" is with the E's, and numbers by
  * their value; then as they're written, then by their keys.
  */
-private fun inOrder(categories: List<Pair<String, Category>>): List<Category> {
-    val names = naturalOrderBy(Collator.getInstance().apply { strength = Collator.PRIMARY })
-    return categories
+private fun inOrder(categories: List<Pair<String, Category>>): List<Category> =
+    categories
         .sortedWith(
-            compareBy<Pair<String, Category>, String>(names) { it.first }
-                .thenBy(NaturalOrder) { it.first }
+            compareBy<Pair<String, Category>, String>(alphabetical()) { it.first }
                 .thenBy { it.first }
                 .thenBy { it.second.key }
         )
         .map { it.second }
-}
 
 private fun byTitle(books: List<LibraryBook>): List<LibraryBook> =
     books.sortedWith(
-        compareBy<LibraryBook, String>(NaturalOrder) { it.book.title }.thenBy { it.path }
+        compareBy<LibraryBook, String>(alphabetical()) { it.book.title }.thenBy { it.path }
     )
 
 /** A series' [books] in reading order ([SeriesPlace]), those with the same place by title. */
@@ -176,7 +197,7 @@ private fun inReadingOrder(books: List<LibraryBook>): List<LibraryBook> =
         .map { SeriesPlace.of(it.book.seriesNumber) to it }
         .sortedWith(
             compareBy<Pair<SeriesPlace, LibraryBook>> { it.first }
-                .thenBy(NaturalOrder) { it.second.book.title }
+                .thenBy(alphabetical()) { it.second.book.title }
                 .thenBy { it.second.path }
         )
         .map { it.second }

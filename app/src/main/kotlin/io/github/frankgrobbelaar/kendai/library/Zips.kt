@@ -6,6 +6,7 @@ import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
+import java.text.Collator
 import java.util.zip.ZipFile
 import org.readium.r2.shared.util.zip.compress.archivers.zip.ZipFile as StreamingZipFile
 import org.readium.r2.shared.util.zip.jvm.SeekableByteChannel
@@ -148,6 +149,15 @@ private const val CHUNK = 64 * 1024
 internal val NaturalOrder: Comparator<String> = naturalOrderBy { a, b ->
     a.compareTo(b, ignoreCase = true)
 }
+
+/**
+ * Titles and names in the order people look them up: in their language's order of letters, accents
+ * and case aside, so "Émile" is with the E's, and numbers by their value; those alike so as
+ * [NaturalOrder] has them. A new one for each sort, as a collator isn't safe to share between
+ * threads.
+ */
+internal fun alphabetical(): Comparator<String> =
+    naturalOrderBy(Collator.getInstance().apply { strength = Collator.PRIMARY }).then(NaturalOrder)
 
 /** Names in the order people number things, as [NaturalOrder], the rest by [letters]. */
 internal fun naturalOrderBy(letters: Comparator<in String>): Comparator<String> =

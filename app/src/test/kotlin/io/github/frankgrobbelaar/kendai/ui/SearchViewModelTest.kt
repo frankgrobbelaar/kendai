@@ -22,6 +22,7 @@ import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.ui.library.BookItem
+import io.github.frankgrobbelaar.kendai.ui.library.Choosing
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryUiState
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryView
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
@@ -291,6 +292,33 @@ class SearchViewModelTest {
             val fresh = again.until { it.search?.filters == SearchFilters() }
             assertEquals("", fresh.search?.typed)
             assertEquals(emptyList<BookItem>(), fresh.books)
+        }
+
+    @Test
+    fun `every book found, chosen, is kept as a mark, and chosen again when kendai's back`() =
+        runTest {
+            val saved = SavedStateHandle()
+            val screen = libraryScreen(saved)
+            screen.books()
+            screen.search.open()
+            screen.search.type("natsume")
+            val found = screen.until { it.titles() == listOf("Botchan", "Kokoro") }
+            screen.selectAll()
+            screen.until { it.selected.size == 2 }
+
+            // Not the paths, which for thousands of books would pass what Android keeps.
+            assertEquals(true, saved.get<Boolean>(Choosing.ALL))
+            assertNull(saved.get<List<String>>(Choosing.PATHS))
+            val again = libraryScreen(SavedStateHandle(saved.keys().associateWith { saved[it] }))
+            val back = again.until { it.search?.words == "natsume" && it.selected.isNotEmpty() }
+
+            assertEquals(found.books.map { it.path }.toSet(), back.selected)
+            // Put one back, and the other's chosen by its path.
+            again.toggle(back.books.first())
+            assertEquals(
+                setOf(back.books.last().path),
+                again.until { it.selected.size == 1 }.selected,
+            )
         }
 
     @Test

@@ -20,6 +20,7 @@ class SortOrderTest {
         read: Float? = null,
         number: String = "",
         file: String = title,
+        authorKey: String = author,
     ) =
         BookItem(
             fingerprint = title,
@@ -36,6 +37,7 @@ class SortOrderTest {
             seriesNumber = number,
             status = status,
             lastRead = lastRead,
+            authorKey = authorKey,
         )
 
     private fun List<BookItem>.by(sort: SortBy) = arranged(SortAndView(sort)).map { it.title }
@@ -59,7 +61,7 @@ class SortOrderTest {
     }
 
     @Test
-    fun `last read has the book read or marked last first, then those never opened, by title`() {
+    fun `last read has the book read last first, then those never read, by title`() {
         val books =
             listOf(
                 book("Never b"),
@@ -69,6 +71,35 @@ class SortOrderTest {
             )
 
         assertEquals(listOf("Late", "Early", "Never a", "Never b"), books.by(SortBy.LastRead))
+    }
+
+    @Test
+    fun `titles go as people look them up, accents and case aside, and numbers by their value`() {
+        val books =
+            listOf(book("Zola"), book("Éloge"), book("Book 10"), book("apple"), book("Book 2"))
+
+        assertEquals(
+            listOf("apple", "Book 2", "Book 10", "Éloge", "Zola"),
+            books.by(SortBy.Title),
+        )
+    }
+
+    @Test
+    fun `author goes by the names authors are sorted by, accents aside, the books without last`() {
+        val books =
+            listOf(
+                book("White Teeth", "Zadie Smith"),
+                book("Nameless"),
+                book("A Study in Scarlet", "Arthur Conan Doyle", authorKey = "Doyle, Arthur Conan"),
+                book("Nana", "Émile Zola"),
+                book("Emma", "Jane Austen", authorKey = "Austen, Jane"),
+                book("Poirot", "Agatha Christie", authorKey = "Christie, Agatha"),
+            )
+
+        assertEquals(
+            listOf("Emma", "Poirot", "A Study in Scarlet", "Nana", "White Teeth", "Nameless"),
+            books.by(SortBy.Author),
+        )
     }
 
     @Test

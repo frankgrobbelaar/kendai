@@ -51,9 +51,14 @@ data class BookItem(
     val seriesNumber: String = "",
     /** Its status: as it's marked by hand, while that holds, or else as far as it's been read. */
     val status: ReadingStatus = ReadingStatus.New,
-    /** When it was last read or marked, in milliseconds since the epoch; 0 if it never was. */
+    /** When it was last read, in milliseconds since the epoch; 0 if it never was. */
     val lastRead: Long = 0,
     val favourite: Boolean = false,
+    /**
+     * What it's sorted by, by author: the name its first author is sorted by, "Doyle, Arthur
+     * Conan", or else their name; or, while its authors aren't known, its [author].
+     */
+    val authorKey: String = author,
 )
 
 /** How far through a book its reader has got. */
@@ -222,21 +227,23 @@ internal fun itemOf(shelved: ShelvedBook, coverOf: (String) -> File, where: Stri
 
 /**
  * [book] as a book in a list, as [itemOf] makes one, with how far through it its place is, its
- * status, when it was last read and whether it's a favourite; with [page], the page it's on too, as
- * Continue reading says it.
+ * status, when it was last read, whether it's a favourite and what it's sorted by by author
+ * ([authorKey]); with [page], the page it's on too, as Continue reading says it.
  */
 internal fun itemOf(
     book: LibraryBook,
     coverOf: (String) -> File,
     where: String?,
     page: Boolean = false,
+    authorKey: String = book.book.author,
 ): BookItem =
     itemOf(book.shelved, coverOf, where)
         .copy(
             progress = progressOf(book, page),
             status = book.status,
-            lastRead = lastReadOf(book),
+            lastRead = book.readAt ?: 0,
             favourite = book.favourite,
+            authorKey = authorKey,
         )
 
 /** When [book] was last read or marked, as Continue reading orders it; 0 if it never was. */

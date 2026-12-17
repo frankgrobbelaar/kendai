@@ -460,13 +460,17 @@ Organise comes in slices, each released on its own:
     a series is read in its order; no other list offers it.
   - Home's own rows aren't sorted: Continue reading is by last read, Recently added by date added,
     as the Home board draws them. Their See all pages start as before, as covers in those orders.
+  - Last read is when a book was read: a book marked being read by hand, never opened, is last on
+    Continue reading's page, though Home's row, which goes by when it was read or marked, has it
+    first once it's marked.
   - Continue reading's page has no Show finished books, as it never lists a finished book, and
     nor has the search, whose status filter does that.
   - A list left empty by hiding its finished books says so, with Show finished books, as no board
     draws it.
   - Covers on See all's pages keep their cards, with how far through each is, as the Home board
     draws them; elsewhere a cover has only its title under it, as the board's grid has. A server's
-    books kept offline while it's out of reach stay rows.
+    books kept offline while it's out of reach stay rows, and all show, finished or not, as the
+    card says they still open.
   - Settings has no default view and sort, though the spec names one: each list keeps its own,
     set from its own sheet, and the design's Settings board (11.1) has no row for it.
 - **Filters, beyond the design's search board:**
@@ -500,6 +504,20 @@ Organise comes in slices, each released on its own:
     composition, which recomposes it at each step of the keyboard's motion.
   - **Keyboard on turning,** polish: turning the phone while typing still puts the keyboard away.
     The search keeps that it was up, but it doesn't come back on the emulator; find out why.
+- **Filters and sorting, the small things**, from the slice's review. Polish:
+  - The Sort and view sheet closes if Android closes kendai behind its back: as kendai comes back,
+    no list shows until the library's loaded, which closes it (`SortAndViewSheet`).
+  - A group with groups in it, whose own books are all finished and hidden, lists its groups with
+    no word of the books hidden, as only an empty page says so.
+  - TalkBack on a book's tile reads a drawn cover's title and author, or a guide's first lines, then
+    the title again, while a real cover gives no author or format. It's older than the slice, but
+    every list can show covers now.
+  - The Kind and Format chips appear only once the search's index is built, so on a big library the
+    chips shift along as they come.
+  - With the place filter set to a server out of reach, a book with a copy on the device too is
+    listed by its file on the server, which doesn't open; it should fall back to the device's copy.
+  - A book moves in a list by last read or progress just after you come back from it, as its reader
+    saves its place as it closes (`onCleared`).
 - **Reading on after a book is laid out again:** the first place a reader saves after a book opens
   never counts as reading on, but a book laid out again while it's open can land a page away and
   count, ending a status marked by hand: a reflowed book turned the other way up or given another

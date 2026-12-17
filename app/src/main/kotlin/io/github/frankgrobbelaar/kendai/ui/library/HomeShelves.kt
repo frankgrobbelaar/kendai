@@ -185,21 +185,22 @@ internal const val PINNED_PER_ROW = 2
 /**
  * One of Home's lists on a page of its own, after See all: every book in it, as [choice] arranges
  * them, as cards or rows, each tapped as [tapsOn] says, and chosen or not as [selectionOf] says;
- * or, when they're all finished and hidden, a way to show them ([onShowFinishedBooks]).
+ * or, when they're all finished and [finishedHidden], a way to show them ([onShowFinishedBooks]).
  */
 @Composable
 internal fun SeeAllPage(
     list: HomeList,
     books: List<BookItem>,
     choice: SortAndView,
+    finishedHidden: Boolean,
     tapsOn: (BookItem) -> Modifier,
     selectionOf: (BookItem) -> Boolean?,
     onShowFinishedBooks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BookGrid(modifier) {
-        if (books.isEmpty() && !choice.finished) allFinished(onShowFinishedBooks)
-        if (books.isEmpty() && choice.finished) {
+        if (books.isEmpty() && finishedHidden) allFinished(onShowFinishedBooks)
+        if (books.isEmpty() && !finishedHidden) {
             item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
                 when (list) {
                     HomeList.ContinueReading ->

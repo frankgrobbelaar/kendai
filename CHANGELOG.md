@@ -10,7 +10,8 @@ Organise: filters, sorting, and covers or a list.
 - Every list of books has a Sort and view of its own: a folder, a group, an author's, a series' or
   a kind's page, See all's pages and the search's. It sorts by title, author, last read, date added
   or progress, shows covers or a list, and shows the finished books or hides them. Each list keeps
-  its own, even after kendai closes.
+  its own, even after kendai closes. Titles and authors sort as you'd look them up, accents aside,
+  and an author by the name their books are filed under, such as "Doyle, Arthur Conan".
 - A series' page starts in reading order, which only it offers. Continue reading's and Recently
   added's See all pages start as covers, by last read and by date added. The rest start by title,
   as a list. Home's own rows stay as they are.
@@ -27,6 +28,8 @@ Organise: filters, sorting, and covers or a list.
   file on the place you filter for.
 - The filters stay through a turn of the screen, or kendai being closed in the background; each
   new search starts without them.
+- Select all on a list of thousands of books could close kendai as it went into the background.
+  Now it doesn't, and the books are still chosen when you come back.
 
 ## 0.25.0 - 2026-12-15
 

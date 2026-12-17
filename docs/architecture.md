@@ -989,7 +989,9 @@ second `FetchedBooks`), until the user frees its room.
   all, so TalkBack hears each change after what's typed, as it doesn't hear a region come: how
   many match alone, and that none do without the words, so it isn't said again for each word.
   The keyboard comes up with the field while it's empty; Back from a book shows what was found,
-  without it. Turning the phone while typing still puts it away, which the plan leaves for later.
+  without it. A filter's sheet and Sort and view's take the field's focus before they open, so it
+  doesn't bring the keyboard back as they close: only opening the search, tapping the field or
+  Clear does. Turning the phone while typing still puts it away, which the plan leaves for later.
 - **Filters** (`SearchFilters`, `FilterChips.kt`) are the search's chips, as the design's search
   board draws them, each set to one choice or to any: the kind; the status (`StatusFilter`: not
   finished, new, being read or finished, as `LibraryBook.status` says); the place, the device or a
@@ -1005,7 +1007,8 @@ second `FetchedBooks`), until the user frees its room.
   apply at once, without the typing's pause: the chips show them as they're set, ahead of the books
   found with them, and `SearchShelf.looked` says whether those books were looked for, with words
   typed or a filter set, so the start shows only while neither is. With no words typed, the
-  selecting line names the list Search.
+  selecting line names the list Search; it counts the books as the line under the bar does, "18
+  comics" when they're all comics.
 - **Sort and view** (`SortOrder.kt`, `SortSheet.kt`, `BookGrid.kt`): each list of books
   (`BookList`) keeps its own order, its covers or list, and whether its finished books show, as the
   design's Sort and view board draws its sheet: the folder view; the groups', the authors', the
@@ -1015,13 +1018,22 @@ second `FetchedBooks`), until the user frees its room.
   or a finished book hidden where its sheet has no such choice, is never kept. Lists start by
   title, as a list, but a series' pages in its reading order (`SortBy.SeriesOrder`, which only they
   offer), and See all's pages as covers: Continue reading's by last read, Recently added's by date
-  added. Last read is when a book was last read or marked, the latest first, those never opened
-  after them; progress is how far through, the furthest first, a finished book counting whole and
-  a new one, however far it was read before it was marked new, nothing; and every order then goes
-  by title, then by file (`orderOf`). A list is arranged as it's worked out, off the main thread,
-  never during composition (`arranged`), which leaves out its finished books if it hides them, so
-  Select all, choosing what's listed, leaves them out too, and a list they leave empty says so,
-  with a button that shows them. Which list shows, and so which sheet the bar opens, is
+  added. Titles and authors go in the order people look them up, in their language's order of
+  letters, accents and case aside, so "Éloge" is with the E's, and numbers by their value
+  (`alphabetical`), as the views by author and series order theirs. Author is by the name a book's
+  first author is sorted by, "Doyle, Arthur Conan", as the view by author orders them, so an
+  author's books keep together (`authorKeysOf`), those naming no one last. Last read is when a book
+  was last read, the latest first, those never read after them: when it was marked doesn't count,
+  though Home's Continue reading row, which a book marked being read joins, goes by either. Progress
+  is how far through, the furthest first, a finished book counting whole and a new one, however far
+  it was read before it was marked new, nothing; and every order then goes by title, then by file
+  (`orderOf`). A list is arranged as it's worked out, off the main thread, never during composition
+  (`arranged`), which leaves out its finished books if it hides them, so Select all, choosing
+  what's listed, leaves them out too, and a list they leave empty says so, with a button that shows
+  them; Recently added's page, which lists every book, says so only when it's hiding some
+  (`LibraryUiState.finishedHidden`), and is otherwise the empty library's. A server out of reach's
+  card lists every book kept offline from it, finished or not, as it says they still open. Which
+  list shows, and so which sheet the bar opens, is
   `LibraryUiState.bookList`: none on Home and at the views' tops, which list groups, authors,
   series or kinds, not books. Home's own rows keep their orders, as the Home board draws them. The
   sheet opens from the bar's More in the folder view and on See all's, an author's, a series' and a
@@ -1083,7 +1095,11 @@ screen goes to the library. The folder view's tab and way down are the library s
 so back goes up a folder before it leaves. So are the group open and Home's page after See all: back
 goes up a group, or home from a page of Home's, and from a pinned group opened on Home, home again,
 until you go up past it. A long press on a book starts choosing books, held in the library's view
-model; while choosing, Back stops choosing first. The sheets and dialogs about groups are the
+model (`Choosing`), and in its saved state as far as Android takes them, as it keeps only a
+megabyte or so, which the paths of a few thousand books pass: every book listed as a mark, which
+chooses what's listed again however many there are, so Select all always outlives kendai being
+closed behind its back; another choice of up to 500 by its paths; a bigger one not at all. While
+choosing, Back stops choosing first. The sheets and dialogs about groups are the
 library screen's saved state (`Asking`), so they stay as the screen turns. The actions sheet offers
 what suits the books chosen: Add to group, and in a group, Move to group and taking them out of it;
 Mark finished, reading or new, Favourite or Remove from favourites, and Hide, as they'd change them;

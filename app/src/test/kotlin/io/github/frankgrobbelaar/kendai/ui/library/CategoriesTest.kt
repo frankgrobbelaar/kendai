@@ -115,6 +115,29 @@ class CategoriesTest {
     }
 
     @Test
+    fun `a book sorts by author as its first author's row is ordered, with their other books`() {
+        val books = listOf(book("Emma"), book("Persuasion"), book("Good Omens"), book("Untitled"))
+        val authors =
+            authors(
+                "Emma" to listOf("Jane Austen|Austen, Jane"),
+                // Without a name to sort her by, it's the one her other books give.
+                "Persuasion" to listOf("jane austen"),
+                // A book that's hidden, so not listed, has no say.
+                "Hidden" to listOf("Jane Austen|Austen J."),
+                "Good Omens" to listOf("Terry Pratchett", "Neil Gaiman|Gaiman, Neil"),
+            )
+
+        assertEquals(
+            mapOf(
+                "Emma" to "Austen, Jane",
+                "Persuasion" to "Austen, Jane",
+                "Good Omens" to "Terry Pratchett",
+            ),
+            authorKeysOf(books, authors),
+        )
+    }
+
+    @Test
     fun `a series is by the author its books name first, a comic's writer without its artist`() {
         val saga =
             (1..2).map {

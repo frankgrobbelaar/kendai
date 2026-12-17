@@ -6,6 +6,8 @@ import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookEntity
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
+import io.github.frankgrobbelaar.kendai.library.LibraryBook
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
@@ -227,6 +229,26 @@ class LibraryItemsTest {
             listOf("Book 1", "Book 2", "Book 10"),
             shelf(books, SortBy.Added).books.map { it.title },
         )
+    }
+
+    @Test
+    fun `a book was last read when its place was saved, whenever it was marked`() {
+        val moby = shelved("$books/Moby-Dick.epub", "Moby-Dick", "Herman Melville")
+        val read =
+            LibraryBook(
+                moby.book,
+                moby.path,
+                locator = null,
+                progression = 0.5,
+                readAt = 5,
+                marked = ReadingStatus.Finished,
+                markedAt = 9,
+            )
+
+        assertEquals(5L, itemOf(read, ::File, where = null).lastRead)
+        // Marked being read by hand, it's never been read.
+        val marked = read.copy(progression = null, readAt = null, marked = ReadingStatus.Reading)
+        assertEquals(0L, itemOf(marked, ::File, where = null).lastRead)
     }
 
     @Test

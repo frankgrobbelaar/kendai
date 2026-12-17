@@ -682,12 +682,8 @@ private fun SelectionLine(
     onSelectAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val count = state.listed.size
     val category = state.category
-    // An author's, a series' or a kind's books are counted as its row counts them: "20 comics".
-    val books =
-        if (category == null) pluralStringResource(R.plurals.count_books, count, count)
-        else categoryCount(category.count.kind, count, series = state.view == LibraryView.Series)
+    val books = listedCount(state)
     val search = state.search
     val name =
         if (search != null) {
@@ -718,6 +714,23 @@ private fun SelectionLine(
             modifier = Modifier.weight(1f),
         )
         LinkButton(text = stringResource(R.string.select_all), onClick = onSelectAll)
+    }
+}
+
+/**
+ * How many books the selecting line says [state] lists: the search's as its count says them, "18
+ * comics"; an author's, a series' or a kind's as its row counts them, "20 comics"; or as books.
+ */
+@Composable
+private fun listedCount(state: LibraryUiState): String {
+    val count = state.listed.size
+    val search = state.search
+    val category = state.category
+    return when {
+        search != null -> bookCountLabel(search.count)
+        category != null ->
+            categoryCount(category.count.kind, count, series = state.view == LibraryView.Series)
+        else -> pluralStringResource(R.plurals.count_books, count, count)
     }
 }
 
@@ -787,6 +800,7 @@ private fun Views(
                                 list = seeing,
                                 books = state.books,
                                 choice = state.sortAndView,
+                                finishedHidden = state.finishedHidden,
                                 tapsOn = tapsOn,
                                 selectionOf = state::selectionOf,
                                 onShowFinishedBooks = onShowFinishedBooks,

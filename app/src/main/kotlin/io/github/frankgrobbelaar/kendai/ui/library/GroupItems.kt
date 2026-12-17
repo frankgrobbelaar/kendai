@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.library.GroupBookEntity
 import io.github.frankgrobbelaar.kendai.library.GroupEntity
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
+import io.github.frankgrobbelaar.kendai.library.alphabetical
 
 /** A group as the library shows it: its name, what's in it, and a few of its covers. */
 @Immutable
@@ -124,7 +125,7 @@ internal fun groupTreeOf(
     val ids = groups.mapTo(mutableSetOf()) { it.id }
     val parentOf = groups.associate { it.id to it.parent?.takeIf(ids::contains) }
     val children = groups.groupBy({ parentOf[it.id] }, { it.id })
-    val byTitle = compareBy<BookItem, String>(NaturalOrder) { it.title }
+    val byTitle = compareBy<BookItem, String>(alphabetical()) { it.title }
     val own =
         members.groupBy({ it.groupId }, { books[it.fingerprint] }).mapValues { (_, books) ->
             books.filterNotNull().sortedWith(byTitle)
