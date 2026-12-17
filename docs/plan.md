@@ -221,17 +221,18 @@ Manage books comes in slices, each released on its own:
    [architecture.md](architecture.md#the-library).
 2. **Delete, rename, and move or copy.** Built, for the next release: the actions sheet's Files
    start with Rename and Move or copy to… and end with Delete, in the seal's colour with how much it
-   frees, each for up to 500 books. Delete asks once, as on its board, how many, how much and where,
-   then deletes the files chosen for good; a book's reading data and edits stay by its fingerprint,
-   and a book kept offline frees its room once its last file on a server goes. Rename asks once: a
-   name typed for one book, its extension kept, or names from several books' details, as
-   "Author – Title" or the title alone, made fit for SD cards and servers. Move or copy is a screen
-   as on its board, a tab for the device and each server, each folder with its books counted. All
-   of them are jobs, on the device and servers alike, cancelled but not paused, through the files'
-   new writing side: no file is written over, as a name that's taken gets a number; a move within
-   one file system is a rename; anything else is copied under a hidden name, checked, named, and
-   only then deleted where it was, and a copy cut short is deleted at once or as kendai starts
-   again. A book open in the reader waits until it's closed, but for a copy. See
+   frees, each for up to 500 books: a book is all its files, but in Folders, where it's the file in
+   that folder. Delete asks once, as on its board, how many, how much and where, then deletes the
+   books' files for good; a book's reading data and edits stay by its fingerprint, and a book kept
+   offline frees its room once its last file on a server goes. Rename asks once: a name typed for
+   one book, each file keeping its extension, or names from several books' details, as "Author –
+   Title" or the title alone, made fit for SD cards and servers. Move or copy is a screen as on its
+   board, a tab for the device and each server, each folder with its books counted, taking one file
+   of each book. All of them are jobs, on the device and servers alike, cancelled but not paused,
+   through the files' new writing side: no file is written over, as a name that's taken gets a
+   number; a move within one file system is a rename; anything else is copied under a hidden name,
+   checked, named, and only then deleted where it was, and a copy cut short is deleted at once or as
+   kendai starts again. A book open in the reader waits until it's closed, but for a copy. See
    [architecture.md](architecture.md#jobs).
 3. **Share, open with, show in folder, clear reading data, and export highlights and notes.**
 
@@ -457,8 +458,14 @@ Manage books comes in slices, each released on its own:
     names can come with polish.
   - Every change is a job in the one queue, so a delete or a rename waits behind a long job before
     it, such as a Clean up. Changes on the device could run at once. Polish.
-  - Delete deletes the files chosen, a book's other files staying. One open in the reader isn't
-    asked about again: its job waits until the reader closes it.
+  - A book chosen is the whole book, all its files, in every view but Folders, where a row is the
+    file in that folder: Delete and Rename take every file, each listed with its place, and Move or
+    copy one, the one already in the folder or on its file system, or else the device's, or else
+    the first, the others staying where they are, as its foot says. The board shows one place a
+    book; a book with several files shows a row for each. To revisit once it's been lived with:
+    choosing which of a book's files, or moving them all, may suit better. A job's progress counts
+    a book's files one by one, as "Book 2 of 3".
+  - A book open in the reader isn't asked about again: its job waits until the reader closes it.
   - Move or copy's title is the board's "Move 3 books", for copying too. Its Device tab is the main
     storage: an SD card isn't offered. Polish.
   - Its folders' books are counted as Choose folders counts them, a folder at a time, which on a big
@@ -468,6 +475,18 @@ Manage books comes in slices, each released on its own:
   - A copy is checked by its size and fingerprint, which samples five places in it; comparing every
     byte could come with polish.
   - The questions show "storage › 1234-5678 › …" for books on an SD card, as Edit details' does.
+  - A name too long is cut short by bytes, never in the middle of a character, but it can still
+    cut between the parts of one character as it's seen, as an accent from its letter or a flag's
+    two halves; cutting by what's seen (`BreakIterator`) would keep them together. Polish.
+  - On a small screen with the keyboard up, Rename's dialog may not keep its field in sight.
+    Polish, if it's seen.
+  - A name freed later in the same job, as when two books swap names, still gets a number, "(1)",
+    though it wouldn't need one by then. Polish.
+  - A copy made just as kendai is killed, before the journal says it was, is made again when the
+    job carries on, as "Kokoro (1).epub" beside the first; a move's original is deleted all the
+    same. Writing it down first and checking for it would save it. Polish.
+  - An SFTP rename between two disks of one server fails, as OpenSSH can't move a file across
+    them, and isn't tried as a copy, which it would need. Polish, if a server's set up so.
 - **Details, beyond the design's board:**
   - Where is text, not a link, until Show in folder comes with Manage books' third slice. A book
     with several files has a line for each.

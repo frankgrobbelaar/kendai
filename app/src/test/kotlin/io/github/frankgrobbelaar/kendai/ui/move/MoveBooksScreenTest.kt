@@ -3,10 +3,19 @@ package io.github.frankgrobbelaar.kendai.ui.move
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.ui.folders.FolderChoice
 import io.github.frankgrobbelaar.kendai.ui.folders.Holding
@@ -86,5 +95,24 @@ class MoveBooksScreenTest {
                 "3 books, 8.4 MB, into Device › Books. The library doesn't look in this folder."
             )
             .assertExists()
+    }
+
+    @Test
+    fun `books with copies elsewhere say those stay, and the crumbs are big enough to tap`() {
+        compose.setContent {
+            KendaiTheme { MoveBooksScreen(state().copy(others = 2), MoveActions()) }
+        }
+
+        compose
+            .onNodeWithText(
+                "3 books, 8.4 MB, into Device › Books. Other copies of 2 books stay where they are"
+            )
+            .assertExists()
+        compose
+            .onAllNodesWithText("Device")
+            .filter(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .onFirst()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
     }
 }

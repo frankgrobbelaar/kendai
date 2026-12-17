@@ -26,9 +26,15 @@ class FileDialogsTest {
 
     private val nas = Place.OnServer("nas", "NAS")
 
-    private fun book(path: String, size: Long = 1000, title: String = "", author: String = "") =
+    private fun book(
+        path: String,
+        size: Long = 1000,
+        title: String = "",
+        author: String = "",
+        fingerprint: String = path,
+    ) =
         BookItem(
-            fingerprint = path,
+            fingerprint = fingerprint,
             path = path,
             title = title.ifEmpty { path.substringAfterLast('/').substringBefore('.') },
             author = author,
@@ -77,7 +83,12 @@ class FileDialogsTest {
         var deleted = 0
         compose.setContent {
             KendaiTheme {
-                DeleteBooksDialog(books, listOf(Place.Device, nas), onDelete = { deleted++ }, {})
+                DeleteBooksDialog(
+                    books.map(::listOf),
+                    listOf(Place.Device, nas),
+                    onDelete = { deleted++ },
+                    {},
+                )
             }
         }
 
@@ -96,12 +107,38 @@ class FileDialogsTest {
     }
 
     @Test
+    fun `deleting a book with files in two places lists each, and frees what both hold`() {
+        val root = deviceStorageRoot()
+        val kokoro = book("$root/Download/Kokoro.epub", size = 1_200_000, fingerprint = "k")
+        val onNas = book("server:nas/Books/Kokoro.epub", size = 1_200_000, fingerprint = "k")
+        compose.setContent {
+            KendaiTheme {
+                DeleteBooksDialog(listOf(listOf(kokoro, onNas)), listOf(Place.Device, nas), {}, {})
+            }
+        }
+
+        compose.onNodeWithText("Delete Kokoro for good?").assertExists()
+        compose
+            .onNodeWithText(
+                "2.4 MB: 1 on this device (Download) and 1 on NAS (Books). There's no trash."
+            )
+            .assertExists()
+        compose.onNodeWithText("This device › Download").assertExists()
+        compose.onNodeWithText("NAS › Books").assertExists()
+    }
+
+    @Test
     fun `renaming a book keeps its extension, and won't take a name a card can't`() {
         val kokoro = book("${deviceStorageRoot()}/Books/Kokoro.epub", author = "Natsume Soseki")
         val renamed = mutableListOf<Map<String, String>>()
         compose.setContent {
             KendaiTheme {
-                RenameBooksDialog(listOf(kokoro), listOf(Place.Device), { renamed += it }, {})
+                RenameBooksDialog(
+                    listOf(listOf(kokoro)),
+                    listOf(Place.Device),
+                    { renamed += it },
+                    {},
+                )
             }
         }
 
@@ -117,6 +154,34 @@ class FileDialogsTest {
     }
 
     @Test
+    fun `renaming a book with two files renames both, an extension typed not doubled`() {
+        val root = deviceStorageRoot()
+        val kokoro = book("$root/Books/kokoro.epub", fingerprint = "k")
+        val onNas = book("server:nas/Books/kokoro.epub", fingerprint = "k")
+        val renamed = mutableListOf<Map<String, String>>()
+        compose.setContent {
+            KendaiTheme {
+                RenameBooksDialog(
+                    listOf(listOf(kokoro, onNas)),
+                    listOf(Place.Device, nas),
+                    { renamed += it },
+                    {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("kokoro.epub · NAS › Books").assertExists()
+        compose.onNodeWithText("kokoro").performTextReplacement("Kokoro.EPUB")
+        compose.onNodeWithText("Rename").performClick()
+
+        val names = mapOf(kokoro.path to "Kokoro.epub", onNas.path to "Kokoro.epub")
+        assertEquals(listOf(names), renamed)
+        assertEquals("Kokoro.epub", typedName("Kokoro", "epub"))
+        assertEquals("Kokoro.epub.pdf", typedName("Kokoro.epub", "pdf"))
+        assertEquals("README", typedName("README", ""))
+    }
+
+    @Test
     fun `renaming several books names them from their details, as asked`() {
         val books =
             listOf(
@@ -125,7 +190,9 @@ class FileDialogsTest {
             )
         val renamed = mutableListOf<Map<String, String>>()
         compose.setContent {
-            KendaiTheme { RenameBooksDialog(books, emptyList(), { renamed += it }, {}) }
+            KendaiTheme {
+                RenameBooksDialog(books.map(::listOf), emptyList(), { renamed += it }, {})
+            }
         }
 
         compose.onNodeWithText("Natsume Soseki – Kokoro.epub").assertExists()
@@ -159,7 +226,7 @@ class FileDialogsTest {
                     onKeepOffline = {},
                     onFreeOffline = {},
                     onDismiss = {},
-                    screens = BookScreens(onMove = { taken += "move ${it.size}" }),
+                    screens = BookScreens(onMove = { taken += "move" }),
                     files =
                         FileActions(
                             onRename = { taken += "rename" },
@@ -174,6 +241,6 @@ class FileDialogsTest {
         compose.onNodeWithText("412 KB").performScrollTo().assertExists()
         compose.onNodeWithText("Delete").performScrollTo().performClick()
 
-        assertEquals(listOf("rename", "move 1", "delete"), taken)
+        assertEquals(listOf("rename", "move", "delete"), taken)
     }
 }

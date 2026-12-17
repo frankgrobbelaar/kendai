@@ -1179,19 +1179,23 @@ Keep offline for those on servers that aren't kept or on their way yet, a job fo
 Remove the offline copy for those kept, at once, as the server keeps the book; converting; and for
 one book on the device, Clean up, for a PDF or a comic, Fix the details, for an EPUB, FB2, PDF or
 CBZ, and Convert to UTF-8, for a guide, each a screen that opens over the library (`OneBookAction`).
-Under Files too, for up to 500: Rename, which asks once (`RenameBooksDialog`), a name typed for
-one book, its extension kept and what no card or server takes refused, or names from several books'
-details, as "Author – Title", made fit (`cleanName`, `fittedName`); Move or copy to…, a screen of
-its own (`MoveBooks`, with their paths); and last Delete, in the seal's colour, which asks once
-what, how much and where (`DeleteBooksDialog`). Each starts a job (`FileChange`). The question open
-is saved with the actions for the books chosen (`FileQuestion`), so it goes once they're no longer
-chosen. Move or copy (`ui/move`) reads the books as the library shows them (`Library.shelvedAt`)
-and opens where the first is, with a tab for the device and each server, as the Folders view has
-them, from the top of the device's storage, or where kendai starts on a server: each folder in the
-one open with the books it holds, counted as Choose folders counts them, and the way back up. Its
-foot says what goes where, and that the library doesn't look there, if it doesn't; Copy here and
-Move here start one job for them all, or nothing if they're all there already. The folder open is
-its saved state, and the paths go with its key, as Edit details' do.
+Under Files too, for up to 500, each book by its files (`LibraryUiState.chosenFiles`, see Jobs):
+Rename, which asks once (`RenameBooksDialog`), a name typed for one book given to each of its
+files, each keeping its extension, which typed as well isn't doubled (`typedName`), and what no
+card or server takes refused, or names from several books' details, as "Author – Title", made fit
+(`cleanName`, `fittedName`); Move or copy to…, a screen of its own (`MoveBooks`, with each book's
+paths); and last Delete, in the seal's colour, with how much all their files free, which asks once
+what, how much and where (`DeleteBooksDialog`), a row for each file with its place, and its
+folders too where a book has several. Each starts a job (`FileChange`). The question open is saved
+with the actions for the books chosen (`FileQuestion`), so it goes once they're no longer chosen.
+Move or copy (`ui/move`) reads the books as the library shows them (`Library.shelvedAt`) and opens
+where the first is, with a tab for the device and each server, as the Folders view has them, from
+the top of the device's storage, or where kendai starts on a server: each folder in the one open
+with the books it holds, counted as Choose folders counts them, and the way back up, each step at
+least 48 dp. Its foot says what goes where, that the books' other files stay where they are, if
+some have them, and that the library doesn't look there, if it doesn't; Copy here and Move here
+start one job for them all, a file of each, or nothing if each has one there already. The folder
+open is its saved state, and the paths go with its key, as Edit details' do.
 Convert to UTF-8 opened from the guide reader takes the reader's place, as there's nothing to go
 back to there.
 
@@ -1313,42 +1317,47 @@ moving and copying books' files run as jobs.
   again, as opening one does, so it knows the book by its new fingerprint.
 - **Changing files** is a job for any books' files, on the device and servers alike (`Job.change`:
   delete, rename with each file's new name, or move or copy into a folder; `Job.from` names the
-  servers it reaches). `FileChanger` changes one file at a time through `Locations`, and never
-  writes over a file: a name that's taken, in any case, gets a number ("Kokoro (1).epub"). A rename
-  whose new name differs from the old only in case passes through a hidden name, as storage that
-  doesn't tell cases apart takes one for the other. A file moved or copied keeps its name, made one
-  any storage takes (`portableName`), as a renamed one's is. A move within one file system is a
-  rename; anything else is copied to a hidden part file in the folder it's going to
-  (`.kendai-<job>.part`), checked to be as big as the original and to have its fingerprint, and
-  given its name. Only then, for a move, is the original deleted, once it's found as it was when the
-  copy began: one that changed meanwhile, in size or when it was changed, is kept, and so is the
-  copy, the book saying so. A delete that finds it gone counts as done, as when a delete went
-  through but its answer was lost. A delete that fails any other way deletes the copy again, but
-  only once the original's found still there: if it's gone the move is done, and if that can't be
-  found out, both are kept and the job stops. A copy that fails or is cancelled is deleted at once.
-  The hidden file a book uses is written down before it's used (`Job.writing`), and if it can't be,
-  as on a device that's full, the job stops rather than use one. A job stopped midway, by kendai
-  closing or being killed, undoes it as kendai starts again, as its next run starts, or as it's
-  cancelled: a part copy is deleted, and a file half renamed gets its name back. One a failure
-  leaves, as a rename that can go neither on nor back, is undone before the next book, or else the
-  job stops there, to undo it on Try again, which stops again while it can't. One cancelled or
-  dismissed before then is kept in the journal's leftovers, and undone as kendai starts, until it
-  is. A file already in the folder it's moved or copied into stays as it is. Each book done is
-  written down at once. A change and a save of the same book's file wait for each other
-  (`PathLocks`), and a save made to replace its book, finding it moved or changed meanwhile,
-  doesn't. Delete, rename and move wait while the reader has the book open, saying so; a copy
-  doesn't. A book whose file can't be changed is passed over, saying why (gone, not allowed,
-  read-only, or anything else); a server out of reach or turning kendai away, or no room left, stops
-  the job, as the rest would fail the same way, and Try again carries on with what's left. A file
-  change can be cancelled but not paused; one Android pauses, with every job at the end of a day's
-  data sync, starts its book again. As each file changes, `FileShelf` tells the library at once, so
-  it shows the new path without waiting for its next look (`Library.filesChanged`: a file in none of
-  the library's folders isn't one of its copies), and once the job's done the library looks through
-  the device and the servers it changed, so a look that read them before they changed can't leave
-  them as they were. A book kept offline whose last file on a server goes, deleted or moved to the
-  device, frees its room. Its places, bookmarks, highlights, groups, status, star and edits stay
-  with its fingerprint, as when a file goes any other way, so the book comes back with them wherever
-  its file turns up again.
+  servers it reaches). Which files a chosen book means is the library's choice
+  (`LibraryUiState.chosenFiles`): in Folders a row is the file in that folder; in every other view,
+  and in the search, a book is all its files. Delete and Rename list and change them all, each with
+  its place, and Move or copy takes one (`MoveBooksViewModel.pickedFor`): one already in the folder,
+  which stays as it is, or else one on the file system it's going to, as a move there is a rename,
+  or else the one on the device, or else the first; the others stay where they are, as the screen's
+  foot says. `FileChanger` changes one file at a time through `Locations`, and never writes over a
+  file: a name that's taken, in any case, gets a number ("Kokoro (1).epub"). A rename whose new name
+  differs from the old only in case passes through a hidden name, as storage that doesn't tell cases
+  apart takes one for the other. A file moved or copied keeps its name, made one any storage takes
+  (`portableName`), as a renamed one's is. A move within one file system is a rename; anything else
+  is copied to a hidden part file in the folder it's going to (`.kendai-<job>.part`), checked to be
+  as big as the original and to have its fingerprint, and given its name. Only then, for a move, is
+  the original deleted, once it's found as it was when the copy began: one that changed meanwhile,
+  in size or when it was changed, is kept, and so is the copy, the book saying so. A delete that
+  finds it gone counts as done, as when a delete went through but its answer was lost. A delete that
+  fails any other way deletes the copy again, but only once the original's found still there: if
+  it's gone the move is done, and if that can't be found out, both are kept and the job stops. A
+  copy that fails or is cancelled is deleted at once. The hidden file a book uses is written down
+  before it's used (`Job.writing`), and if it can't be, as on a device that's full, the job stops
+  rather than use one. A job stopped midway, by kendai closing or being killed, undoes it as kendai
+  starts again, as its next run starts, or as it's cancelled: a part copy is deleted, and a file
+  half renamed gets its name back. One a failure leaves, as a rename that can go neither on nor
+  back, is undone before the next book, or else the job stops there, to undo it on Try again, which
+  stops again while it can't. One cancelled or dismissed before then is kept in the journal's
+  leftovers, and undone as kendai starts, until it is. A file already in the folder it's moved or
+  copied into stays as it is. Each book done is written down at once. A change and a save of the
+  same book's file wait for each other (`PathLocks`), and a save made to replace its book, finding
+  it moved or changed meanwhile, doesn't. Delete, rename and move wait while the reader has the book
+  open, saying so; a copy doesn't. A book whose file can't be changed is passed over, saying why
+  (gone, not allowed, read-only, or anything else); a server out of reach or turning kendai away, or
+  no room left, stops the job, as the rest would fail the same way, and Try again carries on with
+  what's left. A file change can be cancelled but not paused; one Android pauses, with every job at
+  the end of a day's data sync, starts its book again. As each file changes, `FileShelf` tells the
+  library at once, so it shows the new path without waiting for its next look
+  (`Library.filesChanged`: a file in none of the library's folders isn't one of its copies), and
+  once the job's done the library looks through the device and the servers it changed, so a look
+  that read them before they changed can't leave them as they were. A book kept offline whose last
+  file on a server goes, deleted or moved to the device, frees its room. Its places, bookmarks,
+  highlights, groups, status, star and edits stay with its fingerprint, as when a file goes any
+  other way, so the book comes back with them wherever its file turns up again.
 - **The journal**, `jobs.json` beside the jobs' folders, is written after each change, synced to
   the disk before it takes the old one's place, and read as kendai starts, off the main thread. It
   holds the jobs, and the leftovers: change jobs cancelled or dismissed while a file was still under

@@ -356,7 +356,8 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
                     history.open(EditBooks(books.map { it.path }), from = LibraryHome)
                 },
                 onMoveBooks = { books ->
-                    history.open(MoveBooks(books.map { it.path }), from = LibraryHome)
+                    val paths = books.map { files -> files.map { it.path } }
+                    history.open(MoveBooks(paths), from = LibraryHome)
                 },
             )
         }

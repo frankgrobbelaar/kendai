@@ -113,7 +113,7 @@ fun LibraryRoute(
     onAnnounce: () -> Unit = {},
     onOneBook: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
     onEditBooks: (List<BookItem>) -> Unit = {},
-    onMoveBooks: (List<BookItem>) -> Unit = {},
+    onMoveBooks: (books: List<List<BookItem>>) -> Unit = {},
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -170,15 +170,15 @@ fun LibraryRoute(
 }
 
 /**
- * Opens the screen for one book chosen ([onOneBook]), or Edit details ([onEditBooks]) or Move or
- * copy ([onMoveBooks]) for those chosen, ending the choosing as it opens, as it ends once books are
- * converted.
+ * Opens the screen for one book chosen ([onOneBook]), or Edit details ([onEditBooks]) for those
+ * chosen, or Move or copy ([onMoveBooks]) for their files, each book's together, ending the
+ * choosing as it opens, as it ends once books are converted.
  */
 private fun screensOf(
     viewModel: LibraryViewModel,
     onOneBook: (book: BookItem, action: OneBookAction) -> Unit,
     onEditBooks: (List<BookItem>) -> Unit,
-    onMoveBooks: (List<BookItem>) -> Unit,
+    onMoveBooks: (books: List<List<BookItem>>) -> Unit,
 ) =
     BookScreens(
         onOne = { book, action ->
@@ -189,7 +189,8 @@ private fun screensOf(
             viewModel.clearSelection()
             onEditBooks(books)
         },
-        onMove = { books ->
+        onMove = {
+            val books = viewModel.state.value.chosenFiles
             viewModel.clearSelection()
             onMoveBooks(books)
         },
@@ -409,6 +410,7 @@ private fun ChosenSheet(
     }
     ActionsSheet(
         books = state.chosen,
+        frees = state.chosenFiles.sumOf { files -> files.sumOf { it.size } },
         conversions = state.conversions,
         offline = state.offline,
         onConvert = {

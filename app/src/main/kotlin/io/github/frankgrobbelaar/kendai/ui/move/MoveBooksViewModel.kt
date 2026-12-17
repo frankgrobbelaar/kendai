@@ -37,8 +37,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-/** Move or copy, for the books with files at [paths], in the order they were chosen. */
-@Serializable data class MoveBooks(val paths: List<String>) : NavKey
+/**
+ * Move or copy, for the [books] chosen, in the order they were chosen, each by the paths of its
+ * files, the one chosen first.
+ */
+@Serializable data class MoveBooks(val books: List<List<String>>) : NavKey
 
 /** A folder on the way down to the one open: its [name], empty for its place's top, and where. */
 @Immutable data class Crumb(val name: String, val location: String)
@@ -49,6 +52,8 @@ data class MoveBooksUiState(
     val count: Int = 0,
     /** How much they hold. */
     val size: Long = 0,
+    /** How many of them have other files, which stay where they are: one file each is moved. */
+    val others: Int = 0,
     /** Where a folder can be chosen: the device, then each server. */
     val places: List<Place> = listOf(Place.Device),
     /** The place open. */
@@ -59,7 +64,7 @@ data class MoveBooksUiState(
     val folders: List<FolderChoice>? = null,
     /** Why the folder open couldn't be listed, or null if nothing went wrong. */
     val failure: ListingFailure? = null,
-    /** Whether every book is in the folder open already, so there's nothing to do there. */
+    /** Whether every book has a file in the folder open already, so there's nothing to do there. */
     val here: Boolean = false,
     /** Whether the folder open is one of the library's, or in one, so the books stay in it. */
     val inLibrary: Boolean = true,
@@ -72,12 +77,12 @@ data class MoveBooksUiState(
 }
 
 /**
- * Move or copy, as on the design's board: [books] go into a folder chosen on the device or a
- * server, a level at a time through [files], each folder with the books it holds. [start] hands
- * them to a job. The device's storage starts at [root].
+ * Move or copy, as on the design's board: [books], each by its files, go into a folder chosen on
+ * the device or a server, a level at a time through [files], each folder with the books it holds.
+ * [start] hands one file of each book to a job. The device's storage starts at [root].
  */
 class MoveBooksViewModel(
-    books: suspend () -> List<JobBook>,
+    books: suspend () -> List<List<JobBook>>,
     servers: Flow<List<Server>>,
     roots: Flow<List<String>>,
     private val files: FileSystem,
@@ -88,8 +93,8 @@ class MoveBooksViewModel(
     private val mutableState = MutableStateFlow(MoveBooksUiState())
     val state: StateFlow<MoveBooksUiState> = mutableState.asStateFlow()
 
-    /** The books to move or copy, once they're read. */
-    private var moving: List<JobBook> = emptyList()
+    /** The books to move or copy, each by its files, once they're read. */
+    private var moving: List<List<JobBook>> = emptyList()
 
     /** Kendai's servers, by their ids. */
     private var known: Map<String, Server> = emptyMap()
@@ -102,8 +107,15 @@ class MoveBooksViewModel(
 
     init {
         viewModelScope.launch {
-            moving = books()
-            mutableState.update { it.copy(count = moving.size, size = moving.sumOf(JobBook::size)) }
+            moving = books().filter { it.isNotEmpty() }
+            mutableState.update {
+                it.copy(
+                    count = moving.size,
+                    // A book's files are the same book, as big.
+                    size = moving.sumOf { files -> files.first().size },
+                    others = moving.count { files -> files.size > 1 },
+                )
+            }
             servers.collect { all ->
                 known = all.associateBy { it.id }
                 val places = listOf(Place.Device) + all.map { Place.OnServer(it.id, it.name) }
@@ -144,21 +156,22 @@ class MoveBooksViewModel(
 
     /**
      * Moves the books into the folder open, or copies them there if it [copies], in a job that
-     * names the folder as the screen does ([named]).
+     * names the folder as the screen does ([named]): one file of each, as [pickedFor] picks it.
      */
     fun start(copies: Boolean, named: String) {
         val state = mutableState.value
         val into = state.crumbs.lastOrNull()?.location
         if (!state.canStart || into == null || starting) return
         starting = true
+        val picked = moving.map { pickedFor(it, into) }
         val reached =
-            (moving.map { it.path } + into)
+            (picked.map { it.path } + into)
                 .mapNotNull(::serverIdOf)
                 .distinct()
                 .mapNotNull { known[it]?.name }
                 .joinToString(", ")
         viewModelScope.launch {
-            start(moving, FileChange.Move(into, copies, named), reached)
+            start(picked, FileChange.Move(into, copies, named), reached)
             mutableState.update { it.copy(started = true) }
         }
     }
@@ -174,7 +187,8 @@ class MoveBooksViewModel(
                 folders = null,
                 failure = if (top == null) ListingFailure.Gone else null,
                 here =
-                    moving.isNotEmpty() && moving.all { book -> parentOf(book.path) == location },
+                    moving.isNotEmpty() &&
+                        moving.all { files -> files.any { parentOf(it.path) == location } },
                 inLibrary = inLibrary(Crumb("", location)),
             )
         }
@@ -238,7 +252,7 @@ class MoveBooksViewModel(
      * where they are; or else the top of the device's storage.
      */
     private fun firstFolder(): String {
-        val folder = moving.firstOrNull()?.path?.let(::parentOf) ?: return root
+        val folder = moving.firstOrNull()?.first()?.path?.let(::parentOf) ?: return root
         val top = topOf(folder) ?: return root
         return if (folder == top || folder.startsWith("$top/")) folder else root
     }
@@ -273,13 +287,28 @@ class MoveBooksViewModel(
     companion object {
         private const val FOLDER = "folder"
 
+        /**
+         * The one of a book's [files] to move or copy [into] a folder: one there already, which
+         * stays as it is; or else one on the same file system, as a move there is a rename; or else
+         * the one on the device; or else the first. The others stay where they are.
+         */
+        internal fun pickedFor(files: List<JobBook>, into: String): JobBook =
+            files.firstOrNull { parentOf(it.path) == into }
+                ?: files.firstOrNull { serverIdOf(it.path) == serverIdOf(into) }
+                ?: files.firstOrNull { serverIdOf(it.path) == null }
+                ?: files.first()
+
         fun factory(key: MoveBooks): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as KendaiApplication).container
                 MoveBooksViewModel(
                     books = {
-                        container.library.shelvedAt(key.paths).map {
-                            JobBook(it.path, it.book.title, it.book.fingerprint, it.book.size)
+                        val found =
+                            container.library.shelvedAt(key.books.flatten()).associateBy { it.path }
+                        key.books.map { paths ->
+                            paths.mapNotNull(found::get).map {
+                                JobBook(it.path, it.book.title, it.book.fingerprint, it.book.size)
+                            }
                         }
                     },
                     servers = container.servers.all,

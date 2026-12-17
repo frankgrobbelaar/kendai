@@ -49,6 +49,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -152,6 +153,11 @@ data class LibraryUiState(
     val selected: Set<String> = emptySet(),
     /** The chosen books, in the view's order. */
     val chosen: List<BookItem> = emptyList(),
+    /**
+     * The files of each book chosen, the one chosen first: all of the book's where a book is the
+     * whole book ([choosesBooks]); in Folders, the file in that folder alone.
+     */
+    val chosenFiles: List<List<BookItem>> = emptyList(),
     /** What the chosen books can be converted into, and which of them can. */
     val conversions: List<Conversion> = emptyList(),
     /** The book chosen, if it's the only one and Clean up can mend it. */
@@ -210,6 +216,13 @@ data class LibraryUiState(
                 LibraryView.Series,
                 LibraryView.Kinds -> categories?.books.orEmpty()
             }
+
+    /**
+     * Whether a book chosen is the whole book, all its files, as in every view but Folders, and in
+     * the search; in Folders a row is the file in that folder.
+     */
+    val choosesBooks: Boolean
+        get() = search != null || view != LibraryView.Folders
 
     /**
      * The list the selecting line names, which Select all chooses: on Home, Recently added, or the
@@ -524,6 +537,10 @@ class LibraryViewModel(
     private val refreshing = MutableStateFlow(false)
     // The books chosen, in memory, and in the saved state as far as it takes them.
     private val choice = Choosing(saved)
+
+    // Every file of every book while books are chosen, for their files.
+    private val chosenShelved = shelvedWhileChosen(choice.books, library.shelved)
+
     private val lists = settings.choices.map { it.lists }.distinctUntilChanged()
     private val roots = library.folders.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -827,8 +844,13 @@ class LibraryViewModel(
                     groupShelf = shown.shelf,
                 ) to shown.organised
             }
-            .combine(choice.books) { (state, organised), books ->
-                val chosen = state.choosing(books.pathsIn(state.listed), jobs::targetOf)
+            .combine(combine(choice.books, chosenShelved, ::Pair)) {
+                (state, organised),
+                (books, shelved) ->
+                val chosen =
+                    state
+                        .choosing(books.pathsIn(state.listed), jobs::targetOf)
+                        .withFiles(shelved, organised::item)
                 val fingerprints = chosen.chosen.map { it.fingerprint }.distinct()
                 chosen.copy(
                     ticked = organised.tree.holdingAll(fingerprints),
@@ -1004,11 +1026,7 @@ class LibraryViewModel(
      */
     private fun changeChosen(change: FileChange, only: (BookItem) -> Boolean = { true }) {
         val state = state.value
-        val books =
-            state.chosen
-                .distinctBy { it.path }
-                .filter(only)
-                .map { JobBook(it.path, it.title, it.fingerprint, it.size) }
+        val books = state.chosenFilesFor(only)
         if (books.isEmpty()) return
         val servers = serversNamed(books.map { it.path }, state.places)
         clearSelection()
@@ -1422,6 +1440,49 @@ internal fun LibraryUiState.choosing(
         fixDetails = one?.takeIf { DetailsOffer.of(it.format) != null },
         convertGuide = one?.takeIf { it.format == BookFormat.Txt },
     )
+}
+
+/** Every file of every book, from [shelved], while any of the [chosen] books are; else none. */
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun shelvedWhileChosen(chosen: Flow<Chosen>, shelved: Flow<List<ShelvedBook>>) =
+    chosen
+        .map { it != Chosen.Paths(emptySet()) }
+        .distinctUntilChanged()
+        .flatMapLatest { choosing -> if (choosing) shelved else flowOf(emptyList()) }
+
+/** The state with the files of each book chosen among [shelved], each made an item by [item]. */
+internal fun LibraryUiState.withFiles(shelved: List<ShelvedBook>, item: (ShelvedBook) -> BookItem) =
+    copy(chosenFiles = filesOf(chosen, choosesBooks, shelved, item))
+
+/** The files of the books chosen that are [only] some, each once, as a job takes them. */
+internal fun LibraryUiState.chosenFilesFor(only: (BookItem) -> Boolean): List<JobBook> =
+    chosenFiles
+        .flatten()
+        .distinctBy { it.path }
+        .filter(only)
+        .map {
+            JobBook(it.path, it.title, it.fingerprint, it.size)
+        }
+
+/**
+ * The files of each of the [chosen] books, the one chosen first: all of a book's among [shelved],
+ * each made an item by [item], if [wholeBooks]; else the file chosen alone.
+ */
+internal fun filesOf(
+    chosen: List<BookItem>,
+    wholeBooks: Boolean,
+    shelved: List<ShelvedBook>,
+    item: (ShelvedBook) -> BookItem,
+): List<List<BookItem>> {
+    if (!wholeBooks) return chosen.map(::listOf)
+    val wanted = chosen.mapTo(HashSet()) { it.fingerprint }
+    val files = shelved.filter { it.book.fingerprint in wanted }.groupBy { it.book.fingerprint }
+    return chosen
+        .distinctBy { it.fingerprint }
+        .map { book ->
+            listOf(book) +
+                files[book.fingerprint].orEmpty().filter { it.path != book.path }.map(item)
+        }
 }
 
 /** The formats Clean up mends: PDFs, and comics, whatever their archive. */

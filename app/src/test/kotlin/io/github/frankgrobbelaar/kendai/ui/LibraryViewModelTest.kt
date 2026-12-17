@@ -31,6 +31,7 @@ import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
+import io.github.frankgrobbelaar.kendai.ui.library.BookItem
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryUiState
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryView
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
@@ -467,6 +468,39 @@ class LibraryViewModelTest {
             assertEquals(listOf(valley.path), job.books.map { it.path })
             assertEquals(BookFormat.Epub, job.into)
         }
+
+    @Test
+    fun `a book chosen in a view of books is all its files, and in Folders the file chosen`() =
+        runTest {
+            // Moby-Dick in two folders, as one book.
+            file("Books/Moby-Dick.epub").copyTo(file("Books/Classics/Moby-Dick.epub"))
+            val screen = libraryScreen()
+            val recent = screen.state.first { it.recent?.size == 2 }.recent.orEmpty()
+            val moby = recent.single { it.title == "Moby-Dick" }
+
+            screen.toggle(moby)
+
+            val both = screen.state.first { it.chosenFiles.singleOrNull()?.size == 2 }.chosenFiles
+            assertEquals(moby.path, both.single().first().path)
+            val paths = setOf("$root/Books/Moby-Dick.epub", "$root/Books/Classics/Moby-Dick.epub")
+            assertEquals(paths, both.single().map { it.path }.toSet())
+
+            screen.clearSelection()
+            screen.show(LibraryView.Folders)
+            screen.open("$root/Books/Classics")
+            val shelf = screen.state.first { it.shelf?.folder == "$root/Books/Classics" }.shelf
+            screen.toggle(checkNotNull(shelf).books.single { it.title == "Moby-Dick" })
+
+            val one = screen.state.first { it.chosenFiles.isNotEmpty() }.chosenFiles
+            assertEquals(listOf(listOf("$root/Books/Classics/Moby-Dick.epub")), one.pathsOf())
+            screen.delete()
+
+            jobs.all.first { all -> all.any { it.status == Job.Status.Saved } }
+            assertTrue(File("$root/Books/Moby-Dick.epub").exists())
+            assertFalse(File("$root/Books/Classics/Moby-Dick.epub").exists())
+        }
+
+    private fun List<List<BookItem>>.pathsOf() = map { files -> files.map { it.path } }
 
     @Test
     fun `the server books chosen are kept offline as a job, and their room freed again`() =

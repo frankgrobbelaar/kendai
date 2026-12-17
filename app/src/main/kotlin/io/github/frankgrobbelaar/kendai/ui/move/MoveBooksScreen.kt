@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -128,7 +131,10 @@ fun MoveBooksScreen(state: MoveBooksUiState, actions: MoveActions, modifier: Mod
     }
 }
 
-/** "Device › Books › Classics", from the place down, each step but the last a way back up. */
+/**
+ * "Device › Books › Classics", from the place down, each step but the last a way back up, as big as
+ * a finger.
+ */
 @Composable
 private fun Crumbs(
     state: MoveBooksUiState,
@@ -142,8 +148,9 @@ private fun Crumbs(
         modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState(), reverseScrolling = true)
-            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
+            .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         state.crumbs.forEachIndexed { index, crumb ->
             val last = index == state.crumbs.lastIndex
@@ -155,7 +162,10 @@ private fun Crumbs(
                 fontWeight = if (last) FontWeight.Bold else null,
                 modifier =
                     if (last) Modifier
-                    else Modifier.clickable(role = Role.Button) { onOpen(crumb.location) },
+                    else
+                        Modifier.clickable(role = Role.Button) { onOpen(crumb.location) }
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .wrapContentSize(),
             )
         }
     }
@@ -190,8 +200,9 @@ private fun Folder(folder: FolderChoice, onOpen: () -> Unit, modifier: Modifier 
 }
 
 /**
- * What goes where, "3 books, 8.4 MB, into Device › Books", noting a folder outside the library's,
- * as the books would leave it, then Copy here and Move here, while there's something to do.
+ * What goes where, "3 books, 8.4 MB, into Device › Books", noting books whose other files stay
+ * where they are and a folder outside the library's, as the books would leave it, then Copy here
+ * and Move here, while there's something to do.
  */
 @Composable
 private fun Foot(state: MoveBooksUiState, actions: MoveActions, modifier: Modifier = Modifier) {
@@ -208,11 +219,17 @@ private fun Foot(state: MoveBooksUiState, actions: MoveActions, modifier: Modifi
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val what = stringResource(R.string.move_what, books, sizeLabel(state.size), into)
+        val others =
+            if (state.others > 0 && !state.here) {
+                pluralStringResource(R.plurals.move_others_stay, state.others, state.others)
+            } else {
+                ""
+            }
         val also =
             when {
                 state.here -> pluralStringResource(R.plurals.move_here_already, state.count)
-                !state.inLibrary -> stringResource(R.string.move_outside)
-                else -> ""
+                !state.inLibrary -> others + stringResource(R.string.move_outside)
+                else -> others
             }
         Text(
             text =

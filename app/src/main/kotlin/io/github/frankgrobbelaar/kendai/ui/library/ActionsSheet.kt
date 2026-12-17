@@ -41,8 +41,8 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Overline
  * their details. Among their files, that's renaming them, moving or copying them, keeping them
  * offline, or freeing their room again, converting them, and for the one book, cleaning it up, if
  * it's [cleanUp], fixing its details, if it's [fixDetails], and converting it to UTF-8, if it's the
- * guide [convertGuide], and last, deleting them. Renaming and deleting ask first, as [files] says,
- * and [screens] opens the screen for what else is done to them.
+ * guide [convertGuide], and last, deleting them, which [frees] that much. Renaming and deleting ask
+ * first, as [files] says, and [screens] opens the screen for what else is done to them.
  */
 @Composable
 fun ActionsSheet(
@@ -63,6 +63,7 @@ fun ActionsSheet(
     marks: ChosenMarks = ChosenMarks(),
     marking: MarkActions = MarkActions(),
     files: FileActions = FileActions(),
+    frees: Long = books.sumOf { it.size },
 ) {
     KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
         // Taller than a small screen with every action, so it scrolls.
@@ -108,7 +109,7 @@ fun ActionsSheet(
                     enabled = !tooMany,
                     detail =
                         if (tooMany) stringResource(R.string.action_edit_details_most)
-                        else sizeLabel(books.sumOf { it.size }),
+                        else sizeLabel(frees),
                     seal = true,
                 )
             }
@@ -126,11 +127,7 @@ class FileActions(val onRename: () -> Unit = {}, val onDelete: () -> Unit = {})
  * opens a screen ([onMove]): as many at a time as Edit details takes.
  */
 @Composable
-private fun RenameAndMove(
-    books: List<BookItem>,
-    onRename: () -> Unit,
-    onMove: (books: List<BookItem>) -> Unit,
-) {
+private fun RenameAndMove(books: List<BookItem>, onRename: () -> Unit, onMove: () -> Unit) {
     val tooMany = books.size > MOST_EDITED
     val most = if (tooMany) stringResource(R.string.action_edit_details_most) else null
     Column {
@@ -144,7 +141,7 @@ private fun RenameAndMove(
         Action(
             icon = KendaiIcons.MoveOrCopy,
             label = stringResource(R.string.action_move_or_copy),
-            onClick = { onMove(books) },
+            onClick = onMove,
             enabled = !tooMany,
             detail = most,
         )
@@ -210,13 +207,13 @@ private fun KendaiActions(
 
 /**
  * What opens a screen of its own for the books chosen: [onOne] for what's done to one book,
- * [onEdit] for Edit details, and [onMove] for Move or copy, which each take [MOST_EDITED] at a
- * time.
+ * [onEdit] for Edit details, and [onMove] for Move or copy, of the books' files, which each take
+ * [MOST_EDITED] at a time.
  */
 class BookScreens(
     val onOne: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
     val onEdit: (books: List<BookItem>) -> Unit = {},
-    val onMove: (books: List<BookItem>) -> Unit = {},
+    val onMove: () -> Unit = {},
 )
 
 /** The group [open], if one is, and putting the books chosen in groups, as [grouping] asks. */

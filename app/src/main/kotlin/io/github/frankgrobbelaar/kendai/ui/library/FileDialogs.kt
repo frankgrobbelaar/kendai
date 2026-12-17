@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.ui.library
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,7 +83,7 @@ internal fun FileQuestions(
     when (question) {
         FileQuestion.Delete ->
             DeleteBooksDialog(
-                books = state.chosen,
+                books = state.chosenFiles,
                 places = state.places,
                 onDelete = {
                     onClose()
@@ -91,7 +93,7 @@ internal fun FileQuestions(
             )
         FileQuestion.Rename ->
             RenameBooksDialog(
-                books = state.chosen,
+                books = state.chosenFiles,
                 places = state.places,
                 onRename = {
                     onClose()
@@ -103,20 +105,22 @@ internal fun FileQuestions(
 }
 
 /**
- * Asked once before [books] are deleted for good, as on the design's board: what, how much, and
- * where, each book named with its place, among [places].
+ * Asked once before [books], each by its files, are deleted for good, as on the design's board:
+ * what, how much, and where, each file named with its place, among [places].
  */
 @Composable
 internal fun DeleteBooksDialog(
-    books: List<BookItem>,
+    books: List<List<BookItem>>,
     places: List<Place>,
     onDelete: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val files = remember(books) { filesIn(books) }
     KendaiDialog(
         title =
-            books.singleOrNull()?.let { stringResource(R.string.delete_one_title, it.title) }
-                ?: pluralStringResource(R.plurals.delete_title, books.size, books.size),
+            books.singleOrNull()?.let {
+                stringResource(R.string.delete_one_title, it.first().title)
+            } ?: pluralStringResource(R.plurals.delete_title, books.size, books.size),
         onDismiss = onCancel,
         buttons = {
             LinkButton(text = stringResource(R.string.cancel), onClick = onCancel)
@@ -126,30 +130,27 @@ internal fun DeleteBooksDialog(
         scrolls = true,
     ) {
         Text(
-            text = stringResource(R.string.delete_body, sizeAndPlaces(books, places)),
+            text =
+                stringResource(R.string.delete_body, sizeAndPlaces(files.map { it.file }, places)),
             style = MaterialTheme.typography.bodyMedium,
         )
         val names = remember(places) { serverNames(places) }
         LazyColumn(Modifier.weight(1f, fill = false).ruleAbove()) {
-            items(books, key = { it.path }) { book ->
-                AskedRow(
-                    name = book.title,
-                    note =
-                        serverIdOf(book.path)?.let { names[it].orEmpty() }
-                            ?: stringResource(R.string.folders_add_device),
-                )
+            items(files, key = { it.file.path }) { (file, several) ->
+                AskedRow(name = file.title, note = placeOf(file.path, names, several))
             }
         }
     }
 }
 
 /**
- * Asked once before [books]' files are renamed: for one book, the name to give it, its extension
- * kept; for several, names made from their details, as "Author – Title", each shown.
+ * Asked once before [books]' files are renamed, each book by its files: for one book, the name to
+ * give them, each keeping its extension; for several, names made from their details, as "Author –
+ * Title", each shown.
  */
 @Composable
 internal fun RenameBooksDialog(
-    books: List<BookItem>,
+    books: List<List<BookItem>>,
     places: List<Place>,
     onRename: (names: Map<String, String>) -> Unit,
     onCancel: () -> Unit,
@@ -157,6 +158,31 @@ internal fun RenameBooksDialog(
     val one = books.singleOrNull()
     if (one != null) RenameOne(one, places, onRename, onCancel)
     else RenameMany(books, places, onRename, onCancel)
+}
+
+/**
+ * A file a dialog asks about, and whether it's one of [several] files of its book, so its row says
+ * which folder it's in too.
+ */
+@Immutable internal data class AskedFile(val file: BookItem, val several: Boolean)
+
+/** Every file of [books], each book's together. */
+private fun filesIn(books: List<List<BookItem>>): List<AskedFile> = books.flatMap { files ->
+    files.map { AskedFile(it, several = files.size > 1) }
+}
+
+/**
+ * The name typed for a file whose extension is [extension], which it keeps: "Kokoro" and
+ * "Kokoro.epub" both name "Kokoro.epub".
+ */
+internal fun typedName(typed: String, extension: String): String {
+    val base =
+        if (extension.isNotEmpty() && typed.endsWith(".$extension", ignoreCase = true)) {
+            typed.dropLast(extension.length + 1).trimEnd()
+        } else {
+            typed
+        }
+    return fittedName(base, extension)
 }
 
 /** How several books' files are named from their details. */
@@ -174,20 +200,27 @@ internal fun nameFromDetails(book: BookItem, naming: Naming): String {
     return fittedName(cleanName(details).ifEmpty { baseOf(old) }, extensionOf(old))
 }
 
+/** Renaming one book's [files], each to the name typed, keeping its own extension. */
 @Composable
 private fun RenameOne(
-    book: BookItem,
+    files: List<BookItem>,
     places: List<Place>,
     onRename: (names: Map<String, String>) -> Unit,
     onCancel: () -> Unit,
 ) {
+    val book = files.first()
     val old = nameOf(book.path)
-    val extension = extensionOf(old)
+    // Said if every file has it, as one book's files do but for a copy renamed by hand.
+    val extension = files.map { extensionOf(nameOf(it.path)) }.distinct().singleOrNull().orEmpty()
     val name = rememberTextFieldState(baseOf(old))
     val typed = name.text.toString().trim()
     val bad = badCharactersIn(typed)
-    val renamed = fittedName(typed, extension)
-    val takes = typed.isNotEmpty() && bad.isEmpty() && !typed.startsWith('.') && renamed != old
+    val names = files.associate { it.path to typedName(typed, extensionOf(nameOf(it.path))) }
+    val takes =
+        typed.isNotEmpty() &&
+            bad.isEmpty() &&
+            !typed.startsWith('.') &&
+            names.any { (path, renamed) -> renamed != nameOf(path) }
     KendaiDialog(
         title = stringResource(R.string.rename_one_title, book.title),
         onDismiss = onCancel,
@@ -195,14 +228,14 @@ private fun RenameOne(
             LinkButton(text = stringResource(R.string.cancel), onClick = onCancel)
             InkButton(
                 text = stringResource(R.string.action_rename),
-                onClick = { onRename(mapOf(book.path to renamed)) },
+                onClick = { onRename(names) },
                 enabled = takes,
             )
         },
         scrolls = true,
     ) {
         Text(
-            text = stringResource(R.string.rename_one_body, sizeAndPlaces(listOf(book), places)),
+            text = stringResource(R.string.rename_one_body, sizeAndPlaces(files, places)),
             style = MaterialTheme.typography.bodyMedium,
         )
         KendaiField(
@@ -221,19 +254,25 @@ private fun RenameOne(
                 name.setTextAndPlaceCursorAtEnd(baseOf(nameFromDetails(book, Naming.AuthorTitle)))
             },
         )
+        // A book with several files renames them all, each shown where it is.
+        if (files.size > 1) RenamedFiles(filesIn(listOf(files)), names, places)
     }
 }
 
+/** Renaming several [books]' files, each book by its files, from their details. */
 @Composable
 private fun RenameMany(
-    books: List<BookItem>,
+    books: List<List<BookItem>>,
     places: List<Place>,
     onRename: (names: Map<String, String>) -> Unit,
     onCancel: () -> Unit,
 ) {
     var naming by rememberSaveable { mutableStateOf(Naming.AuthorTitle) }
+    val files = remember(books) { filesIn(books) }
     val names =
-        remember(books, naming) { books.associate { it.path to nameFromDetails(it, naming) } }
+        remember(files, naming) {
+            files.associate { (file) -> file.path to nameFromDetails(file, naming) }
+        }
     KendaiDialog(
         title = pluralStringResource(R.plurals.rename_title, books.size, books.size),
         onDismiss = onCancel,
@@ -248,7 +287,8 @@ private fun RenameMany(
         scrolls = true,
     ) {
         Text(
-            text = stringResource(R.string.rename_body, sizeAndPlaces(books, places)),
+            text =
+                stringResource(R.string.rename_body, sizeAndPlaces(files.map { it.file }, places)),
             style = MaterialTheme.typography.bodyMedium,
         )
         Column(Modifier.selectableGroup()) {
@@ -256,10 +296,28 @@ private fun RenameMany(
                 NamingRow(choice, chosen = choice == naming, onChoose = { naming = choice })
             }
         }
-        LazyColumn(Modifier.weight(1f, fill = false).ruleAbove()) {
-            items(books, key = { it.path }) { book ->
-                AskedRow(name = names.getValue(book.path), note = nameOf(book.path))
-            }
+        RenamedFiles(files, names, places)
+    }
+}
+
+/**
+ * The [files] a rename gives the [names], each beside its name now, and where it is too if it's one
+ * of several of its book's.
+ */
+@Composable
+private fun ColumnScope.RenamedFiles(
+    files: List<AskedFile>,
+    names: Map<String, String>,
+    places: List<Place>,
+) {
+    val servers = remember(places) { serverNames(places) }
+    LazyColumn(Modifier.weight(1f, fill = false).ruleAbove()) {
+        items(files, key = { it.file.path }) { (file, several) ->
+            val old = nameOf(file.path)
+            AskedRow(
+                name = names.getValue(file.path),
+                note = if (several) "$old · ${placeOf(file.path, servers, true)}" else old,
+            )
         }
     }
 }
@@ -286,6 +344,20 @@ private fun NamingRow(naming: Naming, chosen: Boolean, onChoose: () -> Unit) =
             modifier = Modifier.padding(start = 12.dp),
         )
     }
+
+/**
+ * Where the file at [path] is, as a dialog's row says it: its server's name, by [servers], or this
+ * device; and the folders it's in too, as "NAS › Books › Holmes", if it's one of [several] files of
+ * its book, to tell them apart.
+ */
+@Composable
+private fun placeOf(path: String, servers: Map<String, String>, several: Boolean): String {
+    val place =
+        serverIdOf(path)?.let { servers[it].orEmpty() }
+            ?: stringResource(R.string.folders_add_device)
+    if (!several) return place
+    return (listOf(place) + foldersIn(path, deviceStorageRoot())).joinToString(" › ")
+}
 
 /** A book a dialog asks about: its [name], and a [note] beside it, as its place. */
 @Composable
