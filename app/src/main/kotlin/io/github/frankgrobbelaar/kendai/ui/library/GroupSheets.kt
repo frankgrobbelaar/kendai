@@ -622,9 +622,9 @@ private fun GroupChoice(
 /**
  * Indents a group [depth] groups down, with a [rule] hairline [width] wide down from the tile of
  * each group it's in. Each group down goes in [TREE_STEP], as on the design's Add to group board,
- * unless that would leave the list's [deepest] group less than [ROW_ROOM], as groups nested five
- * deep would on a phone: then each goes in as much less as leaves it that, the same in every row,
- * so every name has room and every hairline stays under its group's tile.
+ * unless that would leave the list's [deepest] group less than [ROW_ROOM], as one four groups down
+ * would in a phone's 320 dp row: then each goes in as much less as leaves it that, the same in
+ * every row, so every name has room and every hairline stays under its group's tile.
  */
 private fun Modifier.treeIndent(depth: Int, deepest: Int, rule: Color, width: Dp): Modifier =
     drawBehind {
