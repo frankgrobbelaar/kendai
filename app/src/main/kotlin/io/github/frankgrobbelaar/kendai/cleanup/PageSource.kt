@@ -307,7 +307,8 @@ internal class ComicPageSource(
 ) : PageSource {
     override val count: Int = archive.pictures.size
     override val rightToLeft: Boolean = Comic(archive).rightToLeft == true
-    val comicInfo: String? = archive.comicInfo
+    /** Its ComicInfo.xml's text, read as UTF-8 whatever encoding it says, as Clean up writes it. */
+    val comicInfo: String? = archive.comicInfo?.toString(Charsets.UTF_8)
 
     /** Picture [index]'s own bytes, to keep as they are when nothing changes them. */
     suspend fun bytes(index: Int): ByteArray =

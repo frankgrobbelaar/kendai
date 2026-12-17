@@ -74,6 +74,24 @@ class ComicArchivesTest {
     }
 
     @Test
+    fun `a comic's ComicInfo is read in the encoding it says it's in`() = runTest {
+        for (encoding in listOf(Charsets.ISO_8859_1, Charsets.UTF_16)) {
+            val cbz =
+                Samples.cbz(
+                    File(folder.root, "${encoding.name()}.cbz"),
+                    manga = true,
+                    more = "<Title>Rêverie</Title>",
+                    encoding = encoding,
+                )
+            val comic = Comic(ComicArchives.open(cbz, cache) { true })
+
+            assertEquals(encoding.name(), "Rêverie", comic.title)
+            assertEquals(encoding.name(), true, comic.rightToLeft)
+            comic.close()
+        }
+    }
+
+    @Test
     fun `a comic without ComicInfo doesn't say which way it reads`() = runTest {
         val plain = Samples.cbz(File(folder.root, "Plain.cbz"), plain = true)
         val comic = Comic(ComicArchives.open(plain, cache) { true })

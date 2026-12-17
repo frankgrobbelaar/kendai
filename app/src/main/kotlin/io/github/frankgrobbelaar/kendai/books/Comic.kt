@@ -23,8 +23,11 @@ internal interface ComicArchive {
     /** The pictures' names, in the order they're read. */
     val pictures: List<String>
 
-    /** The text of the comic's ComicInfo.xml, if it has one. */
-    val comicInfo: String?
+    /**
+     * The comic's ComicInfo.xml as it's written, if it has one, to be read in the encoding it says,
+     * as [comicInfoOf] reads it.
+     */
+    val comicInfo: ByteArray?
 
     /** Picture [index]'s bytes; null once the archive is closed. */
     suspend fun bytes(index: Int): ByteArray?
@@ -151,9 +154,23 @@ private const val FIELD_DEPTH = 2
  * The page ComicInfo.xml's list of pages, in [xml], marks as the comic's front cover, counting from
  * 0 in page order, if it marks one.
  */
-internal fun comicFrontCoverOf(xml: String): Int? {
+internal fun comicFrontCoverOf(xml: String): Int? = comicFrontCoverOf {
+    setInput(StringReader(xml))
+}
+
+/**
+ * The page ComicInfo.xml marks as the comic's front cover, as [comicFrontCoverOf] its text gives
+ * it, from its [bytes], read in the encoding they say, or else as UTF-8, as [comicInfoOf] reads
+ * them.
+ */
+internal fun comicFrontCoverOf(bytes: ByteArray): Int? =
+    comicFrontCoverOf { setInput(ByteArrayInputStream(bytes), null) }
+        ?: comicFrontCoverOf(bytes.toString(Charsets.UTF_8))
+
+/** The page ComicInfo.xml marks as the comic's front cover, read by a parser given its [input]. */
+private fun comicFrontCoverOf(input: XmlPullParser.() -> Unit): Int? {
     try {
-        val parser = bookXmlParser().apply { setInput(StringReader(xml)) }
+        val parser = bookXmlParser().apply(input)
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             if (parser.eventType != XmlPullParser.START_TAG || parser.name != "Page") continue
             val types = parser.getAttributeValue(null, "Type").orEmpty().split(SPACES)

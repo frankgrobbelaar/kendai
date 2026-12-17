@@ -379,7 +379,8 @@ second `FetchedBooks`), until the user frees its room.
   turned is shown whole, so that's the place kept for it. The pages lie left to right whatever
   language the phone is in; only a book read right to left turns them the other way. The fit, two
   pages and right to left are kept for each book. Right to left starts as the comic's `ComicInfo.xml` says (`Manga` of
-  `YesAndRightToLeft`).
+  `YesAndRightToLeft`), read in the encoding it declares, or else UTF-8, as the library reads it
+  (`comicInfoOf`); Clean up still reads it as UTF-8.
 - **A PDF's outline** is read through PDFium's core (`pdfiumandroid-core`), a line at a time,
   each line visited once and at most 16 deep, so a damaged outline whose lines lead back to each
   other can't hang the reader as the wrapper's own walk would.

@@ -63,7 +63,7 @@ internal class ZipComicArchive(file: File) : ComicArchive {
     private val entries: List<ZipEntry>
     private val extras: List<ZipEntry>
     override val pictures: List<String>
-    override val comicInfo: String?
+    override val comicInfo: ByteArray?
 
     init {
         var listed = false
@@ -83,7 +83,7 @@ internal class ZipComicArchive(file: File) : ComicArchive {
             comicInfo =
                 files
                     .find { isComicInfo(it.name) && it.size in 1..MAX_INFO_BYTES }
-                    ?.let { String(read(it, MAX_INFO_BYTES.toInt()), Charsets.UTF_8) }
+                    ?.let { read(it, MAX_INFO_BYTES.toInt()) }
             listed = true
         } finally {
             if (!listed) zip.close()
@@ -136,7 +136,7 @@ private constructor(
     override val pictures: List<String>,
     /** Where each picture is in the archive, counting its entries from 0. */
     private val positions: IntArray,
-    override val comicInfo: String?,
+    override val comicInfo: ByteArray?,
 ) : ComicArchive {
     private val turns = Mutex()
     private var closed = false
@@ -270,7 +270,7 @@ private constructor(
         fun open(file: File, cache: File, wanted: () -> Boolean): LibarchiveComic {
             if (!cache.mkdirs() && !cache.isDirectory) throw IOException("Can't make $cache")
             val positionOf = mutableMapOf<String, Int>()
-            var comicInfo: String? = null
+            var comicInfo: ByteArray? = null
             Libarchive.Reader(file).use { reader ->
                 while (reader.next()) {
                     if (!wanted()) throw CancellationException("${file.name} was left")
@@ -280,7 +280,7 @@ private constructor(
                     if (isComicInfo(name) && reader.size in 1..MAX_INFO_BYTES) {
                         val info = ByteArrayOutputStream()
                         reader.copyTo(info, MAX_INFO_BYTES.toInt())
-                        comicInfo = String(info.toByteArray(), Charsets.UTF_8)
+                        comicInfo = info.toByteArray()
                     }
                 }
             }

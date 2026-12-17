@@ -299,6 +299,18 @@ class BookDetailsTest {
     }
 
     @Test
+    fun `a comic's ComicInfo in UTF-16 still names its front cover`() {
+        val front = """<Pages><Page Image="1" Type="FrontCover"/></Pages>"""
+        val comic = Samples.cbz(file("nemo.cbz"), more = front, encoding = Charsets.UTF_16)
+
+        val found = BookDetails.read(comic, BookFormat.Cbz)
+
+        assertEquals("Little Nemo 1", found.details.title)
+        // The second page, in page order.
+        assertArrayEquals(byteArrayOf(1, 2, 3), found.cover)
+    }
+
+    @Test
     fun `a comic called a CBR that's really a ZIP is read as one`() {
         val found = BookDetails.read(Samples.cbz(file("nemo.cbr")), BookFormat.Cbr)
 

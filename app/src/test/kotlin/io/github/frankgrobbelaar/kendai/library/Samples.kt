@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.library
 
 import java.io.File
+import java.nio.charset.Charset
 import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -129,7 +130,8 @@ object Samples {
 
     /**
      * A CBZ with pages numbered the way people do and, unless it's [plain], a ComicInfo.xml, which
-     * says the comic is read right to left if it's [manga].
+     * says the comic is read right to left if it's [manga]. It's written in UTF-8, or in the
+     * [encoding] it says it's in.
      */
     fun cbz(
         file: File,
@@ -138,18 +140,21 @@ object Samples {
         writer: String = "Winsor McCay",
         number: String = "1",
         more: String = "",
+        encoding: Charset? = null,
     ): File {
+        val declared = encoding?.let { " encoding=\"${it.name()}\"" }.orEmpty()
         val info =
-            "<?xml version=\"1.0\"?><ComicInfo><Series>Little Nemo</Series>" +
+            "<?xml version=\"1.0\"$declared?><ComicInfo><Series>Little Nemo</Series>" +
                 "<Number>$number</Number><Writer>$writer</Writer>$more" +
                 (if (manga) "<Manga>YesAndRightToLeft</Manga>" else "") +
                 "</ComicInfo>"
+        val bytes = info.toByteArray(encoding ?: Charsets.UTF_8)
         return zip(
             file,
             "page10.png" to byteArrayOf(1, 2, 3),
             "page2.png" to PNG,
             "__MACOSX/page1.png" to byteArrayOf(9),
-            *(if (plain) emptyArray() else arrayOf("ComicInfo.xml" to info.toByteArray())),
+            *(if (plain) emptyArray() else arrayOf("ComicInfo.xml" to bytes)),
         )
     }
 

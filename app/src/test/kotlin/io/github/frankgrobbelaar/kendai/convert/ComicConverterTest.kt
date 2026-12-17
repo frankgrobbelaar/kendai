@@ -109,7 +109,7 @@ class ComicConverterTest {
             for (page in before.pictures.indices) {
                 assertArrayEquals(before.bytes(page), after.bytes(page))
             }
-            assertEquals(before.comicInfo, after.comicInfo)
+            assertArrayEquals(before.comicInfo, after.comicInfo)
             before.close()
             after.close()
         }

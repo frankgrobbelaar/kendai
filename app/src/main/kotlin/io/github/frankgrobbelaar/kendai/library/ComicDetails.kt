@@ -48,7 +48,7 @@ internal object ComicDetails {
         val info = zip.names.find(::isComicInfo)?.let(zip::bytesOf)
         if (!cover) return Found(detailsOf(info, fallback))
         val pages = comicPagesOf(zip.names)
-        val front = info?.let { comicFrontCoverOf(it.toString(Charsets.UTF_8)) }
+        val front = info?.let { comicFrontCoverOf(it) }
         val cover = (front?.let(pages::getOrNull) ?: pages.firstOrNull())?.let(zip::coverOf)
         return Found(detailsOf(info, fallback), cover)
     }
