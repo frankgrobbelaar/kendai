@@ -128,7 +128,8 @@ class Jobs(
             clearUnowned(brought)
             jobs.value = brought
             leftovers.value = written.leftovers
-            ids.set(brought.maxOfOrNull { it.id } ?: 0)
+            // A leftover keeps its number too, so no new job takes it while it's still undone.
+            ids.set((brought + written.leftovers).maxOfOrNull { it.id } ?: 0)
             loaded.complete(Unit)
         }
         scope.launch(io) {

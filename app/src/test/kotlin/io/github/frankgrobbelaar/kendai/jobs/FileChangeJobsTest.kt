@@ -571,6 +571,30 @@ class FileChangeJobsTest {
         assertNoParts()
     }
 
+    @Test
+    fun `a new job never takes the number of a leftover still to be undone`() = runTest {
+        val (jobs, id, _) = stoppedUnderHiddenName()
+        nas.reachable = false
+        jobs.cancel(id)
+        advanceUntilIdle()
+
+        // Kendai starts again with the server still out of reach, at the same moment by its clock.
+        val later = jobs()
+        advanceUntilIdle()
+        val kokoro = onDevice("Kokoro.epub")
+        val next = later.changeFiles(listOf(kokoro), FileChange.Delete)
+        advanceUntilIdle()
+
+        assertTrue(next > id)
+        // Undone once the server's back, the new job's book still deleted.
+        nas.reachable = true
+        refusing = false
+        jobs()
+        advanceUntilIdle()
+        assertNotNull(nas.bytesOf("/Books/omoo.epub"))
+        assertFalse(File(kokoro.path).exists())
+    }
+
     /** Whether the NAS refuses to rename a book from its hidden name, either on or back. */
     private var refusing = true
 

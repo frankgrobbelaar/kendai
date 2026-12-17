@@ -1366,7 +1366,7 @@ moving and copying books' files run as jobs.
   counts it, and checked against its size), and one waiting to be saved still waits. Saved and
   stopped jobs are kept for a week, but for one with a file still under a hidden name, which stays
   until that's undone; files no job owns are cleared away before any job starts. Jobs are numbered
-  by the clock, so a number is never given twice, even across restarts.
+  by the clock, so a number is never given twice, even across restarts, nor one a leftover has.
 - **`JobService`**, a data sync foreground service as in tansu, keeps kendai running while a job
   runs, waits or is being saved, with the running job's progress in a notification with Pause (but
   for a file change) and Cancel, changed at most once a second; and while a book comes from its
