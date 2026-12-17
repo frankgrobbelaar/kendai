@@ -378,6 +378,9 @@ internal class CleanUpViewModel(
 
     /** The page last drawn for the preview, as chosen, before it's fixed. */
     private var drawn: Pair<PageChoice, DrawnPage>? = null
+
+    /** The language the screen asked to download, while it's on its way. */
+    private var downloadAsked: String? = null
     private var previewing: Job? = null
     private var lookingThrough: Job? = null
     private var starting = false
@@ -398,7 +401,12 @@ internal class CleanUpViewModel(
             }
         }
         viewModelScope.launch {
-            languages.states.collect {
+            languages.states.collect { states ->
+                // Done, failed or cancelled, it's no longer the screen's to cancel.
+                val asked = downloadAsked
+                if (asked != null && states?.get(asked) !is LanguageState.Downloading) {
+                    downloadAsked = null
+                }
                 val before = _state.value.fixes
                 _state.update { settled(it.copy(recognition = recognitionNow(it.recognition))) }
                 if (_state.value.fixes != before) keep()
@@ -488,7 +496,8 @@ internal class CleanUpViewModel(
 
     /**
      * Turns Recognise text [on], if there's a language for it, or one on its way; with none, asks
-     * to download the one offered first. Or turns it off.
+     * to download the one offered first. Or turns it off, cancelling the download it asked for, if
+     * that's still on its way, though not one asked for in Settings.
      */
     fun recognise(on: Boolean) {
         val recognition = recognitionNow(_state.value.recognition)
@@ -497,6 +506,10 @@ internal class CleanUpViewModel(
                 it.copy(recognition = recognitionNow(it.recognition).copy(asking = true))
             }
         } else {
+            if (!on) {
+                downloadAsked?.let(languages::cancel)
+                downloadAsked = null
+            }
             change {
                 it.copy(
                     fixes = it.fixes.copy(recognise = on),
@@ -510,6 +523,7 @@ internal class CleanUpViewModel(
     fun downloadLanguage() {
         val language = _state.value.recognition.offers ?: return
         languages.download(language.code)
+        downloadAsked = language.code
         _state.update {
             it.copy(recognition = recognitionNow(it.recognition).copy(asking = false, lost = false))
         }

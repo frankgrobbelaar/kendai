@@ -239,6 +239,26 @@ class CleanUpViewModelTest {
         }
 
     @Test
+    fun `turning Recognise text off cancels the download it asked for, but not another's`() =
+        runTest {
+            val languages = languages()
+            val screen = viewModel(languages = languages)
+            screen.state.first { it.open && it.recognition.offers != null }
+            screen.recognise(true)
+            screen.downloadLanguage()
+            assertTrue(languages.states.value?.get("eng") is LanguageState.Downloading)
+
+            screen.recognise(false)
+
+            assertEquals(LanguageState.Available, languages.states.value?.get("eng"))
+            // One asked for in Settings goes on.
+            languages.download("eng")
+            screen.recognise(true)
+            screen.recognise(false)
+            assertTrue(languages.states.value?.get("eng") is LanguageState.Downloading)
+        }
+
+    @Test
     fun `a language that doesn't download turns Recognise text off again, saying so`() = runTest {
         val screen = viewModel(languages = languages(`as` = null))
         screen.state.first { it.open && it.recognition.offers != null }

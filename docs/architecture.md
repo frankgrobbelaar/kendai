@@ -2112,20 +2112,22 @@ asks for a language, and fixing details.
   download the device's language, or English, saying how big it is, then turns on; the switch says
   how far the download's got, the job's button waits for it, and a download that fails, or is lost
   as Android closes kendai, turns it off again, saying so on the switch and by the job's button,
-  which then starts the job without it. The job reads text in every language installed, the device's
-  first. A PDF a password protects from changes is told its copy won't be, as neither way of writing
-  a PDF keeps the password. Turn, move or remove pages shows the pages small: those tapped are
-  turned, moved a place together, removed or put back, a page removed staying where it was, dimmed.
-  While blank pages are left out or scans split, the screen looks through the pages as the job will,
-  one at a time, each drawn about 1,600 pixels long: a page left out as blank is dimmed and tagged
-  Blank, a two-page scan with a blank half is tagged Half blank, and Put back keeps either whole.
-  Clean up's button counts the pages the job will make, as far as it's looked, and says while it's
-  looking that the count may change. The preview draws any page kept about 1,600 pixels long, before
-  and after, either side of a divider dragged across it (a slider to TalkBack). After is the page as
-  it's saved, but uncut, so it lines up with before: paper where the crop cuts it away, the box it
-  keeps outlined and the rest shaded, or hatched in e-ink, and the line it splits along marked.
-  What's chosen outlives Android closing kendai behind it. Clean up starts the job and closes; the
-  job counts pages, and its save sheet names a new file as the original, with "(clean)" after it.
+  which then starts the job without it. Turned off while the download it asked for is on its way, it
+  cancels it, though not one asked for in Settings. The job reads text in every language installed,
+  the device's first. A PDF a password protects from changes is told its copy won't be, as neither
+  way of writing a PDF keeps the password. Turn, move or remove pages shows the pages small: those
+  tapped are turned, moved a place together, removed or put back, a page removed staying where it
+  was, dimmed. While blank pages are left out or scans split, the screen looks through the pages as
+  the job will, one at a time, each drawn about 1,600 pixels long: a page left out as blank is
+  dimmed and tagged Blank, a two-page scan with a blank half is tagged Half blank, and Put back
+  keeps either whole. Clean up's button counts the pages the job will make, as far as it's looked,
+  and says while it's looking that the count may change. The preview draws any page kept about 1,600
+  pixels long, before and after, either side of a divider dragged across it (a slider to TalkBack).
+  After is the page as it's saved, but uncut, so it lines up with before: paper where the crop cuts
+  it away, the box it keeps outlined and the rest shaded, or hatched in e-ink, and the line it
+  splits along marked. What's chosen outlives Android closing kendai behind it. Clean up starts the
+  job and closes; the job counts pages, and its save sheet names a new file as the original, with
+  "(clean)" after it.
 - **Details** in the screen come after Text and size, in a form of their own (`ui/details/`,
   `DetailsForm`, which Manage books' Edit details is to use too): the title, author, series and
   number, and cover, filled in from what kendai reads of the book (`BookDetails`), each only where
