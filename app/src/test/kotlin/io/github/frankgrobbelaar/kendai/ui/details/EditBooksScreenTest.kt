@@ -3,8 +3,10 @@ package io.github.frankgrobbelaar.kendai.ui.details
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -64,7 +66,13 @@ class EditBooksScreenTest {
                 EditUiState(
                     form = EditForm(books.toList(), start, about = about),
                     languages = listOf("en", "fr"),
-                    asking = books.filter { it.offer != null }.takeIf { asking },
+                    asking =
+                        books
+                            .filter { it.offer != null }
+                            .map {
+                                AskedBook(it.title, listOf("Books", "Holmes"), it.own.book.size)
+                            }
+                            .takeIf { asking },
                 )
             )
         val actions =
@@ -115,6 +123,13 @@ class EditBooksScreenTest {
             .onNodeWithText("2 of 3 books: EPUB, PDF, FB2 and CBZ on this device. Asks first.")
             .assertExists()
         compose.onNodeWithText("Write the details into 2 files?").assertExists()
+        compose
+            .onNodeWithText(
+                "824 KB on this device. Each file is written again with its new details, in place " +
+                    "of the old one."
+            )
+            .assertExists()
+        compose.onAllNodesWithText("Books › Holmes").assertCountEquals(2)
         compose.onNodeWithText("Write").performClick()
 
         assertEquals(1, written)

@@ -19,11 +19,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,7 +44,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
@@ -379,7 +380,10 @@ internal fun WriteSwitch(
     )
 }
 
-/** A switch with its [label], and a [note] under it if it has one, the row toggling it. */
+/**
+ * A switch with its [label], and a [note] under it if it has one, the row toggling it, as Settings'
+ * switches do.
+ */
 @Composable
 private fun SwitchRow(
     label: String,
@@ -387,13 +391,13 @@ private fun SwitchRow(
     onChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     note: String? = null,
-) =
+) {
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(role = Role.Switch) { onChange(!checked) }
-            .semantics(mergeDescendants = true) {},
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -403,19 +407,31 @@ private fun SwitchRow(
                 Text(
                     text = note,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors =
+                SwitchDefaults.colors(
+                    checkedTrackColor = colors.primary,
+                    checkedThumbColor = colors.onPrimary,
+                    uncheckedTrackColor = colors.surfaceContainerHigh,
+                    uncheckedThumbColor = colors.outline,
+                    uncheckedBorderColor = colors.outline,
+                ),
+        )
     }
+}
 
 /**
  * Asked once before the details are written into [books]' files, as the design's dialogs ask before
- * changing a file: how many, how much, and where, each book named.
+ * changing a file: how many, how much, and where, each book named with its folder.
  */
 @Composable
-internal fun WriteDialog(books: List<EditedBook>, onWrite: () -> Unit, onCancel: () -> Unit) {
+internal fun WriteDialog(books: List<AskedBook>, onWrite: () -> Unit, onCancel: () -> Unit) {
     KendaiDialog(
         title = pluralStringResource(R.plurals.edit_write_title, books.size, books.size),
         onDismiss = onCancel,
@@ -425,11 +441,7 @@ internal fun WriteDialog(books: List<EditedBook>, onWrite: () -> Unit, onCancel:
         },
     ) {
         Text(
-            text =
-                stringResource(
-                    R.string.edit_write_where,
-                    sizeLabel(books.sumOf { it.own.book.size }),
-                ),
+            text = stringResource(R.string.edit_write_where, sizeLabel(books.sumOf { it.size })),
             style = MaterialTheme.typography.bodyMedium,
         )
         Column {
@@ -445,7 +457,10 @@ internal fun WriteDialog(books: List<EditedBook>, onWrite: () -> Unit, onCancel:
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = stringResource(R.string.folders_add_device),
+                        text =
+                            book.folders.joinToString(" › ").ifEmpty {
+                                stringResource(R.string.folders_add_device)
+                            },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -510,7 +525,7 @@ private fun PageTile(
     Column(
         modifier
             .clickable(role = Role.Button) { onPick(page) }
-            .semantics(mergeDescendants = true) { stateDescription = name },
+            .semantics(mergeDescendants = true) { contentDescription = name },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

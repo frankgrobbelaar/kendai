@@ -142,6 +142,7 @@ class EditBooksViewModelTest {
             keepPicture = { picked },
             appScope = backgroundScope,
             saved = handle,
+            root = books.path,
             io = StandardTestDispatcher(testScheduler),
             languages = { listOf("en", "fr") },
         )
@@ -178,7 +179,7 @@ class EditBooksViewModelTest {
         screen.type(form.typed.copy(author = "J. Austen", write = true))
         screen.save()
         val asking = screen.state.first { it.asking != null }
-        assertEquals(listOf(emma.book.fingerprint), asking.asking?.map { it.fingerprint })
+        assertEquals(listOf("Emma" to 1_000L), asking.asking?.map { it.title to it.size })
         assertFalse(asking.saving)
 
         screen.write()

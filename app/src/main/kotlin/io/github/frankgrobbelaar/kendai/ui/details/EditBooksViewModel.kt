@@ -20,6 +20,8 @@ import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.NewDetails
 import io.github.frankgrobbelaar.kendai.cleanup.PageSource
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
+import io.github.frankgrobbelaar.kendai.files.deviceStorageRoot
+import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.About
@@ -51,6 +53,12 @@ import kotlinx.serialization.json.Json
  */
 const val MOST_EDITED = 500
 
+/**
+ * A book whose file is to be written, as the question before it names it: its [title], its
+ * [folders] on the device, from its storage's top down, and its file's [size].
+ */
+@Immutable data class AskedBook(val title: String, val folders: List<String>, val size: Long)
+
 /** Choosing one of a book's pages as its cover: how many it has, null while they're counted. */
 @Immutable data class PagesChoice(val count: Int? = null, val failed: Boolean = false)
 
@@ -68,7 +76,7 @@ data class EditUiState(
     /** Why the picture picked last, or the page chosen, couldn't be the cover, if it couldn't. */
     val refused: PictureProblem? = null,
     /** The books whose files are to be written, while that's asked; null otherwise. */
-    val asking: List<EditedBook>? = null,
+    val asking: List<AskedBook>? = null,
     val saving: Boolean = false,
     /** Saved, so the screen closes. */
     val saved: Boolean = false,
@@ -95,6 +103,8 @@ internal constructor(
     /** Where saving goes on once begun, however soon the screen closes. */
     private val appScope: CoroutineScope,
     private val saved: SavedStateHandle,
+    /** The top of the device's storage, where a file's folders start. */
+    private val root: String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     languages: suspend () -> List<String> = {
         withContext(Dispatchers.Default) { languageChoices() }
@@ -243,9 +253,13 @@ internal constructor(
         if (written.isEmpty()) {
             commit(form, written)
         } else {
-            _state.update { state ->
-                state.copy(asking = form.books.filter { it.fingerprint in written })
-            }
+            val asked =
+                form.books
+                    .filter { it.fingerprint in written }
+                    .map {
+                        AskedBook(it.title, foldersOf(parentOf(it.path), root), it.own.book.size)
+                    }
+            _state.update { it.copy(asking = asked) }
         }
     }
 
@@ -365,6 +379,7 @@ internal constructor(
                     },
                     appScope = container.scope,
                     saved = createSavedStateHandle(),
+                    root = deviceStorageRoot(),
                 )
             }
         }
