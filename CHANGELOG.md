@@ -5,6 +5,20 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Polish: more smaller fixes from the plan.
+
+- Recognise text reads a scan in the device's language first, of those installed, as Tesseract lays
+  a page out by the first: with English first, a Japanese page's title was once read as Latin.
+- Recognise text leaves out short words Tesseract is barely sure of, such as "Ee" or "iil" read off
+  photos and borders, so they don't turn up in search or read-aloud.
+- Turning Recognise text off cancels the language download it asked for.
+- A comic Clean up or Convert to CBZ writes deflates each page whose picture deflates a tenth
+  smaller, so a comic whose JPEGs deflate well no longer comes out bigger.
+- Fix the details writes an FB2's author with their whole last name, such as Le Guin or van Gogh,
+  rather than its last word.
+- Settings › Text recognition draws each language's own name in its own shapes, so Chinese,
+  Japanese and Korean names look as they should.
+
 ## 0.29.2 - 2026-12-18
 
 Polish: more smaller fixes from the plan.

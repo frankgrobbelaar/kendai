@@ -304,11 +304,6 @@ Manage books comes in slices, each released on its own:
   - A black and white picture Shrink scales down in place is decoded by PDFBox taking one pixel in
     every few, so a line a pixel wide in a 600 dpi fax can vanish. Decoding it whole, or keeping a
     pixel black if any it stands for is, would keep it. Polish.
-  - A cleaned comic's pages are stored in its CBZ, not deflated, so a comic whose own archive
-    deflated them grows though each page comes out smaller: Rainy Days.cbr, a zip whose JPEGs
-    deflate from about 1.5 MB to 694 KB, comes out at 1.3 MB, and Shrink says it's no smaller;
-    converted to a CBZ, it grows to about 1.5 MB. Deflating an entry where that makes it smaller
-    would keep it small. Polish.
   - CleanerTest's test of a 600 dpi scan drawn again halves the page in its own FakePdfPages, so
     it doesn't test that PdfPageSource draws at no more than 300 dpi. Polish.
   - On a page that isn't whitened, as a comic's isn't by default, a scanned comic's spine shadow
@@ -320,28 +315,19 @@ Manage books comes in slices, each released on its own:
   - A page scanned at under 200 dpi is read as it is, though Tesseract reads such a page better
     scaled up to 300 dpi. Polish.
   - Every language installed is used for every scan, slower than one and sometimes less accurate;
-    a choice of languages for each job would mend both. They're used in the order offered, so
-    English is Tesseract's main language whenever it's installed: on a Japanese page with English
-    and German installed too, the title was once read as Latin. The book's language, or else the
-    device's, should go first. Polish.
+    a choice of languages for each job would mend both. The device's language goes first, as
+    Tesseract lays a page out in the first, but the book's own would suit it better, once kendai
+    reads a PDF's. Polish.
   - Removing a language a waiting or paused Clean up needs stops that job when it runs, saying
     there's no language; Settings could say so first. Polish.
-  - Settings › Text recognition draws Chinese, Japanese and Korean own names in the device's font
-    for its own language, so their characters can take another language's shapes; tagging each
-    with its locale would mend it. Polish.
   - Words are laid along level boxes, so on a page kept as it is that's skewed, a highlight sits a
     little off its slanting line; Straighten draws the page level first. Polish.
   - A paused Clean up starts its book again, which with Recognise text loses minutes of reading;
     keeping the text read so far in the job's folder would save it. And Android 15 lets data-sync
     work run 6 hours a day, so a recognising job longer than that, starting again from its first
     page each time, can never finish. Polish.
-  - Words Tesseract is barely sure of, such as "Ee" or "iil" read off photos and borders, go into
-    search and read-aloud; leaving out short words it's less than about 20% sure of would keep
-    them out. Polish.
   - The job's "page 15 of 42" counts what's kept, each half of a split page its own, for a PDF
     whose pages are kept as they are (`readsKept`), but the pages planned for one drawn again.
-    Polish.
-  - Clean up can't cancel the download it starts: turning Recognise text off leaves it running.
     Polish.
   - A Chinese or Japanese character is laid over the box Tesseract gives it, and tessdata_fast's
     boxes are rough: a word's first character often covers the whole word, so on the emulator's
@@ -359,8 +345,9 @@ Manage books comes in slices, each released on its own:
   - An EPUB's own cover page, an XHTML page some EPUBs open with, still shows the old picture; the
     library and readers that show the cover-image show the new one. The old picture stays in the
     EPUB, unused. Polish.
-  - An FB2 author is split at the last word: "Ursula K. Le Guin" is written with "Guin" as the last
-    name. Separate fields, or knowing such names, would mend it. Polish.
+  - An FB2 author's last name is their last word, with the words before it that start one, as Le
+    Guin's and van Gogh's: one of two words without such a start, as García Márquez's, is split
+    between them. Separate fields would mend it. Polish.
   - A comic's cover is a page marked FrontCover in ComicInfo.xml, which kendai and readers that
     read ComicInfo's pages show; others show the first page. Moving the page to the front would
     suit them too, but changes the comic's order. Polish, if it's seen.
