@@ -1404,10 +1404,12 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
 - **Kept here:** every change to a place, bookmark, highlight, status, favourite, hidden book,
   group, book in a group or edit notes when, and that it was on this device (`device = ''`, sync's
   own id going only in files). What's taken away is remembered in `removals`, but a highlight,
-  which stays in its table marked removed; Clear reading data is remembered there too. Other
-  devices' places are kept apart (`device_places`). An edited cover stays on its device: only the
-  words of an edit sync, and changing the cover alone keeps when they last changed. Removals are
-  kept for good, as they're small.
+  which stays in its table marked removed; Clear reading data is remembered there too, and counts
+  and clears every device's places, bookmarks and highlights of a book. Other devices' places are
+  kept apart (`device_places`): while a book has no place here, it opens at the latest of theirs,
+  and the library shows how far that is (`PLACES`); once it's read here, its own counts alone. An
+  edited cover stays on its device: only the words of an edit sync, and changing the cover alone
+  keeps when they last changed. Removals are kept for good, as they're small.
 - **When:** as kendai starts, on pulling down the library, on Sync now, and once a folder's chosen;
   one sync at a time, one asked for meanwhile following it, once (`Sync.syncSoon`, as
   `Library.lookSoon`). Changes made offline keep when they were made, so they wait for the next

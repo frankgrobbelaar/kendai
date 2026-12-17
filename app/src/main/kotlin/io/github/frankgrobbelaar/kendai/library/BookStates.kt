@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import io.github.frankgrobbelaar.kendai.places.PLACES
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -285,7 +286,7 @@ abstract class BookStatesDao : StampsDao() {
     @Query("SELECT EXISTS (SELECT 1 FROM favourites WHERE fingerprint = :fingerprint)")
     protected abstract suspend fun isFavourite(fingerprint: String): Boolean
 
-    @Query("SELECT progression FROM places WHERE fingerprint = :fingerprint")
+    @Query("SELECT progression FROM $PLACES WHERE fingerprint = :fingerprint")
     protected abstract suspend fun progressionOf(fingerprint: String): Double?
 
     private companion object {

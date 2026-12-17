@@ -44,14 +44,18 @@ data class ExportedHighlight(
 
 @Dao
 abstract class ReadingDataDao {
-    /** What reading has left of each book that has anything left. */
+    /**
+     * What reading has left of each book that has anything left: the bookmarks and highlights made
+     * on any of the user's devices, as sync brought them, and the places any left it at.
+     */
     @Query(
         "SELECT fingerprint, SUM(highlights) AS highlights, SUM(notes) AS notes, " +
             "SUM(bookmarks) AS bookmarks, MAX(placed) AS placed FROM (" +
             "SELECT fingerprint, COUNT(*) AS highlights, SUM(trim(note) != '') AS notes, " +
             "0 AS bookmarks, 0 AS placed FROM highlights WHERE NOT removed GROUP BY fingerprint " +
             "UNION ALL SELECT fingerprint, 0, 0, COUNT(*), 0 FROM bookmarks GROUP BY fingerprint " +
-            "UNION ALL SELECT fingerprint, 0, 0, 0, 1 FROM places) GROUP BY fingerprint"
+            "UNION ALL SELECT fingerprint, 0, 0, 0, 1 FROM places " +
+            "UNION ALL SELECT fingerprint, 0, 0, 0, 1 FROM device_places) GROUP BY fingerprint"
     )
     abstract fun tallies(): Flow<List<ReadingTally>>
 

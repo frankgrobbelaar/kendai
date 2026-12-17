@@ -22,6 +22,7 @@ import io.github.frankgrobbelaar.kendai.places.DevicePlaceEntity
 import io.github.frankgrobbelaar.kendai.places.HighlightEntity
 import io.github.frankgrobbelaar.kendai.places.LayoutEntity
 import io.github.frankgrobbelaar.kendai.places.MarksDao
+import io.github.frankgrobbelaar.kendai.places.PLACES
 import io.github.frankgrobbelaar.kendai.places.PageLayoutEntity
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import io.github.frankgrobbelaar.kendai.places.PlacesDao
@@ -189,15 +190,15 @@ internal const val EDITED = "LEFT JOIN edits e ON e.fingerprint = b.fingerprint"
 
 /**
  * The books `b` in the library's folders as [LibraryBook]s, each with every one of its files `c`
- * there, until they're grouped by book: where it was left, its status marked by hand and whether
- * it's a favourite.
+ * there, until they're grouped by book: where it was left, here or on another device ([PLACES]),
+ * its status marked by hand and whether it's a favourite.
  */
 private const val LIBRARY_BOOKS =
     "SELECT $EDITED_BOOK, MIN(c.path) AS path, p.locator AS locator, " +
         "p.progression AS progression, p.savedAt AS readAt, s.status AS marked, " +
         "s.setAt AS markedAt, v.fingerprint IS NOT NULL AS favourite FROM copies c " +
         "JOIN books b ON b.fingerprint = c.fingerprint JOIN folders f ON f.path = c.folder " +
-        "$EDITED LEFT JOIN places p ON p.fingerprint = b.fingerprint " +
+        "$EDITED LEFT JOIN $PLACES p ON p.fingerprint = b.fingerprint " +
         "LEFT JOIN statuses s ON s.fingerprint = b.fingerprint " +
         "LEFT JOIN favourites v ON v.fingerprint = b.fingerprint"
 

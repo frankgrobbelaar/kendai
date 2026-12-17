@@ -7,11 +7,15 @@ import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.SftpFileSystem
 import io.github.frankgrobbelaar.kendai.files.hostKeyOf
+import io.github.frankgrobbelaar.kendai.library.BookEntity
+import io.github.frankgrobbelaar.kendai.library.BookFormat.Epub
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.BookStates
+import io.github.frankgrobbelaar.kendai.library.CopyEntity
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.EditEntity
 import io.github.frankgrobbelaar.kendai.library.Edits
+import io.github.frankgrobbelaar.kendai.library.FolderEntity
 import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
@@ -124,6 +128,35 @@ class SyncTest {
             database.syncedBooks().devicePlaces(listOf(book)).associate {
                 it.device to it.progression
             }
+
+        /** Puts the book [fingerprint] in the library, with a file in its folder. */
+        suspend fun shelve(fingerprint: String) {
+            val library = database.library()
+            library.changeFolders(gone = emptyList(), added = listOf(FolderEntity(FOLDER, 1)))
+            library.putBook(
+                BookEntity(
+                    fingerprint,
+                    "Moby-Dick",
+                    "",
+                    "",
+                    null,
+                    Epub,
+                    BookKind.Book,
+                    1,
+                    1,
+                    false,
+                    "",
+                ),
+                authors = emptyList(),
+            )
+            library.putCopy(CopyEntity("$FOLDER/Moby-Dick.epub", fingerprint, FOLDER, 1, 1))
+        }
+
+        /** How far through the library says [book] is, and when it was read so far. */
+        suspend fun shown(book: String = MOBY): Pair<Double?, Long?> {
+            val shown = database.library().books().first().single { it.book.fingerprint == book }
+            return shown.progression to shown.readAt
+        }
     }
 
     private fun TestScope.device(id: String, files: FileSystem = server) =
@@ -166,9 +199,11 @@ class SyncTest {
         assertTrue(tablet.hidden(TYPEE))
         assertEquals("Moby Dick", tablet.edit(MOBY)?.title)
         assertEquals(listOf("Sea" to MOBY), tablet.members())
-        // Where the phone left the book is the phone's: the tablet keeps its own.
+        // Where the phone left the book is the phone's, but the tablet, with none of its own, opens
+        // the book there.
         assertEquals(mapOf("phone" to 0.3), tablet.othersPlaces())
-        assertNull(tablet.places.of(MOBY))
+        assertNull(tablet.database.places().place(MOBY))
+        assertEquals(0.3, tablet.places.of(MOBY)?.locations?.totalProgression)
 
         tablet.now = 2_000L
         tablet.groups.rename(sea, "The sea")
@@ -469,6 +504,57 @@ class SyncTest {
 
     private fun bookFile(vararg bookmarks: SyncedBookmark) =
         BookFile(SYNC_VERSION, MOBY, bookmarks = bookmarks.sortedBy { it.id })
+
+    @Test
+    fun `a book read only on another device opens where it was left, and shows it, until it's read here`() =
+        runTest {
+            val phone = device("phone")
+            val tablet = device("tablet")
+            tablet.shelve(MOBY)
+            phone.places.keep(MOBY, at(0.2))
+            phone.syncs()
+            tablet.syncs()
+
+            assertEquals(0.2, tablet.places.of(MOBY)?.locations?.totalProgression)
+            assertEquals(0.2 to 1_000L, tablet.shown())
+
+            tablet.now = 2_000L
+            tablet.places.keep(MOBY, at(0.5), opening = true)
+            phone.now = 3_000L
+            phone.places.keep(MOBY, at(0.7))
+            phone.syncs()
+            tablet.syncs()
+
+            // Read here now, its own place counts: the phone's waits to be offered.
+            assertEquals(0.5, tablet.places.of(MOBY)?.locations?.totalProgression)
+            assertEquals(0.5 to 2_000L, tablet.shown())
+            assertEquals(mapOf("phone" to 0.7), tablet.othersPlaces())
+        }
+
+    @Test
+    fun `clearing reading data clears every device's, though none of it was this device's`() =
+        runTest {
+            val phone = device("phone")
+            val tablet = device("tablet")
+            phone.places.keep(MOBY, at(0.2))
+            phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+            phone.syncs()
+            tablet.syncs()
+
+            val tally = tablet.readingData.tallies.first().getValue(MOBY)
+            assertEquals(1 to true, tally.bookmarks to tally.placed)
+
+            tablet.now = 2_000L
+            tablet.readingData.clear(listOf(MOBY))
+            tablet.syncs()
+            phone.syncs()
+
+            for (device in listOf(phone, tablet)) {
+                assertEquals(emptyList<String>(), device.bookmarks())
+                assertNull(device.places.of(MOBY))
+                assertNull(device.readingData.tallies.first()[MOBY])
+            }
+        }
 
     @Test
     fun `two devices keep in step through a real SFTP server`() = runTest {

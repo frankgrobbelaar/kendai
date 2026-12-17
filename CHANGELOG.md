@@ -11,12 +11,17 @@ one of your servers.
 - Settings › Sync, after Servers, lists what's kept in step and your servers. Tap one to choose a
   folder on it, a level at a time, then Sync here; it says when kendai syncs there already from
   another device. Kendai keeps its notes in a kendai folder inside the one you choose.
-- Kept in step: where you left each book, bookmarks, highlights and notes, groups and the books in
-  them, statuses marked by hand, favourites, hidden books and edited details. An edited cover
-  stays on the device it was chosen on.
+- Kept in step: bookmarks, highlights and notes, groups and the books in them, statuses marked by
+  hand, favourites, hidden books and edited details. An edited cover stays on the device it was
+  chosen on.
+- Where you left each book: one you haven't read yet on a device opens at the place you left it on
+  another, and Continue reading and its cover show how far you got. Once you read it on that
+  device, its own place counts there.
 - The newest change wins, one thing at a time, so a bookmark added on the phone and a highlight
-  made on the tablet both end up on both. Something taken away, or reading data cleared, goes
-  everywhere, and changes made with the server out of reach wait for the next sync.
+  made on the tablet both end up on both. Something taken away goes everywhere, and changes made
+  with the server out of reach wait for the next sync.
+- Clear reading data clears a book's places, bookmarks and highlights from every device, those
+  another device made too.
 - Kendai syncs as it starts, when you pull down the library and on Sync now, quietly, without a
   notification. Settings › Sync says when it last synced, or what went wrong, such as the server
   not answering or files from a newer kendai, which are left alone.

@@ -44,6 +44,18 @@ data class DevicePlaceEntity(
     val savedAt: Long,
 )
 
+/**
+ * Where each book was left, as the library shows it: on this device, or while it has no place here,
+ * where another of the user's devices left it last, as sync brought it. Once the book's read here,
+ * its own place counts alone.
+ */
+internal const val PLACES =
+    "(SELECT fingerprint, locator, progression, savedAt FROM places UNION ALL " +
+        "SELECT fingerprint, locator, progression, savedAt FROM device_places d " +
+        "WHERE fingerprint NOT IN (SELECT fingerprint FROM places) AND NOT EXISTS " +
+        "(SELECT 1 FROM device_places n WHERE n.fingerprint = d.fingerprint AND " +
+        "(n.savedAt > d.savedAt OR n.savedAt = d.savedAt AND n.device > d.device)))"
+
 /** Pages or scrolling, for a book it's been chosen for. */
 @Entity(tableName = "layouts")
 data class LayoutEntity(@PrimaryKey val fingerprint: String, val scroll: Boolean)
@@ -59,6 +71,10 @@ data class PageLayoutEntity(
 abstract class PlacesDao : StampsDao() {
     @Query("SELECT * FROM places WHERE fingerprint = :fingerprint")
     abstract suspend fun place(fingerprint: String): PlaceEntity?
+
+    /** Where the book with [fingerprint] was left, here or on another device ([PLACES]). */
+    @Query("SELECT * FROM $PLACES WHERE fingerprint = :fingerprint")
+    abstract suspend fun placeAnywhere(fingerprint: String): PlaceEntity?
 
     /**
      * Keeps [place] as where its reader left the book, after the place it replaces and after the
@@ -146,11 +162,14 @@ class Places(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    /** Where the book was left, or null if it's never been opened. */
+    /**
+     * Where the book was left: here, or while it has no place here, where another of the user's
+     * devices left it last, as sync brought it; null if it's never been opened.
+     */
     suspend fun of(fingerprint: String): Locator? =
         withContext(io) {
             // A place that can't be read back opens the book at its start.
-            dao.place(fingerprint)?.let { locatorOf(it.locator) }
+            dao.placeAnywhere(fingerprint)?.let { locatorOf(it.locator) }
         }
 
     /**
