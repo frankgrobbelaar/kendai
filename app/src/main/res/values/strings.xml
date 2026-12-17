@@ -882,6 +882,24 @@
     <string name="files_in_folder">%1$s (%2$s)</string>
     <string name="files_and">%1$s and %2$s</string>
     <string name="files_size_where">%1$s: %2$s</string>
+    <plurals name="move_title">
+        <item quantity="one">Move %d book</item>
+        <item quantity="other">Move %d books</item>
+    </plurals>
+    <string name="move_subtitle">Choose a folder</string>
+    <string name="move_no_folders">No folders here</string>
+    <plurals name="move_books">
+        <item quantity="one">%d book</item>
+        <item quantity="other">%d books</item>
+    </plurals>
+    <string name="move_what">%1$s, %2$s, into %3$s</string>
+    <plurals name="move_here_already">
+        <item quantity="one">, where it is already</item>
+        <item quantity="other">, where they are already</item>
+    </plurals>
+    <string name="move_outside">. The library doesn\'t look in this folder.</string>
+    <string name="move_copy_here">Copy here</string>
+    <string name="move_here">Move here</string>
     <string name="action_keep_offline">Keep offline</string>
     <!-- "2 on NAS": how many of the chosen books Keep offline keeps, and their server. -->
     <plurals name="action_keep_offline_on">

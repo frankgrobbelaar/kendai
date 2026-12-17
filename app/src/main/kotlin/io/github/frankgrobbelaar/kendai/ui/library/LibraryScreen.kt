@@ -1405,7 +1405,7 @@ private fun WhyUnreachable(
  * hairline, and a server [unreachable] has a seal dot, as on board 10.3.
  */
 @Composable
-private fun Places(
+internal fun Places(
     places: List<Place>,
     shown: Place,
     unreachable: Set<String>,

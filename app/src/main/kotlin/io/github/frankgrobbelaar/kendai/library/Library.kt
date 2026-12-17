@@ -196,6 +196,15 @@ class Library(
             paths.mapNotNull(found::get).distinctBy { it.book.fingerprint }
         }
 
+    /**
+     * The books with files at [paths], as the library shows them, each with that file, in the order
+     * of [paths]; none for a file the library doesn't have, or hides.
+     */
+    suspend fun shelvedAt(paths: List<String>): List<ShelvedBook> {
+        val found = shelved.first().associateBy { it.path }
+        return paths.distinct().mapNotNull(found::get)
+    }
+
     /** The authors of the books with [fingerprints], as their files name them, by fingerprint. */
     suspend fun ownAuthorsOf(fingerprints: List<String>): Map<String, List<String>> =
         withContext(io) {

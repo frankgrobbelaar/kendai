@@ -1,0 +1,192 @@
+package io.github.frankgrobbelaar.kendai.ui.move
+
+import androidx.lifecycle.SavedStateHandle
+import io.github.frankgrobbelaar.kendai.MainDispatcherRule
+import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.Locations
+import io.github.frankgrobbelaar.kendai.jobs.FileChange
+import io.github.frankgrobbelaar.kendai.jobs.JobBook
+import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.ui.folders.Holding
+import io.github.frankgrobbelaar.kendai.ui.folders.ListingFailure
+import io.github.frankgrobbelaar.kendai.ui.library.Place
+import java.io.File
+import kotlin.io.path.invariantSeparatorsPathString
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** Move or copy: choosing a folder on the device or a server, and handing the books to a job. */
+// The test scheduler's advanceUntilIdle, to list and count folders.
+@OptIn(ExperimentalCoroutinesApi::class)
+class MoveBooksViewModelTest {
+    @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
+    @get:Rule val temporary = TemporaryFolder()
+
+    private val root by lazy { temporary.root.toPath().invariantSeparatorsPathString }
+    private val nas = FakeServer()
+    private val server =
+        Server(
+            id = "nas",
+            name = "NAS",
+            kind = Server.Kind.Sftp,
+            host = "nas",
+            port = 22,
+            folder = "Books",
+        )
+    private val onNas = Place.OnServer("nas", "NAS")
+    private val servers = MutableStateFlow(listOf(server))
+    private val roots = MutableStateFlow(listOf<String>())
+
+    /** The jobs started: their books, what they do, and the servers they reach. */
+    private val started = mutableListOf<Triple<List<JobBook>, FileChange, String>>()
+
+    /** A book on the device at [path] in its storage. */
+    private fun onDevice(path: String): JobBook {
+        val file = File(root, path).apply { parentFile?.mkdirs() }
+        file.writeText("A book")
+        val name = file.nameWithoutExtension
+        return JobBook(file.toPath().invariantSeparatorsPathString, name, name, file.length())
+    }
+
+    private fun TestScope.screen(
+        vararg books: JobBook,
+        saved: SavedStateHandle = SavedStateHandle(),
+    ): MoveBooksViewModel {
+        val io = StandardTestDispatcher(testScheduler)
+        return MoveBooksViewModel(
+            books = { books.toList() },
+            servers = servers,
+            roots = roots,
+            files =
+                Locations(
+                    device = DeviceFileSystem(io),
+                    serverOf = { id -> servers.value.find { it.id == id } },
+                    connect = { nas },
+                ),
+            start = { moved, change, reached -> started += Triple(moved, change, reached) },
+            saved = saved,
+            root = root,
+        )
+    }
+
+    @Test
+    fun `opens where the first book is, each folder with the books it holds`() = runTest {
+        val kokoro = onDevice("Books/Kokoro.epub")
+        onDevice("Books/Classics/Emma.epub")
+        onDevice("Books/Classics/Persuasion.epub")
+        File(root, "Books/Empty").mkdirs()
+        File(root, "Books/.hidden").mkdirs()
+        File(root, "Android").mkdirs()
+        val screen = screen(kokoro)
+        advanceUntilIdle()
+
+        val state = screen.state.value
+        assertEquals(listOf(Crumb("", root), Crumb("Books", "$root/Books")), state.crumbs)
+        assertEquals(listOf("Classics", "Empty"), state.folders?.map { it.name })
+        val counted = state.folders?.map { (it.holding as Holding.Books).count.books }
+        assertEquals(listOf(2, 0), counted)
+        // Kokoro's in Books already: there's nothing to move or copy there.
+        assertTrue(state.here)
+        assertFalse(state.canStart)
+
+        screen.open("$root/Books/Classics")
+        advanceUntilIdle()
+        assertTrue(screen.state.value.canStart)
+        assertTrue(screen.up())
+        assertTrue(screen.up())
+        advanceUntilIdle()
+        // Apps' own folder at the top isn't offered, and the top is as far up as it goes.
+        assertEquals(listOf("Books"), screen.state.value.folders?.map { it.name })
+        assertFalse(screen.up())
+    }
+
+    @Test
+    fun `a server's folders are offered from where kendai starts on it`() = runTest {
+        nas.put("/Books/Holmes/Hound.epub", ByteArray(100))
+        nas.folder("/Books/Travel")
+        nas.put("/Films/Film.epub", ByteArray(100))
+        val screen = screen(onDevice("Kokoro.epub"))
+        advanceUntilIdle()
+
+        screen.showPlace(onNas)
+        advanceUntilIdle()
+
+        val state = screen.state.value
+        assertEquals(listOf(Place.Device, onNas), state.places)
+        assertEquals(onNas, state.place)
+        assertEquals(listOf(Crumb("", "server:nas/Books")), state.crumbs)
+        assertEquals(listOf("Holmes", "Travel"), state.folders?.map { it.name })
+        assertTrue(state.canStart)
+        assertFalse(screen.up())
+    }
+
+    @Test
+    fun `moves or copies the books into the folder open, once, naming the servers reached`() =
+        runTest {
+            roots.value = listOf("$root/Books")
+            File(root, "Books").mkdirs()
+            nas.put("/Books/Holmes/Hound.epub", ByteArray(100))
+            val kokoro = onDevice("Download/Kokoro.epub")
+            val hound = JobBook("server:nas/Books/Holmes/Hound.epub", "Hound", "hound", 100)
+            val screen = screen(kokoro, hound)
+            advanceUntilIdle()
+            // Download isn't a folder the library looks in.
+            assertFalse(screen.state.value.inLibrary)
+
+            screen.open("$root/Books")
+            advanceUntilIdle()
+            assertTrue(screen.state.value.inLibrary)
+            screen.start(copies = true, named = "Books")
+            screen.start(copies = false, named = "Books")
+            advanceUntilIdle()
+
+            val copy = FileChange.Move("$root/Books", copies = true, named = "Books")
+            assertEquals(listOf(Triple(listOf(kokoro, hound), copy, "NAS")), started)
+            assertTrue(screen.state.value.started)
+        }
+
+    @Test
+    fun `a server out of reach says so, and is listed again when asked`() = runTest {
+        nas.folder("/Books/Holmes")
+        val screen = screen(onDevice("Kokoro.epub"))
+        advanceUntilIdle()
+        nas.reachable = false
+
+        screen.showPlace(onNas)
+        advanceUntilIdle()
+        assertEquals(ListingFailure.NoAnswer, screen.state.value.failure)
+        assertFalse(screen.state.value.canStart)
+
+        nas.reachable = true
+        screen.retry()
+        advanceUntilIdle()
+        assertNull(screen.state.value.failure)
+        assertEquals(listOf("Holmes"), screen.state.value.folders?.map { it.name })
+    }
+
+    @Test
+    fun `the folder open outlives kendai being closed behind its back`() = runTest {
+        val kokoro = onDevice("Books/Kokoro.epub")
+        File(root, "Books/Classics").mkdirs()
+        val saved = SavedStateHandle()
+        screen(kokoro, saved = saved).open("$root/Books/Classics")
+        advanceUntilIdle()
+
+        val again = screen(kokoro, saved = saved)
+        advanceUntilIdle()
+
+        assertEquals("$root/Books/Classics", again.state.value.crumbs.last().location)
+    }
+}

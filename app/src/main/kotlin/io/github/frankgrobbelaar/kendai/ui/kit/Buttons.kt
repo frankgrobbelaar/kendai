@@ -82,10 +82,12 @@ fun RuleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     OutlinedButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp),
         shape = WashiCorners.Button,
         border = BorderStroke(Washi.ruleWidth, colors.outlineVariant),

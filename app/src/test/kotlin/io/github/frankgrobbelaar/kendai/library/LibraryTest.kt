@@ -102,6 +102,8 @@ class LibraryTest {
             library.filesChanged(moby, from = "$root/Books/Moby-Dick.epub", to = entry)
 
             assertEquals(setOf("Books/Classics/Melville - Moby-Dick.epub"), library.shelvedPaths())
+            val moved = library.shelvedAt(listOfNotNull(entry?.path, "$root/Gone.epub"))
+            assertEquals(listOfNotNull(entry?.path), moved.map { it.path })
             // A copy outside the library's folders isn't one of its files; a deleted one goes.
             library.filesChanged(moby, from = null, to = entry?.copy(path = "$root/Elsewhere.epub"))
             library.filesChanged(moby, from = entry?.path, to = null)

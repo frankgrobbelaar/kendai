@@ -64,6 +64,8 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Place
 import io.github.frankgrobbelaar.kendai.ui.library.BookItem
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryRoute
 import io.github.frankgrobbelaar.kendai.ui.library.OneBookAction
+import io.github.frankgrobbelaar.kendai.ui.move.MoveBooks
+import io.github.frankgrobbelaar.kendai.ui.move.MoveBooksRoute
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderRoute
 import io.github.frankgrobbelaar.kendai.ui.servers.AddServerScreen
@@ -353,6 +355,9 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
                 onEditBooks = { books ->
                     history.open(EditBooks(books.map { it.path }), from = LibraryHome)
                 },
+                onMoveBooks = { books ->
+                    history.open(MoveBooks(books.map { it.path }), from = LibraryHome)
+                },
             )
         }
         bookScreens(keyIn, history, crossings)
@@ -386,9 +391,9 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
     }
 
 /**
- * A book's own screens, opened over the library in [history]: the reader, Clean up, and Convert to
- * UTF-8, which a guide the reader can't read opens in the reader's place, as there's nothing to go
- * back to there.
+ * A book's own screens, opened over the library in [history]: the reader, Details, Edit details,
+ * Move or copy, Clean up, and Convert to UTF-8, which a guide the reader can't read opens in the
+ * reader's place, as there's nothing to go back to there.
  */
 private fun EntryProviderScope<NavKey>.bookScreens(
     keyIn: (NavKey) -> Any,
@@ -418,6 +423,9 @@ private fun EntryProviderScope<NavKey>.bookScreens(
     }
     entry<EditBooks>(keyIn) { books ->
         EditBooksRoute(key = books, onClose = { history.leave(books) })
+    }
+    entry<MoveBooks>(keyIn) { books ->
+        MoveBooksRoute(key = books, onClose = { history.leave(books) })
     }
     entry<ConvertGuide>(keyIn) { guide ->
         ConvertGuideRoute(book = guide, onClose = { history.leave(guide) })

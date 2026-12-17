@@ -1181,10 +1181,17 @@ one book on the device, Clean up, for a PDF or a comic, Fix the details, for an 
 CBZ, and Convert to UTF-8, for a guide, each a screen that opens over the library (`OneBookAction`).
 Under Files too, for up to 500: Rename, which asks once (`RenameBooksDialog`), a name typed for
 one book, its extension kept and what no card or server takes refused, or names from several books'
-details, as "Author – Title", made fit (`cleanName`, `fittedName`); and last Delete, in the seal's
-colour, which asks once what, how much and where (`DeleteBooksDialog`). Each starts a job
-(`FileChange`). The question open is saved with the actions for the books chosen
-(`FileQuestion`), so it goes once they're no longer chosen.
+details, as "Author – Title", made fit (`cleanName`, `fittedName`); Move or copy to…, a screen of
+its own (`MoveBooks`, with their paths); and last Delete, in the seal's colour, which asks once
+what, how much and where (`DeleteBooksDialog`). Each starts a job (`FileChange`). The question open
+is saved with the actions for the books chosen (`FileQuestion`), so it goes once they're no longer
+chosen. Move or copy (`ui/move`) reads the books as the library shows them (`Library.shelvedAt`)
+and opens where the first is, with a tab for the device and each server, as the Folders view has
+them, from the top of the device's storage, or where kendai starts on a server: each folder in the
+one open with the books it holds, counted as Choose folders counts them, and the way back up. Its
+foot says what goes where, and that the library doesn't look there, if it doesn't; Copy here and
+Move here start one job for them all, or nothing if they're all there already. The folder open is
+its saved state, and the paths go with its key, as Edit details' do.
 Convert to UTF-8 opened from the guide reader takes the reader's place, as there's nothing to go
 back to there.
 
