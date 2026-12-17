@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -70,7 +71,12 @@ class EditBooksScreenTest {
                         books
                             .filter { it.offer != null }
                             .map {
-                                AskedBook(it.title, listOf("Books", "Holmes"), it.own.book.size)
+                                AskedBook(
+                                    it.path,
+                                    it.title,
+                                    listOf("Books", "Holmes"),
+                                    it.own.book.size,
+                                )
                             }
                             .takeIf { asking },
                 )
@@ -133,6 +139,17 @@ class EditBooksScreenTest {
         compose.onNodeWithText("Write").performClick()
 
         assertEquals(1, written)
+    }
+
+    @Test
+    fun `asked to write into many files, Write and Cancel stay in sight`() {
+        val many = (1..500).map { book("book$it", "Book $it") }
+        show(*many.toTypedArray(), asking = true)
+
+        compose.onNodeWithText("Write the details into 500 files?").assertIsDisplayed()
+        compose.onNodeWithText("Book 1").assertIsDisplayed()
+        compose.onNodeWithText("Write").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertIsDisplayed()
     }
 
     @Test

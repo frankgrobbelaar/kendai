@@ -49,6 +49,11 @@ enum class ConvertFailure {
      * Tesseract wouldn't start to recognise its text, short of memory or unable to read a model.
      */
     NoRecogniser,
+
+    /**
+     * It was made to take its book's place, but couldn't be saved there, in a way nobody foresaw.
+     */
+    NotSaved,
 }
 
 /** A conversion that failed, saying [why]. */

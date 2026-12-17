@@ -284,6 +284,19 @@ abstract class LibraryDao : DetailsDao() {
     @Query("SELECT EXISTS (SELECT 1 FROM books WHERE fingerprint = :fingerprint AND partial)")
     protected abstract suspend fun isPartial(fingerprint: String): Boolean
 
+    /**
+     * Starts the book [to], a file the book [from] was written again as, as [from], known only in
+     * part and without a cover, unless it's known: the look that reads its file completes it
+     * ([putBook]), so it keeps when [from] was found rather than coming in as new.
+     */
+    @Query(
+        "INSERT OR IGNORE INTO books (fingerprint, title, author, series, seriesIndex, format, " +
+            "kind, size, addedAt, hasCover, excerpt, partial, seriesNumber) SELECT :to, title, " +
+            "author, series, seriesIndex, format, kind, size, addedAt, 0, excerpt, 1, " +
+            "seriesNumber FROM books WHERE fingerprint = :from"
+    )
+    abstract suspend fun carryOver(from: String, to: String)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun addBook(book: BookEntity): Long
 
@@ -328,6 +341,12 @@ abstract class LibraryDao : DetailsDao() {
             "WHERE c.fingerprint = :fingerprint ORDER BY c.path"
     )
     abstract fun copiesOf(fingerprint: String): Flow<List<String>>
+
+    /**
+     * The fingerprint of the book whose file is at [path], as it changes; null while there's none.
+     */
+    @Query("SELECT fingerprint FROM copies WHERE path = :path")
+    abstract fun fingerprintAt(path: String): Flow<String?>
 
     /** The books with files at [paths], with those files, as the files have them, unedited. */
     @Query(

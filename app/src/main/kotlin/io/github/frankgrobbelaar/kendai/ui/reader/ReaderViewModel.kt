@@ -25,6 +25,7 @@ import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.BookSearch
 import io.github.frankgrobbelaar.kendai.books.Found
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
+import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.Searched
@@ -218,6 +219,8 @@ class ReaderViewModel(
     private val readAloud: ReadAloud,
     /** Where the jumps are kept while Android stops kendai in the background. */
     private val savedState: SavedStateHandle,
+    /** Told while the book is open, until its last place is saved, which a job waits for. */
+    private val openBooks: OpenBooks = OpenBooks(),
 ) : ViewModel() {
     /**
      * The book's title, as the library has it, shown as it opens and once it's open, so it doesn't
@@ -293,6 +296,7 @@ class ReaderViewModel(
         }
 
     init {
+        openBooks.opened(book.fingerprint)
         // The look follows Settings and the Appearance sheet, whatever the reader is showing.
         viewModelScope.launch {
             settings.choices.collect { now ->
@@ -831,6 +835,7 @@ class ReaderViewModel(
             } finally {
                 search.stopped()
                 opened?.close()
+                openBooks.closed(book.fingerprint)
             }
         }
     }
@@ -854,6 +859,7 @@ class ReaderViewModel(
                     webViews = container.webViews,
                     readAloud = container.readAloud,
                     savedState = createSavedStateHandle(),
+                    openBooks = container.openBooks,
                 )
             }
         }

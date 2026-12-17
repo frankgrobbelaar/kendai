@@ -740,6 +740,7 @@
     <string name="job_failed_not_smaller">Shrinking wouldn\'t make it any smaller</string>
     <string name="job_failed_no_recogniser">Text recognition couldn\'t start</string>
     <string name="job_failed_no_language">The language to recognise its text in isn\'t downloaded any more</string>
+    <string name="job_failed_not_saved">It couldn\'t be saved in the book\'s place</string>
     <string name="job_saved_as">Saved as %s</string>
     <plurals name="job_saved_books">
         <item quantity="one">Saved %d book</item>
@@ -1019,6 +1020,8 @@
     </plurals>
     <string name="edit_close">Close without saving</string>
     <string name="edit_keep">Kept as each book has it</string>
+    <string name="edit_authors_hint">Every author, parted by commas</string>
+    <string name="edit_save_failed">The details couldn\'t be saved, as when the device is full. Save to try again.</string>
     <string name="edit_number_them">Number them in order from 1</string>
     <string name="edit_move_up">Move %s up</string>
     <string name="edit_move_down">Move %s down</string>

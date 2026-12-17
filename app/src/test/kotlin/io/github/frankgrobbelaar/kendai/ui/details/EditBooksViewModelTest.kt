@@ -1,6 +1,11 @@
 package io.github.frankgrobbelaar.kendai.ui.details
 
+import android.database.sqlite.SQLiteFullException
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
@@ -16,14 +21,20 @@ import io.github.frankgrobbelaar.kendai.library.About
 import io.github.frankgrobbelaar.kendai.library.BookEntity
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Covers
+import io.github.frankgrobbelaar.kendai.library.EditEntity
 import io.github.frankgrobbelaar.kendai.library.Edits
+import io.github.frankgrobbelaar.kendai.library.EditsDao
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -113,7 +124,7 @@ class EditBooksViewModelTest {
             scope = backgroundScope,
             folder = temporary.newFolder(),
             converter = FakeConverter(),
-            shelf = { book, _, _ -> saved += File(book.path).name },
+            shelf = { book, _, _, _ -> saved += File(book.path).name },
             offline = FetchedBooks(temporary.newFolder(), DeviceFileSystem(), { _, _ -> }),
             cleaner =
                 Cleaner { source, _, cleanup, to, _ ->
@@ -130,17 +141,26 @@ class EditBooksViewModelTest {
         handle: SavedStateHandle = SavedStateHandle(),
         picked: PickedCover = PickedCover.Refused(PictureProblem.Unreadable),
         about: About = About("Her matchmaking.", "en"),
+        edits: Edits = edits(),
+        scratch: File = temporary.newFolder(),
+        opened: MutableList<File> = mutableListOf(),
+        appScope: CoroutineScope = backgroundScope,
     ) =
         EditBooksViewModel(
             key = EditBooks(shelf.map { it.path }),
             booksAt = { paths -> shelf.filter { it.path in paths } },
-            edits = edits(),
+            authorsOf = { fingerprints -> fingerprints.associateWith { listOf("Jane Austen") } },
+            edits = edits,
             about = { about },
             jobs = jobs,
             coverOf = covers::fileOf,
-            openPages = { _, _ -> FakePdfPages(listOf(Pages.text(), Pages.text(seed = 2))) },
+            openPages = { _, _, folder ->
+                opened += folder
+                FakePdfPages(listOf(Pages.text(), Pages.text(seed = 2)))
+            },
+            scratch = scratch,
             keepPicture = { picked },
-            appScope = backgroundScope,
+            appScope = appScope,
             saved = handle,
             root = books.path,
             io = StandardTestDispatcher(testScheduler),
@@ -187,7 +207,8 @@ class EditBooksViewModelTest {
         jobs.all.first { all -> all.singleOrNull()?.status == Job.Status.Saved }
 
         assertEquals(
-            "NewDetails(title=null, author=J. Austen, series=null, cover=null) for Emma.epub",
+            "NewDetails(title=null, author=J. Austen, series=null, cover=null, others=[]) " +
+                "for Emma.epub",
             File(emma.path).readText(),
         )
         assertEquals(listOf("Emma.epub"), saved)
@@ -195,6 +216,44 @@ class EditBooksViewModelTest {
             listOf("J. Austen", "J. Austen"),
             listOf(emma, susan).map { edits().of(it.book.fingerprint).first()?.author },
         )
+    }
+
+    @Test
+    fun `writing asked twice, as by a double tap, writes once`() = runTest {
+        val jobs = jobs()
+        val screen = screen(emma, jobs = jobs)
+        val form = screen.form()
+        screen.type(form.typed.copy(title = "Emma Woodhouse", write = true))
+        screen.save()
+        screen.state.first { it.asking != null }
+
+        screen.write()
+        screen.write()
+        screen.state.first { it.saved }
+
+        assertEquals(1, jobs.all.value.size)
+    }
+
+    @Test
+    fun `saving that fails says so, and saving again saves`() = runTest {
+        val dao = FullEditsDao()
+        val edits = Edits(dao, covers, io = StandardTestDispatcher(testScheduler))
+        val screen = screen(emma, edits = edits)
+        val form = screen.form()
+        screen.type(form.typed.copy(title = "Emma Woodhouse"))
+
+        dao.full = true
+        screen.save()
+        val failed = screen.state.first { it.failed }
+        assertFalse(failed.saving)
+        assertFalse(failed.saved)
+
+        dao.full = false
+        screen.save()
+        val saved = screen.state.first { it.saved }
+
+        assertFalse(saved.failed)
+        assertEquals("Emma Woodhouse", dao.kept[emma.book.fingerprint]?.title)
     }
 
     @Test
@@ -244,6 +303,31 @@ class EditBooksViewModelTest {
     }
 
     @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `a book's pages are opened in the screen's own folder, which goes as it closes`() =
+        runTest {
+            val scratch = File(temporary.root, "pages/one")
+            val opened = mutableListOf<File>()
+            val store = ViewModelStore()
+            // Kendai's scope, whose work the test waits for.
+            val app = CoroutineScope(StandardTestDispatcher(testScheduler))
+            val factory = viewModelFactory {
+                initializer { screen(manual, scratch = scratch, opened = opened, appScope = app) }
+            }
+            val screen = ViewModelProvider(store, factory)[EditBooksViewModel::class.java]
+            screen.form()
+            screen.choosePage()
+            screen.state.first { it.pages?.count != null }
+            assertEquals(listOf(scratch), opened)
+            assertTrue(scratch.isDirectory)
+
+            store.clear()
+            advanceUntilIdle()
+
+            assertFalse(scratch.exists())
+        }
+
+    @Test
     fun `a picture that can't be a cover says why`() = runTest {
         val screen = screen(emma, picked = PickedCover.Refused(PictureProblem.TooBig))
         screen.form()
@@ -277,4 +361,25 @@ class EditBooksViewModelTest {
         assertEquals("Typed first.", read.typed.description)
         assertEquals("en", read.typed.language)
     }
+}
+
+/** Edits kept in memory, which can't be kept while the device is [full]. */
+private class FullEditsDao : EditsDao() {
+    var full = false
+    val kept = mutableMapOf<String, EditEntity>()
+
+    override fun edit(fingerprint: String) = flowOf(kept[fingerprint])
+
+    override suspend fun editsOf(fingerprints: List<String>): List<EditEntity> {
+        if (full) throw SQLiteFullException("database or disk is full")
+        return fingerprints.mapNotNull(kept::get)
+    }
+
+    override suspend fun names(name: String) = kept.values.any { it.cover == name }
+
+    override suspend fun copy(from: String, to: String) = Unit
+
+    override suspend fun put(edits: List<EditEntity>) = edits.forEach { kept[it.fingerprint] = it }
+
+    override suspend fun forget(fingerprints: List<String>) = fingerprints.forEach { kept -= it }
 }

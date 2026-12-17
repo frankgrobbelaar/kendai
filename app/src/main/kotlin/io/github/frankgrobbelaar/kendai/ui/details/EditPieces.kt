@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -29,7 +30,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -81,12 +81,18 @@ internal fun Numbering(
         )
         if (form.numbered) {
             val ordered = form.ordered
-            ordered.forEachIndexed { i, book ->
-                // Each row keeps its book as the books move.
-                key(book.fingerprint) { NumberedBook(i, ordered.lastIndex, book, move) }
+            // As many as there are, up to 500, each drawn as it's shown, in a list of its own
+            // inside the form; each row keeps its book as the books move.
+            LazyColumn(Modifier.heightIn(max = NUMBERED_HEIGHT)) {
+                itemsIndexed(ordered, key = { _, book -> book.fingerprint }) { i, book ->
+                    NumberedBook(i, ordered.lastIndex, book, move)
+                }
             }
         }
     }
+
+/** As tall as the books numbered get, scrolling past that: about eight of them. */
+private val NUMBERED_HEIGHT = 400.dp
 
 /** A book [at] its place in the series, from 0, with buttons that [move] it up or down. */
 @Composable
@@ -439,36 +445,41 @@ internal fun WriteDialog(books: List<AskedBook>, onWrite: () -> Unit, onCancel: 
             LinkButton(text = stringResource(R.string.cancel), onClick = onCancel)
             InkButton(text = stringResource(R.string.edit_write_button), onClick = onWrite)
         },
+        // Up to 500 books: the list scrolls, and Write and Cancel stay in sight.
+        scrolls = true,
     ) {
         Text(
             text = stringResource(R.string.edit_write_where, sizeLabel(books.sumOf { it.size })),
             style = MaterialTheme.typography.bodyMedium,
         )
-        Column {
-            books.forEach { book ->
-                Row(
-                    Modifier.fillMaxWidth().ruleUnder().padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = book.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text =
-                            book.folders.joinToString(" › ").ifEmpty {
-                                stringResource(R.string.folders_add_device)
-                            },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+        LazyColumn(Modifier.weight(1f, fill = false)) {
+            items(books, key = { it.path }) { book -> AskedRow(book) }
         }
     }
 }
+
+/** A book [WriteDialog] asks about: its title, and its folder. */
+@Composable
+private fun AskedRow(book: AskedBook, modifier: Modifier = Modifier) =
+    Row(
+        modifier.fillMaxWidth().ruleUnder().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = book.title,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text =
+                book.folders.joinToString(" › ").ifEmpty {
+                    stringResource(R.string.folders_add_device)
+                },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 
 /**
  * The book's pages, small, to choose one as its cover, as Clean up's Cover step shows them: each

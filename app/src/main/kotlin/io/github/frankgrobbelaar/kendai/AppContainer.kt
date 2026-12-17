@@ -15,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
+import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
 import io.github.frankgrobbelaar.kendai.cleanup.BookCleaner
 import io.github.frankgrobbelaar.kendai.cleanup.mostPixelsFor
@@ -113,6 +114,8 @@ class AppContainer(
     val readAloud: ReadAloud,
     /** The PDFs open in the page reader, which the library's look at a server's PDFs waits for. */
     val openPdfs: OpenPdfs,
+    /** The books open in the reader, whose places a job made to take one's waits for. */
+    val openBooks: OpenBooks,
     /** The device's files and every server's, by location. */
     val locations: FileSystem,
     /** The books on servers fetched to be read, kept for a while. */
@@ -148,8 +151,7 @@ fun deviceContainer(application: Application): AppContainer {
     // What keeps going for as long as kendai does, out of the handler's reach: should it fail,
     // kendai does too, rather than it stopping without a word.
     val lasting = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val opener = BookOpener(application)
-    scope.launch { opener.clearLeftovers() }
+    val opener = BookOpener(application).also { scope.launch { it.clearLeftovers() } }
     val store = { name: String ->
         PreferenceDataStoreFactory.create { application.preferencesDataStoreFile(name) }
     }
@@ -161,6 +163,7 @@ fun deviceContainer(application: Application): AppContainer {
     val servers = Servers(ServerStore(store("servers")), secrets)
     val locations = locationsFor(files, servers, secrets, lasting)
     val openPdfs = OpenPdfs()
+    val openBooks = OpenBooks()
     val library =
         Library(
             dao = database.library(),
@@ -191,9 +194,10 @@ fun deviceContainer(application: Application): AppContainer {
         updates = Updates(version, application.cacheDir, settings, scope),
         languages = languages,
         webViews = OfflineWebViews(),
-        jobs = jobsFor(application, lasting, kept, library, offline, languages),
+        jobs = jobsFor(application, lasting, kept, library, offline, languages, openBooks),
         readAloud = ReadAloud(application, settings, scope),
         openPdfs = openPdfs,
+        openBooks = openBooks,
         locations = locations,
         fetched = fetchedBooks(application, locations, scope),
         offline = offline,
@@ -302,15 +306,18 @@ private fun jobsFor(
     library: Library,
     offline: FetchedBooks,
     languages: Languages,
+    openBooks: OpenBooks,
 ) =
     Jobs(
         scope = scope,
         folder = File(application.filesDir, "jobs"),
         converter = BookConverter(),
         // A saved book takes its original's place, bookmarks, highlights, groups, status, star and
-        // edited details with it, and the library finds it.
-        shelf = { book, file, move ->
+        // edited details with it, less those written into it, and the library finds it, as the
+        // book it was, found when that was.
+        shelf = { book, file, move, written ->
             val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
+            library.carryOver(from = book.fingerprint, to = fingerprint)
             kept.places.carryOver(
                 book.fingerprint,
                 to = fingerprint,
@@ -320,7 +327,10 @@ private fun jobsFor(
             kept.marks.carryOver(from = book.fingerprint, to = fingerprint, move = move)
             kept.groups.carryOver(from = book.fingerprint, to = fingerprint)
             kept.states.carryOver(from = book.fingerprint, to = fingerprint, path = file.path)
-            kept.edits.carryOver(from = book.fingerprint, to = fingerprint)
+            val format = BookFormat.of(file.name)
+            kept.edits.carryOver(from = book.fingerprint, to = fingerprint) { edit ->
+                if (written == null || format == null) edit else written.leftOf(edit, format)
+            }
             library.lookSoon()
         },
         offline = offline,
@@ -336,6 +346,7 @@ private fun jobsFor(
         onBusy = { JobService.start(application) },
         onGone = { JobService.clearEnding(application, it) },
         onChanged = { library.lookSoon(setOf(it)) },
+        openBooks = openBooks,
     )
 
 /** [server]'s files, signing in with what [secrets] keeps for it. */

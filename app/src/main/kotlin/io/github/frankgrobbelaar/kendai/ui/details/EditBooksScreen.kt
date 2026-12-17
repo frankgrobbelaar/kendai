@@ -17,6 +17,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -144,7 +149,7 @@ fun EditBooksScreen(
                 PageChoice(pages, actions.thumbnail, actions.pickPage, Modifier.weight(1f))
             else -> {
                 Fields(state, actions, Modifier.weight(1f))
-                Footer(form, state.saving, actions.save)
+                Footer(form, state, actions.save)
             }
         }
     }
@@ -190,6 +195,7 @@ private fun Fields(state: EditUiState, actions: EditActions, modifier: Modifier 
             label = stringResource(R.string.details_author),
             value = typed.author,
             onValueChange = { type(typed.copy(author = it)) },
+            hint = stringResource(R.string.edit_authors_hint),
             placeholder = keep.takeIf { form.start.author.isEmpty() },
         )
         SeriesFields(form, type, keep)
@@ -246,11 +252,11 @@ private fun SeriesFields(
     }
 }
 
-/** Save, over a hairline, once something's changed. */
+/** Save, over a hairline, once something's changed, saying so if saving failed. */
 @Composable
 private fun Footer(
     form: EditForm,
-    saving: Boolean,
+    state: EditUiState,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) =
@@ -258,12 +264,21 @@ private fun Footer(
         modifier
             .fillMaxWidth()
             .ruleAbove()
-            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (state.failed) {
+            Text(
+                text = stringResource(R.string.edit_save_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         InkButton(
             text = stringResource(R.string.save),
             onClick = onSave,
-            enabled = form.changed && !saving,
+            enabled = form.changed && !state.saving,
             modifier = Modifier.fillMaxWidth(),
         )
     }

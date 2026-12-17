@@ -21,8 +21,8 @@ data class EditEntity(
     @PrimaryKey val fingerprint: String,
     val title: String? = null,
     /**
-     * Its author line, as [BookEntity.author] has it: the first author, whom it names in place of
-     * the file's first; or a comic's or a PDF's whole line of them, parted as its format parts it.
+     * Its authors, all of them, in place of all the file's: one line, their names parted by commas,
+     * as a comic's line parts them ([authorLineOf]), "Boulet, Pénélope Bagieu".
      */
     val author: String? = null,
     val series: String? = null,
@@ -42,8 +42,14 @@ data class EditEntity(
             }
 }
 
-/** A book whose author line was edited to [author], in its [format], which parts a line its way. */
-data class EditedAuthor(val fingerprint: String, val author: String, val format: BookFormat)
+/** A book whose authors were edited to those [author] names ([EditEntity.author]). */
+data class EditedAuthor(val fingerprint: String, val author: String)
+
+/** The authors named in an edited [line] ([EditEntity.author]), each once. */
+internal fun authorsOfLine(line: String): List<Author> = authorsIn(line, COMIC_AUTHORS)
+
+/** [names] as an edited line names them ([EditEntity.author]): "Boulet, Pénélope Bagieu". */
+internal fun authorLineOf(names: List<String>): String = names.joinToString("$COMIC_AUTHORS ")
 
 @Dao
 abstract class EditsDao {
@@ -67,14 +73,26 @@ abstract class EditsDao {
 
     /**
      * Gives the book [to] the edits of the book [from], unless it has its own, naming the same
-     * cover.
+     * cover; then keeps those [left] of them, if any are.
      */
+    @Transaction
+    open suspend fun carryOver(from: String, to: String, left: (EditEntity) -> EditEntity) {
+        copy(from, to)
+        val carried = editsOf(listOf(to)).singleOrNull() ?: return
+        val kept = left(carried)
+        when {
+            kept == carried -> Unit
+            kept.none -> forget(listOf(to))
+            else -> put(listOf(kept))
+        }
+    }
+
     @Query(
         "INSERT OR IGNORE INTO edits (fingerprint, title, author, series, seriesNumber, language, " +
             "kind, description, cover) SELECT :to, title, author, series, seriesNumber, " +
             "language, kind, description, cover FROM edits WHERE fingerprint = :from"
     )
-    abstract suspend fun carryOver(from: String, to: String)
+    protected abstract suspend fun copy(from: String, to: String)
 
     @Upsert protected abstract suspend fun put(edits: List<EditEntity>)
 
@@ -127,10 +145,14 @@ class Edits(
 
     /**
      * Gives the book [to], converted or cleaned up from the book [from], [from]'s edits, unless it
-     * has its own, as [BookStates.carryOver] gives it its status.
+     * has its own, as [BookStates.carryOver] gives it its status: those [left] of them once its
+     * file says the rest itself, as when they were written into it.
      */
-    suspend fun carryOver(from: String, to: String) =
-        withContext(io) { if (from != to) dao.carryOver(from, to) }
+    suspend fun carryOver(
+        from: String,
+        to: String,
+        left: (EditEntity) -> EditEntity = { it },
+    ) = withContext(io) { if (from != to) dao.carryOver(from, to, left) }
 
     private companion object {
         /** Within the most values SQLite takes in one statement. */
@@ -139,10 +161,9 @@ class Edits(
 }
 
 /**
- * Every book's [authors], with those of the books whose author line was [edited] as the line names
- * them instead: a comic's or a PDF's line names them all, parted as its format parts them; any
- * other book's names the first, and the others it had stay. A name that's one it had keeps the name
- * to sort it by that the book gave.
+ * Every book's [authors], with those of the books whose authors were [edited] as the edits name
+ * them instead, all of them: one name is one author. A name that's one it had keeps the name to
+ * sort it by that the book gave.
  */
 internal fun authorsWith(
     authors: List<AuthorEntity>,
@@ -153,10 +174,8 @@ internal fun authorsWith(
     val had = authors.filter { it.fingerprint in lines }.groupBy { it.fingerprint }
     return authors.filter { it.fingerprint !in lines } +
         edited.flatMap { edit ->
-            val own = had[edit.fingerprint].orEmpty().sortedBy { it.position }
-            val separator = authorSeparatorOf(edit.format)
-            val others = if (separator == null) own.drop(1).map { Author(it.name) } else emptyList()
-            tidied(authorsIn(edit.author, separator) + others).mapIndexed { i, author ->
+            val own = had[edit.fingerprint].orEmpty()
+            authorsOfLine(edit.author).mapIndexed { i, author ->
                 val key = matchKeyOf(author.name)
                 val sortName = own.find { matchKeyOf(it.name) == key }?.sortName.orEmpty()
                 AuthorEntity(edit.fingerprint, i, author.name, sortName)

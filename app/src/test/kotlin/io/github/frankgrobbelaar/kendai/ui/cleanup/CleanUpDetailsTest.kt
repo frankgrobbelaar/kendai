@@ -60,7 +60,7 @@ class CleanUpDetailsTest {
             scope,
             temporary.newFolder("jobs"),
             FakeConverter(),
-            shelf = { _, _, _ -> },
+            shelf = { _, _, _, _ -> },
             offline =
                 FetchedBooks(
                     temporary.newFolder("offline"),

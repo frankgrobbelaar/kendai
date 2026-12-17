@@ -91,7 +91,7 @@ class Library(
      * edited in kendai as the edit names them.
      */
     val authors: Flow<List<AuthorEntity>> =
-        combine(dao.authors(), dao.editedAuthors(), ::authorsWith)
+        combine(dao.authors(), dao.editedAuthors().distinctUntilChanged(), ::authorsWith)
 
     val shelved: Flow<List<ShelvedBook>> = dao.shelved()
 
@@ -167,6 +167,11 @@ class Library(
     fun copiesOf(fingerprint: String): Flow<List<String>> = dao.copiesOf(fingerprint)
 
     /**
+     * The fingerprint of the book whose file is at [path], as it changes; null while there's none.
+     */
+    fun fingerprintAt(path: String): Flow<String?> = dao.fingerprintAt(path).distinctUntilChanged()
+
+    /**
      * The books with files at [paths], each once, in the order of the first of its files there,
      * with that file: as their files have them, without the details edited in kendai.
      */
@@ -175,6 +180,23 @@ class Library(
             val found = paths.chunked(BATCH).flatMap { dao.ownBooksAt(it) }.associateBy { it.path }
             paths.mapNotNull(found::get).distinctBy { it.book.fingerprint }
         }
+
+    /** The authors of the books with [fingerprints], as their files name them, by fingerprint. */
+    suspend fun ownAuthorsOf(fingerprints: List<String>): Map<String, List<String>> =
+        withContext(io) {
+            fingerprints
+                .chunked(BATCH)
+                .flatMap { dao.authorsOf(it) }
+                .groupBy({ it.fingerprint }, { it.name })
+        }
+
+    /**
+     * Takes note that the book [from] was written again as a new file, whose fingerprint is [to]:
+     * the look that finds that file completes the book [from] was, keeping when it was found, so it
+     * isn't new.
+     */
+    suspend fun carryOver(from: String, to: String) =
+        withContext(io) { if (from != to) dao.carryOver(from, to) }
 
     /**
      * What the file at [path] says of its book beyond what the library keeps, read again: its

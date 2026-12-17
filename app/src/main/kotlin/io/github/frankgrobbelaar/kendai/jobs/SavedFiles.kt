@@ -63,10 +63,16 @@ internal object SavedFiles {
      * asked for must be free, and the others take their originals' names with the new extension,
      * made free with a number, such as "Kokoro (1).epub". Originals are replaced only if they
      * haven't changed since they were converted, and one replaced by a book in its own format, as a
-     * cleaned-up PDF is, keeps its name.
+     * cleaned-up PDF is, keeps its name. A job saving [byItself], as it was asked to, replaces only
+     * originals still there: one deleted or moved meanwhile isn't brought back.
      */
-    fun plan(books: List<JobBook>, into: BookFormat, saving: Saving): Planned {
-        if (saving == Saving.Replace && books.any(::changed)) {
+    fun plan(
+        books: List<JobBook>,
+        into: BookFormat,
+        saving: Saving,
+        byItself: Boolean = false,
+    ): Planned {
+        if (saving == Saving.Replace && !books.all { replaceable(it, byItself) }) {
             return Planned.Failed(SaveFailure.Changed)
         }
         val extension = into.extensions.first()
@@ -148,6 +154,13 @@ internal object SavedFiles {
             part.delete()
         }
     }
+
+    /**
+     * Whether [book]'s original can be replaced: it hasn't changed since, and, for a job saving
+     * [byItself], it's still there.
+     */
+    private fun replaceable(book: JobBook, byItself: Boolean): Boolean =
+        !changed(book) && (!byItself || File(book.path).exists())
 
     /** Whether [book]'s original has changed since it was converted, or can't be read to tell. */
     private fun changed(book: JobBook): Boolean {

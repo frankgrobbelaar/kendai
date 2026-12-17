@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
+import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
 import io.github.frankgrobbelaar.kendai.convert.BookConverter
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
@@ -103,11 +104,12 @@ class TestKendaiApplication : KendaiApplication() {
                     scope = scope,
                     folder = File(filesDir, "jobs"),
                     converter = BookConverter(),
-                    shelf = { _, _, _ -> },
+                    shelf = { _, _, _, _ -> },
                     offline = offline,
                 ),
             readAloud = ReadAloud(this, settings, scope),
             openPdfs = OpenPdfs(),
+            openBooks = OpenBooks(),
             locations = locations,
             fetched = FetchedBooks(File(cacheDir, "fetched"), locations, allocate = { _, _ -> }),
             offline = offline,

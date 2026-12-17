@@ -15,7 +15,8 @@ Manage books: details and editing.
   at once: title, author, series and number, language, kind and description for one book, and
   author, series, language and kind for several. What several books differ in stays as each has it
   unless something's typed. A series given to several can number them in order from 1, in the
-  order shown, each moved up or down.
+  order shown, each moved up or down. Author names every author, parted by commas, and what's typed
+  takes the place of them all.
 - What's edited is kept in kendai, by the book, so it works for every format and on read-only
   servers, and it's what the library shows everywhere: the rows and covers, Home, the search, the
   Authors, Series and Kinds views, sorting and filters. Reading the book's file again never undoes
@@ -25,7 +26,9 @@ Manage books: details and editing.
 - "Also write into the files" writes the title, author, series and number, and a new cover, into
   EPUB, PDF, FB2 and CBZ files on this device, as far as each format has room for them, after
   asking once how many files, how much and where. A job writes each file again and saves it in
-  place of the old one; one whose file changed meanwhile waits in Jobs to be saved by hand.
+  place of the old one, once the book isn't open in the reader; one whose file changed, moved or
+  went meanwhile waits in Jobs to be saved by hand. A book written keeps the date it was added, and
+  Details goes on showing it.
 - Kendai reads a book's description and language from EPUBs, FB2s, comics' ComicInfo.xml and Kindle
   books, for Details and Edit details.
 

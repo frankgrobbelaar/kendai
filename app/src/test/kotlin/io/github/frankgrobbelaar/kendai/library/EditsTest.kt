@@ -166,38 +166,35 @@ class EditsTest {
     }
 
     @Test
-    fun `an edited author takes the first's place, or a comic's whole line, keeping sort names`() =
-        runTest {
-            study()
-            watchmen()
-            edits.save(
-                listOf(
-                    EditEntity("study", author = "a. c.  doyle"),
-                    EditEntity("watchmen", author = "Alan Moore, Dave Gibbons, John Higgins"),
-                )
+    fun `edited authors take the place of all a book's, keeping their sort names`() = runTest {
+        study()
+        watchmen()
+        edits.save(
+            listOf(
+                EditEntity("study", author = "a. c.  doyle"),
+                EditEntity("watchmen", author = "Alan Moore, Dave Gibbons, John Higgins"),
             )
+        )
 
-            val library =
-                Library(
-                    dao = database.library(),
-                    files = DeviceFileSystem(),
-                    covers = covers,
-                    scope = backgroundScope,
-                    storageRoot = folder.root.path,
-                )
-            val authors = library.authors.first().groupBy({ it.fingerprint }) { it }
-            assertEquals(
-                listOf(
-                    AuthorEntity("study", 0, "a. c. doyle", "Doyle, A. C."),
-                    AuthorEntity("study", 1, "Joseph Bell", ""),
-                ),
-                authors.getValue("study"),
+        val library =
+            Library(
+                dao = database.library(),
+                files = DeviceFileSystem(),
+                covers = covers,
+                scope = backgroundScope,
+                storageRoot = folder.root.path,
             )
-            assertEquals(
-                listOf("Alan Moore", "Dave Gibbons", "John Higgins"),
-                authors.getValue("watchmen").map { it.name },
-            )
-        }
+        val authors = library.authors.first().groupBy({ it.fingerprint }) { it }
+        // One name is one author: the book's other author goes.
+        assertEquals(
+            listOf(AuthorEntity("study", 0, "a. c. doyle", "Doyle, A. C.")),
+            authors.getValue("study"),
+        )
+        assertEquals(
+            listOf("Alan Moore", "Dave Gibbons", "John Higgins"),
+            authors.getValue("watchmen").map { it.name },
+        )
+    }
 
     @Test
     fun `a book whose edits are all taken back has none, and its cover kept is deleted`() =
@@ -232,6 +229,24 @@ class EditsTest {
             assertTrue(covers.fileOf(name).isFile)
             edits.save(listOf(EditEntity("study-2")))
             assertFalse(covers.fileOf(name).exists())
+        }
+
+    @Test
+    fun `a book saved from another takes what's left of its edits, or none if nothing is`() =
+        runTest {
+            edits.save(
+                listOf(
+                    EditEntity("study", title = "A Study", language = "en"),
+                    EditEntity("sign", title = "The Sign"),
+                )
+            )
+
+            edits.carryOver(from = "study", to = "study-2") { it.copy(title = null) }
+            edits.carryOver(from = "sign", to = "sign-2") { it.copy(title = null) }
+
+            assertEquals(EditEntity("study-2", language = "en"), edits.of("study-2").first())
+            assertNull(edits.of("sign-2").first())
+            assertEquals("The Sign", edits.of("sign").first()?.title)
         }
 
     @Test

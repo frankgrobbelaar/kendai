@@ -31,7 +31,8 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 /**
  * A question to answer before going on, as on the design's dialogs: on the sheet colour, an [icon]
  * in a seal tile if it has one, a Literata [title], what it's about, and its [buttons] at the end,
- * the one that goes on last.
+ * the one that goes on last. It all scrolls as one, if it must; or, for [content] that [scrolls]
+ * itself, as a long list does, the title and buttons stay, and the content has the room between.
  */
 @Composable
 fun KendaiDialog(
@@ -40,6 +41,7 @@ fun KendaiDialog(
     buttons: @Composable RowScope.() -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    scrolls: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -54,7 +56,7 @@ fun KendaiDialog(
                     .fillMaxWidth()
                     .clip(WashiCorners.Tile)
                     .background(colors.surfaceContainer)
-                    .verticalScroll(rememberScrollState())
+                    .then(if (scrolls) Modifier else Modifier.verticalScroll(rememberScrollState()))
                     .padding(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 16.dp)
                     .semantics { paneTitle = title },
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -74,7 +76,15 @@ fun KendaiDialog(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.semantics { heading() },
             )
-            content()
+            if (scrolls) {
+                Column(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    content = content,
+                )
+            } else {
+                content()
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),

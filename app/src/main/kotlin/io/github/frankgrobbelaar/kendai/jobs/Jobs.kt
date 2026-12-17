@@ -3,11 +3,13 @@ package io.github.frankgrobbelaar.kendai.jobs
 import android.util.Log
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.books.failureOf
 import io.github.frankgrobbelaar.kendai.cleanup.BookCleaner
 import io.github.frankgrobbelaar.kendai.cleanup.Cleaner
 import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
 import io.github.frankgrobbelaar.kendai.cleanup.NewCover
+import io.github.frankgrobbelaar.kendai.cleanup.NewDetails
 import io.github.frankgrobbelaar.kendai.cleanup.PageMoves
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
@@ -37,6 +39,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -64,6 +68,8 @@ class Jobs(
     private val onBusy: () -> Unit = {},
     private val onGone: (Long) -> Unit = {},
     private val onChanged: (serverId: String) -> Unit = {},
+    /** The books open in the reader, whose places a job made to take one's waits for. */
+    private val openBooks: OpenBooks = OpenBooks(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -101,6 +107,14 @@ class Jobs(
         scope.launch {
             loaded.await()
             for (signal in wake) work()
+        }
+        scope.launch(io) {
+            loaded.await()
+            combine(jobs, openBooks.open) { all, open ->
+                    all.filter { it.replacesNow(open) }.map { it.id }
+                }
+                .distinctUntilChanged()
+                .collect { replaceWaiting() }
         }
     }
 
@@ -142,15 +156,35 @@ class Jobs(
     /**
      * Cleans up [book] as [cleanup] says, into a new book in [into], after the jobs before it, once
      * the jobs kendai had are back; one that [replaces] its book saves the new book in its place
-     * once it's ready. A picture to be its cover is copied into the job's own folder, so it's there
-     * however long the job waits.
+     * once it's ready, in place of any other such job for the book not done yet. A picture to be
+     * its cover is copied into the job's own folder, so it's there however long the job waits.
      */
     suspend fun cleanUp(
         book: JobBook,
         cleanup: Cleanup,
         into: BookFormat,
         replaces: Boolean = false,
-    ): Long = add { id ->
+    ): Long {
+        if (replaces) {
+            loaded.await()
+            // The new one writes what the other would have, as it's made from all the book's
+            // edits, and the other would only leave it finding its book changed under it.
+            jobs.value
+                .filter { it.replaces && it.books.single().path == book.path }
+                .filter { it.active || it.status == Job.Status.Ready }
+                .forEach { cancel(it.id) }
+        }
+        return add { id -> cleanUpJob(id, book, cleanup, into, replaces) }
+    }
+
+    /** A job with [id] that cleans up [book], as [cleanUp] adds. */
+    private suspend fun cleanUpJob(
+        id: Long,
+        book: JobBook,
+        cleanup: Cleanup,
+        into: BookFormat,
+        replaces: Boolean,
+    ): Job {
         val details = cleanup.details
         val picture = details?.cover as? NewCover.Picture
         val kept =
@@ -164,7 +198,7 @@ class Jobs(
                 }
                 cleanup.copy(details = details.copy(cover = NewCover.Picture(copy.path)))
             }
-        Job(id, into, listOf(book), cleanup = kept, replaces = replaces)
+        return Job(id, into, listOf(book), cleanup = kept, replaces = replaces)
     }
 
     /** Adds the job made with its id after the others, once the jobs kendai had are back. */
@@ -337,11 +371,6 @@ class Jobs(
             if (started) {
                 val done = work.await()
                 change(job.id) { done }
-                // Asked for already: what it made takes its book's place. A save that fails
-                // leaves it ready, to be saved by hand.
-                if (done.replaces && done.status == Job.Status.Ready) {
-                    saver.save(done.id, Saving.Replace)
-                }
             } else {
                 work.cancel()
             }
@@ -360,19 +389,71 @@ class Jobs(
      * [run], or, if it fails in a way nobody foresaw, the job stopped, saying its books couldn't be
      * done, so the jobs after it still run.
      */
-    // A job's books are ones nobody has seen yet, read by code that can trip over them in any
-    // way, even by running out of stack. Whatever that throws, short of a pause or cancel, stops
-    // this job and not the ones after it, which would otherwise wait until kendai starts again.
-    @Suppress("TooGenericExceptionCaught")
     private suspend fun runOrStop(start: Job): Job =
-        try {
+        orElse(start, failed = { stopped(jobs.value.find { it.id == start.id } ?: start, it) }) {
             run(start)
+        }
+
+    /**
+     * [work] for [job]: running it, or saving it in its book's place. If that fails in a way nobody
+     * foresaw, it's what [failed] makes of what it threw, so the job stops, saying so, and the jobs
+     * after it go on.
+     */
+    // A job's books are ones nobody has seen yet, read and written by code that can trip over them
+    // in any way, even by running out of stack. Whatever that throws, short of a pause or cancel,
+    // stops this job and not the ones after it, which would otherwise wait until kendai starts
+    // again.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun <T> orElse(job: Job, failed: (Throwable) -> T, work: suspend () -> T): T =
+        try {
+            work()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Log.w(TAG, "Job ${start.id} stopped", e)
-            stopped(jobs.value.find { it.id == start.id } ?: start, e)
+            Log.w(TAG, "Job ${job.id} stopped", e)
+            failed(e)
         }
+
+    /**
+     * Saves each job made to take its book's place there, once it can: it's ready, and the reader
+     * hasn't the book open, as the reader keeps the book's places, bookmarks and highlights by its
+     * old file's fingerprint while it's open.
+     */
+    private suspend fun replaceWaiting() {
+        while (true) {
+            val next = jobs.value.firstOrNull { it.replacesNow(openBooks.open.value) } ?: return
+            replace(next)
+        }
+    }
+
+    /**
+     * Saves [job], made to take its book's place, there. Once that's been tried, it's like any
+     * other job: one that couldn't be saved stays ready, to be saved by hand, and one that failed
+     * in a way nobody foresaw stops, saying its book wasn't saved.
+     */
+    private suspend fun replace(job: Job) {
+        val outcome =
+            orElse(job, failed = { notSaved(job.id) }) { saver.save(job.id, Saving.Replace) }
+        if (outcome is SaveOutcome.Failed) {
+            change(job.id) { if (it.status == Job.Status.Ready) it.copy(replaces = false) else it }
+        }
+    }
+
+    /** Stops the job with [id], saying the books it made weren't saved: nothing, then. */
+    private fun notSaved(id: Long): SaveOutcome? {
+        change(id) {
+            it.copy(
+                status = Job.Status.Stopped,
+                failures = it.failures + it.made.keys.associateWith { ConvertFailure.NotSaved },
+                finishedAt = clock(),
+            )
+        }
+        return null
+    }
+
+    /** Whether it's made to take its book's place, and can now, as the books [open] allow. */
+    private fun Job.replacesNow(open: Map<String, Int>): Boolean =
+        replaces && status == Job.Status.Ready && !saving && books.none { it.fingerprint in open }
 
     /** [job] stopped by [e]: the books it has left count as damaged, or too big for memory. */
     private fun stopped(job: Job, e: Throwable): Job {
@@ -621,7 +702,7 @@ class Jobs(
             // Only a conversion or a cleaned-up book waits to be saved.
             val into = checkNotNull(job.into) { "Job ${job.id} has nothing to save" }
             val places =
-                when (val planned = SavedFiles.plan(books, into, saving)) {
+                when (val planned = SavedFiles.plan(books, into, saving, byItself = job.replaces)) {
                     is Planned.Failed -> return SaveOutcome.Failed(planned.why)
                     is Planned.Ready -> planned.places
                 }
@@ -665,7 +746,7 @@ class Jobs(
             try {
                 // A book whose pages Clean up doesn't change keeps its places as they are.
                 val moves = job.cleanup?.takeIf { it.made.isNotEmpty() }?.let(::PageMoves)
-                shelf.saved(book, place, moves)
+                shelf.saved(book, place, moves, written = job.cleanup?.details)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -716,7 +797,7 @@ private val FetchFailure.aboutTheFile: Boolean
 fun interface Shelf {
     /**
      * [book] was converted or cleaned up and saved as [file]; Clean up says where the book's places
-     * [move] to.
+     * [move] to, and the details [written] into it, if it wrote any.
      */
-    suspend fun saved(book: JobBook, file: File, move: PlaceMove?)
+    suspend fun saved(book: JobBook, file: File, move: PlaceMove?, written: NewDetails?)
 }

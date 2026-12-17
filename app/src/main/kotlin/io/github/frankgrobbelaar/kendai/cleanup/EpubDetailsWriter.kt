@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import io.github.frankgrobbelaar.kendai.library.matchKeyOf
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -34,6 +35,7 @@ internal object EpubDetailsWriter {
             val written = Package(opf)
             details.title?.let { written.title(it) }
             details.author?.let { written.creator(it) }
+            details.others?.let { written.otherCreators(it) }
             details.series?.let { written.series(it) }
             if (picture != null && cover != null) written.cover(cover.first, picture.mediaType)
             written.modified(now)
@@ -109,15 +111,19 @@ private class Package(private val opf: XmlDocument) {
         }
     }
 
-    /** The first creator, the book's author, as kendai reads it: none if [author] is blank. */
+    /**
+     * The first of the creators kendai reads as the book's authors ([authorCreators]), the author
+     * it shows: none if [author] is blank. One named as they were stays as they are.
+     */
     fun creator(author: String) {
-        val element = metadata.child("creator")
+        val element = authorCreators().firstOrNull()
         when {
             author.isBlank() ->
                 element?.let {
                     refinementsOf(it).forEach(metadata::remove)
                     metadata.remove(it)
                 }
+            element?.text?.trim() == author -> Unit
             element != null -> {
                 element.setText(author)
                 dropStale(element)
@@ -128,6 +134,44 @@ private class Package(private val opf: XmlDocument) {
                 if (title != null) metadata.insertAfter(added, title) else metadata.append(added)
             }
         }
+    }
+
+    /**
+     * The book's authors after its first ([authorCreators]), made [others]: one named again stays
+     * as they are, with what refines them, and one who isn't goes, with it; each name left is a new
+     * creator, after the last of them.
+     */
+    fun otherCreators(others: List<String>) {
+        val authors = authorCreators()
+        val keys = others.map(::matchKeyOf).toSet()
+        val gone = authors.drop(1).filter { matchKeyOf(it.text) !in keys }
+        gone.forEach {
+            refinementsOf(it).forEach(metadata::remove)
+            metadata.remove(it)
+        }
+        val named = authors.map { matchKeyOf(it.text) }.toSet()
+        var last = authors.lastOrNull { it !in gone } ?: metadata.child("title")
+        for (name in others.filter { matchKeyOf(it) !in named }) {
+            val added = dcElement("creator", name)
+            last?.let { metadata.insertAfter(added, it) } ?: metadata.append(added)
+            last = added
+        }
+    }
+
+    /**
+     * The creators kendai reads as the book's authors ([Epub]): those whose role is author, or who
+     * have none, or every creator, if none of them did.
+     */
+    private fun authorCreators(): List<XmlElement> {
+        val creators = metadata.children("creator")
+        return creators.filter(::wrote).ifEmpty { creators }
+    }
+
+    private fun wrote(creator: XmlElement): Boolean {
+        val roles =
+            listOfNotNull(creator.attributeNamed("role")?.second) +
+                refinementsOf(creator).filter { propertyOf(it) == "role" }.map { it.text }
+        return roles.isEmpty() || roles.any { it.trim().equals(AUTHOR, ignoreCase = true) }
     }
 
     /**
@@ -297,6 +341,7 @@ private class Package(private val opf: XmlDocument) {
         const val COVER_IMAGE = "cover-image"
         const val CALIBRE_SERIES = "calibre:series"
         const val CALIBRE_INDEX = "calibre:series_index"
+        const val AUTHOR = "aut"
 
         /** What a title's, an author's or a series' refinements say that a new one makes untrue. */
         val STALE = setOf("file-as", "alternate-script")

@@ -97,6 +97,37 @@ class DetailsWritersTest {
     }
 
     @Test
+    fun `an EPUB's other authors stay if they're named again, and go if they aren't`() {
+        val creators =
+            lines(
+                """<dc:creator id="a">Boulet</dc:creator>""",
+                """<meta refines="#a" property="file-as">Boulet</meta>""",
+                """<dc:creator id="b">Pénélope Bagieu</dc:creator>""",
+                """<meta refines="#b" property="file-as">Bagieu, Pénélope</meta>""",
+                """<dc:creator id="c">Lewis Trondheim</dc:creator>""",
+                """<dc:creator opf:role="trl">Jane Translator</dc:creator>""",
+            )
+        val epub = Samples.epub(file("blanche.epub"), title = "Page blanche", creators = creators)
+        val out = file("new.epub")
+        val others = listOf("Pénélope Bagieu", "Fabien Vehlmann")
+
+        EpubDetailsWriter.write(epub, NewDetails(author = "Boulet", others = others), out)
+
+        assertEquals(
+            listOf("Boulet", "Pénélope Bagieu", "Fabien Vehlmann"),
+            BookDetails.read(out, BookFormat.Epub).details.authors.map { it.name },
+        )
+        val opf = String(entriesOf(out).getValue(OPF).bytes)
+        // Those named again keep the names they're sorted by; a translator isn't an author.
+        assertTrue(opf.contains("""<meta refines="#a" property="file-as">Boulet</meta>"""))
+        assertTrue(
+            opf.contains("""<meta refines="#b" property="file-as">Bagieu, Pénélope</meta>""")
+        )
+        assertFalse(opf.contains("Trondheim"))
+        assertTrue(opf.contains("Jane Translator"))
+    }
+
+    @Test
     fun `an EPUB 2's series and cover are written as its metas have them`() {
         val epub = epub2(file("emma.epub"))
         val out = file("new.epub")
@@ -152,6 +183,31 @@ class DetailsWritersTest {
         assertTrue(text.contains("<body><section><p>Chapter one.</p></section></body>"))
         // The old cover's picture stays, as the book may show it.
         assertTrue(text.contains("""<binary id="cover.png""""))
+    }
+
+    @Test
+    fun `an FB2's other authors stay if they're named again, and go if they aren't`() {
+        val authors =
+            "<author><first-name>Arthur</first-name><middle-name>Conan</middle-name>" +
+                "<last-name>Doyle</last-name></author>" +
+                "<author><first-name>Joseph</first-name><last-name>Bell</last-name>" +
+                "<home-page>bell.example</home-page></author>" +
+                "<author><nickname>Watson</nickname></author>"
+        val fb2 = Samples.fb2(file("valley.fb2"), authors = authors)
+        val out = file("new.fb2")
+        val others = listOf("Joseph Bell", "Mary Morstan")
+
+        Fb2DetailsWriter.write(fb2, NewDetails(author = "Arthur Conan Doyle", others = others), out)
+
+        assertEquals(
+            listOf("Arthur Conan Doyle", "Joseph Bell", "Mary Morstan"),
+            BookDetails.read(out, BookFormat.Fb2).details.authors.map { it.name },
+        )
+        val text = out.readText()
+        // Named as they were, the first is as they were, and Bell keeps his home page.
+        assertTrue(text.contains("<middle-name>Conan</middle-name>"))
+        assertTrue(text.contains("<home-page>bell.example</home-page>"))
+        assertFalse(text.contains("Watson"))
     }
 
     @Test

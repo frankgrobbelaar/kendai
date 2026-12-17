@@ -25,11 +25,14 @@ import io.github.frankgrobbelaar.kendai.ui.library.BookItem
 import io.github.frankgrobbelaar.kendai.ui.library.itemOf
 import java.io.File
 import kotlin.math.roundToInt
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -74,14 +77,26 @@ data class ShownDetails(
 @Immutable data class BookDetailsUiState(val shown: ShownDetails? = null, val gone: Boolean = false)
 
 /**
- * Details for one book, as on the design's Details board: what the library knows of it, with its
- * edits, and what its file says beyond that, read once as the screen opens.
+ * What Details reads of a book in the library, by its fingerprint: the [book], where its files are
+ * ([copies]) and its [edit]s; and the fingerprint of the book whose file is at a path ([at]).
  */
+class DetailsLookup(
+    val book: (String) -> Flow<LibraryBook?>,
+    val copies: (String) -> Flow<List<String>>,
+    val edit: (String) -> Flow<EditEntity?>,
+    val at: (String) -> Flow<String?>,
+)
+
+/**
+ * Details for one book, as on the design's Details board: what the library knows of it, with its
+ * edits, and what its file says beyond that, read once as the screen opens. Once the book's last
+ * file is gone, as when details were written into it, which makes it a new file, it's the book now
+ * at the path it was opened from, if there's one.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
 class BookDetailsViewModel(
     page: BookDetailsPage,
-    book: Flow<LibraryBook?>,
-    copies: Flow<List<String>>,
-    edit: Flow<EditEntity?>,
+    lookup: DetailsLookup,
     groups: Flow<Pair<List<GroupEntity>, List<GroupBookEntity>>>,
     servers: Flow<List<Server>>,
     coverOf: (String) -> File,
@@ -91,12 +106,20 @@ class BookDetailsViewModel(
 ) : ViewModel() {
     private val read = MutableStateFlow<About?>(null)
 
+    /** The book shown: the one opened, or, once its last file's gone, the one at its path. */
+    private val fingerprint: Flow<String> =
+        combine(lookup.copies(page.fingerprint), lookup.at(page.path)) { copies, at ->
+                if (copies.isEmpty() && at != null) at else page.fingerprint
+            }
+            .distinctUntilChanged()
+
+    private val shown = fingerprint.flatMapLatest {
+        combine(lookup.book(it), lookup.copies(it), lookup.edit(it), ::Triple)
+    }
+
     val state: StateFlow<BookDetailsUiState> =
-        combine(combine(book, copies, edit, ::Triple), groups, servers, read) {
-                (book, copies, edit),
-                (all, members),
-                servers,
-                about ->
+        combine(shown, groups, servers, read) { (book, copies, edit), (all, members), servers, about
+                ->
                 if (book == null) {
                     BookDetailsUiState(gone = true)
                 } else {
@@ -157,15 +180,20 @@ class BookDetailsViewModel(
             initializer {
                 val container = (this[APPLICATION_KEY] as KendaiApplication).container
                 val groups = container.groups
+                val library = container.library
                 BookDetailsViewModel(
                     page = page,
-                    book = container.library.bookOf(page.fingerprint),
-                    copies = container.library.copiesOf(page.fingerprint),
-                    edit = container.edits.of(page.fingerprint),
+                    lookup =
+                        DetailsLookup(
+                            book = library::bookOf,
+                            copies = library::copiesOf,
+                            edit = container.edits::of,
+                            at = library::fingerprintAt,
+                        ),
                     groups = combine(groups.all, groups.members, ::Pair),
                     servers = container.servers.all,
                     coverOf = container.library::coverOf,
-                    about = container.library::aboutOf,
+                    about = library::aboutOf,
                     root = deviceStorageRoot(),
                 )
             }

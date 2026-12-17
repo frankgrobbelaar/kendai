@@ -16,6 +16,7 @@ import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
+import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
 import io.github.frankgrobbelaar.kendai.books.Opening
@@ -308,6 +309,8 @@ class PagesViewModel(
     private val compute: CoroutineDispatcher = Dispatchers.Default,
     /** Told while a PDF is open, which a server's PDFs wait for, as PDFium serves one at a time. */
     private val openPdfs: OpenPdfs = OpenPdfs(),
+    /** Told while the book is open, until its last place is saved, which a job waits for. */
+    private val openBooks: OpenBooks = OpenBooks(),
 ) : ViewModel() {
     private val format = BookFormat.of(book.name)
     private val kind = if (format == BookFormat.Pdf) PagesKind.Pdf else PagesKind.Comic
@@ -419,6 +422,7 @@ class PagesViewModel(
 
     init {
         if (kind == PagesKind.Pdf) openPdfs.opened()
+        openBooks.opened(book.fingerprint)
         // The look follows Settings and the EPUB reader's Appearance sheet.
         viewModelScope.launch {
             settings.choices.collect { now ->
@@ -949,6 +953,7 @@ class PagesViewModel(
             } finally {
                 search.stopped()
                 pagedBook?.close()
+                openBooks.closed(book.fingerprint)
             }
         }
     }
@@ -972,6 +977,7 @@ class PagesViewModel(
                     readAloud = container.readAloud,
                     savedState = createSavedStateHandle(),
                     openPdfs = container.openPdfs,
+                    openBooks = container.openBooks,
                 )
             }
         }

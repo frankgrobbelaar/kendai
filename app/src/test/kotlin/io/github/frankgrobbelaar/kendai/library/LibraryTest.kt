@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -50,13 +51,14 @@ class LibraryTest {
         database.close()
     }
 
-    private fun TestScope.library() =
+    private fun TestScope.library(clock: () -> Long = System::currentTimeMillis) =
         Library(
             dao = database.library(),
             files = files,
             covers = Covers(File(folder.root, ".covers")),
             scope = backgroundScope,
             storageRoot = root,
+            clock = clock,
         )
 
     private fun file(path: String) = File(folder.root, path).apply { parentFile?.mkdirs() }
@@ -123,6 +125,44 @@ class LibraryTest {
         assertEquals(setOf("Books/Starfall.txt"), library.shelvedPaths())
         val after = library.shelved.first().single().book.fingerprint
         assertNotEquals(before, after)
+    }
+
+    @Test
+    fun `a book written again keeps when it was found`() = runTest {
+        var now = 1_000L
+        val library = library(clock = { now })
+        val moby = Samples.epub(file("Books/Moby-Dick.epub"))
+        library.addFolders(listOf("$root/Books"))
+        library.lookSoon().await()
+        val before = library.shelved.first().single().book
+
+        now = 9_000L
+        Samples.epub(moby, title = "Moby Dick; or, The Whale")
+        library.carryOver(from = before.fingerprint, to = Fingerprint.of(moby))
+        library.lookSoon().await()
+
+        val after = library.shelved.first().single().book
+        assertNotEquals(before.fingerprint, after.fingerprint)
+        assertEquals("Moby Dick; or, The Whale", after.title)
+        assertEquals(1_000L, after.addedAt)
+        assertEquals(
+            listOf(after.fingerprint),
+            library.recentlyAdded.first().map { it.book.fingerprint },
+        )
+    }
+
+    @Test
+    fun `a book written again isn't new when the look finds it`() = runTest {
+        val library = library(clock = { 1_000L })
+        Samples.epub(file("Books/Moby-Dick.epub"))
+        library.addFolders(listOf("$root/Books"))
+        library.lookSoon().await()
+        val before = library.shelved.first().single().book
+
+        library.carryOver(from = before.fingerprint, to = "written")
+        val found = before.copy(fingerprint = "written", title = "Moby Dick", addedAt = 9_000L)
+
+        assertFalse(database.library().putBook(found, listOf(Author("Herman Melville"))))
     }
 
     @Test

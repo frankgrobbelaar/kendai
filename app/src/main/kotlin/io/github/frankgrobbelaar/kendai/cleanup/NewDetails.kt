@@ -1,6 +1,11 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.EditEntity
+import io.github.frankgrobbelaar.kendai.library.authorSeparatorOf
+import io.github.frankgrobbelaar.kendai.library.authorsIn
+import io.github.frankgrobbelaar.kendai.library.authorsOfLine
+import io.github.frankgrobbelaar.kendai.library.matchKeyOf
 import java.io.File
 import java.util.zip.CRC32
 import kotlinx.serialization.SerialName
@@ -8,7 +13,9 @@ import kotlinx.serialization.Serializable
 
 /**
  * The details Clean up writes into a book's file, as the user changed them: each that's null stays
- * as the file has it.
+ * as the file has it. The [author] is the one kendai shows: an EPUB's or an FB2's first, or a
+ * comic's or a PDF's whole line; [others] are an EPUB's or an FB2's other authors, which Edit
+ * details changes with the first.
  */
 @Serializable
 data class NewDetails(
@@ -16,11 +23,47 @@ data class NewDetails(
     val author: String? = null,
     val series: NewSeries? = null,
     val cover: NewCover? = null,
+    val others: List<String>? = null,
 ) {
     /** Whether it changes nothing. */
     val none: Boolean
-        get() = title == null && author == null && series == null && cover == null
+        get() = title == null && author == null && series == null && cover == null && others == null
+
+    /**
+     * What's left of [edit], the details the user edited in kendai of a book these were written
+     * into, in [format], once its file says them: kept, they'd hide what's written into it later.
+     * What the format had no room for stays, as does a title, author or series edited again since.
+     * A cover written takes the place of one kept in kendai.
+     */
+    fun leftOf(edit: EditEntity, format: BookFormat): EditEntity {
+        val authors = writtenAuthors(format)
+        val name = series?.name
+        val number = series?.number
+        return edit.copy(
+            title = edit.title?.takeUnless { it == title },
+            author =
+                edit.author?.takeUnless { line ->
+                    authors != null &&
+                        keysOf(authorsOfLine(line).map { it.name }) == keysOf(authors)
+                },
+            series = edit.series?.takeUnless { it == name },
+            seriesNumber =
+                edit.seriesNumber?.takeUnless {
+                    number != null && it.replace(',', '.') == number.replace(',', '.')
+                },
+            cover = edit.cover?.takeUnless { cover != null },
+        )
+    }
+
+    /** Every author written, in [format], or null if they weren't. */
+    private fun writtenAuthors(format: BookFormat): List<String>? {
+        val first = author ?: return null
+        return if (others != null) listOf(first) + others
+        else authorsIn(first, authorSeparatorOf(format)).map { it.name }
+    }
 }
+
+private fun keysOf(names: List<String>) = names.map(::matchKeyOf)
 
 /**
  * A book's series: its [name], and the book's [number] in it, such as "2", "2.5" or, in a comic,

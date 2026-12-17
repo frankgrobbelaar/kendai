@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.details
 
+import android.database.sqlite.SQLiteException
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.compose.runtime.Immutable
@@ -31,6 +32,7 @@ import io.github.frankgrobbelaar.kendai.library.ShelvedBook
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,10 +57,16 @@ import kotlinx.serialization.json.Json
 const val MOST_EDITED = 500
 
 /**
- * A book whose file is to be written, as the question before it names it: its [title], its
- * [folders] on the device, from its storage's top down, and its file's [size].
+ * A book whose file, at [path], is to be written, as the question before it names it: its [title],
+ * its [folders] on the device, from its storage's top down, and its file's [size].
  */
-@Immutable data class AskedBook(val title: String, val folders: List<String>, val size: Long)
+@Immutable
+data class AskedBook(
+    val path: String,
+    val title: String,
+    val folders: List<String>,
+    val size: Long,
+)
 
 /** Choosing one of a book's pages as its cover: how many it has, null while they're counted. */
 @Immutable data class PagesChoice(val count: Int? = null, val failed: Boolean = false)
@@ -78,6 +87,8 @@ data class EditUiState(
     /** The books whose files are to be written, while that's asked; null otherwise. */
     val asking: List<AskedBook>? = null,
     val saving: Boolean = false,
+    /** Whether saving last failed, as when the device is full, so it can be tried again. */
+    val failed: Boolean = false,
     /** Saved, so the screen closes. */
     val saved: Boolean = false,
 )
@@ -93,12 +104,19 @@ class EditBooksViewModel
 internal constructor(
     private val key: EditBooks,
     private val booksAt: suspend (List<String>) -> List<ShelvedBook>,
+    /**
+     * The authors of the books with some fingerprints, as their files name them, by fingerprint.
+     */
+    private val authorsOf: suspend (List<String>) -> Map<String, List<String>>,
     private val edits: Edits,
     private val about: suspend (String) -> About,
     private val jobs: Jobs,
     /** The file of the cover with a name: a book's own, by its fingerprint, or one kept for it. */
     private val coverOf: (String) -> File,
-    private val openPages: suspend (File, BookFormat) -> PageSource,
+    /** Opens a book's pages, keeping what that needs meanwhile in a folder. */
+    private val openPages: suspend (File, BookFormat, File) -> PageSource,
+    /** This screen's own folder for what opening a book's pages needs, which goes as it closes. */
+    private val scratch: File,
     private val keepPicture: (String) -> PickedCover,
     /** Where saving goes on once begun, however soon the screen closes. */
     private val appScope: CoroutineScope,
@@ -115,7 +133,8 @@ internal constructor(
 
     private val pages = BookPages {
         val book = checkNotNull(_state.value.form?.books?.singleOrNull()) { "No one book" }
-        openPages(File(book.path), book.format)
+        withContext(io) { scratch.mkdirs() }
+        openPages(File(book.path), book.format, scratch)
     }
 
     init {
@@ -133,8 +152,15 @@ internal constructor(
             _state.update { it.copy(gone = true) }
             return
         }
-        val kept = edits.of(own.map { it.book.fingerprint })
-        val books = own.map { EditedBook(it, kept[it.book.fingerprint]) }
+        val fingerprints = own.map { it.book.fingerprint }
+        val kept = edits.of(fingerprints)
+        val authors = authorsOf(fingerprints)
+        val books = own.map {
+            val edit = kept[it.book.fingerprint]
+            // A book whose authors aren't kept yet, until the library reads it again, has its one.
+            authors[it.book.fingerprint]?.let { names -> EditedBook(it, edit, names) }
+                ?: EditedBook(it, edit)
+        }
         val start = EditFields.of(books, about = null)
         val typed = saved.get<String>(TYPED)?.let { JSON.decodeFromString<EditFields>(it) } ?: start
         _state.update { it.copy(form = EditForm(books, start, typed)) }
@@ -248,7 +274,7 @@ internal constructor(
      */
     fun save() {
         val form = _state.value.form ?: return
-        if (!form.changed || _state.value.saving) return
+        if (!form.changed || _state.value.saving || _state.value.asking != null) return
         val written = if (form.typed.write) form.written() else emptyMap()
         if (written.isEmpty()) {
             commit(form, written)
@@ -257,16 +283,22 @@ internal constructor(
                 form.books
                     .filter { it.fingerprint in written }
                     .map {
-                        AskedBook(it.title, foldersOf(parentOf(it.path), root), it.own.book.size)
+                        AskedBook(
+                            it.path,
+                            it.title,
+                            foldersOf(parentOf(it.path), root),
+                            it.own.book.size,
+                        )
                     }
             _state.update { it.copy(asking = asked) }
         }
     }
 
-    /** Saves, writing into the files asked about too. */
+    /** Saves, writing into the files asked about too, once, however often it's asked. */
     fun write() {
         val form = _state.value.form ?: return
-        _state.update { it.copy(asking = null) }
+        val asked = _state.getAndUpdate { if (it.saving) it else it.copy(asking = null) }
+        if (asked.asking == null || asked.saving) return
         commit(form, form.written())
     }
 
@@ -275,10 +307,12 @@ internal constructor(
 
     /**
      * Keeps the cover picked, if one was, then the edits, then adds a job for each file [written],
-     * in kendai's own scope, so it all happens however soon the screen closes.
+     * in kendai's own scope, so it all happens however soon the screen closes. If that fails, as
+     * when the device is full, it says so, for the user to save again or leave; saving again saves
+     * it all again, a job in place of any it added already.
      */
     private fun commit(form: EditForm, written: Map<String, NewDetails>) {
-        _state.update { it.copy(saving = true) }
+        _state.update { it.copy(saving = true, failed = false) }
         appScope.launch {
             val cover =
                 try {
@@ -292,17 +326,34 @@ internal constructor(
                     _state.update { it.copy(saving = false, refused = PictureProblem.Unreadable) }
                     return@launch
                 }
-            edits.save(form.editsAfter(cover))
-            for ((fingerprint, details) in written) {
-                val book = form.books.first { it.fingerprint == fingerprint }
-                jobs.cleanUp(
-                    JobBook(book.path, book.title, fingerprint, book.own.book.size),
-                    Cleanup(Fixes.none, pages = emptyList(), details = details),
-                    into = book.format,
-                    replaces = true,
-                )
-            }
-            _state.update { it.copy(saving = false, saved = true) }
+            val saved =
+                try {
+                    keep(form, cover, written)
+                    true
+                } catch (e: SQLiteException) {
+                    Log.w(TAG, "The details couldn't be kept", e)
+                    false
+                } catch (e: IOException) {
+                    Log.w(TAG, "The details couldn't be kept", e)
+                    false
+                }
+            _state.update { it.copy(saving = false, failed = !saved, saved = saved) }
+        }
+    }
+
+    /**
+     * Keeps [form]'s edits, with the [cover] kept for it, and adds a job for each file [written].
+     */
+    private suspend fun keep(form: EditForm, cover: String?, written: Map<String, NewDetails>) {
+        edits.save(form.editsAfter(cover))
+        for ((fingerprint, details) in written) {
+            val book = form.books.first { it.fingerprint == fingerprint }
+            jobs.cleanUp(
+                JobBook(book.path, book.title, fingerprint, book.own.book.size),
+                Cleanup(Fixes.none, pages = emptyList(), details = details),
+                into = book.format,
+                replaces = true,
+            )
         }
     }
 
@@ -340,7 +391,10 @@ internal constructor(
     }
 
     override fun onCleared() {
-        appScope.launch { pages.close() }
+        appScope.launch {
+            pages.close()
+            withContext(io) { scratch.deleteRecursively() }
+        }
     }
 
     companion object {
@@ -349,28 +403,36 @@ internal constructor(
         private const val QUALITY = 90
         private val JSON = Json { ignoreUnknownKeys = true }
 
+        /** This run of kendai's: the screens' folders start with it, so earlier runs' can go. */
+        private val RUN = UUID.randomUUID().toString()
+
         fun factory(key: EditBooks) = viewModelFactory {
             initializer {
                 val application = this[APPLICATION_KEY] as KendaiApplication
                 val container = application.container
                 val library = container.library
-                // Kept apart from Clean up's, for this screen alone.
+                // Kept apart from Clean up's, for these screens alone.
                 val cache = File(application.cacheDir, "edit-details")
                 EditBooksViewModel(
                     key = key,
                     booksAt = library::ownBooksAt,
+                    authorsOf = library::ownAuthorsOf,
                     edits = container.edits,
                     about = library::aboutOf,
                     jobs = container.jobs,
                     coverOf = library::coverOf,
-                    openPages = { file, format ->
-                        val pages = File(cache, "pages")
+                    openPages = { file, format, folder ->
                         withContext(Dispatchers.IO) {
-                            pages.deleteRecursively()
-                            pages.mkdirs()
+                            // Left by a run of kendai stopped while one of these screens was open.
+                            folder.parentFile
+                                ?.listFiles()
+                                ?.filterNot { it.name.startsWith(RUN) }
+                                ?.forEach { it.deleteRecursively() }
                         }
-                        PageSource.open(file, format, pages)
+                        PageSource.open(file, format, folder)
                     },
+                    // Each screen's own, so one closing late leaves the next one's be.
+                    scratch = File(cache, "pages/$RUN-${UUID.randomUUID()}"),
                     keepPicture = { picked ->
                         CoverPictures.keep(
                             read = { application.contentResolver.openInputStream(picked.toUri()) },

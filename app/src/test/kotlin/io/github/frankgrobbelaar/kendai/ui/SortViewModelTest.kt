@@ -122,7 +122,7 @@ class SortViewModelTest {
                         scope = backgroundScope,
                         folder = File(folder.root, ".jobs"),
                         converter = FakeConverter(),
-                        shelf = { _, _, _ -> },
+                        shelf = { _, _, _, _ -> },
                         offline = offline,
                     ),
                 servers = servers,

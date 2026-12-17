@@ -26,6 +26,7 @@ class EditFormTest {
         number: String = "",
         path: String = "/storage/emulated/0/Books/$fingerprint.${format.name.lowercase()}",
         edit: EditEntity? = null,
+        authors: List<String> = listOf(author),
     ) =
         EditedBook(
             ShelvedBook(
@@ -46,6 +47,7 @@ class EditFormTest {
                 path,
             ),
             edit,
+            authors,
         )
 
     private fun formOf(vararg books: EditedBook, about: About? = null) =
@@ -210,11 +212,19 @@ class EditFormTest {
         val written = typed.written()
 
         assertEquals(
-            NewDetails(author = "Jane Austen", series = NewSeries(number = "2")),
+            NewDetails(
+                author = "Jane Austen",
+                series = NewSeries(number = "2"),
+                others = emptyList(),
+            ),
             written["epub"],
         )
         assertEquals(
-            NewDetails(author = "Jane Austen", series = NewSeries("Austen", "3")),
+            NewDetails(
+                author = "Jane Austen",
+                series = NewSeries("Austen", "3"),
+                others = emptyList(),
+            ),
             written["fb2"],
         )
         // A PDF has no place for a series.
@@ -224,6 +234,45 @@ class EditFormTest {
             written["cbz"],
         )
         assertEquals(setOf("epub", "fb2", "pdf", "cbz"), written.keys)
+    }
+
+    @Test
+    fun `every author is edited at once, and written as each format names them`() {
+        val authors = listOf("Boulet", "Pénélope Bagieu")
+        val epub = book("epub", "Page blanche", authors = authors)
+        val pdf = book("pdf", "Page blanche", BookFormat.Pdf, authors = authors)
+        val cbz = book("cbz", "Page blanche", BookFormat.Cbz, authors = authors)
+        assertEquals("Boulet, Pénélope Bagieu", formOf(epub).typed.author)
+
+        fun edited(book: EditedBook, typed: String): Pair<String?, NewDetails?> {
+            val form = formOf(book)
+            val now = form.copy(typed = form.typed.copy(author = typed))
+            return now.editsAfter().single().author to now.written()[book.fingerprint]
+        }
+
+        // One name is one author: the other goes.
+        assertEquals(
+            "Boulet Testauthor" to NewDetails(author = "Boulet Testauthor", others = emptyList()),
+            edited(epub, "Boulet Testauthor"),
+        )
+        assertEquals(
+            "Boulet, Pénélope Bagieu, Fabien Vehlmann" to
+                NewDetails(
+                    author = "Boulet",
+                    others = listOf("Pénélope Bagieu", "Fabien Vehlmann"),
+                ),
+            edited(epub, "Boulet,Pénélope  Bagieu, Fabien Vehlmann"),
+        )
+        assertEquals(
+            "Boulet, Fabien Vehlmann" to NewDetails(author = "Boulet; Fabien Vehlmann"),
+            edited(pdf, "Boulet, Fabien Vehlmann"),
+        )
+        assertEquals(
+            "Boulet, Fabien Vehlmann" to NewDetails(author = "Boulet, Fabien Vehlmann"),
+            edited(cbz, "Boulet, Fabien Vehlmann"),
+        )
+        // As the file names them, however they're spaced, they're no edit.
+        assertEquals(null to null, edited(epub, "Boulet ,Pénélope Bagieu"))
     }
 
     @Test

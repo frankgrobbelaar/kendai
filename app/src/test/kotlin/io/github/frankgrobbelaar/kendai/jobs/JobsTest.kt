@@ -144,7 +144,7 @@ class JobsTest {
      */
     private fun TestScope.jobs(
         scope: CoroutineScope = scopeOf(this),
-        shelf: Shelf = Shelf { book, file, move ->
+        shelf: Shelf = Shelf { book, file, move, _ ->
             shelved += book to file
             moves += move
         },
@@ -523,7 +523,7 @@ class JobsTest {
     @Test
     fun `a job being saved keeps kendai busy, and can't be cancelled meanwhile`() = runTest {
         val going = CompletableDeferred<Unit>()
-        val jobs = jobs(shelf = { _, _, _ -> going.await() })
+        val jobs = jobs(shelf = { _, _, _, _ -> going.await() })
         val id = jobs.convert(listOf(book("Kokoro.fb2")), BookFormat.Epub)
         advanceUntilIdle()
         val wasBusy = busy
@@ -545,7 +545,8 @@ class JobsTest {
 
     @Test
     fun `a library that can't take note of a saved book doesn't undo the save`() = runTest {
-        val jobs = jobs(shelf = { _, _, _ -> throw IllegalStateException("The database is full") })
+        val jobs =
+            jobs(shelf = { _, _, _, _ -> throw IllegalStateException("The database is full") })
         val id = jobs.convert(listOf(book("Kokoro.fb2"), book("Botchan.fb2")), BookFormat.Epub)
         advanceUntilIdle()
 

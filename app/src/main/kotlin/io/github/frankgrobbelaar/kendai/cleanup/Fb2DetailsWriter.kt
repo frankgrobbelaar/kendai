@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
 import io.github.frankgrobbelaar.kendai.convert.CountingStream
+import io.github.frankgrobbelaar.kendai.library.matchKeyOf
 import io.github.frankgrobbelaar.kendai.library.readUpTo
 import java.io.File
 import java.io.IOException
@@ -178,6 +179,7 @@ private class TitleInfo(private val description: XmlElement, private val root: X
     fun write(details: NewDetails, coverId: String?) {
         details.title?.let(::title)
         details.author?.let(::author)
+        details.others?.let(::otherAuthors)
         details.series?.let(::sequence)
         coverId?.let(::coverpage)
     }
@@ -193,19 +195,14 @@ private class TitleInfo(private val description: XmlElement, private val root: X
      * rest its first, as FB2 has each. What else it says, such as a home page, is kept.
      */
     private fun author(author: String) {
-        val words = author.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val names =
-            listOf(
-                XmlElement.of(prefix + "first-name", text = words.dropLast(1).joinToString(" ")),
-                XmlElement.of(prefix + "last-name", text = words.lastOrNull().orEmpty()),
-            )
+        val names = namesOf(author)
         val element = info.child("author")
         if (element == null) {
-            val added = XmlElement.of(prefix + "author")
-            names.forEach(added::append)
-            insertAfterLast(added, listOf("genre"))
+            insertAfterLast(authorCalled(author), listOf("genre"))
             return
         }
+        // Named as they were, they stay as they are, middle name and all.
+        if (nameOf(element) == author.trim()) return
         val old = element.elements.filter { it.local in NAMES }
         val first = old.firstOrNull()
         if (first == null) {
@@ -218,6 +215,52 @@ private class TitleInfo(private val description: XmlElement, private val root: X
             element.insertAfter(names[1], names[0])
             old.forEach(element::remove)
         }
+    }
+
+    /**
+     * The book's authors after its first, made [others]: one named again stays as they are, and one
+     * who isn't goes; each name left is a new author, after the last of them.
+     */
+    private fun otherAuthors(others: List<String>) {
+        val authors = info.children("author")
+        val keys = others.map(::matchKeyOf).toSet()
+        val gone = authors.drop(1).filter { matchKeyOf(nameOf(it)) !in keys }
+        gone.forEach(info::remove)
+        val named = authors.map { matchKeyOf(nameOf(it)) }.toSet()
+        var last = authors.lastOrNull { it !in gone }
+        for (name in others.filter { matchKeyOf(it) !in named }) {
+            val added = authorCalled(name)
+            last?.let { info.insertAfter(added, it) } ?: insertAfterLast(added, listOf("genre"))
+            last = added
+        }
+    }
+
+    /** A new author called [name]. */
+    private fun authorCalled(name: String): XmlElement =
+        XmlElement.of(prefix + "author").apply { namesOf(name).forEach { append(it) } }
+
+    /**
+     * [author]'s name as FB2 has it: the last of its words its last name, and the rest its first.
+     */
+    private fun namesOf(author: String): List<XmlElement> {
+        val words = author.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return listOf(
+            XmlElement.of(prefix + "first-name", text = words.dropLast(1).joinToString(" ")),
+            XmlElement.of(prefix + "last-name", text = words.lastOrNull().orEmpty()),
+        )
+    }
+
+    /**
+     * An author's name as kendai reads it ([Fb2]): their first, middle and last names, or else the
+     * nickname they write under.
+     */
+    private fun nameOf(author: XmlElement): String {
+        fun part(local: String) = author.child(local)?.text?.trim().orEmpty()
+        val name =
+            listOf(part("first-name"), part("middle-name"), part("last-name"))
+                .filter { it.isNotEmpty() }
+                .joinToString(" ")
+        return name.ifEmpty { part("nickname") }
     }
 
     /**

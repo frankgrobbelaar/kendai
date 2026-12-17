@@ -14,6 +14,7 @@ import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -67,6 +68,7 @@ class BookDetailsViewModelTest {
         book: LibraryBook?,
         edit: EditEntity? = null,
         about: About = About("A first case.", "en"),
+        lookup: DetailsLookup = lookupOf(book, edit),
     ): BookDetailsViewModel {
         val groups =
             listOf(
@@ -82,9 +84,7 @@ class BookDetailsViewModelTest {
             )
         return BookDetailsViewModel(
             page = BookDetailsPage("study", path),
-            book = MutableStateFlow(book),
-            copies = flowOf(listOf(path, serverLocation("nas", "/Books/Holmes/Study.epub"))),
-            edit = flowOf(edit),
+            lookup = lookup,
             groups = flowOf(groups to members),
             servers =
                 flowOf(listOf(Server("nas", "NAS", Server.Kind.Smb, host = "nas", port = 445))),
@@ -93,6 +93,17 @@ class BookDetailsViewModelTest {
             root = root,
         )
     }
+
+    /** The library, with [book], whose files are at [path] and on the NAS, and its [edit]. */
+    private fun lookupOf(book: LibraryBook?, edit: EditEntity?) =
+        DetailsLookup(
+            book = { flowOf(book) },
+            copies = {
+                flowOf(listOf(path, serverLocation("nas", "/Books/Holmes/Study.epub")))
+            },
+            edit = { flowOf(edit) },
+            at = { flowOf("study") },
+        )
 
     @Test
     fun `details show the book, where each of its files is, and its groups`() = runTest {
@@ -125,6 +136,30 @@ class BookDetailsViewModelTest {
         val shown = checkNotNull(screen.state.first { it.shown?.language == "en" }.shown)
 
         assertEquals("Holmes meets Watson.", shown.description)
+    }
+
+    @Test
+    fun `once its file is written again, details show the book it is now`() = runTest {
+        val written = opened().run { copy(book = book.copy(fingerprint = "study-2")) }
+        val library = MutableStateFlow(mapOf("study" to opened()))
+        val lookup =
+            DetailsLookup(
+                book = { fingerprint -> library.map { it[fingerprint] } },
+                copies = { fingerprint ->
+                    library.map { if (fingerprint in it) listOf(path) else emptyList() }
+                },
+                edit = { flowOf(null) },
+                at = { library.map { it.keys.single() } },
+            )
+        val screen = details(opened(), lookup = lookup)
+        backgroundScope.launch { screen.state.collect {} }
+        screen.state.first { it.shown?.book?.fingerprint == "study" }
+
+        library.value = mapOf("study-2" to written)
+
+        val shown = screen.state.first { it.shown?.book?.fingerprint == "study-2" }
+        assertEquals(false, shown.gone)
+        assertEquals("A Study in Scarlet", shown.shown?.book?.title)
     }
 
     @Test

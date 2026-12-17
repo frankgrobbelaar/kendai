@@ -216,7 +216,9 @@ Manage books comes in slices, each released on its own:
    wherever the library shows it, and never overwritten by reading the file again. It's Room's
    version 11, migrated to from 0.26.0's. Also write into the files writes the title, author,
    series, number and a new cover into EPUB, PDF, FB2 and CBZ files on the device, through Clean
-   up's jobs, after asking once. See [architecture.md](architecture.md#the-library).
+   up's jobs, after asking once, each saved in its book's place once the reader hasn't it open; the
+   book written keeps the date it was added, and the edits its file now says are let go. See
+   [architecture.md](architecture.md#the-library).
 2. **Delete, rename, and move or copy.**
 3. **Share, open with, show in folder, clear reading data, and export highlights and notes.**
 
@@ -463,6 +465,16 @@ Manage books comes in slices, each released on its own:
     kendai too, as do a number a format can't take, such as 1A in an EPUB or 2.5 in an FB2, and a
     PDF's or a CBR's cover.
   - A cover kept in kendai is written into a file only when it's picked, not later. Polish.
+  - A kendai cover named by the old fingerprint's carried row is never deleted, so each written
+    book with a kendai cover leaves one small JPEG behind. Polish.
+  - The ask dialog shows "storage › 1234-5678 › …" for books on an SD card (`foldersOf` strips only
+    the main storage root). Polish.
+  - Author edits every author at once, parted by commas, as a comic's are, and an edited book's row
+    names them all; written into an EPUB or an FB2, the first is the author kendai shows, the
+    creators named again stay as they were, with the names they're sorted by, those left out go,
+    and new ones come after them.
+  - The numbered list scrolls on its own, a few books high, so 500 books don't make a page that
+    long.
 - **Marking beyond the boards:** the design's actions sheet has Mark finished and Favourite; kendai
   also offers Mark reading, Mark new and Remove from favourites there, each only when it would
   change a book chosen, and hides a folder from a long press on it in Folders, which no board

@@ -14,15 +14,22 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.EditEntity
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
+import io.github.frankgrobbelaar.kendai.library.authorLineOf
+import io.github.frankgrobbelaar.kendai.library.authorSeparatorOf
+import io.github.frankgrobbelaar.kendai.library.authorsOfLine
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * One of the books being edited: as its file has it ([own]), at the file it was chosen by, and as
- * it's been [edit]ed in kendai so far, if it has.
+ * One of the books being edited: as its file has it ([own]), at the file it was chosen by, with
+ * every one of its [authors] the file names, and as it's been [edit]ed in kendai so far, if it has.
  */
 @Immutable
-data class EditedBook(val own: ShelvedBook, val edit: EditEntity? = null) {
+data class EditedBook(
+    val own: ShelvedBook,
+    val edit: EditEntity? = null,
+    val authors: List<String> = listOfNotNull(own.book.author.ifBlank { null }),
+) {
     val fingerprint: String
         get() = own.book.fingerprint
 
@@ -35,8 +42,13 @@ data class EditedBook(val own: ShelvedBook, val edit: EditEntity? = null) {
     val title: String
         get() = edit?.title ?: own.book.title
 
+    /** Its authors, all of them, as an edit names them ([EditEntity.author]). */
     val author: String
-        get() = edit?.author ?: own.book.author
+        get() = edit?.author ?: ownAuthors
+
+    /** Its file's own authors, as an edit names them. */
+    val ownAuthors: String
+        get() = authorLineOf(authors)
 
     val series: String
         get() = edit?.series ?: own.book.series
@@ -148,8 +160,9 @@ data class EditForm(
     val title: Change?
         get() = changeOf(start.title, typed.title).takeIf { one }
 
+    /** The authors typed, all of them, parted by commas: one name is one author. */
     val author: Change?
-        get() = changeOf(start.author, typed.author)
+        get() = changeOf(start.author, typed.author, tidy = ::tidyAuthors)
 
     val series: Change?
         get() = changeOf(start.series, typed.series)
@@ -217,7 +230,7 @@ data class EditForm(
             val edit = book.edit ?: EditEntity(book.fingerprint)
             edit.copy(
                 title = edit.title.after(title, own.title),
-                author = edit.author.after(author, own.author),
+                author = edit.author.after(author, book.ownAuthors),
                 series = edit.series.after(series, own.series),
                 seriesNumber =
                     edit.seriesNumber.after(
@@ -240,8 +253,8 @@ data class EditForm(
 
     /**
      * What's written into each of the [writable] books' files, by fingerprint, for those whose
-     * files it changes: the title, author, series and number each will show once it's saved, where
-     * it differs from what its file says, as far as the format has room for them and takes the
+     * files it changes: the title, authors, series and number each will show once it's saved, where
+     * they differ from what its file says, as far as the format has room for them and takes the
      * number, and a new cover, a picture for an EPUB or an FB2 and a page for a comic. Language,
      * kind and description stay in kendai.
      */
@@ -252,12 +265,24 @@ data class EditForm(
                 val offer = book.offer ?: return@mapNotNull null
                 val own = book.own.book
                 val edit = after.getValue(book.fingerprint)
+                val authors =
+                    edit.author
+                        ?.let { line -> authorsOfLine(line).map { it.name } }
+                        ?.takeIf { it != book.authors }
+                val separator = authorSeparatorOf(book.format)
                 val details =
                     NewDetails(
                         title = edit.title?.takeIf { it != own.title },
-                        author = edit.author?.takeIf { it != own.author },
+                        // A comic's or a PDF's line names them all, parted its way; an EPUB's or
+                        // an FB2's first author is the one kendai shows, and the rest are others.
+                        author =
+                            authors?.let {
+                                if (separator == null) it.firstOrNull().orEmpty()
+                                else it.joinToString("$separator ")
+                            },
                         series = if (offer.series) seriesOf(offer, edit, own) else null,
                         cover = coverFor(offer),
+                        others = authors?.takeIf { separator == null }?.drop(1),
                     )
                 (book.fingerprint to details).takeUnless { details.none }
             }
@@ -302,15 +327,20 @@ private fun changeOf(
     started: String,
     typed: String,
     tidy: (String) -> String = ::tidyField,
-): Change? =
-    when {
-        tidy(typed) == tidy(started) -> null
-        typed.isBlank() -> Change.Own
-        else -> Change.To(tidy(typed))
+): Change? {
+    val now = tidy(typed)
+    return when {
+        now == tidy(started) -> null
+        now.isEmpty() -> Change.Own
+        else -> Change.To(now)
     }
+}
 
 /** A field's value as it's kept: trimmed, with each run of spaces in it one space. */
 private fun tidyField(value: String): String = value.trim().replace(SPACES, " ")
+
+/** Authors typed as they're kept: each name tidied, and named once, parted by commas. */
+private fun tidyAuthors(value: String): String = authorLineOf(authorsOfLine(value).map { it.name })
 
 private val SPACES = Regex("\\s+")
 
