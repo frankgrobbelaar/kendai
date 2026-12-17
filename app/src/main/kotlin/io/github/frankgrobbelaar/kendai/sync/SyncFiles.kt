@@ -14,11 +14,27 @@ import kotlinx.serialization.json.Json
  */
 internal const val SYNC_VERSION = 1
 
+/**
+ * The latest a change in a sync file can be dated: the start of 2100, UTC. No clock that's anywhere
+ * near right dates one later, but a file made to win forever would, and a change so dated would
+ * leave none to come after it.
+ */
+internal const val LATEST_STAMP = 4_102_444_800_000L
+
 /** Something sync keeps that changed [at] then, on the [device] with that sync id. */
 internal interface Stamped {
     /** When, in milliseconds since the epoch, by that device's clock. */
     val at: Long
     val device: String
+}
+
+/** A sync file: a book's, or the groups'. */
+internal sealed interface SyncFile {
+    /** The version of sync's files it was written in. */
+    val version: Int
+
+    /** When the latest change it holds was made, or null if it holds none. */
+    val latest: Long?
 }
 
 /**
@@ -29,7 +45,7 @@ internal interface Stamped {
  */
 @Serializable
 internal data class BookFile(
-    val version: Int,
+    override val version: Int,
     val book: String,
     /** Where each device left it, one each. */
     val places: List<SyncedPlace> = emptyList(),
@@ -41,7 +57,7 @@ internal data class BookFile(
     val edits: SyncedEdits? = null,
     /** When its reading data was cleared: what changed before then is gone. */
     val cleared: SyncedFlag? = null,
-) {
+) : SyncFile {
     /** Whether it says anything of its book, so there's something to keep. */
     val holdsAnything: Boolean
         get() =
@@ -49,6 +65,12 @@ internal data class BookFile(
                 bookmarks.isNotEmpty() ||
                 highlights.isNotEmpty() ||
                 listOf(status, favourite, hidden, edits, cleared).any { it != null }
+
+    override val latest: Long?
+        get() {
+            val ones = listOfNotNull(status, favourite, hidden, edits, cleared)
+            return (places + bookmarks + highlights + ones).maxOfOrNull { it.at }
+        }
 }
 
 @Serializable
@@ -125,13 +147,16 @@ internal data class SyncedEdits(
 /** The user's groups, and which books are in which. */
 @Serializable
 internal data class GroupsFile(
-    val version: Int,
+    override val version: Int,
     val groups: List<SyncedGroup> = emptyList(),
     val members: List<SyncedMember> = emptyList(),
-) {
+) : SyncFile {
     /** Whether it says anything of a group, so there's something to keep. */
     val holdsAnything: Boolean
         get() = groups.isNotEmpty() || members.isNotEmpty()
+
+    override val latest: Long?
+        get() = (groups + members).maxOfOrNull { it.at }
 }
 
 @Serializable
@@ -162,7 +187,7 @@ internal sealed interface Read<out T> {
     /** A file a newer kendai wrote, which this one can't read safely. */
     data object Newer : Read<Nothing>
 
-    /** A file that isn't a sync file, or is broken. */
+    /** A file that isn't a sync file, or is broken, or dated past [LATEST_STAMP]. */
     data object Broken : Read<Nothing>
 }
 
@@ -177,15 +202,19 @@ internal fun <T> bytesOf(serializer: KSerializer<T>, file: T): ByteArray =
     json.encodeToString(serializer, file).toByteArray()
 
 /**
- * What [bytes] say, as a sync file of this kendai's version or an older one. They're read straight
- * into what they hold, its version first, never into a tree of all of it, which takes far more.
+ * What [bytes] say, as a sync file of this kendai's version or an older one, with nothing in it
+ * dated past [LATEST_STAMP]. They're read straight into what they hold, its version first, never
+ * into a tree of all of it, which takes far more.
  */
-internal fun <T> readOf(serializer: KSerializer<T>, bytes: ByteArray): Read<T> {
+internal fun <T : SyncFile> readOf(serializer: KSerializer<T>, bytes: ByteArray): Read<T> {
     val text = bytes.decodeToString()
     return try {
         val version = json.decodeFromString(Versioned.serializer(), text).version
         if (version > SYNC_VERSION) Read.Newer
-        else Read.Fine(json.decodeFromString(serializer, text))
+        else
+            json.decodeFromString(serializer, text).let { file ->
+                if ((file.latest ?: 0) > LATEST_STAMP) Read.Broken else Read.Fine(file)
+            }
     } catch (_: IllegalArgumentException) {
         // What JSON that isn't a sync file throws, a SerializationException among them.
         Read.Broken

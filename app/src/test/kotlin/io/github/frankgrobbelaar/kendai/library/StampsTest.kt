@@ -161,6 +161,13 @@ class StampsTest {
     }
 
     @Test
+    fun `a change after one dated as late as can be doesn't wrap round to the first moment`() {
+        assertEquals(Long.MAX_VALUE, stampAfter(1_000L, Long.MAX_VALUE))
+        assertEquals(Long.MAX_VALUE, momentAfter(Long.MAX_VALUE))
+        assertEquals(1_001L, stampAfter(1_000L, null, 1_000L))
+    }
+
+    @Test
     fun `changing only the cover keeps when the details changed`() = runTest {
         edits.save(listOf(EditEntity(MOBY, title = "Moby Dick")))
 

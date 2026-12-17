@@ -9,6 +9,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -51,37 +52,96 @@ class SyncClocksTest {
     }
 
     @Test
-    fun `what's dated far ahead is taken as changed a day from now, and said`() = runTest {
-        val phone = device("phone")
-        val forever = SyncedStatus(Long.MAX_VALUE, "laptop", status = ReadingStatus.Finished)
-        synced.put(MOBY, BookFile.serializer(), BookFile(SYNC_VERSION, MOBY, status = forever))
-        val loop =
-            listOf(
-                SyncedGroup("a", Long.MAX_VALUE, "laptop", name = "A", parent = "b"),
-                SyncedGroup("b", Long.MAX_VALUE, "laptop", name = "B", parent = "a"),
-            )
-        synced.put(GROUPS, GroupsFile.serializer(), GroupsFile(SYNC_VERSION, groups = loop))
+    fun `what a clock far ahead dated stays so, and what's changed after it elsewhere wins`() =
+        runTest {
+            val phone = device("phone")
+            val tablet = device("tablet")
+            phone.now = 3 * DAY
+            phone.readingData.clear(listOf(MOBY))
+            phone.states.mark(listOf(MOBY), ReadingStatus.Finished)
+            phone.states.favour(listOf(MOBY), favourite = true)
+            phone.syncs()
+            tablet.syncs()
 
-        phone.syncs()
+            tablet.marks.bookmark(MOBY, at(0.5), "Towards thee I roll")
+            tablet.states.mark(listOf(MOBY), ReadingStatus.Reading)
+            tablet.states.favour(listOf(MOBY), favourite = false)
+            tablet.syncs()
+            phone.syncs()
+            tablet.now = 2_000L
+            tablet.syncs()
+            phone.syncs()
 
-        assertEquals(SyncProblem.Ahead(2), phone.sync.state.first().problem)
-        val day = 24L * 60 * 60 * 1000
-        assertEquals(
-            1_000L + day,
-            phone.database.syncedBooks().statuses(listOf(MOBY)).single().setAt,
-        )
-        // A loop of groups so dated still leaves none.
-        assertNull(phone.groupOf("B").parent)
-        assertEquals("b", phone.groupOf("A").parent)
+            for (device in listOf(phone, tablet)) {
+                assertEquals(listOf("Towards thee I roll"), device.bookmarks())
+                assertEquals(ReadingStatus.Reading, device.status(MOBY))
+                assertFalse(device.favourite(MOBY))
+            }
+            // The tablet, whose clock is right, says a clock is wrong; the phone's own is ahead.
+            assertEquals(SyncProblem.Ahead, tablet.sync.state.first().problem)
+            assertNull(phone.sync.state.first().problem)
+        }
 
-        phone.states.mark(listOf(MOBY), ReadingStatus.Reading)
-        phone.syncs()
+    @Test
+    fun `a device whose clock was far ahead takes what's changed after it elsewhere`() = runTest {
+        val laptop = device("laptop")
+        val tablet = device("tablet")
+        laptop.now = 3 * DAY
+        laptop.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+        laptop.states.mark(listOf(MOBY), ReadingStatus.Finished)
+        laptop.states.favour(listOf(MOBY), favourite = true)
+        laptop.syncs()
+        tablet.syncs()
 
-        // Marked again here, after it, it's newer.
-        assertEquals(ReadingStatus.Reading, phone.status(MOBY))
+        // The laptop's clock is put right, and the tablet changes what the laptop did.
+        laptop.now = 2_000L
+        tablet.marks.remove(tablet.database.marks().bookmarkList(MOBY).map { it.id })
+        tablet.states.mark(listOf(MOBY), ReadingStatus.Reading)
+        tablet.states.favour(listOf(MOBY), favourite = false)
+        tablet.syncs()
+        laptop.syncs()
+        tablet.syncs()
+
+        for (device in listOf(laptop, tablet)) {
+            assertEquals(emptyList<String>(), device.bookmarks())
+            assertEquals(ReadingStatus.Reading, device.status(MOBY))
+            assertFalse(device.favourite(MOBY))
+        }
         assertEquals(ReadingStatus.Reading, synced.bookThere().status?.status)
-        assertNull(phone.sync.state.first().problem)
+        assertEquals(SyncProblem.Ahead, laptop.sync.state.first().problem)
     }
+
+    @Test
+    fun `a file dated past 2100, as one made to win forever is, is left alone, and said`() =
+        runTest {
+            val phone = device("phone")
+            val forever = SyncedStatus(Long.MAX_VALUE, "laptop", status = ReadingStatus.Finished)
+            val wins =
+                synced.put(
+                    MOBY,
+                    BookFile.serializer(),
+                    BookFile(SYNC_VERSION, MOBY, status = forever),
+                )
+            val loop =
+                listOf(
+                    SyncedGroup("a", LATEST_STAMP + 1, "laptop", name = "A", parent = "b"),
+                    SyncedGroup("b", LATEST_STAMP + 1, "laptop", name = "B", parent = "a"),
+                )
+            val looped =
+                synced.put(GROUPS, GroupsFile.serializer(), GroupsFile(SYNC_VERSION, groups = loop))
+            val last = BookFile(SYNC_VERSION, TYPEE, favourite = SyncedFlag(LATEST_STAMP, "laptop"))
+            synced.put(TYPEE, BookFile.serializer(), last)
+            phone.states.mark(listOf(MOBY), ReadingStatus.Reading)
+
+            phone.syncs()
+
+            assertEquals(SyncProblem.Unreadable(2), phone.sync.state.first().problem)
+            assertTrue(server.paths.containsAll(listOf(wins, looped)))
+            assertEquals(ReadingStatus.Reading, phone.status(MOBY))
+            assertEquals(emptyList<String>(), phone.groupNames())
+            // Dated as 2100 starts, it's taken.
+            assertTrue(phone.favourite(TYPEE))
+        }
 
     @Test
     fun `where this device left a book stays its own, whatever a file says of it`() = runTest {

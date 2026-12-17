@@ -1393,13 +1393,16 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   last goes to the top, as if moved just after.
 - **Clocks:** each change is stamped after the one it replaces, and anything new in a book after
   its reading data was cleared, a millisecond after if this device's clock is behind them
-  (`stampAfter`, in `Stamps.kt`): a clock set back, or one behind another device's, never loses a
-  change made since. Clearing reading data is stamped after all it clears, and deleting a group
-  after it and its books last changed. A change dated more than a day ahead of this device's
-  clock, as a clock far ahead or a file made to win dates it, is taken as made a day from now,
-  and Settings › Sync says files are dated ahead (`SyncProblem.Ahead`): until that clock is put
-  right, what it changes beats what the others change for up to a day, and its files are written
-  afresh each sync. Where this device left a book is its own: what a file says of it never counts.
+  (`stampAfter`, in `Stamps.kt`), so a change made to what a device has from another wins,
+  whatever either clock says. Clearing reading data is stamped after all it clears, and deleting a
+  group after it and its books last changed. Changes are taken as they're dated, however far
+  ahead, as dating one again would let it beat what's changed after it; one dated more than a day
+  ahead of this device's clock only has Settings › Sync say a clock is wrong (`SyncProblem.Ahead`).
+  What that leaves: a change made on a device before it has synced one to the same thing from a
+  device whose clock was far ahead loses to it, until real time passes the time that clock gave
+  it. A file with a change dated past 2100 (`LATEST_STAMP`), which no clock anywhere near right
+  makes, but a file made to win forever would, is left alone and said, so there's always a moment
+  after a stamp. Where this device left a book is its own: what a file says of it never counts.
   Clocks a little apart only change which of two changes made moments apart wins.
 - **A sync** (`SyncRun`) lists the kendai folder, then takes the groups, and the books 200 at a
   time. When a book's only file there is the one the last sync kept, and the book's data here is
@@ -1428,8 +1431,8 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   the app's scope rather than queueing behind a long Clean up, or showing a notification for every
   pull of the library. Settings › Sync says how the last one went: when it finished, or what went
   wrong, in words (`SyncProblem`): a server that didn't answer, a folder gone, locked or read-only,
-  a full server, a login turned away, or files a newer kendai wrote, that couldn't be read or
-  replaced, or that are dated ahead.
+  a full server, a login turned away, files a newer kendai wrote or that couldn't be read or
+  replaced, or changes dated more than a day ahead.
 - **Choosing the folder** (`SyncFolderViewModel`) lists one server's folders a level at a time,
   from where kendai starts on it, as Move or copy does, saying when kendai syncs through the folder
   open already, from another device. It leaves the kendai folder itself out: syncing through it

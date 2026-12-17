@@ -10,10 +10,11 @@ import kotlinx.serialization.KSerializer
 internal const val KENDAI_FOLDER = "kendai"
 
 /**
- * What a sync found that it couldn't take as it is: files it couldn't read or replace, ones a newer
- * kendai wrote, and ones dated more than a day ahead of this device's clock.
+ * What a sync found that it couldn't take as it is: files it couldn't read or replace, and ones a
+ * newer kendai wrote; and whether it found changes dated more than a day [ahead] of this device's
+ * clock.
  */
-data class SyncReport(val unreadable: Int = 0, val newer: Int = 0, val ahead: Int = 0)
+data class SyncReport(val unreadable: Int = 0, val newer: Int = 0, val ahead: Boolean = false)
 
 /**
  * One sync with the sync folder at [folder], through [files]: each book's file and the groups'
@@ -24,8 +25,9 @@ data class SyncReport(val unreadable: Int = 0, val newer: Int = 0, val ahead: In
  * file is never written over, and two devices writing at once leave two files, which the next sync
  * takes together. A file is only taken away once what it held is in another.
  *
- * A change is never taken as made later than a day after [now], by this device's clock: one dated
- * later, by a clock far ahead or a file made to win, is taken as made then, and said.
+ * Changes are taken as they're dated, however far ahead, as a change made here is dated after what
+ * it replaces, whatever this device's clock says. One dated more than a day after [now], by that
+ * clock, is said, as a clock somewhere is wrong.
  */
 internal class SyncRun(
     private val files: FileSystem,
@@ -36,10 +38,10 @@ internal class SyncRun(
     now: Long,
 ) {
     private val kendai = "$folder/$KENDAI_FOLDER"
-    private val latest = now + DAY
+    private val dayFromNow = now + DAY
     private var unreadable = 0
     private var newer = 0
-    private var ahead = 0
+    private var ahead = false
 
     /** Syncs, failing with a [FileSystemException] if the folder couldn't be reached or changed. */
     suspend fun run(): SyncReport {
@@ -82,13 +84,14 @@ internal class SyncRun(
      * Syncs the file with [key]: [here] is what this device holds of it, [there] the names of its
      * files in the folder, and [known] what the last sync made of it.
      */
-    private suspend fun <T : Any> sync(
+    private suspend fun <T : SyncFile> sync(
         key: String,
         here: T?,
         there: List<String>,
         known: SyncFileEntity?,
         kind: Kind<T>,
     ) {
+        if (isAhead(here)) ahead = true
         val hereHash = here?.let { hashOf(bytesOf(kind.serializer, it)) }
         if (known != null && there.toSet() == setOf(known.file) && hereHash == known.hash) return
         val read = there.mapNotNull { name -> readThere(name, kind.serializer)?.let { name to it } }
@@ -97,12 +100,9 @@ internal class SyncRun(
         val fine = read.mapNotNull { (name, file) ->
             if (file is Read.Fine) name to file.file else null
         }
-        val taken = fine.map { (_, file) ->
-            val clamped = kind.notAfter(file, latest)
-            if (clamped != file) ahead++
-            kind.fromElsewhere(clamped, me)
-        }
+        val taken = fine.map { (_, file) -> kind.fromElsewhere(file, me) }
         val merged = kind.merged(key, listOfNotNull(here) + taken)
+        if (isAhead(merged)) ahead = true
         if (!kind.holdsAnything(merged)) return
         kind.keep(local, merged)
         val bytes = bytesOf(kind.serializer, merged)
@@ -112,10 +112,19 @@ internal class SyncRun(
     }
 
     /**
+     * Whether [file] holds a change dated more than a day ahead of this device's clock: a clock is
+     * wrong somewhere, this device's or another's.
+     */
+    private fun isAhead(file: SyncFile?): Boolean = (file?.latest ?: 0) > dayFromNow
+
+    /**
      * What the file called [name] says, or null if it's gone, taken by another device. One the
      * server won't let kendai read is as broken, so the rest are still taken.
      */
-    private suspend fun <T> readThere(name: String, serializer: KSerializer<T>): Read<T>? =
+    private suspend fun <T : SyncFile> readThere(
+        name: String,
+        serializer: KSerializer<T>,
+    ): Read<T>? =
         try {
             files.open("$kendai/$name").use { readOf(serializer, it.bytesAt(0, LARGEST)) }
         } catch (_: FileSystemException.NotFound) {
@@ -166,15 +175,12 @@ internal class SyncRun(
     }
 
     /** How sync takes one kind of file. */
-    private sealed class Kind<T>(val serializer: KSerializer<T>) {
+    private sealed class Kind<T : SyncFile>(val serializer: KSerializer<T>) {
         abstract fun merged(key: String, files: List<T>): T
 
         abstract fun holdsAnything(file: T): Boolean
 
         abstract suspend fun keep(local: LocalData, file: T)
-
-        /** [file] with nothing in it changed later than [latest] ([BookFile.notAfter]). */
-        abstract fun notAfter(file: T, latest: Long): T
 
         /** What this device, [me], takes from [file], read from the folder. */
         open fun fromElsewhere(file: T, me: String): T = file
@@ -186,8 +192,6 @@ internal class SyncRun(
         override fun holdsAnything(file: BookFile) = file.holdsAnything
 
         override suspend fun keep(local: LocalData, file: BookFile) = local.keep(file)
-
-        override fun notAfter(file: BookFile, latest: Long) = file.notAfter(latest)
 
         // This device knows best where it left a book: a file's word for it, as an older one
         // or one a clock set back has made newer, never counts.
@@ -201,8 +205,6 @@ internal class SyncRun(
         override fun holdsAnything(file: GroupsFile) = file.holdsAnything
 
         override suspend fun keep(local: LocalData, file: GroupsFile) = local.keep(file)
-
-        override fun notAfter(file: GroupsFile, latest: Long) = file.notAfter(latest)
     }
 
     private companion object {
@@ -218,7 +220,7 @@ internal class SyncRun(
          */
         const val LARGEST = 4 * 1024 * 1024
 
-        /** How far ahead of this device's clock a change can be dated, in milliseconds. */
+        /** How far ahead of this device's clock a change is dated before it's said, in ms. */
         const val DAY = 24L * 60 * 60 * 1000
     }
 }

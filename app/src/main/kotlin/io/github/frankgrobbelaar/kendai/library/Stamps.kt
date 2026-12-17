@@ -9,7 +9,15 @@ import androidx.room.Query
  * or another device's that runs ahead.
  */
 internal fun stampAfter(now: Long, vararg replaced: Long?): Long =
-    replaced.fold(now) { stamp, before -> if (before == null) stamp else maxOf(stamp, before + 1) }
+    replaced.fold(now) { stamp, before ->
+        if (before == null) stamp else maxOf(stamp, momentAfter(before))
+    }
+
+/**
+ * The moment after [at]: at the very last a [Long] holds, that moment itself, as there's none after
+ * it, rather than the very first.
+ */
+internal fun momentAfter(at: Long): Long = if (at == Long.MAX_VALUE) at else at + 1
 
 /** When the thing with [id], a book by its fingerprint or a group, last changed: [at] then. */
 data class LastChange(val id: String, val at: Long)

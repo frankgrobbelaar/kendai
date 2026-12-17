@@ -62,10 +62,10 @@ sealed interface SyncProblem {
     data class Unreadable(val files: Int) : SyncProblem
 
     /**
-     * Files dated more than a day ahead of this device's clock, taken as changed a day from now: a
-     * clock on one of the user's devices is wrong.
+     * Changes dated more than a day ahead of this device's clock: a clock on one of the user's
+     * devices is wrong, this one's or another's.
      */
-    data class Ahead(val files: Int) : SyncProblem
+    data object Ahead : SyncProblem
 
     /** Something kendai didn't expect, as a bug would make. */
     data object Unexpected : SyncProblem
@@ -189,7 +189,7 @@ private val SyncReport.problem: SyncProblem?
         when {
             newer > 0 -> SyncProblem.Newer(newer)
             unreadable > 0 -> SyncProblem.Unreadable(unreadable)
-            ahead > 0 -> SyncProblem.Ahead(ahead)
+            ahead -> SyncProblem.Ahead
             else -> null
         }
 

@@ -24,13 +24,15 @@ one of your servers.
   another device made too.
 - Kendai syncs as it starts, when you pull down the library and on Sync now, quietly, without a
   notification. Settings › Sync says when it last synced, or what went wrong, such as the server
-  not answering, files from a newer kendai, which are left alone, or files dated more than a day
-  ahead, as a device whose clock is wrong dates them.
+  not answering, or files from a newer kendai, which are left alone.
 - More › Stop syncing stops it: what's on the device stays, and so does what's in the folder.
 - Sync files hold only reading data, never anything about your servers or their logins.
 - On the first sync, something you took away before this version can come back from a device that
   still has it, as only what's taken away from now on is remembered. Groups of the same name made
   on two devices both stay, as two groups.
+- A device whose clock runs ahead dates its changes ahead: until that time comes round, one wins
+  over a change to the same thing made on another device before that device synced it. Settings ›
+  Sync says when changes are dated more than a day ahead.
 - A NAS with a recycle bin, such as Synology's #recycle, keeps there each file sync replaces.
 
 Polish: more smaller fixes from the plan.

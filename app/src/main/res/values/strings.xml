@@ -674,10 +674,7 @@
         <item quantity="one">%d file in the kendai folder couldn\'t be read or replaced, so it\'s left alone.</item>
         <item quantity="other">%d files in the kendai folder couldn\'t be read or replaced, so they\'re left alone.</item>
     </plurals>
-    <plurals name="sync_ahead">
-        <item quantity="one">%d file in the kendai folder is dated more than a day from now. Check the date and time on your devices.</item>
-        <item quantity="other">%d files in the kendai folder are dated more than a day from now. Check the date and time on your devices.</item>
-    </plurals>
+    <string name="sync_ahead">Some changes in the kendai folder are dated more than a day from now. Check the date and time on your devices.</string>
     <string name="sync_unexpected">Something went wrong while syncing.</string>
     <string name="sync_folder_title">Sync folder</string>
     <string name="sync_folder_what">Kendai will keep its notes in a kendai folder in %1$s.</string>

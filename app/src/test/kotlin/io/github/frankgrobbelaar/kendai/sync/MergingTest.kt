@@ -112,6 +112,20 @@ class MergingTest {
         assertEquals(fixed, withoutLoops(fixed))
     }
 
+    @Test
+    fun `a loop dated as late as can be loses it too, without wrapping round to the first moment`() {
+        val groups =
+            listOf(
+                SyncedGroup("a", Long.MAX_VALUE, "phone", name = "A", parent = "b"),
+                SyncedGroup("b", Long.MAX_VALUE, "tablet", name = "B", parent = "a"),
+            )
+
+        val fixed = withoutLoops(groups)
+
+        assertEquals(listOf("b", null), fixed.map { it.parent })
+        assertEquals(listOf(Long.MAX_VALUE, Long.MAX_VALUE), fixed.map { it.at })
+    }
+
     private fun mark(id: String, at: Long, device: String) =
         SyncedBookmark(id, at, device, locator = "{}", excerpt = id)
 
