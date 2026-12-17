@@ -10,6 +10,7 @@ import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.ReadAhead
 import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.files.join
+import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.files.pathWithin
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.files.serverLocation
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
@@ -35,6 +37,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** What a book's file says of it beyond what the library keeps: its description and language. */
+data class About(val description: String = "", val language: String = "")
 
 /** How far a look for books has got: files found so far, and how many of them are new books. */
 data class Finding(val found: Int, val new: Int)
@@ -81,8 +86,12 @@ class Library(
     /** Every book in the library, each once, with where it was left if it was opened. */
     val books: Flow<List<LibraryBook>> = dao.books()
 
-    /** Every book's authors, each book's in their order. */
-    val authors: Flow<List<AuthorEntity>> = dao.authors()
+    /**
+     * Every book's authors, each book's in their order, with those of a book whose author the user
+     * edited in kendai as the edit names them.
+     */
+    val authors: Flow<List<AuthorEntity>> =
+        combine(dao.authors(), dao.editedAuthors(), ::authorsWith)
 
     val shelved: Flow<List<ShelvedBook>> = dao.shelved()
 
@@ -145,7 +154,30 @@ class Library(
         }
     }
 
-    fun coverOf(fingerprint: String): File = covers.fileOf(fingerprint)
+    /** The cover called [name]: a book's own, by its fingerprint, or one kept in kendai for it. */
+    fun coverOf(name: String): File = covers.fileOf(name)
+
+    /**
+     * What the file at [path] says of its book beyond what the library keeps, read again: its
+     * description and language, on a server a part at a time. Nothing, from a PDF, which says
+     * neither, or a file that can't be read now, as on a server out of reach, which is for another
+     * time.
+     */
+    suspend fun aboutOf(path: String): About =
+        withContext(io) {
+            val format = BookFormat.of(path)
+            if (format == null || format == BookFormat.Pdf) return@withContext About()
+            try {
+                val opened = files.open(path)
+                val source = if (serverIdOf(path) == null) opened else ReadAhead(opened)
+                val details = source.use { BookDetails.readAgain(it, nameOf(path), format) }
+                About(details?.description.orEmpty(), details?.language.orEmpty())
+            } catch (_: IOException) {
+                About()
+            } catch (_: FileSystemException) {
+                About()
+            }
+        }
 
     /** How many of the library's books are on the server with [serverId], as they're found. */
     fun countOn(serverId: String): Flow<Int> = dao.countUnder(serverLocation(serverId, "/") + "/")

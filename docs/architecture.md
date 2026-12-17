@@ -747,10 +747,12 @@ second `FetchedBooks`), until the user frees its room.
   brought the last four, migrated to from 0.22.0's version 8 by Room's automatic migration, which
   adds their tables. Version 10 brought every author of each book, in its order, with the name the
   book gives to sort them by (`Authors.kt`), and each book's number in its series as it writes it,
-  migrated to from 0.23.0's version 9 (see Reading details again, below); edited details join as
-  their iteration lands. Each version of the schema is kept in `app/schemas`, so later ones can be
-  migrated to; the migrations from 0.21.0's, 0.22.0's and 0.23.0's are tested on databases made as
-  they were (`LibraryDatabaseTest`).
+  migrated to from 0.23.0's version 9 (see Reading details again, below). Version 11 brought the
+  details the user edits in kendai (`Edits.kt`, see Edited details, below), migrated to from
+  0.26.0's version 10 by Room's automatic migration, which adds their table. Each version of the
+  schema is kept in `app/schemas`, so later ones can be migrated to; the migrations from 0.21.0's,
+  0.22.0's, 0.23.0's and 0.26.0's are tested on databases made as they were
+  (`LibraryDatabaseTest`).
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
   when the list is pulled down, skipping hidden folders and the storage's `Android` folder, and
   going at most 32 folders deep. A link can lead back up to a folder it's in, so a walk keeps the
@@ -835,7 +837,14 @@ second `FetchedBooks`), until the user frees its room.
   name. A series' number is kept as the book writes it ("1A", "2.5"), and as a number to sort by
   if it's one; an EPUB's series is its collection of type series, or else one with no type, or
   else Calibre's. Kindle EXTH records come with their reader. Covers are kept as small JPEGs in
-  kendai's files and shown with Coil.
+  kendai's files and shown with Coil. A book's description and language (`Details.description`,
+  `Details.language`) are read with the rest, but not kept: Details and Edit details read them again
+  from the file when they open (`Library.aboutOf`, on a server a part at a time): an EPUB's
+  `dc:description` and `dc:language`, an FB2's annotation and `lang`, a comic's `Summary` and
+  `LanguageISO`, and a Kindle book's EXTH description and language. A PDF has neither. A
+  description written in HTML, as Calibre writes them, is read for its text, its paragraphs and
+  line breaks each starting a paragraph (`descriptionOf`), and one with HTML's elements in it,
+  which an EPUB's package shouldn't have, is read whole rather than failing the book.
 - **Authors:** every author a book names is kept, in its order (`Details.authors`): an EPUB's
   creators who wrote it, those whose role (EPUB 2's `opf:role`, EPUB 3's `role` refinements) is
   `aut` or who have none, not its translators, illustrators and the rest, or every creator if none
@@ -849,6 +858,24 @@ second `FetchedBooks`), until the user frees its room.
   line, as Fix the details edits it. A series number is kept as the book writes it, "1A" or "1.5",
   but a whole number written with decimals, as Calibre writes every number ("5.0"), is kept as the
   whole number it is ("5"), as the numbers kept before were (`seriesNumberOf`).
+- **Edited details** (`Edits.kt`) are the user's, kept in kendai by the book's fingerprint, as
+  statuses are, so they follow it wherever its files are and work for every format and on servers
+  kendai can't write to. Each field (`EditEntity`: title, author line, series, number, language,
+  kind, description and cover) is null while the book keeps its file's own; a book with none
+  edited has no row. Reading a file again never touches them: they're a table of their own, and
+  the library's queries lay them over the books' own details (`EDITED_BOOK`, with `EDITED`'s left
+  join), so every list, Home, search, sort, filters and the views by series and kind take them,
+  with no copy to keep up to date. An edited author line takes the place of the line the book's
+  row shows: an EPUB's, FB2's or Kindle book's first author, the others staying, or a comic's or
+  PDF's whole line, parted as its format parts it; `Library.authors` lays them over the authors
+  read (`authorsWith`), each keeping the name to sort it by that the book gave, if it's a name it
+  had, so the view by author, its sort keys and search follow too. An edited number is the number
+  it's written as, alone, as nothing shown sorts by the number it is. A cover is kept in kendai's
+  covers, made small as a book's own is, under a name of its own each time (`<fingerprint>-<when>`,
+  so Coil never shows one from before), which the book's edits name and its row then shows in
+  place of its own (`ShelvedBook.editedCover`); a cover no book's edits name any more is deleted
+  as they're saved. A book saved from another, by Convert or Clean up, takes its edits with the
+  rest (`Edits.carryOver`), sharing its cover until both let it go.
 - **Reading details again:** 0.23.0 kept a book's first author only, or a comic's or PDF's one
   line of them, and its series number only as the number it was. Its database's migration
   (`LibraryDatabase.ReadDetailsAgain`) writes each book's number as the number it was ("2", "2.5")

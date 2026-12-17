@@ -34,6 +34,7 @@ object Samples {
         rightToLeft: Boolean = false,
         chapters: List<String> = listOf("<h1>Loomings</h1><p>Call me Ishmael.</p>"),
         extension: String = "xhtml",
+        description: String = "",
     ): File {
         val pages =
             chapters.indices.map { if (it == 0) "text.$extension" else "text${it + 1}.$extension" }
@@ -50,6 +51,7 @@ object Samples {
                 <dc:identifier id="id">urn:kendai:sample:${file.name}</dc:identifier>
                 <dc:language>en</dc:language>
                 <dc:title>$title</dc:title>
+                ${if (description.isEmpty()) "" else "<dc:description>$description</dc:description>"}
                 $creators
                 <meta property="belongs-to-collection" id="s">Sea stories</meta>
                 <meta property="group-position" refines="#s">2</meta>
@@ -103,6 +105,7 @@ object Samples {
         authors: String =
             "<author><first-name>Arthur</first-name><middle-name>Conan</middle-name>" +
                 "<last-name>Doyle</last-name></author>",
+        more: String = "",
     ): File {
         file.writeText(
             """<?xml version="1.0" encoding="UTF-8"?>
@@ -113,6 +116,7 @@ object Samples {
                   <book-title>$title</book-title>
                   <coverpage><image l:href="#cover.png"/></coverpage>
                   <sequence name="Sherlock Holmes" number="4"/>
+                  $more
                 </title-info>
               </description>
               <body><section><p>$chapter</p></section></body>
@@ -133,10 +137,11 @@ object Samples {
         plain: Boolean = false,
         writer: String = "Winsor McCay",
         number: String = "1",
+        more: String = "",
     ): File {
         val info =
             "<?xml version=\"1.0\"?><ComicInfo><Series>Little Nemo</Series>" +
-                "<Number>$number</Number><Writer>$writer</Writer>" +
+                "<Number>$number</Number><Writer>$writer</Writer>$more" +
                 (if (manga) "<Manga>YesAndRightToLeft</Manga>" else "") +
                 "</ComicInfo>"
         return zip(

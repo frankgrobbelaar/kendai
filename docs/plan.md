@@ -22,7 +22,7 @@ lands on `main`:
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | Done: adding, editing and removing SMB and SFTP servers in Settings, their books and folders in the library, and opening their books, in 0.15.0; then keeping books offline, and a server out of reach saying why, in 0.16.0 |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | Done: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search in 0.25.0; filters and sorting in 0.26.0 |
-| 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
+| 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | In progress: details and editing built, for the next release |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
@@ -97,7 +97,7 @@ Organise, once the server fixes have gone back to tansu. The order from there:
    in tansu's own repository.
 6. **Clean up**, the rest of iteration 14, in the slices below.
 7. **Organise**, iteration 9, with Continue reading on Home, in the slices below.
-8. **Manage books**, iteration 10.
+8. **Manage books**, iteration 10, in the slices below.
 9. **Sync**, iteration 12.
 10. **Tablets and e-ink**, iteration 13.
 11. **Polish**, iteration 15.
@@ -202,6 +202,17 @@ Organise comes in slices, each released on its own:
    format, and the favourites, which combine, say how many match and outlive kendai being closed
    behind its back; with no words typed, they list every book that passes, so a filter and Select
    all make a bulk action. See [architecture.md](architecture.md#the-library).
+
+Manage books comes in slices, each released on its own:
+
+1. **Details and editing.** Built, for the next release: what kendai keeps of a book's details as
+   the user edits them, by its fingerprint, so they follow it wherever its files are and work for
+   every format and on servers: its title, author, series and number, language, kind, description
+   and cover, laid over its file's own wherever the library shows it, and never overwritten by
+   reading the file again. They're Room's version 11, migrated to from 0.26.0's; see
+   [architecture.md](architecture.md#the-library).
+2. **Delete, rename, and move or copy.**
+3. **Share, open with, show in folder, clear reading data, and export highlights and notes.**
 
 ## Left for later
 

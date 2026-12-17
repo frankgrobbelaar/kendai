@@ -20,6 +20,7 @@ internal object Fb2 {
             while (!book.done && parser.next() != XmlPullParser.END_DOCUMENT) {
                 when (parser.eventType) {
                     XmlPullParser.START_TAG -> book.start(parser)
+                    XmlPullParser.TEXT -> book.text(parser.text)
                     XmlPullParser.END_TAG -> book.end(local(parser.name))
                 }
             }
@@ -32,6 +33,8 @@ internal object Fb2 {
                     seriesIndex = seriesIndexOf(book.number),
                     seriesNumber = seriesNumberOf(book.number),
                     authors = authors,
+                    description = book.description,
+                    language = book.language,
                 ),
                 book.cover,
             )
@@ -48,8 +51,14 @@ internal object Fb2 {
         var number = ""
         var coverId: String? = null
         var cover: ByteArray? = null
+        var language = ""
+
+        /** The annotation's paragraphs, as far as they've been read, and the one being read. */
+        private val paragraphs = mutableListOf<String>()
+        private val paragraph = StringBuilder()
         private var inTitleInfo = false
         private var inAuthor = false
+        private var inAnnotation = false
 
         /** Whether the title-info, with all the details but the cover's picture, has been read. */
         private var described = false
@@ -67,6 +76,10 @@ internal object Fb2 {
                 name == "book-title" -> title = parser.nextText().trim()
                 name == "author" -> startAuthor()
                 inAuthor -> author(name, parser)
+                name == "annotation" -> inAnnotation = true
+                // Its paragraphs, and pictures that aren't the cover.
+                inAnnotation -> Unit
+                name == "lang" -> language = parser.nextText().trim()
                 name == "sequence" && series.isEmpty() -> {
                     series = parser.getAttributeValue(null, "name").orEmpty()
                     number = parser.getAttributeValue(null, "number")?.trim().orEmpty()
@@ -75,8 +88,22 @@ internal object Fb2 {
             }
         }
 
+        /** What the book says it's about, its paragraphs parted by blank lines. */
+        val description: String
+            get() = paragraphs.joinToString("\n\n")
+
+        fun text(text: String) {
+            if (inAnnotation) paragraph.append(text)
+        }
+
         fun end(name: String) {
             when (name) {
+                "annotation" ->
+                    if (inAnnotation) {
+                        endParagraph()
+                        inAnnotation = false
+                    }
+                "p" -> if (inAnnotation) endParagraph()
                 "title-info" -> {
                     inTitleInfo = false
                     described = true
@@ -87,6 +114,11 @@ internal object Fb2 {
                         authors += authorOf(first, middle, last, nickname)
                     }
             }
+        }
+
+        private fun endParagraph() {
+            tidy(paragraph.toString()).takeIf { it.isNotEmpty() }?.let(paragraphs::add)
+            paragraph.clear()
         }
 
         private fun startAuthor() {

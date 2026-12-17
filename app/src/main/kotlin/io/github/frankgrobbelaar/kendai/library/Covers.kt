@@ -5,23 +5,34 @@ import android.graphics.BitmapFactory
 import androidx.core.graphics.scale
 import java.io.File
 
-/** Where covers are kept: one small JPEG per book, named by its fingerprint. */
+/**
+ * Where covers are kept, each a small JPEG: a book's own, named by its fingerprint, and those the
+ * user gave books in kendai ([Edits]), each named by its book's fingerprint and when it was kept.
+ */
 class Covers(private val folder: File) {
-    fun fileOf(fingerprint: String): File = File(folder, "$fingerprint.jpg")
+    /** The cover called [name]: a book's own, by its fingerprint, or one kept in kendai. */
+    fun fileOf(name: String): File = File(folder, "$name.jpg")
 
     /**
-     * Keeps [picture], in any format Android decodes, as the cover of the book with [fingerprint],
-     * made small. False if it isn't a picture. Written aside first, so a half-written cover is
-     * never shown.
+     * Keeps [picture], in any format Android decodes, as the cover called [name], made small. False
+     * if it isn't a picture. Written aside first, so a half-written cover is never shown.
      */
-    fun keep(fingerprint: String, picture: ByteArray): Boolean {
+    fun keep(name: String, picture: ByteArray): Boolean {
         val small = smallOf(picture) ?: return false
         folder.mkdirs()
-        val partial = File(folder, "$fingerprint.part")
+        val partial = File(folder, "$name.part")
         val written =
             partial.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
         if (!written) partial.delete()
-        return written && partial.renameTo(fileOf(fingerprint))
+        return written && partial.renameTo(fileOf(name))
+    }
+
+    /**
+     * Deletes the cover called [name], which nothing shows any more. One that can't be deleted is
+     * left where nothing shows it.
+     */
+    fun forget(name: String) {
+        fileOf(name).delete()
     }
 
     /** [picture] decoded at most [HEIGHT] tall, or null if it isn't a picture. */

@@ -204,8 +204,9 @@ private fun topOf(shelved: List<ShelvedBook>, roots: List<String>, place: Place)
 }
 
 /**
- * [shelved] as a book in a list. Its line ends with [where] it is, or its size when that's null; a
- * book with no author has its size in the author's place.
+ * [shelved] as a book in a list, its cover the one kept for it in kendai, if it was given one, or
+ * else its own, each the file [coverOf] its name. Its line ends with [where] it is, or its size
+ * when that's null; a book with no author has its size in the author's place.
  */
 internal fun itemOf(shelved: ShelvedBook, coverOf: (String) -> File, where: String?): BookItem {
     val book = shelved.book
@@ -222,7 +223,7 @@ internal fun itemOf(shelved: ShelvedBook, coverOf: (String) -> File, where: Stri
         author = book.author,
         format = book.format,
         meta = meta.joinToString(" · "),
-        cover = if (book.hasCover) coverOf(book.fingerprint) else null,
+        cover = (shelved.editedCover ?: book.fingerprint.takeIf { book.hasCover })?.let(coverOf),
         kind = book.kind,
         excerpt = book.excerpt,
         addedAt = book.addedAt,

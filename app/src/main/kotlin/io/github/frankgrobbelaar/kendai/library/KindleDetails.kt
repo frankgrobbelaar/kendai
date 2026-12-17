@@ -22,6 +22,9 @@ internal object KindleDetails {
                     title = title,
                     author = authors.firstOrNull().orEmpty(),
                     authors = tidied(authors.map(::Author)),
+                    description =
+                        headers.exth.text(Exth.DESCRIPTION)?.let(::descriptionOf).orEmpty(),
+                    language = headers.exth.text(Exth.LANGUAGE).orEmpty(),
                 ),
                 if (cover) coverOf(kindle) else null,
             )

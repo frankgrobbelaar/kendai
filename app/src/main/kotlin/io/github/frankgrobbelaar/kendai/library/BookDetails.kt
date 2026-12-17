@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 import java.text.Normalizer
 import java.util.Locale
+import org.jsoup.Jsoup
 import org.xmlpull.v1.XmlPullParserException
 
 /**
@@ -32,7 +33,34 @@ data class Details(
     val excerpt: String = "",
     /** Every author the book names, each once, in its order. */
     val authors: List<Author> = authorsIn(author),
+    /** What the book says it's about, as plain text, its paragraphs parted by blank lines. */
+    val description: String = "",
+    /** The language the book says it's written in, as it writes it: "en", "en-GB" or "eng". */
+    val language: String = "",
 )
+
+/**
+ * A book's [written] description as plain text, each paragraph on a line of its own with a blank
+ * line between: many books write theirs in HTML, as Calibre does, which is read for its text, its
+ * paragraphs and line breaks parting it; in plain text, each line is a paragraph.
+ */
+internal fun descriptionOf(written: String): String {
+    val text =
+        if ('<' in written) {
+            val body = Jsoup.parseBodyFragment(written).body()
+            body.select(BLOCKS).forEach { it.prependText(PARAGRAPH) }
+            body.wholeText()
+        } else {
+            written.replace("\n", PARAGRAPH)
+        }
+    return text.split(PARAGRAPH).map(::tidy).filter { it.isNotEmpty() }.joinToString("\n\n")
+}
+
+/** What parts the paragraphs of a description written in HTML. */
+private const val BLOCKS = "br, p, div, li, blockquote, h1, h2, h3, h4, h5, h6, tr"
+
+/** Unicode's paragraph separator, which marks where one ends as a description's read. */
+private const val PARAGRAPH = "\u2029"
 
 /** A book's place in its series, from its [number] as the book writes it, if that's a number. */
 internal fun seriesIndexOf(number: String): Double? =

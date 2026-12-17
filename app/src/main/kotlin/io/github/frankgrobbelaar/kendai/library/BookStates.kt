@@ -108,10 +108,10 @@ abstract class BookStatesDao {
 
     /** The hidden books with a file in the library's folders, each once, with one of its files. */
     @Query(
-        "SELECT b.*, MIN(c.path) AS path FROM hidden_books h " +
+        "SELECT $EDITED_BOOK, MIN(c.path) AS path FROM hidden_books h " +
             "JOIN books b ON b.fingerprint = h.fingerprint " +
             "JOIN copies c ON c.fingerprint = b.fingerprint " +
-            "JOIN folders f ON f.path = c.folder GROUP BY b.fingerprint"
+            "JOIN folders f ON f.path = c.folder $EDITED GROUP BY b.fingerprint"
     )
     abstract fun hiddenBooks(): Flow<List<ShelvedBook>>
 
@@ -120,10 +120,11 @@ abstract class BookStatesDao {
     /** The hidden folders, each with the books that have a file in it. */
     @Query(
         "SELECT h.path AS path, COUNT(DISTINCT b.fingerprint) AS books, " +
-            "CASE WHEN COUNT(DISTINCT b.kind) = 1 THEN MIN(b.kind) END AS kind " +
+            "CASE WHEN COUNT(DISTINCT COALESCE(e.kind, b.kind)) = 1 " +
+            "THEN MIN(COALESCE(e.kind, b.kind)) END AS kind " +
             "FROM hidden_folders h LEFT JOIN copies c ON " +
             "substr(c.path, 1, length(h.path) + 1) = h.path || '/' " +
-            "LEFT JOIN books b ON b.fingerprint = c.fingerprint GROUP BY h.path"
+            "LEFT JOIN books b ON b.fingerprint = c.fingerprint $EDITED GROUP BY h.path"
     )
     abstract fun hiddenFolders(): Flow<List<HiddenFolder>>
 

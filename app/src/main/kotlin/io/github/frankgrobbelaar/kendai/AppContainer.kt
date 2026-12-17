@@ -33,6 +33,7 @@ import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.Covers
+import io.github.frankgrobbelaar.kendai.library.Edits
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Groups
@@ -91,6 +92,8 @@ class AppContainer(
     val groups: Groups,
     /** The books' statuses marked by hand, the favourites, and the books and folders hidden. */
     val states: BookStates,
+    /** The details the user edited in kendai, and the covers kept for them. */
+    val edits: Edits,
     val suggestions: FolderSuggestions,
     val opener: BookOpener,
     /** Opens plain-text guides, for the guide reader. */
@@ -152,7 +155,8 @@ fun deviceContainer(application: Application): AppContainer {
     }
     val settings = KendaiSettings(store("settings"))
     val version = BuildConfig.VERSION_NAME
-    val kept = keptIn(database)
+    val covers = Covers(File(application.filesDir, "covers"))
+    val kept = keptIn(database, covers)
     val secrets = StoredSecrets(store("secrets"))
     val servers = Servers(ServerStore(store("servers")), secrets)
     val locations = locationsFor(files, servers, secrets, lasting)
@@ -161,7 +165,7 @@ fun deviceContainer(application: Application): AppContainer {
         Library(
             dao = database.library(),
             files = locations,
-            covers = Covers(File(application.filesDir, "covers")),
+            covers = covers,
             scope = lasting,
             storageRoot = root,
             openPdfs = openPdfs,
@@ -177,6 +181,7 @@ fun deviceContainer(application: Application): AppContainer {
         library = library,
         groups = kept.groups,
         states = kept.states,
+        edits = kept.edits,
         suggestions = FolderSuggestions(files, root),
         opener = opener,
         guides = Guides(File(application.cacheDir, "guides")),
@@ -273,15 +278,17 @@ private class Kept(
     val marks: Marks,
     val groups: Groups,
     val states: BookStates,
+    val edits: Edits,
 )
 
-/** What kendai keeps of each book in [database]. */
-private fun keptIn(database: LibraryDatabase) =
+/** What kendai keeps of each book in [database], with the [covers] kept for edited ones. */
+private fun keptIn(database: LibraryDatabase, covers: Covers) =
     Kept(
         Places(database.places()),
         Marks(database.marks()),
         Groups(database.groups()),
         BookStates(database.states()),
+        Edits(database.edits(), covers),
     )
 
 /**
@@ -300,8 +307,8 @@ private fun jobsFor(
         scope = scope,
         folder = File(application.filesDir, "jobs"),
         converter = BookConverter(),
-        // A saved book takes its original's place, bookmarks, highlights, groups, status and star
-        // with it, and the library finds it.
+        // A saved book takes its original's place, bookmarks, highlights, groups, status, star and
+        // edited details with it, and the library finds it.
         shelf = { book, file, move ->
             val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
             kept.places.carryOver(
@@ -313,6 +320,7 @@ private fun jobsFor(
             kept.marks.carryOver(from = book.fingerprint, to = fingerprint, move = move)
             kept.groups.carryOver(from = book.fingerprint, to = fingerprint)
             kept.states.carryOver(from = book.fingerprint, to = fingerprint, path = file.path)
+            kept.edits.carryOver(from = book.fingerprint, to = fingerprint)
             library.lookSoon()
         },
         offline = offline,

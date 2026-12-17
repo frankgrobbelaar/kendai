@@ -23,10 +23,62 @@ class BookDetailsTest {
         val found = BookDetails.read(Samples.epub(file("moby.epub")), BookFormat.Epub)
 
         assertEquals(
-            Details("Moby-Dick", "Herman Melville", "Sea stories", 2.0, "2"),
+            Details("Moby-Dick", "Herman Melville", "Sea stories", 2.0, "2", language = "en"),
             found.details,
         )
         assertArrayEquals(Samples.PNG, found.cover)
+    }
+
+    @Test
+    fun `a book's description is read as plain text, its paragraphs apart, with its language`() {
+        val epub =
+            Samples.epub(
+                file("moby.epub"),
+                description =
+                    "&lt;div&gt;&lt;p&gt;A  whale.&lt;/p&gt;&lt;p&gt;A captain." +
+                        "&lt;br/&gt;A sea.&lt;/p&gt;&lt;/div&gt;",
+            )
+        val fb2 =
+            Samples.fb2(
+                file("fear.fb2"),
+                more =
+                    """<annotation><p>Holmes,
+                      again.</p><p><emphasis>Fear</emphasis>.</p><image l:href="#inside.png"/>
+                    </annotation><lang>en</lang>""",
+            )
+        val comic =
+            Samples.cbz(
+                file("nemo.cbz"),
+                more = "<Summary>Dreams.\nMore dreams.</Summary><LanguageISO>en</LanguageISO>",
+            )
+
+        val details =
+            listOf(epub to BookFormat.Epub, fb2 to BookFormat.Fb2, comic to BookFormat.Cbz)
+        assertEquals(
+            listOf(
+                paragraphs("A whale.", "A captain.", "A sea.") to "en",
+                "Holmes, again.\n\nFear." to "en",
+                "Dreams.\n\nMore dreams." to "en",
+            ),
+            details.map { (book, format) ->
+                with(BookDetails.read(book, format).details) { description to language }
+            },
+        )
+        // The FB2's cover is still its coverpage's picture, not the annotation's.
+        assertArrayEquals(Samples.PNG, BookDetails.read(fb2, BookFormat.Fb2).cover)
+    }
+
+    private fun paragraphs(vararg them: String) = them.joinToString("\n\n")
+
+    @Test
+    fun `a description written with HTML's elements in it is read whole, as its text`() {
+        val epub =
+            Samples.epub(file("moby.epub"), description = "<p xmlns=\"\">Call me</p> Ishmael.")
+
+        assertEquals(
+            "Call me Ishmael.",
+            BookDetails.read(epub, BookFormat.Epub).details.description,
+        )
     }
 
     @Test
@@ -324,7 +376,7 @@ class BookDetailsTest {
             assertArrayEquals(Samples.PNG, found.cover)
         }
         val two = BookDetails.read(file("Two.azw3"), BookFormat.Azw3)
-        assertEquals(Details("Two Files", author = "Ada Lovelace"), two.details)
+        assertEquals(Details("Two Files", author = "Ada Lovelace", language = "fr"), two.details)
         assertArrayEquals(Samples.PNG, two.cover)
     }
 

@@ -34,6 +34,13 @@ abstract class DetailsDao {
     @Query("SELECT * FROM authors ORDER BY fingerprint, position")
     abstract fun authors(): Flow<List<AuthorEntity>>
 
+    /** The books whose author lines the user edited in kendai, with their formats. */
+    @Query(
+        "SELECT e.fingerprint, e.author, b.format FROM edits e " +
+            "JOIN books b ON b.fingerprint = e.fingerprint WHERE e.author IS NOT NULL"
+    )
+    abstract fun editedAuthors(): Flow<List<EditedAuthor>>
+
     /** The books whose details are to be read again ([RereadEntity]). */
     @Query("SELECT fingerprint FROM rereads") abstract suspend fun rereads(): List<String>
 

@@ -1,0 +1,165 @@
+package io.github.frankgrobbelaar.kendai.library
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+
+/**
+ * A book's details as the user edited them in kendai, by its fingerprint, over those its file has:
+ * each that's null is the file's own. They follow the book wherever its files are, and reading its
+ * file again never changes them. Its [cover] is the name of a cover kendai keeps ([Covers]).
+ */
+@Entity(tableName = "edits")
+data class EditEntity(
+    @PrimaryKey val fingerprint: String,
+    val title: String? = null,
+    /**
+     * Its author line, as [BookEntity.author] has it: the first author, whom it names in place of
+     * the file's first; or a comic's or a PDF's whole line of them, parted as its format parts it.
+     */
+    val author: String? = null,
+    val series: String? = null,
+    /** Its number in its series, as it's written: 2, 2.5 or 1A. */
+    val seriesNumber: String? = null,
+    /** The language it's written in, as a BCP 47 tag: "en" or "pt-BR". */
+    val language: String? = null,
+    val kind: BookKind? = null,
+    val description: String? = null,
+    val cover: String? = null,
+) {
+    /** Whether it edits nothing, so there's nothing to keep. */
+    val none: Boolean
+        get() =
+            listOf(title, author, series, seriesNumber, language, kind, description, cover).all {
+                it == null
+            }
+}
+
+/** A book whose author line was edited to [author], in its [format], which parts a line its way. */
+data class EditedAuthor(val fingerprint: String, val author: String, val format: BookFormat)
+
+@Dao
+abstract class EditsDao {
+    /** The book [fingerprint]'s edits, as they change; null while it has none. */
+    @Query("SELECT * FROM edits WHERE fingerprint = :fingerprint")
+    abstract fun edit(fingerprint: String): Flow<EditEntity?>
+
+    @Query("SELECT * FROM edits WHERE fingerprint IN (:fingerprints)")
+    abstract suspend fun editsOf(fingerprints: List<String>): List<EditEntity>
+
+    /** Keeps [kept] in place of what those books had, and forgets the edits of [forgotten]. */
+    @Transaction
+    open suspend fun change(kept: List<EditEntity>, forgotten: List<String>) {
+        put(kept)
+        forget(forgotten)
+    }
+
+    /** Whether any book's edits name the cover called [name]. */
+    @Query("SELECT EXISTS (SELECT 1 FROM edits WHERE cover = :name)")
+    abstract suspend fun names(name: String): Boolean
+
+    /**
+     * Gives the book [to] the edits of the book [from], unless it has its own, naming the same
+     * cover.
+     */
+    @Query(
+        "INSERT OR IGNORE INTO edits (fingerprint, title, author, series, seriesNumber, language, " +
+            "kind, description, cover) SELECT :to, title, author, series, seriesNumber, " +
+            "language, kind, description, cover FROM edits WHERE fingerprint = :from"
+    )
+    abstract suspend fun carryOver(from: String, to: String)
+
+    @Upsert protected abstract suspend fun put(edits: List<EditEntity>)
+
+    @Query("DELETE FROM edits WHERE fingerprint IN (:fingerprints)")
+    protected abstract suspend fun forget(fingerprints: List<String>)
+}
+
+/**
+ * The details the user edited in kendai, by the books' fingerprints, and the covers kept for them.
+ * Nothing here touches a book's file: what's written into one is Clean up's to write.
+ */
+class Edits(
+    private val dao: EditsDao,
+    private val covers: Covers,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    /** The book [fingerprint]'s edits, as they change; null while it has none. */
+    fun of(fingerprint: String): Flow<EditEntity?> = dao.edit(fingerprint)
+
+    /** The edits of those of the books with [fingerprints] that have any, by fingerprint. */
+    suspend fun of(fingerprints: List<String>): Map<String, EditEntity> =
+        withContext(io) {
+            fingerprints.chunked(BATCH).flatMap { dao.editsOf(it) }.associateBy { it.fingerprint }
+        }
+
+    /**
+     * Keeps [edits] in place of those their books had; a book's that edits nothing is forgotten. A
+     * cover kept for one of them that no book's edits name any more is deleted.
+     */
+    suspend fun save(edits: List<EditEntity>) =
+        withContext(io) {
+            val (none, kept) = edits.partition { it.none }
+            val before =
+                edits.chunked(BATCH).flatMap { some ->
+                    dao.editsOf(some.map { it.fingerprint }).mapNotNull { it.cover }
+                }
+            kept.chunked(BATCH).forEach { dao.change(it, forgotten = emptyList()) }
+            none.chunked(BATCH).forEach { dao.change(emptyList(), it.map { it.fingerprint }) }
+            before.distinct().filterNot { dao.names(it) }.forEach(covers::forget)
+        }
+
+    /**
+     * Keeps [picture], in any format Android decodes, as a cover for the book [fingerprint], made
+     * small, under a name of its own, as each new cover has one: the name, for its edits to give,
+     * or null if it isn't a picture.
+     */
+    suspend fun keepCover(fingerprint: String, picture: ByteArray): String? =
+        withContext(io) { "$fingerprint-${clock()}".takeIf { covers.keep(it, picture) } }
+
+    /**
+     * Gives the book [to], converted or cleaned up from the book [from], [from]'s edits, unless it
+     * has its own, as [BookStates.carryOver] gives it its status.
+     */
+    suspend fun carryOver(from: String, to: String) =
+        withContext(io) { if (from != to) dao.carryOver(from, to) }
+
+    private companion object {
+        /** Within the most values SQLite takes in one statement. */
+        const val BATCH = 500
+    }
+}
+
+/**
+ * Every book's [authors], with those of the books whose author line was [edited] as the line names
+ * them instead: a comic's or a PDF's line names them all, parted as its format parts them; any
+ * other book's names the first, and the others it had stay. A name that's one it had keeps the name
+ * to sort it by that the book gave.
+ */
+internal fun authorsWith(
+    authors: List<AuthorEntity>,
+    edited: List<EditedAuthor>,
+): List<AuthorEntity> {
+    if (edited.isEmpty()) return authors
+    val lines = edited.associateBy { it.fingerprint }
+    val had = authors.filter { it.fingerprint in lines }.groupBy { it.fingerprint }
+    return authors.filter { it.fingerprint !in lines } +
+        edited.flatMap { edit ->
+            val own = had[edit.fingerprint].orEmpty().sortedBy { it.position }
+            val separator = authorSeparatorOf(edit.format)
+            val others = if (separator == null) own.drop(1).map { Author(it.name) } else emptyList()
+            tidied(authorsIn(edit.author, separator) + others).mapIndexed { i, author ->
+                val key = matchKeyOf(author.name)
+                val sortName = own.find { matchKeyOf(it.name) == key }?.sortName.orEmpty()
+                AuthorEntity(edit.fingerprint, i, author.name, sortName)
+            }
+        }
+}

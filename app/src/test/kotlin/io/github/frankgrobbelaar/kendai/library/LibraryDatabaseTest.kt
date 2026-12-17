@@ -264,6 +264,49 @@ class LibraryDatabaseTest {
             }
         }
 
+    @Test
+    fun `0_26_0's database keeps its books and authors, with no details edited yet`() = runTest {
+        databaseAt(version = 10).use { old ->
+            old.execSQL("INSERT INTO folders (path, addedAt) VALUES ('/Books', 1)")
+            old.execSQL(
+                "INSERT INTO books (fingerprint, title, author, series, seriesIndex, format, " +
+                    "kind, partial, size, addedAt, hasCover, excerpt, seriesNumber) VALUES " +
+                    "('moby', 'Moby-Dick', 'Herman Melville', 'Sea', 1.0, 'Epub', 'Book', 0, " +
+                    "1000, 2, 1, '', '1')"
+            )
+            old.execSQL(
+                "INSERT INTO copies (path, fingerprint, folder, size, modified) " +
+                    "VALUES ('/Books/moby.epub', 'moby', '/Books', 1000, 3)"
+            )
+            old.execSQL(
+                "INSERT INTO authors (fingerprint, position, name, sortName) " +
+                    "VALUES ('moby', 0, 'Herman Melville', 'Melville, Herman')"
+            )
+        }
+
+        val database = Room.databaseBuilder(application, LibraryDatabase::class.java, NAME).build()
+        try {
+            val moby = database.library().books().first().single()
+            assertEquals(
+                listOf("Moby-Dick", "Herman Melville", "Sea", "1"),
+                with(moby.book) { listOf(title, author, series, seriesNumber) },
+            )
+            assertEquals(1.0, moby.book.seriesIndex)
+            assertEquals(null, moby.editedCover)
+            assertEquals(emptyList<Any>(), database.edits().editsOf(listOf("moby")))
+
+            val covers = Covers(File(application.filesDir, "covers"))
+            Edits(database.edits(), covers).save(listOf(EditEntity("moby", title = "Moby Dick")))
+            assertEquals("Moby Dick", database.library().books().first().single().book.title)
+            assertEquals(
+                listOf("Melville, Herman"),
+                database.library().authors().first().map { it.sortName },
+            )
+        } finally {
+            database.close()
+        }
+    }
+
     /**
      * An empty database as the kendai with database [version] made it, from the schema Room wrote
      * for that version, which is what Room's own MigrationTestHelper reads.

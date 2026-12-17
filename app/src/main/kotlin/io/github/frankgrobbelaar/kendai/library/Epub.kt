@@ -19,6 +19,8 @@ internal object Epub {
                 seriesIndex = seriesIndexOf(opf.number),
                 seriesNumber = seriesNumberOf(opf.number),
                 authors = authors,
+                description = descriptionOf(opf.description),
+                language = opf.language,
             )
         val picture =
             if (cover) opf.coverHref()?.let { zip.coverOf(resolve(opfPath, it)) } else null
@@ -43,6 +45,8 @@ internal object Epub {
             if (parser.eventType != XmlPullParser.START_TAG) continue
             when (local(parser.name)) {
                 "title" -> if (opf.title.isEmpty()) opf.title = parser.nextText().trim()
+                "description" -> if (opf.description.isEmpty()) opf.description = parser.allText()
+                "language" -> if (opf.language.isEmpty()) opf.language = parser.nextText().trim()
                 "creator" -> creator(parser, opf)
                 "meta" -> meta(parser, opf)
                 "item" ->
@@ -101,6 +105,8 @@ internal object Epub {
 
     private class Opf {
         var title = ""
+        var description = ""
+        var language = ""
         val creators = mutableListOf<Creator>()
         var calibreSeries = ""
         var calibreNumber = ""
@@ -203,6 +209,23 @@ internal object Epub {
 
     /** MARC's relator code for an author. */
     private const val AUTHOR = "aut"
+}
+
+/**
+ * The text of the element the parser is at the start of, with that of any elements it holds, as a
+ * description written with HTML's elements in it has: `nextText` takes none. Leaves the parser at
+ * the element's end.
+ */
+internal fun XmlPullParser.allText(): String {
+    val start = depth
+    val text = StringBuilder()
+    while (next() != XmlPullParser.END_DOCUMENT) {
+        when (eventType) {
+            XmlPullParser.TEXT -> text.append(this.text)
+            XmlPullParser.END_TAG -> if (depth == start) break
+        }
+    }
+    return text.toString()
 }
 
 /** An element's name without its namespace prefix: `dc:title` is `title`. */

@@ -13,6 +13,7 @@ import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.Covers
+import io.github.frankgrobbelaar.kendai.library.Edits
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.Library
@@ -64,6 +65,7 @@ class TestKendaiApplication : KendaiApplication() {
                 connect = { serverFiles },
             )
         val offline = FetchedBooks(File(filesDir, "offline"), locations, allocate = { _, _ -> })
+        val covers = Covers(File(root, ".covers"))
         AppContainer(
             scope = scope,
             settings = settings,
@@ -73,12 +75,13 @@ class TestKendaiApplication : KendaiApplication() {
                 Library(
                     dao = database.library(),
                     files = locations,
-                    covers = Covers(File(root, ".covers")),
+                    covers = covers,
                     scope = scope,
                     storageRoot = root,
                 ),
             groups = Groups(database.groups()),
             states = BookStates(database.states()),
+            edits = Edits(database.edits(), covers),
             suggestions = FolderSuggestions(DeviceFileSystem(), root),
             opener = BookOpener(this),
             guides = Guides(File(cacheDir, "guides")),

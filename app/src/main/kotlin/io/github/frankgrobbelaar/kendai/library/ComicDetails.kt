@@ -105,6 +105,8 @@ internal object ComicDetails {
             seriesIndex = seriesIndexOf(number),
             seriesNumber = seriesNumberOf(number),
             authors = authorsIn(writers, COMIC_AUTHORS),
+            description = descriptionOf(fields["Summary"].orEmpty()),
+            language = fields["LanguageISO"].orEmpty().trim(),
         )
     }
 }

@@ -107,12 +107,19 @@ data class CopyEntity(
 @Entity(tableName = "folders")
 data class FolderEntity(@PrimaryKey val path: String, val addedAt: Long)
 
-/** A book, with where one of its files is. */
-data class ShelvedBook(@Embedded val book: BookEntity, val path: String)
+/**
+ * A book, as the library shows it ([EDITED_BOOK]), with where one of its files is, and the name of
+ * the cover kendai keeps for it ([EditEntity.cover]), if it was given one.
+ */
+data class ShelvedBook(
+    @Embedded val book: BookEntity,
+    val path: String,
+    val editedCover: String? = null,
+)
 
 /**
- * A book in the library, with where one of its files is, where it was left if it was opened, its
- * status if it's marked by hand, and whether it's a favourite.
+ * A book in the library, as it shows it ([EDITED_BOOK]), with where one of its files is, where it
+ * was left if it was opened, its status if it's marked by hand, and whether it's a favourite.
  */
 data class LibraryBook(
     @Embedded val book: BookEntity,
@@ -130,9 +137,11 @@ data class LibraryBook(
     /** When it was marked by hand, in milliseconds since the epoch, or null. */
     val markedAt: Long? = null,
     val favourite: Boolean = false,
+    /** The name of the cover kendai keeps for it ([EditEntity.cover]), if it was given one. */
+    val editedCover: String? = null,
 ) {
     val shelved: ShelvedBook
-        get() = ShelvedBook(book, path)
+        get() = ShelvedBook(book, path, editedCover)
 
     /**
      * Whether it's been read to its end, as its reader counts its last screen or page, whatever
@@ -156,6 +165,21 @@ private const val PAST_ANY = "\uDBFF\uDFFF"
 private const val SHOWN =
     "b.fingerprint NOT IN (SELECT fingerprint FROM hidden_books) AND NOT EXISTS " +
         "(SELECT 1 FROM hidden_folders h WHERE substr(c.path, 1, length(h.path) + 1) = h.path || '/')"
+
+/**
+ * A book `b`'s columns as the library shows it: with the details the user edited in kendai `e`
+ * ([EDITED]), if any, in place of its file's own, and the name of the cover kept for it, if one is.
+ * An edited number in a series is the number it's written as, alone.
+ */
+internal const val EDITED_BOOK =
+    "b.fingerprint, COALESCE(e.title, b.title) AS title, COALESCE(e.author, b.author) AS author, " +
+        "COALESCE(e.series, b.series) AS series, " +
+        "CASE WHEN e.seriesNumber IS NULL THEN b.seriesIndex END AS seriesIndex, b.format, " +
+        "COALESCE(e.kind, b.kind) AS kind, b.size, b.addedAt, b.hasCover, b.excerpt, b.partial, " +
+        "COALESCE(e.seriesNumber, b.seriesNumber) AS seriesNumber, e.cover AS editedCover"
+
+/** The details the user edited in kendai `e` of each book `b`, if it has any. */
+internal const val EDITED = "LEFT JOIN edits e ON e.fingerprint = b.fingerprint"
 
 @Dao
 abstract class LibraryDao : DetailsDao() {
@@ -263,9 +287,10 @@ abstract class LibraryDao : DetailsDao() {
      * leaving out those hidden.
      */
     @Query(
-        "SELECT b.*, MIN(c.path) AS path FROM copies c " +
+        "SELECT $EDITED_BOOK, MIN(c.path) AS path FROM copies c " +
             "JOIN books b ON b.fingerprint = c.fingerprint JOIN folders f ON f.path = c.folder " +
-            "WHERE $SHOWN GROUP BY b.fingerprint ORDER BY b.addedAt DESC, b.title LIMIT :limit"
+            "$EDITED WHERE $SHOWN GROUP BY b.fingerprint ORDER BY b.addedAt DESC, title " +
+            "LIMIT :limit"
     )
     abstract fun recentlyAdded(limit: Int): Flow<List<ShelvedBook>>
 
@@ -274,11 +299,11 @@ abstract class LibraryDao : DetailsDao() {
      * status marked by hand and whether it's a favourite, leaving out those hidden.
      */
     @Query(
-        "SELECT b.*, MIN(c.path) AS path, p.locator AS locator, p.progression AS progression, " +
-            "p.savedAt AS readAt, s.status AS marked, s.setAt AS markedAt, " +
-            "v.fingerprint IS NOT NULL AS favourite FROM copies c " +
+        "SELECT $EDITED_BOOK, MIN(c.path) AS path, p.locator AS locator, " +
+            "p.progression AS progression, p.savedAt AS readAt, s.status AS marked, " +
+            "s.setAt AS markedAt, v.fingerprint IS NOT NULL AS favourite FROM copies c " +
             "JOIN books b ON b.fingerprint = c.fingerprint JOIN folders f ON f.path = c.folder " +
-            "LEFT JOIN places p ON p.fingerprint = b.fingerprint " +
+            "$EDITED LEFT JOIN places p ON p.fingerprint = b.fingerprint " +
             "LEFT JOIN statuses s ON s.fingerprint = b.fingerprint " +
             "LEFT JOIN favourites v ON v.fingerprint = b.fingerprint " +
             "WHERE $SHOWN GROUP BY b.fingerprint"
@@ -287,8 +312,8 @@ abstract class LibraryDao : DetailsDao() {
 
     /** Every file of every book, for the folder view, leaving out those hidden. */
     @Query(
-        "SELECT b.*, c.path AS path FROM copies c JOIN books b ON b.fingerprint = c.fingerprint " +
-            "WHERE $SHOWN"
+        "SELECT $EDITED_BOOK, c.path AS path FROM copies c " +
+            "JOIN books b ON b.fingerprint = c.fingerprint $EDITED WHERE $SHOWN"
     )
     abstract fun shelved(): Flow<List<ShelvedBook>>
 }
@@ -312,8 +337,9 @@ abstract class LibraryDao : DetailsDao() {
             HiddenFolderEntity::class,
             AuthorEntity::class,
             RereadEntity::class,
+            EditEntity::class,
         ],
-    version = 10,
+    version = 11,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
@@ -334,6 +360,8 @@ abstract class LibraryDao : DetailsDao() {
             AutoMigration(from = 8, to = 9),
             // 10: every author of each book, and series numbers as the books write them.
             AutoMigration(from = 9, to = 10, spec = LibraryDatabase.ReadDetailsAgain::class),
+            // 11: the details the user edited in kendai.
+            AutoMigration(from = 10, to = 11),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -346,6 +374,8 @@ abstract class LibraryDatabase : RoomDatabase() {
     abstract fun groups(): GroupsDao
 
     abstract fun states(): BookStatesDao
+
+    abstract fun edits(): EditsDao
 
     /**
      * Kendai used to know Kindle books only by their files' names: they're forgotten, so the next

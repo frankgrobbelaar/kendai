@@ -51,7 +51,10 @@ class DetailsWritersTest {
         )
 
         val found = BookDetails.read(out, BookFormat.Epub)
-        assertEquals(Details("The Whale", "H. Melville", "Whaling", 3.0, "3"), found.details)
+        assertEquals(
+            Details("The Whale", "H. Melville", "Whaling", 3.0, "3", language = "en"),
+            found.details,
+        )
         assertArrayEquals(jpeg, found.cover)
         val before = entriesOf(epub)
         val after = entriesOf(out)
@@ -87,7 +90,10 @@ class DetailsWritersTest {
         assertFalse(opf.contains("creator"))
         assertFalse(opf.contains("collection"))
         assertFalse(opf.contains("group-position"))
-        assertEquals(Details("Moby-Dick"), BookDetails.read(out, BookFormat.Epub).details)
+        assertEquals(
+            Details("Moby-Dick", language = "en"),
+            BookDetails.read(out, BookFormat.Epub).details,
+        )
     }
 
     @Test
