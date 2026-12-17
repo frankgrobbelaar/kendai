@@ -112,7 +112,7 @@ fun MoveBooksScreen(state: MoveBooksUiState, actions: MoveActions, modifier: Mod
             backDescription = stringResource(R.string.clean_up_close),
         )
         Places(state.places, state.place, unreachable = emptySet(), onPlace = actions.onPlace)
-        Crumbs(state, actions.onOpen)
+        Crumbs(state.crumbs, placeName(state.place), actions.onOpen)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val folders = state.folders
             when {
@@ -132,18 +132,18 @@ fun MoveBooksScreen(state: MoveBooksUiState, actions: MoveActions, modifier: Mod
 }
 
 /**
- * "Device › Books › Classics", from the place down, each step but the last a way back up, as big as
- * a finger.
+ * "Device › Books › Classics", the [crumbs] from the [place] down, each step but the last a way
+ * back up, as big as a finger.
  */
 @Composable
-private fun Crumbs(
-    state: MoveBooksUiState,
+internal fun Crumbs(
+    crumbs: List<Crumb>,
+    place: String,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodySmall
-    val place = placeName(state.place)
     Row(
         modifier
             .fillMaxWidth()
@@ -152,8 +152,8 @@ private fun Crumbs(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        state.crumbs.forEachIndexed { index, crumb ->
-            val last = index == state.crumbs.lastIndex
+        crumbs.forEachIndexed { index, crumb ->
+            val last = index == crumbs.lastIndex
             if (index > 0) Text(text = "›", style = style, color = colors.onSurfaceVariant)
             Text(
                 text = crumb.name.ifEmpty { place },
@@ -261,7 +261,7 @@ private fun Foot(state: MoveBooksUiState, actions: MoveActions, modifier: Modifi
 
 /** A line on its own where the folders would be. */
 @Composable
-private fun Note(text: String, modifier: Modifier = Modifier) {
+internal fun Note(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
@@ -272,7 +272,7 @@ private fun Note(text: String, modifier: Modifier = Modifier) {
 
 /** Why the folder open couldn't be listed, with Try again unless its server's gone. */
 @Composable
-private fun Failure(failure: ListingFailure, place: Place, onRetry: () -> Unit) {
+internal fun Failure(failure: ListingFailure, place: Place, onRetry: () -> Unit) {
     val name = placeName(place)
     val body =
         when (failure) {

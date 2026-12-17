@@ -36,6 +36,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.Segmented
 import io.github.frankgrobbelaar.kendai.ui.kit.dayOf
+import io.github.frankgrobbelaar.kendai.ui.sync.syncFolderLabel
 import io.github.frankgrobbelaar.kendai.updates.Update
 
 @Composable
@@ -44,6 +45,7 @@ fun SettingsRoute(
     onLibraryFolders: () -> Unit,
     onServer: (Server) -> Unit,
     onAddServer: () -> Unit,
+    onSync: () -> Unit,
     onTextRecognition: () -> Unit,
     onLicences: () -> Unit,
     modifier: Modifier = Modifier,
@@ -68,6 +70,7 @@ fun SettingsRoute(
                 onLibraryFolders = onLibraryFolders,
                 onServer = onServer,
                 onAddServer = onAddServer,
+                onSync = onSync,
                 onTextRecognition = onTextRecognition,
                 onCheckUpdates = viewModel::setCheckUpdates,
                 onCheckNow = viewModel::checkNow,
@@ -90,6 +93,7 @@ class SettingsActions(
     val onLibraryFolders: () -> Unit,
     val onServer: (Server) -> Unit,
     val onAddServer: () -> Unit,
+    val onSync: () -> Unit,
     val onTextRecognition: () -> Unit,
     val onCheckUpdates: (Boolean) -> Unit,
     val onCheckNow: () -> Unit,
@@ -100,9 +104,9 @@ class SettingsActions(
 )
 
 /**
- * Settings: how kendai looks, how books are read, the library's folders, its servers, the languages
- * Clean up reads text in, and About, with its version, updates and licences. More sections join as
- * their features land.
+ * Settings: how kendai looks, how books are read, the library's folders, its servers, sync, the
+ * languages Clean up reads text in, and About, with its version, updates and licences. More
+ * sections join as their features land.
  */
 @Composable
 fun SettingsScreen(
@@ -150,6 +154,17 @@ fun SettingsScreen(
         }
         Overline(stringResource(R.string.settings_servers), SECTION)
         Servers(state.servers, onServer = actions.onServer, onAdd = actions.onAddServer)
+        Overline(stringResource(R.string.settings_sync), SECTION)
+        val sync = state.sync
+        LinkSetting(
+            label = sync?.let { syncFolderLabel(it) } ?: stringResource(R.string.settings_sync_off),
+            value =
+                stringResource(
+                    if (sync != null) R.string.settings_sync_on_value
+                    else R.string.settings_sync_off_value
+                ),
+            onClick = actions.onSync,
+        )
         Overline(stringResource(R.string.settings_text_recognition), SECTION)
         LinkSetting(
             label = stringResource(R.string.settings_languages),

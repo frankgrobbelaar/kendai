@@ -392,13 +392,13 @@ private fun Modifier.chosenOutline(color: Color) = drawWithContent {
 }
 
 /**
- * A folder in a list: its tile, its [name] and a [detail] such as how many books it holds, then
- * [trailing], such as a chevron or a tick.
+ * A folder in a list: its tile, its [name] and a [detail] such as how many books it holds, if
+ * there's one to give, then [trailing], such as a chevron or a tick.
  */
 @Composable
 fun FolderRow(
     name: String,
-    detail: String,
+    detail: String?,
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
@@ -478,9 +478,9 @@ private fun ListRow(modifier: Modifier = Modifier, content: @Composable RowScope
     )
 }
 
-/** A row's title and the line under it. */
+/** A row's title and the line under it, if it has one. */
 @Composable
-private fun RowText(title: String, detail: String, modifier: Modifier = Modifier) {
+private fun RowText(title: String, detail: String?, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             text = title,
@@ -489,13 +489,15 @@ private fun RowText(title: String, detail: String, modifier: Modifier = Modifier
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            text = detail,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (detail != null) {
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

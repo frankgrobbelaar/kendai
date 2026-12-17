@@ -87,6 +87,11 @@ object KendaiIcons {
     /** Mark finished: the tick in the actions' own weight. */
     val MarkFinished: ImageVector by lazy { line("mark-finished", "M5 12.5l4.5 4.5L19 7.5") }
 
+    /** A tick in a circle: synced. */
+    val Synced: ImageVector by lazy {
+        line("synced", "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM8.5 12.5l2.5 2.5 4.5-5")
+    }
+
     /** A star: a favourite. */
     val Favourite: ImageVector by lazy {
         line("favourite", "M12 4l2.4 5 5.4.7-4 3.7 1 5.4-4.8-2.6-4.8 2.6 1-5.4-4-3.7 5.4-.7z")

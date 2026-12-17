@@ -1355,8 +1355,8 @@ original only once it's whole.
 
 ## Sync
 
-Sync keeps the user's devices in step through a folder they pick on one of their servers
-(`sync/`).
+Sync keeps the user's devices in step through a folder they pick on one of their servers, in
+Settings › Sync (`sync/`, and `ui/sync/` for its screens).
 
 - **The folder:** kendai keeps its files in a `kendai` folder inside the one picked, made by the
   first sync: one for each book there's something to sync of, and one for the groups, each named
@@ -1411,6 +1411,9 @@ Sync keeps the user's devices in step through a folder they pick on one of their
   pull of the library. Settings › Sync says how the last one went: when it finished, or what went
   wrong, in words (`SyncProblem`): a server that didn't answer, a folder gone, locked or read-only,
   a full server, a login turned away, or files a newer kendai wrote or that couldn't be read.
+- **Choosing the folder** (`SyncFolderViewModel`) lists one server's folders a level at a time,
+  from where kendai starts on it, as Move or copy does, saying when kendai syncs through the folder
+  open already, from another device.
 
 ## Jobs
 

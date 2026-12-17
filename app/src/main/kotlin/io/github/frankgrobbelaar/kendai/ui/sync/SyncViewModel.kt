@@ -1,0 +1,105 @@
+package io.github.frankgrobbelaar.kendai.ui.sync
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.frankgrobbelaar.kendai.KendaiApplication
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
+import io.github.frankgrobbelaar.kendai.files.serverLocation
+import io.github.frankgrobbelaar.kendai.files.serverPathOf
+import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.sync.Sync
+import io.github.frankgrobbelaar.kendai.sync.SyncProblem
+import io.github.frankgrobbelaar.kendai.sync.SyncState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * The folder sync goes through, as the screens name it: on the server called [server], or null if
+ * it's been removed, down the folders in [path] from where kendai starts on it.
+ */
+@Immutable
+data class SyncFolder(
+    val location: String,
+    val server: String?,
+    val path: List<String>,
+) {
+    val serverId: String?
+        get() = serverIdOf(location)
+}
+
+/** The folder at [location], named among the [servers]. */
+internal fun syncFolderOf(location: String, servers: List<Server>): SyncFolder {
+    val server = servers.find { it.id == serverIdOf(location) }
+    val top = server?.let { serverLocation(it.id, it.root) }
+    // A folder outside where kendai starts, as the server's been changed since, is named in full.
+    val within =
+        if (top != null && (location == top || location.startsWith("$top/"))) {
+            location.removePrefix(top)
+        } else {
+            serverPathOf(location)
+        }
+    return SyncFolder(location, server?.name, within.split('/').filter { it.isNotEmpty() })
+}
+
+@Immutable
+data class SyncUiState(
+    /**
+     * The servers sync can go through, in the order they were added, or null while they're read.
+     */
+    val servers: List<Server>? = null,
+    /** The folder sync goes through, or null while sync is off. */
+    val folder: SyncFolder? = null,
+    /** When sync last finished through it, in milliseconds since the epoch, if it has. */
+    val lastSynced: Long? = null,
+    val syncing: Boolean = false,
+    /** What went wrong the last time sync ran, if anything did. */
+    val problem: SyncProblem? = null,
+)
+
+/** Settings › Sync: the folder sync goes through, how it's going, Sync now and Stop syncing. */
+class SyncViewModel(private val sync: Sync, servers: Flow<List<Server>>) : ViewModel() {
+    val state: StateFlow<SyncUiState> =
+        combine(sync.state, servers) { sync: SyncState, all ->
+                SyncUiState(
+                    servers = all,
+                    folder = sync.folder?.let { syncFolderOf(it, all) },
+                    lastSynced = sync.lastSynced,
+                    syncing = sync.syncing,
+                    problem = sync.problem,
+                )
+            }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS),
+                SyncUiState(),
+            )
+
+    fun syncNow() {
+        sync.syncSoon()
+    }
+
+    /** Stops syncing: what's on this device stays, and so does what's in the folder. */
+    fun stop() {
+        viewModelScope.launch { sync.stop() }
+    }
+
+    companion object {
+        /** Kept alive this long after the screen goes, so turning the device doesn't restart it. */
+        private const val STOP_AFTER_MILLIS = 5_000L
+
+        val Factory = viewModelFactory {
+            initializer {
+                val container = (this[APPLICATION_KEY] as KendaiApplication).container
+                SyncViewModel(container.sync, container.servers.all)
+            }
+        }
+    }
+}

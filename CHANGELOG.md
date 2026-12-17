@@ -5,6 +5,24 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Sync: your devices keep places, bookmarks, highlights, groups and more in step, through a folder on
+one of your servers.
+
+- Settings › Sync, after Servers, lists what's kept in step and your servers. Tap one to choose a
+  folder on it, a level at a time, then Sync here; it says when kendai syncs there already from
+  another device. Kendai keeps its notes in a kendai folder inside the one you choose.
+- Kept in step: where you left each book, bookmarks, highlights and notes, groups and the books in
+  them, statuses marked by hand, favourites, hidden books and edited details. An edited cover
+  stays on the device it was chosen on.
+- The newest change wins, one thing at a time, so a bookmark added on the phone and a highlight
+  made on the tablet both end up on both. Something taken away, or reading data cleared, goes
+  everywhere, and changes made with the server out of reach wait for the next sync.
+- Kendai syncs as it starts, when you pull down the library and on Sync now, quietly, without a
+  notification. Settings › Sync says when it last synced, or what went wrong, such as the server
+  not answering or files from a newer kendai, which are left alone.
+- More › Stop syncing stops it: what's on the device stays, and so does what's in the folder.
+- Sync files hold only reading data, never anything about your servers or their logins.
+
 Polish: more smaller fixes from the plan.
 
 - Recognise text reads a scan in the device's language first, of those installed, as Tesseract lays

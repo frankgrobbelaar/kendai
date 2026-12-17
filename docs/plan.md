@@ -24,7 +24,7 @@ lands on `main`:
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | Done: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search in 0.25.0; filters and sorting in 0.26.0 |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | Done: details and editing in 0.27.0; delete, rename, and move or copy in 0.28.0; share, open with, show in folder, clear reading data, and export in 0.29.0 |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
-| 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
+| 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | In progress: syncing through a server folder, with Settings › Sync, built, for the next release |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
 | 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0; converting comics and guides in 0.21.0 |
 | 15 | Polish | Accessibility, performance, and the small things | In progress: smaller fixes in 0.29.1 and 0.29.2 |
@@ -98,7 +98,7 @@ Organise, once the server fixes have gone back to tansu. The order from there:
 6. **Clean up**, the rest of iteration 14, in the slices below.
 7. **Organise**, iteration 9, with Continue reading on Home, in the slices below.
 8. **Manage books**, iteration 10, in the slices below.
-9. **Sync**, iteration 12.
+9. **Sync**, iteration 12, in the slices below.
 10. **Tablets and e-ink**, iteration 13.
 11. **Polish**, iteration 15.
 
@@ -249,8 +249,37 @@ Manage books comes in slices, each released on its own:
    books' highlights as plain text, a part for each, saved where the user chooses or shared, naming
    the books left out with none. See [architecture.md](architecture.md#the-library).
 
+Sync comes in slices, each released on its own:
+
+1. **Syncing through a server folder.** Built, for the next release: Settings › Sync, after
+   Servers, as on its board, lists what's kept in step and the servers; a server opens its folders
+   a level at a time, as Move or copy does, from where kendai starts on it, saying when kendai syncs
+   through the folder open already, and Sync here syncs through it from then on. Then it shows the
+   folder, to change, when it last synced or what went wrong, in words, and Sync now; More has
+   Stop syncing, which leaves what's on the device and in the folder. It syncs as kendai starts, on
+   pulling down the library and on Sync now, quietly, not as a job: places, bookmarks, highlights
+   and notes, groups and the books in them, statuses, favourites, hidden books and edited details
+   but the cover, each change with when and on which device, the newest winning thing by thing,
+   with what's taken away and Clear reading data remembered so they reach every device; changes
+   made offline wait for the next sync. A file for each book and one for the groups, in a kendai
+   folder there, named by what they hold, so a sync with nothing changed only lists the folder,
+   and two devices syncing at once lose nothing. Room's version 12, migrated to from 0.29.0's. See
+   [architecture.md](architecture.md#sync).
+2. **As you read.** Syncing as a book opens and closes and a while after its place changes; a
+   place another device got further to offered as the book opens, "Your tablet got to page 214",
+   as on its board, nothing moving until it's chosen; each device's name, and how many sync, in
+   Settings › Sync, as on its board.
+
 ## Left for later
 
+- **Sync's leftovers:** what's been taken away, and when reading data was cleared, is remembered
+  for good, on each device and in the sync files; tidying away the old once every device has it
+  can come if they grow. Edited details sync as one, the newest edit of a book winning whole rather
+  than field by field, and an edited cover stays on its device. A sync that fails waits for the
+  next one to be asked for, as kendai starts, on a pull or Sync now, rather than trying again by
+  itself. Add a server, from Sync with no servers, goes on to choosing the server's library
+  folders, as it does from Settings, rather than back to Sync; and the sync folder's chooser
+  doesn't make folders, as a kendai folder is made inside the one chosen.
 - **A find already on the screen** in a guide still offers Back, to the line you're on, though
   the guide didn't move. Polish.
 - **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,

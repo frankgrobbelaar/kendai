@@ -275,6 +275,40 @@ class KendaiAppTest {
 
     @Test
     @Config(qualifiers = "w360dp-h780dp")
+    fun `Settings › Sync goes through a folder chosen on a server, until it's stopped`() {
+        val app = RuntimeEnvironment.getApplication() as TestKendaiApplication
+        val nas = Server(id = "nas", name = "NAS", kind = Server.Kind.Smb, host = "nas", port = 445)
+        runBlocking { app.container.servers.save(nas.copy(share = "Media"), Secret()) }
+        app.serverFiles.folder("/Media/Books")
+        compose.setContent { KendaiTheme { KendaiApp() } }
+        place("Settings").performClick()
+
+        compose.onNodeWithText("Sync with your other devices").performScrollTo().performClick()
+        compose.waitForText("SMB server")
+        compose.onNodeWithText("NAS").performClick()
+        compose.waitForText("Media")
+        compose.onNodeWithText("Media").performClick()
+        compose.waitForText("Books")
+        compose.onNodeWithText("Books").performClick()
+        compose.waitForText("No folders here")
+        compose.onNodeWithText("Sync here").performClick()
+
+        compose.waitForText("Last synced just now")
+        compose.onNodeWithContentDescription("Folder: NAS › Media › Books. Change").assertExists()
+        assertTrue(
+            "/Media/Books/kendai" in
+                runBlocking { app.serverFiles.list("/Media/Books") }.map { it.path }
+        )
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Stop syncing").performClick()
+        compose.waitForText("Choose the server to sync through, then a folder on it.")
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Sync with your other devices").performScrollTo().assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
     fun `Settings opens the languages for reading text, with none downloaded until asked`() {
         compose.setContent { KendaiTheme { KendaiApp() } }
         place("Settings").performClick()

@@ -75,6 +75,9 @@ import io.github.frankgrobbelaar.kendai.ui.settings.LicencesScreen
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.SettingsRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.TextRecognitionRoute
+import io.github.frankgrobbelaar.kendai.ui.sync.ChooseSyncFolder
+import io.github.frankgrobbelaar.kendai.ui.sync.SyncFolderRoute
+import io.github.frankgrobbelaar.kendai.ui.sync.SyncRoute
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.updates.newVersion
 import kotlinx.serialization.Serializable
@@ -96,6 +99,9 @@ import kotlinx.serialization.Serializable
 
 /** Settings › Licences: the open-source work kendai is built with. */
 @Serializable data object Licences : NavKey
+
+/** Settings › Sync: the folder sync goes through, and how it's going. */
+@Serializable data object SyncPage : NavKey
 
 /** Settings › Add a server: SMB or SFTP. */
 @Serializable data object AddServerPage : NavKey
@@ -396,11 +402,13 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
                     history.open(ServerFormPage(it.kind, it.id), from = SettingsHome)
                 },
                 onAddServer = { history.open(AddServerPage, from = SettingsHome) },
+                onSync = { history.open(SyncPage, from = SettingsHome) },
                 onTextRecognition = { history.open(TextRecognitionPage, from = SettingsHome) },
                 onLicences = { history.open(Licences, from = SettingsHome) },
             )
         }
         serverScreens(keyIn, history, crossings)
+        syncScreens(keyIn, history)
         entry<ReadingDefaultsPage>(keyIn) {
             ReadingDefaultsRoute(onBack = { history.leave(ReadingDefaultsPage) })
         }
@@ -471,6 +479,25 @@ private fun screenFor(book: BookItem, action: OneBookAction): NavKey =
             CleanUpBook(book.fingerprint, book.path, book.title, action == OneBookAction.FixDetails)
         OneBookAction.ConvertGuide -> ConvertGuide(book.fingerprint, book.path, book.title)
     }
+
+/** Sync, and choosing the folder it goes through, opened over Settings in [history]. */
+private fun EntryProviderScope<NavKey>.syncScreens(
+    keyIn: (NavKey) -> Any,
+    history: NavBackStack<NavKey>,
+) {
+    entry<SyncPage>(keyIn) {
+        SyncRoute(
+            onBack = { history.leave(SyncPage) },
+            onChoose = { serverId, folder ->
+                history.open(ChooseSyncFolder(serverId, folder), from = SyncPage)
+            },
+            onAddServer = { history.open(AddServerPage, from = SyncPage) },
+        )
+    }
+    entry<ChooseSyncFolder>(keyIn) { key ->
+        SyncFolderRoute(key = key, onClose = { history.leave(key) })
+    }
+}
 
 /** Adding a server, editing one and choosing its folders, opened over Settings in [history]. */
 private fun EntryProviderScope<NavKey>.serverScreens(

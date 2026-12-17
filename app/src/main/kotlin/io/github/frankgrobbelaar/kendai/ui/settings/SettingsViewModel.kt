@@ -15,6 +15,8 @@ import io.github.frankgrobbelaar.kendai.Theme
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.recognition.installedOf
 import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.ui.sync.SyncFolder
+import io.github.frankgrobbelaar.kendai.ui.sync.syncFolderOf
 import io.github.frankgrobbelaar.kendai.updates.Update
 import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -44,6 +47,8 @@ data class SettingsUiState(
     val hidden: HiddenCount = HiddenCount(),
     /** The servers added, in the order they were added. */
     val servers: List<Server> = emptyList(),
+    /** The folder sync goes through, or null while sync is off. */
+    val sync: SyncFolder? = null,
     /** The languages Clean up reads text in that are installed, by name, in the order offered. */
     val languages: List<String> = emptyList(),
     val update: Update = Update.Unknown,
@@ -64,6 +69,8 @@ class SettingsViewModel(
     dynamicColorAvailable: Boolean,
     version: String,
     hidden: Flow<HiddenCount> = flowOf(HiddenCount()),
+    /** The folder sync goes through, as a location, or null while sync is off. */
+    syncFolder: Flow<String?> = flowOf(null),
 ) : ViewModel() {
     private val install = MutableStateFlow<File?>(null)
 
@@ -81,11 +88,14 @@ class SettingsViewModel(
 
     private val library = combine(folders, hidden, ::Pair)
 
+    private val reached =
+        combine(servers, syncFolder) { all, folder -> all to folder?.let { syncFolderOf(it, all) } }
+
     val state: StateFlow<SettingsUiState> =
-        combine(settings.choices, library, servers, languages, offer) {
+        combine(settings.choices, library, reached, languages, offer) {
                 choices,
                 (folders, hidden),
-                servers,
+                (servers, sync),
                 languages,
                 (update, install) ->
                 fixed.copy(
@@ -94,6 +104,7 @@ class SettingsViewModel(
                     folders = folders.size,
                     hidden = hidden,
                     servers = servers,
+                    sync = sync,
                     languages = languages,
                     update = update,
                     install = install,
@@ -166,6 +177,7 @@ class SettingsViewModel(
                             folders ->
                             HiddenCount(books.size, folders.size)
                         },
+                    syncFolder = container.sync.state.map { it.folder }.distinctUntilChanged(),
                 )
             }
         }
