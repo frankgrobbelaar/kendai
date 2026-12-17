@@ -1320,7 +1320,9 @@ moving and copying books' files run as jobs.
   hidden file a book uses is written down before it's used (`Job.writing`), so a job stopped
   midway, by kendai closing or being killed, undoes it as kendai starts again, as its next run
   starts, or as it's cancelled: a part copy is deleted, and a file half renamed gets its name back.
-  Each book done is written down at once. Delete, rename and move wait while the reader has the
+  One a failure leaves, as a rename that can go neither on nor back, is undone before the next
+  book, or else the job stops there, to undo it on Try again. A file already in the folder it's
+  moved or copied into stays as it is. Each book done is written down at once. Delete, rename and move wait while the reader has the
   book open, saying so; a copy doesn't. A book whose file can't be changed is passed over, saying
   why (gone, not allowed, read-only, no room, or anything else); a server out of reach or turning
   kendai away stops the job, and Try again carries on with what's left. A file change can be

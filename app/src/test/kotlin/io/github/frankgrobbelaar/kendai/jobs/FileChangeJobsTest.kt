@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -22,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -211,6 +213,57 @@ class FileChangeJobsTest {
                 ),
                 told,
             )
+        }
+
+    @Test
+    fun `a book moved or copied into the folder it's in stays as it is`() = runTest {
+        val kokoro = onDevice("Kokoro.epub")
+        val jobs = jobs()
+
+        val copy = jobs.changeFiles(listOf(kokoro), FileChange.Move(books, copies = true))
+        val move = jobs.changeFiles(listOf(kokoro), FileChange.Move(books))
+        advanceUntilIdle()
+
+        assertEquals(Job.Status.Saved, jobs.job(copy).status)
+        assertEquals(Job.Status.Saved, jobs.job(move).status)
+        assertEquals(listOf("Kokoro.epub"), File(books).list()?.toList())
+    }
+
+    @Test
+    fun `a book a failure leaves under its hidden name stops the job, for Try again to put back`() =
+        runTest {
+            nas.caseSensitive = false
+            val omoo = onNas("omoo.epub")
+            var refusing = true
+            nasFiles =
+                object : FileSystem by nas {
+                    override suspend fun rename(from: String, to: String): Boolean {
+                        // The book reaches its hidden name, then can go neither on nor back.
+                        if (refusing && ".kendai-" in from) {
+                            throw FileSystemException.AccessDenied(to)
+                        }
+                        return nas.rename(from, to)
+                    }
+                }
+            val jobs = jobs()
+            val names = mapOf(omoo.path to "Omoo.epub")
+
+            val id = jobs.changeFiles(listOf(omoo), FileChange.Rename(names), "NAS")
+            advanceUntilIdle()
+
+            val stopped = jobs.job(id)
+            assertEquals(Job.Status.Stopped, stopped.status)
+            assertEquals(mapOf(omoo.path to ChangeFailure.Locked), stopped.unchanged)
+            assertNotNull(stopped.writing)
+            assertNull(nas.bytesOf("/Books/omoo.epub"))
+
+            refusing = false
+            jobs.retry(id)
+            advanceUntilIdle()
+
+            assertEquals(Job.Status.Saved, jobs.job(id).status)
+            assertNotNull(nas.bytesOf("/Books/Omoo.epub"))
+            assertNoParts()
         }
 
     @Test

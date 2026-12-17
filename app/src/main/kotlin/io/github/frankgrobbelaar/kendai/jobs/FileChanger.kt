@@ -84,7 +84,8 @@ class FileChanger(
         part: String,
         copied: (Float) -> Unit,
     ): Entry {
-        if (!copies && parentOf(path) == into) return found(path)
+        // Where it's going already: a copy beside it would only be in the way.
+        if (parentOf(path) == into) return found(path)
         val name = nameOf(path)
         val taken = namesIn(into)
         if (!copies)

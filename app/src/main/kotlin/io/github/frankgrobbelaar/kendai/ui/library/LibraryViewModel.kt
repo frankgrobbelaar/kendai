@@ -995,14 +995,19 @@ class LibraryViewModel(
      * Gives the files of the books chosen the [names] asked for, by their paths, in a job, and
      * stops choosing.
      */
-    fun rename(names: Map<String, String>) = changeChosen(FileChange.Rename(names))
+    fun rename(names: Map<String, String>) =
+        changeChosen(FileChange.Rename(names)) { it.path in names }
 
-    /** Changes the files of the books chosen as [change] says, in a job, and stops choosing. */
-    private fun changeChosen(change: FileChange) {
+    /**
+     * Changes the files of the books chosen, or [only] some of them, as [change] says, in a job,
+     * and stops choosing.
+     */
+    private fun changeChosen(change: FileChange, only: (BookItem) -> Boolean = { true }) {
         val state = state.value
         val books =
             state.chosen
                 .distinctBy { it.path }
+                .filter(only)
                 .map { JobBook(it.path, it.title, it.fingerprint, it.size) }
         if (books.isEmpty()) return
         val servers = serversNamed(books.map { it.path }, state.places)

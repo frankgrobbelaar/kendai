@@ -33,8 +33,9 @@ internal class ChangeJobs(
      * Changes what's [left] of a job's books' files as [change] says, book by book, writing down
      * each one done, once what the job was in the middle of when it last stopped is undone. A book
      * whose file can't be changed is passed over, saying why; a server out of reach, or turning
-     * kendai away, stops the job, for Try again to carry on from. A book the reader has open is
-     * waited for, unless it's only copied.
+     * kendai away, stops the job, for Try again to carry on from, as does a hidden file a failure
+     * left that can't be undone now. A book the reader has open is waited for, unless it's only
+     * copied.
      */
     suspend fun run(start: Job, change: FileChange): Job {
         undo(start)
@@ -62,7 +63,12 @@ internal class ChangeJobs(
             }
             if (why != null) {
                 job = job.copy(unchanged = job.unchanged + (book.path to why))
-                if (why.stopsAll) {
+                // Most failures clear their hidden file on the way out; one that's left is undone
+                // now, before the next book's takes its place, or kept for the job's next run.
+                if (!why.stopsAll && job.writing != null && undo(job)) {
+                    job = job.copy(writing = null)
+                }
+                if (why.stopsAll || job.writing != null) {
                     return job.copy(
                         status = Job.Status.Stopped,
                         finishedAt = clock(),
@@ -145,16 +151,19 @@ internal class ChangeJobs(
 
     /**
      * Undoes what [job] was in the middle of, if it was: a file part-renamed gets its name back,
-     * and a part copy is deleted. A server out of reach leaves it for the job's next run.
+     * and a part copy is deleted. Whether nothing's left to undo: a server out of reach leaves it
+     * for the job's next run.
      */
-    suspend fun undo(job: Job) = undoing.withLock {
-        val writing = (current(job.id) ?: job).writing ?: return@withLock
+    suspend fun undo(job: Job): Boolean = undoing.withLock {
+        val writing = (current(job.id) ?: job).writing ?: return@withLock true
         try {
             if (job.change is FileChange.Rename) changer.restore(writing.part, writing.book)
             else changer.delete(writing.part)
             change(job.id) { it.copy(writing = null) }
+            true
         } catch (_: FileSystemException) {
             // Out of reach, or its storage said no: tried again as the job next runs.
+            false
         }
     }
 
