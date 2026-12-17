@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.core.graphics.scale
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.bookXmlParser
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.io.StringReader
@@ -102,12 +103,25 @@ internal fun isComicInfo(path: String): Boolean = path.equals(COMIC_INFO, ignore
  * ComicInfo.xml's fields, by name: the text of each element in it, such as Title or Manga. A broken
  * one gives the fields before the break.
  */
-internal fun comicInfoOf(xml: String): Map<String, String> {
+internal fun comicInfoOf(xml: String): Map<String, String> = comicInfoOf {
+    setInput(StringReader(xml))
+}
+
+/**
+ * ComicInfo.xml's fields, as [comicInfoOf] its text gives them, from its [bytes]: decoded as its
+ * byte order mark or declaration says, as one in ISO 8859-1 can be, or else as UTF-8.
+ */
+internal fun comicInfoOf(bytes: ByteArray): Map<String, String> = comicInfoOf {
+    setInput(ByteArrayInputStream(bytes), null)
+}
+
+/** ComicInfo.xml's fields, read by a parser given its [input]. */
+private fun comicInfoOf(input: XmlPullParser.() -> Unit): Map<String, String> {
     val fields = mutableMapOf<String, String>()
     var field: String? = null
     val text = StringBuilder()
     try {
-        val parser = bookXmlParser().apply { setInput(StringReader(xml)) }
+        val parser = bookXmlParser().apply(input)
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             // Fields are the root's children; some, like Pages, hold elements of their own.
             if (parser.depth != FIELD_DEPTH) continue

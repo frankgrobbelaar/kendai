@@ -3,6 +3,8 @@ package io.github.frankgrobbelaar.kendai.library
 import io.github.frankgrobbelaar.kendai.books.pdfTitleOf
 import io.github.frankgrobbelaar.kendai.files.FileSource
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -264,6 +266,29 @@ class BookDetailsTest {
             found.details,
         )
         assertArrayEquals(Samples.PNG, found.cover)
+    }
+
+    @Test
+    fun `a comic's ComicInfo is read in the encoding it says it's in, or else in UTF-8`() {
+        val declared =
+            listOf(
+                Charsets.ISO_8859_1 to """<?xml version="1.0" encoding="ISO-8859-1"?>""",
+                Charsets.UTF_16 to """<?xml version="1.0" encoding="UTF-16"?>""",
+                Charsets.UTF_8 to """<?xml version="1.0"?>""",
+            )
+        for ((charset, declaration) in declared) {
+            val info = "$declaration<ComicInfo><Title>Rêverie</Title></ComicInfo>"
+            val comic = file("${charset.name()}.cbz")
+            ZipOutputStream(comic.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("ComicInfo.xml"))
+                zip.write(info.toByteArray(charset))
+                zip.closeEntry()
+            }
+
+            val details = BookDetails.read(comic, BookFormat.Cbz).details
+
+            assertEquals(charset.name(), "Rêverie", details.title)
+        }
     }
 
     @Test
