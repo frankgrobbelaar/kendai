@@ -270,24 +270,31 @@ class BookDetailsTest {
 
     @Test
     fun `a comic's ComicInfo is read in the encoding it says it's in, or else in UTF-8`() {
-        val declared =
-            listOf(
-                Charsets.ISO_8859_1 to """<?xml version="1.0" encoding="ISO-8859-1"?>""",
-                Charsets.UTF_16 to """<?xml version="1.0" encoding="UTF-16"?>""",
-                Charsets.UTF_8 to """<?xml version="1.0"?>""",
+        val info = "<ComicInfo><Title>Rêverie</Title></ComicInfo>"
+        val written =
+            mapOf(
+                "latin1" to
+                    """<?xml version="1.0" encoding="ISO-8859-1"?>$info"""
+                        .toByteArray(Charsets.ISO_8859_1),
+                "utf16" to
+                    """<?xml version="1.0" encoding="UTF-16"?>$info""".toByteArray(Charsets.UTF_16),
+                "undeclared" to """<?xml version="1.0"?>$info""".toByteArray(),
+                // An encoding Android doesn't know, and UTF-8 that says it's UTF-16, are read as
+                // UTF-8, as most are.
+                "unknown" to """<?xml version="1.0" encoding="ANSI"?>$info""".toByteArray(),
+                "mislabelled" to """<?xml version="1.0" encoding="utf-16"?>$info""".toByteArray(),
             )
-        for ((charset, declaration) in declared) {
-            val info = "$declaration<ComicInfo><Title>Rêverie</Title></ComicInfo>"
-            val comic = file("${charset.name()}.cbz")
+        for ((name, bytes) in written) {
+            val comic = file("$name.cbz")
             ZipOutputStream(comic.outputStream()).use { zip ->
                 zip.putNextEntry(ZipEntry("ComicInfo.xml"))
-                zip.write(info.toByteArray(charset))
+                zip.write(bytes)
                 zip.closeEntry()
             }
 
             val details = BookDetails.read(comic, BookFormat.Cbz).details
 
-            assertEquals(charset.name(), "Rêverie", details.title)
+            assertEquals(name, "Rêverie", details.title)
         }
     }
 

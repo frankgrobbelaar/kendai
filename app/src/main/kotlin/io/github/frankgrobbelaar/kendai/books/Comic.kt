@@ -109,10 +109,13 @@ internal fun comicInfoOf(xml: String): Map<String, String> = comicInfoOf {
 
 /**
  * ComicInfo.xml's fields, as [comicInfoOf] its text gives them, from its [bytes]: decoded as its
- * byte order mark or declaration says, as one in ISO 8859-1 can be, or else as UTF-8.
+ * byte order mark or declaration says, as one in ISO 8859-1 can be, or else as UTF-8. One that
+ * can't be read so, in an encoding Android doesn't know or one it isn't written in, is read as
+ * UTF-8, as most are.
  */
-internal fun comicInfoOf(bytes: ByteArray): Map<String, String> = comicInfoOf {
-    setInput(ByteArrayInputStream(bytes), null)
+internal fun comicInfoOf(bytes: ByteArray): Map<String, String> {
+    val declared = comicInfoOf { setInput(ByteArrayInputStream(bytes), null) }
+    return declared.ifEmpty { comicInfoOf(bytes.toString(Charsets.UTF_8)) }
 }
 
 /** ComicInfo.xml's fields, read by a parser given its [input]. */

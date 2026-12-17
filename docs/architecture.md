@@ -837,7 +837,8 @@ second `FetchedBooks`), until the user frees its room.
   one waiter looks at their servers again once it's closed, however many looks they waited
   through.
 - **Details and covers** are read once per fingerprint: the EPUB package, FB2's description and
-  binary cover, a comic's `ComicInfo.xml`, in the encoding it declares, or else UTF-8, and first
+  binary cover, a comic's `ComicInfo.xml`, in the encoding it declares, or else UTF-8, as one is
+  read whose encoding Android doesn't know or that isn't written in the one it says, and first
   page in page order (in one pass through a RAR, 7z or tar), or in a ZIP the page its
   `ComicInfo.xml` marks as the front cover, a PDF's title and
   author and its first page, drawn by PDFium, a Markdown document's front matter title or first
