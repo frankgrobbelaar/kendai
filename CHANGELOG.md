@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.29.2 - 2026-12-18
+
 Polish: more smaller fixes from the plan.
 
 - Clear reading data waits for a guide open in the reader to save its last place, as it does for
