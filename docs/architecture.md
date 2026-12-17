@@ -786,7 +786,9 @@ second `FetchedBooks`), until the user frees its room.
   out of reach) and once a new server's folders are chosen;
   the look when kendai opens walks only the device, and leaves every server's books as they were. A
   server that can't be reached keeps its books, and so does one that stops answering part-way, when
-  a book won't open or the connection's lost reading one (`ConnectionLost`, which a server's file
+  a book won't open or the connection's lost reading one twice: the first time, the book is read
+  again from its start, on a new connection, as a read that fails keeps nothing of it
+  (`Library.read`; `ConnectionLost`, which a server's file
   throws only for the connection dropping, being reset or timing out, as `smbIo` and `sftpIo` sort
   them; once it's lost, `ReadAhead` asks nothing more of the server, each later read failing the
   same way, and it notes one lost as the file closes too): its other folders and books aren't tried

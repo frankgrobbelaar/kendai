@@ -531,6 +531,21 @@ class Library(
             look.waitingForPdfs += server
             return
         }
+        // A connection lost as it's read is made again, to read it from the start, once: a read
+        // that fails keeps nothing of it. Lost again, the server's other books wait for next time.
+        val lost = readOnce(entry, server, look, reading) && readOnce(entry, server, look, reading)
+        if (server != null && lost) look.outOfReach[server] = FetchFailure.OutOfReach
+    }
+
+    /**
+     * Reads [entry] on its [server], if it's on one, as [read] does: whether the connection's lost.
+     */
+    private suspend fun readOnce(
+        entry: Entry,
+        server: String?,
+        look: Look,
+        reading: suspend (Source) -> Unit,
+    ): Boolean {
         var ahead: ReadAhead? = null
         try {
             val opened = files.open(entry.path)
@@ -538,15 +553,13 @@ class Library(
             source.use { reading(it) }
         } catch (_: IOException) {
             // Gone or locked since it was listed, a read that failed, or the connection lost. It's
-            // read again next time, and until then it keeps what was known of it; a lost connection
-            // keeps the server's other books for then too.
-            if (server != null && ahead?.dropped != null) {
-                look.outOfReach[server] = FetchFailure.OutOfReach
-            }
+            // read again next time, and until then it keeps what was known of it.
+            return ahead?.dropped != null
         } catch (e: FileSystemException) {
             // Couldn't be opened: the same.
             if (server != null && e.meansOutOfReach) look.outOfReach[server] = failureOf(e)
         }
+        return false
     }
 
     /**

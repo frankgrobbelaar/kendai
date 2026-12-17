@@ -234,12 +234,15 @@ class ServerLibraryTest {
             }
             val before = setOf("One", "Two", "Three", "Four")
 
-            // Gone between listing a folder and opening its first book, then while reading it.
-            for (drop in listOf({ nas.opens = false }, { nas.answers = false })) {
+            // Gone between listing a folder and opening its first book, then while reading it, and
+            // again on a new connection.
+            for ((drop, asked) in
+                listOf({ nas.opens = false } to 1, { nas.answers = false } to 2)) {
                 drop()
                 nas.asked.clear()
                 library.lookSoon(setOf("nas")).await()
-                assertEquals(1, nas.asked.size)
+                assertEquals(asked, nas.asked.size)
+                assertEquals(1, nas.asked.distinct().size)
                 assertEquals(before, library.titles())
                 nas.opens = true
                 nas.answers = true
@@ -247,6 +250,23 @@ class ServerLibraryTest {
 
             library.lookSoon(setOf("nas")).await()
             assertEquals(before.map { "$it, again" }.toSet(), library.titles())
+        }
+
+    @Test
+    fun `a connection lost once while a book's read is made again, to read it and the rest`() =
+        runTest {
+            val books = listOf("One", "Two", "Three")
+            books.forEach { book("/Books/$it.epub", title = it) }
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            // Part-way through the first book read.
+            nas.drops += 100L
+
+            library.lookSoon(setOf("nas")).await()
+
+            assertEquals(books.toSet(), library.titles())
+            assertEquals(emptyMap<String, FetchFailure>(), library.looks.value.outOfReach)
+            assertEquals(4, nas.asked.size)
         }
 
     @Test
