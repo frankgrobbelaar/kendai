@@ -142,6 +142,21 @@ class SearchTest {
     }
 
     @Test
+    fun `letters Unicode writes whole are found as they're typed without them, either way round`() {
+        val books =
+            listOf(book("Smørrebrød"), book("Łódź"), book("Đorđe"), book("Straße"), book("Cœur"))
+
+        assertEquals(listOf("Smørrebrød"), find("smorrebrod", books))
+        assertEquals(listOf("Łódź"), find("LODZ", books))
+        assertEquals(listOf("Đorđe"), find("dorde", books))
+        assertEquals(listOf("Straße"), find("strasse", books))
+        assertEquals(listOf("Straße"), find("STRASSE", books))
+        assertEquals(listOf("Cœur"), find("coeur", books))
+        assertEquals(listOf("Smørrebrød"), find("smørrebrød", books))
+        assertEquals(listOf("Straße"), find("straße", books))
+    }
+
+    @Test
     fun `kana keep their marks, which aren't accents`() {
         val books = listOf(book("ガイド"), book("カイト"))
 

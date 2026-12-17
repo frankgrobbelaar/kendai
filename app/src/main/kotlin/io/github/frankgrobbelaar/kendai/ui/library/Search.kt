@@ -199,16 +199,39 @@ internal class SearchIndex(
 
 /**
  * What [text] is searched as: its letters as plain as Unicode writes them, "№" as "No", in small
- * letters, a final "ς" as "σ", without accents or apostrophes, other punctuation as spaces, and its
- * spaces tidied. So "Sōseki" is found by "soseki", "ÉMILE" by "émile", "Ender’s" by "ender's" and
+ * letters, those it writes whole spelled out ([SPELLED_OUT]), a final "ς" as "σ", without accents
+ * or apostrophes, other punctuation as spaces, and its spaces tidied. So "Sōseki" is found by
+ * "soseki", "ÉMILE" by "émile", "Łódź" by "lodz", "Straße" by "strasse", "Ender’s" by "ender's" and
  * "Doyle, Arthur" by "doyle arthur". Kana keep their marks, which make other sounds rather than
  * accents.
  */
 internal fun searchKeyOf(text: String): String {
     val plain = Normalizer.normalize(text, Normalizer.Form.NFKD).lowercase(Locale.ROOT)
-    val bare = APOSTROPHES.replace(ACCENTS.replace(plain.replace('ς', 'σ'), ""), "")
+    val spelled = buildString(plain.length) { for (c in plain) append(SPELLED_OUT[c] ?: c) }
+    val bare = APOSTROPHES.replace(ACCENTS.replace(spelled, ""), "")
     return tidy(PUNCTUATION.replace(bare, " "))
 }
+
+/**
+ * Small letters Unicode writes whole, not as a letter and an accent, spelled as they're typed on a
+ * keyboard without them, and a final "ς" as "σ": a letter with a stroke as the letter, "ß" as "ss",
+ * and "æ", "œ" and "þ" as two letters.
+ */
+private val SPELLED_OUT =
+    mapOf(
+        'ø' to "o",
+        'ł' to "l",
+        'đ' to "d",
+        'ð' to "d",
+        'ħ' to "h",
+        'ŧ' to "t",
+        'ı' to "i",
+        'ß' to "ss",
+        'æ' to "ae",
+        'œ' to "oe",
+        'þ' to "th",
+        'ς' to "σ",
+    )
 
 /** The marks Unicode writes accents with, once they're apart from their letters. */
 private val ACCENTS = Regex("[\\u0300-\\u036f]")
