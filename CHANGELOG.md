@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.26.0 - 2026-12-17
+
 Organise: filters, sorting, and covers or a list.
 
 - Every list of books has a Sort and view of its own: a folder, a group, an author's, a series' or

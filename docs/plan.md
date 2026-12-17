@@ -21,7 +21,7 @@ lands on `main`:
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | Done: FB2, in 0.2.0; the text-guide reader, in 0.10.0; Markdown and HTML, in 0.11.0 |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | Done: adding, editing and removing SMB and SFTP servers in Settings, their books and folders in the library, and opening their books, in 0.15.0; then keeping books offline, and a server out of reach saying why, in 0.16.0 |
-| 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | In progress: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search in 0.25.0; filters and sorting built, for the next release |
+| 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | Done: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search in 0.25.0; filters and sorting in 0.26.0 |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
@@ -194,12 +194,12 @@ Organise comes in slices, each released on its own:
    found and what's chosen outlive a turn of the screen or kendai being closed behind its back. See
    [architecture.md](architecture.md#the-library).
 5. **Filters and sorting,** with covers or a list wherever books are listed.
-   Built, for the next release: every list of books, a folder, a group's, an author's, a series' or
-   a kind's page, See all's pages and the search, keeps its own Sort and view in settings, as on the
-   design's board: by title, author, last read, date added or progress, a series' pages in its
-   reading order too, which they start in; as covers or a list; and with its finished books shown or
-   hidden, Select all choosing only what's listed. The search has filters for kind, status, place
-   and format, and the favourites, which combine, say how many match and outlive kendai being closed
+   Done in 0.26.0: every list of books, a folder, a group's, an author's, a series' or a kind's
+   page, See all's pages and the search, keeps its own Sort and view in settings, as on the design's
+   board: by title, author, last read, date added or progress, a series' pages in its reading order
+   too, which they start in; as covers or a list; and with its finished books shown or hidden,
+   Select all choosing only what's listed. The search has filters for kind, status, place and
+   format, and the favourites, which combine, say how many match and outlive kendai being closed
    behind its back; with no words typed, they list every book that passes, so a filter and Select
    all make a bulk action. See [architecture.md](architecture.md#the-library).
 
