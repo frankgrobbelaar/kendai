@@ -162,52 +162,10 @@ class Highlighting(
     fun remove(id: String) = change { marks.removeHighlight(id) }
 
     /**
-     * Writes the book's highlights, as text, to the file the reader chose, at [to]: one just made
-     * for them, so it's opened with "w", which every app's files allow, as "wt" isn't. False if
-     * they couldn't be written, and then the file is taken away, so nothing half-written is left;
-     * as it is if the save is given up before they're written, as when the reader leaves. Once
-     * they're being written, they're written.
+     * Writes the book's highlights, as text, to the file the reader chose, at [to], as [saveText]
+     * writes: false if they couldn't be.
      */
-    suspend fun save(to: Uri): Boolean {
-        var written = false
-        try {
-            val text = text()
-            withContext(NonCancellable + io) { written = write(text, to) }
-        } finally {
-            if (!written) withContext(NonCancellable + io) { takeAway(to) }
-        }
-        return written
-    }
-
-    /**
-     * Writes [text] to the file at [to]; false if it can't be. Its app is another, which can fail
-     * with any of the exceptions Android hands back from one, not only an [IOException]: as
-     * [IllegalStateException], [IllegalArgumentException] or [SecurityException].
-     */
-    private fun write(text: String, to: Uri): Boolean =
-        try {
-            val file = documents.openOutputStream(to, "w")
-            file?.use { it.write(text.toByteArray()) }
-            file != null
-        } catch (_: IOException) {
-            false
-        } catch (_: RuntimeException) {
-            false
-        }
-
-    /**
-     * Takes away the file at [to], if its app will. If it won't, there's nothing more to be done:
-     * the reader is told the highlights weren't saved either way.
-     */
-    private fun takeAway(to: Uri) {
-        try {
-            DocumentsContract.deleteDocument(documents, to)
-        } catch (_: FileNotFoundException) {
-            // Gone already, or it can't be found to take away.
-        } catch (_: RuntimeException) {
-            // Its app won't take it away, or can't, saying so as another app can, as for write.
-        }
-    }
+    suspend fun save(to: Uri): Boolean = saveText(documents, to, io, text)
 
     /** Makes [change] after those asked for before it. */
     private fun change(change: suspend () -> Unit) {
@@ -562,6 +520,59 @@ internal fun exportText(resources: Resources, title: String, highlights: List<Hi
     }
 
 /**
+ * Writes the text [text] makes to the file the user chose, at [to], through [documents]: one just
+ * made for it, so it's opened with "w", which every app's files allow, as "wt" isn't. False if it
+ * couldn't be written, and then the file is taken away, so nothing half-written is left; as it is
+ * if the save is given up before it's written, as when the screen is left. Once it's being written,
+ * it's written.
+ */
+internal suspend fun saveText(
+    documents: ContentResolver,
+    to: Uri,
+    io: CoroutineDispatcher = Dispatchers.IO,
+    text: suspend () -> String,
+): Boolean {
+    var written = false
+    try {
+        val made = text()
+        withContext(NonCancellable + io) { written = write(documents, made, to) }
+    } finally {
+        if (!written) withContext(NonCancellable + io) { takeAway(documents, to) }
+    }
+    return written
+}
+
+/**
+ * Writes [text] to the file at [to]; false if it can't be. Its app is another, which can fail with
+ * any of the exceptions Android hands back from one, not only an [IOException]: as
+ * [IllegalStateException], [IllegalArgumentException] or [SecurityException].
+ */
+private fun write(documents: ContentResolver, text: String, to: Uri): Boolean =
+    try {
+        val file = documents.openOutputStream(to, "w")
+        file?.use { it.write(text.toByteArray()) }
+        file != null
+    } catch (_: IOException) {
+        false
+    } catch (_: RuntimeException) {
+        false
+    }
+
+/**
+ * Takes away the file at [to], if its app will. If it won't, there's nothing more to be done: the
+ * user is told it wasn't saved either way.
+ */
+private fun takeAway(documents: ContentResolver, to: Uri) {
+    try {
+        DocumentsContract.deleteDocument(documents, to)
+    } catch (_: FileNotFoundException) {
+        // Gone already, or it can't be found to take away.
+    } catch (_: RuntimeException) {
+        // Its app won't take it away, or can't, saying so as another app can, as for write.
+    }
+}
+
+/**
  * Shares [text] with the app the reader picks, with a [subject] for those that take one. Android
  * hands text over whole, and fails on much more than a few hundred kilobytes, so longer text, as of
  * a book with many highlights, is handed over as a file instead, from kendai's cache, named by its
@@ -679,7 +690,7 @@ internal val QUOTE = TextStyle(fontFamily = Literata, fontSize = 15.sp, lineHeig
 /** Below this, a colour is a dark one's. */
 private const val HALF_LIGHT = 0.5f
 
-private const val TEXT = "text/plain"
+internal const val TEXT = "text/plain"
 
 /**
  * The most text shared as text: Android hands an app's intents over in a few hundred kilobytes at

@@ -208,7 +208,7 @@ class ServerBookViewModel(
 }
 
 /** How far through [size] bytes [done] is, in [steps]. */
-private fun stepOf(done: Long, size: Long, steps: Int): Long =
+internal fun stepOf(done: Long, size: Long, steps: Int): Long =
     if (size == 0L) steps.toLong() else done * steps / size
 
 private const val HUNDREDTHS = 100

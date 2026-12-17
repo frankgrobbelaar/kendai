@@ -228,7 +228,7 @@ private fun iconFor(why: FetchFailure): ImageVector =
 
 /** The headline and the words for [why] the book, [name], couldn't be fetched from [server]. */
 @Composable
-private fun wordsFor(why: FetchFailure, server: Server?, name: String): Pair<String, String> {
+internal fun wordsFor(why: FetchFailure, server: Server?, name: String): Pair<String, String> {
     val on = server?.name.orEmpty()
     return when (why) {
         FetchFailure.OutOfReach ->
@@ -251,7 +251,7 @@ private fun wordsFor(why: FetchFailure, server: Server?, name: String): Pair<Str
 }
 
 /** What Try again might mend: the network, a read that failed, or room made meanwhile. */
-private val RETRIED = setOf(FetchFailure.OutOfReach, FetchFailure.Unreadable, FetchFailure.NoRoom)
+internal val RETRIED = setOf(FetchFailure.OutOfReach, FetchFailure.Unreadable, FetchFailure.NoRoom)
 
 /**
  * What editing the server might mend: where it is, as it's out of reach, or how kendai signs in or
