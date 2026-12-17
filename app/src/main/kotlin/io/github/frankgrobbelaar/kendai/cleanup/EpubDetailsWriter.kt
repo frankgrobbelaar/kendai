@@ -250,11 +250,12 @@ private class Package(private val opf: XmlDocument) {
     /**
      * Makes the picture [href], a [mediaType], beside the package document, the cover: EPUB 3's
      * `cover-image`, which no other picture keeps, and EPUB 2's `cover` meta, which EPUB 3 books
-     * often have too.
+     * often have too. An EPUB 2's old cover can have a stray `cover-image` too, which goes, as
+     * readers that know EPUB 3, kendai among them, would show the old cover still.
      */
     fun cover(href: String, mediaType: String) {
         val id = freeId("cover")
-        if (epub3) manifest.children("item").forEach(::dropCoverImage)
+        manifest.children("item").forEach(::dropCoverImage)
         val attributes =
             listOfNotNull(
                 "id" to id,

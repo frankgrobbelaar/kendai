@@ -154,6 +154,18 @@ class DetailsWritersTest {
     }
 
     @Test
+    fun `an EPUB 2's stray cover-image goes with its old cover, so the new one shows`() {
+        val epub = epub2(file("emma.epub"), oldCover = "cover-image")
+        val out = file("new.epub")
+
+        EpubDetailsWriter.write(epub, NewDetails(cover = picture(jpeg)), out)
+
+        val opf = String(entriesOf(out).getValue("content.opf").bytes)
+        assertFalse(opf.contains("cover-image"))
+        assertArrayEquals(jpeg, BookDetails.read(out, BookFormat.Epub).cover)
+    }
+
+    @Test
     fun `an FB2's new details read back`() {
         val fb2 = Samples.fb2(file("valley.fb2"))
         val out = file("new.fb2")
@@ -446,8 +458,12 @@ class DetailsWritersTest {
         assertEquals("application/epub+zip", String(bytes, NAME + nameLength, MIMETYPE.length))
     }
 
-    /** An EPUB 2, its package document beside its container. */
-    private fun epub2(file: File): File {
+    /**
+     * An EPUB 2, its package document beside its container, its old cover with the [oldCover]
+     * properties, if any, as EPUB 3's are.
+     */
+    private fun epub2(file: File, oldCover: String? = null): File {
+        val properties = oldCover?.let { " properties=\"$it\"" }.orEmpty()
         val opf =
             """
             <?xml version="1.0" encoding="UTF-8"?>
@@ -459,7 +475,7 @@ class DetailsWritersTest {
                             <meta name="cover" content="old"/>
                           </metadata>
                           <manifest>
-                            <item id="old" href="old.png" media-type="image/png"/>
+                            <item id="old" href="old.png" media-type="image/png"$properties/>
                             <item id="text" href="text.html" media-type="application/xhtml+xml"/>
                           </manifest>
                           <spine><itemref idref="text"/></spine>

@@ -2250,8 +2250,9 @@ asks for a language, and fixing details.
     3's collection of type series, or else the one with no type, as kendai reads it, with its group
     position, and as Calibre's `calibre:series` and `calibre:series_index` metas, which EPUB 2 books
     use and an EPUB 3 that has them keeps in step;
-    a cover, a new manifest item beside the package document, EPUB 3's only `cover-image`, which
-    EPUB 2's `cover` meta names too; and an EPUB 3's `dcterms:modified`. A ZIP whose names aren't
+    a cover, a new manifest item beside the package document, EPUB 3's only `cover-image`, taken
+    from an EPUB 2's old cover too where one strays there, which EPUB 2's `cover` meta names too;
+    and an EPUB 3's `dcterms:modified`. A ZIP whose names aren't
     UTF-8, or that's encrypted, can't be copied raw, so it isn't written.
   - An FB2 (`Fb2DetailsWriter`) is read and written a token at a time, in UTF-8 whatever it was
     in, its declaration saying so, even after white space, as its encoding is found there, so its
