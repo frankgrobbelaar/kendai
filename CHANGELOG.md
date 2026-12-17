@@ -28,6 +28,10 @@ one of your servers.
   ahead, as a device whose clock is wrong dates them.
 - More › Stop syncing stops it: what's on the device stays, and so does what's in the folder.
 - Sync files hold only reading data, never anything about your servers or their logins.
+- On the first sync, something you took away before this version can come back from a device that
+  still has it, as only what's taken away from now on is remembered. Groups of the same name made
+  on two devices both stay, as two groups.
+- A NAS with a recycle bin, such as Synology's #recycle, keeps there each file sync replaces.
 
 Polish: more smaller fixes from the plan.
 

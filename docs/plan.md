@@ -279,7 +279,12 @@ Sync comes in slices, each released on its own:
   next one to be asked for, as kendai starts, on a pull or Sync now, rather than trying again by
   itself. Add a server, from Sync with no servers, goes on to choosing the server's library
   folders, as it does from Settings, rather than back to Sync; and the sync folder's chooser
-  doesn't make folders, as a kendai folder is made inside the one chosen.
+  doesn't make folders, as a kendai folder is made inside the one chosen. Details edited on two
+  devices before they first synced, all stamped as never changed, sync as one edit, the device
+  whose id comes later winning whole; a field-by-field union could keep both. A device reinstalled
+  syncs under a new id, the places of its old one staying in the files for good. The same page
+  bookmarked on two devices is two bookmarks. A long first sync says it's syncing, but not how far
+  it's got.
 - **A find already on the screen** in a guide still offers Back, to the line you're on, though
   the guide didn't move. Polish.
 - **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,
