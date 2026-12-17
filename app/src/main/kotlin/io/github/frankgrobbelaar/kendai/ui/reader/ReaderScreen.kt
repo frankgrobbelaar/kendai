@@ -151,6 +151,11 @@ class ReaderActions(
     val bookmark: (Locator) -> Unit,
     /** Says what words the page marked at a place starts with, once they've been read off it. */
     val describeBookmark: (Locator, String) -> Unit,
+    /**
+     * Gives a fixed-layout book's page marked at a place the first words of its text, read from the
+     * book, as the page can't be asked for them.
+     */
+    val describePage: suspend (Locator) -> Unit,
     val bookmarks: BookmarkActions,
     val highlights: HighlightActions,
     val search: SearchActions,
@@ -289,6 +294,7 @@ private fun ReaderViewModel.actions(): ReaderActions =
             ),
         bookmark = bookmarks::add,
         describeBookmark = bookmarks::describe,
+        describePage = bookmarks::describePage,
         bookmarks =
             BookmarkActions(
                 rename = bookmarks::rename,

@@ -84,6 +84,7 @@ internal fun FixedReading(
             pages = rendition.pages,
         )
     val here by rememberBookmarksShown(controller, rendition, state.bookmarks)
+    val scope = rememberCoroutineScope()
     // Going somewhere from a sheet, or the search, puts it and the bars away, once the book is on
     // the page to go somewhere in; false until then.
     fun goFromSheet(href: Url, landed: () -> Unit = {}): Boolean {
@@ -119,7 +120,7 @@ internal fun FixedReading(
             onBack = onBack,
             onSheet = { sheet = it },
             onSeek = jumps::seek,
-            onBookmark = { toggleBookmark(here, controller, actions) },
+            onBookmark = { scope.toggleBookmark(here, controller, actions) },
             // Reading starts at the top of the page, or of the first of the two shown.
             readFrom = { controller?.location?.href?.let(::wholePage) },
         )
@@ -235,16 +236,22 @@ private fun rememberFixedJumps(
 
 /**
  * Takes away the bookmarks [here] on the pages shown, if there are any; or else marks the page
- * [controller] shows, the first of two side by side, which has no words to be known by but its own
+ * [controller] shows, the first of two side by side, at once, and then gives it the first words of
+ * its text, if it has any, which take a moment to read: a page that's a picture is known by its
  * number.
  */
-private fun toggleBookmark(
+private fun CoroutineScope.toggleBookmark(
     here: List<BookmarkRow>,
     controller: FixedWebRenditionController?,
     actions: ReaderActions,
 ) {
-    if (here.isNotEmpty()) actions.bookmarks.remove(here.map { it.id })
-    else if (controller != null) actions.bookmark(controller.location.toLocator())
+    if (here.isNotEmpty()) {
+        actions.bookmarks.remove(here.map { it.id })
+    } else if (controller != null) {
+        val locator = controller.location.toLocator()
+        actions.bookmark(locator)
+        launch { actions.describePage(locator) }
+    }
 }
 
 /**

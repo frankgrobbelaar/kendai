@@ -663,10 +663,12 @@ second `FetchedBooks`), until the user frees its room.
   follows the default as it opens.
 - **Bookmarks** are kept in Room by the book's fingerprint (`Marks`), each with an id of its own
   for sync to go by, the locator, how far through the book it is (to list them in reading order),
-  the first words on its page (read off the page Readium shows, or a PDF's from PDFium's text of
-  its page; a fixed-layout book's and a comic's pages have none) and a name if the reader gives it
-  one. How far through is placed finer than Readium's page, which a big
-  font can make two screens (`Pages.progressionOf`). The ribbon marks the page at once, and the
+  the first words on its page (read off the page Readium shows; a fixed-layout book's from its
+  page's text, read from the book, as the page can't be asked (`Bookmarking.describePage`); or a
+  PDF's from PDFium's text of its page; a comic's pages, and a fixed-layout page that's a picture,
+  have none) and a name if the reader gives it one. How far through is placed finer than
+  Readium's page, which a big font can make two screens (`Pages.progressionOf`). The ribbon marks
+  the page at once, and the
   words follow when they've been read; the changes are made in the app's scope, one at a time
   and in order (`Bookmarking`), and a place is only marked once, so a quick second tap can't mark
   it twice. A page is bookmarked if a bookmark falls between where the screen starts and where

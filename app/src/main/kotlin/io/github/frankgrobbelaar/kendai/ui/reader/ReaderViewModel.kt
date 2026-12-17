@@ -29,7 +29,7 @@ import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.Searched
-import io.github.frankgrobbelaar.kendai.books.textOf
+import io.github.frankgrobbelaar.kendai.books.textAt
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.places.Bookmark
 import io.github.frankgrobbelaar.kendai.places.Highlight
@@ -91,7 +91,6 @@ import org.readium.r2.shared.publication.ReadingProgression
 import org.readium.r2.shared.publication.page
 import org.readium.r2.shared.publication.services.positionsByReadingOrder
 import org.readium.r2.shared.util.Url
-import org.readium.r2.shared.util.data.ReadException
 import org.readium.r2.shared.util.use
 
 /**
@@ -236,8 +235,19 @@ class ReaderViewModel(
     /** The book's files Readium couldn't find or read, as [BookOpener] tells them. */
     private val unreadable = MutableStateFlow<Set<Url>>(emptySet())
 
-    /** The reader's bookmarks in the book, each placed as finely as its chapter allows. */
-    val bookmarks = Bookmarking(marks, book.fingerprint, appScope, place = ::placedFinely)
+    /**
+     * The reader's bookmarks in the book, each placed as finely as its chapter allows, a
+     * fixed-layout page's with the first words of its text, read from the book, as the page can't
+     * be asked.
+     */
+    val bookmarks =
+        Bookmarking(
+            marks = marks,
+            fingerprint = book.fingerprint,
+            scope = appScope,
+            place = ::placedFinely,
+            wordsAt = { publication?.textAt(it)?.text?.let(::excerptOf).orEmpty() },
+        )
 
     /** The reader's highlights in the book, each placed as finely as its chapter allows. */
     val highlights =
@@ -554,17 +564,8 @@ class ReaderViewModel(
      * Where the words [locator] quotes are among the letters of their page's text, read from the
      * book, as a fixed-layout page can't be asked; null if they aren't found there.
      */
-    private suspend fun lettersOf(locator: Locator): IntRange? {
-        val opened = publication ?: return null
-        val link = opened.linkWithHref(locator.href.removeFragment()) ?: return null
-        return withContext(Dispatchers.IO) {
-            try {
-                opened.textOf(link)?.lettersOf(locator.text)
-            } catch (_: ReadException) {
-                null
-            }
-        }
-    }
+    private suspend fun lettersOf(locator: Locator): IntRange? =
+        publication?.textAt(locator)?.lettersOf(locator.text)
 
     /**
      * Where the reader is now, as the rendition reports it. A book that opens at its end offers to

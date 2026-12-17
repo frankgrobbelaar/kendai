@@ -487,6 +487,37 @@ class ReaderViewModelTest {
         }
 
     @Test
+    fun `a fixed-layout page is marked with its first words, read from the book`() = readingTest {
+        val book =
+            Samples.epub(
+                File(folder.root, "Haruko.epub"),
+                fixed = true,
+                chapters =
+                    listOf("<p>Call me Ishmael.  Some\nyears ago</p>", "<img src=\"a.png\"/>"),
+            )
+        val reader = reader(book)
+        reader.reading()
+        val page = checkNotNull(reader.locatorAt(0.0))
+        val picture = checkNotNull(reader.locatorAt(0.99))
+
+        for (marked in listOf(page, picture)) {
+            reader.bookmarks.add(marked)
+            // A picture has no words, and is known by its number.
+            reader.bookmarks.describePage(marked)
+        }
+
+        val listed =
+            reader.state.first {
+                val bookmarks = (it as? ReaderUiState.Reading)?.bookmarks.orEmpty()
+                bookmarks.size == 2 && bookmarks.first().excerpt.isNotEmpty()
+            } as ReaderUiState.Reading
+        assertEquals(
+            listOf("Call me Ishmael. Some years ago", ""),
+            listed.bookmarks.map { it.excerpt },
+        )
+    }
+
+    @Test
     fun `words about to be noted show where they'll be listed`() = readingTest {
         val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
         reader.reading()

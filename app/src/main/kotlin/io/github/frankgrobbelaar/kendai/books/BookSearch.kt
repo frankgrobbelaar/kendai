@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
@@ -155,6 +156,23 @@ private const val ELLIPSIS = "…"
  * space; or, in Chinese and Japanese, their own full stops, which need no space.
  */
 private val SENTENCE_END = Regex("""[.!?][”’"')\]]*\s|[。！？][」』”’）)]*""")
+
+/**
+ * The text of the page [locator] is on, read from the book off the main thread; null if it has
+ * none, or isn't a page of HTML, as a picture isn't, or can't be read.
+ */
+internal suspend fun Publication.textAt(locator: Locator): ChapterText? {
+    val link = linkWithHref(locator.href.removeFragment()) ?: return null
+    // A picture's bytes aren't a page to read words from.
+    if (link.mediaType?.isHtml != true) return null
+    return withContext(Dispatchers.IO) {
+        try {
+            textOf(link)
+        } catch (_: ReadException) {
+            null
+        }
+    }
+}
 
 /**
  * The text of the chapter at [link], a page of HTML, or null if it has none, decoded as the page
