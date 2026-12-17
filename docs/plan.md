@@ -480,6 +480,13 @@ Manage books comes in slices, each released on its own:
   - Show in folder isn't offered in the folder view, but in its search, as the book's folder is the
     one open. For a book with several files it shows the one chosen, the first; Details links each.
   - Several books shared go as one share, typed by what they have in common, as "application/*".
+  - Show in folder from Details leaves Details and the search, so Back goes up the folders and then
+    out. Kept so.
+  - Open with for a comic could ask again as `application/x-cbz`, `x-cbr` or `x-cb7`, the types
+    many comic readers register, before saying no app opens it. Polish.
+  - The guide reader doesn't register with `OpenBooks`, so Clear reading data doesn't wait for a
+    guide's last save: a guide open as its reading data is cleared can keep its place again as it
+    closes. Polish.
 - **Delete, rename, and move or copy, beyond the design's boards:**
   - Rename has no board: it's a dialog, as Edit details' question is. A name that's taken, by
     another file or by another book renamed alike, gets its number as the job runs, so the dialog
