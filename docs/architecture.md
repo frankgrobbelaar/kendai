@@ -2252,8 +2252,10 @@ asks for a language, and fixing details.
     use and an EPUB 3 that has them keeps in step;
     a cover, a new manifest item beside the package document, EPUB 3's only `cover-image`, taken
     from an EPUB 2's old cover too where one strays there, which EPUB 2's `cover` meta names too;
-    and an EPUB 3's `dcterms:modified`. A ZIP whose names aren't
-    UTF-8, or that's encrypted, can't be copied raw, so it isn't written.
+    and an EPUB 3's `dcterms:modified`. A ZIP whose names aren't UTF-8, and don't say they are,
+    as an older tool wrote them in its computer's code page, has them read a byte a character
+    (ISO 8859-1) and written again so, as they're stored; one that's encrypted, or whose names say
+    they're UTF-8 but for one that isn't, can't be copied raw, so it isn't written.
   - An FB2 (`Fb2DetailsWriter`) is read and written a token at a time, in UTF-8 whatever it was
     in, its declaration saying so, even after white space, as its encoding is found there, so its
     text stays character for character; only its

@@ -10,6 +10,7 @@ import io.github.frankgrobbelaar.kendai.library.Samples
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -137,6 +138,34 @@ class DetailsEdgeCasesTest {
         CbzDetailsWriter.write(cbz, NewDetails(title = "Dreams"), out)
 
         assertEquals("Dreams", BookDetails.read(out, BookFormat.Cbz).details.title)
+    }
+
+    @Test
+    fun `a CBZ whose names aren't UTF-8 gets its details, its names as they're stored`() {
+        // As a comic zipped on a Japanese Windows: its names in Shift_JIS, which it doesn't say.
+        val shiftJis = charset("Shift_JIS")
+        val pages = listOf("アキラ/001.png", "アキラ/002.png")
+        val cbz = file("akira.cbz")
+        ZipOutputStream(cbz.outputStream(), shiftJis).use { zip ->
+            for (name in pages) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(Samples.PNG)
+                zip.closeEntry()
+            }
+        }
+        val out = file("new.cbz")
+
+        CbzDetailsWriter.write(cbz, NewDetails(title = "Akira"), out)
+
+        // Read a byte a character, as the names are stored, which fails for any said to be UTF-8.
+        val written =
+            ZipFile(out, Charsets.ISO_8859_1).use { zip ->
+                zip.entries().toList().associate { it.name to zip.getInputStream(it).readBytes() }
+            }
+        val stored = pages.map { String(it.toByteArray(shiftJis), Charsets.ISO_8859_1) }
+        assertEquals(stored + "ComicInfo.xml", written.keys.toList())
+        assertArrayEquals(Samples.PNG, written.getValue(stored.first()))
+        assertEquals(mapOf("Title" to "Akira"), comicInfoOf(written.getValue("ComicInfo.xml")))
     }
 
     @Test
