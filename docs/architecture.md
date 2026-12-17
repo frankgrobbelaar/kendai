@@ -845,7 +845,8 @@ second `FetchedBooks`), until the user frees its room.
   name. A series' number is kept as the book writes it ("1A", "2.5"), and as a number to sort by
   if it's one; an EPUB's series is its collection of type series, or else one with no type, or
   else Calibre's. Kindle EXTH records come with their reader. Covers are kept as small JPEGs in
-  kendai's files and shown with Coil. A book's description and language (`Details.description`,
+  kendai's files, turned or mirrored upright as a picture's EXIF says (`Covers`), and shown
+  with Coil. A book's description and language (`Details.description`,
   `Details.language`) are read with the rest, but not kept: Details and Edit details read them again
   from the file when they open (`Library.aboutOf`, on a server a part at a time): an EPUB's
   `dc:description` and `dc:language`, an FB2's annotation and `lang`, a comic's `Summary` and
