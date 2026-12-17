@@ -129,8 +129,14 @@ fun KendaiApp(modifier: Modifier = Modifier) {
     val history = histories.of(place)
     // A server just added, which the library says how it's going with once it's shown.
     val addedServer = rememberSaveable { mutableStateOf<String?>(null) }
+    // A book file Details asked the library to show in its folder.
+    val inFolder = rememberSaveable { mutableStateOf<String?>(null) }
     val entries =
-        rememberEntries(place, histories, crossingsOf(histories, { place = it }, addedServer))
+        rememberEntries(
+            place,
+            histories,
+            crossingsOf(histories, { place = it }, Crossed(addedServer, inFolder)),
+        )
     val eink = Washi.eink
     val container = appContainer()
     // A new version is marked on Settings until it's installed.
@@ -248,10 +254,20 @@ private class Crossings(
     val onServerAdded: (String) -> Unit,
     val addedServer: () -> String?,
     val onAnnounce: () -> Unit,
+    /** Shows the book file at this path in its folder, in the library. */
+    val onShowInFolder: (String) -> Unit,
+    val inFolder: () -> String?,
+    val onShownInFolder: () -> Unit,
 )
 
-/** The ways between places, going to a place with [goTo], and keeping the server just [added]. */
-private fun crossingsOf(histories: Histories, goTo: (Place) -> Unit, added: MutableState<String?>) =
+/**
+ * What's carried from one screen to the library: the server just [added], and the book file to show
+ * [inFolder].
+ */
+private class Crossed(val added: MutableState<String?>, val inFolder: MutableState<String?>)
+
+/** The ways between places, going to a place with [goTo], and keeping what's [crossed] over. */
+private fun crossingsOf(histories: Histories, goTo: (Place) -> Unit, crossed: Crossed) =
     Crossings(
         onChooseFolders = {
             goTo(Place.Settings)
@@ -272,11 +288,18 @@ private fun crossingsOf(histories: Histories, goTo: (Place) -> Unit, added: Muta
             goTo(Place.Library)
             histories.settings.retainAll(listOf(SettingsHome))
             histories.library.retainAll(listOf(LibraryHome))
-            added.value = serverId
+            crossed.added.value = serverId
         },
         // Read where it's shown, as the screens are made once and don't see it change.
-        addedServer = { added.value },
-        onAnnounce = { added.value = null },
+        addedServer = { crossed.added.value },
+        onAnnounce = { crossed.added.value = null },
+        onShowInFolder = { path ->
+            goTo(Place.Library)
+            histories.library.backTo(LibraryHome)
+            crossed.inFolder.value = path
+        },
+        inFolder = { crossed.inFolder.value },
+        onShownInFolder = { crossed.inFolder.value = null },
     )
 
 /** Each place's history of screens. */
@@ -359,6 +382,8 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
                     val paths = books.map { files -> files.map { it.path } }
                     history.open(MoveBooks(paths), from = LibraryHome)
                 },
+                showInFolder = crossings.inFolder(),
+                onShownInFolder = crossings.onShownInFolder,
             )
         }
         bookScreens(keyIn, history, crossings)
@@ -420,6 +445,10 @@ private fun EntryProviderScope<NavKey>.bookScreens(
             onRead = { history.open(ReadBook(it.fingerprint, it.path, it.title), from = page) },
             onEdit = { history.open(EditBooks(listOf(page.path)), from = page) },
             onBack = { history.leave(page) },
+            // Once, while Details is on top: a second tap as it fades out asks for nothing more.
+            onShowInFolder = { path ->
+                if (history.lastOrNull() == page) crossings.onShowInFolder(path)
+            },
         )
     }
     entry<EditBooks>(keyIn) { books ->

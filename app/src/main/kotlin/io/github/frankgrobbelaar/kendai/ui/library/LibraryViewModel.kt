@@ -39,6 +39,9 @@ import io.github.frankgrobbelaar.kendai.library.Looks
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
 import io.github.frankgrobbelaar.kendai.library.alphabetical
+import io.github.frankgrobbelaar.kendai.places.ExportedHighlight
+import io.github.frankgrobbelaar.kendai.places.ReadingData
+import io.github.frankgrobbelaar.kendai.places.ReadingTally
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import java.io.File
@@ -170,6 +173,13 @@ data class LibraryUiState(
     val convertGuide: BookItem? = null,
     /** What Keep offline can do with the chosen books on servers. */
     val offline: OfflineChoice = OfflineChoice(),
+    /** What reading has left of the chosen books, for Clear reading data and Export. */
+    val chosenReading: ChosenReading = ChosenReading(),
+    /**
+     * The book file Show in folder asked the folder view to point out, until it has, by scrolling
+     * to it.
+     */
+    val pointed: String? = null,
     /** Whether Home offers to add a server: there's none yet, and the offer wasn't turned down. */
     val offerServer: Boolean = false,
     /** A server just added, with the books found on it so far, or null. */
@@ -281,6 +291,49 @@ data class LibraryUiState(
                     LibraryView.Kinds -> category != null
                 }
 }
+
+/**
+ * What reading has left of the books chosen, each counted once: their [highlights], how many of
+ * those have [notes], their [bookmarks], and how many have a place ([placed]), where they were
+ * left; and those with highlights to export, in the view's order ([exported]).
+ */
+@Immutable
+data class ChosenReading(
+    val highlights: Int = 0,
+    val notes: Int = 0,
+    val bookmarks: Int = 0,
+    val placed: Int = 0,
+    val exported: List<BookItem> = emptyList(),
+) {
+    /** Whether Clear reading data has anything to forget. */
+    val clears: Boolean
+        get() = highlights > 0 || bookmarks > 0 || placed > 0
+}
+
+/** What reading has left of the [chosen] books, as [tallies] say by their fingerprints. */
+internal fun chosenReadingOf(
+    chosen: List<BookItem>,
+    tallies: Map<String, ReadingTally>,
+): ChosenReading {
+    if (tallies.isEmpty()) return ChosenReading()
+    val books = chosen.distinctBy { it.fingerprint }
+    val found = books.mapNotNull { tallies[it.fingerprint] }
+    return ChosenReading(
+        highlights = found.sumOf { it.highlights },
+        notes = found.sumOf { it.notes },
+        bookmarks = found.sumOf { it.bookmarks },
+        placed = found.count { it.placed },
+        exported = books.filter { (tallies[it.fingerprint]?.highlights ?: 0) > 0 },
+    )
+}
+
+/** A book's highlights as Export writes them, under its [title] and [author]. */
+@Immutable
+data class ExportedBook(
+    val title: String,
+    val author: String,
+    val highlights: List<ExportedHighlight>,
+)
 
 /**
  * The [statuses] the books chosen have, and whether some are [favourites] and some [others], so the
@@ -524,6 +577,8 @@ class LibraryViewModel(
     private val offline: FetchedBooks,
     /** What the device is called, as the lines of a group's books say it. */
     private val deviceName: String,
+    /** What reading has left of each book, which Clear reading data forgets and Export writes. */
+    private val readingData: ReadingData,
     compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     // No list until the servers are read, so Home doesn't offer to add one while they are.
@@ -538,8 +593,10 @@ class LibraryViewModel(
     // The books chosen, in memory, and in the saved state as far as it takes them.
     private val choice = Choosing(saved)
 
-    // Every file of every book while books are chosen, for their files.
-    private val chosenShelved = shelvedWhileChosen(choice.books, library.shelved)
+    // Every file of every book, and what reading has left of each, while books are chosen, for
+    // theirs.
+    private val chosenShelved = whileChosen(choice.books, library.shelved, none = emptyList())
+    private val chosenTallies = whileChosen(choice.books, readingData.tallies, none = emptyMap())
 
     private val lists = settings.choices.map { it.lists }.distinctUntilChanged()
     private val roots = library.folders.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -844,9 +901,9 @@ class LibraryViewModel(
                     groupShelf = shown.shelf,
                 ) to shown.organised
             }
-            .combine(combine(choice.books, chosenShelved, ::Pair)) {
+            .combine(combine(choice.books, chosenShelved, chosenTallies, ::Triple)) {
                 (state, organised),
-                (books, shelved) ->
+                (books, shelved, tallies) ->
                 val chosen =
                     state
                         .choosing(books.pathsIn(state.listed), jobs::targetOf)
@@ -855,6 +912,7 @@ class LibraryViewModel(
                 chosen.copy(
                     ticked = organised.tree.holdingAll(fingerprints),
                     marks = organised.marksOf(fingerprints),
+                    chosenReading = chosenReadingOf(chosen.chosen, tallies),
                 )
             }
             .combine(combine(offerServer, added, lookFailed, ::Triple)) {
@@ -863,6 +921,7 @@ class LibraryViewModel(
                 state.copy(offerServer = offer, added = added, lookFailed = failed)
             }
             .combine(placed) { state, placed -> state.copy(places = placed.places) }
+            .combine(choice.pointed) { state, pointed -> state.copy(pointed = pointed) }
             .combine(keeping) { state, (kept, coming) -> state.withOffline(kept, coming) }
             .flowOn(compute)
             .stateIn(
@@ -1080,6 +1139,12 @@ class LibraryViewModel(
     /** Changes the files of the books chosen. */
     val files = Files()
 
+    /** Exports and forgets what reading has left of the books chosen. */
+    val reading = Reading()
+
+    /** Shows a book in the folder it's in. */
+    val inFolder = InFolder()
+
     /** Sorts and lays out each list of books. */
     val sorting = Sorting()
 
@@ -1227,6 +1292,50 @@ class LibraryViewModel(
             val servers = serversNamed(books.map { it.path }, state.places)
             clearSelection()
             viewModelScope.launch { jobs.changeFiles(books, change, servers) }
+        }
+    }
+
+    /** Show in folder: a book shown in the folder view, in the folder it's in. */
+    inner class InFolder internal constructor() {
+        /**
+         * Opens the folder the book file at [path] is in, in the folder view, with the book chosen,
+         * so it's pointed out, and the view scrolls to it ([LibraryUiState.pointed]).
+         */
+        fun show(path: String) {
+            this@LibraryViewModel.show(LibraryView.Folders)
+            open(parentOf(path))
+            choice.point(path)
+        }
+
+        /** The folder view has pointed out the book Show in folder asked for, or can't. */
+        fun pointedOut() = choice.pointedOut()
+    }
+
+    /**
+     * What reading has left of the books chosen: Clear reading data forgets it, and Export writes
+     * their highlights out.
+     */
+    inner class Reading internal constructor() {
+        /**
+         * Forgets where the books chosen were left, so they're new again, with their bookmarks and
+         * highlights, and stops choosing.
+         */
+        fun clear() {
+            val books = chosenBooks()
+            clearSelection()
+            viewModelScope.launch { readingData.clear(books) }
+        }
+
+        /**
+         * The highlights of the books chosen that have any, each book's in reading order, the books
+         * in the view's order: read as they're kept, not as the screen last counted them.
+         */
+        suspend fun exported(): List<ExportedBook> {
+            val books = state.value.chosen.distinctBy { it.fingerprint }
+            val highlights = readingData.highlights(books.map { it.fingerprint })
+            return books.mapNotNull { book ->
+                highlights[book.fingerprint]?.let { ExportedBook(book.title, book.author, it) }
+            }
         }
     }
 
@@ -1404,6 +1513,7 @@ class LibraryViewModel(
                     states = container.states,
                     offline = container.offline,
                     deviceName = application.getString(R.string.library_device),
+                    readingData = container.readingData,
                     saved = createSavedStateHandle(),
                 )
             }
@@ -1444,13 +1554,13 @@ internal fun LibraryUiState.choosing(
     )
 }
 
-/** Every file of every book, from [shelved], while any of the [chosen] books are; else none. */
+/** What [flow] has while any books are [chosen]; else [none]. */
 @OptIn(ExperimentalCoroutinesApi::class)
-private fun shelvedWhileChosen(chosen: Flow<Chosen>, shelved: Flow<List<ShelvedBook>>) =
+private fun <T> whileChosen(chosen: Flow<Chosen>, flow: Flow<T>, none: T) =
     chosen
         .map { it != Chosen.Paths(emptySet()) }
         .distinctUntilChanged()
-        .flatMapLatest { choosing -> if (choosing) shelved else flowOf(emptyList()) }
+        .flatMapLatest { choosing -> if (choosing) flow else flowOf(none) }
 
 /** The state with the files of each book chosen among [shelved], each made an item by [item]. */
 internal fun LibraryUiState.withFiles(shelved: List<ShelvedBook>, item: (ShelvedBook) -> BookItem) =

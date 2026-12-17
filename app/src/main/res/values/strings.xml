@@ -1082,6 +1082,59 @@
     <string name="action_details">Details</string>
     <string name="action_edit_details">Edit details</string>
     <string name="action_edit_details_most">500 at a time</string>
+    <string name="action_share">Share</string>
+    <string name="action_open_with">Open with…</string>
+    <string name="action_show_in_folder">Show in folder</string>
+    <!-- Why Open with and Show in folder can't be chosen for several books. -->
+    <string name="action_one_at_a_time">One book at a time</string>
+    <string name="action_export">Export highlights and notes</string>
+    <string name="action_export_none">No highlights yet</string>
+    <string name="action_clear_reading">Clear reading data</string>
+    <string name="action_clear_reading_none">Nothing to clear</string>
+    <string name="close">Close</string>
+
+    <!-- Clear reading data's question: "3 books: 12 highlights, 4 notes, 2 bookmarks and where
+         you left off." -->
+    <string name="clear_title">Clear reading data?</string>
+    <string name="clear_body">%1$s: %2$s.</string>
+    <plurals name="clear_highlights">
+        <item quantity="one">%d highlight</item>
+        <item quantity="other">%d highlights</item>
+    </plurals>
+    <plurals name="clear_notes">
+        <item quantity="one">%d note</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+    <plurals name="clear_bookmarks">
+        <item quantity="one">%d bookmark</item>
+        <item quantity="other">%d bookmarks</item>
+    </plurals>
+    <string name="clear_place">where you left off</string>
+    <string name="clear_after_one">It starts again as new; its groups, favourite star and edited details stay. This can\'t be undone.</string>
+    <string name="clear_after">They start again as new; their groups, favourite stars and edited details stay. This can\'t be undone.</string>
+    <string name="clear_button">Clear</string>
+
+    <!-- Export highlights and notes: "12 highlights (4 with notes) from 3 books, as a text
+         file." -->
+    <string name="export_title">Export highlights and notes</string>
+    <string name="export_body">%1$s from %2$s, as a text file.</string>
+    <plurals name="export_highlights">
+        <item quantity="one">%d highlight</item>
+        <item quantity="other">%d highlights</item>
+    </plurals>
+    <plurals name="export_notes">
+        <item quantity="one">%1$s (%2$d with a note)</item>
+        <item quantity="other">%1$s (%2$d with notes)</item>
+    </plurals>
+    <string name="export_left_out_one">%s has no highlights, so it\'s left out.</string>
+    <string name="export_left_out">%s have no highlights, so they\'re left out.</string>
+    <!-- Where a highlight is in a book without pages: "12% through". -->
+    <string name="export_through">%d%% through</string>
+
+    <!-- Share and Open with, for a book on a server, which is fetched first. -->
+    <string name="hand_book_of">Book %1$d of %2$d</string>
+    <string name="hand_failed">Kendai can\'t hand %s to another app.</string>
+    <string name="open_with_none">No app on this phone opens %s files.</string>
     <plurals name="edit_books">
         <item quantity="one">Edit %d book</item>
         <item quantity="other">Edit %d books</item>

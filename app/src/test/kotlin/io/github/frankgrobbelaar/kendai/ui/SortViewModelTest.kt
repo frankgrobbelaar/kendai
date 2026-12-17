@@ -10,6 +10,7 @@ import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
@@ -21,6 +22,7 @@ import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
+import io.github.frankgrobbelaar.kendai.places.ReadingData
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
 import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
@@ -136,6 +138,12 @@ class SortViewModelTest {
                 saved = SavedStateHandle(),
                 offline = offline,
                 deviceName = "Device",
+                readingData =
+                    ReadingData(
+                        database.readingData(),
+                        OpenBooks(),
+                        io = StandardTestDispatcher(testScheduler),
+                    ),
                 compute = StandardTestDispatcher(testScheduler),
             )
         backgroundScope.launch { screen.state.collect {} }

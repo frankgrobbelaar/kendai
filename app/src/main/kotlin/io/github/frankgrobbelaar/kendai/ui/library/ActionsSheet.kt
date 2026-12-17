@@ -37,12 +37,16 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Overline
  * one book or many, split by what each action touches. In kendai, that's the one book's Details,
  * putting them in groups, as [grouping] asks, and taking them out of the [group] open, if one is,
  * then marking them a status, starring them or taking their stars away, and hiding them, as
- * [marking] asks, each offered when it would change what [marks] says of one of them, and editing
- * their details. Among their files, that's renaming them, moving or copying them, keeping them
- * offline, or freeing their room again, converting them, and for the one book, cleaning it up, if
- * it's [cleanUp], fixing its details, if it's [fixDetails], and converting it to UTF-8, if it's the
- * guide [convertGuide], and last, deleting them, which [frees] that much. Renaming and deleting ask
- * first, as [files] says, and [screens] opens the screen for what else is done to them.
+ * [marking] asks, each offered when it would change what [marks] says of one of them, editing their
+ * details, and last, exporting their highlights and clearing their reading data, which ask first
+ * ([readingActions]), each while [reading] says there's something to export or clear. Among their
+ * files, that's renaming them, moving or copying them, keeping them offline, or freeing their room
+ * again; sharing them, and for one book, opening it with another app and showing it in its folder,
+ * unless the folder view has it open already ([folderShown]), as [outside] does; converting them,
+ * and for the one book, cleaning it up, if it's [cleanUp], fixing its details, if it's
+ * [fixDetails], and converting it to UTF-8, if it's the guide [convertGuide], and last, deleting
+ * them, which [frees] that much. Renaming and deleting ask first, as [files] says, and [screens]
+ * opens the screen for what else is done to them.
  */
 @Composable
 fun ActionsSheet(
@@ -64,6 +68,10 @@ fun ActionsSheet(
     marking: MarkActions = MarkActions(),
     files: FileActions = FileActions(),
     frees: Long = books.sumOf { it.size },
+    reading: ChosenReading = ChosenReading(),
+    readingActions: ReadingActions = ReadingActions(),
+    outside: OutsideActions = OutsideActions(),
+    folderShown: Boolean = false,
 ) {
     KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
         // Taller than a small screen with every action, so it scrolls.
@@ -84,7 +92,15 @@ fun ActionsSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            KendaiActions(books, screens, Groups(group, grouping), marks, marking)
+            KendaiActions(
+                books = books,
+                screens = screens,
+                groups = Groups(group, grouping),
+                marks = marks,
+                marking = marking,
+                reading = reading,
+                readingActions = readingActions,
+            )
             Column {
                 Heading(
                     name = stringResource(R.string.actions_files),
@@ -92,6 +108,7 @@ fun ActionsSheet(
                 )
                 RenameAndMove(books, onRename = files.onRename, onMove = screens.onMove)
                 OfflineActions(offline, onKeep = onKeepOffline, onFree = onFreeOffline)
+                OutsideRows(books, outside, folderShown)
                 conversions.forEach { conversion ->
                     Action(
                         icon = KendaiIcons.Convert,
@@ -151,8 +168,9 @@ private fun RenameAndMove(books: List<BookItem>, onRename: () -> Unit, onMove: (
 /**
  * The one book's Details, which [screens] opens; putting the [books] in groups, and in the group
  * open, moving them out of it into another or taking them out of it, as [groups] asks; marking
- * them, as [marking] asks, what would change one of them by [marks]; and editing their details, for
- * as many as Edit details takes, which [screens] opens.
+ * them, as [marking] asks, what would change one of them by [marks]; editing their details, for as
+ * many as Edit details takes, which [screens] opens; and exporting their highlights and clearing
+ * their reading data, which ask first ([readingActions]), while [reading] has something of either.
  */
 @Composable
 private fun KendaiActions(
@@ -161,6 +179,8 @@ private fun KendaiActions(
     groups: Groups,
     marks: ChosenMarks,
     marking: MarkActions,
+    reading: ChosenReading,
+    readingActions: ReadingActions,
 ) {
     val group = groups.open
     val grouping = groups.grouping
@@ -202,8 +222,91 @@ private fun KendaiActions(
             enabled = !tooMany,
             detail = if (tooMany) stringResource(R.string.action_edit_details_most) else null,
         )
+        ReadingRows(reading, readingActions)
     }
 }
+
+/**
+ * Exporting the books' highlights and notes, while [reading] says one has any, and clearing their
+ * reading data, while there's some, in the seal's colour, as it can't be undone; both ask first, as
+ * [actions] says.
+ */
+@Composable
+private fun ReadingRows(reading: ChosenReading, actions: ReadingActions) {
+    val exports = reading.exported.isNotEmpty()
+    Column {
+        Action(
+            icon = KendaiIcons.Export,
+            label = stringResource(R.string.action_export),
+            onClick = actions.onExport,
+            enabled = exports,
+            detail = if (exports) null else stringResource(R.string.action_export_none),
+        )
+        Action(
+            icon = KendaiIcons.Erase,
+            label = stringResource(R.string.action_clear_reading),
+            onClick = actions.onClear,
+            enabled = reading.clears,
+            detail =
+                if (reading.clears) null else stringResource(R.string.action_clear_reading_none),
+            seal = true,
+        )
+    }
+}
+
+/**
+ * What asks once before the reading the books chosen have left is exported ([onExport]) or
+ * forgotten ([onClear]).
+ */
+class ReadingActions(val onExport: () -> Unit = {}, val onClear: () -> Unit = {})
+
+/**
+ * Sharing the [books]' files with another app, as many at a time as Edit details takes; and for one
+ * book, opening its file in another app, and showing it in its folder, unless the folder view has
+ * it open already ([folderShown]), as [outside] does.
+ */
+@Composable
+private fun OutsideRows(books: List<BookItem>, outside: OutsideActions, folderShown: Boolean) {
+    val tooMany = books.size > MOST_EDITED
+    val one = books.size == 1
+    val oneAtATime = if (one) null else stringResource(R.string.action_one_at_a_time)
+    Column {
+        Action(
+            icon = KendaiIcons.Share,
+            label = stringResource(R.string.action_share),
+            onClick = outside.onShare,
+            enabled = !tooMany,
+            detail = if (tooMany) stringResource(R.string.action_edit_details_most) else null,
+        )
+        Action(
+            icon = KendaiIcons.OpenWith,
+            label = stringResource(R.string.action_open_with),
+            onClick = outside.onOpenWith,
+            enabled = one,
+            detail = oneAtATime,
+        )
+        if (!folderShown) {
+            Action(
+                icon = KendaiIcons.Folder,
+                label = stringResource(R.string.action_show_in_folder),
+                onClick = outside.onShowInFolder,
+                enabled = one,
+                detail = oneAtATime,
+            )
+        }
+    }
+}
+
+/**
+ * What takes the books chosen out of kendai, or to where they are: [onShare] sends their files to
+ * another app, [onOpenWith] opens the one book's file in one, and [onShowInFolder] opens the folder
+ * view where it is.
+ */
+class OutsideActions(
+    val onShare: () -> Unit = {},
+    val onOpenWith: () -> Unit = {},
+    val onShowInFolder: () -> Unit = {},
+)
 
 /**
  * What opens a screen of its own for the books chosen: [onOne] for what's done to one book,
@@ -412,7 +515,7 @@ private fun Action(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -441,9 +544,9 @@ private fun Action(
     }
 }
 
-/** The sheet's title: the one book's, or how many there are. */
+/** The sheet's title, as the questions it asks name the books too: the one book's, or how many. */
 @Composable
-private fun titleOf(books: List<BookItem>): String =
+internal fun titleOf(books: List<BookItem>): String =
     books.singleOrNull()?.title
         ?: pluralStringResource(R.plurals.count_books, books.size, books.size)
 

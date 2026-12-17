@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
+import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -33,6 +34,7 @@ import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -119,6 +121,62 @@ class LibraryScreenTest {
         tab("Device").assertIsNotSelected().performClick()
 
         assertEquals(listOf<Place>(Place.Device), picked)
+    }
+
+    @Test
+    fun `show in folder scrolls the folder to the book it points at, then it's pointed out`() {
+        val books = List(BOOKS, ::book)
+        var pointedOut = 0
+        compose.setContent {
+            KendaiTheme {
+                LibraryScreen(
+                    state =
+                        LibraryUiState(
+                            view = LibraryView.Folders,
+                            shelf =
+                                Shelf(
+                                    folder = "/storage/emulated/0/Books",
+                                    books = books,
+                                    count = BookCount(BOOKS),
+                                ),
+                            pointed = books[BOOKS - 2].path,
+                        ),
+                    onView = {},
+                    onOpenFolder = {},
+                    onPlace = {},
+                    onRefresh = {},
+                    onAllowAccess = {},
+                    onChooseFolders = {},
+                    onOpenBook = {},
+                    onToggle = {},
+                    onSelectAll = {},
+                    onClearSelection = {},
+                    onConvert = {},
+                    servers = ServerActions({}, {}, {}, {}, {}, {}),
+                    onPointedOut = { pointedOut++ },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Book ${BOOKS - 2}").assertIsDisplayed()
+        assertEquals(1, pointedOut)
+    }
+
+    @Test
+    fun `the book show in folder points at is found after the folders, and the covers' gap`() {
+        val shelf =
+            Shelf(
+                folder = "/storage/emulated/0/Books",
+                folders =
+                    listOf(
+                        FolderItem("/storage/emulated/0/Books/Classics", "Classics", BookCount(1))
+                    ),
+                books = listOf(book(1), book(2)),
+            )
+
+        assertEquals(2, indexIn(shelf, Layout.List, book(2).path))
+        assertEquals(3, indexIn(shelf, Layout.Covers, book(2).path))
+        assertNull(indexIn(shelf, Layout.List, book(3).path))
     }
 
     @Test

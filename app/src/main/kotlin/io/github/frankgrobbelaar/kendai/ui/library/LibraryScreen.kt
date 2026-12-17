@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -81,6 +83,7 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.files.openAllFilesAccess
+import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -114,17 +117,23 @@ fun LibraryRoute(
     onOneBook: (book: BookItem, action: OneBookAction) -> Unit = { _, _ -> },
     onEditBooks: (List<BookItem>) -> Unit = {},
     onMoveBooks: (books: List<List<BookItem>>) -> Unit = {},
+    /** A book file Show in folder asked for from elsewhere, as Details does, until it's shown. */
+    showInFolder: String? = null,
+    onShownInFolder: () -> Unit = {},
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
+    otherApps: OtherAppsViewModel = viewModel(factory = OtherAppsViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val announced by rememberUpdatedState(onAnnounce)
-    LaunchedEffect(addedServer) {
-        if (addedServer != null) {
-            viewModel.announce(addedServer)
-            announced()
-        }
-    }
+    WhenAsked(showInFolder, act = viewModel.inFolder::show, onDone = onShownInFolder)
+    WhenAsked(addedServer, act = viewModel::announce, onDone = onAnnounce)
+    val handing by otherApps.state.collectAsStateWithLifecycle()
+    HandingOver(
+        state = handing,
+        onCancel = otherApps::cancel,
+        onRetry = otherApps::retry,
+        onHandedOver = otherApps::handedOver,
+    )
     // Android's settings are another app: look again whenever kendai comes back.
     LifecycleResumeEffect(viewModel) {
         viewModel.recheckAccess()
@@ -164,10 +173,68 @@ fun LibraryRoute(
             viewModel.convert(into)
         },
         modifier = modifier,
-        screens = screensOf(viewModel, onOneBook, onEditBooks, onMoveBooks),
-        changes = fileChangesOf(viewModel, notifying),
+        sheet =
+            SheetActions(
+                screens = screensOf(viewModel, onOneBook, onEditBooks, onMoveBooks),
+                changes = fileChangesOf(viewModel, notifying),
+                outside = outsideOf(viewModel, otherApps, eink = Washi.eink),
+                reading = readingChangesOf(viewModel),
+            ),
+        onPointedOut = viewModel.inFolder::pointedOut,
     )
 }
+
+/**
+ * Does [act] with what's [asked] from another screen, once it's asked, then says it's done
+ * ([onDone]), so it's done once.
+ */
+@Composable
+private fun <T : Any> WhenAsked(asked: T?, act: (T) -> Unit, onDone: () -> Unit) {
+    val acting by rememberUpdatedState(act)
+    val done by rememberUpdatedState(onDone)
+    LaunchedEffect(asked) {
+        if (asked != null) {
+            acting(asked)
+            done()
+        }
+    }
+}
+
+/**
+ * What hands the books chosen to other apps, through [otherApps], fetching in tenths in [eink], or
+ * shows the one book in its folder: each ends the choosing as it starts, as Move or copy does.
+ */
+private fun outsideOf(viewModel: LibraryViewModel, otherApps: OtherAppsViewModel, eink: Boolean) =
+    OutsideActions(
+        onShare = {
+            val books = viewModel.state.value.chosenFiles
+            viewModel.clearSelection()
+            otherApps.share(books, eink)
+        },
+        onOpenWith = {
+            viewModel.state.value.chosenFiles.singleOrNull()?.let { book ->
+                viewModel.clearSelection()
+                otherApps.openWith(book, eink)
+            }
+        },
+        onShowInFolder = {
+            // The file chosen, first of its book's.
+            viewModel.state.value.chosenFiles.singleOrNull()?.first()?.let {
+                viewModel.inFolder.show(it.path)
+            }
+        },
+    )
+
+/**
+ * What [viewModel] does with what reading has left of the books chosen, once asked: Export ends the
+ * choosing once the highlights are saved or shared, as Clear reading data does.
+ */
+private fun readingChangesOf(viewModel: LibraryViewModel) =
+    ReadingChanges(
+        onClear = viewModel.reading::clear,
+        exported = viewModel.reading::exported,
+        onExported = viewModel::clearSelection,
+    )
 
 /**
  * Opens the screen for one book chosen ([onOneBook]), or Edit details ([onEditBooks]) for those
@@ -298,9 +365,9 @@ fun LibraryScreen(
     onConvert: (BookFormat) -> Unit,
     modifier: Modifier = Modifier,
     servers: ServerActions = ServerActions({}, {}, {}, {}, {}, {}),
-    screens: BookScreens = BookScreens(),
     organise: OrganiseActions = OrganiseActions(),
-    changes: FileChanges = FileChanges(),
+    sheet: SheetActions = SheetActions(),
+    onPointedOut: () -> Unit = {},
 ) {
     var sortOpen by rememberSaveable { mutableStateOf(false) }
     var acting by rememberSaveable { mutableStateOf(false) }
@@ -334,6 +401,7 @@ fun LibraryScreen(
                 organise = organise,
                 onAsk = { asking = it },
                 onSortAndView = { sortOpen = true },
+                onPointedOut = onPointedOut,
             )
         }
         LookSnackbar(state, servers, Modifier.align(Alignment.BottomCenter))
@@ -346,9 +414,8 @@ fun LibraryScreen(
             onClose = { acting = false },
             onAsk = { asking = it },
             onConvert = onConvert,
-            screens = screens,
+            sheet = sheet,
             organise = organise,
-            changes = changes,
         )
     }
     asking?.let { question ->
@@ -364,9 +431,10 @@ fun LibraryScreen(
 }
 
 /**
- * The actions sheet for the books chosen in [state], while [acting], and the question its Rename or
- * Delete asks once before [changes] changes their files. The question is about the books chosen, so
- * it goes with them, as this does.
+ * The actions sheet for the books chosen in [state], while [acting], doing what [sheet] does with
+ * them; the question its Rename or Delete asks once before their files change; and the one Export
+ * or Clear reading data asks before what reading has left of them is written out or forgotten. The
+ * questions are about the books chosen, so they go with them, as this does.
  */
 @Composable
 private fun ChosenActions(
@@ -375,22 +443,35 @@ private fun ChosenActions(
     onClose: () -> Unit,
     onAsk: (Asking) -> Unit,
     onConvert: (BookFormat) -> Unit,
-    screens: BookScreens,
+    sheet: SheetActions,
     organise: OrganiseActions,
-    changes: FileChanges,
 ) {
     var question by rememberSaveable { mutableStateOf<FileQuestion?>(null) }
+    var readingQuestion by rememberSaveable { mutableStateOf<ReadingQuestion?>(null) }
     if (acting) {
-        ChosenSheet(state, onClose, onAsk, onConvert, screens, organise, changes) { question = it }
+        ChosenSheet(
+            state = state,
+            onClose = onClose,
+            onAsk = onAsk,
+            onConvert = onConvert,
+            sheet = sheet,
+            organise = organise,
+            onReadingQuestion = { readingQuestion = it },
+        ) {
+            question = it
+        }
     }
-    question?.let { FileQuestions(it, state, changes, onClose = { question = null }) }
+    question?.let { FileQuestions(it, state, sheet.changes, onClose = { question = null }) }
+    readingQuestion?.let {
+        ReadingQuestions(it, state, sheet.reading, onClose = { readingQuestion = null })
+    }
 }
 
 /**
  * The actions sheet for the books chosen in [state], which each action closes ([onClose]) as it's
  * taken: putting the books in a group asks which ([onAsk]), [organise] takes them out of the group
- * open and marks them, and [changes] changes their files, but for Rename and Delete, which ask
- * first ([onQuestion]).
+ * open and marks them, and [sheet] does the rest, but for Rename and Delete, which ask first
+ * ([onQuestion]), as Export and Clear reading data do ([onReadingQuestion]).
  */
 @Composable
 private fun ChosenSheet(
@@ -398,12 +479,14 @@ private fun ChosenSheet(
     onClose: () -> Unit,
     onAsk: (Asking) -> Unit,
     onConvert: (BookFormat) -> Unit,
-    screens: BookScreens,
+    sheet: SheetActions,
     organise: OrganiseActions,
-    changes: FileChanges,
+    onReadingQuestion: (ReadingQuestion) -> Unit,
     onQuestion: (FileQuestion) -> Unit,
 ) {
     val marking = organise.marking
+    val changes = sheet.changes
+    val outside = sheet.outside
     fun closing(action: () -> Unit): () -> Unit = {
         onClose()
         action()
@@ -424,7 +507,7 @@ private fun ChosenSheet(
         fixDetails = state.fixDetails,
         convertGuide = state.convertGuide,
         // Choosing ends as the books' screen opens, which closes the sheet.
-        screens = screens,
+        screens = sheet.screens,
         group = state.group?.name,
         grouping =
             Grouping(
@@ -450,8 +533,35 @@ private fun ChosenSheet(
                 onRename = closing { onQuestion(FileQuestion.Rename) },
                 onDelete = closing { onQuestion(FileQuestion.Delete) },
             ),
+        reading = state.chosenReading,
+        readingActions =
+            ReadingActions(
+                onExport = closing { onReadingQuestion(ReadingQuestion.Export) },
+                onClear = closing { onReadingQuestion(ReadingQuestion.Clear) },
+            ),
+        outside =
+            OutsideActions(
+                onShare = closing(outside.onShare),
+                onOpenWith = closing(outside.onOpenWith),
+                onShowInFolder = closing(outside.onShowInFolder),
+            ),
+        // In the folder view, a book's folder is the one open, but in the search.
+        folderShown = !state.choosesBooks,
     )
 }
+
+/**
+ * What the actions sheet does with the books chosen, but for organising and converting them:
+ * [screens] opens a screen for them, [changes] changes their files, [outside] hands them to other
+ * apps or shows the one in its folder, and [reading] exports or forgets what reading has left of
+ * them.
+ */
+class SheetActions(
+    val screens: BookScreens = BookScreens(),
+    val changes: FileChanges = FileChanges(),
+    val outside: OutsideActions = OutsideActions(),
+    val reading: ReadingChanges = ReadingChanges(),
+)
 
 /**
  * What a list of books' Sort and view sheet sets: its order, its layout, and its books finished.
@@ -647,6 +757,7 @@ private fun Shelves(
     organise: OrganiseActions,
     onAsk: (Asking) -> Unit,
     onSortAndView: () -> Unit,
+    onPointedOut: () -> Unit,
 ) {
     // Here, so each view keeps where it was scrolled to while the search is over it.
     val saved = rememberSaveableStateHolder()
@@ -680,7 +791,7 @@ private fun Shelves(
                 saved = saved,
                 taps = taps,
                 onRefresh = onRefresh,
-                folderTaps = FolderTaps(onOpenFolder, onPlace, organise.onHideFolder),
+                folderTaps = FolderTaps(onOpenFolder, onPlace, organise.onHideFolder, onPointedOut),
                 groupTaps =
                     GroupTaps(
                         onOpen = organise.onOpenGroup,
@@ -1192,12 +1303,14 @@ private fun LibrarySnackbar(
 
 /**
  * What a tap in the folder view does: opens a folder, or its tab's top for null, or a place; and
- * hiding a folder, which a long press on it offers ([onHide]).
+ * hiding a folder, which a long press on it offers ([onHide]). [onPointedOut] is told once the book
+ * Show in folder asked for is pointed out.
  */
 private class FolderTaps(
     val onOpenFolder: (String?) -> Unit,
     val onPlace: (Place) -> Unit,
     val onHide: (path: String) -> Unit,
+    val onPointedOut: () -> Unit,
 )
 
 @Composable
@@ -1214,6 +1327,8 @@ private fun Folders(
     val onOpenFolder = folderTaps.onOpenFolder
     // The folder a long press asks about, by its path.
     var asked by rememberSaveable { mutableStateOf<String?>(null) }
+    val grid = rememberLazyGridState()
+    PointAt(state.pointed, shelf, state.sortAndView.layout, grid, folderTaps.onPointedOut)
     Column(modifier.fillMaxSize()) {
         Places(state.places, state.place, state.outOfReach.keys, folderTaps.onPlace)
         val unreached = state.unreached
@@ -1224,7 +1339,7 @@ private fun Folders(
             return@Column
         }
         Crumbs(placeName(state.place), shelf, onOpenFolder)
-        BookGrid(sortedBy = shelf.sortedBy) {
+        BookGrid(sortedBy = shelf.sortedBy, state = grid) {
             folderRows(shelf, onOpen = onOpenFolder, onAsk = { asked = it })
             books(state, shelf, onShowFinishedBooks) { book ->
                 Modifier.taps(taps, book, state.selectionOf(book), select)
@@ -1244,6 +1359,41 @@ private fun Folders(
                 onDismiss = { asked = null },
             )
         }
+}
+
+/**
+ * Scrolls the folder view's [grid] to the book file Show in folder [pointed] at, unless it's in
+ * sight already, once [shelf] is of its folder; then it's pointed out ([onPointedOut]), or can't
+ * be, as a finished book hidden there can't.
+ */
+@Composable
+private fun PointAt(
+    pointed: String?,
+    shelf: Shelf,
+    layout: Layout,
+    grid: LazyGridState,
+    onPointedOut: () -> Unit,
+) {
+    val pointedOut by rememberUpdatedState(onPointedOut)
+    LaunchedEffect(pointed, shelf) {
+        if (pointed == null || shelf.folder != parentOf(pointed)) return@LaunchedEffect
+        val index = indexIn(shelf, layout, pointed)
+        if (index != null && grid.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+            grid.scrollToItem(index)
+        }
+        pointedOut()
+    }
+}
+
+/**
+ * Where the book file at [path] is among the folder view's rows in [shelf], laid out as [layout]
+ * says: after the folders, and the room above the covers; null if it isn't listed there.
+ */
+internal fun indexIn(shelf: Shelf, layout: Layout, path: String): Int? {
+    val book = shelf.books.indexOfFirst { it.path == path }
+    if (book < 0) return null
+    val gap = if (layout == Layout.Covers) 1 else 0
+    return shelf.folders.size + gap + book
 }
 
 /**

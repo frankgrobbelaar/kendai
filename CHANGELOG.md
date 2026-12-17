@@ -5,6 +5,28 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Manage books: share, open with, show in folder, clear reading data, and export highlights and notes.
+
+- The actions sheet's Files gain Share, for up to 500 books, and for one book Open with… and Show
+  in folder. In kendai ends with Export highlights and notes and Clear reading data, each offered
+  while the books have something to export or clear. Every row is at least 48 dp tall.
+- Share sends a file of each book to the app you pick in Android's share sheet: one on the device
+  if the book has one, else its copy kept offline, else one fetched from its server, saying how far
+  it's got, with Cancel. Nothing about the server goes with it, only the file.
+- Open with… opens one book's file in another app: the one set to open its kind of file, or one
+  you pick. If no app on the phone opens it, kendai says so.
+- Show in folder opens the folder view where one book's file is, on the device or a server, with
+  the book chosen and scrolled into sight. In Details, each place under Where is now a link to it.
+- Clear reading data asks once, saying what goes, as "3 books: 12 highlights, 4 notes, 2 bookmarks
+  and where you left off", and that it can't be undone. Then it forgets where the books were left,
+  the status they were marked by hand, their bookmarks and their highlights with their notes, so
+  they're new again everywhere: out of Continue reading, without progress on their covers, and new
+  to the search's status filter. Their groups, favourite stars and edited details stay.
+- Export highlights and notes writes the books' highlights as a text file: a part for each book,
+  its title and author, then each highlight in reading order with its page, or how far through the
+  book it is, its words and its note. Save puts the file where you choose; Share sends it to an
+  app. Books without highlights are left out, and the question names them.
+
 ## 0.28.0 - 2026-12-17
 
 Manage books: delete, rename, and move or copy.

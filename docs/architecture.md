@@ -37,9 +37,10 @@ server. A device file is opened where it is. A server's file is fetched first, i
 own (`FetchedBooks`), unless it's kept offline: a copy kept for good, in a store of its own (a
 second `FetchedBooks`), until the user frees its room.
 
-- **Where the copies are:** in kendai's cache folder, out of other apps' reach, one folder for each
-  fingerprint, holding the copy under its file's own name, which the readers go by, cut if need be
-  to the 255 bytes a name can take on Android, keeping its extension. The cache,
+- **Where the copies are:** in kendai's cache folder, out of other apps' reach but for the copies
+  Share and Open with hand them (see The library), one folder for each fingerprint, holding the
+  copy under its file's own name, which the readers go by, cut if need be to the 255 bytes a name
+  can take on Android, keeping its extension. The cache,
   as every copy can be fetched again: Android takes the space back when the phone runs short,
   clearing kendai's cache in Android's settings empties it, and it's never backed up. Books kept
   offline are in kendai's own files instead, which Android leaves alone and kendai doesn't back up,
@@ -1000,14 +1001,42 @@ second `FetchedBooks`), until the user frees its room.
   folder in the folder view offers to hide it (`FolderMenu`); a sheet left open over an older view
   hides nothing. These are the view model's `Marking`, apart from its other actions.
 - **Reading data** (`ReadingData.kt`) is what reading leaves of a book, by its fingerprint: its
-  place, the status it was marked by hand, its bookmarks, and its highlights with their notes. One
-  query over the highlights not taken away, the bookmarks and the places counts how much each book
-  has (`ReadingDataDao.tallies`). Clearing it waits for a reader still saving a book's last place
-  (`OpenBooks`), then in one transaction, 500 books at a time, deletes their places, statuses
-  marked by hand and bookmarks, and marks their highlights taken away, as the reader does, for
-  sync. All that says a book's been read comes from its place and its mark, so it's new everywhere
-  at once. The highlights are read back as they're kept, each book's in reading order, with where
-  each is: its page in a PDF or a comic, or how far through the book.
+  place, the status it was marked by hand, its bookmarks, and its highlights with their notes.
+  While books are chosen, the library watches how much each book has, in one query over the
+  highlights not taken away, the bookmarks and the places (`ReadingDataDao.tallies`), so the
+  actions sheet offers Export highlights and notes while one of them has highlights, and Clear
+  reading data while one has any of it, each book counted once however many of its files are
+  chosen (`ChosenReading`). Clear reading data asks once, with those counts, then waits for a
+  reader still saving a book's last place (`OpenBooks`), and in one transaction, 500 books at a
+  time, deletes their places, statuses marked by hand and bookmarks, and marks their highlights
+  taken away, as the reader does, for sync. All that says a book's been read comes from its place
+  and its mark, so it's new everywhere at once: out of Continue reading, without progress on its
+  cover, and new to the search's status filter. Groups, favourites, hidden books, edits and layouts
+  stay. Export (`ExportDialog`) reads the highlights as they're kept, each book's in reading order,
+  the books in the view's order, and writes them as plain text, a part for each book, as the
+  reader's Export writes one (`exportText`): where each is, by its page in a PDF or a comic, or how
+  far through the book, as the library doesn't open books to name their chapters, then its words
+  and note. Save writes it through Android's file picker, as the reader's does (`saveText`), and
+  Share sends it as the reader's does (`shareText`).
+- **Handing books to other apps** (`OtherApps.kt`): Share and Open with hand over a file of each
+  book (`handedOf`): the first on the device, else one on a server, whose copy kept offline or
+  fetched before is taken if there's one, or else it's fetched, a book at a time, by
+  `OtherAppsViewModel`, as the reader fetches one: while the library waits, saying how far it's
+  got, with Cancel, and why it couldn't be, with Try again where that might help, as the reader
+  says it. The copies are held open until the other app has been asked to take them, then left in
+  the cache. The files go through kendai's FileProvider, which isn't exported and lets an app read
+  only the files handed to it: the device's storage (a `root-path` at `storage/`, for SD cards
+  too), the books kept offline (`files/offline`) and the copies fetched (`cache/fetched`). Nothing
+  about a book's server goes with it. Share is one `ACTION_SEND`, or `ACTION_SEND_MULTIPLE`, with
+  every file in its clip for the grant, typed by what the files have in common (`typeOfAll`, from
+  `BookFormat.mediaType`), through Android's share sheet; Open with is `ACTION_VIEW`, so the app
+  set for the type opens it, or Android asks which, and a toast says when no app can.
+- **Show in folder** (`LibraryViewModel.InFolder`) opens the folder view on the file's tab, at its
+  folder, with the file chosen, and points at it (`Choosing.point`, shown as
+  `LibraryUiState.pointed`) until another choice is made: once it's listed, the folder's grid
+  scrolls to it, past the folders and, as covers, the room above them (`indexIn`), unless it's in
+  sight, and lets it go. Details' Where links each file to it, through the way from Details back to
+  the library (`Crossings.onShowInFolder`).
 - **Authors, Series and Kinds** (`Categories.kt`, `CategoryViews.kt`) are chips after Folders, each
   worked out only while it shows, as the books change, or for Authors their authors
   (`categoryShelfOf`). An
@@ -1183,11 +1212,16 @@ library screen's saved state (`Asking`), so they stay as the screen turns. The a
 what suits the books chosen, as on the design's Every action board, under In kendai and Files:
 for one book, Details; Add to group, and in a group, Move to group and taking them out of it;
 Mark finished, reading or new, Favourite or Remove from favourites, and Hide, as they'd change them;
-Edit details, for up to 500, as their paths go with its screen (`BookScreens`);
+Edit details, for up to 500, as their paths go with its screen (`BookScreens`); and last Export
+highlights and notes and, in the seal's colour, Clear reading data, while the books have something
+of either (`ChosenReading`), each asking once (`ReadingQuestion`, see The library);
 Keep offline for those on servers that aren't kept or on their way yet, a job for each server;
-Remove the offline copy for those kept, at once, as the server keeps the book; converting; and for
-one book on the device, Clean up, for a PDF or a comic, Fix the details, for an EPUB, FB2, PDF or
-CBZ, and Convert to UTF-8, for a guide, each a screen that opens over the library (`OneBookAction`).
+Remove the offline copy for those kept, at once, as the server keeps the book; Share, for up to
+500, and for one book Open withâ€¦ and Show in folder, which the folder view doesn't offer, but in
+its search, as it shows the book's folder already (`OutsideActions`, see The library); converting;
+and for one book on the device, Clean up, for a PDF or a comic, Fix the details, for an EPUB, FB2,
+PDF or CBZ, and Convert to UTF-8, for a guide, each a screen that opens over the library
+(`OneBookAction`).
 Under Files too, for up to 500, each book by its files (`LibraryUiState.chosenFiles`, see Jobs):
 Rename, which asks once (`RenameBooksDialog`), a name typed for one book given to each of its
 files, each keeping its extension, which typed as well isn't doubled (`typedName`), and what no
@@ -1196,7 +1230,9 @@ card or server takes refused, or names from several books' details, as "Author â
 paths); and last Delete, in the seal's colour, with how much all their files free, which asks once
 what, how much and where (`DeleteBooksDialog`), a row for each file with its place, and its
 folders too where a book has several. Each starts a job (`FileChange`). The question open is saved
-with the actions for the books chosen (`FileQuestion`), so it goes once they're no longer chosen.
+with the actions for the books chosen (`FileQuestion`, and `ReadingQuestion` for Export and Clear
+reading data), so it goes once they're no longer chosen. Each of the sheet's rows is at least 48 dp
+tall.
 Move or copy (`ui/move`) reads the books as the library shows them (`Library.shelvedAt`) and opens
 where the first is, with a tab for the device and each server, as the Folders view has them, from
 the top of the device's storage, or where kendai starts on a server: each folder in the one open
@@ -1842,7 +1878,8 @@ have no highlights, no menu for them and no Highlights tab in their Sections she
   Share sends the text, or, past 50,000 characters, which Android can fail to hand over, a file of
   it from kendai's cache (`cache/shared`, through its FileProvider), which the app picked may
   read. Each file is kept a day, as the app may read it a while after, and its name is cut short
-  without cutting a letter in two.
+  without cutting a letter in two. The library exports several books' highlights the same way (see
+  The library).
 - **In a PDF** the page reader selects words itself, from PDFium's text, as its pages are
   pictures, and the menu, the note sheet, the Highlights tab and how highlights are kept are a
   book's:

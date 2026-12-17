@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.details
 
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -47,8 +48,8 @@ class BookDetailsScreenTest {
             pages = PageCount(240, exact = false),
             copies =
                 listOf(
-                    CopyPlace(server = "NAS", folders = listOf("Books", "Holmes")),
-                    CopyPlace(server = null, folders = listOf("Download")),
+                    CopyPlace(path = NAS_COPY, server = "NAS", folders = listOf("Books", "Holmes")),
+                    CopyPlace(path = DEVICE_COPY, server = null, folders = listOf("Download")),
                 ),
             groups = listOf("Mysteries", "To read"),
             language = "en",
@@ -73,7 +74,8 @@ class BookDetailsScreenTest {
         compose.onNodeWithText("Sherlock Holmes · 5").assertExists()
         compose.onNodeWithText("EPUB · 412 KB").assertExists()
         compose.onNodeWithText("About 240").assertExists()
-        compose.onNodeWithText("NAS › Books › Holmes\nDevice › Download").assertExists()
+        compose.onNodeWithText("NAS › Books › Holmes").assertExists()
+        compose.onNodeWithText("Device › Download").assertExists()
         compose.onNodeWithText("Mysteries · To read").performScrollTo().assertExists()
         compose.onNodeWithText("35%").performScrollTo().assertExists()
         compose.onNodeWithText("English").performScrollTo().assertExists()
@@ -84,6 +86,27 @@ class BookDetailsScreenTest {
 
         assertEquals(listOf(book), read)
         assertEquals(1, edits)
+    }
+
+    @Test
+    fun `each file's place is a link that shows it in its folder`() {
+        val shownIn = mutableListOf<String>()
+        compose.setContent {
+            KendaiTheme {
+                BookDetailsScreen(
+                    state = BookDetailsUiState(shown),
+                    onRead = {},
+                    onEdit = {},
+                    onBack = {},
+                    onShowInFolder = { shownIn += it },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Device › Download").assertHasClickAction().performClick()
+        compose.onNodeWithText("NAS › Books › Holmes").performClick()
+
+        assertEquals(listOf(DEVICE_COPY, NAS_COPY), shownIn)
     }
 
     @Test
@@ -118,5 +141,10 @@ class BookDetailsScreenTest {
 
         compose.onNodeWithText("Not in the library now").assertExists()
         compose.onNodeWithContentDescription("Edit details").assertDoesNotExist()
+    }
+
+    private companion object {
+        const val NAS_COPY = "server:nas/Books/Holmes/Study.epub"
+        const val DEVICE_COPY = "/storage/emulated/0/Download/Study.epub"
     }
 }

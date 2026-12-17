@@ -117,8 +117,12 @@ class BookDetailsViewModelTest {
         assertEquals("1", shown.seriesNumber)
         assertEquals(
             listOf(
-                CopyPlace(server = null, folders = listOf("Books", "Holmes")),
-                CopyPlace(server = "NAS", folders = listOf("Books", "Holmes")),
+                CopyPlace(path, server = null, folders = listOf("Books", "Holmes")),
+                CopyPlace(
+                    serverLocation("nas", "/Books/Holmes/Study.epub"),
+                    server = "NAS",
+                    folders = listOf("Books", "Holmes"),
+                ),
             ),
             shown.copies,
         )

@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
@@ -17,13 +18,19 @@ import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.places.Highlight
+import io.github.frankgrobbelaar.kendai.places.HighlightColour.Ochre
+import io.github.frankgrobbelaar.kendai.places.HighlightColour.Sage
+import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
+import io.github.frankgrobbelaar.kendai.places.ReadingData
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
 import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.ui.library.BookItem
 import io.github.frankgrobbelaar.kendai.ui.library.CategoryName
+import io.github.frankgrobbelaar.kendai.ui.library.ChosenReading
 import io.github.frankgrobbelaar.kendai.ui.library.ForChosen
 import io.github.frankgrobbelaar.kendai.ui.library.HomeList
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryUiState
@@ -47,6 +54,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.Url
+import org.readium.r2.shared.util.mediatype.MediaType
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
@@ -140,6 +150,12 @@ class OrganiseViewModelTest {
                 saved = saved,
                 offline = offline,
                 deviceName = "Device",
+                readingData =
+                    ReadingData(
+                        database.readingData(),
+                        OpenBooks(),
+                        io = StandardTestDispatcher(testScheduler),
+                    ),
                 compute = StandardTestDispatcher(testScheduler),
             )
         backgroundScope.launch { screen.state.collect {} }
@@ -432,6 +448,91 @@ class OrganiseViewModelTest {
             val starred = screen.until { it.selected.size == 1 && it.marks.favourites }.marks
             assertFalse(starred.others)
             assertFalse(starred.changes(ReadingStatus.New))
+        }
+
+    /** The [words] [through] a book, as a highlight or a bookmark keeps them. */
+    private fun words(words: String, through: Double) =
+        Locator(
+            href = Url("c.xhtml")!!,
+            mediaType = MediaType.XHTML,
+            locations = Locator.Locations(totalProgression = through),
+            text = Locator.Text(highlight = words),
+        )
+
+    @Test
+    fun `clearing reading data makes the books chosen new everywhere, keeping their stars`() =
+        runTest {
+            val screen = libraryScreen()
+            val books = screen.books()
+            val moby = books.getValue("Moby-Dick")
+            val kokoro = books.getValue("Kokoro")
+            read(moby, page = 3, progression = 0.25, at = 2)
+            read(kokoro, page = 3, progression = 0.5, at = 5)
+            val marks = Marks(database.marks(), io = StandardTestDispatcher(testScheduler))
+            marks.highlight(moby.fingerprint, words("Call me Ishmael.", 0.01), Ochre, "Famous")
+            marks.highlight(moby.fingerprint, words("Some years ago", 0.02), Sage)
+            marks.bookmark(kokoro.fingerprint, words("", 0.5))
+            screen.toggle(moby)
+            screen.until { it.selected.isNotEmpty() }
+            screen.marking.favourite(true)
+            screen.until { it.selected.isEmpty() }
+            screen.toggle(kokoro)
+            screen.until { it.selected.isNotEmpty() }
+            screen.marking.status(ReadingStatus.Finished)
+            screen.until { it.selected.isEmpty() && it.readingTitles() == listOf("Moby-Dick") }
+
+            screen.toggle(moby)
+            screen.toggle(kokoro)
+            val chosen = screen.until { it.selected.size == 2 && it.chosenReading.placed == 2 }
+            assertEquals(
+                ChosenReading(
+                    2,
+                    notes = 1,
+                    bookmarks = 1,
+                    placed = 2,
+                    chosen.chosenReading.exported,
+                ),
+                chosen.chosenReading,
+            )
+            assertEquals(listOf("Moby-Dick"), chosen.chosenReading.exported.map { it.title })
+            screen.reading.clear()
+
+            val cleared = screen.until { state ->
+                state.selected.isEmpty() && state.recent.orEmpty().all { it.progress == null }
+            }
+            assertEquals(emptyList<String>(), cleared.readingTitles())
+            screen.toggle(moby)
+            screen.toggle(kokoro)
+            val again = screen.until { it.selected.size == 2 && it.marks.statuses.size == 1 }
+            assertEquals(setOf(ReadingStatus.New), again.marks.statuses)
+            assertTrue(again.marks.favourites)
+            assertEquals(ChosenReading(), again.chosenReading)
+            assertEquals(emptyList<Highlight>(), marks.highlights(moby.fingerprint).first())
+        }
+
+    @Test
+    fun `the highlights exported are the books chosen's that have any, in the view's order`() =
+        runTest {
+            val screen = libraryScreen()
+            val books = screen.books()
+            val marks = Marks(database.marks(), io = StandardTestDispatcher(testScheduler))
+            val moby = books.getValue("Moby-Dick")
+            val kokoro = books.getValue("Kokoro")
+            marks.highlight(moby.fingerprint, words("Some years ago", 0.02), Sage)
+            marks.highlight(moby.fingerprint, words("Call me Ishmael.", 0.01), Ochre, "Famous")
+            marks.highlight(kokoro.fingerprint, words("Sensei", 0.1), Ochre)
+
+            books.values.forEach(screen::toggle)
+            val chosen = screen.until { it.selected.size == 3 && it.chosenReading.highlights == 3 }
+            val exported = screen.reading.exported()
+
+            val order = chosen.chosen.map { it.title }.filter { it != "Botchan" }
+            assertEquals(order, exported.map { it.title })
+            assertEquals(order, chosen.chosenReading.exported.map { it.title })
+            assertEquals(
+                listOf("Call me Ishmael." to "Famous", "Some years ago" to ""),
+                exported.single { it.title == "Moby-Dick" }.highlights.map { it.words to it.note },
+            )
         }
 
     @Test

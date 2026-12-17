@@ -33,3 +33,22 @@ enum class BookFormat(val label: String, val kind: BookKind, vararg val extensio
             byExtension[name.substringAfterLast('.', "").lowercase()]
     }
 }
+
+/** The media type other apps know a file in this format by, as one handed to them says it is. */
+val BookFormat.mediaType: String
+    get() =
+        when (this) {
+            BookFormat.Epub -> "application/epub+zip"
+            BookFormat.Fb2 -> "application/x-fictionbook+xml"
+            BookFormat.Mobi -> "application/x-mobipocket-ebook"
+            BookFormat.Azw -> "application/vnd.amazon.ebook"
+            BookFormat.Azw3 -> "application/vnd.amazon.mobi8-ebook"
+            BookFormat.Pdf -> "application/pdf"
+            BookFormat.Cbz -> "application/vnd.comicbook+zip"
+            BookFormat.Cbr -> "application/vnd.comicbook-rar"
+            BookFormat.Cb7 -> "application/x-cb7"
+            BookFormat.Cbt -> "application/x-cbt"
+            BookFormat.Txt -> "text/plain"
+            BookFormat.Markdown -> "text/markdown"
+            BookFormat.Html -> "text/html"
+        }

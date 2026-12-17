@@ -22,7 +22,7 @@ lands on `main`:
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | Done: adding, editing and removing SMB and SFTP servers in Settings, their books and folders in the library, and opening their books, in 0.15.0; then keeping books offline, and a server out of reach saying why, in 0.16.0 |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | Done: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search in 0.25.0; filters and sorting in 0.26.0 |
-| 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | In progress: details and editing in 0.27.0; delete, rename, and move or copy in 0.28.0 |
+| 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | In progress: details and editing in 0.27.0; delete, rename, and move or copy in 0.28.0; share, open with, show in folder, clear reading data, and export built, for the next release |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
@@ -234,7 +234,20 @@ Manage books comes in slices, each released on its own:
    and only then deleted where it was, and a copy cut short is deleted at once or as kendai starts
    again. A book open in the reader waits until it's closed, but for a copy. See
    [architecture.md](architecture.md#jobs).
-3. **Share, open with, show in folder, clear reading data, and export highlights and notes.**
+3. **Share, open with, show in folder, clear reading data, and export highlights and notes.** Built, for the next release:
+   the actions sheet's Files offer Share, for up to 500 books, and for one book Open with… and Show
+   in folder, after keeping offline; In kendai ends with Export highlights and notes, and Clear
+   reading data in the seal's colour, each offered while the books have something of it. Share and
+   Open with hand other apps a file of each book through kendai's FileProvider, nothing about its
+   server with it: one on the device, else its copy kept offline or fetched before, else one
+   fetched from its server, as the reader fetches one, with its progress and Cancel. Open with asks
+   Android to open the file, and says so if no app can. Show in folder opens the folder view at the
+   file's folder, on its tab, the book chosen and scrolled into sight, and Details' Where links each
+   of the book's files to it. Clear reading data asks once, counting what goes, then forgets the
+   books' places, the statuses they were marked by hand, their bookmarks and their highlights with
+   their notes, so they're new everywhere; groups, stars and edits stay. Export writes the books'
+   highlights as plain text, a part for each, saved where the user chooses or shared, naming the
+   books left out with none. See [architecture.md](architecture.md#the-library).
 
 ## Left for later
 
@@ -447,10 +460,24 @@ Manage books comes in slices, each released on its own:
   with polish.
 - **Time left in a chapter** is estimated from Readium's pages, about a thousand characters each,
   read at an average pace. Learning each reader's own pace can come with polish.
-- **The actions sheet** offers Details, groups, statuses, favourites, hiding, Edit details,
-  renaming, moving or copying, keeping offline, converting and deleting, and for one book Clean up,
-  Fix the details and Convert to UTF-8, for now. Sharing, opening with, showing in its folder,
-  clearing reading data and exporting highlights join it with Manage books' third slice.
+- **Share, open with, show in folder, clear reading data and export, beyond the spec:**
+  - A book on a server is fetched for Share and Open with while the library waits, with its
+    progress and Cancel, as the reader fetches one, not as a job in Jobs: it's wanted only while
+    the user waits, and a job would wait behind long ones, such as a Clean up. Its copy stays in
+    the cache with the books opened from servers, where the oldest give up their room for new ones,
+    so an app that reads it much later may find it gone. A job, if that's seen.
+  - Open with asks Android to open the file, so the app set to open its kind of file opens it
+    without asking, and Android offers a choice only when none is set. Polish, if a choice every
+    time suits better.
+  - Export says where each highlight is by its page in a PDF or a comic, and else how far through
+    the book, as "12% through", not by its chapter, as the reader's Export does: the library doesn't
+    open books, which their chapters' names need. It writes plain text, as the reader's does.
+  - Clear reading data is offered while the books have highlights, bookmarks or a place; a book
+    only marked by hand is made new with Mark new. It forgets the status marked by hand too, so the
+    books are new everywhere. Its highlights stay as taken away, as the reader's do, for sync.
+  - Show in folder isn't offered in the folder view, but in its search, as the book's folder is the
+    one open. For a book with several files it shows the one chosen, the first; Details links each.
+  - Several books shared go as one share, typed by what they have in common, as "application/*".
 - **Delete, rename, and move or copy, beyond the design's boards:**
   - Rename has no board: it's a dialog, as Edit details' question is. A name that's taken, by
     another file or by another book renamed alike, gets its number as the job runs, so the dialog
@@ -488,10 +515,7 @@ Manage books comes in slices, each released on its own:
   - An SFTP rename between two disks of one server fails, as OpenSSH can't move a file across
     them, and isn't tried as a copy, which it would need. Polish, if a server's set up so.
 - **Details, beyond the design's board:**
-  - Where is text, not a link, until Show in folder comes with Manage books' third slice. A book
-    with several files has a line for each.
-  - Its bar has Edit details but no More: what's done to the book is in the actions sheet, and
-    the rest comes with the next slices.
+  - Its bar has Edit details but no More: what's done to the book is in the actions sheet.
   - Kind and Language rows are added, as Edit details edits them.
   - Pages show once the book's been opened, counted from where its reader left it: exactly for a
     PDF or a comic, and about, for a reflowed book, once it's ten pages in. Counting them from the

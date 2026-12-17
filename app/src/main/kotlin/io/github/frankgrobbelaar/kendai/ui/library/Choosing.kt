@@ -19,11 +19,35 @@ internal class Choosing(private val saved: SavedStateHandle) {
             else Chosen.Paths(saved.get<List<String>>(PATHS).orEmpty().toSet())
         )
 
+    private val pointing = MutableStateFlow<String?>(null)
+
     /** The books chosen, as they change. */
     val books: StateFlow<Chosen> = chosen.asStateFlow()
 
+    /**
+     * The book Show in folder chose, by its path, for the folder view to point out, until it has or
+     * another choice is made. It isn't saved: it's for the moment the folder opens.
+     */
+    val pointed: StateFlow<String?> = pointing.asStateFlow()
+
+    /**
+     * Chooses only the book at [path], to be pointed out. It's saved by its path, as its folder's
+     * books aren't listed yet: the only book in its folder isn't saved as every book listed, which
+     * would be every book in the view showing if kendai's closed behind its back.
+     */
+    fun point(path: String) {
+        choose(listOf(path), listed = emptyList())
+        pointing.value = path
+    }
+
+    /** The folder view has pointed out the book Show in folder chose, or can't. */
+    fun pointedOut() {
+        pointing.value = null
+    }
+
     /** Chooses the books with these [paths], of those [listed]. */
     fun choose(paths: Collection<String>, listed: Collection<String>) {
+        pointing.value = null
         val choice = paths.toSet()
         chosen.value = Chosen.Paths(choice)
         val all = choice.isNotEmpty() && choice == listed.toSet()

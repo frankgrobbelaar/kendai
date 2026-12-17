@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.details
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -20,10 +22,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -43,7 +48,8 @@ import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
 
 /**
  * Details for the book [page] names, as on the design's Details board, with Edit details in its bar
- * ([onEdit]) and the reader a button away ([onRead]).
+ * ([onEdit]), the reader a button away ([onRead]), and each of its files a tap from its folder
+ * ([onShowInFolder]).
  */
 @Composable
 internal fun BookDetailsRoute(
@@ -51,18 +57,19 @@ internal fun BookDetailsRoute(
     onRead: (BookItem) -> Unit,
     onEdit: () -> Unit,
     onBack: () -> Unit,
+    onShowInFolder: (path: String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: BookDetailsViewModel = viewModel(factory = BookDetailsViewModel.factory(page)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    BookDetailsScreen(state, onRead, onEdit, onBack, modifier)
+    BookDetailsScreen(state, onRead, onEdit, onBack, modifier, onShowInFolder)
 }
 
 /**
  * One book's details: its cover, title and author, and the button that opens it; then its series,
- * format, pages, where each of its files is, when it was added and last read, how far it's read,
- * its groups, kind and language, as rows; and its description. A book that's left the library says
- * so.
+ * format, pages, where each of its files is, each a link to its folder ([onShowInFolder]), when it
+ * was added and last read, how far it's read, its groups, kind and language, as rows; and its
+ * description. A book that's left the library says so.
  */
 @Composable
 fun BookDetailsScreen(
@@ -71,6 +78,7 @@ fun BookDetailsScreen(
     onEdit: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onShowInFolder: (path: String) -> Unit = {},
 ) {
     Column(modifier.fillMaxSize()) {
         KendaiTopBar(
@@ -89,7 +97,7 @@ fun BookDetailsScreen(
         )
         val shown = state.shown
         when {
-            shown != null -> Shown(shown, onRead, Modifier.weight(1f))
+            shown != null -> Shown(shown, onRead, onShowInFolder, Modifier.weight(1f))
             state.gone ->
                 EmptyState(
                     icon = KendaiIcons.Library,
@@ -101,7 +109,12 @@ fun BookDetailsScreen(
 }
 
 @Composable
-private fun Shown(shown: ShownDetails, onRead: (BookItem) -> Unit, modifier: Modifier = Modifier) {
+private fun Shown(
+    shown: ShownDetails,
+    onRead: (BookItem) -> Unit,
+    onShowInFolder: (path: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val book = shown.book
     Column(
         modifier
@@ -111,7 +124,7 @@ private fun Shown(shown: ShownDetails, onRead: (BookItem) -> Unit, modifier: Mod
     ) {
         Heading(book, onRead)
         Spacer(Modifier.height(18.dp))
-        Rows(shown)
+        Rows(shown, onShowInFolder)
         if (shown.description.isNotBlank()) {
             Overline(
                 text = stringResource(R.string.details_description),
@@ -152,9 +165,12 @@ private fun Heading(book: BookItem, onRead: (BookItem) -> Unit, modifier: Modifi
         }
     }
 
-/** The rows of what's known of the book, each left out when there's nothing to say. */
+/**
+ * The rows of what's known of the book, each left out when there's nothing to say; where its files
+ * are, each a link to its folder ([onShowInFolder]).
+ */
 @Composable
-private fun Rows(shown: ShownDetails) {
+private fun Rows(shown: ShownDetails, onShowInFolder: (path: String) -> Unit) {
     val book = shown.book
     val context = LocalContext.current
     if (shown.series.isNotBlank()) {
@@ -174,15 +190,7 @@ private fun Rows(shown: ShownDetails) {
             else stringResource(R.string.details_pages_about, pages.count),
         )
     }
-    if (shown.copies.isNotEmpty()) {
-        val device = stringResource(R.string.library_device)
-        DetailRow(
-            stringResource(R.string.details_where),
-            shown.copies.joinToString("\n") { copy ->
-                (listOf(copy.server ?: device) + copy.folders).joinToString(" › ")
-            },
-        )
-    }
+    if (shown.copies.isNotEmpty()) WhereRow(shown.copies, onShowInFolder)
     DetailRow(
         stringResource(R.string.details_added),
         DateUtils.formatDateTime(context, book.addedAt, DATE),
@@ -240,6 +248,47 @@ private fun DetailRow(
         Column(Modifier.weight(1f)) {
             Text(text = value, style = MaterialTheme.typography.bodyMedium)
             under()
+        }
+    }
+
+/**
+ * Where each of the book's files is, as "NAS › Books › Holmes", each a link in the seal's colour
+ * that shows the file in its folder in the library ([onShowInFolder]).
+ */
+@Composable
+private fun WhereRow(
+    copies: List<CopyPlace>,
+    onShowInFolder: (path: String) -> Unit,
+    modifier: Modifier = Modifier,
+) =
+    Row(
+        modifier.fillMaxWidth().ruleUnder().padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.details_where),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(LABEL_WIDTH).padding(vertical = 9.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            val device = stringResource(R.string.library_device)
+            val show = stringResource(R.string.action_show_in_folder)
+            copies.forEach { copy ->
+                Text(
+                    text = (listOf(copy.server ?: device) + copy.folders).joinToString(" › "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(onClickLabel = show, role = Role.Button) {
+                                onShowInFolder(copy.path)
+                            }
+                            .wrapContentHeight(Alignment.CenterVertically),
+                )
+            }
         }
     }
 

@@ -46,10 +46,10 @@ import kotlinx.serialization.Serializable
 @Immutable data class PageCount(val count: Int, val exact: Boolean)
 
 /**
- * Where one of a book's files is: on the [server] by its name, or on the device if that's null, in
- * [folders], from the top down.
+ * Where one of a book's files, at [path], is: on the [server] by its name, or on the device if
+ * that's null, in [folders], from the top down.
  */
-@Immutable data class CopyPlace(val server: String?, val folders: List<String>)
+@Immutable data class CopyPlace(val path: String, val server: String?, val folders: List<String>)
 
 /** A book's details, as Details shows them. */
 @Immutable
@@ -166,9 +166,9 @@ class BookDetailsViewModel(
 
         fun placeOf(path: String): CopyPlace {
             val folder = parentOf(path)
-            val server = serverIdOf(path) ?: return CopyPlace(null, foldersOf(folder, root))
+            val server = serverIdOf(path) ?: return CopyPlace(path, null, foldersOf(folder, root))
             val name = servers.find { it.id == server }?.name.orEmpty()
-            return CopyPlace(name, foldersOf(serverPathOf(folder), "/"))
+            return CopyPlace(path, name, foldersOf(serverPathOf(folder), "/"))
         }
     }
 

@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Files kendai hands other apps: a downloaded update, for Android's installer
-     (updates/Updates.kt), and text too long to share as text, as a book's highlights
-     (ui/reader/Highlights.kt). -->
+     (updates/Updates.kt); text too long to share as text, as a book's highlights
+     (ui/reader/Highlights.kt); and books, shared or opened with another app
+     (ui/library/OtherApps.kt): those on the device's storage, its own and SD cards, and copies of
+     books on servers, kept offline or fetched for the other app. The provider isn't exported, so
+     another app reads only the files kendai hands it. -->
 <paths>
     <cache-path name="update" path="update/" />
     <cache-path name="shared" path="shared/" />
+    <root-path name="device" path="storage/" />
+    <files-path name="offline" path="offline/" />
+    <cache-path name="fetched" path="fetched/" />
 </paths>

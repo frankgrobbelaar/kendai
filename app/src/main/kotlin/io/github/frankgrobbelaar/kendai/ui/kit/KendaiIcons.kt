@@ -249,6 +249,30 @@ object KendaiIcons {
         )
     }
 
+    /** Out of its box, into another app: Open with. */
+    val OpenWith: ImageVector by lazy {
+        line(
+            "open-with",
+            "M13.5 4.5h6v6M19.5 4.5L11 13M17.5 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 " +
+                "4.5 18V8A1.5 1.5 0 0 1 6 6.5h4",
+        )
+    }
+
+    /** A page going out: highlights and notes written out to a file. */
+    val Export: ImageVector by lazy {
+        line("export", "M6 4.5h7.5l4.5 4.5v10.5H6zM13.5 4.5V9H18M12 17v-5M9.5 14.5L12 12l2.5 2.5")
+    }
+
+    /** An eraser, for what reading has left of a book, rubbed out. */
+    val Erase: ImageVector by lazy {
+        line(
+            "erase",
+            "M9.5 19.5h10M5.4 14.1l8.7-8.7a1.8 1.8 0 0 1 2.5 0l2.5 2.5a1.8 1.8 0 0 1 0 2.5l-7.9 " +
+                "7.9a2.5 2.5 0 0 1-1.8.7H8.8a1.8 1.8 0 0 1-1.3-.5l-2.1-2.1a1.8 1.8 0 0 1 0-2.3z" +
+                "M9 10.5l5 5",
+        )
+    }
+
     val Night: ImageVector by lazy {
         line("night", "M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z")
     }

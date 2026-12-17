@@ -10,6 +10,7 @@ import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.Locations
@@ -25,6 +26,7 @@ import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.places.ReadingData
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
 import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -156,6 +158,12 @@ class LibraryViewModelTest {
                 saved = SavedStateHandle(),
                 offline = offline,
                 deviceName = "Device",
+                readingData =
+                    ReadingData(
+                        database.readingData(),
+                        OpenBooks(),
+                        io = StandardTestDispatcher(testScheduler),
+                    ),
                 // On the test's scheduler, so none of its queries outlives the test's database.
                 compute = StandardTestDispatcher(testScheduler),
             )
@@ -223,6 +231,40 @@ class LibraryViewModelTest {
             val attic = Place.OnServer("nas", "Attic")
             val renamed = screen.state.first { it.place == attic && attic in it.places }
             assertEquals(listOf(Place.Device, attic), renamed.places)
+        }
+
+    @Test
+    fun `show in folder opens the folder a book's file is in, on its server too, with it chosen`() =
+        runTest {
+            servers.save(nas, Secret())
+            onNas("/Novels/Kokoro.epub", "Kokoro")
+            val screen = libraryScreen()
+            library.addFolders(listOf("server:nas/Novels"))
+            library.lookSoon(setOf("nas")).await()
+            val kokoro = "$root/Books/Classics/Kokoro.epub"
+
+            screen.inFolder.show(kokoro)
+
+            val classics =
+                screen.state.first {
+                    it.shelf?.folder == "$root/Books/Classics" && it.selected.isNotEmpty()
+                }
+            assertEquals(LibraryView.Folders, classics.view)
+            assertEquals(Place.Device, classics.place)
+            assertEquals(setOf(kokoro), classics.selected)
+            assertEquals(kokoro, classics.pointed)
+            screen.inFolder.pointedOut()
+            screen.state.first { it.pointed == null }
+
+            val onNas = "server:nas/Novels/Kokoro.epub"
+            screen.inFolder.show(onNas)
+            val novels =
+                screen.state.first {
+                    it.shelf?.folder == "server:nas/Novels" && it.selected.isNotEmpty()
+                }
+            assertEquals("nas", novels.place.serverId)
+            assertEquals(setOf(onNas), novels.selected)
+            assertEquals(onNas, novels.pointed)
         }
 
     @Test
