@@ -1,0 +1,151 @@
+package io.github.frankgrobbelaar.kendai.sync
+
+import io.github.frankgrobbelaar.kendai.files.Entry
+import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.FileSystemException.Unwritable
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Sync where things go wrong: a server out of reach, files broken, too big or locked, and syncs cut
+ * short or failing. What can be synced still is, and what's wrong is said.
+ */
+@RunWith(RobolectricTestRunner::class)
+class SyncFailuresTest {
+    private val synced = SyncDevices()
+    private val server = synced.server
+
+    private fun TestScope.device(id: String, files: FileSystem = server) =
+        synced.device(this, id, files)
+
+    @After fun closeDevices() = synced.close()
+
+    @Test
+    fun `changes made while the server's out of reach wait for it`() = runTest {
+        val phone = device("phone")
+        val tablet = device("tablet")
+        server.reachable = false
+        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+
+        phone.syncs()
+
+        val state = phone.sync.state.first()
+        assertEquals(SyncProblem.NoAnswer, state.problem)
+        assertNull(state.lastSynced)
+
+        server.reachable = true
+        phone.now = 5_000L
+        phone.syncs()
+        tablet.syncs()
+
+        assertEquals(listOf("Call me Ishmael."), tablet.bookmarks())
+        assertEquals(SyncState(FOLDER, lastSynced = 5_000L), phone.sync.state.first())
+    }
+
+    @Test
+    fun `a file that's broken or from a newer kendai is left alone, and said`() = runTest {
+        val phone = device("phone")
+        val broken = "$FOLDER/kendai/$TYPEE.0123456789abcdef.json"
+        val newer = "$FOLDER/kendai/$OMOO.fedcba9876543210.json"
+        server.put(broken, "{not json".toByteArray())
+        server.put(newer, """{"version":2,"book":"$OMOO","everything":"different"}""".toByteArray())
+        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+
+        phone.syncs()
+
+        assertEquals(SyncProblem.Newer(1), phone.sync.state.first().problem)
+        assertTrue(server.paths.containsAll(listOf(broken, newer)))
+        // The rest synced.
+        assertEquals(1, synced.filesThere().count { it.startsWith(MOBY) })
+
+        server.remove(newer)
+        phone.syncs()
+
+        assertEquals(SyncProblem.Unreadable(1), phone.sync.state.first().problem)
+        assertTrue(broken in server.paths)
+    }
+
+    @Test
+    fun `a sync cut short leaves no file half-written, and clears what it left next time`() =
+        runTest {
+            val phone = device("phone")
+            phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+            server.writeDrops += 10L
+
+            phone.syncs()
+
+            assertEquals(SyncProblem.NoAnswer, phone.sync.state.first().problem)
+            assertEquals(listOf(true), synced.filesThere().map { it.endsWith(".phone.part") })
+
+            phone.syncs()
+
+            assertNull(phone.sync.state.first().problem)
+            assertEquals(1, synced.filesThere().size)
+            assertTrue(synced.filesThere().single().startsWith(MOBY))
+        }
+
+    @Test
+    fun `files too big, or the server won't let go, are left alone, and the rest sync`() = runTest {
+        val big = "$FOLDER/kendai/$TYPEE.0123456789abcdef.json"
+        server.put(big, ByteArray(5 * 1024 * 1024) { ' '.code.toByte() })
+        val omoo = BookFile(SYNC_VERSION, OMOO, favourite = SyncedFlag(1, "laptop"))
+        val locked = synced.put(OMOO, BookFile.serializer(), omoo)
+        server.unreadable[locked] = FileSystemException.AccessDenied(locked)
+        val stuck =
+            synced.put(MOBY, BookFile.serializer(), bookFile(SyncedBookmark("one", 1, "laptop")))
+        val files =
+            object : FileSystem by server {
+                override suspend fun delete(path: String) {
+                    if (path == stuck) {
+                        throw FileSystemException.Unwritable(path, Unwritable.Why.Other)
+                    }
+                    server.delete(path)
+                }
+            }
+        val phone = device("phone", files)
+        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+
+        phone.syncs()
+
+        assertEquals(SyncProblem.Unreadable(3), phone.sync.state.first().problem)
+        assertTrue(server.paths.containsAll(listOf(big, locked, stuck)))
+        // The book's file the server let go of was replaced.
+        assertEquals(2, synced.filesThere().count { it.startsWith(MOBY) })
+        assertEquals(2, phone.bookmarks().size)
+    }
+
+    @Test
+    fun `a sync that fails, out of memory even, leaves the next to run`() = runTest {
+        var failing = true
+        val files =
+            object : FileSystem by server {
+                override suspend fun list(path: String): List<Entry> {
+                    if (failing) {
+                        failing = false
+                        throw OutOfMemoryError("A file too big to hold")
+                    }
+                    return server.list(path)
+                }
+            }
+        val phone = device("phone", files)
+        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+
+        phone.syncs()
+
+        assertEquals(SyncProblem.Unexpected, phone.sync.state.first().problem)
+
+        phone.syncs()
+
+        assertNull(phone.sync.state.first().problem)
+        assertEquals(1, synced.filesThere().size)
+    }
+}

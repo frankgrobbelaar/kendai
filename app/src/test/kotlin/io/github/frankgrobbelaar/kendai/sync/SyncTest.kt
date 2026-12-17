@@ -1,33 +1,14 @@
 package io.github.frankgrobbelaar.kendai.sync
 
-import androidx.room.Room
-import io.github.frankgrobbelaar.kendai.MemoryStore
-import io.github.frankgrobbelaar.kendai.books.OpenBooks
-import io.github.frankgrobbelaar.kendai.files.Entry
-import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.FileSystem
-import io.github.frankgrobbelaar.kendai.files.FileSystemException
-import io.github.frankgrobbelaar.kendai.files.FileSystemException.Unwritable
 import io.github.frankgrobbelaar.kendai.files.SftpFileSystem
 import io.github.frankgrobbelaar.kendai.files.Sink
 import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.files.hostKeyOf
-import io.github.frankgrobbelaar.kendai.library.BookEntity
-import io.github.frankgrobbelaar.kendai.library.BookFormat.Epub
 import io.github.frankgrobbelaar.kendai.library.BookKind
-import io.github.frankgrobbelaar.kendai.library.BookStates
-import io.github.frankgrobbelaar.kendai.library.CopyEntity
-import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.EditEntity
-import io.github.frankgrobbelaar.kendai.library.Edits
-import io.github.frankgrobbelaar.kendai.library.FolderEntity
-import io.github.frankgrobbelaar.kendai.library.Groups
-import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
-import io.github.frankgrobbelaar.kendai.places.Marks
-import io.github.frankgrobbelaar.kendai.places.Places
-import io.github.frankgrobbelaar.kendai.places.ReadingData
 import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.Secrets
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -38,10 +19,8 @@ import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.KSerializer
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory
 import org.apache.sshd.common.keyprovider.KeyPairProvider
 import org.apache.sshd.server.SshServer
@@ -49,16 +28,11 @@ import org.apache.sshd.server.auth.password.PasswordAuthenticator
 import org.apache.sshd.sftp.server.SftpSubsystemFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.readium.r2.shared.publication.Locator
-import org.readium.r2.shared.util.Url
-import org.readium.r2.shared.util.mediatype.MediaType
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 
 /**
  * Two devices, each with its own database, syncing through one folder on a server: what one
@@ -66,123 +40,13 @@ import org.robolectric.RuntimeEnvironment
  */
 @RunWith(RobolectricTestRunner::class)
 class SyncTest {
-    private val server = FakeServer().apply { folder(FOLDER) }
-    private val devices = mutableListOf<Device>()
-    private val covers = Files.createTempDirectory("covers").toFile()
-
-    /** A device with its own database and clock, syncing through the folder on [files]. */
-    private inner class Device(val id: String, scope: TestScope, files: FileSystem) {
-        var now = 1_000L
-        private var ids = 0
-        private val clock = { now }
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    RuntimeEnvironment.getApplication(),
-                    LibraryDatabase::class.java,
-                )
-                .allowMainThreadQueries()
-                .build()
-        val places = Places(database.places(), clock = clock)
-        val marks = Marks(database.marks(), clock = clock, newId = { "$id-${++ids}" })
-        val states = BookStates(database.states(), clock = clock)
-        val edits = Edits(database.edits(), Covers(File(covers, id)), clock = clock)
-        val groups = Groups(database.groups(), newId = { "$id-${++ids}" }, clock = clock)
-        val readingData = ReadingData(database.readingData(), OpenBooks(), clock = clock)
-        val sync =
-            Sync(
-                SyncSettings(MemoryStore(), newId = { id }),
-                database,
-                files,
-                scope.backgroundScope,
-                io = StandardTestDispatcher(scope.testScheduler),
-                clock = clock,
-            )
-
-        suspend fun syncs() {
-            if (sync.state.first().folder == null) sync.syncThrough(FOLDER)
-            sync.syncSoon().await()
-        }
-
-        suspend fun bookmarks(book: String = MOBY) =
-            database.marks().bookmarkList(book).map { it.excerpt }.sorted()
-
-        suspend fun highlights(book: String = MOBY) =
-            database.marks().highlightList(book).filterNot { it.removed }.map { it.note }
-
-        suspend fun status(book: String) =
-            database.syncedBooks().statuses(listOf(book)).singleOrNull()?.status
-
-        suspend fun favourite(book: String) =
-            database.syncedBooks().favourites(listOf(book)).isNotEmpty()
-
-        suspend fun hidden(book: String) = database.syncedBooks().hidden(listOf(book)).isNotEmpty()
-
-        suspend fun edit(book: String) = database.edits().editsOf(listOf(book)).singleOrNull()
-
-        suspend fun groupNames() = database.groups().groups().first().map { it.name }.sorted()
-
-        suspend fun groupOf(name: String) =
-            database.groups().groups().first().single { it.name == name }
-
-        /** Which books are in which groups, by the groups' names. */
-        suspend fun members(): List<Pair<String, String>> {
-            val names = database.groups().groups().first().associate { it.id to it.name }
-            return database.groups().members().first().map {
-                names.getValue(it.groupId) to it.fingerprint
-            }
-        }
-
-        /** Where the other devices left [book], by their ids. */
-        suspend fun othersPlaces(book: String = MOBY) =
-            database.syncedBooks().devicePlaces(listOf(book)).associate {
-                it.device to it.progression
-            }
-
-        /** Puts the book [fingerprint] in the library, with a file in its folder. */
-        suspend fun shelve(fingerprint: String) {
-            val library = database.library()
-            library.changeFolders(gone = emptyList(), added = listOf(FolderEntity(FOLDER, 1)))
-            library.putBook(
-                BookEntity(
-                    fingerprint,
-                    "Moby-Dick",
-                    "",
-                    "",
-                    null,
-                    Epub,
-                    BookKind.Book,
-                    1,
-                    1,
-                    false,
-                    "",
-                ),
-                authors = emptyList(),
-            )
-            library.putCopy(CopyEntity("$FOLDER/Moby-Dick.epub", fingerprint, FOLDER, 1, 1))
-        }
-
-        /** How far through the library says [book] is, and when it was read so far. */
-        suspend fun shown(book: String = MOBY): Pair<Double?, Long?> {
-            val shown = database.library().books().first().single { it.book.fingerprint == book }
-            return shown.progression to shown.readAt
-        }
-    }
+    private val synced = SyncDevices()
+    private val server = synced.server
 
     private fun TestScope.device(id: String, files: FileSystem = server) =
-        Device(id, this, files).also { devices += it }
+        synced.device(this, id, files)
 
-    @After
-    fun closeDatabases() {
-        devices.forEach { it.database.close() }
-        covers.deleteRecursively()
-    }
-
-    /** The files in the kendai folder, by name. */
-    private fun filesThere() =
-        server.paths
-            .filter { it.startsWith("$FOLDER/kendai/") }
-            .map { it.removePrefix("$FOLDER/kendai/") }
-            .toSet()
+    @After fun closeDevices() = synced.close()
 
     @Test
     fun `what one device changes the other takes, and the other way round`() = runTest {
@@ -229,7 +93,7 @@ class SyncTest {
         assertEquals(mapOf("tablet" to 0.6), phone.othersPlaces())
         assertEquals(0.3, phone.database.places().place(MOBY)?.progression)
         // One file for the groups and one for each book, each as both devices now have it.
-        assertEquals(3, filesThere().size)
+        assertEquals(3, synced.filesThere().size)
     }
 
     @Test
@@ -328,28 +192,6 @@ class SyncTest {
     }
 
     @Test
-    fun `changes made while the server's out of reach wait for it`() = runTest {
-        val phone = device("phone")
-        val tablet = device("tablet")
-        server.reachable = false
-        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
-
-        phone.syncs()
-
-        val state = phone.sync.state.first()
-        assertEquals(SyncProblem.NoAnswer, state.problem)
-        assertNull(state.lastSynced)
-
-        server.reachable = true
-        phone.now = 5_000L
-        phone.syncs()
-        tablet.syncs()
-
-        assertEquals(listOf("Call me Ishmael."), tablet.bookmarks())
-        assertEquals(SyncState(FOLDER, lastSynced = 5_000L), phone.sync.state.first())
-    }
-
-    @Test
     fun `a sync with nothing changed reads and writes nothing`() = runTest {
         val phone = device("phone")
         val tablet = device("tablet")
@@ -358,7 +200,7 @@ class SyncTest {
         phone.syncs()
         tablet.syncs()
         phone.syncs()
-        val there = filesThere()
+        val there = synced.filesThere()
         server.asked.clear()
         server.deleted.clear()
 
@@ -367,9 +209,9 @@ class SyncTest {
 
         assertEquals(emptyList<String>(), server.asked)
         assertEquals(emptyList<String>(), server.deleted)
-        assertEquals(there, filesThere())
+        assertEquals(there, synced.filesThere())
 
-        val before = filesThere().single { it.startsWith(MOBY) }
+        val before = synced.filesThere().single { it.startsWith(MOBY) }
         phone.now = 2_000L
         phone.marks.bookmark(MOBY, at(0.2), "Some years ago")
         phone.syncs()
@@ -377,33 +219,10 @@ class SyncTest {
 
         // The phone takes its change together with the file it left there, which it takes away
         // once its new one is there; the tablet reads the new one alone.
-        val after = filesThere().single { it.startsWith(MOBY) }
+        val after = synced.filesThere().single { it.startsWith(MOBY) }
         assertEquals(listOf(before, after).map { "$FOLDER/kendai/$it" }, server.asked)
         assertEquals(listOf("$FOLDER/kendai/$before"), server.deleted)
         assertEquals(listOf("Call me Ishmael.", "Some years ago"), tablet.bookmarks())
-    }
-
-    @Test
-    fun `a file that's broken or from a newer kendai is left alone, and said`() = runTest {
-        val phone = device("phone")
-        val broken = "$FOLDER/kendai/$TYPEE.0123456789abcdef.json"
-        val newer = "$FOLDER/kendai/$OMOO.fedcba9876543210.json"
-        server.put(broken, "{not json".toByteArray())
-        server.put(newer, """{"version":2,"book":"$OMOO","everything":"different"}""".toByteArray())
-        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
-
-        phone.syncs()
-
-        assertEquals(SyncProblem.Newer(1), phone.sync.state.first().problem)
-        assertTrue(server.paths.containsAll(listOf(broken, newer)))
-        // The rest synced.
-        assertEquals(1, filesThere().count { it.startsWith(MOBY) })
-
-        server.remove(newer)
-        phone.syncs()
-
-        assertEquals(SyncProblem.Unreadable(1), phone.sync.state.first().problem)
-        assertTrue(broken in server.paths)
     }
 
     @Test
@@ -420,7 +239,7 @@ class SyncTest {
             phone.syncs()
 
             assertEquals(listOf("One", "Two"), phone.bookmarks())
-            val left = filesThere().single()
+            val left = synced.filesThere().single()
             val kept = server.bytesOf("$FOLDER/kendai/$left")!!
             assertEquals(
                 Read.Fine(bookFile(*one.bookmarks.toTypedArray(), *two.bookmarks.toTypedArray())),
@@ -477,25 +296,6 @@ class SyncTest {
     }
 
     @Test
-    fun `a sync cut short leaves no file half-written, and clears what it left next time`() =
-        runTest {
-            val phone = device("phone")
-            phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
-            server.writeDrops += 10L
-
-            phone.syncs()
-
-            assertEquals(SyncProblem.NoAnswer, phone.sync.state.first().problem)
-            assertEquals(listOf(true), filesThere().map { it.endsWith(".phone.part") })
-
-            phone.syncs()
-
-            assertNull(phone.sync.state.first().problem)
-            assertEquals(1, filesThere().size)
-            assertTrue(filesThere().single().startsWith(MOBY))
-        }
-
-    @Test
     fun `stopping sync leaves what's here and what's there`() = runTest {
         val phone = device("phone")
         phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
@@ -507,24 +307,8 @@ class SyncTest {
 
         assertEquals(SyncState(), phone.sync.state.first())
         assertEquals(listOf("Call me Ishmael.", "Some years ago"), phone.bookmarks())
-        assertEquals(1, filesThere().size)
+        assertEquals(1, synced.filesThere().size)
         assertEquals(emptyList<SyncFileEntity>(), phone.database.syncFiles().all())
-    }
-
-    private fun bookFile(vararg bookmarks: SyncedBookmark) =
-        BookFile(SYNC_VERSION, MOBY, bookmarks = bookmarks.sortedBy { it.id })
-
-    /** Puts [file] in the kendai folder as the file of [key], as another device would. */
-    private fun <T> put(key: String, serializer: KSerializer<T>, file: T): String {
-        val bytes = bytesOf(serializer, file)
-        return "$FOLDER/kendai/${syncNameOf(key, bytes)}".also { server.put(it, bytes) }
-    }
-
-    /** What the one file of [key] in the kendai folder holds. */
-    private fun bookThere(key: String = MOBY): BookFile {
-        val name = filesThere().single { it.startsWith(key) }
-        val read = readOf(BookFile.serializer(), server.bytesOf("$FOLDER/kendai/$name")!!)
-        return (read as Read.Fine).file
     }
 
     @Test
@@ -579,75 +363,6 @@ class SyncTest {
         }
 
     @Test
-    fun `a clock set back, or one behind, still lets what's changed since win`() = runTest {
-        val phone = device("phone")
-        val tablet = device("tablet")
-        phone.now = 5_000L
-        phone.places.keep(MOBY, at(0.2))
-        phone.states.hide(listOf(TYPEE))
-        phone.syncs()
-        tablet.syncs()
-
-        // The phone's clock is set back, and the tablet's was behind all along.
-        phone.now = 1_000L
-        phone.places.keep(MOBY, at(0.4))
-        tablet.states.unhide(TYPEE)
-        phone.syncs()
-        tablet.syncs()
-        phone.syncs()
-
-        assertEquals(mapOf("phone" to 0.4), tablet.othersPlaces())
-        assertFalse(phone.hidden(TYPEE))
-        assertFalse(tablet.hidden(TYPEE))
-    }
-
-    @Test
-    fun `what's dated far ahead is taken as changed a day from now, and said`() = runTest {
-        val phone = device("phone")
-        val forever = SyncedStatus(Long.MAX_VALUE, "laptop", status = ReadingStatus.Finished)
-        put(MOBY, BookFile.serializer(), BookFile(SYNC_VERSION, MOBY, status = forever))
-        val loop =
-            listOf(
-                SyncedGroup("a", Long.MAX_VALUE, "laptop", name = "A", parent = "b"),
-                SyncedGroup("b", Long.MAX_VALUE, "laptop", name = "B", parent = "a"),
-            )
-        put(GROUPS, GroupsFile.serializer(), GroupsFile(SYNC_VERSION, groups = loop))
-
-        phone.syncs()
-
-        assertEquals(SyncProblem.Ahead(2), phone.sync.state.first().problem)
-        val day = 24L * 60 * 60 * 1000
-        assertEquals(
-            1_000L + day,
-            phone.database.syncedBooks().statuses(listOf(MOBY)).single().setAt,
-        )
-        // A loop of groups so dated still leaves none.
-        assertNull(phone.groupOf("B").parent)
-        assertEquals("b", phone.groupOf("A").parent)
-
-        phone.states.mark(listOf(MOBY), ReadingStatus.Reading)
-        phone.syncs()
-
-        // Marked again here, after it, it's newer.
-        assertEquals(ReadingStatus.Reading, phone.status(MOBY))
-        assertEquals(ReadingStatus.Reading, bookThere().status?.status)
-        assertNull(phone.sync.state.first().problem)
-    }
-
-    @Test
-    fun `where this device left a book stays its own, whatever a file says of it`() = runTest {
-        val phone = device("phone")
-        phone.places.keep(MOBY, at(0.2))
-        val later = SyncedPlace("phone", 2_000L, "{}", 0.9)
-        put(MOBY, BookFile.serializer(), BookFile(SYNC_VERSION, MOBY, places = listOf(later)))
-
-        phone.syncs()
-
-        assertEquals(0.2, phone.database.places().place(MOBY)?.progression)
-        assertEquals(listOf(0.2), bookThere().places.map { it.progression })
-    }
-
-    @Test
     fun `a cover changed alone doesn't make older details beat newer ones`() = runTest {
         val phone = device("phone")
         val tablet = device("tablet")
@@ -664,61 +379,6 @@ class SyncTest {
 
         assertEquals("Moby-Dick", phone.edit(MOBY)?.title)
         assertEquals("moby-3000", phone.edit(MOBY)?.cover)
-    }
-
-    @Test
-    fun `files too big, or the server won't let go, are left alone, and the rest sync`() = runTest {
-        val big = "$FOLDER/kendai/$TYPEE.0123456789abcdef.json"
-        server.put(big, ByteArray(5 * 1024 * 1024) { ' '.code.toByte() })
-        val omoo = BookFile(SYNC_VERSION, OMOO, favourite = SyncedFlag(1, "laptop"))
-        val locked = put(OMOO, BookFile.serializer(), omoo)
-        server.unreadable[locked] = FileSystemException.AccessDenied(locked)
-        val stuck = put(MOBY, BookFile.serializer(), bookFile(SyncedBookmark("one", 1, "laptop")))
-        val files =
-            object : FileSystem by server {
-                override suspend fun delete(path: String) {
-                    if (path == stuck) {
-                        throw FileSystemException.Unwritable(path, Unwritable.Why.Other)
-                    }
-                    server.delete(path)
-                }
-            }
-        val phone = device("phone", files)
-        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
-
-        phone.syncs()
-
-        assertEquals(SyncProblem.Unreadable(3), phone.sync.state.first().problem)
-        assertTrue(server.paths.containsAll(listOf(big, locked, stuck)))
-        // The book's file the server let go of was replaced.
-        assertEquals(2, filesThere().count { it.startsWith(MOBY) })
-        assertEquals(2, phone.bookmarks().size)
-    }
-
-    @Test
-    fun `a sync that fails, out of memory even, leaves the next to run`() = runTest {
-        var failing = true
-        val files =
-            object : FileSystem by server {
-                override suspend fun list(path: String): List<Entry> {
-                    if (failing) {
-                        failing = false
-                        throw OutOfMemoryError("A file too big to hold")
-                    }
-                    return server.list(path)
-                }
-            }
-        val phone = device("phone", files)
-        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
-
-        phone.syncs()
-
-        assertEquals(SyncProblem.Unexpected, phone.sync.state.first().problem)
-
-        phone.syncs()
-
-        assertNull(phone.sync.state.first().problem)
-        assertEquals(1, filesThere().size)
     }
 
     @Test
@@ -768,7 +428,7 @@ class SyncTest {
             assertEquals(listOf("Call me Ishmael.", "Some years ago"), device.bookmarks())
             assertTrue(device.favourite(MOBY))
         }
-        assertEquals(1, filesThere().count { it.startsWith(MOBY) })
+        assertEquals(1, synced.filesThere().count { it.startsWith(MOBY) })
     }
 
     @Test
@@ -776,7 +436,7 @@ class SyncTest {
         val tablet = device("tablet")
         tablet.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
         tablet.syncs()
-        lateinit var phone: Device
+        lateinit var phone: SyncDevice
         var changing = true
         val phoneFiles =
             object : FileSystem by server {
@@ -864,18 +524,7 @@ class SyncTest {
         }
     }
 
-    private fun at(through: Double) =
-        Locator(
-            href = Url("OEBPS/ch1.xhtml")!!,
-            mediaType = MediaType.XHTML,
-            locations = Locator.Locations(progression = through, totalProgression = through),
-        )
-
     private companion object {
-        const val FOLDER = "/Books"
         const val EC_BITS = 256
-        const val MOBY = "0000000000000000000000000000000a"
-        const val TYPEE = "0000000000000000000000000000000b"
-        const val OMOO = "0000000000000000000000000000000c"
     }
 }
