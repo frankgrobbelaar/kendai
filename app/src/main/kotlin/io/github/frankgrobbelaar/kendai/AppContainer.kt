@@ -47,6 +47,7 @@ import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.places.ReadingData
 import io.github.frankgrobbelaar.kendai.recognition.Languages
 import io.github.frankgrobbelaar.kendai.recognition.TesseractRecogniser
 import io.github.frankgrobbelaar.kendai.servers.LiveServerCheck
@@ -108,6 +109,8 @@ class AppContainer(
     val places: Places,
     /** The reader's bookmarks in each book. */
     val marks: Marks,
+    /** What reading has left of each book, for the library's actions to export or forget. */
+    val readingData: ReadingData,
     /** The version installed, such as 0.1.0. */
     val version: String,
     val updates: Updates,
@@ -188,6 +191,7 @@ fun deviceContainer(application: Application): AppContainer {
         guides = Guides(File(application.cacheDir, "guides")),
         places = kept.places,
         marks = kept.marks,
+        readingData = ReadingData(database.readingData(), openBooks),
         version = version,
         updates = Updates(version, application.cacheDir, settings, scope),
         languages = languages,

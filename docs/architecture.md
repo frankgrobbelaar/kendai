@@ -999,6 +999,15 @@ second `FetchedBooks`), until the user frees its room.
   choosing. A long press on a
   folder in the folder view offers to hide it (`FolderMenu`); a sheet left open over an older view
   hides nothing. These are the view model's `Marking`, apart from its other actions.
+- **Reading data** (`ReadingData.kt`) is what reading leaves of a book, by its fingerprint: its
+  place, the status it was marked by hand, its bookmarks, and its highlights with their notes. One
+  query over the highlights not taken away, the bookmarks and the places counts how much each book
+  has (`ReadingDataDao.tallies`). Clearing it waits for a reader still saving a book's last place
+  (`OpenBooks`), then in one transaction, 500 books at a time, deletes their places, statuses
+  marked by hand and bookmarks, and marks their highlights taken away, as the reader does, for
+  sync. All that says a book's been read comes from its place and its mark, so it's new everywhere
+  at once. The highlights are read back as they're kept, each book's in reading order, with where
+  each is: its page in a PDF or a comic, or how far through the book.
 - **Authors, Series and Kinds** (`Categories.kt`, `CategoryViews.kt`) are chips after Folders, each
   worked out only while it shows, as the books change, or for Authors their authors
   (`categoryShelfOf`). An

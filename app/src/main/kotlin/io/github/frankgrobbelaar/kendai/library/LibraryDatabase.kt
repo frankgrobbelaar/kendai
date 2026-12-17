@@ -24,6 +24,7 @@ import io.github.frankgrobbelaar.kendai.places.MarksDao
 import io.github.frankgrobbelaar.kendai.places.PageLayoutEntity
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import io.github.frankgrobbelaar.kendai.places.PlacesDao
+import io.github.frankgrobbelaar.kendai.places.ReadingDataDao
 import kotlinx.coroutines.flow.Flow
 
 /** A book, known by its fingerprint wherever its files are. Kept when its files go. */
@@ -428,6 +429,9 @@ abstract class LibraryDatabase : RoomDatabase() {
     abstract fun states(): BookStatesDao
 
     abstract fun edits(): EditsDao
+
+    /** What reading has left of each book, for the library's actions. */
+    abstract fun readingData(): ReadingDataDao
 
     /**
      * Kendai used to know Kindle books only by their files' names: they're forgotten, so the next

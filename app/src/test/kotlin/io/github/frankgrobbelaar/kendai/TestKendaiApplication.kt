@@ -21,6 +21,7 @@ import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.places.ReadingData
 import io.github.frankgrobbelaar.kendai.recognition.Languages
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
 import io.github.frankgrobbelaar.kendai.servers.ServerCheck
@@ -67,6 +68,7 @@ class TestKendaiApplication : KendaiApplication() {
             )
         val offline = FetchedBooks(File(filesDir, "offline"), locations, allocate = { _, _ -> })
         val covers = Covers(File(root, ".covers"))
+        val openBooks = OpenBooks()
         AppContainer(
             scope = scope,
             settings = settings,
@@ -88,6 +90,7 @@ class TestKendaiApplication : KendaiApplication() {
             guides = Guides(File(cacheDir, "guides")),
             places = Places(database.places()),
             marks = Marks(database.marks()),
+            readingData = ReadingData(database.readingData(), openBooks),
             version = VERSION,
             // GitHub is never asked in tests.
             updates =
@@ -109,7 +112,7 @@ class TestKendaiApplication : KendaiApplication() {
                 ),
             readAloud = ReadAloud(this, settings, scope),
             openPdfs = OpenPdfs(),
-            openBooks = OpenBooks(),
+            openBooks = openBooks,
             locations = locations,
             fetched = FetchedBooks(File(cacheDir, "fetched"), locations, allocate = { _, _ -> }),
             offline = offline,
