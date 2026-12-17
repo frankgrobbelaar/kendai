@@ -1439,8 +1439,9 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   replaced, books too big to sync, or changes dated more than a day ahead.
 - **Choosing the folder** (`SyncFolderViewModel`) lists one server's folders a level at a time,
   from where kendai starts on it, as Move or copy does, saying when kendai syncs through the folder
-  open already, from another device. It leaves the kendai folder itself out: syncing through it
-  would make another inside.
+  open already, from another device. It leaves that kendai folder out, the one with sync files
+  in it, as syncing through it would make another inside; a folder of the user's own of that name
+  is listed as any other.
 
 ## Jobs
 

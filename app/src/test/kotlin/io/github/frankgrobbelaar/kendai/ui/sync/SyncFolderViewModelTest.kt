@@ -73,7 +73,7 @@ class SyncFolderViewModelTest {
     }
 
     @Test
-    fun `opens at the folder sync goes through, saying kendai syncs there, its folder hidden`() =
+    fun `opens at the folder sync goes through, saying kendai syncs there, its own folder hidden`() =
         runTest {
             nas.put(
                 "/Books/kendai/0123456789abcdef0123456789abcdef.0123456789abcdef.json",
@@ -92,6 +92,7 @@ class SyncFolderViewModelTest {
             screen.open("server:nas/Apps")
             advanceUntilIdle()
             assertFalse(screen.state.value.used)
+            assertEquals(listOf("kendai"), screen.state.value.folders?.map { it.name })
         }
 
     @Test

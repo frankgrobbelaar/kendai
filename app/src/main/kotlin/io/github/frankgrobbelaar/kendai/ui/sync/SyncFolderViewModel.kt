@@ -134,15 +134,15 @@ class SyncFolderViewModel(
                     return@launch
                 }
             val listed = entries.filter { it.isFolder && !it.name.startsWith(".") }
-            // The kendai folder is sync's own: syncing through it would make another inside.
+            val used = listed.any { it.name == KENDAI_FOLDER } && holdsSyncFiles(location)
+            // A kendai folder that holds sync files is sync's own: syncing through it would make
+            // another inside. A folder of the user's own of that name is just a folder.
             val folders =
                 listed
-                    .filterNot { it.name == KENDAI_FOLDER }
+                    .filterNot { used && it.name == KENDAI_FOLDER }
                     .sortedBy { it.name.lowercase() }
                     .map { Crumb(it.name, it.path) }
-            mutableState.update { it.copy(folders = folders) }
-            val used = listed.any { it.name == KENDAI_FOLDER } && holdsSyncFiles(location)
-            mutableState.update { it.copy(used = used) }
+            mutableState.update { it.copy(folders = folders, used = used) }
         }
     }
 
