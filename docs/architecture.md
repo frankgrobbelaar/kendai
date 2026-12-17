@@ -1381,12 +1381,18 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   does a file it can't read or one over 64 MB. Neither stops the rest.
 - **Merging:** thing by thing, the newest change wins, wherever it was made: each device's place,
   each bookmark, highlight, group and book in a group by its id, and a book's status, star, hiding
-  and edits each as one. A tie goes to the higher device id, then to the larger as written, so
-  every device makes the same of them (`Merging.kt`). Clearing a book's reading data takes away
-  each place, bookmark, highlight and status changed before it, on every device; deleting a group
-  takes away its books changed before. A group moved into one inside it, on two devices before
-  either synced, makes a loop: the group of it moved last goes to the top, as if moved just after.
-  Clocks a little apart only change which of two changes made moments apart wins.
+  and edits each as one. A tie goes to the higher device id, then to the one whose `toString()`,
+  which says all it holds, sorts later, so every device makes the same of them (`Merging.kt`).
+  Clearing a book's reading data takes away each place, bookmark, highlight and status changed
+  before it, on every device; deleting a group takes away its books changed before. A group moved
+  into one inside it, on two devices before either synced, makes a loop: the group of it moved
+  last goes to the top, as if moved just after.
+- **Clocks:** each change is stamped after the one it replaces, and anything new in a book after
+  its reading data was cleared, a millisecond after if this device's clock is behind them
+  (`stampAfter`, in `Stamps.kt`): a clock set back, or one behind another device's, never loses a
+  change made since. Clearing reading data is stamped after all it clears, and deleting a group
+  after it and its books last changed. Clocks a little apart only change which of two changes made
+  moments apart wins.
 - **A sync** (`SyncRun`) lists the kendai folder, then takes the groups, and the books 200 at a
   time. When a book's only file there is the one the last sync kept, and the book's data here is
   as it was then, there's nothing to do (`sync_files` keeps, for each, that file and a hash of what
@@ -1400,7 +1406,8 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   own id going only in files). What's taken away is remembered in `removals`, but a highlight,
   which stays in its table marked removed; Clear reading data is remembered there too. Other
   devices' places are kept apart (`device_places`). An edited cover stays on its device: only the
-  words of an edit sync. Removals are kept for good, as they're small.
+  words of an edit sync, and changing the cover alone keeps when they last changed. Removals are
+  kept for good, as they're small.
 - **When:** as kendai starts, on pulling down the library, on Sync now, and once a folder's chosen;
   one sync at a time, one asked for meanwhile following it, once (`Sync.syncSoon`, as
   `Library.lookSoon`). Changes made offline keep when they were made, so they wait for the next

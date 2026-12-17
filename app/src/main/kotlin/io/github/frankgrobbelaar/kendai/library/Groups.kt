@@ -43,7 +43,7 @@ data class GroupBookEntity(
 )
 
 @Dao
-abstract class GroupsDao {
+abstract class GroupsDao : StampsDao() {
     @Query("SELECT * FROM groups") abstract fun groups(): Flow<List<GroupEntity>>
 
     @Query("SELECT * FROM group_books") abstract fun members(): Flow<List<GroupBookEntity>>
@@ -52,10 +52,17 @@ abstract class GroupsDao {
 
     @Insert abstract suspend fun make(group: GroupEntity)
 
-    @Query("UPDATE groups SET name = :name, changedAt = :at, device = '' WHERE id = :id")
+    // A change made here comes after the one it replaces, as sync keeps the latest (stampAfter).
+    @Query(
+        "UPDATE groups SET name = :name, changedAt = MAX(:at, changedAt + 1), device = '' " +
+            "WHERE id = :id"
+    )
     abstract suspend fun rename(id: String, name: String, at: Long)
 
-    @Query("UPDATE groups SET pinned = :pinned, changedAt = :at, device = '' WHERE id = :id")
+    @Query(
+        "UPDATE groups SET pinned = :pinned, changedAt = MAX(:at, changedAt + 1), device = '' " +
+            "WHERE id = :id"
+    )
     abstract suspend fun pin(id: String, pinned: Boolean, at: Long)
 
     /**
@@ -69,13 +76,17 @@ abstract class GroupsDao {
         setParent(id, parent, at)
     }
 
-    @Query("UPDATE groups SET parent = :parent, changedAt = :at, device = '' WHERE id = :id")
+    @Query(
+        "UPDATE groups SET parent = :parent, changedAt = MAX(:at, changedAt + 1), device = '' " +
+            "WHERE id = :id"
+    )
     protected abstract suspend fun setParent(id: String, parent: String?, at: Long)
 
     /**
      * Deletes the group [id] at [at], and every group inside it if [withGroupsInside]; otherwise
      * the groups directly inside it move up into its place. Its books only leave the groups
-     * deleted. Each group deleted is remembered, for sync, and takes its books with it there too.
+     * deleted. Each group deleted is remembered, for sync, after it and its books last changed
+     * ([stampAfter]), and takes its books with it there too.
      */
     @Transaction
     open suspend fun delete(id: String, withGroupsInside: Boolean, at: Long) {
@@ -83,15 +94,31 @@ abstract class GroupsDao {
         val group = groups.find { it.id == id } ?: return
         if (!withGroupsInside) moveUp(id, group.parent, at)
         val gone = if (withGroupsInside) insideOf(id, groups) + id else setOf(id)
+        val changed = groups.associate { it.id to it.changedAt }
         gone.chunked(BATCH).forEach { some ->
+            val filled = lastFilled(some).associate { it.id to it.at }
             emptyGroups(some)
             deleteGroups(some)
-            putRemovals(some.map { RemovalEntity(Removed.Group, it, "", at) })
+            putRemovals(
+                some.map {
+                    RemovalEntity(Removed.Group, it, "", stampAfter(at, changed[it], filled[it]))
+                }
+            )
         }
     }
 
-    @Query("UPDATE groups SET parent = :parent, changedAt = :at, device = '' WHERE parent = :id")
+    @Query(
+        "UPDATE groups SET parent = :parent, changedAt = MAX(:at, changedAt + 1), device = '' " +
+            "WHERE parent = :id"
+    )
     protected abstract suspend fun moveUp(id: String, parent: String?, at: Long)
+
+    /** When a book was last put in each of the groups with these [ids] that hold any. */
+    @Query(
+        "SELECT groupId AS id, MAX(changedAt) AS at FROM group_books " +
+            "WHERE groupId IN (:ids) GROUP BY groupId"
+    )
+    protected abstract suspend fun lastFilled(ids: List<String>): List<LastChange>
 
     @Query("DELETE FROM group_books WHERE groupId IN (:ids)")
     protected abstract suspend fun emptyGroups(ids: List<String>)
@@ -100,12 +127,20 @@ abstract class GroupsDao {
     protected abstract suspend fun deleteGroups(ids: List<String>)
 
     /**
-     * Puts the books with these [fingerprints] in the group [id] at [at], as well as any they're
-     * in.
+     * Puts the books with these [fingerprints] in the group [id] at [at], after they were taken out
+     * of it, if they were ([stampAfter]), as well as any they're in.
      */
     @Transaction
     open suspend fun add(id: String, fingerprints: List<String>, at: Long) {
-        addMembers(fingerprints.map { GroupBookEntity(id, it, at) })
+        addMembers(
+            fingerprints.map {
+                GroupBookEntity(
+                    id,
+                    it,
+                    stampAfter(at, removedAt(Removed.Member, memberKey(id, it))),
+                )
+            }
+        )
     }
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -114,7 +149,7 @@ abstract class GroupsDao {
     /** Puts the book [to] in every group the book [from] is in at [at], as well as any it's in. */
     @Transaction
     open suspend fun carryOver(from: String, to: String, at: Long) {
-        addMembers(groupsOf(from).map { GroupBookEntity(it, to, at) })
+        groupsOf(from).forEach { add(it, listOf(to), at) }
     }
 
     @Query("SELECT groupId FROM group_books WHERE fingerprint = :fingerprint")
@@ -129,7 +164,13 @@ abstract class GroupsDao {
         fingerprints.chunked(BATCH).forEach { some ->
             val were = membersAmong(id, some)
             removeMembers(id, some)
-            putRemovals(were.map { RemovalEntity(Removed.Member, memberKey(id, it), it, at) })
+            putRemovals(
+                were.map {
+                    val book = it.fingerprint
+                    val key = memberKey(id, book)
+                    RemovalEntity(Removed.Member, key, book, stampAfter(at, it.changedAt))
+                }
+            )
         }
     }
 
@@ -143,13 +184,11 @@ abstract class GroupsDao {
         add(to, fingerprints, at)
     }
 
-    @Query(
-        "SELECT fingerprint FROM group_books WHERE groupId = :id AND fingerprint IN (:fingerprints)"
-    )
+    @Query("SELECT * FROM group_books WHERE groupId = :id AND fingerprint IN (:fingerprints)")
     protected abstract suspend fun membersAmong(
         id: String,
         fingerprints: List<String>,
-    ): List<String>
+    ): List<GroupBookEntity>
 
     @Query("DELETE FROM group_books WHERE groupId = :id AND fingerprint IN (:fingerprints)")
     protected abstract suspend fun removeMembers(id: String, fingerprints: List<String>)

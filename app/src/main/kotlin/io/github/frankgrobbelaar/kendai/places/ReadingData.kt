@@ -6,8 +6,10 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import io.github.frankgrobbelaar.kendai.books.OpenBooks
+import io.github.frankgrobbelaar.kendai.library.LastChange
 import io.github.frankgrobbelaar.kendai.library.RemovalEntity
 import io.github.frankgrobbelaar.kendai.library.Removed
+import io.github.frankgrobbelaar.kendai.library.stampAfter
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -57,19 +59,39 @@ abstract class ReadingDataDao {
      * Forgets the places of the books with these [fingerprints], those other devices left them at
      * too, the statuses they were marked by hand, and their bookmarks, and takes their highlights
      * away at [now], with their words and notes, all at once. That it was done is remembered, so
-     * sync forgets all of it from before [now] on the other devices too.
+     * sync forgets all of it on the other devices too: everything from before then, which is after
+     * all it forgot here, however far ahead a clock that stamped some of it ran ([stampAfter]).
      */
     @Transaction
     open suspend fun clear(fingerprints: List<String>, now: Long) {
         fingerprints.chunked(BATCH).forEach { some ->
+            val latest = lastChanged(some).associate { it.id to it.at }
             forgetPlaces(some)
             forgetDevicePlaces(some)
             unmark(some)
             removeBookmarks(some)
             removeHighlights(some, now)
-            putRemovals(some.map { RemovalEntity(Removed.ReadingData, it, it, now) })
+            putRemovals(
+                some.map { RemovalEntity(Removed.ReadingData, it, it, stampAfter(now, latest[it])) }
+            )
         }
     }
+
+    /**
+     * When the reading data of each of the books with these [fingerprints] last changed, on any
+     * device: its places, statuses, bookmarks and highlights, and when it was cleared before.
+     */
+    @Query(
+        "SELECT fingerprint AS id, MAX(at) AS at FROM (" +
+            "SELECT fingerprint, savedAt AS at FROM places UNION ALL " +
+            "SELECT fingerprint, savedAt FROM device_places UNION ALL " +
+            "SELECT fingerprint, setAt FROM statuses UNION ALL " +
+            "SELECT fingerprint, changedAt FROM bookmarks UNION ALL " +
+            "SELECT fingerprint, changedAt FROM highlights UNION ALL " +
+            "SELECT fingerprint, at FROM removals WHERE kind = 'ReadingData') " +
+            "WHERE fingerprint IN (:fingerprints) GROUP BY fingerprint"
+    )
+    protected abstract suspend fun lastChanged(fingerprints: List<String>): List<LastChange>
 
     @Query("DELETE FROM places WHERE fingerprint IN (:fingerprints)")
     protected abstract suspend fun forgetPlaces(fingerprints: List<String>)
@@ -86,8 +108,8 @@ abstract class ReadingDataDao {
     protected abstract suspend fun removeBookmarks(fingerprints: List<String>)
 
     @Query(
-        "UPDATE highlights SET removed = 1, changedAt = :at, device = '', note = '', " +
-            "locator = '$FORGOTTEN' WHERE fingerprint IN (:fingerprints) AND NOT removed"
+        "UPDATE highlights SET removed = 1, changedAt = MAX(:at, changedAt + 1), device = '', " +
+            "note = '', locator = '$FORGOTTEN' WHERE fingerprint IN (:fingerprints) AND NOT removed"
     )
     protected abstract suspend fun removeHighlights(fingerprints: List<String>, at: Long)
 

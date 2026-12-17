@@ -1,0 +1,30 @@
+package io.github.frankgrobbelaar.kendai.library
+
+import androidx.room.Query
+
+/**
+ * The stamp of a change made [now], by this device's clock, that comes after the stamps [replaced]
+ * of what it replaces, those there are. Sync keeps the latest change, so this one has to be later
+ * than they are: a moment later, if this device's clock is behind them, as one set back leaves it,
+ * or another device's that runs ahead.
+ */
+internal fun stampAfter(now: Long, vararg replaced: Long?): Long =
+    replaced.fold(now) { stamp, before -> if (before == null) stamp else maxOf(stamp, before + 1) }
+
+/** When the thing with [id], a book by its fingerprint or a group, last changed: [at] then. */
+data class LastChange(val id: String, val at: Long)
+
+/**
+ * What a DAO asks to stamp a change after what it replaces ([stampAfter]): when something was taken
+ * away, as a thing made again replaces its removal, and when a book's reading data was cleared, as
+ * anything new in a book has to come after that, or sync would take it away again.
+ */
+abstract class StampsDao {
+    /** When the [kind] of thing with [key] was taken away, if it was. */
+    @Query("SELECT at FROM removals WHERE kind = :kind AND `key` = :key")
+    protected abstract suspend fun removedAt(kind: Removed, key: String): Long?
+
+    /** When the reading data of the book with [fingerprint] was cleared, if it was. */
+    protected suspend fun clearedAt(fingerprint: String): Long? =
+        removedAt(Removed.ReadingData, fingerprint)
+}

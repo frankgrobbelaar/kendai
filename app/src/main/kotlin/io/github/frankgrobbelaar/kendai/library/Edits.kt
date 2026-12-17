@@ -48,6 +48,13 @@ data class EditEntity(
     /** The details alone, without when they changed and where. */
     val details: EditEntity
         get() = copy(changedAt = 0, device = "")
+
+    /**
+     * What sync shares of it: the details but the cover, which stays on its device; or null if it
+     * edits nothing else.
+     */
+    val shared: EditEntity?
+        get() = copy(cover = null, changedAt = 0, device = "").takeUnless { it.none }
 }
 
 /** A book whose authors were edited to those [author] names ([EditEntity.author]). */
@@ -60,7 +67,7 @@ internal fun authorsOfLine(line: String): List<Author> = authorsIn(line, COMIC_A
 internal fun authorLineOf(names: List<String>): String = names.joinToString("$COMIC_AUTHORS ")
 
 @Dao
-abstract class EditsDao {
+abstract class EditsDao : StampsDao() {
     /** The book [fingerprint]'s edits, as they change; null while it has none. */
     @Query("SELECT * FROM edits WHERE fingerprint = :fingerprint")
     abstract fun edit(fingerprint: String): Flow<EditEntity?>
@@ -69,23 +76,40 @@ abstract class EditsDao {
     abstract suspend fun editsOf(fingerprints: List<String>): List<EditEntity>
 
     /**
-     * Keeps [kept] in place of what those books had, and forgets the edits of [forgotten], changed
-     * [at] then on this device.
+     * Keeps [edits] in place of what their books had, changed [at] then on this device. What sync
+     * shares of each ([EditEntity.shared]) is stamped after what it replaces ([stampAfter]) if it
+     * changed, but left as it was, with when it changed and where, if only the cover did, so the
+     * cover doesn't make older details beat newer ones from another device. Details taken away are
+     * remembered, for sync, and edits that edit nothing are forgotten.
      */
     @Transaction
-    open suspend fun change(kept: List<EditEntity>, forgotten: List<String>, at: Long) {
-        put(kept.map { it.copy(changedAt = at, device = "") })
-        forget(forgotten, at)
+    open suspend fun change(edits: List<EditEntity>, at: Long) {
+        val had = editsOf(edits.map { it.fingerprint }).associateBy { it.fingerprint }
+        for (edit in edits) {
+            val book = edit.fingerprint
+            val before = had[book]
+            val shared = edit.shared
+            when {
+                shared == before?.shared ->
+                    keep(
+                        edit.copy(changedAt = before?.changedAt ?: 0, device = before?.device ?: "")
+                    )
+                shared == null -> {
+                    val removal = stampAfter(at, before?.changedAt)
+                    putRemovals(listOf(RemovalEntity(Removed.Edits, book, book, removal)))
+                    keep(edit.copy(changedAt = 0, device = ""))
+                }
+                else -> {
+                    val changed = stampAfter(at, before?.changedAt, removedAt(Removed.Edits, book))
+                    keep(edit.copy(changedAt = changed, device = ""))
+                }
+            }
+        }
     }
 
-    /**
-     * Forgets the edits of the books with these [fingerprints] at [at], remembering those that had
-     * some, for sync.
-     */
-    private suspend fun forget(fingerprints: List<String>, at: Long) {
-        val had = editsOf(fingerprints).map { it.fingerprint }
-        delete(fingerprints)
-        putRemovals(had.map { RemovalEntity(Removed.Edits, it, it, at) })
+    /** Puts [edit] in place of its book's edits, or forgets them if it edits nothing. */
+    private suspend fun keep(edit: EditEntity) {
+        if (edit.none) delete(listOf(edit.fingerprint)) else put(listOf(edit))
     }
 
     /** Whether any book's edits name the cover called [name]. */
@@ -94,7 +118,7 @@ abstract class EditsDao {
 
     /**
      * Gives the book [to] the edits of the book [from], unless it has its own, naming the same
-     * cover; then keeps those [left] of them, if any are, changed [at] then.
+     * cover; then keeps those [left] of them, if any are, changed [at] then ([change]).
      */
     @Transaction
     open suspend fun carryOver(
@@ -103,23 +127,12 @@ abstract class EditsDao {
         at: Long,
         left: (EditEntity) -> EditEntity,
     ) {
-        copy(from, to, at)
-        val carried = editsOf(listOf(to)).singleOrNull() ?: return
-        val kept = left(carried)
-        when {
-            kept == carried -> Unit
-            kept.none -> forget(listOf(to), at)
-            else -> put(listOf(kept.copy(changedAt = at, device = "")))
-        }
+        val carried =
+            editsOf(listOf(to)).singleOrNull()
+                ?: editsOf(listOf(from)).singleOrNull()?.copy(fingerprint = to, device = "")
+                ?: return
+        change(listOf(left(carried)), at)
     }
-
-    @Query(
-        "INSERT OR IGNORE INTO edits (fingerprint, title, author, series, seriesNumber, language, " +
-            "kind, description, cover, changedAt, device) SELECT :to, title, author, series, " +
-            "seriesNumber, language, kind, description, cover, :at, '' FROM edits " +
-            "WHERE fingerprint = :from"
-    )
-    protected abstract suspend fun copy(from: String, to: String, at: Long)
 
     @Upsert protected abstract suspend fun put(edits: List<EditEntity>)
 
@@ -150,7 +163,8 @@ class Edits(
 
     /**
      * Keeps [edits] in place of those their books had; a book's that edits nothing is forgotten.
-     * Those that change nothing are left as they were, with when they changed. A cover kept for one
+     * Those that change nothing are left as they were, with when they changed, and those that
+     * change only the cover keep when their details did ([EditsDao.change]). A cover kept for one
      * of them that no book's edits name any more is deleted.
      */
     suspend fun save(edits: List<EditEntity>) =
@@ -160,13 +174,9 @@ class Edits(
                     .chunked(BATCH)
                     .flatMap { some -> dao.editsOf(some.map { it.fingerprint }) }
                     .associateBy { it.fingerprint }
-            val (none, kept) =
-                edits.filterNot { it.details == had[it.fingerprint]?.details }.partition { it.none }
+            val changed = edits.filterNot { it.details == had[it.fingerprint]?.details }
             val now = clock()
-            kept.chunked(BATCH).forEach { dao.change(it, forgotten = emptyList(), at = now) }
-            none.chunked(BATCH).forEach {
-                dao.change(emptyList(), it.map { it.fingerprint }, at = now)
-            }
+            changed.chunked(BATCH).forEach { dao.change(it, now) }
             had.values
                 .mapNotNull { it.cover }
                 .distinct()

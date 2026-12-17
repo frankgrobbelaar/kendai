@@ -9,6 +9,8 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import io.github.frankgrobbelaar.kendai.library.RemovalEntity
 import io.github.frankgrobbelaar.kendai.library.Removed
+import io.github.frankgrobbelaar.kendai.library.StampsDao
+import io.github.frankgrobbelaar.kendai.library.stampAfter
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,12 +56,13 @@ data class PageLayoutEntity(
 )
 
 @Dao
-abstract class PlacesDao {
+abstract class PlacesDao : StampsDao() {
     @Query("SELECT * FROM places WHERE fingerprint = :fingerprint")
     abstract suspend fun place(fingerprint: String): PlaceEntity?
 
     /**
-     * Keeps [place] as where its reader left the book. On another page than the place kept before
+     * Keeps [place] as where its reader left the book, after the place it replaces and after the
+     * book's reading data was cleared ([stampAfter]). On another page than the place kept before
      * it, the reader has moved on, so a status marked by hand gives way to reading's. The place a
      * reader keeps first after the book opens ([opening]) never counts, as the book, laid out anew,
      * can open on another page than it was left on; nor does the first place a book ever has.
@@ -67,28 +70,40 @@ abstract class PlacesDao {
     @Transaction
     open suspend fun keep(place: PlaceEntity, opening: Boolean = false) {
         val before = place(place.fingerprint)
-        put(place)
+        val savedAt = stampAfter(place.savedAt, before?.savedAt, clearedAt(place.fingerprint))
+        upsert(place.copy(savedAt = savedAt))
         if (!opening && before != null && place.isOnAnotherPageThan(before)) {
+            val marked = markedAt(place.fingerprint) ?: return
+            unmark(place.fingerprint)
             // Remembered as it goes, so sync takes the mark away on the other devices too.
-            if (unmark(place.fingerprint) > 0) {
-                putRemoval(
-                    RemovalEntity(
-                        Removed.Status,
-                        place.fingerprint,
-                        place.fingerprint,
-                        place.savedAt,
-                    )
+            putRemoval(
+                RemovalEntity(
+                    Removed.Status,
+                    place.fingerprint,
+                    place.fingerprint,
+                    stampAfter(savedAt, marked),
                 )
-            }
+            )
         }
     }
 
-    /** Puts [place] as it is, as one carried over to a saved book is: nothing's been read. */
-    @Upsert abstract suspend fun put(place: PlaceEntity)
+    /**
+     * Puts [place] as it is, as one carried over to a saved book is, as nothing's been read, but
+     * after the book's reading data was cleared, if it was.
+     */
+    @Transaction
+    open suspend fun put(place: PlaceEntity) {
+        upsert(place.copy(savedAt = stampAfter(place.savedAt, clearedAt(place.fingerprint))))
+    }
 
-    /** Forgets the status the book was marked by hand, saying whether it had one. */
+    @Upsert protected abstract suspend fun upsert(place: PlaceEntity)
+
+    @Query("SELECT setAt FROM statuses WHERE fingerprint = :fingerprint")
+    protected abstract suspend fun markedAt(fingerprint: String): Long?
+
+    /** Forgets the status the book was marked by hand. */
     @Query("DELETE FROM statuses WHERE fingerprint = :fingerprint")
-    protected abstract suspend fun unmark(fingerprint: String): Int
+    protected abstract suspend fun unmark(fingerprint: String)
 
     @Upsert protected abstract suspend fun putRemoval(removal: RemovalEntity)
 

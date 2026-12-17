@@ -129,7 +129,7 @@ class EditsTest {
         assertNull(book.seriesIndex)
         assertEquals("A Study", library.recentlyAdded(10).first().single().book.title)
         assertEquals("A Study", library.shelved().first().single().book.title)
-        database.states().hide(listOf(HiddenBookEntity("study")))
+        database.states().hide(listOf("study"), now = 1)
         assertEquals("A Study", database.states().hiddenBooks().first().single().book.title)
     }
 

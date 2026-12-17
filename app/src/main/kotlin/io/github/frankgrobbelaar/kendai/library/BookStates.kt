@@ -86,20 +86,50 @@ data class HiddenBookEntity(
 data class HiddenFolder(val path: String, val books: Int, val kind: BookKind?)
 
 @Dao
-abstract class BookStatesDao {
+abstract class BookStatesDao : StampsDao() {
     /**
      * Marks the books with these [fingerprints] [status] by hand at [now], but for those that are
      * that already, which keep their mark and when it was made.
      */
     @Transaction
     open suspend fun mark(fingerprints: List<String>, status: ReadingStatus, now: Long) {
-        put(fingerprints.filterNot { isAlready(it, status) }.map { StatusEntity(it, status, now) })
+        put(
+            fingerprints
+                .filterNot { isAlready(it, status) }
+                .map { StatusEntity(it, status, markedAt(it, now)) }
+        )
     }
+
+    /**
+     * When the book with [fingerprint], marked by hand at [now], is said to be marked: after the
+     * mark it replaces, or its removal, and after the book's reading data was cleared, as sync
+     * keeps the latest ([stampAfter]).
+     */
+    private suspend fun markedAt(fingerprint: String, now: Long): Long =
+        stampAfter(
+            now,
+            status(fingerprint)?.setAt,
+            removedAt(Removed.Status, fingerprint),
+            clearedAt(fingerprint),
+        )
 
     @Upsert protected abstract suspend fun put(statuses: List<StatusEntity>)
 
+    /**
+     * Stars the books with these [fingerprints] at [now], after their stars were taken away, if
+     * they were ([stampAfter]); those starred already keep theirs.
+     */
+    @Transaction
+    open suspend fun favour(fingerprints: List<String>, now: Long) {
+        addFavourites(
+            fingerprints.map {
+                FavouriteEntity(it, stampAfter(now, removedAt(Removed.Favourite, it)))
+            }
+        )
+    }
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    abstract suspend fun favour(books: List<FavouriteEntity>)
+    protected abstract suspend fun addFavourites(books: List<FavouriteEntity>)
 
     /**
      * Takes the books with these [fingerprints] out of the favourites at [at], remembering those
@@ -110,31 +140,56 @@ abstract class BookStatesDao {
         fingerprints.chunked(BATCH).forEach { some ->
             val were = favouritesAmong(some)
             removeFavourites(some)
-            putRemovals(were.map { RemovalEntity(Removed.Favourite, it, it, at) })
+            putRemovals(
+                were.map {
+                    val book = it.fingerprint
+                    RemovalEntity(Removed.Favourite, book, book, stampAfter(at, it.changedAt))
+                }
+            )
         }
     }
 
-    @Query("SELECT fingerprint FROM favourites WHERE fingerprint IN (:fingerprints)")
-    protected abstract suspend fun favouritesAmong(fingerprints: List<String>): List<String>
+    @Query("SELECT * FROM favourites WHERE fingerprint IN (:fingerprints)")
+    protected abstract suspend fun favouritesAmong(
+        fingerprints: List<String>
+    ): List<FavouriteEntity>
 
     @Query("DELETE FROM favourites WHERE fingerprint IN (:fingerprints)")
     protected abstract suspend fun removeFavourites(fingerprints: List<String>)
 
     @Upsert protected abstract suspend fun putRemovals(removals: List<RemovalEntity>)
 
+    /**
+     * Hides the books with these [fingerprints] at [now], after they were shown again, if they were
+     * ([stampAfter]); those hidden already stay as they were.
+     */
+    @Transaction
+    open suspend fun hide(fingerprints: List<String>, now: Long) {
+        addHidden(
+            fingerprints.map {
+                HiddenBookEntity(it, stampAfter(now, removedAt(Removed.Hidden, it)))
+            }
+        )
+    }
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    abstract suspend fun hide(books: List<HiddenBookEntity>)
+    protected abstract suspend fun addHidden(books: List<HiddenBookEntity>)
 
     /** Shows the book with [fingerprint] again at [at], remembering it was hidden, for sync. */
     @Transaction
     open suspend fun unhide(fingerprint: String, at: Long) {
-        if (show(fingerprint) > 0) {
-            putRemovals(listOf(RemovalEntity(Removed.Hidden, fingerprint, fingerprint, at)))
-        }
+        val hidden = hiddenAt(fingerprint) ?: return
+        show(fingerprint)
+        putRemovals(
+            listOf(RemovalEntity(Removed.Hidden, fingerprint, fingerprint, stampAfter(at, hidden)))
+        )
     }
 
+    @Query("SELECT changedAt FROM hidden_books WHERE fingerprint = :fingerprint")
+    protected abstract suspend fun hiddenAt(fingerprint: String): Long?
+
     @Query("DELETE FROM hidden_books WHERE fingerprint = :fingerprint")
-    protected abstract suspend fun show(fingerprint: String): Int
+    protected abstract suspend fun show(fingerprint: String)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun hideFolder(folder: HiddenFolderEntity)
@@ -174,17 +229,24 @@ abstract class BookStatesDao {
     @Transaction
     open suspend fun carryOver(from: String, to: String, path: String, now: Long) {
         if (from == to) return
-        // Still when it was marked, as the library tells how recently a book was read by it.
+        // Still when it was marked, as the library tells how recently a book was read by it, but
+        // after what it replaces in the new book.
         status(from)
             ?.takeIf { it.retiredFor == null }
-            ?.let { keepOwn(it.copy(fingerprint = to, device = "")) }
-        if (isFavourite(from)) favour(listOf(FavouriteEntity(to, now)))
+            ?.let {
+                keepOwn(it.copy(fingerprint = to, setAt = markedAt(to, it.setAt), device = ""))
+            }
+        if (isFavourite(from)) favour(listOf(to), now)
         if (
             isShown(to, path) &&
                 statusOf(from) == ReadingStatus.Reading &&
                 statusOf(to) == ReadingStatus.Reading
         ) {
-            put(listOf(StatusEntity(from, ReadingStatus.Finished, now, retiredFor = to)))
+            put(
+                listOf(
+                    StatusEntity(from, ReadingStatus.Finished, markedAt(from, now), retiredFor = to)
+                )
+            )
         }
     }
 
@@ -262,16 +324,12 @@ class BookStates(
     suspend fun favour(fingerprints: List<String>, favourite: Boolean) =
         withContext(io) {
             val now = clock()
-            if (favourite) dao.favour(fingerprints.map { FavouriteEntity(it, now) })
-            else dao.unfavour(fingerprints, now)
+            if (favourite) dao.favour(fingerprints, now) else dao.unfavour(fingerprints, now)
         }
 
     /** Hides the books with these [fingerprints] from the library, wherever their files are. */
     suspend fun hide(fingerprints: List<String>) =
-        withContext(io) {
-            val now = clock()
-            dao.hide(fingerprints.map { HiddenBookEntity(it, now) })
-        }
+        withContext(io) { dao.hide(fingerprints, clock()) }
 
     suspend fun unhide(fingerprint: String) = withContext(io) { dao.unhide(fingerprint, clock()) }
 
