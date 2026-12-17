@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.29.1 - 2026-12-17
+
 Polish: smaller fixes from the plan.
 
 - Search finds letters such as "ø", "ł", "đ" and "ß" by their plain letters, so "lodz" finds
