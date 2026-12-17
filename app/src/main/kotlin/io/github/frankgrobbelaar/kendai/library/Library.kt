@@ -652,7 +652,8 @@ internal val FileSystemException.meansOutOfReach: Boolean
     get() =
         this !is FileSystemException.NotFound &&
             this !is FileSystemException.AccessDenied &&
-            this !is FileSystemException.Unreadable
+            this !is FileSystemException.Unreadable &&
+            this !is FileSystemException.Unwritable
 
 /** A look that couldn't finish, through the device and the [servers] with these ids. */
 data class FailedLook(val servers: Set<String>)

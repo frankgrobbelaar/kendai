@@ -5,6 +5,7 @@ import com.hierynomus.msfscc.FileAttributes
 import com.hierynomus.msfscc.fileinformation.FileIdBothDirectoryInformation
 import com.hierynomus.msfscc.fileinformation.FileInternalInformation
 import com.hierynomus.mssmb2.SMB2CreateDisposition
+import com.hierynomus.mssmb2.SMB2CreateOptions
 import com.hierynomus.mssmb2.SMB2ImpersonationLevel
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.mssmb2.SMBApiException
@@ -41,7 +42,7 @@ interface ListsShares {
 
 /**
  * An SMB share (SMB 2 or 3) through smbj, with one connection kept open and reused. Ported from
- * tansu, which writes through it too; kendai only lists and reads.
+ * tansu, which writes through it the same way.
  */
 class SmbFileSystem(
     private val server: Server,
@@ -89,6 +90,66 @@ class SmbFileSystem(
             SmbSource(file)
         }
 
+    override suspend fun find(path: String): Entry? =
+        onShare(path) { share ->
+            try {
+                val info = share.getFileInformation(smbPath(path))
+                val folder = info.standardInformation.isDirectory
+                Entry(
+                    name = nameOf(path),
+                    path = path,
+                    isFolder = folder,
+                    size = if (folder) 0 else info.standardInformation.endOfFile,
+                    modified = info.basicInformation.lastWriteTime.toEpochMillis(),
+                )
+            } catch (e: SMBApiException) {
+                if (e.status.name in NOT_FOUND) null else throw e
+            }
+        }
+
+    // Not tried again on a new connection: one made before the old one dropped would be found
+    // there, as a name taken.
+    override suspend fun create(path: String): Sink =
+        onShare(path, writing = true) { share ->
+            val file =
+                share.openFile(
+                    smbPath(path),
+                    EnumSet.of(AccessMask.GENERIC_WRITE, AccessMask.FILE_READ_ATTRIBUTES),
+                    EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                    EnumSet.of(SMB2ShareAccess.FILE_SHARE_READ),
+                    SMB2CreateDisposition.FILE_CREATE,
+                    EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE),
+                )
+            SmbSink(file, path)
+        }
+
+    override suspend fun rename(from: String, to: String): Boolean =
+        onShare(from, writing = true) { share ->
+            share
+                .open(
+                    smbPath(from),
+                    EnumSet.of(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES),
+                    null,
+                    SMB2ShareAccess.ALL,
+                    SMB2CreateDisposition.FILE_OPEN,
+                    null,
+                )
+                .use { file ->
+                    try {
+                        file.rename(smbPath(to), false)
+                        true
+                    } catch (e: SMBApiException) {
+                        // A share over more than one disk, which only a copy crosses.
+                        if (e.status.name == "STATUS_NOT_SAME_DEVICE") false
+                        else throw mapped(to, e, writing = true)
+                    }
+                }
+        }
+
+    // Tried again on a new connection, as a file deleted already is deleted enough.
+    override suspend fun delete(path: String) =
+        onShare(path, writing = true, retry = true) { share -> share.rm(smbPath(path)) }
+
     /**
      * Asks the server which shares it has, for when [Server.share] isn't one of them. On a
      * connection of its own, it signs in, asks the srvsvc pipe on IPC$, and hangs up.
@@ -109,9 +170,34 @@ class SmbFileSystem(
 
     override fun close() = sessions.close()
 
-    /** Runs [block] on the share, off the main thread, connecting first if need be. */
-    private suspend fun <T> onShare(path: String, block: (DiskShare) -> T): T =
-        withContext(io) { sessions.use { session -> mapErrors(path) { block(session.share) } } }
+    /**
+     * Runs [block] on the share, off the main thread, connecting first if need be. A call that
+     * [writing] isn't tried again unless it may [retry], and a refusal from a share this login can
+     * only read says so.
+     */
+    private suspend fun <T> onShare(
+        path: String,
+        writing: Boolean = false,
+        retry: Boolean = !writing,
+        block: (DiskShare) -> T,
+    ): T =
+        withContext(io) {
+            sessions.use(retry) { session ->
+                try {
+                    mapErrors(path, writing) { block(session.share) }
+                } catch (e: FileSystemException.AccessDenied) {
+                    throw if (writing && session.share.readOnly) {
+                        FileSystemException.Unwritable(
+                            path,
+                            FileSystemException.Unwritable.Why.ReadOnly,
+                            e,
+                        )
+                    } else {
+                        e
+                    }
+                }
+            }
+        }
 
     // No socket timeout: smbj treats one as a dead connection, so an idle minute would end it.
     // Each request still has its own, and connecting has its own too, longer than smbj's five
@@ -204,25 +290,58 @@ class SmbFileSystem(
         }
 
     /** Turns smbj's and the network's failures into the ones the UI explains. */
-    private inline fun <T> mapErrors(path: String, block: () -> T): T =
+    private inline fun <T> mapErrors(path: String, writing: Boolean = false, block: () -> T): T =
         try {
             block()
         } catch (e: SMBApiException) {
-            throw when (e.status.name) {
-                in LOGIN_REFUSED -> FileSystemException.AuthFailed(server.host, e)
-                "STATUS_BAD_NETWORK_NAME" -> FileSystemException.ShareMissing(server.share)
-                "STATUS_ACCESS_DENIED" -> FileSystemException.AccessDenied(path)
-                in NOT_FOUND -> FileSystemException.NotFound(path)
-                // The server ended the session or the share: connect again.
-                in SESSION_GONE -> FileSystemException.Unreachable(server.host, e)
-                else -> FileSystemException.Unreadable(path, e)
-            }
+            throw mapped(path, e, writing)
         } catch (expected: RuntimeException) {
             // smbj's own failures, of whatever kind, not the server answering no.
             throw smbFailureOf(expected, server)
         } catch (e: IOException) {
             throw FileSystemException.Unreachable(server.host, e)
         }
+
+    /** What the server saying no to [path] means, for a call that's [writing] or one that isn't. */
+    private fun mapped(path: String, e: SMBApiException, writing: Boolean): FileSystemException =
+        when (e.status.name) {
+            in LOGIN_REFUSED -> FileSystemException.AuthFailed(server.host, e)
+            "STATUS_BAD_NETWORK_NAME" -> FileSystemException.ShareMissing(server.share)
+            "STATUS_ACCESS_DENIED",
+            "STATUS_CANNOT_DELETE" -> FileSystemException.AccessDenied(path)
+            in NOT_FOUND -> FileSystemException.NotFound(path)
+            // The server ended the session or the share: connect again.
+            in SESSION_GONE -> FileSystemException.Unreachable(server.host, e)
+            else ->
+                if (writing) FileSystemException.Unwritable(path, smbWhyOf(e.status.name), e)
+                else FileSystemException.Unreadable(path, e)
+        }
+
+    /** A new file on the share, written on the connection it was made on. */
+    private inner class SmbSink(private val file: SmbFile, private val path: String) : Sink {
+        private var written = 0L
+        private var finished = false
+
+        override fun write(from: ByteArray, at: Int, length: Int) =
+            mapErrors(path, writing = true) {
+                var done = 0
+                while (done < length) {
+                    done += file.write(from, written + done, at + done, length - done).toInt()
+                }
+                written += length
+            }
+
+        override fun finish() =
+            mapErrors(path, writing = true) {
+                file.flush()
+                file.close()
+                finished = true
+            }
+
+        override fun close() {
+            if (!finished) quietly { file.closeNoWait() }
+        }
+    }
 
     private fun entryOf(parent: String, info: FileIdBothDirectoryInformation): Entry {
         val isFolder = EnumUtils.isSet(info.fileAttributes, FileAttributes.FILE_ATTRIBUTE_DIRECTORY)
@@ -295,6 +414,32 @@ private class SmbSource(private val file: SmbFile) : Source {
 
     override fun close() = smbIo { file.close() }
 }
+
+/** Why a server said no to a change, as SMB's status [name] says. */
+private fun smbWhyOf(name: String): FileSystemException.Unwritable.Why =
+    when (name) {
+        "STATUS_OBJECT_NAME_COLLISION" -> FileSystemException.Unwritable.Why.NameTaken
+        "STATUS_DISK_FULL",
+        "STATUS_QUOTA_EXCEEDED" -> FileSystemException.Unwritable.Why.NoSpace
+        "STATUS_MEDIA_WRITE_PROTECTED" -> FileSystemException.Unwritable.Why.ReadOnly
+        else -> FileSystemException.Unwritable.Why.Other
+    }
+
+/** Whether this login can only read the share, as the server said when it was opened. */
+private val DiskShare.readOnly: Boolean
+    get() {
+        val access = treeConnect.maximalAccess
+        return access.isNotEmpty() && access.none { it in WRITES }
+    }
+
+/** The rights that let a login change what's on a share. */
+private val WRITES =
+    setOf(
+        AccessMask.GENERIC_ALL,
+        AccessMask.GENERIC_WRITE,
+        AccessMask.FILE_WRITE_DATA,
+        AccessMask.MAXIMUM_ALLOWED,
+    )
 
 /** A folder's id from its SMB file id, unless the server gives none, as Samba can for a Mac. */
 internal fun smbFolderIdOf(fileId: Long): String? = fileId.takeIf { it != 0L }?.toString()

@@ -36,6 +36,8 @@ import org.apache.sshd.sftp.server.SftpSubsystemFactory
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -225,6 +227,38 @@ class SftpFileSystemTest {
                 setOf("Books", "notes.txt"),
                 runBlocking { files.list("/") }.map { it.name }.toSet(),
             )
+        }
+    }
+
+    @Test
+    fun `writes a new file, renames and deletes it, and never writes over another`() {
+        val bytes = Random(9).nextBytes(WHOLE)
+        sftp().use { files ->
+            runBlocking {
+                files.create("/Books/new.part").use { sink ->
+                    sink.write(bytes, 0, 1000)
+                    sink.write(bytes, 1000, WHOLE - 1000)
+                    sink.finish()
+                }
+                assertEquals(WHOLE.toLong(), files.find("/Books/new.part")?.size)
+                assertTrue(files.rename("/Books/new.part", "/Books/new.epub"))
+                assertNull(files.find("/Books/new.part"))
+            }
+            assertArrayEquals(bytes, File(folder.root, "Books/new.epub").readBytes())
+
+            val made = refusal<FileSystemException.Unwritable>(files, "/notes.txt") { create(it) }
+            val renamed =
+                refusal<FileSystemException.Unwritable>(files, "/Books/new.epub") {
+                    rename(it, "/notes.txt")
+                }
+            assertEquals(FileSystemException.Unwritable.Why.NameTaken, made.why)
+            assertEquals(FileSystemException.Unwritable.Why.NameTaken, renamed.why)
+            assertEquals("hello", File(folder.root, "notes.txt").readText())
+
+            runBlocking { files.delete("/Books/new.epub") }
+            assertFalse(File(folder.root, "Books/new.epub").exists())
+            refusal<FileSystemException.NotFound>(files, "/Books/new.epub") { delete(it) }
+            assertNull(runBlocking { files.find("/Books/new.epub") })
         }
     }
 

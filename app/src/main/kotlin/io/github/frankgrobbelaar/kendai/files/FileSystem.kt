@@ -4,6 +4,7 @@ import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.SecretLost
 import io.github.frankgrobbelaar.kendai.servers.Secrets
 import io.github.frankgrobbelaar.kendai.servers.Server
+import java.io.Closeable
 import java.net.ConnectException
 import java.net.UnknownHostException
 import kotlinx.serialization.Serializable
@@ -22,8 +23,8 @@ data class Entry(
 
 /**
  * Where books live: the device's storage, or an SMB or SFTP server. The library finds books through
- * it; nothing above the library touches files directly. Every call fails with a
- * [FileSystemException].
+ * it, and jobs change their files through it; nothing above them touches files directly. Every call
+ * fails with a [FileSystemException].
  */
 interface FileSystem {
     /** What's in the folder at [path]. */
@@ -37,6 +38,43 @@ interface FileSystem {
 
     /** Opens the file at [path], to read from anywhere in it. The caller closes it. */
     suspend fun open(path: String): Source
+
+    /** The file or folder at [path], as its folder would list it, or null if nothing's there. */
+    suspend fun find(path: String): Entry?
+
+    /**
+     * Makes a new file at [path], to write from its start. The caller closes it. Like every change
+     * here, it never replaces anything: if something's at [path] already, it fails, saying the name
+     * is taken.
+     */
+    suspend fun create(path: String): Sink
+
+    /**
+     * Gives the file at [from] the path [to], in its folder or another: true once it has, or false
+     * if [to] is on another volume, which only a copy reaches.
+     */
+    suspend fun rename(from: String, to: String): Boolean
+
+    /** Deletes the file at [path], for good. */
+    suspend fun delete(path: String)
+}
+
+/**
+ * A new file, written from its start: on the device, or on a server, where each write may cross the
+ * network. Writes block, so they're made off the main thread, and fail with a
+ * [FileSystemException].
+ */
+interface Sink : Closeable {
+    /** Writes [length] bytes of [from], from [at] on, after what's written so far. */
+    fun write(from: ByteArray, at: Int, length: Int)
+
+    /**
+     * Makes sure what's written is stored, on the device's disk or by the server, and closes it.
+     */
+    fun finish()
+
+    /** Lets go of the file, finished or not, without failing: an unfinished one may be partial. */
+    override fun close()
 }
 
 /** What went wrong reaching a file or folder, in terms the UI can put into words. */
@@ -51,6 +89,21 @@ sealed class FileSystemException(message: String, cause: Throwable? = null) :
     /** It's there, but couldn't be read. */
     class Unreadable(path: String, cause: Throwable? = null) :
         FileSystemException("Couldn't read $path", cause)
+
+    /** It couldn't be written, renamed or deleted, for the reason [why]. */
+    class Unwritable(val path: String, val why: Why, cause: Throwable? = null) :
+        FileSystemException("Couldn't change $path: $why", cause) {
+        enum class Why {
+            /** Something's at that path already, which kendai never replaces. */
+            NameTaken,
+            /** The device or the server is full. */
+            NoSpace,
+            /** It can only be read: an SD card locked, or a share or server made read-only. */
+            ReadOnly,
+            /** A name the storage won't take, a file in use, or a server saying no, not why. */
+            Other,
+        }
+    }
 
     /** The server didn't answer: wrong name, switched off, or Tailscale is off. */
     class Unreachable(val host: String, cause: Throwable? = null) :

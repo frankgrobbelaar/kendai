@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.files
 
+import java.io.ByteArrayOutputStream
 import java.util.Queue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -59,6 +60,25 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     val read: Long
         get() = opened.sumOf { it.second.read }
 
+    /** Whether it takes changes: one that doesn't is read-only, as a share made so. */
+    @Volatile var writable = true
+
+    /** Whether it tells names apart by case, as Linux does; Windows doesn't. */
+    @Volatile var caseSensitive = true
+
+    /** How many more bytes it has room for, if it's running out: a write past them fails. */
+    @Volatile var room: Long? = null
+
+    /**
+     * Where the connection drops while each of the next files made is written, one for each file,
+     * in bytes from its start: writes past there fail, as when the connection drops part-way
+     * through.
+     */
+    val writeDrops: Queue<Long> = ConcurrentLinkedQueue()
+
+    /** The files deleted so far, in order. */
+    val deleted = CopyOnWriteArrayList<String>()
+
     /** The links on it, each to the folder it leads to. */
     private val links = ConcurrentHashMap<String, String>()
 
@@ -111,9 +131,13 @@ class FakeServer(private val host: String = "nas") : FileSystem {
         while (folders.add(folder)) folder = parentOf(folder).ifEmpty { "/" }
     }
 
-    fun delete(path: String) {
+    /** Takes the file at [path] away, as someone else deleting it would. */
+    fun remove(path: String) {
         files -= path
     }
+
+    /** The bytes of the file at [path], or null if there's none. */
+    fun bytesOf(path: String): ByteArray? = files[path]?.first
 
     override suspend fun list(path: String): List<Entry> {
         holding?.await()
@@ -163,7 +187,87 @@ class FakeServer(private val host: String = "nas") : FileSystem {
             opened += path to it
         }
     }
+
+    override suspend fun find(path: String): Entry? {
+        if (!reachable) throw FileSystemException.Unreachable(host)
+        val real = real(path)
+        files[real]?.let { (bytes, modified) ->
+            return Entry(nameOf(path), path, false, bytes.size.toLong(), modified)
+        }
+        return if (real in folders) Entry(nameOf(path), path, true, 0, 0) else null
+    }
+
+    override suspend fun create(path: String): Sink {
+        changing(path)
+        making(path)
+        files[path] = ByteArray(0) to MADE
+        val drop = writeDrops.poll()
+        return object : Sink {
+            private val out = ByteArrayOutputStream()
+
+            override fun write(from: ByteArray, at: Int, length: Int) {
+                if (!reachable || (drop != null && out.size() + length > drop)) {
+                    throw FileSystemException.Unreachable(host)
+                }
+                room?.let { left ->
+                    if (length > left) {
+                        throw FileSystemException.Unwritable(
+                            path,
+                            FileSystemException.Unwritable.Why.NoSpace,
+                        )
+                    }
+                    room = left - length
+                }
+                out.write(from, at, length)
+                files[path] = out.toByteArray() to MADE
+            }
+
+            override fun finish() {
+                if (!reachable) throw FileSystemException.Unreachable(host)
+            }
+
+            override fun close() = Unit
+        }
+    }
+
+    override suspend fun rename(from: String, to: String): Boolean {
+        changing(from)
+        val file = files[from] ?: throw FileSystemException.NotFound(from)
+        making(to)
+        files -= from
+        files[to] = file
+        return true
+    }
+
+    override suspend fun delete(path: String) {
+        changing(path)
+        files.remove(path) ?: throw FileSystemException.NotFound(path)
+        deleted += path
+    }
+
+    /** Fails as changing [path] would on a server that's out of reach, or read-only. */
+    private fun changing(path: String) {
+        if (!reachable) throw FileSystemException.Unreachable(host)
+        if (!writable) {
+            throw FileSystemException.Unwritable(path, FileSystemException.Unwritable.Why.ReadOnly)
+        }
+    }
+
+    /** Fails as making something at [path] would where something's there, or no folder is. */
+    private fun making(path: String) {
+        if (taken(path)) {
+            throw FileSystemException.Unwritable(path, FileSystemException.Unwritable.Why.NameTaken)
+        }
+        if (parentOf(path).ifEmpty { "/" } !in folders) throw FileSystemException.NotFound(path)
+    }
+
+    /** Whether something's at [path], as the server tells names apart. */
+    private fun taken(path: String): Boolean =
+        (files.keys + folders).any { it.equals(path, ignoreCase = !caseSensitive) }
 }
 
 /** How many links in a row a path can go through, as a server allows. */
 private const val LINKS_FOLLOWED = 40
+
+/** When the files it makes were changed. */
+private const val MADE = 2L

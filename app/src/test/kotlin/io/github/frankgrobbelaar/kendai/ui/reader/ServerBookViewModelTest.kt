@@ -15,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.HostKey
 import io.github.frankgrobbelaar.kendai.files.Locations
+import io.github.frankgrobbelaar.kendai.files.Sink
 import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -316,6 +317,14 @@ class ServerBookViewModelTest {
         override suspend fun list(path: String): List<Entry> = throw refusal
 
         override suspend fun open(path: String): Source = throw refusal
+
+        override suspend fun find(path: String): Entry = throw refusal
+
+        override suspend fun create(path: String): Sink = throw refusal
+
+        override suspend fun rename(from: String, to: String): Boolean = throw refusal
+
+        override suspend fun delete(path: String) = throw refusal
     }
 
     /** [server], whose files hold back reads [from] a byte on until [gate] opens. */

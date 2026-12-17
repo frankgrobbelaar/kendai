@@ -105,7 +105,7 @@ class ServerLibraryTest {
             assertEquals(setOf("Moby-Dick"), library.titles())
             assertEquals(1, library.countOn("nas").first())
 
-            nas.delete("/Books/Moby-Dick.epub")
+            nas.remove("/Books/Moby-Dick.epub")
             library.lookSoon().await()
             assertEquals(setOf("server:nas/Books/Moby-Dick.epub"), library.shelvedPaths())
 

@@ -81,6 +81,48 @@ class Locations(
         }
     }
 
+    override suspend fun find(path: String): Entry? {
+        val serverId = serverIdOf(path) ?: return device.find(path)
+        return onServer(serverId) { it.find(serverPathOf(path))?.copy(path = path) }
+    }
+
+    override suspend fun create(path: String): Sink {
+        val serverId = serverIdOf(path) ?: return device.create(path)
+        val server = serverFor(serverId)
+        var sink: Sink? = null
+        try {
+            sink = server.files.create(serverPathOf(path))
+            return ReleasingSink(sink, server)
+        } finally {
+            if (sink == null) server.release()
+        }
+    }
+
+    /** False for [to] on another server, or on the device, from one, as well as another volume. */
+    override suspend fun rename(from: String, to: String): Boolean {
+        val serverId = serverIdOf(from)
+        return when {
+            serverIdOf(to) != serverId -> false
+            serverId == null -> device.rename(from, to)
+            else -> onServer(serverId) { it.rename(serverPathOf(from), serverPathOf(to)) }
+        }
+    }
+
+    override suspend fun delete(path: String) {
+        val serverId = serverIdOf(path) ?: return device.delete(path)
+        onServer(serverId) { it.delete(serverPathOf(path)) }
+    }
+
+    /** Does [block] with the files of the server with [serverId], in use meanwhile. */
+    private suspend fun <T> onServer(serverId: String, block: suspend (FileSystem) -> T): T {
+        val server = serverFor(serverId)
+        try {
+            return block(server.files)
+        } finally {
+            server.release()
+        }
+    }
+
     /** Lets go of the connections to servers that aren't among [servers] as they are now. */
     suspend fun keepOnly(servers: List<Server>) = lock.withLock {
         val gone = connected.filterValues { it.server !in servers }
@@ -145,6 +187,28 @@ private class Releasing(private val source: Source, private val server: Connecte
         if (!closed.compareAndSet(false, true)) return
         try {
             source.close()
+        } finally {
+            server.release()
+        }
+    }
+}
+
+/** [sink], done with on [server] once it's closed. */
+private class ReleasingSink(private val sink: Sink, private val server: Connected) : Sink by sink {
+    private val closed = AtomicBoolean()
+
+    override fun finish() {
+        try {
+            sink.finish()
+        } finally {
+            close()
+        }
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        try {
+            sink.close()
         } finally {
             server.release()
         }

@@ -610,7 +610,8 @@ private fun ServerFormUiState.withRefusal(
             filling.copy(failure = ServerFormUiState.Failure.Locked)
         is FileSystemException.NotFound ->
             filling.copy(failure = ServerFormUiState.Failure.FolderMissing)
-        is FileSystemException.Unreadable ->
+        is FileSystemException.Unreadable,
+        is FileSystemException.Unwritable ->
             filling.copy(failure = ServerFormUiState.Failure.Unreadable)
         is FileSystemException.SecurityKeyNeeded ->
             filling.copy(failure = ServerFormUiState.Failure.SecurityKey)

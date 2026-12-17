@@ -320,7 +320,7 @@ class LibraryTest {
      * The device, with a folder that can't be read, and a look that can be held still part-way, at
      * its first listing, until it's let go.
      */
-    private class Gate(private val inner: FileSystem) : FileSystem {
+    private class Gate(private val inner: FileSystem) : FileSystem by inner {
         @Volatile var blocked: String? = null
         @Volatile private var hold: CompletableDeferred<Unit>? = null
         @Volatile private var entered: CompletableDeferred<Unit>? = null

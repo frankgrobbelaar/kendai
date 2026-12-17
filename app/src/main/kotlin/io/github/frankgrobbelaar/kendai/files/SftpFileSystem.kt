@@ -10,6 +10,7 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.security.PublicKey
 import java.util.Base64
+import java.util.EnumSet
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.SocketFactory
 import kotlinx.coroutines.CoroutineDispatcher
@@ -23,6 +24,7 @@ import net.schmizz.sshj.common.KeyType
 import net.schmizz.sshj.common.SSHException
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.FileMode
+import net.schmizz.sshj.sftp.OpenMode
 import net.schmizz.sshj.sftp.RemoteFile
 import net.schmizz.sshj.sftp.RemoteResourceInfo
 import net.schmizz.sshj.sftp.Response
@@ -37,7 +39,7 @@ import net.schmizz.sshj.userauth.password.PasswordUtils
 /**
  * An SFTP server through sshj, with one SSH connection kept open and reused. The server's key must
  * match the one trusted when it was added; a server never seen before is refused until its key is
- * trusted. Ported from tansu, which writes through it too; kendai only lists and reads.
+ * trusted. Ported from tansu, which writes through it the same way.
  *
  * @param sockets makes the connections' sockets: the system's, or a test's that breaks them.
  */
@@ -85,7 +87,68 @@ class SftpFileSystem(
             }
         }
 
+    override suspend fun find(path: String): Entry? =
+        withContext(io) {
+            sessions.use { session ->
+                mapErrors(path) {
+                    session.sftp.statExistence(path)?.let {
+                        sftpEntry(nameOf(path), path, it, null)
+                    }
+                }
+            }
+        }
+
+    // Not tried again on a new connection: one made before the old one dropped would be found
+    // there, as a name taken.
+    override suspend fun create(path: String): Sink =
+        withContext(io) {
+            sessions.use(retry = false) { session ->
+                mapErrors(path, writing = true) {
+                    val modes = EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.EXCL)
+                    val file = taking(path, session.sftp) { session.sftp.open(path, modes) }
+                    SftpSink(file, session, path)
+                }
+            }
+        }
+
+    override suspend fun rename(from: String, to: String): Boolean =
+        withContext(io) {
+            sessions.use(retry = false) { session ->
+                mapErrors(from, writing = true) {
+                    taking(to, session.sftp) { session.sftp.rename(from, to) }
+                    true
+                }
+            }
+        }
+
+    // Tried again on a new connection, as a file deleted already is deleted enough.
+    override suspend fun delete(path: String) =
+        withContext(io) {
+            sessions.use { session -> mapErrors(path, writing = true) { session.sftp.rm(path) } }
+        }
+
     override fun close() = sessions.close()
+
+    /**
+     * Runs [block], which makes something at [path], saying the name's taken if it fails because
+     * something's there: OpenSSH says no more than that it failed.
+     */
+    private inline fun <T> taking(path: String, sftp: SFTPClient, block: () -> T): T =
+        try {
+            block()
+        } catch (e: SFTPException) {
+            val maybeTaken =
+                e.statusCode == Response.StatusCode.FAILURE ||
+                    e.statusCode == Response.StatusCode.FILE_ALREADY_EXISTS
+            if (maybeTaken && sftp.statExistence(path) != null) {
+                throw FileSystemException.Unwritable(
+                    path,
+                    FileSystemException.Unwritable.Why.NameTaken,
+                    e,
+                )
+            }
+            throw e
+        }
 
     private fun connect(secret: Secret): Session {
         val verifier = PinnedKey(server.trustedKey)
@@ -150,8 +213,11 @@ class SftpFileSystem(
         return key
     }
 
-    /** Turns sshj's and the network's failures into the ones the UI explains. */
-    private inline fun <T> mapErrors(path: String, block: () -> T): T =
+    /**
+     * Turns sshj's and the network's failures into the ones the UI explains, for a call that's
+     * [writing] or one that isn't.
+     */
+    private inline fun <T> mapErrors(path: String, writing: Boolean = false, block: () -> T): T =
         try {
             block()
         } catch (e: UserAuthException) {
@@ -162,7 +228,9 @@ class SftpFileSystem(
                 Response.StatusCode.NO_SUCH_FILE,
                 Response.StatusCode.NO_SUCH_PATH -> FileSystemException.NotFound(path)
                 in CONNECTION_GONE -> FileSystemException.Unreachable(server.host, e)
-                else -> FileSystemException.Unreadable(path, e)
+                else ->
+                    if (writing) FileSystemException.Unwritable(path, sftpWhyOf(e.statusCode), e)
+                    else FileSystemException.Unreadable(path, e)
             }
         } catch (e: TransportException) {
             throw if (noneInCommon(e)) FileSystemException.Incompatible(server.host, e)
@@ -178,7 +246,65 @@ class SftpFileSystem(
     /** An entry for [info]. A link shows as what it points to, so that's looked up. */
     private fun entryOf(info: RemoteResourceInfo, sftp: SFTPClient): Entry? =
         sftpEntryOf(info.name, info.path, info.attributes, sftp::statExistence, sftp::canonicalize)
+
+    /**
+     * A new file on the server, written on the [session] it was made on, its writes sent without
+     * waiting for each to be answered. A write that loses the connection marks it lost.
+     */
+    private inner class SftpSink(
+        private val file: RemoteFile,
+        private val session: Session,
+        private val path: String,
+    ) : Sink {
+        private val out = file.RemoteFileOutputStream(0, UNCONFIRMED_WRITES)
+        private var finished = false
+
+        override fun write(from: ByteArray, at: Int, length: Int) = onFile {
+            var done = 0
+            while (done < length) {
+                // One request each, no bigger than a server takes.
+                val piece = minOf(WRITE_BYTES, length - done)
+                out.write(from, at + done, piece)
+                done += piece
+            }
+        }
+
+        override fun finish() = onFile {
+            // Every write answered before the file's closed.
+            out.flush()
+            file.close()
+            finished = true
+        }
+
+        override fun close() {
+            if (!finished && !session.lost.get()) quietly { file.close() }
+        }
+
+        private inline fun <T> onFile(block: () -> T): T =
+            try {
+                mapErrors(path, writing = true, block)
+            } catch (e: FileSystemException.Unreachable) {
+                session.lost.set(true)
+                throw e
+            }
+    }
+
+    private companion object {
+        /** What one write request carries. */
+        const val WRITE_BYTES = 32 * 1024
+        const val UNCONFIRMED_WRITES = 16
+    }
 }
+
+/** Why a server said no to a change, as SFTP's status [code] says. */
+private fun sftpWhyOf(code: Response.StatusCode): FileSystemException.Unwritable.Why =
+    when (code) {
+        Response.StatusCode.FILE_ALREADY_EXISTS -> FileSystemException.Unwritable.Why.NameTaken
+        Response.StatusCode.NO_SPACE_ON_FILESYSTEM,
+        Response.StatusCode.QUOTA_EXCEEDED -> FileSystemException.Unwritable.Why.NoSpace
+        Response.StatusCode.WRITE_PROTECT -> FileSystemException.Unwritable.Why.ReadOnly
+        else -> FileSystemException.Unwritable.Why.Other
+    }
 
 /**
  * The entry for the file listed as [name] at [path] with [listed] attributes. A link is what it

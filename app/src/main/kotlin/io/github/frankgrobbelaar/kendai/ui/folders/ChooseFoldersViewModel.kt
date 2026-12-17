@@ -81,7 +81,8 @@ sealed interface ListingFailure {
 internal fun listingFailureOf(e: FileSystemException): ListingFailure =
     when (e) {
         is FileSystemException.Unreachable,
-        is FileSystemException.Unreadable -> ListingFailure.NoAnswer
+        is FileSystemException.Unreadable,
+        is FileSystemException.Unwritable -> ListingFailure.NoAnswer
         is FileSystemException.NotFound -> ListingFailure.Missing
         is FileSystemException.ShareMissing -> ListingFailure.ShareGone(e.share)
         is FileSystemException.AccessDenied -> ListingFailure.Locked

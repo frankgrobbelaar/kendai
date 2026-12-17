@@ -64,7 +64,8 @@ fun failureOf(e: FileSystemException): FetchFailure =
         is FileSystemException.HostKeyChanged -> FetchFailure.KeyChanged
         is FileSystemException.HostKeyUnknown -> FetchFailure.KeyUnknown
         is FileSystemException.AccessDenied -> FetchFailure.Locked
-        is FileSystemException.Unreadable -> FetchFailure.Unreadable
+        is FileSystemException.Unreadable,
+        is FileSystemException.Unwritable -> FetchFailure.Unreadable
     }
 
 /**

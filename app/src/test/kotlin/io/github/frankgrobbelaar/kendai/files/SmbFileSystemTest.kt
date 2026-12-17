@@ -10,6 +10,7 @@ import org.junit.AfterClass
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -87,6 +88,49 @@ class SmbFileSystemTest {
     }
 
     @Test
+    fun `writes a new file, renames and deletes it, and never writes over another`() {
+        smb().use { files ->
+            runBlocking {
+                files.create("/new.part").use { sink ->
+                    sink.write(BIG_BYTES, 0, 1000)
+                    sink.write(BIG_BYTES, 1000, BIG - 1000)
+                    sink.finish()
+                }
+                assertEquals(BIG.toLong(), files.find("/new.part")?.size)
+                assertTrue(files.rename("/new.part", "/new.bin"))
+                assertNull(files.find("/new.part"))
+                assertArrayEquals(BIG_BYTES, files.open("/new.bin").use { it.bytesAt(0, BIG) })
+            }
+
+            val made = changeRefused { files.create("/hello.txt") }
+            val renamed = changeRefused { files.rename("/new.bin", "/hello.txt") }
+            assertEquals(FileSystemException.Unwritable.Why.NameTaken, made.why)
+            assertEquals(FileSystemException.Unwritable.Why.NameTaken, renamed.why)
+            assertEquals(5L, runBlocking { files.find("/hello.txt") }?.size)
+
+            runBlocking { files.delete("/new.bin") }
+            assertNull(runBlocking { files.find("/new.bin") })
+            assertThrows(FileSystemException.NotFound::class.java) {
+                runBlocking { files.delete("/new.bin") }
+            }
+        }
+    }
+
+    @Test
+    fun `a share this login can only read says so`() {
+        smb(share = "Shelf").use { files ->
+            assertEquals(
+                FileSystemException.Unwritable.Why.ReadOnly,
+                changeRefused { files.create("/new.epub") }.why,
+            )
+        }
+    }
+
+    /** What [change] fails with, as a server turning it down. */
+    private fun changeRefused(change: suspend () -> Unit): FileSystemException.Unwritable =
+        assertThrows(FileSystemException.Unwritable::class.java) { runBlocking { change() } }
+
+    @Test
     fun `a wrong password is turned down`() {
         smb(typed = "not-$password").use { files ->
             refusal<FileSystemException.AuthFailed>(files)
@@ -140,10 +184,19 @@ class SmbFileSystemTest {
             samba =
                 GenericContainer(DockerImageName.parse("dperson/samba:latest"))
                     .withExposedPorts(SMB_PORT)
-                    .withCommand("-u", "sam;$password", "-s", "Media;/media;yes;no;no;sam", "-p")
+                    .withCommand(
+                        "-u",
+                        "sam;$password",
+                        "-s",
+                        "Media;/media;yes;no;no;sam",
+                        "-s",
+                        "Shelf;/shelf;yes;yes;no;sam",
+                        "-p",
+                    )
                     .withCopyToContainer(Transferable.of("hello"), "/media/hello.txt")
                     .withCopyToContainer(Transferable.of("a book"), "/media/Books/a.epub")
                     .withCopyToContainer(Transferable.of(BIG_BYTES), "/media/Books/big.bin")
+                    .withCopyToContainer(Transferable.of("a book"), "/shelf/b.epub")
                     .waitingFor(Wait.forListeningPort())
             samba.start()
         }
