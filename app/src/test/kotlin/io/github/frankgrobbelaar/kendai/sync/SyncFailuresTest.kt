@@ -191,11 +191,63 @@ class SyncFailuresTest {
                 Unwritable.Why.NameTaken to SyncProblem.Unexpected,
                 Unwritable.Why.NoSpace to SyncProblem.Full,
                 Unwritable.Why.ReadOnly to SyncProblem.ReadOnly,
+                Unwritable.Why.FullOrReadOnly to SyncProblem.FullOrReadOnly,
                 // A file in use, as one another is deleting is: that's not the folder read-only.
                 Unwritable.Why.Other to SyncProblem.Unexpected,
             )
         assertEquals(expected, said)
     }
+
+    @Test
+    fun `a folder kendai can look in but not change is read-only, though said as no access`() =
+        runTest {
+            var refused = ""
+            val files =
+                object : FileSystem by server {
+                    override suspend fun list(path: String): List<Entry> {
+                        refuse("list", path)
+                        return server.list(path)
+                    }
+
+                    override suspend fun makeFolder(path: String) {
+                        refuse("make", path)
+                        server.makeFolder(path)
+                    }
+
+                    override suspend fun create(path: String): Sink {
+                        refuse("create", path)
+                        return server.create(path)
+                    }
+
+                    override suspend fun rename(from: String, to: String): Boolean {
+                        refuse("rename", to)
+                        return server.rename(from, to)
+                    }
+
+                    private fun refuse(call: String, path: String) {
+                        if (call == refused) throw FileSystemException.AccessDenied(path)
+                    }
+                }
+            val phone = device("phone", files)
+            phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+
+            val said =
+                listOf("make", "create", "rename", "list").associateWith {
+                    refused = it
+                    phone.syncs()
+                    phone.sync.state.first().problem
+                }
+
+            val expected =
+                mapOf(
+                    "make" to SyncProblem.ReadOnly,
+                    "create" to SyncProblem.ReadOnly,
+                    "rename" to SyncProblem.ReadOnly,
+                    // Kept out of the folder altogether.
+                    "list" to SyncProblem.Locked,
+                )
+            assertEquals(expected, said)
+        }
 
     @Test
     fun `a sync that fails, out of memory even, leaves the next to run`() = runTest {

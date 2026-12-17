@@ -84,7 +84,7 @@ internal class SyncRun(
             files.list(kendai)
         } catch (_: FileSystemException.NotFound) {
             try {
-                files.makeFolder(kendai)
+                changing(kendai) { files.makeFolder(kendai) }
             } catch (e: FileSystemException.Unwritable) {
                 // Another device made it just now: what it's written yet is taken next time.
                 if (e.why != FileSystemException.Unwritable.Why.NameTaken) throw e
@@ -200,20 +200,38 @@ internal class SyncRun(
     ): String {
         val name = syncNameOf(key, measure.hash)
         val part = "$kendai/.$name.$me$PART"
-        files.create(part).use { sink ->
-            val out = SinkStream(sink).buffered(bufferFor(measure.size))
-            writeTo(out, serializer, file)
-            out.flush()
-            sink.finish()
-        }
+        changing(part) { files.create(part) }
+            .use { sink ->
+                val out = SinkStream(sink).buffered(bufferFor(measure.size))
+                writeTo(out, serializer, file)
+                out.flush()
+                sink.finish()
+            }
         try {
-            check(files.rename(part, "$kendai/$name")) { "$part and $name are on one volume" }
+            val renamed = changing(part) { files.rename(part, "$kendai/$name") }
+            check(renamed) { "$part and $name are on one volume" }
         } catch (e: FileSystemException.Unwritable) {
             if (e.why != FileSystemException.Unwritable.Why.NameTaken) throw e
             deleteThere(part.substringAfterLast('/'))
         }
         return name
     }
+
+    /**
+     * Makes or renames [path] in the kendai folder by [change]. The folder could be looked in, so a
+     * server that keeps kendai out of changing it lets kendai only read it, as rights on an SMB
+     * share or `sftp-server -R` do, though they say it as no access.
+     */
+    private inline fun <T> changing(path: String, change: () -> T): T =
+        try {
+            change()
+        } catch (e: FileSystemException.AccessDenied) {
+            throw FileSystemException.Unwritable(
+                path,
+                FileSystemException.Unwritable.Why.ReadOnly,
+                e,
+            )
+        }
 
     /**
      * Takes the file called [name] away, unless another device has already. One the server won't

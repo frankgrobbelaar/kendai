@@ -488,6 +488,7 @@ private fun problemText(problem: SyncProblem, folder: SyncFolder): String {
         SyncProblem.Locked -> stringResource(R.string.sync_locked, server)
         SyncProblem.ReadOnly -> stringResource(R.string.sync_read_only, server)
         SyncProblem.Full -> stringResource(R.string.sync_full, server)
+        SyncProblem.FullOrReadOnly -> stringResource(R.string.sync_full_or_read_only, server)
         SyncProblem.SetUp -> stringResource(R.string.sync_set_up, server)
         is SyncProblem.Newer ->
             pluralStringResource(R.plurals.sync_newer, problem.files, problem.files)

@@ -337,13 +337,18 @@ class SftpFileSystem(
 private fun answerTo(engine: SFTPEngine, request: Request): Response =
     engine.request(request).retrieve(engine.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
 
-/** Why a server said no to a change, as SFTP's status [code] says. */
-private fun sftpWhyOf(code: Response.StatusCode): FileSystemException.Unwritable.Why =
+/**
+ * Why a server said no to a change, as SFTP's status [code] says. OpenSSH speaks SFTP's third
+ * version, which has no word for a disk full or one that can only be read, so it says only that it
+ * failed; a name taken, which it says so too, is looked up before this.
+ */
+internal fun sftpWhyOf(code: Response.StatusCode): FileSystemException.Unwritable.Why =
     when (code) {
         Response.StatusCode.FILE_ALREADY_EXISTS -> FileSystemException.Unwritable.Why.NameTaken
         Response.StatusCode.NO_SPACE_ON_FILESYSTEM,
         Response.StatusCode.QUOTA_EXCEEDED -> FileSystemException.Unwritable.Why.NoSpace
         Response.StatusCode.WRITE_PROTECT -> FileSystemException.Unwritable.Why.ReadOnly
+        Response.StatusCode.FAILURE -> FileSystemException.Unwritable.Why.FullOrReadOnly
         else -> FileSystemException.Unwritable.Why.Other
     }
 

@@ -1342,17 +1342,17 @@ deleted already is deleted enough. A file another has deleted but still has open
 says, is gone to a read or a delete, but to anything else it's a file in use. A write fails with
 `Unwritable`, saying why: the name taken, the device or server full, storage that can only be read
 (an SD card locked, an SMB share the login can only read, as the server says when it's opened, or a
-server saying so), or something else. A rename
-says when its target is on another volume, as the SD card is from the device's own storage, or
-another server, which only a copy reaches, and says a file that isn't there is gone, whatever's at
-its new name. On the device a rename is `java.nio`'s move in one step, looked for first, as java.nio
-does for a move that mustn't replace; SMB renames with the server told not to replace; SFTP makes
-and renames without replacing, and as OpenSSH says no more than that it failed, for a full disk too,
-a name either fails on is looked up to tell a name taken from anything else. SFTP sends a file's
-writes without waiting for each to be answered, and finishing waits for them all, then has the
-server put the file on its disk (`fsync@openssh.com`) where it can, as OpenSSH can; SMB's writes are
-smbj's, each with the answer's 30 seconds. A file made as its job is cancelled is closed again, so
-it can be deleted. A Clean up replacement is written to a hidden file first and renamed over the
+server saying so), either of those, as OpenSSH says no more of them than that it failed, or
+something else. A rename says when its target is on another volume, as the SD card is from the
+device's own storage, or another server, which only a copy reaches, and says a file that isn't there
+is gone, whatever's at its new name. On the device a rename is `java.nio`'s move in one step, looked
+for first, as java.nio does for a move that mustn't replace; SMB renames with the server told not to
+replace; SFTP makes and renames without replacing, and as OpenSSH says no more than that it failed
+for a name taken too, a name either fails on is looked up to tell it from the rest. SFTP sends a
+file's writes without waiting for each to be answered, and finishing waits for them all, then has
+the server put the file on its disk (`fsync@openssh.com`) where it can, as OpenSSH can; SMB's writes
+are smbj's, each with the answer's 30 seconds. A file made as its job is cancelled is closed again,
+so it can be deleted. A Clean up replacement is written to a hidden file first and renamed over the
 original only once it's whole.
 
 ## Sync
@@ -1442,10 +1442,12 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   the app's scope rather than queueing behind a long Clean up, or showing a notification for every
   pull of the library. Settings › Sync says how the last one went: when it finished, or what went
   wrong, in words (`SyncProblem`): a server that didn't answer, a folder gone, locked or read-only,
-  a full server, a login turned away, files a newer kendai wrote or that couldn't be read or
-  replaced, books too big to sync, or changes dated more than a day ahead. A change the server
-  turned down without saying why, as for a file in use, is something that went wrong, as a bug is,
-  not the folder read-only.
+  a full server, or one that may be either, a login turned away, files a newer kendai wrote or that
+  couldn't be read or replaced, books too big to sync, or changes dated more than a day ahead. A
+  folder kendai could look in but not change is read-only, though rights on an SMB share, or
+  `sftp-server -R`, say it as no access; as OpenSSH says no more of a disk full, or one that can
+  only be read, than that it failed, that's said as either. A change turned down for a reason kendai
+  can't put into words, as for a file in use, is something that went wrong, as a bug is.
 - **Choosing the folder** (`SyncFolderViewModel`) lists one server's folders a level at a time,
   from where kendai starts on it, as Move or copy does, saying when kendai syncs through the folder
   open already, from another device. It leaves that kendai folder out, the one with sync files

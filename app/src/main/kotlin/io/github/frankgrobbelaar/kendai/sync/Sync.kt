@@ -49,6 +49,9 @@ sealed interface SyncProblem {
 
     data object Full : SyncProblem
 
+    /** The server wouldn't let kendai write in the folder, saying no more: read-only, or full. */
+    data object FullOrReadOnly : SyncProblem
+
     /** The server didn't let kendai in as it's set up: the login, its key, or its share. */
     data object SetUp : SyncProblem
 
@@ -225,6 +228,7 @@ private fun problemOf(e: FileSystemException): SyncProblem =
             when (e.why) {
                 FileSystemException.Unwritable.Why.NoSpace -> SyncProblem.Full
                 FileSystemException.Unwritable.Why.ReadOnly -> SyncProblem.ReadOnly
+                FileSystemException.Unwritable.Why.FullOrReadOnly -> SyncProblem.FullOrReadOnly
                 // Not why the server said no: it may not say no next time.
                 FileSystemException.Unwritable.Why.NameTaken,
                 FileSystemException.Unwritable.Why.Other -> SyncProblem.Unexpected

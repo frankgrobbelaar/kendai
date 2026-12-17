@@ -109,6 +109,11 @@ sealed class FileSystemException(message: String, cause: Throwable? = null) :
             NoSpace,
             /** It can only be read: an SD card locked, or a share or server made read-only. */
             ReadOnly,
+            /**
+             * The server said no more than that it failed, as OpenSSH does for a disk that's full
+             * or can only be read.
+             */
+            FullOrReadOnly,
             /** A name the storage won't take, a file in use, or a server saying no, not why. */
             Other,
         }

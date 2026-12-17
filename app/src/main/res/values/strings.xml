@@ -665,6 +665,7 @@
     <string name="sync_locked">%1$s keeps kendai out of the folder.</string>
     <string name="sync_read_only">%1$s lets kendai read the folder, but not write in it.</string>
     <string name="sync_full">%1$s has no room left.</string>
+    <string name="sync_full_or_read_only">%1$s wouldn\'t let kendai write in the folder. It may be read-only, or full.</string>
     <string name="sync_set_up">%1$s didn\'t let kendai in. Its details are in Settings › Servers.</string>
     <plurals name="sync_newer">
         <item quantity="one">%d file is from a newer kendai, so it\'s left alone. Update kendai to sync it.</item>
