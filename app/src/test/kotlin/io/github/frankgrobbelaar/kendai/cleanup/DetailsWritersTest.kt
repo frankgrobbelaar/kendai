@@ -198,6 +198,23 @@ class DetailsWritersTest {
     }
 
     @Test
+    fun `an FB2 author's last name keeps the words that start it, as Le Guin's does`() {
+        val fb2 = Samples.fb2(file("valley.fb2"))
+        val out = file("new.fb2")
+
+        Fb2DetailsWriter.write(fb2, NewDetails(author = "Ursula K. Le Guin"), out)
+
+        val text = out.readText()
+        assertTrue(
+            text.contains("<first-name>Ursula K.</first-name><last-name>Le Guin</last-name>")
+        )
+        assertEquals(
+            Author("Ursula K. Le Guin", sortName = "Le Guin, Ursula K."),
+            BookDetails.read(out, BookFormat.Fb2).details.authors.single(),
+        )
+    }
+
+    @Test
     fun `an FB2's other authors stay if they're named again, and go if they aren't`() {
         val authors =
             "<author><first-name>Arthur</first-name><middle-name>Conan</middle-name>" +

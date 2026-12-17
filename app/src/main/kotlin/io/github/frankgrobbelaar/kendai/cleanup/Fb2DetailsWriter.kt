@@ -240,13 +240,16 @@ private class TitleInfo(private val description: XmlElement, private val root: X
         XmlElement.of(prefix + "author").apply { namesOf(name).forEach { append(it) } }
 
     /**
-     * [author]'s name as FB2 has it: the last of its words its last name, and the rest its first.
+     * [author]'s name as FB2 has it: the last of its words its last name, with those before it that
+     * start one, as Le Guin's and van Gogh's do, and the rest its first, a word at least.
      */
     private fun namesOf(author: String): List<XmlElement> {
         val words = author.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        var last = maxOf(words.size - 1, 0)
+        while (last > 1 && words[last - 1].lowercase() in PARTICLES) last--
         return listOf(
-            XmlElement.of(prefix + "first-name", text = words.dropLast(1).joinToString(" ")),
-            XmlElement.of(prefix + "last-name", text = words.lastOrNull().orEmpty()),
+            XmlElement.of(prefix + "first-name", text = words.take(last).joinToString(" ")),
+            XmlElement.of(prefix + "last-name", text = words.drop(last).joinToString(" ")),
         )
     }
 
@@ -317,6 +320,30 @@ private class TitleInfo(private val description: XmlElement, private val root: X
     private companion object {
         /** What an author's name is written in, all of which a new name takes the place of. */
         val NAMES = setOf("first-name", "middle-name", "last-name", "nickname")
+
+        /** Words that start a last name, as in Le Guin, van Gogh or de la Mare, in lower case. */
+        val PARTICLES =
+            setOf(
+                "da",
+                "das",
+                "de",
+                "del",
+                "della",
+                "den",
+                "der",
+                "des",
+                "di",
+                "do",
+                "dos",
+                "du",
+                "la",
+                "le",
+                "ten",
+                "ter",
+                "van",
+                "von",
+                "zu",
+            )
         val BEFORE_TITLE = listOf("genre", "author")
         val BEFORE_COVER = BEFORE_TITLE + listOf("book-title", "annotation", "keywords", "date")
     }

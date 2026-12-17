@@ -2270,12 +2270,12 @@ asks for a language, and fixing details.
     code page, GBK and Big5 are tried first. One that's encrypted, whose names say they're UTF-8
     but for one that isn't, or that none of those reads as it's stored, can't be copied raw, so it
     isn't written.
-  - An FB2 (`Fb2DetailsWriter`) is read and written a token at a time, in UTF-8 whatever it was
-    in, its declaration saying so, even after white space, as its encoding is found there, so its
-    text stays character for character; only its
-    title-info changes: the book title, the first author's name (its last word the last name and
-    the rest the first), the first sequence's name and number, a whole number as FB2's schema has
-    it, and a coverpage showing a new binary, put after the others, the old one kept.
+  - An FB2 (`Fb2DetailsWriter`) is read and written a token at a time, in UTF-8 whatever it was in,
+    its declaration saying so, even after white space, as its encoding is found there, so its text
+    stays character for character; only its title-info changes: the book title, the first author's
+    name (its last word the last name, with the words before it that start one, as in Le Guin or van
+    Gogh, and the rest the first), the first sequence's name and number, a whole number as FB2's
+    schema has it, and a coverpage showing a new binary, put after the others, the old one kept.
   - A CBZ (`CbzDetailsWriter`) keeps every file but its ComicInfo.xml byte for byte, as an EPUB
     does; ComicInfo.xml, made if there isn't one, or if it's blank or broken, rather than fail a
     long job at its end, gets Title, Series, Number and Writer, each where the schema's order puts
