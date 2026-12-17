@@ -313,6 +313,47 @@ class FetchedBooksTest {
     }
 
     @Test
+    fun `a copy handed to another app stays a day, over the cap if it must`() = runTest {
+        for (name in listOf("A", "B", "C", "D", "E")) put("/Books/$name.pdf", MB)
+        val fetched = fetched(cap = 2L * MB + MB / 2)
+
+        val a = fetched.fetchAndClose("/Books/A.pdf")
+        fetched.handedOver(a)
+        val b = fetched.fetchAndClose("/Books/B.pdf")
+        val c = fetched.fetchAndClose("/Books/C.pdf")
+        // B goes to make room, though A was opened before it.
+        assertEquals(setOf(a, c), fetched.fingerprints.value)
+
+        fetched.handedOver(c)
+        val d = fetched.fetchAndClose("/Books/D.pdf")
+        // Every other copy handed over lately, they go over the cap rather than one going.
+        assertEquals(setOf(a, c, d), fetched.fingerprints.value)
+
+        now += DAY
+        val e = fetched.fetchAndClose("/Books/E.pdf")
+        // A day on, they go as any copy does, the least recently opened first, with their stamps.
+        assertEquals(setOf(d, e), fetched.fingerprints.value)
+        assertEquals(setOf(d, e), folder.list().orEmpty().toSet())
+    }
+
+    @Test
+    fun `a copy handed over opens as before, and its stamp is cleared with its folder`() = runTest {
+        put("/Books/A.pdf", MB)
+        val fetched = fetched()
+        val a = fetched.fetchAndClose("/Books/A.pdf")
+        // Stamped after the copy was last opened.
+        now++
+        fetched.handedOver(a)
+
+        fetched.kept(a).use { assertEquals("A.pdf", it?.file?.name) }
+        // As a run stopped just as the copy was dropped leaves its folder.
+        File(File(folder, a), "A.pdf").delete()
+        fetched().clearLeftovers()
+
+        assertFalse(File(folder, a).exists())
+    }
+
+    @Test
     fun `a copy on its way counts toward the cap as another makes room`() = runTest {
         for (name in listOf("A", "B", "C")) put("/Books/$name.pdf", MB)
         val fetched = fetched(cap = 2L * MB + MB / 2)
@@ -580,5 +621,7 @@ class FetchedBooksTest {
 
     private companion object {
         const val MB = 1024 * 1024
+
+        const val DAY = 24L * 60 * 60 * 1000
     }
 }

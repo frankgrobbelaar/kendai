@@ -35,8 +35,9 @@ import kotlinx.coroutines.withContext
  * fingerprint. A copy is written to a partial file and takes its name only once it's whole, so a
  * partial file never opens; one left by a run of kendai that was stopped while fetching is cleared
  * at the next start ([clearLeftovers]). The copies stay within [cap], the least recently opened
- * going first to make room for a new one, never one that's open. [onBusy] is told as a book starts
- * on its way to be opened, so kendai is kept going until it's come ([opening]).
+ * going first to make room for a new one, never one that's open or was handed to another app in the
+ * last day ([handedOver]). [onBusy] is told as a book starts on its way to be opened, so kendai is
+ * kept going until it's come ([opening]).
  */
 class FetchedBooks(
     private val folder: File,
@@ -79,10 +80,30 @@ class FetchedBooks(
     suspend fun kept(fingerprint: String): FetchedCopy? =
         withContext(io) {
             synchronized(open) {
-                File(folder, fingerprint)
-                    .listFiles()
-                    ?.maxByOrNull { it.lastModified() }
+                copiesIn(File(folder, fingerprint))
+                    .maxByOrNull { it.lastModified() }
                     ?.let { opened(it, fingerprint) }
+            }
+        }
+
+    /**
+     * Marks the copy of the book with [fingerprint], if one is kept, as handed to another app just
+     * now. The app may read it a while later, as one sent several files reads them one at a time,
+     * or a viewer turned on its side opens it again, so for a day it isn't dropped to make room.
+     */
+    suspend fun handedOver(fingerprint: String) =
+        withContext(io) {
+            synchronized(open) {
+                val kept = File(folder, fingerprint)
+                if (copiesIn(kept).isEmpty()) return@synchronized
+                val stamp = File(kept, HANDED)
+                try {
+                    stamp.createNewFile()
+                } catch (_: IOException) {
+                    // No room even for the stamp: the copy only gives up its room sooner.
+                    return@synchronized
+                }
+                stamp.setLastModified(clock())
             }
         }
 
@@ -200,14 +221,17 @@ class FetchedBooks(
 
     /**
      * Deletes the partial files earlier runs of kendai left, stopped while fetching, and the folder
-     * of a copy that was dropped, if it's left empty.
+     * of a copy that was dropped, if it's left without one.
      */
     suspend fun clearLeftovers() =
         withContext(io) {
             synchronized(open) {
                 folder.listFiles().orEmpty().forEach { file ->
-                    // A folder is deleted only if it's empty.
-                    if (file.isDirectory || !file.name.startsWith(run)) file.delete()
+                    when {
+                        // A folder holding no copy may still hold its stamp.
+                        file.isDirectory -> if (copiesIn(file).isEmpty()) file.deleteRecursively()
+                        !file.name.startsWith(run) -> file.delete()
+                    }
                 }
                 val kept = folder.listFiles().orEmpty().filter { it.isDirectory }.map { it.name }
                 keptNow.update { it + kept }
@@ -261,24 +285,44 @@ class FetchedBooks(
     }
 
     /**
-     * Drops the least recently opened copies, never one that's open, until [size] more bytes fit
-     * within the cap, as far as they can, counting the copies on their way.
+     * Drops the least recently opened copies, never one that's open or was handed to another app in
+     * the last day, until [size] more bytes fit within the cap, as far as they can, counting the
+     * copies on their way: with only those left, the copies go over the cap for a while.
      */
     private fun makeRoom(size: Long) {
         synchronized(open) {
             val (folders, partials) = folder.listFiles().orEmpty().partition { it.isDirectory }
-            val copies = folders.flatMap { it.listFiles().orEmpty().asList() }
+            val copies = folders.flatMap(::copiesIn)
             var held = copies.sumOf { it.length() } + partials.sumOf { it.length() }
-            val dropped = copies.filterNot { it in open }.sortedBy { it.lastModified() }.iterator()
+            val lately = clock() - HANDED_MILLIS
+            val dropped =
+                copies
+                    .filterNot { it in open || handedSince(it, lately) }
+                    .sortedBy { it.lastModified() }
+                    .iterator()
             while (held + size > cap && dropped.hasNext()) {
                 val copy = dropped.next()
                 held -= copy.length()
                 copy.delete()
-                // Its folder too, once it's empty.
-                val folder = copy.parentFile
-                if (folder?.delete() == true) keptNow.update { it - folder.name }
+                // Its folder too, with its stamp, once it holds no copy.
+                val folder = copy.parentFile ?: continue
+                if (copiesIn(folder).isEmpty() && folder.deleteRecursively()) {
+                    keptNow.update { it - folder.name }
+                }
             }
         }
+    }
+
+    /**
+     * The copies in a fingerprint's [folder], its stamp aside: one for each name it was fetched by.
+     */
+    private fun copiesIn(folder: File): List<File> =
+        folder.listFiles { file -> file.name != HANDED }.orEmpty().asList()
+
+    /** Whether [copy] was handed to another app after [since]. */
+    private fun handedSince(copy: File, since: Long): Boolean {
+        val stamp = File(copy.parentFile, HANDED)
+        return stamp.isFile && stamp.lastModified() > since
     }
 
     /**
@@ -444,6 +488,12 @@ class FetchedBooks(
         const val SYNC_EVERY = 16L * 1024 * 1024
 
         const val PARTIAL = ".partial"
+
+        /** The stamp in a copy's folder saying when it was last handed to another app. */
+        const val HANDED = ".handed"
+
+        /** How long a copy handed to another app is kept for it: a day. */
+        const val HANDED_MILLIS = 24L * 60 * 60 * 1000
     }
 }
 

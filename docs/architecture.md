@@ -69,10 +69,11 @@ second `FetchedBooks`), until the user frees its room.
   has the backends' timeouts (see Files).
 - **The cap:** the copies stay within 1 GB, about ten comics or hundreds of EPUBs, counting those
   on their way. The least recently opened go first to make room for a new one, never one that's
-  open; a copy's date is
-  when it was last opened. A fetch sets the book's room aside first with Android's
-  `StorageManager.allocateBytes`, which clears other apps' caches if it must, or says there's no
-  room.
+  open, nor one handed to another app in the last day, which the app may read a while later
+  (`FetchedBooks.handedOver`, a `.handed` stamp in the copy's folder): with only those left, the
+  copies go over the cap for a while. A copy's date is when it was last opened. A fetch sets the
+  book's room aside first with Android's `StorageManager.allocateBytes`, which clears other apps'
+  caches if it must, or says there's no room.
 - **Opening one:** the reader's route sends a book on a server through `ServerBookViewModel` first.
   The copy kept offline, or kept from before, for the fingerprint the library knows opens at once, without asking the server, so a
   book opened lately opens even when its server is out of reach: the library reads a file's
