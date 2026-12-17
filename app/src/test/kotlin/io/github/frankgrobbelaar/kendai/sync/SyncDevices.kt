@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.sync
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.books.OpenBooks
@@ -51,9 +53,15 @@ internal class SyncDevices : Closeable {
     private val devices = mutableListOf<SyncDevice>()
     private val covers = Files.createTempDirectory("covers").toFile()
 
-    /** A device with the sync id [id], syncing in [scope] through [files]. */
-    fun device(scope: TestScope, id: String, files: FileSystem = server): SyncDevice =
-        SyncDevice(id, scope, files, File(covers, id)).also { devices += it }
+    /**
+     * A device with the sync id [id], syncing in [scope] through [files], its settings in [store].
+     */
+    fun device(
+        scope: TestScope,
+        id: String,
+        files: FileSystem = server,
+        store: DataStore<Preferences> = MemoryStore(),
+    ): SyncDevice = SyncDevice(id, scope, files, File(covers, id), store).also { devices += it }
 
     /** The files in the kendai folder, by name. */
     fun filesThere(): Set<String> =
@@ -83,9 +91,15 @@ internal class SyncDevices : Closeable {
 
 /**
  * A device with the sync id [id], its own database and clock, keeping covers in [covers], syncing
- * in [scope] through the folder on [files].
+ * in [scope] through the folder on [files], its settings in [store].
  */
-internal class SyncDevice(val id: String, scope: TestScope, files: FileSystem, covers: File) {
+internal class SyncDevice(
+    val id: String,
+    scope: TestScope,
+    files: FileSystem,
+    covers: File,
+    store: DataStore<Preferences>,
+) {
     var now = 1_000L
     private var ids = 0
     private val clock = { now }
@@ -104,7 +118,7 @@ internal class SyncDevice(val id: String, scope: TestScope, files: FileSystem, c
     val readingData = ReadingData(database.readingData(), OpenBooks(), clock = clock)
     val sync =
         Sync(
-            SyncSettings(MemoryStore(), newId = { id }),
+            SyncSettings(store, newId = { id }),
             database,
             files,
             scope.backgroundScope,

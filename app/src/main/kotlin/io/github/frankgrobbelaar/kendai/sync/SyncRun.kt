@@ -1,9 +1,11 @@
 package io.github.frankgrobbelaar.kendai.sync
 
+import io.github.frankgrobbelaar.kendai.files.ConnectionLost
 import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.Sink
+import java.io.IOException
 import java.io.OutputStream
 import kotlinx.serialization.KSerializer
 
@@ -162,7 +164,8 @@ internal class SyncRun(
 
     /**
      * What the file called [name] says, or null if it's gone, taken by another device. One the
-     * server won't let kendai read is as broken, so the rest are still taken.
+     * server won't let kendai read, or that fails part-way through, as a lock or a disk error makes
+     * it, is as broken, so the rest are still taken; a connection lost stops the sync.
      */
     private suspend fun <T : SyncFile> readThere(
         name: String,
@@ -175,6 +178,9 @@ internal class SyncRun(
         } catch (_: FileSystemException.AccessDenied) {
             Read.Broken
         } catch (_: FileSystemException.Unreadable) {
+            Read.Broken
+        } catch (e: IOException) {
+            if (e is ConnectionLost) throw e
             Read.Broken
         }
 

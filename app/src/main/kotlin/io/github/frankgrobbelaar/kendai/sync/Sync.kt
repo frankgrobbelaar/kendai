@@ -153,21 +153,12 @@ class Sync(
     }
 
     private suspend fun syncNow() {
-        val folder = settings.folder.first() ?: return
-        syncing.value = true
         try {
-            val me = settings.device()
-            val local = LocalData(database, me)
-            val run = SyncRun(files, folder, local, database.syncFiles(), me, now = clock())
-            val report = withContext(io) { run.run() }
+            val folder = settings.folder.first() ?: return
+            syncing.value = true
+            val report = runThrough(folder, settings.device()) ?: return
             settings.synced(folder, clock())
             problem.value = report.problem
-        } catch (e: FileSystemException) {
-            Log.w(TAG, "Couldn't sync", e)
-            problem.value = problemOf(e)
-        } catch (e: IOException) {
-            Log.w(TAG, "Couldn't sync", e)
-            problem.value = SyncProblem.NoAnswer
         } catch (expected: CancellationException) {
             // Sync was stopped, or kendai is closing: let it. Otherwise something within cut it
             // short.
@@ -175,14 +166,34 @@ class Sync(
             Log.e(TAG, "Something cut a sync short", expected)
             problem.value = SyncProblem.Unexpected
         } catch (expected: Throwable) {
-            // Whatever else went wrong, running out of memory too, ends this sync alone: the next
-            // one asked for still runs.
+            // Whatever else went wrong, its settings unreadable or memory run out too, ends this
+            // sync alone: the next one asked for still runs.
             Log.e(TAG, "Couldn't sync", expected)
             problem.value = SyncProblem.Unexpected
         } finally {
             syncing.value = false
         }
     }
+
+    /**
+     * One sync through [folder], as the device [me]: what it found, or null if the server failed
+     * it, which [problem] then says.
+     */
+    private suspend fun runThrough(folder: String, me: String): SyncReport? =
+        try {
+            val local = LocalData(database, me)
+            val run = SyncRun(files, folder, local, database.syncFiles(), me, now = clock())
+            withContext(io) { run.run() }
+        } catch (e: FileSystemException) {
+            Log.w(TAG, "Couldn't sync", e)
+            problem.value = problemOf(e)
+            null
+        } catch (e: IOException) {
+            // The connection to the server lost as a file was read.
+            Log.w(TAG, "Couldn't sync", e)
+            problem.value = SyncProblem.NoAnswer
+            null
+        }
 
     private companion object {
         const val TAG = "Sync"

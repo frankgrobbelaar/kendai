@@ -1384,8 +1384,9 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   while its last file stays in the folder and what changes elsewhere still comes. Files are read
   and written a little at a time, never held whole, nor read into a tree of all of it, though
   what they say is held as it's merged, and each change to a book sends its whole file again. A
-  file the server won't let kendai read, or take away once what it held is in another, is left
-  too, and said. None of them stops the rest.
+  file the server won't let kendai read, or that fails part-way through, as a lock or a disk error
+  makes it, or that it won't let kendai take away once what it held is in another, is left too,
+  and said. None of them stops the rest, though a connection lost stops the sync.
 - **Merging:** thing by thing, the newest change wins, wherever it was made: each device's place,
   each bookmark, highlight, group and book in a group by its id, and a book's status, star, hiding
   and edits each as one. A tie goes to the higher device id, then to the one whose `toString()`,
@@ -1428,8 +1429,8 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   one sync at a time, one asked for meanwhile following it, once (`Sync.syncSoon`, as
   `Library.lookSoon`). Changes made offline keep when they were made, so they wait for the next
   sync. Choosing another folder, or Stop syncing, cancels the sync running; stopping leaves what's
-  on the device, and the folder's files, as they are. Whatever a sync trips over, running out of
-  memory too, ends that sync alone: the next one asked for still runs.
+  on the device, and the folder's files, as they are. Whatever a sync trips over, its settings
+  unreadable or memory run out too, ends that sync alone: the next one asked for still runs.
 - **Not a job:** a sync is small and quick, and never something to wait on, so it runs quietly in
   the app's scope rather than queueing behind a long Clean up, or showing a notification for every
   pull of the library. Settings › Sync says how the last one went: when it finished, or what went

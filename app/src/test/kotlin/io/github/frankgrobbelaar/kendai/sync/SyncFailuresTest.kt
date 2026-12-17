@@ -1,15 +1,23 @@
 package io.github.frankgrobbelaar.kendai.sync
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import io.github.frankgrobbelaar.kendai.MemoryStore
+import io.github.frankgrobbelaar.kendai.files.ConnectionLost
 import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.FileSystemException.Unwritable
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -180,6 +188,56 @@ class SyncFailuresTest {
 
         assertEquals(SyncProblem.Unexpected, phone.sync.state.first().problem)
 
+        phone.syncs()
+
+        assertNull(phone.sync.state.first().problem)
+        assertEquals(1, synced.filesThere().size)
+    }
+
+    @Test
+    fun `a file that fails part-way through is left alone, and the books after it still sync`() =
+        runTest {
+            val phone = device("phone")
+            val flag = SyncedFlag(1, "laptop")
+            val typee = BookFile(SYNC_VERSION, TYPEE, favourite = flag)
+            val failing = synced.put(TYPEE, BookFile.serializer(), typee)
+            synced.put(OMOO, BookFile.serializer(), BookFile(SYNC_VERSION, OMOO, favourite = flag))
+            server.unreadable[failing] = IOException("A disk error")
+
+            phone.syncs()
+
+            assertEquals(SyncProblem.Unreadable(1), phone.sync.state.first().problem)
+            assertFalse(phone.favourite(TYPEE))
+            assertTrue(phone.favourite(OMOO))
+            assertTrue(failing in server.paths)
+
+            // The connection lost as a file's read is the server's, though: the sync stops.
+            server.unreadable[failing] = ConnectionLost("The connection dropped")
+            phone.syncs()
+
+            assertEquals(SyncProblem.NoAnswer, phone.sync.state.first().problem)
+        }
+
+    @Test
+    fun `settings that can't be read end that sync alone`() = runTest {
+        val failing = AtomicBoolean(false)
+        val memory = MemoryStore()
+        val store =
+            object : DataStore<Preferences> by memory {
+                override val data =
+                    memory.data.onEach {
+                        if (failing.getAndSet(false)) throw IOException("Settings unreadable")
+                    }
+            }
+        val phone = synced.device(this, "phone", store = store)
+        phone.syncs()
+
+        failing.set(true)
+        phone.sync.syncSoon().await()
+
+        assertEquals(SyncProblem.Unexpected, phone.sync.state.first().problem)
+
+        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
         phone.syncs()
 
         assertNull(phone.sync.state.first().problem)
