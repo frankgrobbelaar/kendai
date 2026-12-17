@@ -643,6 +643,26 @@ class CleanerTest {
     }
 
     @Test
+    fun `a comic's page that deflates a tenth smaller or more is deflated, as some JPEGs do`() {
+        val to = File(folder.root, "flat.cbz")
+        // A page whose bytes repeat, as a JPEG's can over flat areas, and one whose bytes don't.
+        val flat = ByteArray(64 * 1024) { (it % 16).toByte() }
+        val noisy = Random(7).nextBytes(flat.size)
+
+        CbzWriter(to, most = 2).use {
+            it.add(flat, "jpg")
+            it.add(noisy, "jpg")
+        }
+
+        ZipFile(to).use { zip ->
+            val entries = zip.entries().toList()
+            assertEquals(listOf(ZipEntry.DEFLATED, ZipEntry.STORED), entries.map { it.method })
+            assertArrayEquals(flat, zip.getInputStream(entries[0]).readBytes())
+            assertArrayEquals(noisy, zip.getInputStream(entries[1]).readBytes())
+        }
+    }
+
+    @Test
     fun `a comic's ComicInfo gives its new page count and leaves out its old list of pages`() {
         val info =
             """

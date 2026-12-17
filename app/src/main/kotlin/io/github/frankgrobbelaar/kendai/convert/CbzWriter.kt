@@ -6,14 +6,16 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.util.zip.CRC32
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
  * A comic zipped as a CBZ at [to]: its pages, named by their number, with enough digits for [most]
  * pages and never fewer than four, so they sort in order, then its ComicInfo.xml, or the other
- * files it holds as they were. Pictures are stored as they are, as they're compressed already; a
- * BMP, which isn't, is deflated, as is everything else.
+ * files it holds as they were. Pictures are stored as they are, as they're compressed already,
+ * unless they deflate a tenth smaller, as some JPEGs deflate by half; a BMP, which isn't
+ * compressed, is deflated, as is everything else.
  */
 internal class CbzWriter(to: File, most: Int) : Closeable {
     private val zip = ZipOutputStream(BufferedOutputStream(FileOutputStream(to)))
@@ -30,7 +32,7 @@ internal class CbzWriter(to: File, most: Int) : Closeable {
     fun add(bytes: ByteArray, extension: String) {
         count++
         val entry = ZipEntry("${count.toString().padStart(digits, '0')}.$extension")
-        if (!extension.equals(BITMAP, ignoreCase = true)) {
+        if (!extension.equals(BITMAP, ignoreCase = true) && !deflatesSmaller(bytes)) {
             entry.method = ZipEntry.STORED
             entry.size = bytes.size.toLong()
             entry.compressedSize = bytes.size.toLong()
@@ -68,5 +70,35 @@ internal class CbzWriter(to: File, most: Int) : Closeable {
 
         /** The one picture a comic holds that isn't compressed. */
         const val BITMAP = "bmp"
+
+        /** How much of a picture's start is deflated to see if it's worth deflating: 64 KB. */
+        const val SAMPLE = 64 * 1024
+
+        /** The most a picture's start can deflate to, of its size, for it to be deflated. */
+        const val WORTH_IT = 0.9
+        const val BUFFER = 8 * 1024
+
+        /**
+         * Whether [bytes], a picture, deflate a tenth smaller or more, as far as their start says:
+         * most pictures don't, so it's quick to find out, deflating only so much of the start, and
+         * only until it's no longer worth it.
+         */
+        fun deflatesSmaller(bytes: ByteArray): Boolean {
+            val sample = minOf(bytes.size, SAMPLE)
+            val most = (sample * WORTH_IT).toLong()
+            val deflater = Deflater(Deflater.BEST_SPEED)
+            try {
+                deflater.setInput(bytes, 0, sample)
+                deflater.finish()
+                val buffer = ByteArray(BUFFER)
+                while (!deflater.finished()) {
+                    deflater.deflate(buffer)
+                    if (deflater.bytesWritten > most) return false
+                }
+                return true
+            } finally {
+                deflater.end()
+            }
+        }
     }
 }
