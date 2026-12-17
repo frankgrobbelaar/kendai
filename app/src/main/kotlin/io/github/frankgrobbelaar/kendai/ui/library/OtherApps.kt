@@ -534,26 +534,45 @@ internal fun share(context: Context, uris: List<Uri>, files: List<Handed>) {
 /**
  * Opens the [file] at [uri] in another app: the one set to open its kind of file, or else the one
  * the user picks from those that can, in Android's own Open with; or says no app can, or that
- * Android wouldn't hand it over.
+ * Android wouldn't hand it over. A comic no app opens as its type is asked about again as the older
+ * type many comic readers know it by.
  */
 internal fun openWith(context: Context, uri: Uri, file: Handed) {
-    val view =
-        Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, file.type)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val types = listOfNotNull(file.type, OLDER_COMIC_TYPES[file.format])
     try {
-        context.startActivity(view)
-    } catch (_: ActivityNotFoundException) {
-        val kind = file.format?.label ?: file.file.extension.uppercase()
-        Toast.makeText(context, context.getString(R.string.open_with_none, kind), LENGTH).show()
+        if (types.none { opens(context, uri, it) }) {
+            val kind = file.format?.label ?: file.file.extension.uppercase()
+            Toast.makeText(context, context.getString(R.string.open_with_none, kind), LENGTH).show()
+        }
     } catch (_: RuntimeException) {
         val said = context.getString(R.string.hand_failed, file.file.name)
         Toast.makeText(context, said, LENGTH).show()
     }
 }
 
+/** Whether an app on the phone took [uri] to open as a [type]: false if none can. */
+private fun opens(context: Context, uri: Uri, type: String): Boolean {
+    val view =
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, type)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    return try {
+        context.startActivity(view)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+}
+
 /** What a file of a kind kendai doesn't know is to another app. */
 private const val ANY_FILE = "application/octet-stream"
+
+/**
+ * The types many comic readers know comics by, from before CBZ and CBR had types of their own (CB7
+ * and CBT have only these).
+ */
+private val OLDER_COMIC_TYPES =
+    mapOf(BookFormat.Cbz to "application/x-cbz", BookFormat.Cbr to "application/x-cbr")
 
 private const val LENGTH = Toast.LENGTH_LONG
 private const val PERCENT = 100

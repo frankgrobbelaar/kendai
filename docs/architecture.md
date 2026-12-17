@@ -1055,8 +1055,9 @@ second `FetchedBooks`), until the user frees its room.
   `ACTION_SEND`, or `ACTION_SEND_MULTIPLE`, with every file in its clip for the grant, typed by
   what the files have in common (`typeOfAll`, from `BookFormat.mediaType`), through Android's
   share sheet; Open with is `ACTION_VIEW`, so the app set for the type opens it, or Android asks
-  which. A toast says when no app can, or when Android turns the files away, as a share too big
-  for it to pass on.
+  which; a CBZ or CBR no app opens is asked about again as `application/x-cbz` or `x-cbr`, the
+  older types many comic readers know comics by. A toast says when no app can, or when Android
+  turns the files away, as a share too big for it to pass on.
 - **Show in folder** (`LibraryViewModel.InFolder`) opens the folder view on the file's tab, at its
   folder, with the file chosen, and points at it (`Choosing.point`, shown as
   `LibraryUiState.pointed`) until another choice is made: once it's listed, the folder's grid

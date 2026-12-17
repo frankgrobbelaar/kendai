@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
@@ -128,6 +130,39 @@ class HandingOverTest {
     }
 
     @Test
+    fun `a comic no app opens as its type is opened as the older type comic readers know`() {
+        val phone = OneAppPhone(application, opens = "application/x-cbz")
+        val akira = Handed(File("Akira.cbz"), BookFormat.Cbz)
+
+        openWith(phone, Uri.parse("content://kendai/Akira.cbz"), akira)
+
+        assertEquals(listOf("application/vnd.comicbook+zip", "application/x-cbz"), phone.asked)
+        assertNull(ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun `a comic no app opens either way is said to have no app`() {
+        val phone = OneAppPhone(application, opens = "application/epub+zip")
+        val akira = Handed(File("Akira.cbr"), BookFormat.Cbr)
+
+        openWith(phone, Uri.parse("content://kendai/Akira.cbr"), akira)
+
+        assertEquals(listOf("application/vnd.comicbook-rar", "application/x-cbr"), phone.asked)
+        assertEquals("No app on this phone opens CBR files.", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun `a book no app opens is asked about once, as only comics have older types`() {
+        val phone = OneAppPhone(application, opens = "application/x-cbz")
+        val kokoro = Handed(File("Kokoro.epub"), BookFormat.Epub)
+
+        openWith(phone, Uri.parse("content://kendai/Kokoro.epub"), kokoro)
+
+        assertEquals(listOf("application/epub+zip"), phone.asked)
+        assertEquals("No app on this phone opens EPUB files.", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
     fun `a book Android won't hand to another app to open is said plainly`() {
         val kokoro = Handed(File("Kokoro.epub"), BookFormat.Epub)
 
@@ -137,6 +172,16 @@ class HandingOverTest {
             "Kendai can't hand Kokoro.epub to another app.",
             ShadowToast.getTextOfLatestToast(),
         )
+    }
+
+    /** A phone with one app, which opens files of the type it [opens], and the types [asked]. */
+    private class OneAppPhone(base: Context, private val opens: String) : ContextWrapper(base) {
+        val asked = mutableListOf<String?>()
+
+        override fun startActivity(intent: Intent?) {
+            asked += intent?.type
+            if (intent?.type != opens) throw ActivityNotFoundException()
+        }
     }
 
     private companion object {
