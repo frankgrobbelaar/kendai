@@ -271,10 +271,11 @@ Manage books comes in slices, each released on its own:
 - **Keeping books offline, the small things**, from the review of slice 4: Pause and Cancel wait
   for a file to open on a link that's gone bad; a job keeps one `Job.downloaded`, for the book on
   its way; its progress goes by books, not bytes; Keep offline downloads a book already in the
-  fetch cache again; removing an offline copy doesn't check whether it's open; Back on a server's
-  card walks up the folders it hides; a local error, such as the phone's storage failing, passes a
-  book over rather than stopping the job; and the journal saves its enums by name, so renaming one
-  loses the jobs that use it.
+  fetch cache again; an offline copy removed while it's open, as for a moment as it's shared, is
+  kept again if Android ends kendai before it's closed, where a stamp in its folder, as `.handed`
+  is, would carry the removal over; Back on a server's card walks up the folders it hides; a local
+  error, such as the phone's storage failing, passes a book over rather than stopping the job; and
+  the journal saves its enums by name, so renaming one loses the jobs that use it.
 - **Converting and cleaning up a server's books.** Iteration 8 hides converting for books on a
   server, and Clean up is offered only for books on the device too: a server's book would need
   fetching first, and the save sheet can't save next to it or in its place. Jobs read from and write
@@ -363,9 +364,6 @@ Manage books comes in slices, each released on its own:
   - A comic's cover is a page marked FrontCover in ComicInfo.xml, which kendai and readers that
     read ComicInfo's pages show; others show the first page. Moving the page to the front would
     suit them too, but changes the comic's order. Polish, if it's seen.
-  - Details alone on a CBZ whose entry names aren't UTF-8 are refused as damaged. Polish.
-  - An EPUB 2 OPF with a stray cover-image keeps showing the old cover (`EpubDetailsWriter`, where
-    EPUB 3's cover-image is taken from the old cover). Polish.
   - A JPEG or PNG cover up to 20 MB goes in as it is; one over 2,400 pixels could be made smaller,
     mostly for FB2, which holds it in Base64. Polish.
   - A book's own cover kept on its side, before covers were turned upright as their EXIF says,
@@ -476,11 +474,10 @@ Manage books comes in slices, each released on its own:
   - Several books shared go as one share, typed by what they have in common, as "application/*".
   - Show in folder from Details leaves Details and the search, so Back goes up the folders and then
     out. Kept so.
-  - Open with for a comic could ask again as `application/x-cbz`, `x-cbr` or `x-cb7`, the types
-    many comic readers register, before saying no app opens it. Polish.
-  - The guide reader doesn't register with `OpenBooks`, so Clear reading data doesn't wait for a
-    guide's last save: a guide open as its reading data is cleared can keep its place again as it
-    closes. Polish.
+  - Open with asks for a CBZ or CBR by its older type, `application/x-cbz` or `x-cbr`, only when no
+    app opens it by its own, so an app that takes any file, `*/*`, or any `application/*`, as a
+    file manager may, answers first, and a comic reader that knows only the older type isn't
+    offered. Polish, if it's seen.
 - **Delete, rename, and move or copy, beyond the design's boards:**
   - Rename has no board: it's a dialog, as Edit details' question is. A name that's taken, by
     another file or by another book renamed alike, gets its number as the job runs, so the dialog
@@ -505,9 +502,6 @@ Manage books comes in slices, each released on its own:
   - A copy is checked by its size and fingerprint, which samples five places in it; comparing every
     byte could come with polish.
   - The questions show "storage › 1234-5678 › …" for books on an SD card, as Edit details' does.
-  - A name too long is cut short by bytes, never in the middle of a character, but it can still
-    cut between the parts of one character as it's seen, as an accent from its letter or a flag's
-    two halves; cutting by what's seen (`BreakIterator`) would keep them together. Polish.
   - On a small screen with the keyboard up, Rename's dialog may not keep its field in sight.
     Polish, if it's seen.
   - A name freed later in the same job, as when two books swap names, still gets a number, "(1)",
@@ -660,6 +654,8 @@ Manage books comes in slices, each released on its own:
   end, so one marked finished by hand, left anywhere, isn't offered it, as the spec asks. Polish.
 - **Home on a tablet** keeps the phone's single column; the board's two columns, the pinned groups
   beside Recently added, come with iteration 13.
+- **"Phone" on a tablet:** 17 of kendai's strings say "phone", as "No app on this phone opens CBZ
+  files.", which reads oddly on a tablet or an e-ink reader. Tablets and e-ink, iteration 13.
 - **A book row's More button**, on the design's boards, isn't there yet: a long press chooses a
   book, and More in the selecting bar acts on it. Manage books, iteration 10.
 - **Kendai closed behind the library's back closes its sheets:** the actions sheet and the sheets

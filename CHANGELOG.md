@@ -5,6 +5,22 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Polish: more smaller fixes from the plan.
+
+- Clear reading data waits for a guide open in the reader to save its last place, as it does for
+  books, so the guide can't keep its place again as it closes; Delete, Rename and Move wait for it
+  too, as the reader reads its file till then.
+- Open with asks again for a CBZ or CBR that no app opens by its type, by the older types many
+  comic readers know comics by, before saying no app on the phone opens it.
+- A name too long for a file, from Rename or Move or copy, or a server book's copy, is cut short
+  between characters as they're seen, so a letter keeps its accent and a flag or an emoji stays
+  whole.
+- A new cover written into an EPUB 2 whose old cover was marked as EPUB 3's cover-image too shows
+  in kendai and other readers, rather than the old one.
+- Fix the details, and Edit details' "Also write into the files", work on a CBZ whose names aren't
+  UTF-8, as one zipped on an older Windows, keeping every name as it was, rather than refusing it
+  as damaged.
+
 ## 0.29.1 - 2026-12-17
 
 Polish: smaller fixes from the plan.
