@@ -646,6 +646,7 @@
     <string name="sync_server_smb">SMB server</string>
     <string name="sync_server_sftp">SFTP server</string>
     <string name="sync_choose_server">Choose the server to sync through, then a folder on it.</string>
+    <string name="sync_choose_folder">Choose a folder on it</string>
     <string name="sync_folder">Folder</string>
     <string name="sync_folder_change">Change</string>
     <string name="sync_folder_described">Folder: %1$s. Change</string>

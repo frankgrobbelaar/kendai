@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -43,6 +42,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -247,7 +247,8 @@ private fun Servers(
 }
 
 /**
- * A server, by its tile, name and kind, with a radio button saying whether sync goes through it.
+ * A server, by its tile, name and kind, with a radio button saying whether sync goes through it. A
+ * tap goes on to choosing a folder on it, as TalkBack says, rather than choosing the server alone.
  */
 @Composable
 private fun ServerRow(
@@ -262,7 +263,12 @@ private fun ServerRow(
             modifier
                 .fillMaxWidth()
                 .heightIn(min = 60.dp)
-                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+                .clickable(
+                    onClickLabel = stringResource(R.string.sync_choose_folder),
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .semantics { this.selected = selected },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -73,23 +73,26 @@ class SyncFolderViewModelTest {
     }
 
     @Test
-    fun `opens at the folder sync goes through, saying kendai syncs there already`() = runTest {
-        nas.put(
-            "/Books/kendai/0123456789abcdef0123456789abcdef.0123456789abcdef.json",
-            byteArrayOf(1),
-        )
-        // A folder of the user's own that's called kendai isn't one sync uses.
-        nas.put("/Apps/kendai/kendai-0.29.0.apk", byteArrayOf(1))
-        val screen = screen(folder = "server:nas/Books")
-        advanceUntilIdle()
+    fun `opens at the folder sync goes through, saying kendai syncs there, its folder hidden`() =
+        runTest {
+            nas.put(
+                "/Books/kendai/0123456789abcdef0123456789abcdef.0123456789abcdef.json",
+                byteArrayOf(1),
+            )
+            // A folder of the user's own that's called kendai isn't one sync uses.
+            nas.put("/Apps/kendai/kendai-0.29.0.apk", byteArrayOf(1))
+            val screen = screen(folder = "server:nas/Books")
+            advanceUntilIdle()
 
-        assertEquals("server:nas/Books", screen.state.value.crumbs.last().location)
-        assertTrue(screen.state.value.used)
+            assertEquals("server:nas/Books", screen.state.value.crumbs.last().location)
+            assertTrue(screen.state.value.used)
+            // Sync's own folder isn't one to choose: syncing through it would make another inside.
+            assertEquals(emptyList<String>(), screen.state.value.folders?.map { it.name })
 
-        screen.open("server:nas/Apps")
-        advanceUntilIdle()
-        assertFalse(screen.state.value.used)
-    }
+            screen.open("server:nas/Apps")
+            advanceUntilIdle()
+            assertFalse(screen.state.value.used)
+        }
 
     @Test
     fun `Sync here syncs through the folder open, once, and the screen closes`() = runTest {

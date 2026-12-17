@@ -133,13 +133,15 @@ class SyncFolderViewModel(
                     mutableState.update { it.copy(failure = listingFailureOf(e)) }
                     return@launch
                 }
+            val listed = entries.filter { it.isFolder && !it.name.startsWith(".") }
+            // The kendai folder is sync's own: syncing through it would make another inside.
             val folders =
-                entries
-                    .filter { it.isFolder && !it.name.startsWith(".") }
+                listed
+                    .filterNot { it.name == KENDAI_FOLDER }
                     .sortedBy { it.name.lowercase() }
                     .map { Crumb(it.name, it.path) }
             mutableState.update { it.copy(folders = folders) }
-            val used = folders.any { it.name == KENDAI_FOLDER } && holdsSyncFiles(location)
+            val used = listed.any { it.name == KENDAI_FOLDER } && holdsSyncFiles(location)
             mutableState.update { it.copy(used = used) }
         }
     }
