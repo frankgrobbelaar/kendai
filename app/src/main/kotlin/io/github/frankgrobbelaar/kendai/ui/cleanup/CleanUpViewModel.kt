@@ -897,14 +897,21 @@ internal class CleanUpViewModel(
                 now.fixes.copy(recognise = recognises),
                 planned,
                 now.rightToLeft,
-                languages =
-                    if (recognises) now.recognition.installed.map { it.code } else emptyList(),
+                languages = if (recognises) readIn(now.recognition.installed) else emptyList(),
                 details = now.details?.changes,
             )
         // Comics come out as CBZs, whatever their archive was.
         val into = if (format == BookFormat.Pdf) BookFormat.Pdf else BookFormat.Cbz
         add(cleanup, into, now)
     }
+
+    /**
+     * The codes of the [installed] languages a scan's text is read in, the device's first, as
+     * Tesseract lays a page out in the first it's given: with English first, a Japanese page's
+     * title was once read as Latin.
+     */
+    private fun readIn(installed: List<Language>): List<String> =
+        installed.sortedByDescending { it.code == suggested.code }.map { it.code }
 
     /**
      * Adds the job that cleans the book up as [cleanup] says into a book in [into], as it is [now],

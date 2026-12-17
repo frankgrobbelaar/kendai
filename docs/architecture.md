@@ -2112,20 +2112,20 @@ asks for a language, and fixing details.
   download the device's language, or English, saying how big it is, then turns on; the switch says
   how far the download's got, the job's button waits for it, and a download that fails, or is lost
   as Android closes kendai, turns it off again, saying so on the switch and by the job's button,
-  which then starts the job without it. The job reads text in every language installed. A PDF a
-  password protects from changes is told its copy won't be, as neither way of writing a PDF keeps
-  the password. Turn, move or remove pages shows the pages small: those tapped are turned, moved a
-  place together, removed or put back, a page removed staying where it was, dimmed. While blank
-  pages are left out or scans split, the screen looks through the pages as the job will, one at a
-  time, each drawn about 1,600 pixels long: a page left out as blank is dimmed and tagged Blank, a
-  two-page scan with a blank half is tagged Half blank, and Put back keeps either whole. Clean up's
-  button counts the pages the job will make, as far as it's looked, and says while it's looking that
-  the count may change. The preview draws any page kept about 1,600 pixels long, before and after,
-  either side of a divider dragged across it (a slider to TalkBack). After is the page as it's
-  saved, but uncut, so it lines up with before: paper where the crop cuts it away, the box it keeps
-  outlined and the rest shaded, or hatched in e-ink, and the line it splits along marked. What's
-  chosen outlives Android closing kendai behind it. Clean up starts the job and closes; the job
-  counts pages, and its save sheet names a new file as the original, with "(clean)" after it.
+  which then starts the job without it. The job reads text in every language installed, the device's
+  first. A PDF a password protects from changes is told its copy won't be, as neither way of writing
+  a PDF keeps the password. Turn, move or remove pages shows the pages small: those tapped are
+  turned, moved a place together, removed or put back, a page removed staying where it was, dimmed.
+  While blank pages are left out or scans split, the screen looks through the pages as the job will,
+  one at a time, each drawn about 1,600 pixels long: a page left out as blank is dimmed and tagged
+  Blank, a two-page scan with a blank half is tagged Half blank, and Put back keeps either whole.
+  Clean up's button counts the pages the job will make, as far as it's looked, and says while it's
+  looking that the count may change. The preview draws any page kept about 1,600 pixels long, before
+  and after, either side of a divider dragged across it (a slider to TalkBack). After is the page as
+  it's saved, but uncut, so it lines up with before: paper where the crop cuts it away, the box it
+  keeps outlined and the rest shaded, or hatched in e-ink, and the line it splits along marked.
+  What's chosen outlives Android closing kendai behind it. Clean up starts the job and closes; the
+  job counts pages, and its save sheet names a new file as the original, with "(clean)" after it.
 - **Details** in the screen come after Text and size, in a form of their own (`ui/details/`,
   `DetailsForm`, which Manage books' Edit details is to use too): the title, author, series and
   number, and cover, filled in from what kendai reads of the book (`BookDetails`), each only where
@@ -2199,21 +2199,23 @@ asks for a language, and fixing details.
     leaves of the job's progress, all of it if nothing looks at them, and stops after any picture
     when the job is paused or cancelled.
   - With Recognise text, a scan's pages have their text read in the languages installed when the job
-    was started, every one of them (`Cleanup.languages`), by one Tesseract for the whole job, opened
-    when the first page is read and closed once the last is, so its native memory is free for
-    shrinking pictures and writing the PDF on an e-ink reader with little to spare, or when the job
-    fails, is paused or is cancelled (`BookCleaner`'s `recogniser`, a fake in tests); if Tesseract
-    won't start, short of memory or unable to read a model, the job stops, saying text recognition
-    couldn't start. A page drawn again is read on its new picture, each piece as it's saved; a page
-    kept as it is is drawn whole, as it's shown, at no more than 300 dpi, without its annotations,
-    notes, stamps and form fields, which it keeps as they are, so their words aren't read as its
-    own, and a page's two halves are read once. Each is read at the resolution it's drawn at: a page
-    drawn again at its scan's own, 150 to 400 dpi, or no more than 300 with Shrink, as Tesseract
-    reads 400 dpi as well as 300, if a little slower. Reading takes most of a job's time, so the job
-    says which page it's reading, "Recognising text · page 32 of 64 · 3 min left", from the moment
-    it starts on one; of a PDF kept as it is, looking at the pages takes 5% of the progress,
-    shrinking its pictures 10%, and reading the rest. A pause or cancel stops Tesseract partway
-    through the page; a paused Clean up starts its book again when it carries on, as it always has.
+    was started, every one of them (`Cleanup.languages`), the device's first, as Tesseract lays a
+    page out in the first it's given (with English first, a Japanese page's title was once read as
+    Latin), by one Tesseract for the whole job, opened when the first page is read and closed once
+    the last is, so its native memory is free for shrinking pictures and writing the PDF on an e-ink
+    reader with little to spare, or when the job fails, is paused or is cancelled (`BookCleaner`'s
+    `recogniser`, a fake in tests); if Tesseract won't start, short of memory or unable to read a
+    model, the job stops, saying text recognition couldn't start. A page drawn again is read on its
+    new picture, each piece as it's saved; a page kept as it is is drawn whole, as it's shown, at no
+    more than 300 dpi, without its annotations, notes, stamps and form fields, which it keeps as
+    they are, so their words aren't read as its own, and a page's two halves are read once. Each is
+    read at the resolution it's drawn at: a page drawn again at its scan's own, 150 to 400 dpi, or
+    no more than 300 with Shrink, as Tesseract reads 400 dpi as well as 300, if a little slower.
+    Reading takes most of a job's time, so the job says which page it's reading, "Recognising text ·
+    page 32 of 64 · 3 min left", from the moment it starts on one; of a PDF kept as it is, looking
+    at the pages takes 5% of the progress, shrinking its pictures 10%, and reading the rest. A pause
+    or cancel stops Tesseract partway through the page; a paused Clean up starts its book again when
+    it carries on, as it always has.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order, with at least four
     digits, and stored, as pictures are compressed already, but for a BMP, which is deflated. Each
     page the crop keeps whole, and that isn't split, turned or drawn again, keeps its picture byte

@@ -113,17 +113,27 @@ class CleanUpViewModelTest {
             sha256 = MessageDigest.getInstance("SHA-256").digest(model).toHexString(),
         )
 
-    /** Kendai's languages, offering English alone, [installed] or not, which GitHub sends [as]. */
-    private fun languages(installed: Boolean = false, `as`: ByteArray? = model): Languages {
+    /** Japanese, its model the same made-up bytes as English's. */
+    private val japanese = english.copy(code = "jpn", name = "Japanese", ownName = "日本語")
+
+    /**
+     * Kendai's languages, offering English alone unless it's [offered] others, each [installed] or
+     * not, which GitHub sends [as].
+     */
+    private fun languages(
+        installed: Boolean = false,
+        `as`: ByteArray? = model,
+        offered: List<Language> = listOf(english),
+    ): Languages {
         val folder = temporary.newFolder()
         if (installed) {
             File(folder, "tessdata").mkdirs()
-            File(folder, "tessdata/eng.traineddata").writeBytes(model)
+            offered.forEach { File(folder, "tessdata/${it.code}.traineddata").writeBytes(model) }
         }
         return Languages(
             folder,
             downloading,
-            offered = listOf(english),
+            offered = offered,
             get = { (`as` ?: throw IOException("Offline")).inputStream() },
             io = background,
         )
@@ -134,6 +144,7 @@ class CleanUpViewModelTest {
         saved: SavedStateHandle = SavedStateHandle(),
         rightToLeft: Boolean? = null,
         languages: Languages = languages(),
+        suggested: Language = english,
     ) =
         CleanUpViewModel(
                 book,
@@ -144,6 +155,7 @@ class CleanUpViewModelTest {
                 keepPicture = { PickedCover.Refused(PictureProblem.Unreadable) },
                 appScope = scope,
                 saved = saved,
+                suggested = suggested,
                 io = background,
                 compute = background,
             )
@@ -210,6 +222,20 @@ class CleanUpViewModelTest {
             screen.start()
             screen.state.first { it.started }
             assertEquals(listOf("eng"), jobs.all.value.single().cleanup?.languages)
+        }
+
+    @Test
+    fun `the device's language, installed, is the first a scan's text is recognised in`() =
+        runTest {
+            val both = languages(installed = true, offered = listOf(english, japanese))
+            val screen = viewModel(languages = both, suggested = japanese)
+            screen.state.first { it.open && it.recognition.ready }
+
+            screen.start()
+            screen.state.first { it.started }
+
+            // Tesseract's main language, which it lays the page out in, as it's the first.
+            assertEquals(listOf("jpn", "eng"), jobs.all.value.single().cleanup?.languages)
         }
 
     @Test
