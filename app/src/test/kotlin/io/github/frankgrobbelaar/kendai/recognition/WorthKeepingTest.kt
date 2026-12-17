@@ -6,11 +6,20 @@ import org.junit.Test
 
 class WorthKeepingTest {
     @Test
-    fun `a word with a letter or a digit is kept however unsure Tesseract is`() {
+    fun `a word with a letter or a digit is kept however unsure Tesseract is, but a short one`() {
         assertTrue(worthKeeping("Kokoro", confidence = 12f))
         assertTrue(worthKeeping("1984", confidence = 5f))
-        assertTrue(worthKeeping("日本語", confidence = 3f))
         assertTrue(worthKeeping("(see", confidence = 20f))
+        // Chinese and Japanese words are their characters, so they're short.
+        assertTrue(worthKeeping("日本語", confidence = 3f))
+    }
+
+    @Test
+    fun `a short word Tesseract is barely sure of isn't kept, as one read off a photo isn't`() {
+        assertFalse(worthKeeping("Ee", confidence = 15f))
+        assertFalse(worthKeeping("iil", confidence = 19f))
+        assertTrue(worthKeeping("iil", confidence = 20f))
+        assertTrue(worthKeeping("of", confidence = 60f))
     }
 
     @Test

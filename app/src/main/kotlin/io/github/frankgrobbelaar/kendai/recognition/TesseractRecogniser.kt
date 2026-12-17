@@ -158,12 +158,23 @@ private constructor(private val api: TessBaseAPI, private val heard: Heard) : Te
 }
 
 /**
- * Whether a word Tesseract read is worth keeping: any with a letter or a digit in it, and any other
- * it's fairly sure of, as specks, rules and the edges of pictures are read as marks otherwise.
+ * Whether a word Tesseract read is worth keeping: any it's fairly sure of, as specks, rules and the
+ * edges of pictures are read as marks otherwise; and any other with a letter or a digit in it, but
+ * a short one it's barely sure of, as "Ee" and "iil" are read off photos and borders.
  */
 internal fun worthKeeping(text: String, confidence: Float): Boolean =
-    text.isNotBlank() &&
-        (text.codePoints().anyMatch { Character.isLetterOrDigit(it) } || confidence >= SURE)
+    when {
+        text.isBlank() -> false
+        confidence >= SURE -> true
+        text.codePoints().noneMatch { Character.isLetterOrDigit(it) } -> false
+        // Chinese and Japanese words are a character or a few, however sure it is of them.
+        isWrittenWithoutSpaces(text) -> true
+        else -> confidence >= BARELY_SURE || text.codePointCount(0, text.length) > SHORT
+    }
 
 /** How sure Tesseract has to be of a word with no letter or digit, out of 100. */
 private const val SURE = 50f
+
+/** How sure it has to be of a short word, out of 100, and the most characters a short one has. */
+private const val BARELY_SURE = 20f
+private const val SHORT = 3
