@@ -1379,10 +1379,13 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   written, and what this kendai doesn't know is ignored, so a later one can add to them, though
   this one drops what it didn't know when it writes a file afresh; a change this one would read
   wrong comes with a new version, whose files it leaves alone, saying so, as it does a file it
-  can't read or one over 4 MB. A file is read straight into what it holds, never into a tree of all
-  of it, and 4 MB is many times a book's with thousands of highlights. A file the server won't let
-  kendai read, or take away once what it held is in another, is left too, and said. None of them
-  stops the rest.
+  can't read or one over 16 MB (`LARGEST`), a book's with some 16,000 highlights. Kendai never
+  writes a bigger one: a book whose file would be keeps what changes in it here, and says so,
+  while its last file stays in the folder and what changes elsewhere still comes. Files are read
+  and written a little at a time, never held whole, nor read into a tree of all of it, though
+  what they say is held as it's merged, and each change to a book sends its whole file again. A
+  file the server won't let kendai read, or take away once what it held is in another, is left
+  too, and said. None of them stops the rest.
 - **Merging:** thing by thing, the newest change wins, wherever it was made: each device's place,
   each bookmark, highlight, group and book in a group by its id, and a book's status, star, hiding
   and edits each as one. A tie goes to the higher device id, then to the one whose `toString()`,
@@ -1407,7 +1410,7 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
 - **A sync** (`SyncRun`) lists the kendai folder, then takes the groups, and the books 200 at a
   time. When a book's only file there is the one the last sync kept, and the book's data here is
   as it was then, there's nothing to do (`sync_files` keeps, for each, that file and a hash of what
-  it held, which are only ever a shortcut, as names say what files hold). Otherwise it reads each
+  it held here then, which are only ever a shortcut, as names say what files hold). Otherwise it reads each
   of the book's files there, merges them with what's here, keeps the result here in a transaction
   that merges again with anything changed meanwhile (`LocalData.keep`), writes it as a new file
   unless it's one of those read, and deletes the rest of those read. A file another device wrote
@@ -1432,7 +1435,7 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   pull of the library. Settings › Sync says how the last one went: when it finished, or what went
   wrong, in words (`SyncProblem`): a server that didn't answer, a folder gone, locked or read-only,
   a full server, a login turned away, files a newer kendai wrote or that couldn't be read or
-  replaced, or changes dated more than a day ahead.
+  replaced, books too big to sync, or changes dated more than a day ahead.
 - **Choosing the folder** (`SyncFolderViewModel`) lists one server's folders a level at a time,
   from where kendai starts on it, as Move or copy does, saying when kendai syncs through the folder
   open already, from another device. It leaves the kendai folder itself out: syncing through it

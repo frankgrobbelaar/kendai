@@ -491,6 +491,8 @@ private fun problemText(problem: SyncProblem, folder: SyncFolder): String {
         SyncProblem.SetUp -> stringResource(R.string.sync_set_up, server)
         is SyncProblem.Newer ->
             pluralStringResource(R.plurals.sync_newer, problem.files, problem.files)
+        is SyncProblem.TooBig ->
+            pluralStringResource(R.plurals.sync_too_big, problem.books, problem.books)
         is SyncProblem.Unreadable ->
             pluralStringResource(R.plurals.sync_unreadable, problem.files, problem.files)
         SyncProblem.Ahead -> stringResource(R.string.sync_ahead)

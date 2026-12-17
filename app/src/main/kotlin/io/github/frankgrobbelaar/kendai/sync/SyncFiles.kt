@@ -1,12 +1,18 @@
 package io.github.frankgrobbelaar.kendai.sync
 
+import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
+import java.io.OutputStream
 import java.security.MessageDigest
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 
 /**
  * The version of the sync files this kendai writes, and the newest it reads. A change an older
@@ -187,39 +193,92 @@ internal sealed interface Read<out T> {
     /** A file a newer kendai wrote, which this one can't read safely. */
     data object Newer : Read<Nothing>
 
-    /** A file that isn't a sync file, or is broken, or dated past [LATEST_STAMP]. */
+    /** A file that isn't a sync file, or is broken, bigger than [LARGEST] or dated too late. */
     data object Broken : Read<Nothing>
 }
+
+/**
+ * The biggest a sync file can be, in bytes, to write or to read: a book's with some 16,000
+ * highlights. One is never held whole, but what it says is, as it's merged, and each change to its
+ * book sends it all again.
+ */
+internal const val LARGEST = 16L * 1024 * 1024
 
 /** How sync files are written: what isn't said is the default, so they're small. */
 private val json = Json { ignoreUnknownKeys = true }
 
 /**
- * [file] as sync writes it. What it holds always comes out the same, so two devices that agree
- * write the same bytes, under the same name ([syncNameOf]).
+ * Writes [file] to [out] as sync writes it, a little at a time. What it holds always comes out the
+ * same, so two devices that agree write the same bytes, under the same name ([syncNameOf]).
  */
-internal fun <T> bytesOf(serializer: KSerializer<T>, file: T): ByteArray =
-    json.encodeToString(serializer, file).toByteArray()
+@OptIn(ExperimentalSerializationApi::class)
+internal fun <T> writeTo(out: OutputStream, serializer: KSerializer<T>, file: T) =
+    json.encodeToStream(serializer, file, out)
+
+/** How big [file] is as sync writes it, and the hash its name has, found without holding it. */
+internal fun <T> measureOf(serializer: KSerializer<T>, file: T): Measure =
+    Measuring().also { writeTo(it, serializer, file) }.measured()
+
+/** A sync file's [size], in bytes, and the [hash] of its bytes its name has ([syncNameOf]). */
+internal data class Measure(val size: Long, val hash: String)
+
+/** What's written to it, measured, and let go. */
+private class Measuring : OutputStream() {
+    private val digest = MessageDigest.getInstance("SHA-256")
+    private var size = 0L
+
+    override fun write(byte: Int) {
+        digest.update(byte.toByte())
+        size++
+    }
+
+    override fun write(bytes: ByteArray, at: Int, length: Int) {
+        digest.update(bytes, at, length)
+        size += length
+    }
+
+    /** What's been written, measured: once, as that starts the hash over. */
+    fun measured() =
+        Measure(size, digest.digest().joinToString("") { "%02x".format(it) }.take(HASH_LENGTH))
+}
 
 /**
- * What [bytes] say, as a sync file of this kendai's version or an older one, with nothing in it
- * dated past [LATEST_STAMP]. They're read straight into what they hold, its version first, never
- * into a tree of all of it, which takes far more.
+ * What the file in [source] says, as a sync file of this kendai's version or an older one, no
+ * bigger than [LARGEST], with nothing in it dated past [LATEST_STAMP]. It's read a little at a time
+ * straight into what it holds, never held whole, nor as a tree of all of it, which takes far more.
  */
-internal fun <T : SyncFile> readOf(serializer: KSerializer<T>, bytes: ByteArray): Read<T> {
-    val text = bytes.decodeToString()
-    return try {
-        val version = json.decodeFromString(Versioned.serializer(), text).version
-        if (version > SYNC_VERSION) Read.Newer
-        else
-            json.decodeFromString(serializer, text).let { file ->
-                if ((file.latest ?: 0) > LATEST_STAMP) Read.Broken else Read.Fine(file)
-            }
-    } catch (_: IllegalArgumentException) {
-        // What JSON that isn't a sync file throws, a SerializationException among them.
-        Read.Broken
+internal fun <T : SyncFile> readOf(serializer: KSerializer<T>, source: Source): Read<T> {
+    if (source.size > LARGEST) return Read.Broken
+    val file = decodedFrom(source, serializer)
+    // One this kendai can't read may be a newer kendai's, which says so.
+    val version = file?.version ?: decodedFrom(source, Versioned.serializer())?.version
+    return when {
+        version == null -> Read.Broken
+        version > SYNC_VERSION -> Read.Newer
+        file == null || (file.latest ?: 0) > LATEST_STAMP -> Read.Broken
+        else -> Read.Fine(file)
     }
 }
+
+/** What [source] holds, as [strategy] reads it, or null if it isn't that. */
+@OptIn(ExperimentalSerializationApi::class)
+private fun <T> decodedFrom(source: Source, strategy: DeserializationStrategy<T>): T? =
+    try {
+        source.inputStream().buffered(bufferFor(source.size)).use {
+            json.decodeFromStream(strategy, it)
+        }
+    } catch (_: IllegalArgumentException) {
+        // What JSON that isn't a sync file throws, a SerializationException among them.
+        null
+    }
+
+/**
+ * How much of a sync file [size] bytes big to read or write at a time: all of it, up to a megabyte,
+ * so it takes as few goes as can be, as each may cross the network.
+ */
+internal fun bufferFor(size: Long): Int = size.coerceIn(1, CHUNK_BYTES).toInt()
+
+private const val CHUNK_BYTES = 1024L * 1024
 
 /** A sync file's version alone, read past everything else in it. */
 @Serializable private data class Versioned(val version: Int)
@@ -233,15 +292,11 @@ internal const val GROUPS = "groups"
 /** How many hex digits of what a file holds its name has: enough that two never share one. */
 private const val HASH_LENGTH = 16
 
-/** The name of the file of [key] holding [bytes]: `<key>.<hash>.json`. */
-internal fun syncNameOf(key: String, bytes: ByteArray): String = "$key.${hashOf(bytes)}.json"
-
-/** A short hash of [bytes], in hex: what a file's name says it holds. */
-internal fun hashOf(bytes: ByteArray): String =
-    MessageDigest.getInstance("SHA-256")
-        .digest(bytes)
-        .joinToString("") { "%02x".format(it) }
-        .take(HASH_LENGTH)
+/**
+ * The name of the file of [key] whose bytes have [hash] ([measureOf]): `<key>.<hash>.json`, the
+ * hash the first hex digits of their SHA-256.
+ */
+internal fun syncNameOf(key: String, hash: String): String = "$key.$hash.json"
 
 /**
  * What the file called [name] is, if it's a sync file: a book's, by its fingerprint, or groups'.

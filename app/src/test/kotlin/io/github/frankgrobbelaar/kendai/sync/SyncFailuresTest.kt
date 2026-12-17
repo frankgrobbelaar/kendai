@@ -4,6 +4,7 @@ import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.FileSystemException.Unwritable
+import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -95,8 +96,10 @@ class SyncFailuresTest {
 
     @Test
     fun `files too big, or the server won't let go, are left alone, and the rest sync`() = runTest {
-        val big = "$FOLDER/kendai/$TYPEE.0123456789abcdef.json"
-        server.put(big, ByteArray(5 * 1024 * 1024) { ' '.code.toByte() })
+        // A book's file, whole, but bigger than any kendai writes.
+        val padding = SyncedBookmark("big", 1, "laptop", excerpt = "x".repeat(LARGEST.toInt()))
+        val typee = BookFile(SYNC_VERSION, TYPEE, bookmarks = listOf(padding))
+        val big = synced.put(TYPEE, BookFile.serializer(), typee)
         val omoo = BookFile(SYNC_VERSION, OMOO, favourite = SyncedFlag(1, "laptop"))
         val locked = synced.put(OMOO, BookFile.serializer(), omoo)
         server.unreadable[locked] = FileSystemException.AccessDenied(locked)
@@ -121,6 +124,40 @@ class SyncFailuresTest {
         // The book's file the server let go of was replaced.
         assertEquals(2, synced.filesThere().count { it.startsWith(MOBY) })
         assertEquals(2, phone.bookmarks().size)
+        assertEquals(emptyList<String>(), phone.bookmarks(TYPEE))
+    }
+
+    @Test
+    fun `a book too big to sync stays as it is there, and it's said each sync`() = runTest {
+        val phone = device("phone")
+        val tablet = device("tablet")
+        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+        phone.syncs()
+        tablet.syncs()
+        val before = synced.filesThere()
+
+        // A megabyte of note on each of 17 highlights: more than a file holds.
+        repeat(17) {
+            phone.marks.highlight(MOBY, at(it / 20.0), HighlightColour.Sage, "x".repeat(MB))
+        }
+        phone.syncs()
+
+        assertEquals(SyncProblem.TooBig(1), phone.sync.state.first().problem)
+        assertEquals(before, synced.filesThere())
+
+        tablet.now = 2_000L
+        tablet.marks.bookmark(MOBY, at(0.5), "Towards thee I roll")
+        tablet.syncs()
+        phone.syncs()
+        server.asked.clear()
+        phone.syncs()
+
+        // What changed elsewhere still comes, and with nothing changed since, nothing's read.
+        assertEquals(listOf("Call me Ishmael.", "Towards thee I roll"), phone.bookmarks())
+        assertEquals(SyncProblem.TooBig(1), phone.sync.state.first().problem)
+        assertEquals(emptyList<String>(), server.asked)
+        assertEquals(1, synced.filesThere().count { it.startsWith(MOBY) })
+        assertEquals(emptyList<String>(), tablet.highlights())
     }
 
     @Test
@@ -147,5 +184,9 @@ class SyncFailuresTest {
 
         assertNull(phone.sync.state.first().problem)
         assertEquals(1, synced.filesThere().size)
+    }
+
+    private companion object {
+        const val MB = 1024 * 1024
     }
 }

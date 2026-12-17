@@ -56,6 +56,12 @@ sealed interface SyncProblem {
     data class Newer(val files: Int) : SyncProblem
 
     /**
+     * Books with more highlights and bookmarks than a sync file holds ([LARGEST]): what changes in
+     * them here stays here, though what changes elsewhere still comes.
+     */
+    data class TooBig(val books: Int) : SyncProblem
+
+    /**
      * Files in the kendai folder left alone: not sync files kendai can read, or ones the server
      * wouldn't let kendai read, or replace once what they held was in another.
      */
@@ -188,6 +194,7 @@ private val SyncReport.problem: SyncProblem?
     get() =
         when {
             newer > 0 -> SyncProblem.Newer(newer)
+            tooBig > 0 -> SyncProblem.TooBig(tooBig)
             unreadable > 0 -> SyncProblem.Unreadable(unreadable)
             ahead -> SyncProblem.Ahead
             else -> null

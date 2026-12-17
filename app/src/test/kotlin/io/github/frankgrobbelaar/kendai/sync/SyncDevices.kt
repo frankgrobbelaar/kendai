@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.sync
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.books.OpenBooks
+import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.library.BookEntity
@@ -18,6 +19,7 @@ import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.ReadingData
+import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.nio.file.Files
@@ -62,15 +64,15 @@ internal class SyncDevices : Closeable {
 
     /** Puts [file] in the kendai folder as the file of [key], as another device would. */
     fun <T> put(key: String, serializer: KSerializer<T>, file: T): String {
-        val bytes = bytesOf(serializer, file)
-        return "$FOLDER/kendai/${syncNameOf(key, bytes)}".also { server.put(it, bytes) }
+        val name = syncNameOf(key, measureOf(serializer, file).hash)
+        return "$FOLDER/kendai/$name".also { server.put(it, bytesOf(serializer, file)) }
     }
 
     /** What the one file of [key] in the kendai folder holds. */
     fun bookThere(key: String = MOBY): BookFile {
         val name = filesThere().single { it.startsWith(key) }
-        val read = readOf(BookFile.serializer(), server.bytesOf("$FOLDER/kendai/$name")!!)
-        return (read as Read.Fine).file
+        val bytes = server.bytesOf("$FOLDER/kendai/$name")!!
+        return (readOf(BookFile.serializer(), CountingSource(bytes)) as Read.Fine).file
     }
 
     override fun close() {
@@ -185,6 +187,10 @@ internal fun at(through: Double) =
         mediaType = MediaType.XHTML,
         locations = Locator.Locations(progression = through, totalProgression = through),
     )
+
+/** [file] as sync writes it. */
+internal fun <T> bytesOf(serializer: KSerializer<T>, file: T): ByteArray =
+    ByteArrayOutputStream().also { writeTo(it, serializer, file) }.toByteArray()
 
 /** The file of [MOBY] holding [bookmarks] alone. */
 internal fun bookFile(vararg bookmarks: SyncedBookmark) =

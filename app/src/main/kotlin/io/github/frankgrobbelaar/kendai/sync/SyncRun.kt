@@ -3,18 +3,24 @@ package io.github.frankgrobbelaar.kendai.sync
 import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
-import io.github.frankgrobbelaar.kendai.files.bytesAt
+import io.github.frankgrobbelaar.kendai.files.Sink
+import java.io.OutputStream
 import kotlinx.serialization.KSerializer
 
 /** The folder kendai keeps its sync files in, inside the one the user picked. */
 internal const val KENDAI_FOLDER = "kendai"
 
 /**
- * What a sync found that it couldn't take as it is: files it couldn't read or replace, and ones a
- * newer kendai wrote; and whether it found changes dated more than a day [ahead] of this device's
- * clock.
+ * What a sync found that it couldn't take as it is: files it couldn't read or replace, ones a newer
+ * kendai wrote, and books [tooBig] to write; and whether it found changes dated more than a day
+ * [ahead] of this device's clock.
  */
-data class SyncReport(val unreadable: Int = 0, val newer: Int = 0, val ahead: Boolean = false)
+data class SyncReport(
+    val unreadable: Int = 0,
+    val newer: Int = 0,
+    val tooBig: Int = 0,
+    val ahead: Boolean = false,
+)
 
 /**
  * One sync with the sync folder at [folder], through [files]: each book's file and the groups'
@@ -41,6 +47,7 @@ internal class SyncRun(
     private val dayFromNow = now + DAY
     private var unreadable = 0
     private var newer = 0
+    private var tooBig = 0
     private var ahead = false
 
     /** Syncs, failing with a [FileSystemException] if the folder couldn't be reached or changed. */
@@ -63,7 +70,7 @@ internal class SyncRun(
                 sync(book, here[book], there[book].orEmpty(), known[book], Books)
             }
         }
-        return SyncReport(unreadable, newer, ahead)
+        return SyncReport(unreadable, newer, tooBig, ahead)
     }
 
     /** The files in the kendai folder, which is made if it isn't there. */
@@ -92,23 +99,59 @@ internal class SyncRun(
         kind: Kind<T>,
     ) {
         if (isAhead(here)) ahead = true
-        val hereHash = here?.let { hashOf(bytesOf(kind.serializer, it)) }
-        if (known != null && there.toSet() == setOf(known.file) && hereHash == known.hash) return
-        val read = there.mapNotNull { name -> readThere(name, kind.serializer)?.let { name to it } }
-        newer += read.count { it.second == Read.Newer }
-        unreadable += read.count { it.second == Read.Broken }
-        val fine = read.mapNotNull { (name, file) ->
-            if (file is Read.Fine) name to file.file else null
+        val measured = here?.let { measureOf(kind.serializer, it) }
+        if (measured?.hash == known?.hash && there.toSet() == setOfNotNull(known?.file)) {
+            // Here and there as the last sync left them: there's nothing to do.
+            if ((measured?.size ?: 0) > LARGEST) tooBig++
+            return
         }
-        val taken = fine.map { (_, file) -> kind.fromElsewhere(file, me) }
+        val fine = fineThere(there, kind.serializer)
+        val taken = fine.values.map { kind.fromElsewhere(it, me) }
         val merged = kind.merged(key, listOfNotNull(here) + taken)
         if (isAhead(merged)) ahead = true
-        if (!kind.holdsAnything(merged)) return
+        if (kind.holdsAnything(merged)) keep(key, merged, fine, kind)
+    }
+
+    /**
+     * What the files called [names] say, by name, but those that can't be taken as they are, which
+     * are counted, and those gone.
+     */
+    private suspend fun <T : SyncFile> fineThere(
+        names: List<String>,
+        serializer: KSerializer<T>,
+    ): Map<String, T> {
+        val read = names.mapNotNull { name -> readThere(name, serializer)?.let { name to it } }
+        newer += read.count { it.second == Read.Newer }
+        unreadable += read.count { it.second == Read.Broken }
+        return read
+            .mapNotNull { (name, file) -> (file as? Read.Fine)?.let { name to it.file } }
+            .toMap()
+    }
+
+    /**
+     * Keeps [merged], what's here with what the [fine] files there say, here, and there as the file
+     * of [key], in their place. One too big for the folder is kept here alone.
+     */
+    private suspend fun <T : SyncFile> keep(
+        key: String,
+        merged: T,
+        fine: Map<String, T>,
+        kind: Kind<T>,
+    ) {
         kind.keep(local, merged)
-        val bytes = bytesOf(kind.serializer, merged)
-        val kept = fine.firstOrNull { it.second == merged }?.first ?: write(key, bytes)
-        fine.map { it.first }.filter { it != kept }.forEach { deleteThere(it) }
-        records.keep(SyncFileEntity(key, kept, hashOf(bytes)))
+        val measure = measureOf(kind.serializer, merged)
+        if (measure.size > LARGEST) {
+            // No other device could read it: what's there stays for them, and while neither it nor
+            // what's here changes, the next sync has nothing to do but say so again.
+            tooBig++
+            fine.keys.singleOrNull()?.let { records.keep(SyncFileEntity(key, it, measure.hash)) }
+            return
+        }
+        val kept =
+            fine.entries.firstOrNull { it.value == merged }?.key
+                ?: write(key, measure, kind.serializer, merged)
+        (fine.keys - kept).forEach { deleteThere(it) }
+        records.keep(SyncFileEntity(key, kept, measure.hash))
     }
 
     /**
@@ -126,7 +169,7 @@ internal class SyncRun(
         serializer: KSerializer<T>,
     ): Read<T>? =
         try {
-            files.open("$kendai/$name").use { readOf(serializer, it.bytesAt(0, LARGEST)) }
+            files.open("$kendai/$name").use { readOf(serializer, it) }
         } catch (_: FileSystemException.NotFound) {
             null
         } catch (_: FileSystemException.AccessDenied) {
@@ -136,15 +179,22 @@ internal class SyncRun(
         }
 
     /**
-     * Writes [bytes] as the file of [key] that holds them, under a name of its own first, so a file
-     * there is always whole: its name, which may have been there already, as another device that
-     * made the same of it wrote it.
+     * Writes [file], which [measure] says how big it is and what its bytes' hash is, as the file of
+     * [key], under a name of its own first, so a file there is always whole: its name, which may
+     * have been there already, as another device that made the same of it wrote it.
      */
-    private suspend fun write(key: String, bytes: ByteArray): String {
-        val name = syncNameOf(key, bytes)
+    private suspend fun <T> write(
+        key: String,
+        measure: Measure,
+        serializer: KSerializer<T>,
+        file: T,
+    ): String {
+        val name = syncNameOf(key, measure.hash)
         val part = "$kendai/.$name.$me$PART"
         files.create(part).use { sink ->
-            sink.write(bytes, 0, bytes.size)
+            val out = SinkStream(sink).buffered(bufferFor(measure.size))
+            writeTo(out, serializer, file)
+            out.flush()
             sink.finish()
         }
         try {
@@ -214,13 +264,14 @@ internal class SyncRun(
         /** How many books' files are compared at a time, to keep what's held of them small. */
         const val CHUNK = 200
 
-        /**
-         * The biggest a sync file is read, well within what reading it takes in memory: anything
-         * bigger isn't one, as a book's file with thousands of highlights is a fraction of that.
-         */
-        const val LARGEST = 4 * 1024 * 1024
-
         /** How far ahead of this device's clock a change is dated before it's said, in ms. */
         const val DAY = 24L * 60 * 60 * 1000
     }
+}
+
+/** [sink] as a stream, to write a sync file to ([writeTo]). */
+private class SinkStream(private val sink: Sink) : OutputStream() {
+    override fun write(byte: Int) = sink.write(byteArrayOf(byte.toByte()), 0, 1)
+
+    override fun write(bytes: ByteArray, at: Int, length: Int) = sink.write(bytes, at, length)
 }

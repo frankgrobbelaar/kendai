@@ -670,6 +670,10 @@
         <item quantity="one">%d file is from a newer kendai, so it\'s left alone. Update kendai to sync it.</item>
         <item quantity="other">%d files are from a newer kendai, so they\'re left alone. Update kendai to sync them.</item>
     </plurals>
+    <plurals name="sync_too_big">
+        <item quantity="one">%d book has too many highlights and bookmarks to sync, so what changes in it here stays here.</item>
+        <item quantity="other">%d books have too many highlights and bookmarks to sync, so what changes in them here stays here.</item>
+    </plurals>
     <plurals name="sync_unreadable">
         <item quantity="one">%d file in the kendai folder couldn\'t be read or replaced, so it\'s left alone.</item>
         <item quantity="other">%d files in the kendai folder couldn\'t be read or replaced, so they\'re left alone.</item>

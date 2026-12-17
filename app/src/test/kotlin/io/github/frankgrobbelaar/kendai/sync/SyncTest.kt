@@ -231,20 +231,20 @@ class SyncTest {
             val phone = device("phone")
             val one = bookFile(SyncedBookmark("one", 1, "laptop", excerpt = "One"))
             val two = bookFile(SyncedBookmark("two", 2, "tablet", excerpt = "Two"))
-            for (file in listOf(one, two)) {
-                val bytes = bytesOf(BookFile.serializer(), file)
-                server.put("$FOLDER/kendai/${syncNameOf(MOBY, bytes)}", bytes)
-            }
+            synced.put(MOBY, BookFile.serializer(), one)
+            synced.put(MOBY, BookFile.serializer(), two)
 
             phone.syncs()
 
             assertEquals(listOf("One", "Two"), phone.bookmarks())
-            val left = synced.filesThere().single()
-            val kept = server.bytesOf("$FOLDER/kendai/$left")!!
+            val kept = synced.bookThere()
             assertEquals(
-                Read.Fine(bookFile(*one.bookmarks.toTypedArray(), *two.bookmarks.toTypedArray())),
-                readOf(BookFile.serializer(), kept),
+                bookFile(*one.bookmarks.toTypedArray(), *two.bookmarks.toTypedArray()),
+                kept,
             )
+            // Named for what it holds, as written.
+            val named = syncNameOf(MOBY, measureOf(BookFile.serializer(), kept).hash)
+            assertEquals(setOf(named), synced.filesThere())
         }
 
     @Test
