@@ -8,7 +8,9 @@ import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Samples
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.charset.Charset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -16,6 +18,7 @@ import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -159,6 +162,37 @@ class DetailsEdgeCasesTest {
     }
 
     @Test
+    fun `a ZIP whose names say they're UTF-8 but for one that isn't is refused, saying so`() {
+        // As when a tool that says its names are UTF-8 adds a page to an older tool's ZIP.
+        val cbz = cbz(listOf("001.png", "café.png"), Charsets.ISO_8859_1)
+        flag(cbz, "001.png", UTF8_NAMES)
+
+        val refused =
+            assertThrows(IOException::class.java) {
+                CbzDetailsWriter.write(cbz, NewDetails(title = "Dreams"), file("new.cbz"))
+            }
+
+        // Read in UTF-8, as the others are, é is no character, so it's a question mark.
+        assertEquals(
+            "caf?.png isn't UTF-8, though others in the ZIP say theirs are",
+            refused.message,
+        )
+    }
+
+    @Test
+    fun `a ZIP with a file encrypted is refused, saying so, as a copy wouldn't say it is`() {
+        val cbz = cbz(listOf("001.png", "002.png"), Charsets.UTF_8)
+        flag(cbz, "002.png", ENCRYPTED)
+
+        val refused =
+            assertThrows(IOException::class.java) {
+                CbzDetailsWriter.write(cbz, NewDetails(title = "Dreams"), file("new.cbz"))
+            }
+
+        assertEquals("002.png is encrypted", refused.message)
+    }
+
+    @Test
     fun `an FB2 with white space before its declaration comes out in UTF-8 too`() {
         val text =
             "\n  " +
@@ -212,4 +246,40 @@ class DetailsEdgeCasesTest {
                 }
             }
         }
+
+    /**
+     * Sets [bits] among the flags of [zip]'s file called [name], a byte a character, in its local
+     * header and in the central directory, as another tool might have written them.
+     */
+    private fun flag(zip: File, name: String, bits: Int) {
+        val bytes = zip.readBytes()
+        val header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        // A byte a character, where the name is in the text is where it is in the file: just after
+        // a header, whose flags are a set way before it.
+        val text = String(bytes, Charsets.ISO_8859_1)
+        for (at in Regex.fromLiteral(name).findAll(text).map { it.range.first }) {
+            val flags =
+                when {
+                    header.getInt(at - LOCAL_NAME) == LOCAL_HEADER -> at - LOCAL_NAME + LOCAL_FLAGS
+                    header.getInt(at - CENTRAL_NAME) == CENTRAL_HEADER ->
+                        at - CENTRAL_NAME + CENTRAL_FLAGS
+                    else -> continue
+                }
+            header.putShort(flags, (header.getShort(flags).toInt() or bits).toShort())
+        }
+        zip.writeBytes(bytes)
+    }
+
+    private companion object {
+        const val LOCAL_HEADER = 0x04034b50
+        const val LOCAL_FLAGS = 6
+        const val LOCAL_NAME = 30
+        const val CENTRAL_HEADER = 0x02014b50
+        const val CENTRAL_FLAGS = 8
+        const val CENTRAL_NAME = 46
+
+        /** The flag that says a file is encrypted, and the one that says its name is UTF-8. */
+        const val ENCRYPTED = 0x0001
+        const val UTF8_NAMES = 0x0800
+    }
 }
