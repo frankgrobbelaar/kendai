@@ -5,6 +5,28 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Manage books: delete, rename, and move or copy.
+
+- The actions sheet's Files start with Rename and Move or copy to…, and end with Delete, in red,
+  with how much it frees. Each takes up to 500 books at a time.
+- Delete asks once, saying how many books, how much and where, each named with its place, then
+  deletes the files chosen for good: there's no trash. A book's place, bookmarks, highlights and
+  edits stay in kendai, should it come back, and a book kept offline frees its room once its last
+  file on a server goes.
+- Rename asks once. One book's file takes the name typed, its extension kept, and kendai won't take
+  a name an SD card or a server can't have. Several books are named from their details, edited ones
+  included, as "Author – Title" or by the title alone.
+- Move or copy to… chooses a folder on the device or any server, a tab for each, showing the books
+  each folder holds. It opens where the first book is. Copy here and Move here start a job. A copy
+  is the same book, so it shares its place and highlights, and Details shows both files.
+- Deleting, renaming, moving and copying run as jobs, in Jobs and the notification, saying how far
+  and how long, and can be cancelled. A book open in the reader waits until it's closed, but for a
+  copy.
+- A file is never written over: a name that's taken gets a number, as "Kokoro (1).epub". A copy is
+  written under a hidden name and checked before it takes its own, and a move deletes the original
+  only after that. A copy cut short, by a failure, Cancel or kendai being closed, is deleted, and
+  the original stays as it was.
+
 ## 0.27.0 - 2026-12-17
 
 Manage books: details and editing.

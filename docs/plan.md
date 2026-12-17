@@ -22,7 +22,7 @@ lands on `main`:
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | Done: adding, editing and removing SMB and SFTP servers in Settings, their books and folders in the library, and opening their books, in 0.15.0; then keeping books offline, and a server out of reach saying why, in 0.16.0 |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | Done: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search in 0.25.0; filters and sorting in 0.26.0 |
-| 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | In progress: details and editing in 0.27.0 |
+| 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | In progress: details and editing in 0.27.0; delete, rename, and move or copy built, for the next release |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
@@ -219,7 +219,20 @@ Manage books comes in slices, each released on its own:
    saved in its book's place once the reader hasn't it open; the book written keeps the date it was
    added, and the edits its file now says are let go. See
    [architecture.md](architecture.md#the-library).
-2. **Delete, rename, and move or copy.**
+2. **Delete, rename, and move or copy.** Built, for the next release: the actions sheet's Files
+   start with Rename and Move or copy to… and end with Delete, in the seal's colour with how much it
+   frees, each for up to 500 books. Delete asks once, as on its board, how many, how much and where,
+   then deletes the files chosen for good; a book's reading data and edits stay by its fingerprint,
+   and a book kept offline frees its room once its last file on a server goes. Rename asks once: a
+   name typed for one book, its extension kept, or names from several books' details, as
+   "Author – Title" or the title alone, made fit for SD cards and servers. Move or copy is a screen
+   as on its board, a tab for the device and each server, each folder with its books counted. All
+   of them are jobs, on the device and servers alike, cancelled but not paused, through the files'
+   new writing side: no file is written over, as a name that's taken gets a number; a move within
+   one file system is a rename; anything else is copied under a hidden name, checked, named, and
+   only then deleted where it was, and a copy cut short is deleted at once or as kendai starts
+   again. A book open in the reader waits until it's closed, but for a copy. See
+   [architecture.md](architecture.md#jobs).
 3. **Share, open with, show in folder, clear reading data, and export highlights and notes.**
 
 ## Left for later
@@ -251,11 +264,11 @@ Manage books comes in slices, each released on its own:
   card walks up the folders it hides; a local error, such as the phone's storage failing, passes a
   book over rather than stopping the job; and the journal saves its enums by name, so renaming one
   loses the jobs that use it.
-- **Converting, cleaning up and moving a server's books.** Iteration 8 hides converting for books
-  on a server, and Clean up is offered only for books on the device too: a server's book would
-  need fetching first, and the save sheet can't save next to it or in its place. They come once a
-  job can read from and write to a server; saving a server's book cleaned up to the device could
-  come sooner.
+- **Converting and cleaning up a server's books.** Iteration 8 hides converting for books on a
+  server, and Clean up is offered only for books on the device too: a server's book would need
+  fetching first, and the save sheet can't save next to it or in its place. Jobs read from and write
+  to servers now, as Move or copy's do, so they can build on that; saving a server's book cleaned
+  up to the device could come sooner.
 - **Clean up, the small things**, from slice 1. A paused job starts again from its first page.
   Pages are turned, moved a place at a time and removed with tools, not dragged; the crop can't be
   moved by hand, and a page's fixes can't differ from the rest. A PDF with text whose pages are
@@ -433,10 +446,27 @@ Manage books comes in slices, each released on its own:
   with polish.
 - **Time left in a chapter** is estimated from Readium's pages, about a thousand characters each,
   read at an average pace. Learning each reader's own pace can come with polish.
-- **The actions sheet** offers Details, groups, statuses, favourites, hiding, Edit details, keeping
-  offline and converting, and for one book Clean up, Fix the details and Convert to UTF-8, for now.
-  Deleting, renaming, moving and copying join it with Manage books' second slice; sharing, opening
-  with, showing in its folder, clearing reading data and exporting highlights with the third.
+- **The actions sheet** offers Details, groups, statuses, favourites, hiding, Edit details,
+  renaming, moving or copying, keeping offline, converting and deleting, and for one book Clean up,
+  Fix the details and Convert to UTF-8, for now. Sharing, opening with, showing in its folder,
+  clearing reading data and exporting highlights join it with Manage books' third slice.
+- **Delete, rename, and move or copy, beyond the design's boards:**
+  - Rename has no board: it's a dialog, as Edit details' question is. A name that's taken, by
+    another file or by another book renamed alike, gets its number as the job runs, so the dialog
+    doesn't show it. Several books are named "Author – Title" or by title; series and numbers in
+    names can come with polish.
+  - Every change is a job in the one queue, so a delete or a rename waits behind a long job before
+    it, such as a Clean up. Changes on the device could run at once. Polish.
+  - Delete deletes the files chosen, a book's other files staying. One open in the reader isn't
+    asked about again: its job waits until the reader closes it.
+  - Move or copy's title is the board's "Move 3 books", for copying too. Its Device tab is the main
+    storage: an SD card isn't offered. Polish.
+  - Its folders' books are counted as Choose folders counts them, a folder at a time, which on a big
+    server takes a while.
+  - Moving books out of the library's folders takes them out of the library, as the screen's foot
+    says; their reading data stays, should the folder be added.
+  - A copy is checked by its size; reading it back to compare could come with polish.
+  - The questions show "storage › 1234-5678 › …" for books on an SD card, as Edit details' does.
 - **Details, beyond the design's board:**
   - Where is text, not a link, until Show in folder comes with Manage books' third slice. A book
     with several files has a line for each.
