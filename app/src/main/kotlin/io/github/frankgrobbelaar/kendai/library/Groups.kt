@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.library
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Insert
@@ -7,6 +8,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +17,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * A group the user made, a shelf of their own: inside the group [parent], or at the top when that's
- * null, and on Home when it's [pinned].
+ * null, and on Home when it's [pinned]. It changed last [changedAt] then, on the [device] with that
+ * sync id, empty for this one.
  */
 @Entity(tableName = "groups")
 data class GroupEntity(
@@ -23,11 +26,21 @@ data class GroupEntity(
     val name: String,
     val parent: String?,
     val pinned: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val changedAt: Long = 0,
+    @ColumnInfo(defaultValue = "") val device: String = "",
 )
 
-/** A book in a group, by its fingerprint, wherever its files are. */
+/**
+ * A book in a group, by its fingerprint, wherever its files are, put there [changedAt] then, on the
+ * [device] with that sync id, empty for this one.
+ */
 @Entity(tableName = "group_books", primaryKeys = ["groupId", "fingerprint"])
-data class GroupBookEntity(val groupId: String, val fingerprint: String)
+data class GroupBookEntity(
+    val groupId: String,
+    val fingerprint: String,
+    @ColumnInfo(defaultValue = "0") val changedAt: Long = 0,
+    @ColumnInfo(defaultValue = "") val device: String = "",
+)
 
 @Dao
 abstract class GroupsDao {
@@ -39,43 +52,46 @@ abstract class GroupsDao {
 
     @Insert abstract suspend fun make(group: GroupEntity)
 
-    @Query("UPDATE groups SET name = :name WHERE id = :id")
-    abstract suspend fun rename(id: String, name: String)
+    @Query("UPDATE groups SET name = :name, changedAt = :at, device = '' WHERE id = :id")
+    abstract suspend fun rename(id: String, name: String, at: Long)
 
-    @Query("UPDATE groups SET pinned = :pinned WHERE id = :id")
-    abstract suspend fun pin(id: String, pinned: Boolean)
+    @Query("UPDATE groups SET pinned = :pinned, changedAt = :at, device = '' WHERE id = :id")
+    abstract suspend fun pin(id: String, pinned: Boolean, at: Long)
 
     /**
-     * Moves the group [id] into the group [parent], or to the top; never into itself or a group
-     * inside it, which a sheet left open over an older tree could ask, and which does nothing.
+     * Moves the group [id] into the group [parent], or to the top, at [at]; never into itself or a
+     * group inside it, which a sheet left open over an older tree could ask, and which does
+     * nothing.
      */
     @Transaction
-    open suspend fun move(id: String, parent: String?) {
+    open suspend fun move(id: String, parent: String?, at: Long) {
         if (parent != null && (parent == id || parent in insideOf(id, groupList()))) return
-        setParent(id, parent)
+        setParent(id, parent, at)
     }
 
-    @Query("UPDATE groups SET parent = :parent WHERE id = :id")
-    protected abstract suspend fun setParent(id: String, parent: String?)
+    @Query("UPDATE groups SET parent = :parent, changedAt = :at, device = '' WHERE id = :id")
+    protected abstract suspend fun setParent(id: String, parent: String?, at: Long)
 
     /**
-     * Deletes the group [id], and every group inside it if [withGroupsInside]; otherwise the groups
-     * directly inside it move up into its place. Its books only leave the groups deleted.
+     * Deletes the group [id] at [at], and every group inside it if [withGroupsInside]; otherwise
+     * the groups directly inside it move up into its place. Its books only leave the groups
+     * deleted. Each group deleted is remembered, for sync, and takes its books with it there too.
      */
     @Transaction
-    open suspend fun delete(id: String, withGroupsInside: Boolean) {
+    open suspend fun delete(id: String, withGroupsInside: Boolean, at: Long) {
         val groups = groupList()
         val group = groups.find { it.id == id } ?: return
-        if (!withGroupsInside) moveUp(id, group.parent)
+        if (!withGroupsInside) moveUp(id, group.parent, at)
         val gone = if (withGroupsInside) insideOf(id, groups) + id else setOf(id)
-        gone.chunked(BATCH).forEach {
-            emptyGroups(it)
-            deleteGroups(it)
+        gone.chunked(BATCH).forEach { some ->
+            emptyGroups(some)
+            deleteGroups(some)
+            putRemovals(some.map { RemovalEntity(Removed.Group, it, "", at) })
         }
     }
 
-    @Query("UPDATE groups SET parent = :parent WHERE parent = :id")
-    protected abstract suspend fun moveUp(id: String, parent: String?)
+    @Query("UPDATE groups SET parent = :parent, changedAt = :at, device = '' WHERE parent = :id")
+    protected abstract suspend fun moveUp(id: String, parent: String?, at: Long)
 
     @Query("DELETE FROM group_books WHERE groupId IN (:ids)")
     protected abstract suspend fun emptyGroups(ids: List<String>)
@@ -83,42 +99,62 @@ abstract class GroupsDao {
     @Query("DELETE FROM groups WHERE id IN (:ids)")
     protected abstract suspend fun deleteGroups(ids: List<String>)
 
-    /** Puts the books with these [fingerprints] in the group [id], as well as any they're in. */
+    /**
+     * Puts the books with these [fingerprints] in the group [id] at [at], as well as any they're
+     * in.
+     */
     @Transaction
-    open suspend fun add(id: String, fingerprints: List<String>) {
-        addMembers(fingerprints.map { GroupBookEntity(id, it) })
+    open suspend fun add(id: String, fingerprints: List<String>, at: Long) {
+        addMembers(fingerprints.map { GroupBookEntity(id, it, at) })
     }
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun addMembers(members: List<GroupBookEntity>)
 
-    /** Puts the book [to] in every group the book [from] is in, as well as any it's in. */
+    /** Puts the book [to] in every group the book [from] is in at [at], as well as any it's in. */
     @Transaction
-    open suspend fun carryOver(from: String, to: String) {
-        addMembers(groupsOf(from).map { GroupBookEntity(it, to) })
+    open suspend fun carryOver(from: String, to: String, at: Long) {
+        addMembers(groupsOf(from).map { GroupBookEntity(it, to, at) })
     }
 
     @Query("SELECT groupId FROM group_books WHERE fingerprint = :fingerprint")
     protected abstract suspend fun groupsOf(fingerprint: String): List<String>
 
-    /** Takes the books with these [fingerprints] out of the group [id]. */
+    /**
+     * Takes the books with these [fingerprints] out of the group [id] at [at], remembering those
+     * that were in it, for sync.
+     */
     @Transaction
-    open suspend fun remove(id: String, fingerprints: List<String>) {
-        fingerprints.chunked(BATCH).forEach { removeMembers(id, it) }
+    open suspend fun remove(id: String, fingerprints: List<String>, at: Long) {
+        fingerprints.chunked(BATCH).forEach { some ->
+            val were = membersAmong(id, some)
+            removeMembers(id, some)
+            putRemovals(were.map { RemovalEntity(Removed.Member, memberKey(id, it), it, at) })
+        }
     }
 
     /**
-     * Moves the books with these [fingerprints] out of the group [from] into the group [to]; with
-     * no [from], they're only put in [to].
+     * Moves the books with these [fingerprints] out of the group [from] into the group [to] at
+     * [at]; with no [from], they're only put in [to].
      */
     @Transaction
-    open suspend fun moveBooks(fingerprints: List<String>, from: String?, to: String) {
-        if (from != null) remove(from, fingerprints)
-        add(to, fingerprints)
+    open suspend fun moveBooks(fingerprints: List<String>, from: String?, to: String, at: Long) {
+        if (from != null) remove(from, fingerprints, at)
+        add(to, fingerprints, at)
     }
+
+    @Query(
+        "SELECT fingerprint FROM group_books WHERE groupId = :id AND fingerprint IN (:fingerprints)"
+    )
+    protected abstract suspend fun membersAmong(
+        id: String,
+        fingerprints: List<String>,
+    ): List<String>
 
     @Query("DELETE FROM group_books WHERE groupId = :id AND fingerprint IN (:fingerprints)")
     protected abstract suspend fun removeMembers(id: String, fingerprints: List<String>)
+
+    @Upsert protected abstract suspend fun putRemovals(removals: List<RemovalEntity>)
 
     private companion object {
         /** Within the most values SQLite takes in one statement. */
@@ -134,6 +170,7 @@ class Groups(
     private val dao: GroupsDao,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     val all: Flow<List<GroupEntity>> = dao.groups()
 
@@ -144,49 +181,54 @@ class Groups(
     suspend fun make(name: String, parent: String?): String =
         withContext(io) {
             val id = newId()
-            dao.make(GroupEntity(id = id, name = nameOf(name), parent = parent))
+            dao.make(
+                GroupEntity(id = id, name = nameOf(name), parent = parent, changedAt = clock())
+            )
             id
         }
 
-    suspend fun rename(id: String, name: String) = withContext(io) { dao.rename(id, nameOf(name)) }
+    suspend fun rename(id: String, name: String) =
+        withContext(io) { dao.rename(id, nameOf(name), clock()) }
 
     /** Shows the group on Home, under Pinned groups, or stops showing it there. */
-    suspend fun pin(id: String, pinned: Boolean) = withContext(io) { dao.pin(id, pinned) }
+    suspend fun pin(id: String, pinned: Boolean) = withContext(io) { dao.pin(id, pinned, clock()) }
 
     /**
      * Moves the group [id] into the group [parent], or to the top, with the groups inside it; a
      * move into itself or a group inside it does nothing.
      */
-    suspend fun move(id: String, parent: String?) = withContext(io) { dao.move(id, parent) }
+    suspend fun move(id: String, parent: String?) =
+        withContext(io) { dao.move(id, parent, clock()) }
 
     /**
      * Deletes the group [id], and every group inside it if [withGroupsInside]; otherwise those
      * directly inside it move up into its place. No book is ever deleted with a group.
      */
     suspend fun delete(id: String, withGroupsInside: Boolean) =
-        withContext(io) { dao.delete(id, withGroupsInside) }
+        withContext(io) { dao.delete(id, withGroupsInside, clock()) }
 
     /** Puts the books with these [fingerprints] in the group [id], as well as any they're in. */
     suspend fun add(id: String, fingerprints: List<String>) =
-        withContext(io) { dao.add(id, fingerprints) }
+        withContext(io) { dao.add(id, fingerprints, clock()) }
 
     /** Takes the books with these [fingerprints] out of the group [id]. */
     suspend fun remove(id: String, fingerprints: List<String>) =
-        withContext(io) { dao.remove(id, fingerprints) }
+        withContext(io) { dao.remove(id, fingerprints, clock()) }
 
     /**
      * Puts the book [to], converted or cleaned up from the book [from], in every group [from] is
      * in, as well as any it's in. [from] stays in them too, as its place and marks are kept: a copy
      * of it can still be somewhere else.
      */
-    suspend fun carryOver(from: String, to: String) = withContext(io) { dao.carryOver(from, to) }
+    suspend fun carryOver(from: String, to: String) =
+        withContext(io) { dao.carryOver(from, to, clock()) }
 
     /**
      * Moves the books with these [fingerprints] out of the group [from] into the group [to]; with
      * no [from], they're only put in [to].
      */
     suspend fun moveBooks(fingerprints: List<String>, from: String?, to: String) =
-        withContext(io) { dao.moveBooks(fingerprints, from, to) }
+        withContext(io) { dao.moveBooks(fingerprints, from, to, clock()) }
 
     /** A group's [name] as typed, without the spaces around it; there has to be one. */
     private fun nameOf(name: String): String =

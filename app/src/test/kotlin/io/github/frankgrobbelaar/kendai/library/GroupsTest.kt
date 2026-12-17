@@ -35,7 +35,8 @@ class GroupsTest {
         database.close()
     }
 
-    private suspend fun all() = groups.all.first().sortedBy { it.id }
+    /** The groups, without when each changed, which sync's tests look at. */
+    private suspend fun all() = groups.all.first().map { it.copy(changedAt = 0) }.sortedBy { it.id }
 
     private suspend fun members() =
         groups.members.first().map { it.groupId to it.fingerprint }.toSet()

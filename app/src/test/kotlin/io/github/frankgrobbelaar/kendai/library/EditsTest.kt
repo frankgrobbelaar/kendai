@@ -222,7 +222,7 @@ class EditsTest {
             edits.carryOver(from = "study", to = "study-2")
             assertEquals(
                 EditEntity("study-2", language = "en", cover = name),
-                edits.of("study-2").first(),
+                edits.of("study-2").first()?.details,
             )
 
             edits.save(listOf(EditEntity("study", language = "en")))
@@ -244,7 +244,10 @@ class EditsTest {
             edits.carryOver(from = "study", to = "study-2") { it.copy(title = null) }
             edits.carryOver(from = "sign", to = "sign-2") { it.copy(title = null) }
 
-            assertEquals(EditEntity("study-2", language = "en"), edits.of("study-2").first())
+            assertEquals(
+                EditEntity("study-2", language = "en"),
+                edits.of("study-2").first()?.details,
+            )
             assertNull(edits.of("sign-2").first())
             assertEquals("The Sign", edits.of("sign").first()?.title)
         }

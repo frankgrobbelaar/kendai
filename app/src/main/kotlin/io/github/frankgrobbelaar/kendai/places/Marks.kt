@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.places
 
 import androidx.compose.runtime.Immutable
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -8,6 +9,9 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
+import io.github.frankgrobbelaar.kendai.library.RemovalEntity
+import io.github.frankgrobbelaar.kendai.library.Removed
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +36,10 @@ data class BookmarkEntity(
     val name: String,
     /** When it was made, in milliseconds since the epoch. */
     val madeAt: Long,
+    /** When it last changed: made, named or given its first words. Sync keeps the latest change. */
+    @ColumnInfo(defaultValue = "0") val changedAt: Long = madeAt,
+    /** The device that made that change, by its sync id; empty for this one. */
+    @ColumnInfo(defaultValue = "") val device: String = "",
 )
 
 /** The colours a highlight can be, as docs/design.md names them. */
@@ -83,6 +91,8 @@ data class HighlightEntity(
      */
     val changedAt: Long,
     val removed: Boolean,
+    /** The device that made that change, by its sync id; empty for this one. */
+    @ColumnInfo(defaultValue = "") val device: String = "",
 )
 
 @Dao
@@ -107,27 +117,46 @@ abstract class MarksDao {
     }
 
     @Query(
-        "UPDATE bookmarks SET excerpt = :excerpt " +
+        "UPDATE bookmarks SET excerpt = :excerpt, changedAt = :at, device = '' " +
             "WHERE fingerprint = :fingerprint AND locator = :locator AND excerpt = ''"
     )
-    abstract suspend fun describeBookmarks(fingerprint: String, locator: String, excerpt: String)
+    abstract suspend fun describeBookmarks(
+        fingerprint: String,
+        locator: String,
+        excerpt: String,
+        at: Long,
+    )
 
-    @Query("UPDATE bookmarks SET name = :name WHERE id = :id")
-    abstract suspend fun nameBookmark(id: String, name: String)
+    @Query("UPDATE bookmarks SET name = :name, changedAt = :at, device = '' WHERE id = :id")
+    abstract suspend fun nameBookmark(id: String, name: String, at: Long)
+
+    /** Takes the bookmarks with these [ids] away at [at], remembering they were, for sync. */
+    @Transaction
+    open suspend fun removeBookmarks(ids: List<String>, at: Long) {
+        val gone = bookmarksWithIds(ids)
+        deleteBookmarks(ids)
+        putRemovals(gone.map { RemovalEntity(Removed.Bookmark, it.id, it.fingerprint, at) })
+    }
+
+    @Query("SELECT * FROM bookmarks WHERE id IN (:ids)")
+    protected abstract suspend fun bookmarksWithIds(ids: List<String>): List<BookmarkEntity>
 
     @Query("DELETE FROM bookmarks WHERE id IN (:ids)")
-    abstract suspend fun removeBookmarks(ids: List<String>)
+    protected abstract suspend fun deleteBookmarks(ids: List<String>)
+
+    @Upsert protected abstract suspend fun putRemovals(removals: List<RemovalEntity>)
 
     /**
-     * Gives the book [to] copies of [from]'s bookmarks, each as [change] makes it or left out if
-     * that gives null, unless it has some of its own. Those that land on one place, as two on pages
-     * left out can, are one, a name kept if one has it.
+     * Gives the book [to] copies of [from]'s bookmarks, made [at] then, each as [change] makes it
+     * or left out if that gives null, unless it has some of its own. Those that land on one place,
+     * as two on pages left out can, are one, a name kept if one has it.
      */
     @Transaction
     open suspend fun copyBookmarks(
         from: String,
         to: String,
         newId: () -> String,
+        at: Long,
         change: (BookmarkEntity) -> BookmarkEntity?,
     ) {
         if (bookmarkList(to).isNotEmpty()) return
@@ -139,7 +168,9 @@ abstract class MarksDao {
                 .map { same ->
                     same.firstOrNull { it.name.isNotBlank() } ?: same.first()
                 }
-        addBookmarks(copies.map { it.copy(id = newId(), fingerprint = to) })
+        addBookmarks(
+            copies.map { it.copy(id = newId(), fingerprint = to, changedAt = at, device = "") }
+        )
     }
 
     @Query(
@@ -214,7 +245,7 @@ abstract class MarksDao {
 
     /** Gives a highlight a colour and a note, unless it's been taken away. */
     @Query(
-        "UPDATE highlights SET colour = :colour, note = :note, changedAt = :at " +
+        "UPDATE highlights SET colour = :colour, note = :note, changedAt = :at, device = '' " +
             "WHERE id = :id AND NOT removed"
     )
     abstract suspend fun changeHighlight(
@@ -226,25 +257,29 @@ abstract class MarksDao {
 
     /** Takes a highlight away at [at], forgetting its words and note. */
     @Query(
-        "UPDATE highlights SET removed = 1, changedAt = :at, note = '', locator = '$FORGOTTEN' " +
-            "WHERE id = :id AND NOT removed"
+        "UPDATE highlights SET removed = 1, changedAt = :at, device = '', note = '', " +
+            "locator = '$FORGOTTEN' WHERE id = :id AND NOT removed"
     )
     abstract suspend fun removeHighlight(id: String, at: Long)
 
     /**
-     * Gives the book [to] copies of [from]'s highlights, each as [change] makes it or left out if
-     * that gives null, unless it has had some of its own; those taken away stay behind.
+     * Gives the book [to] copies of [from]'s highlights, changed [at] then, each as [change] makes
+     * it or left out if that gives null, unless it has had some of its own; those taken away stay
+     * behind.
      */
     @Transaction
     open suspend fun copyHighlights(
         from: String,
         to: String,
         newId: () -> String,
+        at: Long,
         change: (HighlightEntity) -> HighlightEntity?,
     ) {
         if (highlightList(to).isNotEmpty()) return
         val kept = highlightList(from).filterNot { it.removed }.mapNotNull(change)
-        addHighlights(kept.map { it.copy(id = newId(), fingerprint = to) })
+        addHighlights(
+            kept.map { it.copy(id = newId(), fingerprint = to, changedAt = at, device = "") }
+        )
     }
 }
 
@@ -311,14 +346,15 @@ class Marks(
      */
     suspend fun describe(fingerprint: String, locator: Locator, excerpt: String) =
         withContext(io) {
-            dao.describeBookmarks(fingerprint, locator.toJSON().toString(), excerpt)
+            dao.describeBookmarks(fingerprint, locator.toJSON().toString(), excerpt, clock())
         }
 
     /** Names the bookmark, or takes its name away for a blank [name]. */
     suspend fun name(id: String, name: String) =
-        withContext(io) { dao.nameBookmark(id, name.trim()) }
+        withContext(io) { dao.nameBookmark(id, name.trim(), clock()) }
 
-    suspend fun remove(ids: List<String>) = withContext(io) { dao.removeBookmarks(ids) }
+    /** Takes the bookmarks away, remembering that they were, for sync. */
+    suspend fun remove(ids: List<String>) = withContext(io) { dao.removeBookmarks(ids, clock()) }
 
     /** The book's highlights in reading order, as they change. */
     fun highlights(fingerprint: String): Flow<List<Highlight>> =
@@ -393,10 +429,11 @@ class Marks(
      */
     suspend fun carryOver(from: String, to: String, move: PlaceMove? = null) =
         withContext(io) {
-            dao.copyBookmarks(from, to, newId) { bookmark ->
+            val now = clock()
+            dao.copyBookmarks(from, to, newId, now) { bookmark ->
                 if (move == null) bookmark else moved(bookmark, move)
             }
-            dao.copyHighlights(from, to, newId) { highlight ->
+            dao.copyHighlights(from, to, newId, now) { highlight ->
                 if (move == null) highlight else moved(highlight, move)
             }
         }

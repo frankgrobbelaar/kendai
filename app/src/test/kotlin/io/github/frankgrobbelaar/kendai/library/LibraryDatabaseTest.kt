@@ -307,6 +307,65 @@ class LibraryDatabaseTest {
         }
     }
 
+    @Test
+    fun `0_29_0's database keeps what it knew, each thing changed on this device`() = runTest {
+        databaseAt(version = 11).use { old ->
+            old.execSQL(
+                "INSERT INTO bookmarks (id, fingerprint, locator, progression, excerpt, name, " +
+                    "madeAt) VALUES ('call', 'moby', '$LOCATOR', 0.1, 'Call me Ishmael.', '', 5)"
+            )
+            old.execSQL(
+                "INSERT INTO highlights (id, fingerprint, locator, chapter, startsAt, endsAt, " +
+                    "progression, colour, note, madeAt, changedAt, removed) VALUES ('whale', " +
+                    "'moby', '$LOCATOR', 'c1.xhtml', 3, 9, 0.2, 'Sage', 'Big', 6, 7, 0)"
+            )
+            old.execSQL(
+                "INSERT INTO statuses (fingerprint, status, setAt, retiredFor) " +
+                    "VALUES ('moby', 'Finished', 8, NULL)"
+            )
+            old.execSQL("INSERT INTO favourites (fingerprint) VALUES ('moby')")
+            old.execSQL("INSERT INTO hidden_books (fingerprint) VALUES ('typee')")
+            old.execSQL(
+                "INSERT INTO groups (id, name, parent, pinned) VALUES ('sea', 'Sea', NULL, 1)"
+            )
+            old.execSQL("INSERT INTO group_books (groupId, fingerprint) VALUES ('sea', 'moby')")
+            old.execSQL("INSERT INTO edits (fingerprint, title) VALUES ('moby', 'Moby Dick')")
+        }
+
+        val database = Room.databaseBuilder(application, LibraryDatabase::class.java, NAME).build()
+        try {
+            val bookmark = database.marks().bookmarkList("moby").single()
+            // Made is all 0.29.0 knew of a bookmark's changes.
+            assertEquals(5L to "", bookmark.changedAt to bookmark.device)
+            val highlight = database.marks().highlightList("moby").single()
+            assertEquals(7L to "", highlight.changedAt to highlight.device)
+            assertEquals(
+                listOf(GroupEntity("sea", "Sea", parent = null, pinned = true)),
+                database.groups().groups().first(),
+            )
+            assertEquals(
+                listOf(GroupBookEntity("sea", "moby")),
+                database.groups().members().first(),
+            )
+            assertEquals(
+                EditEntity("moby", title = "Moby Dick"),
+                database.edits().editsOf(listOf("moby")).single(),
+            )
+            val books = database.syncedBooks()
+            assertEquals(
+                listOf(StatusEntity("moby", ReadingStatus.Finished, setAt = 8)),
+                books.statuses(listOf("moby")),
+            )
+            assertEquals(listOf(FavouriteEntity("moby")), books.favourites(listOf("moby")))
+            assertEquals(listOf(HiddenBookEntity("typee")), books.hidden(listOf("typee")))
+            assertEquals(emptyList<Any>(), books.removals(listOf("moby", "typee")))
+            assertEquals(emptyList<Any>(), books.devicePlaces(listOf("moby")))
+            assertEquals(emptyList<Any>(), database.syncFiles().all())
+        } finally {
+            database.close()
+        }
+    }
+
     /**
      * An empty database as the kendai with database [version] made it, from the schema Room wrote
      * for that version, which is what Room's own MigrationTestHelper reads.

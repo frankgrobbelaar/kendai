@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.library
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Insert
@@ -40,7 +41,7 @@ fun readingStatusOf(progression: Double?): ReadingStatus =
 data class StatusEntity(
     @PrimaryKey val fingerprint: String,
     val status: ReadingStatus,
-    /** When it was marked, in milliseconds since the epoch. */
+    /** When it was marked, in milliseconds since the epoch. Sync keeps the latest mark. */
     val setAt: Long,
     /**
      * The book saved from this one that carries its reading on, when that marked it finished
@@ -48,16 +49,31 @@ data class StatusEntity(
      * take.
      */
     val retiredFor: String? = null,
+    /** The device that marked it, by its sync id; empty for this one. */
+    @ColumnInfo(defaultValue = "") val device: String = "",
 )
 
-/** A book starred as a favourite, by its fingerprint. */
-@Entity(tableName = "favourites") data class FavouriteEntity(@PrimaryKey val fingerprint: String)
+/**
+ * A book starred as a favourite, by its fingerprint, when, and on which device, by its sync id,
+ * empty for this one.
+ */
+@Entity(tableName = "favourites")
+data class FavouriteEntity(
+    @PrimaryKey val fingerprint: String,
+    @ColumnInfo(defaultValue = "0") val changedAt: Long = 0,
+    @ColumnInfo(defaultValue = "") val device: String = "",
+)
 
 /**
- * A book hidden from the library, by its fingerprint, wherever its files are. They stay where they
- * are.
+ * A book hidden from the library, by its fingerprint, wherever its files are, when, and on which
+ * device, by its sync id, empty for this one. Its files stay where they are.
  */
-@Entity(tableName = "hidden_books") data class HiddenBookEntity(@PrimaryKey val fingerprint: String)
+@Entity(tableName = "hidden_books")
+data class HiddenBookEntity(
+    @PrimaryKey val fingerprint: String,
+    @ColumnInfo(defaultValue = "0") val changedAt: Long = 0,
+    @ColumnInfo(defaultValue = "") val device: String = "",
+)
 
 /**
  * A folder hidden from the library, by its location, as the library's folders and files are known:
@@ -85,20 +101,40 @@ abstract class BookStatesDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun favour(books: List<FavouriteEntity>)
 
-    /** Takes the books with these [fingerprints] out of the favourites. */
+    /**
+     * Takes the books with these [fingerprints] out of the favourites at [at], remembering those
+     * that were, for sync.
+     */
     @Transaction
-    open suspend fun unfavour(fingerprints: List<String>) {
-        fingerprints.chunked(BATCH).forEach { removeFavourites(it) }
+    open suspend fun unfavour(fingerprints: List<String>, at: Long) {
+        fingerprints.chunked(BATCH).forEach { some ->
+            val were = favouritesAmong(some)
+            removeFavourites(some)
+            putRemovals(were.map { RemovalEntity(Removed.Favourite, it, it, at) })
+        }
     }
+
+    @Query("SELECT fingerprint FROM favourites WHERE fingerprint IN (:fingerprints)")
+    protected abstract suspend fun favouritesAmong(fingerprints: List<String>): List<String>
 
     @Query("DELETE FROM favourites WHERE fingerprint IN (:fingerprints)")
     protected abstract suspend fun removeFavourites(fingerprints: List<String>)
 
+    @Upsert protected abstract suspend fun putRemovals(removals: List<RemovalEntity>)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun hide(books: List<HiddenBookEntity>)
 
+    /** Shows the book with [fingerprint] again at [at], remembering it was hidden, for sync. */
+    @Transaction
+    open suspend fun unhide(fingerprint: String, at: Long) {
+        if (show(fingerprint) > 0) {
+            putRemovals(listOf(RemovalEntity(Removed.Hidden, fingerprint, fingerprint, at)))
+        }
+    }
+
     @Query("DELETE FROM hidden_books WHERE fingerprint = :fingerprint")
-    abstract suspend fun unhide(fingerprint: String)
+    protected abstract suspend fun show(fingerprint: String): Int
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun hideFolder(folder: HiddenFolderEntity)
@@ -138,8 +174,11 @@ abstract class BookStatesDao {
     @Transaction
     open suspend fun carryOver(from: String, to: String, path: String, now: Long) {
         if (from == to) return
-        status(from)?.takeIf { it.retiredFor == null }?.let { keepOwn(it.copy(fingerprint = to)) }
-        if (isFavourite(from)) favour(listOf(FavouriteEntity(to)))
+        // Still when it was marked, as the library tells how recently a book was read by it.
+        status(from)
+            ?.takeIf { it.retiredFor == null }
+            ?.let { keepOwn(it.copy(fingerprint = to, device = "")) }
+        if (isFavourite(from)) favour(listOf(FavouriteEntity(to, now)))
         if (
             isShown(to, path) &&
                 statusOf(from) == ReadingStatus.Reading &&
@@ -222,15 +261,19 @@ class BookStates(
     /** Stars the books with these [fingerprints] as favourites, or takes their stars away. */
     suspend fun favour(fingerprints: List<String>, favourite: Boolean) =
         withContext(io) {
-            if (favourite) dao.favour(fingerprints.map(::FavouriteEntity))
-            else dao.unfavour(fingerprints)
+            val now = clock()
+            if (favourite) dao.favour(fingerprints.map { FavouriteEntity(it, now) })
+            else dao.unfavour(fingerprints, now)
         }
 
     /** Hides the books with these [fingerprints] from the library, wherever their files are. */
     suspend fun hide(fingerprints: List<String>) =
-        withContext(io) { dao.hide(fingerprints.map(::HiddenBookEntity)) }
+        withContext(io) {
+            val now = clock()
+            dao.hide(fingerprints.map { HiddenBookEntity(it, now) })
+        }
 
-    suspend fun unhide(fingerprint: String) = withContext(io) { dao.unhide(fingerprint) }
+    suspend fun unhide(fingerprint: String) = withContext(io) { dao.unhide(fingerprint, clock()) }
 
     /** Hides the folder at [path], with every book file in it at any depth, from the library. */
     suspend fun hideFolder(path: String) =

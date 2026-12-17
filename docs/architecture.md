@@ -757,9 +757,14 @@ second `FetchedBooks`), until the user frees its room.
   book gives to sort them by (`Authors.kt`), and each book's number in its series as it writes it,
   migrated to from 0.23.0's version 9 (see Reading details again, below). Version 11 brought the
   details the user edits in kendai (`Edits.kt`, see Edited details, below), migrated to from
-  0.26.0's version 10 by Room's automatic migration, which adds their table. Each version of the
-  schema is kept in `app/schemas`, so later ones can be migrated to; the migrations from 0.21.0's,
-  0.22.0's, 0.23.0's and 0.26.0's are tested on databases made as they were
+  0.26.0's version 10 by Room's automatic migration, which adds their table. Version 12 brought
+  what sync needs (see [Sync](#sync)): when each bookmark, highlight, status, favourite, hidden
+  book, group, book in a group and edit last changed and on which device, what's been taken away
+  (`Removals.kt`), where other devices left each book, and what the last sync made of each file,
+  migrated to from 0.29.0's version 11 by Room's automatic migration, which adds the columns and
+  tables, and says each bookmark changed when it was made. Each version of the schema is kept in
+  `app/schemas`, so later ones can be migrated to; the migrations from 0.21.0's, 0.22.0's,
+  0.23.0's, 0.26.0's and 0.29.0's are tested on databases made as they were
   (`LibraryDatabaseTest`).
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
   when the list is pulled down, skipping hidden folders and the storage's `Android` folder, and

@@ -26,6 +26,7 @@ import io.github.frankgrobbelaar.kendai.library.Edits
 import io.github.frankgrobbelaar.kendai.library.EditsDao
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.library.RemovalEntity
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -377,9 +378,11 @@ private class FullEditsDao : EditsDao() {
 
     override suspend fun names(name: String) = kept.values.any { it.cover == name }
 
-    override suspend fun copy(from: String, to: String) = Unit
+    override suspend fun copy(from: String, to: String, at: Long) = Unit
 
     override suspend fun put(edits: List<EditEntity>) = edits.forEach { kept[it.fingerprint] = it }
 
-    override suspend fun forget(fingerprints: List<String>) = fingerprints.forEach { kept -= it }
+    override suspend fun delete(fingerprints: List<String>) = fingerprints.forEach { kept -= it }
+
+    override suspend fun putRemovals(removals: List<RemovalEntity>) = Unit
 }

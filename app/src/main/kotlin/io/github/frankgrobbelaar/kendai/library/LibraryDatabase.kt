@@ -18,6 +18,7 @@ import androidx.room.Upsert
 import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.frankgrobbelaar.kendai.places.BookmarkEntity
+import io.github.frankgrobbelaar.kendai.places.DevicePlaceEntity
 import io.github.frankgrobbelaar.kendai.places.HighlightEntity
 import io.github.frankgrobbelaar.kendai.places.LayoutEntity
 import io.github.frankgrobbelaar.kendai.places.MarksDao
@@ -25,6 +26,10 @@ import io.github.frankgrobbelaar.kendai.places.PageLayoutEntity
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import io.github.frankgrobbelaar.kendai.places.PlacesDao
 import io.github.frankgrobbelaar.kendai.places.ReadingDataDao
+import io.github.frankgrobbelaar.kendai.sync.SyncFileEntity
+import io.github.frankgrobbelaar.kendai.sync.SyncFilesDao
+import io.github.frankgrobbelaar.kendai.sync.SyncedBooksDao
+import io.github.frankgrobbelaar.kendai.sync.SyncedGroupsDao
 import kotlinx.coroutines.flow.Flow
 
 /** A book, known by its fingerprint wherever its files are. Kept when its files go. */
@@ -391,8 +396,11 @@ abstract class LibraryDao : DetailsDao() {
             AuthorEntity::class,
             RereadEntity::class,
             EditEntity::class,
+            RemovalEntity::class,
+            DevicePlaceEntity::class,
+            SyncFileEntity::class,
         ],
-    version = 11,
+    version = 12,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
@@ -415,6 +423,9 @@ abstract class LibraryDao : DetailsDao() {
             AutoMigration(from = 9, to = 10, spec = LibraryDatabase.ReadDetailsAgain::class),
             // 11: the details the user edited in kendai.
             AutoMigration(from = 10, to = 11),
+            // 12: sync: when each thing changed and on which device, what's been taken away,
+            // where other devices left each book, and what sync last made of each file.
+            AutoMigration(from = 11, to = 12, spec = LibraryDatabase.StampBookmarks::class),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -432,6 +443,25 @@ abstract class LibraryDatabase : RoomDatabase() {
 
     /** What reading has left of each book, for the library's actions. */
     abstract fun readingData(): ReadingDataDao
+
+    /** What sync keeps of each book. */
+    abstract fun syncedBooks(): SyncedBooksDao
+
+    /** What sync keeps of the groups. */
+    abstract fun syncedGroups(): SyncedGroupsDao
+
+    /** What sync last made of each of its files. */
+    abstract fun syncFiles(): SyncFilesDao
+
+    /**
+     * A bookmark changes as it's made, named or given its first words. Until now, when it was made
+     * is all kendai knew, so it's when each last changed too.
+     */
+    class StampBookmarks : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            db.execSQL("UPDATE bookmarks SET changedAt = madeAt")
+        }
+    }
 
     /**
      * Kendai used to know Kindle books only by their files' names: they're forgotten, so the next

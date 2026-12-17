@@ -4,7 +4,10 @@ import androidx.compose.runtime.Immutable
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import io.github.frankgrobbelaar.kendai.books.OpenBooks
+import io.github.frankgrobbelaar.kendai.library.RemovalEntity
+import io.github.frankgrobbelaar.kendai.library.Removed
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -51,22 +54,30 @@ abstract class ReadingDataDao {
     abstract fun tallies(): Flow<List<ReadingTally>>
 
     /**
-     * Forgets the places of the books with these [fingerprints], the statuses they were marked by
-     * hand, and their bookmarks, and takes their highlights away at [now], with their words and
-     * notes, all at once.
+     * Forgets the places of the books with these [fingerprints], those other devices left them at
+     * too, the statuses they were marked by hand, and their bookmarks, and takes their highlights
+     * away at [now], with their words and notes, all at once. That it was done is remembered, so
+     * sync forgets all of it from before [now] on the other devices too.
      */
     @Transaction
     open suspend fun clear(fingerprints: List<String>, now: Long) {
         fingerprints.chunked(BATCH).forEach { some ->
             forgetPlaces(some)
+            forgetDevicePlaces(some)
             unmark(some)
             removeBookmarks(some)
             removeHighlights(some, now)
+            putRemovals(some.map { RemovalEntity(Removed.ReadingData, it, it, now) })
         }
     }
 
     @Query("DELETE FROM places WHERE fingerprint IN (:fingerprints)")
     protected abstract suspend fun forgetPlaces(fingerprints: List<String>)
+
+    @Query("DELETE FROM device_places WHERE fingerprint IN (:fingerprints)")
+    protected abstract suspend fun forgetDevicePlaces(fingerprints: List<String>)
+
+    @Upsert protected abstract suspend fun putRemovals(removals: List<RemovalEntity>)
 
     @Query("DELETE FROM statuses WHERE fingerprint IN (:fingerprints)")
     protected abstract suspend fun unmark(fingerprints: List<String>)
@@ -75,8 +86,8 @@ abstract class ReadingDataDao {
     protected abstract suspend fun removeBookmarks(fingerprints: List<String>)
 
     @Query(
-        "UPDATE highlights SET removed = 1, changedAt = :at, note = '', locator = '$FORGOTTEN' " +
-            "WHERE fingerprint IN (:fingerprints) AND NOT removed"
+        "UPDATE highlights SET removed = 1, changedAt = :at, device = '', note = '', " +
+            "locator = '$FORGOTTEN' WHERE fingerprint IN (:fingerprints) AND NOT removed"
     )
     protected abstract suspend fun removeHighlights(fingerprints: List<String>, at: Long)
 

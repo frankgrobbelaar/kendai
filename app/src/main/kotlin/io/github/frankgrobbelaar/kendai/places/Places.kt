@@ -7,6 +7,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import io.github.frankgrobbelaar.kendai.library.RemovalEntity
+import io.github.frankgrobbelaar.kendai.library.Removed
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,6 +25,20 @@ data class PlaceEntity(
     /** How far through the whole book, from 0 to 1. */
     val progression: Double,
     /** When it was saved, in milliseconds since the epoch. */
+    val savedAt: Long,
+)
+
+/**
+ * Where another of the user's devices left a book, as sync brought it: its [device], by its sync
+ * id, Readium's locator for the place, how far through the book that is, and when it was saved
+ * there.
+ */
+@Entity(tableName = "device_places", primaryKeys = ["fingerprint", "device"])
+data class DevicePlaceEntity(
+    val fingerprint: String,
+    val device: String,
+    val locator: String,
+    val progression: Double,
     val savedAt: Long,
 )
 
@@ -53,15 +69,28 @@ abstract class PlacesDao {
         val before = place(place.fingerprint)
         put(place)
         if (!opening && before != null && place.isOnAnotherPageThan(before)) {
-            unmark(place.fingerprint)
+            // Remembered as it goes, so sync takes the mark away on the other devices too.
+            if (unmark(place.fingerprint) > 0) {
+                putRemoval(
+                    RemovalEntity(
+                        Removed.Status,
+                        place.fingerprint,
+                        place.fingerprint,
+                        place.savedAt,
+                    )
+                )
+            }
         }
     }
 
     /** Puts [place] as it is, as one carried over to a saved book is: nothing's been read. */
     @Upsert abstract suspend fun put(place: PlaceEntity)
 
+    /** Forgets the status the book was marked by hand, saying whether it had one. */
     @Query("DELETE FROM statuses WHERE fingerprint = :fingerprint")
-    protected abstract suspend fun unmark(fingerprint: String)
+    protected abstract suspend fun unmark(fingerprint: String): Int
+
+    @Upsert protected abstract suspend fun putRemoval(removal: RemovalEntity)
 
     @Query("SELECT scroll FROM layouts WHERE fingerprint = :fingerprint")
     abstract suspend fun scroll(fingerprint: String): Boolean?
