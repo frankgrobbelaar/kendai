@@ -1,0 +1,201 @@
+package io.github.frankgrobbelaar.kendai.sync
+
+import android.util.Log
+import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** How sync is going. */
+data class SyncState(
+    /** The folder sync goes through, as a location, or null while sync is off. */
+    val folder: String? = null,
+    /** When sync last finished through it, in milliseconds since the epoch, if it has. */
+    val lastSynced: Long? = null,
+    val syncing: Boolean = false,
+    /** What went wrong the last time sync ran, if anything did. */
+    val problem: SyncProblem? = null,
+)
+
+/** What went wrong syncing, in terms the user can act on. */
+sealed interface SyncProblem {
+    /** The server didn't answer, or stopped answering part-way through. */
+    data object NoAnswer : SyncProblem
+
+    /** The folder isn't there any more, or its server isn't in kendai. */
+    data object FolderGone : SyncProblem
+
+    /** The server keeps kendai out of the folder. */
+    data object Locked : SyncProblem
+
+    /** The server lets kendai read the folder, but not write in it. */
+    data object ReadOnly : SyncProblem
+
+    data object Full : SyncProblem
+
+    /** The server didn't let kendai in as it's set up: the login, its key, or its share. */
+    data object SetUp : SyncProblem
+
+    /** Files a newer kendai wrote, which this one leaves alone. */
+    data class Newer(val files: Int) : SyncProblem
+
+    /** Files in the kendai folder that aren't sync files kendai can read, left alone. */
+    data class Unreadable(val files: Int) : SyncProblem
+
+    /** Something kendai didn't expect, as a bug would make. */
+    data object Unexpected : SyncProblem
+}
+
+/**
+ * Keeps this device in step with the user's others through the folder they picked on one of their
+ * servers: places, bookmarks, highlights and notes, groups, statuses, favourites, hidden books and
+ * edited details. It works quietly, in [scope], one sync at a time: one asked for while another
+ * runs follows it.
+ *
+ * Sync isn't a job. It's small, it's quick, and it's never asked for by name but on Sync now, so it
+ * doesn't wait behind a long Clean up or show a notification for every pull of the library.
+ */
+class Sync(
+    private val settings: SyncSettings,
+    private val database: LibraryDatabase,
+    private val files: FileSystem,
+    scope: CoroutineScope,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val asked = Channel<Unit>(Channel.CONFLATED)
+    private val waiting = mutableListOf<CompletableDeferred<Unit>>()
+    private val syncing = MutableStateFlow(false)
+    private val problem = MutableStateFlow<SyncProblem?>(null)
+
+    /** The sync running, to stop if sync is turned off or moves on. */
+    @Volatile private var running: Job? = null
+
+    /** How sync is going, as it changes. */
+    val state: Flow<SyncState> =
+        combine(settings.folder, settings.lastSynced, syncing, problem, ::SyncState)
+
+    init {
+        scope.launch {
+            while (true) {
+                asked.receive()
+                val answered =
+                    synchronized(waiting) {
+                        // Those asked for since are answered by this one too.
+                        asked.tryReceive()
+                        waiting.toList().also { waiting.clear() }
+                    }
+                launch { syncNow() }.also { running = it }.join()
+                answered.forEach { it.complete(Unit) }
+            }
+        }
+    }
+
+    /**
+     * Syncs soon, if sync is on: now, or once the sync running has finished. Completes when a sync
+     * that started after this call has finished, however it went.
+     */
+    fun syncSoon(): Deferred<Unit> {
+        val answer = CompletableDeferred<Unit>()
+        synchronized(waiting) { waiting += answer }
+        asked.trySend(Unit)
+        return answer
+    }
+
+    /** Syncs through [folder] from now on, starting with a sync. */
+    suspend fun syncThrough(folder: String) {
+        moveOn(folder)
+        syncSoon()
+    }
+
+    /** Stops syncing. What's on this device stays, and so does what's in the folder. */
+    suspend fun stop() = moveOn(null)
+
+    /** Stops the sync running, and syncs through [folder] from now on, if any. */
+    private suspend fun moveOn(folder: String?) {
+        // Not waited for, as a call to a server that's stopped answering can take a while to give
+        // up. What it still writes in its records is safe: they name what's in a file exactly.
+        running?.cancel()
+        settings.syncThrough(folder)
+        database.syncFiles().forget()
+        problem.value = null
+    }
+
+    private suspend fun syncNow() {
+        val folder = settings.folder.first() ?: return
+        syncing.value = true
+        try {
+            val me = settings.device()
+            val run = SyncRun(files, folder, LocalData(database, me), database.syncFiles(), me)
+            val report = withContext(io) { run.run() }
+            settings.synced(folder, clock())
+            problem.value = report.problem
+        } catch (e: FileSystemException) {
+            Log.w(TAG, "Couldn't sync", e)
+            problem.value = problemOf(e)
+        } catch (e: IOException) {
+            Log.w(TAG, "Couldn't sync", e)
+            problem.value = SyncProblem.NoAnswer
+        } catch (expected: CancellationException) {
+            // Sync was stopped, or kendai is closing: let it. Otherwise something within cut it
+            // short.
+            currentCoroutineContext().ensureActive()
+            Log.e(TAG, "Something cut a sync short", expected)
+            problem.value = SyncProblem.Unexpected
+        } catch (expected: Exception) {
+            Log.e(TAG, "Couldn't sync", expected)
+            problem.value = SyncProblem.Unexpected
+        } finally {
+            syncing.value = false
+        }
+    }
+
+    private companion object {
+        const val TAG = "Sync"
+    }
+}
+
+/** What a sync that found [SyncReport] says went wrong, if anything did. */
+private val SyncReport.problem: SyncProblem?
+    get() =
+        when {
+            newer > 0 -> SyncProblem.Newer(newer)
+            unreadable > 0 -> SyncProblem.Unreadable(unreadable)
+            else -> null
+        }
+
+/** What a sync that failed with [e] says went wrong. */
+private fun problemOf(e: FileSystemException): SyncProblem =
+    when (e) {
+        is FileSystemException.Unreachable,
+        is FileSystemException.Unreadable -> SyncProblem.NoAnswer
+        is FileSystemException.NotFound -> SyncProblem.FolderGone
+        is FileSystemException.AccessDenied -> SyncProblem.Locked
+        is FileSystemException.Unwritable ->
+            if (e.why == FileSystemException.Unwritable.Why.NoSpace) SyncProblem.Full
+            else SyncProblem.ReadOnly
+        is FileSystemException.AuthFailed,
+        is FileSystemException.BadKey,
+        is FileSystemException.SecurityKeyNeeded,
+        is FileSystemException.GuestRefused,
+        is FileSystemException.Incompatible,
+        is FileSystemException.ShareMissing,
+        is FileSystemException.HostKeyUnknown,
+        is FileSystemException.HostKeyChanged -> SyncProblem.SetUp
+    }

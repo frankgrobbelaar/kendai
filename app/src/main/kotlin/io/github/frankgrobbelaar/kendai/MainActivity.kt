@@ -40,7 +40,10 @@ class MainActivity : ComponentActivity() {
         }
         setContent { ChosenTheme { KendaiRoot() } }
         // Asked as it's first opened; one made again, as after turning the phone, was asked then.
-        if (savedInstanceState == null) showAsked(intent)
+        if (savedInstanceState == null) {
+            container.sync.syncSoon()
+            showAsked(intent)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

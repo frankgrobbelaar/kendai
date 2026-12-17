@@ -574,6 +574,8 @@ class LibraryViewModel(
     private val deviceName: String,
     /** What reading has left of each book, which Clear reading data forgets and Export writes. */
     private val readingData: ReadingData,
+    /** Syncs with the user's other devices soon, as a pull asks too. */
+    private val syncSoon: () -> Unit = {},
     compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     // No list until the servers are read, so Home doesn't offer to add one while they are.
@@ -1417,10 +1419,13 @@ class LibraryViewModel(
         }
     }
 
-    /** Looks for books again, as a pull on the list asks, saying how it went. */
+    /**
+     * Looks for books again, as a pull on the list asks, saying how it went, and syncs, quietly.
+     */
     fun refresh() {
         // A pull looks through the servers too, unlike a look when kendai opens.
         askShowing(roots.value.mapNotNull(::serverIdOf).toSet())
+        syncSoon()
     }
 
     /**
@@ -1510,6 +1515,7 @@ class LibraryViewModel(
                     offline = container.offline,
                     deviceName = application.getString(R.string.library_device),
                     readingData = container.readingData,
+                    syncSoon = { container.sync.syncSoon() },
                     saved = createSavedStateHandle(),
                 )
             }

@@ -1355,14 +1355,62 @@ original only once it's whole.
 
 ## Sync
 
-- **The folder:** a `kendai` folder inside the one the user picks, holding a JSON file per book,
-  named by its fingerprint, and one file for the groups.
-- **Items:** each place, bookmark, highlight, membership, status and edit has an id, when it
-  changed and on which device. Deleting leaves a marker, so it reaches the other devices.
-- **Merging:** item by item, the newest wins. A place from another device that's further on is
-  offered, never just applied.
-- **When:** as a book opens and closes, a while after a change, when kendai starts, and on pulling
-  down the library. Changes made offline wait for the server.
+Sync keeps the user's devices in step through a folder they pick on one of their servers
+(`sync/`).
+
+- **The folder:** kendai keeps its files in a `kendai` folder inside the one picked, made by the
+  first sync: one for each book there's something to sync of, and one for the groups, each named
+  `<key>.<hash>.json`, its key the book's fingerprint or `groups`, and its hash the first 16 hex
+  digits of the SHA-256 of what it holds. As a name says what its file holds, a listing alone shows
+  what's changed since the last sync, a file is never written over, and two devices that make the
+  same of a book write the same file. A file is written under a hidden name of its own first,
+  `.<name>.<device>.part`, and renamed once it's whole; finding its name taken by then, by the same
+  file from another device, it deletes its part. A part a sync cut short left is deleted by that
+  device's next sync.
+- **The files:** JSON, with a `version`, now 1, and each thing in them with when it changed
+  (`at`, in milliseconds by that device's clock) and on which device (`device`, its sync id, made
+  at random the first time it's needed and kept in DataStore, which isn't backed up, so no other
+  device has it). A book's file has where each device left it, its bookmarks and highlights, each
+  by its id, the status it was marked by hand, whether it's a favourite or hidden, its edited
+  details but the cover, and when its reading data was last cleared. The groups' file has each
+  group, by its id, with its name, the group it's in and whether it's pinned, and each book in a
+  group. What's been taken away stays, marked `removed`, so it's taken away everywhere. They hold
+  reading data, never anything of the servers or their logins. What's as it starts out isn't
+  written, and what this kendai doesn't know is ignored, so a later one can add to them; a change
+  this one would read wrong comes with a new version, whose files it leaves alone, saying so, as it
+  does a file it can't read or one over 64 MB. Neither stops the rest.
+- **Merging:** thing by thing, the newest change wins, wherever it was made: each device's place,
+  each bookmark, highlight, group and book in a group by its id, and a book's status, star, hiding
+  and edits each as one. A tie goes to the higher device id, then to the larger as written, so
+  every device makes the same of them (`Merging.kt`). Clearing a book's reading data takes away
+  each place, bookmark, highlight and status changed before it, on every device; deleting a group
+  takes away its books changed before. A group moved into one inside it, on two devices before
+  either synced, makes a loop: the group of it moved last goes to the top, as if moved just after.
+  Clocks a little apart only change which of two changes made moments apart wins.
+- **A sync** (`SyncRun`) lists the kendai folder, then takes the groups, and the books 200 at a
+  time. When a book's only file there is the one the last sync kept, and the book's data here is
+  as it was then, there's nothing to do (`sync_files` keeps, for each, that file and a hash of what
+  it held, which are only ever a shortcut, as names say what files hold). Otherwise it reads each
+  of the book's files there, merges them with what's here, keeps the result here in a transaction
+  that merges again with anything changed meanwhile (`LocalData.keep`), writes it as a new file
+  unless it's one of those read, and deletes the rest of those read. A file another device wrote
+  meanwhile wasn't read, so stays for the next sync: two devices syncing at once lose nothing.
+- **Kept here:** every change to a place, bookmark, highlight, status, favourite, hidden book,
+  group, book in a group or edit notes when, and that it was on this device (`device = ''`, sync's
+  own id going only in files). What's taken away is remembered in `removals`, but a highlight,
+  which stays in its table marked removed; Clear reading data is remembered there too. Other
+  devices' places are kept apart (`device_places`). An edited cover stays on its device: only the
+  words of an edit sync. Removals are kept for good, as they're small.
+- **When:** as kendai starts, on pulling down the library, on Sync now, and once a folder's chosen;
+  one sync at a time, one asked for meanwhile following it, once (`Sync.syncSoon`, as
+  `Library.lookSoon`). Changes made offline keep when they were made, so they wait for the next
+  sync. Choosing another folder, or Stop syncing, cancels the sync running; stopping leaves what's
+  on the device, and the folder's files, as they are.
+- **Not a job:** a sync is small and quick, and never something to wait on, so it runs quietly in
+  the app's scope rather than queueing behind a long Clean up, or showing a notification for every
+  pull of the library. Settings › Sync says how the last one went: when it finished, or what went
+  wrong, in words (`SyncProblem`): a server that didn't answer, a folder gone, locked or read-only,
+  a full server, a login turned away, or files a newer kendai wrote or that couldn't be read.
 
 ## Jobs
 

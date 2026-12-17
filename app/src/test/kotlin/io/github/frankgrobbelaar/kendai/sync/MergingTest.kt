@@ -1,0 +1,121 @@
+package io.github.frankgrobbelaar.kendai.sync
+
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** How what devices say of a book or the groups is taken together. */
+class MergingTest {
+    private fun book(
+        places: List<SyncedPlace> = emptyList(),
+        bookmarks: List<SyncedBookmark> = emptyList(),
+        status: SyncedStatus? = null,
+        cleared: SyncedFlag? = null,
+    ) = BookFile(SYNC_VERSION, BOOK, places, bookmarks, status = status, cleared = cleared)
+
+    @Test
+    fun `the newest of each thing wins, whatever order the files come in`() {
+        val phone = book(bookmarks = listOf(mark("a", 5, "phone"), mark("b", 1, "phone")))
+        val tablet = book(bookmarks = listOf(mark("a", 2, "tablet"), mark("c", 3, "tablet")))
+
+        val merged = mergedBook(BOOK, listOf(phone, tablet))
+
+        assertEquals(
+            listOf(mark("a", 5, "phone"), mark("b", 1, "phone"), mark("c", 3, "tablet")),
+            merged.bookmarks,
+        )
+        assertEquals(merged, mergedBook(BOOK, listOf(tablet, phone)))
+    }
+
+    @Test
+    fun `two changes at once go to the device whose id comes later, then to what they hold`() {
+        val phone = book(status = SyncedStatus(4, "phone", status = ReadingStatus.Finished))
+        val tablet = book(status = SyncedStatus(4, "tablet", status = ReadingStatus.New))
+        val again = book(status = SyncedStatus(4, "tablet", status = ReadingStatus.Reading))
+
+        assertEquals(tablet.status, mergedBook(BOOK, listOf(phone, tablet)).status)
+        assertEquals(
+            mergedBook(BOOK, listOf(tablet, again)),
+            mergedBook(BOOK, listOf(again, tablet)),
+        )
+    }
+
+    @Test
+    fun `a taking away is a change like any other, the newest winning`() {
+        val made = book(bookmarks = listOf(mark("a", 1, "phone")))
+        val gone = book(bookmarks = listOf(SyncedBookmark("a", 2, "tablet", removed = true)))
+        val again = book(bookmarks = listOf(mark("a", 3, "phone")))
+
+        assertEquals(gone.bookmarks, mergedBook(BOOK, listOf(made, gone)).bookmarks)
+        assertEquals(again.bookmarks, mergedBook(BOOK, listOf(made, gone, again)).bookmarks)
+    }
+
+    @Test
+    fun `clearing a book's reading data takes away what changed before it, not after`() {
+        val phone = book(cleared = SyncedFlag(5, "phone"))
+        val tablet =
+            book(
+                places = listOf(SyncedPlace("tablet", 4, "{}", 0.5)),
+                bookmarks = listOf(mark("old", 4, "tablet"), mark("new", 6, "tablet")),
+                status = SyncedStatus(4, "tablet", status = ReadingStatus.Finished),
+            )
+
+        val merged = mergedBook(BOOK, listOf(phone, tablet))
+
+        assertEquals(emptyList<SyncedPlace>(), merged.places)
+        assertEquals(listOf(mark("new", 6, "tablet")), merged.bookmarks)
+        assertNull(merged.status)
+        assertEquals(SyncedFlag(5, "phone"), merged.cleared)
+    }
+
+    @Test
+    fun `a group deleted takes the books put in it before, not after`() {
+        val phone =
+            GroupsFile(
+                SYNC_VERSION,
+                groups = listOf(SyncedGroup("sea", 5, "phone", removed = true)),
+            )
+        val tablet =
+            GroupsFile(
+                SYNC_VERSION,
+                groups = listOf(SyncedGroup("sea", 1, "tablet", name = "Sea")),
+                members =
+                    listOf(
+                        SyncedMember("sea", "moby", 2, "tablet"),
+                        SyncedMember("sea", "typee", 6, "tablet"),
+                    ),
+            )
+
+        val merged = mergedGroups(listOf(phone, tablet))
+
+        assertEquals(phone.groups, merged.groups)
+        assertEquals(listOf(SyncedMember("sea", "typee", 6, "tablet")), merged.members)
+    }
+
+    @Test
+    fun `groups in a loop lose it, the one moved last going to the top`() {
+        val groups =
+            listOf(
+                SyncedGroup("a", 3, "phone", name = "A", parent = "c"),
+                SyncedGroup("b", 7, "tablet", name = "B", parent = "a"),
+                SyncedGroup("c", 5, "phone", name = "C", parent = "b"),
+                SyncedGroup("d", 9, "phone", name = "D", parent = "d"),
+                SyncedGroup("e", 1, "phone", name = "E", parent = "gone"),
+            )
+
+        val fixed = withoutLoops(groups)
+
+        assertEquals(listOf("c", null, "b", null, "gone"), fixed.map { it.parent })
+        // A moment after it was moved, so that wins over the move wherever the two meet.
+        assertEquals(listOf(3L, 8, 5, 10, 1), fixed.map { it.at })
+        assertEquals(fixed, withoutLoops(fixed))
+    }
+
+    private fun mark(id: String, at: Long, device: String) =
+        SyncedBookmark(id, at, device, locator = "{}", excerpt = id)
+
+    private companion object {
+        const val BOOK = "0000000000000000000000000000000a"
+    }
+}

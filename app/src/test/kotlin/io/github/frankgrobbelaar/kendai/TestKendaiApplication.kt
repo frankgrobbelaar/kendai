@@ -31,6 +31,8 @@ import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
+import io.github.frankgrobbelaar.kendai.sync.Sync
+import io.github.frankgrobbelaar.kendai.sync.SyncSettings
 import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
 import java.io.IOException
@@ -121,6 +123,7 @@ class TestKendaiApplication : KendaiApplication() {
             // No server is ever reached in tests: every one works, and has no other shares.
             serverCheck = ServerCheck { _, _ -> },
             serverShares = ServerShares { _, _ -> emptyList() },
+            sync = Sync(SyncSettings(MemoryStore()), database, locations, scope),
         )
     }
 

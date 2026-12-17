@@ -76,6 +76,9 @@ class LibraryViewModelTest {
     private lateinit var offline: FetchedBooks
     private var granted = true
 
+    /** How many times the screen asked for a sync. */
+    private var syncs = 0
+
     private val servers =
         Servers(ServerStore(MemoryStore()), StoredSecrets(MemoryStore(), ReversingCipher()))
     private val nasFiles = FakeServer()
@@ -164,6 +167,7 @@ class LibraryViewModelTest {
                         OpenBooks(),
                         io = StandardTestDispatcher(testScheduler),
                     ),
+                syncSoon = { syncs++ },
                 // On the test's scheduler, so none of its queries outlives the test's database.
                 compute = StandardTestDispatcher(testScheduler),
             )
@@ -290,6 +294,15 @@ class LibraryViewModelTest {
             // Back to the tab's top, where Back leaves the folder view.
             assertNull(screen.state.first { it.shelf?.folder == "server:nas" }.folder)
         }
+
+    @Test
+    fun `a pull syncs too`() = runTest {
+        val screen = libraryScreen()
+
+        screen.refresh()
+
+        assertEquals(1, syncs)
+    }
 
     @Test
     fun `a pull that can't finish says so, naming the server, until Try again finishes`() =

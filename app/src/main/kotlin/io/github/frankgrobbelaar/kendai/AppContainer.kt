@@ -60,6 +60,8 @@ import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
+import io.github.frankgrobbelaar.kendai.sync.Sync
+import io.github.frankgrobbelaar.kendai.sync.SyncSettings
 import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -137,6 +139,8 @@ class AppContainer(
     val serverCheck: ServerCheck,
     /** The shares an SMB server has, for when the one asked for isn't there. */
     val serverShares: ServerShares,
+    /** Keeping this device in step with the user's others, through a folder on a server. */
+    val sync: Sync,
 ) {
     val front = Front()
 
@@ -207,6 +211,7 @@ fun deviceContainer(application: Application): AppContainer {
         servers = servers,
         serverCheck = LiveServerCheck(::fileSystemFor),
         serverShares = LiveServerShares(::fileSystemFor),
+        sync = Sync(SyncSettings(store("sync")), database, locations, scope),
     )
 }
 
