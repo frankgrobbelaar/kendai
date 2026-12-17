@@ -21,11 +21,14 @@ Manage books: share, open with, show in folder, clear reading data, and export h
   and where you left off", and that it can't be undone. Then it forgets where the books were left,
   the status they were marked by hand, their bookmarks and their highlights with their notes, so
   they're new again everywhere: out of Continue reading, without progress on their covers, and new
-  to the search's status filter. Their groups, favourite stars and edited details stay.
+  to the search's status filter. Their groups, favourite stars and edited details stay. A
+  highlight cleared, or taken away in the reader, keeps nothing of its words or note, only that it
+  went, for sync to take it away elsewhere.
 - Export highlights and notes writes the books' highlights as a text file: a part for each book,
-  its title and author, then each highlight in reading order with its page, or how far through the
-  book it is, its words and its note. Save puts the file where you choose; Share sends it to an
-  app. Books without highlights are left out, and the question names them.
+  its title and author, then each highlight in reading order, those on one page of a PDF or comic
+  in the page's order, with its page, or how far through the book it is, its words and its note.
+  Save puts the file where you choose; Share sends it to an app. Books without highlights are left
+  out, and the question names them.
 
 ## 0.28.0 - 2026-12-17
 

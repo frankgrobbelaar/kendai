@@ -43,7 +43,7 @@ abstract class ReadingDataDao {
     @Query(
         "SELECT fingerprint, SUM(highlights) AS highlights, SUM(notes) AS notes, " +
             "SUM(bookmarks) AS bookmarks, MAX(placed) AS placed FROM (" +
-            "SELECT fingerprint, COUNT(*) AS highlights, SUM(note != '') AS notes, " +
+            "SELECT fingerprint, COUNT(*) AS highlights, SUM(trim(note) != '') AS notes, " +
             "0 AS bookmarks, 0 AS placed FROM highlights WHERE NOT removed GROUP BY fingerprint " +
             "UNION ALL SELECT fingerprint, 0, 0, COUNT(*), 0 FROM bookmarks GROUP BY fingerprint " +
             "UNION ALL SELECT fingerprint, 0, 0, 0, 1 FROM places) GROUP BY fingerprint"
@@ -52,7 +52,8 @@ abstract class ReadingDataDao {
 
     /**
      * Forgets the places of the books with these [fingerprints], the statuses they were marked by
-     * hand, and their bookmarks, and takes their highlights away at [now], all at once.
+     * hand, and their bookmarks, and takes their highlights away at [now], with their words and
+     * notes, all at once.
      */
     @Transaction
     open suspend fun clear(fingerprints: List<String>, now: Long) {
@@ -74,19 +75,22 @@ abstract class ReadingDataDao {
     protected abstract suspend fun removeBookmarks(fingerprints: List<String>)
 
     @Query(
-        "UPDATE highlights SET removed = 1, changedAt = :at " +
+        "UPDATE highlights SET removed = 1, changedAt = :at, note = '', locator = '$FORGOTTEN' " +
             "WHERE fingerprint IN (:fingerprints) AND NOT removed"
     )
     protected abstract suspend fun removeHighlights(fingerprints: List<String>, at: Long)
 
-    /** The highlights of the books with these [fingerprints], each book's in reading order. */
+    /**
+     * The highlights of the books with these [fingerprints], each book's in reading order: on a
+     * page of a PDF or a comic, whose highlights all start as far through the book, the page's.
+     */
     @Transaction
     open suspend fun highlights(fingerprints: List<String>): List<HighlightEntity> =
         fingerprints.chunked(BATCH).flatMap { highlightsOf(it) }
 
     @Query(
         "SELECT * FROM highlights WHERE fingerprint IN (:fingerprints) AND NOT removed " +
-            "ORDER BY progression, madeAt"
+            "ORDER BY progression, startsAt, madeAt"
     )
     protected abstract suspend fun highlightsOf(fingerprints: List<String>): List<HighlightEntity>
 
@@ -114,9 +118,9 @@ class ReadingData(
     /**
      * Forgets where the books with these [fingerprints] were left, so they're new again, with the
      * statuses they were marked by hand, their bookmarks and their highlights, with the notes on
-     * them. The highlights stay as taken away, as the reader's do, for sync to take away elsewhere.
-     * A book still open in a reader is waited for, so the place it keeps as it closes doesn't come
-     * back after.
+     * them. The highlights stay as taken away, as the reader's do, for sync to take away elsewhere,
+     * but without their words or notes. A book still open in a reader is waited for, so the place
+     * it keeps as it closes doesn't come back after.
      */
     suspend fun clear(fingerprints: List<String>) {
         openBooks.open.first { open -> fingerprints.none(open::containsKey) }

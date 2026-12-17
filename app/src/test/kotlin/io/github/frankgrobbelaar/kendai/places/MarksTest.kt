@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -320,7 +321,7 @@ class MarksTest {
     @Test
     fun `a highlight taken away is remembered, with when, for sync, and stays away`() = runTest {
         val ishmael = words(1, "Ishmael", 0.01)
-        marks.highlight("fingerprint", ishmael, HighlightColour.Seal)
+        marks.highlight("fingerprint", ishmael, HighlightColour.Seal, "The narrator")
         now = 2_000L
         marks.removeHighlight("mark-1")
         now = 3_000L
@@ -332,6 +333,9 @@ class MarksTest {
         assertEquals(true, kept.removed)
         assertEquals(1_000L to 2_000L, kept.madeAt to kept.changedAt)
         assertEquals(HighlightColour.Seal, kept.colour)
+        // Without its words or note, which sync doesn't need.
+        assertEquals("" to FORGOTTEN, kept.note to kept.locator)
+        assertFalse(listOf("Call me", "Ishmael", "narrator").any { it in kept.toString() })
         // The same words highlighted again are a new highlight.
         marks.highlight("fingerprint", ishmael, HighlightColour.Sage)
         assertEquals(

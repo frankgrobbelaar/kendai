@@ -1003,21 +1003,24 @@ second `FetchedBooks`), until the user frees its room.
 - **Reading data** (`ReadingData.kt`) is what reading leaves of a book, by its fingerprint: its
   place, the status it was marked by hand, its bookmarks, and its highlights with their notes.
   While books are chosen, the library watches how much each book has, in one query over the
-  highlights not taken away, the bookmarks and the places (`ReadingDataDao.tallies`), so the
-  actions sheet offers Export highlights and notes while one of them has highlights, and Clear
-  reading data while one has any of it, each book counted once however many of its files are
-  chosen (`ChosenReading`). Clear reading data asks once, with those counts, then waits for a
-  reader still saving a book's last place (`OpenBooks`), and in one transaction, 500 books at a
-  time, deletes their places, statuses marked by hand and bookmarks, and marks their highlights
-  taken away, as the reader does, for sync. All that says a book's been read comes from its place
+  highlights not taken away, the bookmarks and the places (`ReadingDataDao.tallies`), a note
+  counting only if it's more than spaces, so the actions sheet offers Export highlights and notes
+  while one of them has highlights, and Clear reading data while one has any of it, each book
+  counted once however many of its files are chosen (`ChosenReading`). Clear reading data asks
+  once, with those counts, then waits for a reader still saving a book's last place (`OpenBooks`),
+  and in one transaction, 500 books at a time, deletes their places, statuses marked by hand and
+  bookmarks, and marks their highlights taken away, as the reader does, for sync, keeping nothing
+  of their words or notes: each note is blanked, and each locator, which holds the words and the
+  text either side, emptied (`FORGOTTEN`). All that says a book's been read comes from its place
   and its mark, so it's new everywhere at once: out of Continue reading, without progress on its
   cover, and new to the search's status filter. Groups, favourites, hidden books, edits and layouts
   stay. Export (`ExportDialog`) reads the highlights as they're kept, each book's in reading order,
-  the books in the view's order, and writes them as plain text, a part for each book, as the
-  reader's Export writes one (`exportText`): where each is, by its page in a PDF or a comic, or how
-  far through the book, as the library doesn't open books to name their chapters, then its words
-  and note. Save writes it through Android's file picker, as the reader's does (`saveText`), and
-  Share sends it as the reader's does (`shareText`).
+  those on one page of a PDF or a comic, which all start as far through the book, by where on the
+  page they start, and the books in the view's order, and writes them as plain text, a part for
+  each book, as the reader's Export writes one (`exportText`): where each is, by its page in a PDF
+  or a comic, or how far through the book, as the library doesn't open books to name their
+  chapters, then its words and note. Save writes it through Android's file picker, as the reader's
+  does (`saveText`), and Share sends it as the reader's does (`shareText`).
 - **Handing books to other apps** (`OtherApps.kt`): Share and Open with hand over a file of each
   book (`handedOf`): the first on the device, else one on a server, whose copy kept offline or
   fetched before is taken if there's one, or else it's fetched, a book at a time, by
@@ -1836,7 +1839,8 @@ have no highlights, no menu for them and no Highlights tab in their Sections she
   id of its own, Readium's locator, its chapter and where its words start and end in it, in
   letters, if that's known; how far through the book it starts (to list them in reading order),
   its colour and note, and when it was made and last changed. One taken away stays, marked
-  removed, so sync can take it away on the reader's other devices too, the newest change winning.
+  removed, so sync can take it away on the reader's other devices too, the newest change winning;
+  but its note is blanked and its locator emptied (`FORGOTTEN`), so nothing of its words is kept.
   Words highlighted again, or within a highlight in the same chapter, take the new colour, and the
   new note unless it's blank, rather than making a second highlight; of highlights one within
   another, it's the one fitting the words closest. Words that only overlap a highlight are a

@@ -93,6 +93,23 @@ class ReadingDataTest {
         marks.highlight(KOKORO, words("Sensei", 2, 0.1), HighlightColour.Seal)
         marks.removeHighlight("mark-4")
         places().keep(KOKORO, words("", 2, 0.1))
+        // A note of nothing but spaces, as one synced from elsewhere might be, isn't a note.
+        val blank =
+            HighlightEntity(
+                id = "blank",
+                fingerprint = MANUAL,
+                locator = words("Router settings", 1, 0.5).toJSON().toString(),
+                chapter = "OEBPS/ch1.xhtml",
+                startsAt = null,
+                endsAt = null,
+                progression = 0.5,
+                colour = HighlightColour.Seal,
+                note = "  ",
+                madeAt = now,
+                changedAt = now,
+                removed = false,
+            )
+        database.marks().addHighlights(listOf(blank))
 
         val tallies = readingData().tallies.first()
 
@@ -101,7 +118,8 @@ class ReadingDataTest {
             tallies[MOBY],
         )
         assertEquals(ReadingTally(KOKORO, 0, 0, 0, placed = true), tallies[KOKORO])
-        assertEquals(setOf(MOBY, KOKORO), tallies.keys)
+        assertEquals(ReadingTally(MANUAL, 1, notes = 0, 0, placed = false), tallies[MANUAL])
+        assertEquals(setOf(MOBY, KOKORO, MANUAL), tallies.keys)
     }
 
     @Test
@@ -120,10 +138,13 @@ class ReadingDataTest {
             assertEquals(emptyList<Bookmark>(), marks().bookmarks(MOBY).first())
             assertEquals(emptyList<Highlight>(), marks().highlights(MOBY).first())
             assertEquals(setOf(KOKORO), readingData().tallies.first().keys)
-            // Its highlights stay as taken away, for sync to take away elsewhere.
+            // Its highlights stay as taken away, for sync to take away elsewhere, but without their
+            // words or notes.
             val taken = database.marks().highlightList(MOBY)
             assertEquals(2, taken.size)
             assertTrue(taken.all { it.removed && it.changedAt == 2_000L })
+            assertEquals(List(2) { "" to FORGOTTEN }, taken.map { it.note to it.locator })
+            assertTrue(taken.none { "Ishmael" in it.toString() || "Famous" in it.toString() })
             // New again, as its status marked by hand goes too, but still a favourite.
             assertEquals(0, rowsOf("statuses", MOBY))
             assertEquals(1, rowsOf("favourites", MOBY))
@@ -154,11 +175,13 @@ class ReadingDataTest {
             val marks = marks()
             // Made last, but earliest in the book.
             marks.highlight(MOBY, words("Loomings", 1, 0.0), HighlightColour.Slate)
-            val onPage5 =
-                PagePlace(page = 4)
-                    .toLocator(pages = 10, MediaType.PDF)
-                    .copy(text = Locator.Text(highlight = "Router settings"))
-            marks.highlight(MANUAL, onPage5, HighlightColour.Seal, "Reset first")
+            // On one page, the one made first further down it.
+            val page5 = PagePlace(page = 4).toLocator(pages = 10, MediaType.PDF)
+            val save = page5.copy(text = Locator.Text(highlight = "Save"))
+            marks.highlight(MANUAL, save, HighlightColour.Sage, letters = 40..43)
+            now = 1_500L
+            val settings = page5.copy(text = Locator.Text(highlight = "Router settings"))
+            marks.highlight(MANUAL, settings, HighlightColour.Seal, "Reset first", letters = 0..14)
             places().keep(KOKORO, words("", 2, 0.1))
 
             val exported = readingData().highlights(listOf(MOBY, MANUAL, KOKORO))
@@ -172,7 +195,10 @@ class ReadingDataTest {
                 exported[MOBY],
             )
             assertEquals(
-                listOf(ExportedHighlight("Router settings", "Reset first", page = 5, 0.5)),
+                listOf(
+                    ExportedHighlight("Router settings", "Reset first", page = 5, 0.5),
+                    ExportedHighlight("Save", note = "", page = 5, 0.5),
+                ),
                 exported[MANUAL],
             )
             // Nothing for a book without highlights.

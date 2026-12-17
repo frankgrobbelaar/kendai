@@ -474,7 +474,8 @@ Manage books comes in slices, each released on its own:
     open books, which their chapters' names need. It writes plain text, as the reader's does.
   - Clear reading data is offered while the books have highlights, bookmarks or a place; a book
     only marked by hand is made new with Mark new. It forgets the status marked by hand too, so the
-    books are new everywhere. Its highlights stay as taken away, as the reader's do, for sync.
+    books are new everywhere. Its highlights stay as taken away, as the reader's do, for sync,
+    without their words or notes.
   - Show in folder isn't offered in the folder view, but in its search, as the book's folder is the
     one open. For a book with several files it shows the one chosen, the first; Details links each.
   - Several books shared go as one share, typed by what they have in common, as "application/*".

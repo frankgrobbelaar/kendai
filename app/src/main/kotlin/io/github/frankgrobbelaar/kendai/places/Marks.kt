@@ -44,14 +44,18 @@ enum class HighlightColour {
 
 /**
  * Words in a book the reader highlighted, with a note if they wrote one. One taken away stays,
- * marked [removed], so that sync can take it away on the reader's other devices too.
+ * marked [removed], so that sync can take it away on the reader's other devices too; but without
+ * its words or note, which sync doesn't need, only which highlight it was and when it went.
  */
 @Entity(tableName = "highlights", indices = [Index("fingerprint")])
 data class HighlightEntity(
     /** Its own, so it stays the same on every device it's synced to. */
     @PrimaryKey val id: String,
     val fingerprint: String,
-    /** Readium's locator, as JSON: the chapter, and the words with the text either side. */
+    /**
+     * Readium's locator, as JSON: the chapter, and the words with the text either side; an empty
+     * object, [FORGOTTEN], once it's taken away.
+     */
     val locator: String,
     /**
      * The chapter the words are in, as the locator has it, without a fragment; or the page of a
@@ -220,7 +224,11 @@ abstract class MarksDao {
         at: Long,
     )
 
-    @Query("UPDATE highlights SET removed = 1, changedAt = :at WHERE id = :id AND NOT removed")
+    /** Takes a highlight away at [at], forgetting its words and note. */
+    @Query(
+        "UPDATE highlights SET removed = 1, changedAt = :at, note = '', locator = '$FORGOTTEN' " +
+            "WHERE id = :id AND NOT removed"
+    )
     abstract suspend fun removeHighlight(id: String, at: Long)
 
     /**
@@ -239,6 +247,12 @@ abstract class MarksDao {
         addHighlights(kept.map { it.copy(id = newId(), fingerprint = to) })
     }
 }
+
+/**
+ * What a highlight taken away keeps of its locator, which holds its words and the text either side:
+ * nothing, as an empty JSON object.
+ */
+internal const val FORGOTTEN = "{}"
 
 /** A bookmark, as the reader sees it: where it is, the first words there, and its name. */
 @Immutable
@@ -369,7 +383,7 @@ class Marks(
     suspend fun changeHighlight(id: String, colour: HighlightColour, note: String) =
         withContext(io) { dao.changeHighlight(id, colour, note.trim(), clock()) }
 
-    /** Takes the highlight away, remembering that it was, for sync. */
+    /** Takes the highlight away, remembering that it was, for sync, but not its words or note. */
     suspend fun removeHighlight(id: String) = withContext(io) { dao.removeHighlight(id, clock()) }
 
     /**
