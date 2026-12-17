@@ -14,11 +14,14 @@ import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -50,8 +53,9 @@ class FetchedBooksTest {
         cap: Long = 1L shl 30,
         allocate: (FileDescriptor, Long) -> Unit = { _, _ -> },
         files: FileSystem = locations,
+        io: CoroutineDispatcher = Dispatchers.IO,
         onBusy: () -> Unit = {},
-    ) = FetchedBooks(folder, files, allocate, cap = cap, clock = { now }, onBusy = onBusy)
+    ) = FetchedBooks(folder, files, allocate, cap = cap, clock = { now }, io = io, onBusy = onBusy)
 
     /** A file on the server of [size] made-up bytes, at [path]: its bytes. */
     private fun put(path: String, size: Int): ByteArray =
@@ -544,16 +548,19 @@ class FetchedBooksTest {
     fun `a copy removed while it's open goes once it's closed, and isn't opened meanwhile`() =
         runTest {
             put("/Books/Kokoro.epub", MB)
-            val fetched = fetched()
+            val fetched = fetched(io = StandardTestDispatcher(testScheduler))
             val kokoro = fetched.fetch("server:nas/Books/Kokoro.epub")
 
             fetched.remove(kokoro.fingerprint)
 
-            // The reader that has it open reads on, though it isn't kept.
+            // What has it open, as a share, reads on, though it isn't kept.
             assertTrue(kokoro.file.isFile)
             assertEquals(emptySet<String>(), fetched.fingerprints.value)
             assertNull(fetched.kept(kokoro.fingerprint))
             kokoro.close()
+            // Not deleted on the thread it's closed on, which may be the main one, but soon after.
+            assertTrue(kokoro.file.isFile)
+            testScheduler.runCurrent()
             assertFalse(File(folder, kokoro.fingerprint).exists())
         }
 

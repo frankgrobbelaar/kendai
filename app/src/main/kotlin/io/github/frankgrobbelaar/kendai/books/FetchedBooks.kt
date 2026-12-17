@@ -19,14 +19,17 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -65,10 +68,13 @@ class FetchedBooks(
     private val open = mutableMapOf<File, Int>()
 
     /**
-     * The fingerprints of the copies removed while they were open, as in the reader, which may read
-     * them again: each is deleted once it's closed. Held as [open] is.
+     * The fingerprints of the copies removed while they were open, as for a moment as they're
+     * shared or their download ends: each is deleted once it's closed. Held as [open] is.
      */
     private val removing = mutableSetOf<String>()
+
+    /** Where a copy removed while it was open is deleted, off the thread it's closed on. */
+    private val background = CoroutineScope(SupervisorJob() + io)
 
     private val keptNow = MutableStateFlow(emptySet<String>())
 
@@ -248,7 +254,8 @@ class FetchedBooks(
 
     /**
      * Deletes the copy kept of the book with [fingerprint], if there is one, freeing its room: at
-     * once, or, while it's open, as in the reader, which may read it again, once it's closed.
+     * once, or, while it's open, as for a moment as it's shared or its download ends, once it's
+     * closed.
      */
     suspend fun remove(fingerprint: String) {
         require(fingerprint.isNotEmpty() && fingerprint.all { it.isLetterOrDigit() }) {
@@ -292,18 +299,33 @@ class FetchedBooks(
         return FetchedCopy(copy, fingerprint) { closed(copy) }
     }
 
-    /** Closes [copy], deleting its book's copies once none is open, if they're being removed. */
+    /**
+     * Closes [copy], deleting its book's copies once none is open, if they're being removed: in the
+     * background, as a copy may be closed on the main thread.
+     */
     private fun closed(copy: File) {
+        val kept =
+            synchronized(open) {
+                val left = open[copy]?.minus(1) ?: return
+                if (left > 0) open[copy] = left else open -= copy
+                copy.parentFile?.takeIf(::dueToGo)
+            }
+        if (kept != null) background.launch { deleteIfDue(kept) }
+    }
+
+    /** Deletes [kept], a book's copies, if they're still due to go, not kept again meanwhile. */
+    private fun deleteIfDue(kept: File) {
         synchronized(open) {
-            val left = open[copy]?.minus(1) ?: return
-            if (left > 0) open[copy] = left else open -= copy
-            val kept = copy.parentFile
-            if (kept != null && kept.name in removing && open.keys.none { it.parentFile == kept }) {
+            if (dueToGo(kept)) {
                 removing -= kept.name
                 kept.deleteRecursively()
             }
         }
     }
+
+    /** Whether [kept], a book's copies, is being removed and none of them is open. Under [open]. */
+    private fun dueToGo(kept: File): Boolean =
+        kept.name in removing && open.keys.none { it.parentFile == kept }
 
     /**
      * Drops the least recently opened copies, never one that's open or was handed to another app in
