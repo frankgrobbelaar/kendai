@@ -77,16 +77,25 @@ abstract class PlacesDao : StampsDao() {
     abstract suspend fun placeAnywhere(fingerprint: String): PlaceEntity?
 
     /**
-     * Keeps [place] as where its reader left the book, after the place it replaces and after the
-     * book's reading data was cleared ([stampAfter]). On another page than the place kept before
-     * it, the reader has moved on, so a status marked by hand gives way to reading's. The place a
-     * reader keeps first after the book opens ([opening]) never counts, as the book, laid out anew,
-     * can open on another page than it was left on; nor does the first place a book ever has.
+     * Keeps [place] as where its reader left the book, after the place it replaces, after the
+     * newest place another device left it at, and after the book's reading data was cleared
+     * ([stampAfter]). A device with no place of its own opens the book at the latest of the others'
+     * ([PLACES]), so this one, read on from theirs, has to come after them whatever the clocks say.
+     * On another page than the place kept before it, the reader has moved on, so a status marked by
+     * hand gives way to reading's. The place a reader keeps first after the book opens ([opening])
+     * never counts, as the book, laid out anew, can open on another page than it was left on; nor
+     * does the first place a book ever has.
      */
     @Transaction
     open suspend fun keep(place: PlaceEntity, opening: Boolean = false) {
         val before = place(place.fingerprint)
-        val savedAt = stampAfter(place.savedAt, before?.savedAt, clearedAt(place.fingerprint))
+        val savedAt =
+            stampAfter(
+                place.savedAt,
+                before?.savedAt,
+                newestElsewhere(place.fingerprint),
+                clearedAt(place.fingerprint),
+            )
         upsert(place.copy(savedAt = savedAt))
         if (!opening && before != null && place.isOnAnotherPageThan(before)) {
             val marked = markedAt(place.fingerprint) ?: return
@@ -113,6 +122,12 @@ abstract class PlacesDao : StampsDao() {
     }
 
     @Upsert protected abstract suspend fun upsert(place: PlaceEntity)
+
+    /**
+     * When the newest of the places other devices left the book at was kept, as sync brought it.
+     */
+    @Query("SELECT MAX(savedAt) FROM device_places WHERE fingerprint = :fingerprint")
+    protected abstract suspend fun newestElsewhere(fingerprint: String): Long?
 
     @Query("SELECT setAt FROM statuses WHERE fingerprint = :fingerprint")
     protected abstract suspend fun markedAt(fingerprint: String): Long?

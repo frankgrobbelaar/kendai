@@ -112,6 +112,53 @@ class SyncClocksTest {
     }
 
     @Test
+    fun `a place read on from another device's comes after it, though the clock is a year behind`() =
+        runTest {
+            val tablet = device("tablet")
+            val reader = device("reader")
+            val phone = device("phone")
+            tablet.now = 400 * DAY
+            phone.now = 400 * DAY
+            reader.now = 35 * DAY
+            tablet.places.keep(MOBY, at(0.3))
+            tablet.syncs()
+
+            // The e-reader reads on from where the tablet left the book.
+            reader.syncs()
+            reader.places.keep(MOBY, at(0.6))
+            reader.syncs()
+            phone.syncs()
+
+            assertEquals(0.6, phone.database.places().placeAnywhere(MOBY)?.progression)
+
+            reader.places.keep(MOBY, at(0.7))
+            reader.syncs()
+            phone.syncs()
+
+            assertEquals(0.7, phone.database.places().placeAnywhere(MOBY)?.progression)
+        }
+
+    @Test
+    fun `a place read on from one a clock far ahead kept comes after it`() = runTest {
+        val laptop = device("laptop")
+        val tablet = device("tablet")
+        val phone = device("phone")
+        laptop.now = 3 * DAY
+        laptop.places.keep(MOBY, at(0.3))
+        laptop.now = 2_000L
+        laptop.places.keep(MOBY, at(0.4))
+        laptop.syncs()
+
+        // Put right, the laptop's clock still left its places days ahead: the tablet reads on.
+        tablet.syncs()
+        tablet.places.keep(MOBY, at(0.5))
+        tablet.syncs()
+        phone.syncs()
+
+        assertEquals(0.5, phone.database.places().placeAnywhere(MOBY)?.progression)
+    }
+
+    @Test
     fun `a file dated past 2100, as one made to win forever is, is left alone, and said`() =
         runTest {
             val phone = device("phone")

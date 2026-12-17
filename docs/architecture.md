@@ -1406,10 +1406,12 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   ahead of this device's clock only has Settings › Sync say a clock is wrong (`SyncProblem.Ahead`).
   What that leaves: a change made on a device before it has synced one to the same thing from a
   device whose clock was far ahead loses to it, until real time passes the time that clock gave
-  it. A file with a change dated past 2100 (`LATEST_STAMP`), which no clock anywhere near right
-  makes, but a file made to win forever would, is left alone and said, so there's always a moment
-  after a stamp. Where this device left a book is its own: what a file says of it never counts.
-  Clocks a little apart only change which of two changes made moments apart wins.
+  it; and Continue reading, which orders books by when their places and marks are stamped, keeps
+  one a clock far ahead stamped first till then, as nothing says when it was really read. A file
+  with a change dated past 2100 (`LATEST_STAMP`), which no clock anywhere near right makes, but a
+  file made to win forever would, is left alone and said, so there's always a moment after a
+  stamp. Where this device left a book is its own: what a file says of it never counts. Clocks a
+  little apart only change which of two changes made moments apart wins.
 - **A sync** (`SyncRun`) lists the kendai folder, then takes the groups, and the books 200 at a
   time. When a book's only file there is the one the last sync kept, and the book's data here is
   as it was then, there's nothing to do (`sync_files` keeps, for each, that file and a hash of what
@@ -1424,9 +1426,11 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   which stays in its table marked removed; Clear reading data is remembered there too, and counts
   and clears every device's places, bookmarks and highlights of a book. Other devices' places are
   kept apart (`device_places`): while a book has no place here, it opens at the latest of theirs,
-  and the library shows how far that is (`PLACES`); once it's read here, its own counts alone. An
-  edited cover stays on its device: only the words of an edit sync, and changing the cover alone
-  keeps when they last changed. Removals are kept for good, as they're small.
+  and the library shows how far that is (`PLACES`); once it's read here, its own counts alone. A
+  place kept here is stamped after the newest of theirs too, as it's read on from theirs, so a
+  device that has no place of its own opens the book where it was read last, whatever the clocks
+  say. An edited cover stays on its device: only the words of an edit sync, and changing the cover
+  alone keeps when they last changed. Removals are kept for good, as they're small.
 - **When:** as kendai starts, on pulling down the library, on Sync now, and once a folder's chosen;
   one sync at a time, one asked for meanwhile following it, once (`Sync.syncSoon`, as
   `Library.lookSoon`). Changes made offline keep when they were made, so they wait for the next
