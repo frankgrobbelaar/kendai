@@ -51,8 +51,6 @@ class SearchScreenTest {
                     onAllowAccess = {},
                     onChooseFolders = {},
                     onOpenBook = { calls += "read ${it.title}" },
-                    onSort = {},
-                    onLayout = {},
                     onToggle = { calls += "choose ${it.title}" },
                     onSelectAll = { calls += "select all" },
                     onClearSelection = {},

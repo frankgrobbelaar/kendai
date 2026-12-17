@@ -65,8 +65,6 @@ class LibraryScreenTest {
                     onAllowAccess = {},
                     onChooseFolders = {},
                     onOpenBook = {},
-                    onSort = {},
-                    onLayout = {},
                     onToggle = {},
                     onSelectAll = {},
                     onClearSelection = {},

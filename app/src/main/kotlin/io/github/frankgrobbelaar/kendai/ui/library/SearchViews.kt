@@ -3,11 +3,11 @@ package io.github.frankgrobbelaar.kendai.ui.library
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -57,6 +55,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -68,7 +67,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
+import io.github.frankgrobbelaar.kendai.ui.kit.BookTile
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
@@ -183,15 +184,17 @@ private fun ClearButton(onClick: () -> Unit) {
 }
 
 /**
- * What the search found, as on the design's search board: how many books match, sorted by title,
- * over their rows, each tapped as [taps] says; or, before anything's typed and when nothing
- * matches, an empty state. TalkBack says each as it changes, politely, after what's typed.
+ * What the search found, as on the design's search board: how many books match, and how they're
+ * sorted, which opens their Sort and view ([onSortAndView]), over their rows or covers, each tapped
+ * as [taps] says; or, before anything's typed and when nothing matches, an empty state. TalkBack
+ * says each as it changes, politely, after what's typed.
  */
 @Composable
 internal fun SearchResults(
     state: LibraryUiState,
     search: SearchShelf,
     taps: BookTaps,
+    onSortAndView: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val words = search.words
@@ -216,37 +219,77 @@ internal fun SearchResults(
             }
             .padding(bottom = with(density) { covered.toDp() })
     ) {
-        // One node says them all, so TalkBack hears each change, as it doesn't hear a node come.
-        Box(
-            Modifier.fillMaxWidth()
-                .then(if (showing.fills) Modifier.weight(1f) else Modifier)
-                .clearAndSetSemantics {
+        Row(
+            Modifier.fillMaxWidth().then(if (showing.fills) Modifier.weight(1f) else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // One node says them all, so TalkBack hears each change, as it doesn't hear a node
+            // come.
+            Box(
+                Modifier.weight(1f).clearAndSetSemantics {
                     contentDescription = said
                     liveRegion = LiveRegionMode.Polite
                 }
-        ) {
-            when (showing) {
-                Showing.Start ->
-                    EmptyState(
-                        icon = KendaiIcons.Search,
-                        title = stringResource(R.string.library_search_start_title),
-                        body = stringResource(R.string.library_search_start_body),
-                    )
-                Showing.None ->
-                    EmptyState(
-                        icon = KendaiIcons.Search,
-                        title = stringResource(R.string.library_search_none_title, words.orEmpty()),
-                        body = stringResource(R.string.library_search_none_body),
-                    )
-                Showing.Books -> MatchLine(search)
-                Showing.Finding -> Unit
+            ) {
+                when (showing) {
+                    Showing.Start ->
+                        EmptyState(
+                            icon = KendaiIcons.Search,
+                            title = stringResource(R.string.library_search_start_title),
+                            body = stringResource(R.string.library_search_start_body),
+                        )
+                    Showing.None ->
+                        EmptyState(
+                            icon = KendaiIcons.Search,
+                            title =
+                                stringResource(R.string.library_search_none_title, words.orEmpty()),
+                            body = stringResource(R.string.library_search_none_body),
+                        )
+                    Showing.Books -> MatchLine(search)
+                    Showing.Finding -> Unit
+                }
             }
+            if (showing == Showing.Books) SortLink(state.sortAndView.sort, onSortAndView)
         }
         if (showing == Showing.Books) FoundBooks(state, search, taps, Modifier.weight(1f))
     }
 }
 
-/** The books [search] found, a row each, tapped as [taps] says, chosen as [state] says. */
+/** How the books found are sorted, "Sorted by title ▾", which opens their Sort and view. */
+@Composable
+private fun SortLink(sort: SortBy, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier =
+            modifier
+                .padding(end = 12.dp)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.sort_and_view),
+                    onClick = onClick,
+                )
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = sortedBy(sort),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        Icon(
+            KendaiIcons.Dropdown,
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
+/**
+ * The books [search] found, as the search's sort and view lays them out, tapped as [taps] says,
+ * chosen as [state] says.
+ */
 @Composable
 private fun FoundBooks(
     state: LibraryUiState,
@@ -255,17 +298,16 @@ private fun FoundBooks(
     modifier: Modifier = Modifier,
 ) {
     val select = stringResource(R.string.select)
+    val tapsOn = { book: BookItem -> Modifier.taps(taps, book, state.selectionOf(book), select) }
     // Other words start at the top.
-    val list = rememberSaveable(search.words, saver = LazyListState.Saver) { LazyListState() }
-    LazyColumn(
-        modifier = modifier,
-        state = list,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
-    ) {
-        items(search.books, key = { "book/${it.path}" }) { book ->
-            val selected = state.selectionOf(book)
-            BookRow(book, Modifier.taps(taps, book, selected, select), selected)
-        }
+    val grid = rememberSaveable(search.words, saver = LazyGridState.Saver) { LazyGridState() }
+    BookGrid(modifier, state = grid) {
+        bookItems(
+            books = search.books,
+            layout = state.sortAndView.layout,
+            cover = { BookTile(it, tapsOn(it), state.selectionOf(it)) },
+            row = { BookRow(it, tapsOn(it), state.selectionOf(it)) },
+        )
     }
 }
 
@@ -300,17 +342,14 @@ private fun saidOf(showing: Showing, search: SearchShelf): String =
         Showing.Finding -> ""
     }
 
-/** "5 books match", the count in bold, and "Sorted by title", as the search board says them. */
+/** "5 books match", the count in bold, as the search board says it. */
 @Composable
 private fun MatchLine(search: SearchShelf, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val count = bookCountLabel(search.count)
     val line = matchesOf(search)
     val at = line.indexOf(count)
-    Row(
-        modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
+    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 6.dp)) {
         Text(
             text =
                 buildAnnotatedString {
@@ -326,11 +365,6 @@ private fun MatchLine(search: SearchShelf, modifier: Modifier = Modifier) {
                         append(line.drop(at + count.length))
                     }
                 },
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(R.string.library_search_sorted),
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )

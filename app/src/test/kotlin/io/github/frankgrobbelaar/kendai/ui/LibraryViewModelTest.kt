@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.ui
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
+import io.github.frankgrobbelaar.kendai.BookList
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
@@ -433,11 +434,11 @@ class LibraryViewModelTest {
     fun `the folder view keeps its own sort and view`() = runTest {
         val screen = libraryScreen()
 
-        screen.setSort(SortBy.Author)
-        screen.setLayout(Layout.Covers)
+        screen.sorting.sort(BookList.Folders, SortBy.Author)
+        screen.sorting.layout(BookList.Folders, Layout.Covers)
 
-        val state = screen.state.first { it.folders.layout == Layout.Covers }
-        assertEquals(SortBy.Author, state.folders.sort)
+        val state = screen.state.first { it.lists[BookList.Folders]?.layout == Layout.Covers }
+        assertEquals(SortBy.Author, state.lists[BookList.Folders]?.sort)
     }
 
     @Test

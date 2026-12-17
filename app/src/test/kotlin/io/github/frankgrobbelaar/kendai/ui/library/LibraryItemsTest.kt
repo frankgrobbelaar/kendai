@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
+import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookEntity
@@ -55,7 +56,10 @@ class LibraryItemsTest {
         )
 
     private fun shelf(folder: String?, sort: SortBy = SortBy.Title) =
-        shelfOf(library, listOf(books, download), Place.Device, folder, sort) { File(it) }
+        shelfOf(library, listOf(books, download), Place.Device, folder, SortAndView(sort), item)
+
+    /** A book's file as the folder view lists it, with its cover's file named after it. */
+    private val item = { shelved: ShelvedBook -> itemOf(shelved, ::File, where = null) }
 
     private val nas =
         Server(id = "nas", name = "NAS", kind = Server.Kind.Smb, host = "nas", port = 445)
@@ -133,11 +137,11 @@ class LibraryItemsTest {
                 )
         val roots = listOf(books, download, "server:nas/Comics", "server:nas/Novels")
 
-        val device = shelfOf(everywhere, roots, Place.Device, null, SortBy.Title) { File(it) }
+        val device = shelfOf(everywhere, roots, Place.Device, null, SortAndView(), item)
         assertEquals(listOf("Books", "Download"), device.folders.map { it.name })
         assertEquals(BookCount(7), device.count)
 
-        val server = shelfOf(everywhere, roots, onNas, null, SortBy.Title) { File(it) }
+        val server = shelfOf(everywhere, roots, onNas, null, SortAndView(), item)
         assertEquals(
             listOf(
                 FolderItem("server:nas/Comics", "Comics", BookCount(1, BookKind.Comic)),
@@ -148,8 +152,7 @@ class LibraryItemsTest {
         assertEquals(BookCount(2), server.count)
         assertEquals(
             listOf(Crumb("Comics", "server:nas/Comics")),
-            shelfOf(everywhere, roots, onNas, "server:nas/Comics", SortBy.Title) { File(it) }
-                .crumbs,
+            shelfOf(everywhere, roots, onNas, "server:nas/Comics", SortAndView(), item).crumbs,
         )
     }
 
@@ -172,7 +175,7 @@ class LibraryItemsTest {
         assertEquals(twoComics, libraryFoldersOn(comics, roots, onNas).single().count)
         assertEquals(
             twoComics,
-            shelfOf(comics, roots, onNas, null, SortBy.Title) { File(it) }.count,
+            shelfOf(comics, roots, onNas, null, SortAndView(), item).count,
         )
     }
 
@@ -185,7 +188,7 @@ class LibraryItemsTest {
             )
         val roots = listOf(books, "server:nas")
 
-        val top = shelfOf(onServer, roots, onNas, null, SortBy.Title) { File(it) }
+        val top = shelfOf(onServer, roots, onNas, null, SortAndView(), item)
         assertEquals("server:nas", top.folder)
         assertEquals(listOf("Comics"), top.folders.map { it.name })
         assertEquals(listOf("A Study in Scarlet"), top.books.map { it.title })
@@ -193,7 +196,7 @@ class LibraryItemsTest {
         assertEquals(emptyList<Crumb>(), top.crumbs)
         assertEquals(
             listOf(Crumb("Comics", "server:nas/Comics")),
-            shelfOf(onServer, roots, onNas, "server:nas/Comics", SortBy.Title) { File(it) }.crumbs,
+            shelfOf(onServer, roots, onNas, "server:nas/Comics", SortAndView(), item).crumbs,
         )
 
         assertEquals(

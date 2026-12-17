@@ -53,7 +53,8 @@ data class CategoryItem(
 
 /**
  * What a view by author, series or kind shows: at its top, a row for each; or the one [open], with
- * its [books], a series' in reading order and the others' by title.
+ * its [books], a series' in reading order and the others' by title, until the view's Sort and view
+ * arranges them.
  */
 @Immutable
 data class CategoryShelf(

@@ -1,8 +1,11 @@
 package io.github.frankgrobbelaar.kendai
 
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KendaiSettingsTest {
@@ -28,13 +31,62 @@ class KendaiSettingsTest {
     }
 
     @Test
-    fun `the folder view keeps its sort and its layout apart`() = runTest {
+    fun `each list starts out in its own order, home's pages as covers`() = runTest {
+        val lists = KendaiSettings(MemoryStore()).choices.first().lists
+
+        assertEquals(SortAndView(), lists[BookList.Folders])
+        assertEquals(SortAndView(SortBy.SeriesOrder), lists[BookList.Series])
+        assertEquals(SortAndView(SortBy.LastRead, Layout.Covers), lists[BookList.ContinueReading])
+        assertEquals(SortAndView(SortBy.Added, Layout.Covers), lists[BookList.RecentlyAdded])
+        assertEquals(BookList.entries.toSet(), lists.keys)
+    }
+
+    @Test
+    fun `each list keeps its sort, its layout and its finished books apart`() = runTest {
         val settings = KendaiSettings(MemoryStore())
 
-        settings.setFoldersSort(SortBy.Author)
-        settings.setFoldersLayout(Layout.Covers)
+        settings.setSort(BookList.Groups, SortBy.Progress)
+        settings.setLayout(BookList.Groups, Layout.Covers)
+        settings.setShowFinished(BookList.Groups, false)
+        settings.setSort(BookList.Authors, SortBy.LastRead)
 
-        assertEquals(SortAndView(SortBy.Author, Layout.Covers), settings.choices.first().folders)
+        val lists = settings.choices.first().lists
+        assertEquals(
+            SortAndView(SortBy.Progress, Layout.Covers, finished = false),
+            lists[BookList.Groups],
+        )
+        assertEquals(SortAndView(SortBy.LastRead), lists[BookList.Authors])
+        assertEquals(SortAndView(), lists[BookList.Kinds])
+    }
+
+    @Test
+    fun `a list keeps only what its sheet offers`() = runTest {
+        val settings = KendaiSettings(MemoryStore())
+
+        // A series' own order is a series' page's alone.
+        settings.setSort(BookList.Folders, SortBy.SeriesOrder)
+        // Continue reading has no finished books, and the search's status filter hides them.
+        settings.setShowFinished(BookList.ContinueReading, false)
+        settings.setShowFinished(BookList.Search, false)
+
+        val lists = settings.choices.first().lists
+        assertEquals(SortBy.Title, lists.getValue(BookList.Folders).sort)
+        assertTrue(lists.getValue(BookList.ContinueReading).finished)
+        assertTrue(lists.getValue(BookList.Search).finished)
+    }
+
+    @Test
+    fun `the folder view's sort and layout are read where they always were`() = runTest {
+        val store = MemoryStore()
+        store.edit {
+            it[stringPreferencesKey("folders_sort")] = "Author"
+            it[stringPreferencesKey("folders_layout")] = "Covers"
+        }
+
+        assertEquals(
+            SortAndView(SortBy.Author, Layout.Covers),
+            KendaiSettings(store).choices.first().lists[BookList.Folders],
+        )
     }
 
     @Test

@@ -4,15 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -29,6 +26,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.ui.kit.BookCard
 import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
@@ -185,25 +183,23 @@ internal fun PinnedRow(
 internal const val PINNED_PER_ROW = 2
 
 /**
- * One of Home's lists on a page of its own, after See all: every book in it, as cards, each tapped
- * as [tapsOn] says, and chosen or not as [selectionOf] says.
+ * One of Home's lists on a page of its own, after See all: every book in it, as [choice] arranges
+ * them, as cards or rows, each tapped as [tapsOn] says, and chosen or not as [selectionOf] says;
+ * or, when they're all finished and hidden, a way to show them ([onShowFinishedBooks]).
  */
 @Composable
 internal fun SeeAllPage(
     list: HomeList,
     books: List<BookItem>,
+    choice: SortAndView,
     tapsOn: (BookItem) -> Modifier,
     selectionOf: (BookItem) -> Boolean?,
+    onShowFinishedBooks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 96.dp),
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        if (books.isEmpty()) {
+    BookGrid(modifier) {
+        if (books.isEmpty() && !choice.finished) allFinished(onShowFinishedBooks)
+        if (books.isEmpty() && choice.finished) {
             item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
                 when (list) {
                     HomeList.ContinueReading ->
@@ -223,18 +219,23 @@ internal fun SeeAllPage(
                 }
             }
         }
-        items(books, key = { it.path }) { book ->
-            BookCard(
-                book = book,
-                label =
-                    when (list) {
-                        HomeList.ContinueReading -> readingLabel(book)
-                        HomeList.RecentlyAdded -> addedLabel(book)
-                    },
-                modifier = tapsOn(book),
-                selected = selectionOf(book),
-            )
-        }
+        bookItems(
+            books = books,
+            layout = choice.layout,
+            cover = { book ->
+                BookCard(
+                    book = book,
+                    label =
+                        when (list) {
+                            HomeList.ContinueReading -> readingLabel(book)
+                            HomeList.RecentlyAdded -> addedLabel(book)
+                        },
+                    modifier = tapsOn(book),
+                    selected = selectionOf(book),
+                )
+            },
+            row = { book -> BookRow(book, tapsOn(book), selectionOf(book)) },
+        )
     }
 }
 

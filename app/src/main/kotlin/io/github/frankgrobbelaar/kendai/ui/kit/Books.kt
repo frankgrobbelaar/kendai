@@ -170,12 +170,17 @@ fun BookRow(
 }
 
 /**
- * A book in a grid of covers: the cover, then its title. While books are being chosen, as on the
+ * A book in a grid of covers: the cover, then its [title]. While books are being chosen, as on the
  * design's Selecting board, its cover shows whether it's [selected], with a seal outline when it
  * is; null when they aren't.
  */
 @Composable
-fun BookTile(book: BookItem, modifier: Modifier = Modifier, selected: Boolean? = null) {
+fun BookTile(
+    book: BookItem,
+    modifier: Modifier = Modifier,
+    selected: Boolean? = null,
+    title: String = book.title,
+) {
     val seal = MaterialTheme.colorScheme.primary
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
@@ -190,7 +195,7 @@ fun BookTile(book: BookItem, modifier: Modifier = Modifier, selected: Boolean? =
             }
         }
         Text(
-            text = book.title,
+            text = title,
             style = MaterialTheme.typography.labelMedium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

@@ -70,7 +70,6 @@
         <item quantity="one">%s matches</item>
         <item quantity="other">%s match</item>
     </plurals>
-    <string name="library_search_sorted">Sorted by title</string>
     <string name="library_search_start_title">Search your library</string>
     <string name="library_search_start_body">Type part of a title, an author or a series. Accents and capitals don\'t matter.</string>
     <string name="library_search_none_title">No books match “%s”</string>
@@ -153,12 +152,24 @@
     </plurals>
     <string name="sort_and_view">Sort and view</string>
     <string name="sort_by">Sort by</string>
+    <string name="sort_series">Series order</string>
+    <string name="sort_last_read">Last read</string>
     <string name="sort_title">Title</string>
     <string name="sort_author">Author</string>
     <string name="sort_added">Date added</string>
+    <string name="sort_progress">Progress</string>
+    <string name="sorted_series">In series order</string>
+    <string name="sorted_last_read">Sorted by last read</string>
+    <string name="sorted_title">Sorted by title</string>
+    <string name="sorted_author">Sorted by author</string>
+    <string name="sorted_added">Sorted by date added</string>
+    <string name="sorted_progress">Sorted by progress</string>
     <string name="view_label">View</string>
     <string name="view_covers">Covers</string>
     <string name="view_list">List</string>
+    <string name="show_finished">Show finished books</string>
+    <string name="finished_hidden_title">Every book here is finished</string>
+    <string name="finished_hidden_body">Finished books are hidden here, as chosen in Sort and view.</string>
 
     <string name="reader_contents">Contents</string>
     <string name="reader_appearance">Appearance</string>

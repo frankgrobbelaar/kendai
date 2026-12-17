@@ -5,6 +5,21 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Organise: filters, sorting, and covers or a list.
+
+- Every list of books has a Sort and view of its own: a folder, a group, an author's, a series' or
+  a kind's page, See all's pages and the search's. It sorts by title, author, last read, date added
+  or progress, shows covers or a list, and shows the finished books or hides them. Each list keeps
+  its own, even after kendai closes.
+- A series' page starts in reading order, which only it offers. Continue reading's and Recently
+  added's See all pages start as covers, by last read and by date added. The rest start by title,
+  as a list. Home's own rows stay as they are.
+- It opens from the bar's More in the folder view, on See all's pages and on an author's, series'
+  or kind's page; from a group's menu, on its page; and from "Sorted by title" in the search, which
+  now says the order chosen.
+- Covers show three to a line on a phone, each with its title. With finished books hidden, Select
+  all leaves them out, and a list of only finished books says so, with a button to show them.
+
 ## 0.25.0 - 2026-12-15
 
 Organise: search.

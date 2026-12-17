@@ -27,21 +27,64 @@ enum class EinkMode {
     Off,
 }
 
-/** How a library view lays out its books: rows, or a grid of covers. */
+/** How a list of books lays them out: rows, or a grid of covers. */
 enum class Layout {
     List,
     Covers,
 }
 
-/** What a library view orders its books by. */
+/** What a list of books is ordered by. */
 enum class SortBy {
+    /** Each book's place in its series, as a series' page has them. */
+    SeriesOrder,
+    /** The book read or marked last first, then those never opened. */
+    LastRead,
     Title,
+    /** The books with no author last. */
     Author,
+    /** The book found most recently first. */
     Added,
+    /** The book furthest through first, a book finished counting whole. */
+    Progress,
 }
 
-/** A library view's order and layout, as its Sort and view sheet sets them. */
-data class SortAndView(val sort: SortBy = SortBy.Title, val layout: Layout = Layout.List)
+/**
+ * A list's order and layout, and whether it shows the books [finished], as its Sort and view sheet
+ * sets them.
+ */
+data class SortAndView(
+    val sort: SortBy = SortBy.Title,
+    val layout: Layout = Layout.List,
+    val finished: Boolean = true,
+)
+
+/**
+ * The lists of books that each keep their own sort and view: a group's books, a folder's, an
+ * author's, a series' and a kind's, Home's lists on the pages See all opens, and what the search
+ * finds. Each starts out as [default], kept under its [key].
+ */
+enum class BookList(internal val key: String, val default: SortAndView = SortAndView()) {
+    Groups("groups"),
+    Folders("folders"),
+    Authors("authors"),
+    /** A series' page, in the series' own order until another is chosen. */
+    Series("series", SortAndView(sort = SortBy.SeriesOrder)),
+    Kinds("kinds"),
+    ContinueReading("continue_reading", SortAndView(SortBy.LastRead, Layout.Covers)),
+    RecentlyAdded("recently_added", SortAndView(SortBy.Added, Layout.Covers)),
+    Search("search");
+
+    /** The orders its sheet offers: a series' own on a series' page alone. */
+    val sorts: List<SortBy>
+        get() = if (this == Series) SortBy.entries else SortBy.entries - SortBy.SeriesOrder
+
+    /**
+     * Whether its sheet offers to hide the books finished: not on Continue reading's page, which
+     * has none, nor in the search, whose status filter does it.
+     */
+    val hidesFinished: Boolean
+        get() = this != ContinueReading && this != Search
+}
 
 /** A book page's colours, as docs/design.md names them. */
 enum class ReadingTheme {
@@ -120,8 +163,8 @@ data class Choices(
     /** The wallpaper's colours instead of Washi's. */
     val dynamicColor: Boolean = false,
     val einkMode: EinkMode = EinkMode.Automatic,
-    /** The folder view's; each view keeps its own. */
-    val folders: SortAndView = SortAndView(),
+    /** How each list of books is sorted and laid out; every list has its own. */
+    val lists: Map<BookList, SortAndView> = BookList.entries.associateWith { it.default },
     val reading: ReadingLook = ReadingLook(),
     val defaults: ReadingDefaults = ReadingDefaults(),
     val readAloud: ReadAloudChoices = ReadAloudChoices(),
@@ -144,15 +187,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
                     dynamicColor = prefs[DYNAMIC_COLOR] ?: false,
                     einkMode =
                         EinkMode.entries.find { it.name == prefs[EINK_MODE] } ?: EinkMode.Automatic,
-                    folders =
-                        SortAndView(
-                            sort =
-                                SortBy.entries.find { it.name == prefs[FOLDERS_SORT] }
-                                    ?: SortBy.Title,
-                            layout =
-                                Layout.entries.find { it.name == prefs[FOLDERS_LAYOUT] }
-                                    ?: Layout.List,
-                        ),
+                    lists = BookList.entries.associateWith { sortAndViewOf(prefs, it) },
                     reading = readingOf(prefs),
                     defaults = defaultsOf(prefs),
                     readAloud = readAloudOf(prefs),
@@ -175,12 +210,18 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { it[EINK_MODE] = mode.name }
     }
 
-    suspend fun setFoldersSort(sort: SortBy) {
-        store.edit { it[FOLDERS_SORT] = sort.name }
+    /** Orders [list] by [sort], if it's one of the orders [list] offers. */
+    suspend fun setSort(list: BookList, sort: SortBy) {
+        if (sort in list.sorts) store.edit { it[sortKeyOf(list)] = sort.name }
     }
 
-    suspend fun setFoldersLayout(layout: Layout) {
-        store.edit { it[FOLDERS_LAYOUT] = layout.name }
+    suspend fun setLayout(list: BookList, layout: Layout) {
+        store.edit { it[layoutKeyOf(list)] = layout.name }
+    }
+
+    /** Shows the books finished in [list], or hides them, if it offers to. */
+    suspend fun setShowFinished(list: BookList, show: Boolean) {
+        if (list.hidesFinished) store.edit { it[finishedKeyOf(list)] = show }
     }
 
     /** Sets the reading theme; a day theme is also the one the night button goes back to. */
@@ -282,6 +323,18 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { if (release == null) it.remove(OFFER) else it[OFFER] = release }
     }
 
+    /** [list]'s sort and view: as it was chosen, or else its default. */
+    private fun sortAndViewOf(prefs: Preferences, list: BookList): SortAndView {
+        val default = list.default
+        return SortAndView(
+            sort =
+                enumOf(prefs[sortKeyOf(list)], default.sort).takeIf { it in list.sorts }
+                    ?: default.sort,
+            layout = enumOf(prefs[layoutKeyOf(list)], default.layout),
+            finished = !list.hidesFinished || (prefs[finishedKeyOf(list)] ?: default.finished),
+        )
+    }
+
     private fun readingOf(prefs: Preferences): ReadingLook {
         val default = ReadingLook()
         return ReadingLook(
@@ -329,8 +382,6 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         val THEME = stringPreferencesKey("theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val EINK_MODE = stringPreferencesKey("eink_mode")
-        val FOLDERS_SORT = stringPreferencesKey("folders_sort")
-        val FOLDERS_LAYOUT = stringPreferencesKey("folders_layout")
         val READING_THEME = stringPreferencesKey("reading_theme")
         val READING_DAY_THEME = stringPreferencesKey("reading_day_theme")
         val READING_FONT = stringPreferencesKey("reading_font")
@@ -349,6 +400,13 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         val SERVER_OFFER_DECLINED = booleanPreferencesKey("server_offer_declined")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val OFFER = stringPreferencesKey("update_offer")
+
+        /** Where each list's choices are kept: the folder view's as they always were. */
+        fun sortKeyOf(list: BookList) = stringPreferencesKey("${list.key}_sort")
+
+        fun layoutKeyOf(list: BookList) = stringPreferencesKey("${list.key}_layout")
+
+        fun finishedKeyOf(list: BookList) = booleanPreferencesKey("${list.key}_finished")
 
         /** The smallest and largest text sizes the reader offers, in sp. */
         const val SMALLEST = 12

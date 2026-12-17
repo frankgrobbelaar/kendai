@@ -886,7 +886,8 @@ second `FetchedBooks`), until the user frees its room.
   then how many were.
 - **Home**, as on the design's board: Continue reading, the books whose place is short of the end,
   the one read last first; the groups pinned there, two to a row; and Recently added. The first ten
-  being read and the twenty found last show, and See all opens a page of covers with every one.
+  being read and the twenty found last show, and See all opens a page with every one, as covers
+  until its Sort and view says otherwise.
   Each card's rule and words say how far through a book is, as its reader says it: pages, comics
   and EPUBs to the nearest percent and the guide reader down to it, with the page, from the place's
   locator, for those that count pages (`progressOf`); only a finished book, read to its end, says
@@ -953,7 +954,8 @@ second `FetchedBooks`), until the user frees its room.
   their kind), how many are finished, then the
   book being read, the one read or marked last, or else how many aren't started, and a rule as far
   as its books are read, a finished book counting whole. A tap opens its page, drawn as a group's,
-  its books by title, a series' in reading order with their numbers, chosen and acted on as in any
+  its books by title, a series' in reading order with their numbers, until the view's Sort and view
+  says otherwise, chosen and acted on as in any
   list, the selecting bar counting them as the row does ("20 comics"). Each view keeps its own page
   open, by its key, in the saved state (`Categories.open`, which opens a page only in the view
   showing, so a tap on a row of a view gone opens nothing), so it outlives a turn of the screen or
@@ -982,11 +984,36 @@ second `FetchedBooks`), until the user frees its room.
   view under it, which keeps where it was scrolled to, as the views' saved state is kept above
   them (`Shelves`). Showing another view closes it too, and it isn't shown while the library
   can't show books, without All files access or folders. A line under its bar says how many match,
+  and how they're sorted, a tap opening their Sort and view,
   or shows the empty state for nothing typed or nothing found, one polite live region for them
   all, so TalkBack hears each change after what's typed, as it doesn't hear a region come: how
   many match alone, and that none do without the words, so it isn't said again for each word.
   The keyboard comes up with the field while it's empty; Back from a book shows what was found,
   without it. Turning the phone while typing still puts it away, which the plan leaves for later.
+- **Sort and view** (`SortOrder.kt`, `SortSheet.kt`, `BookGrid.kt`): each list of books
+  (`BookList`) keeps its own order, its covers or list, and whether its finished books show, as the
+  design's Sort and view board draws its sheet: the folder view; the groups', the authors', the
+  series' and the kinds' pages, one choice for all of a view's pages; Continue reading's and
+  Recently added's See all pages; and the search. `KendaiSettings` keeps them in DataStore, the
+  folder view's under the keys it had before, so they outlive kendai; a sort a list doesn't offer,
+  or a finished book hidden where its sheet has no such choice, is never kept. Lists start by
+  title, as a list, but a series' pages in its reading order (`SortBy.SeriesOrder`, which only they
+  offer), and See all's pages as covers: Continue reading's by last read, Recently added's by date
+  added. Last read is when a book was last read or marked, the latest first, those never opened
+  after them; progress is how far through, the furthest first, a finished book counting whole and
+  a new one, however far it was read before it was marked new, nothing; and every order then goes
+  by title, then by file (`orderOf`). A list is arranged as it's worked out, off the main thread,
+  never during composition (`arranged`), which leaves out its finished books if it hides them, so
+  Select all, choosing what's listed, leaves them out too, and a list they leave empty says so,
+  with a button that shows them. Which list shows, and so which sheet the bar opens, is
+  `LibraryUiState.bookList`: none on Home and at the views' tops, which list groups, authors,
+  series or kinds, not books. Home's own rows keep their orders, as the Home board draws them. The
+  sheet opens from the bar's More in the folder view and on See all's, an author's, a series' and a
+  kind's pages, from the open group's menu, and from the search's "Sorted by …" line. Covers are a
+  lazy grid of covers at least 96 dp wide, three to a line on a phone, each with its title, See
+  all's as Home's cards; List is the rows, a line each in the same grid, so either keeps the same
+  keys. The search has no Show finished books, nor has Continue reading's page, which never lists a
+  finished book.
 - **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
   the library knows its folders and files (a device path, or `server:<id>/path`), hides every file
   in it at any depth, matched on the path and a slash, so `Comics 2` isn't in `Comics`. The

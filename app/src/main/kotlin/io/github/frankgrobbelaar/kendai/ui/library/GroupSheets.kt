@@ -75,7 +75,7 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
  * The sheet or dialog that asks what [asking] is about, with the groups as [state] has them. Each
  * answer is done by [actions], and [onAsk] goes on to the next question, or null when there's none.
  * A question about a group that's gone asks nothing. Done with the books chosen, [onDoneChoosing]
- * stops choosing them.
+ * stops choosing them. The open group's menu also opens its books' Sort and view ([onSortAndView]).
  */
 @Composable
 internal fun GroupQuestions(
@@ -84,14 +84,25 @@ internal fun GroupQuestions(
     actions: OrganiseActions,
     onAsk: (Asking?) -> Unit,
     onDoneChoosing: () -> Unit,
+    onSortAndView: () -> Unit = {},
 ) {
     val done = { onAsk(null) }
     val groups = state.groups
     fun groupOf(id: String) = groups.find { it.group.id == id }?.group
+    val sort = {
+        done()
+        onSortAndView()
+    }
     when (asking) {
         is Asking.Menu ->
             groupOf(asking.id)?.let { group ->
-                GroupMenu(group, onPin = { actions.onPin(group.id, it) }, onAsk = onAsk)
+                GroupMenu(
+                    group = group,
+                    onPin = { actions.onPin(group.id, it) },
+                    onAsk = onAsk,
+                    // Only the open group's books are listed, to be sorted.
+                    onSortAndView = sort.takeIf { group.id == state.group?.id },
+                )
             }
         is Asking.Rename ->
             groupOf(asking.id)?.let { group ->
@@ -222,19 +233,28 @@ private val Asking.NewGroup.from: Asking?
 
 /**
  * What can be done with [group], as on the design's Organise board: pin it to Home, which changes
- * at once, rename it, move it into another group, or delete it.
+ * at once, rename it, move it into another group, or delete it; and for the group open, sort and
+ * lay out its books ([onSortAndView]).
  */
 @Composable
 private fun GroupMenu(
     group: GroupItem,
     onPin: (Boolean) -> Unit,
     onAsk: (Asking?) -> Unit,
+    onSortAndView: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     KendaiSheet(onDismiss = { onAsk(null) }, modifier = modifier) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
             MenuHeading(group.name, groupDetail(group))
+            if (onSortAndView != null) {
+                MenuRow(
+                    icon = KendaiIcons.Sort,
+                    label = stringResource(R.string.sort_and_view),
+                    modifier = Modifier.clickable(role = Role.Button, onClick = onSortAndView),
+                )
+            }
             MenuRow(
                 icon = KendaiIcons.Pin,
                 label = stringResource(R.string.group_pin),

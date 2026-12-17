@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
@@ -28,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
+import io.github.frankgrobbelaar.kendai.ui.kit.BookTile
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
@@ -37,13 +41,16 @@ import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
 
 /**
  * The groups view, as on the design's Organise board: at its top, the groups pinned to Home and the
- * others there, then New group; inside a group, the way down to it, its groups and its own books.
+ * others there, then New group; inside a group, the way down to it, its groups and its own books,
+ * as a group's sort and view lays them out, with [onShowFinishedBooks] when they're all finished
+ * and hidden.
  */
 @Composable
 internal fun GroupsView(
     state: LibraryUiState,
     taps: BookTaps,
     groupTaps: GroupTaps,
+    onShowFinishedBooks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shelf = state.groupShelf ?: return
@@ -52,28 +59,38 @@ internal fun GroupsView(
         GroupsTop(shelf, groupTaps, modifier)
     } else {
         val select = stringResource(R.string.select)
+        val tapsOn = { book: BookItem ->
+            Modifier.taps(taps, book, state.selectionOf(book), select)
+        }
         Column(modifier.fillMaxSize()) {
             GroupCrumbs(shelf.crumbs, groupTaps.onOpen)
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
-            ) {
-                if (shelf.groups.isEmpty() && shelf.books.isEmpty()) {
-                    item(key = "empty") {
-                        EmptyState(
-                            icon = KendaiIcons.Folder,
-                            title = stringResource(R.string.group_empty_title, group.name),
-                            body = stringResource(R.string.group_empty_body),
-                            modifier = Modifier.padding(top = 48.dp),
-                        )
-                    }
+            BookGrid {
+                val none = shelf.groups.isEmpty() && shelf.books.isEmpty()
+                when {
+                    // Its books are there, but finished, and hidden.
+                    none && group.count.books > 0 -> allFinished(onShowFinishedBooks)
+                    none ->
+                        wide(key = "empty") {
+                            EmptyState(
+                                icon = KendaiIcons.Folder,
+                                title = stringResource(R.string.group_empty_title, group.name),
+                                body = stringResource(R.string.group_empty_body),
+                                modifier = Modifier.padding(top = 48.dp),
+                            )
+                        }
                 }
                 if (shelf.groups.isNotEmpty()) {
-                    item(key = "inside") { GroupOverline(stringResource(R.string.groups_inside)) }
-                    items(shelf.groups, key = { "group/${it.id}" }) { GroupRow(it, groupTaps) }
+                    wide(key = "inside") { GroupOverline(stringResource(R.string.groups_inside)) }
+                    items(
+                        shelf.groups,
+                        key = { "group/${it.id}" },
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        GroupRow(it, groupTaps)
+                    }
                 }
                 if (shelf.books.isNotEmpty()) {
-                    item(key = "books") {
+                    wide(key = "books") {
                         GroupOverline(
                             text = stringResource(R.string.groups_in, group.name),
                             modifier =
@@ -81,14 +98,21 @@ internal fun GroupsView(
                                 else Modifier.padding(top = 10.dp),
                         )
                     }
-                    items(shelf.books, key = { "book/${it.path}" }) {
-                        val selected = state.selectionOf(it)
-                        BookRow(it, Modifier.taps(taps, it, selected, select), selected)
-                    }
                 }
+                bookItems(
+                    books = shelf.books,
+                    layout = state.sortAndView.layout,
+                    cover = { BookTile(it, tapsOn(it), state.selectionOf(it)) },
+                    row = { BookRow(it, tapsOn(it), state.selectionOf(it)) },
+                )
             }
         }
     }
+}
+
+/** An item across the whole of a [BookGrid]. */
+private fun LazyGridScope.wide(key: String, content: @Composable () -> Unit) {
+    item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 }
 
 /** What a tap in the groups view does: opens a group, or the view's top for null, or asks. */

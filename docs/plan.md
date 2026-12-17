@@ -21,7 +21,7 @@ lands on `main`:
 | 6 | Text and the converters | The text-guide reader, Markdown, HTML and FB2 | Done: FB2, in 0.2.0; the text-guide reader, in 0.10.0; Markdown and HTML, in 0.11.0 |
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | Done: adding, editing and removing SMB and SFTP servers in Settings, their books and folders in the library, and opening their books, in 0.15.0; then keeping books offline, and a server out of reach saying why, in 0.16.0 |
-| 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | In progress: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search in 0.25.0 |
+| 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | In progress: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search in 0.25.0; filters and sorting built, for the next release |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
@@ -193,7 +193,12 @@ Organise comes in slices, each released on its own:
    list, Select all choosing it all, and Back goes back to the view under it; what's typed, what's
    found and what's chosen outlive a turn of the screen or kendai being closed behind its back. See
    [architecture.md](architecture.md#the-library).
-5. **Filters and sorting,** with covers or a list wherever books are listed.
+5. **Filters and sorting,** with covers or a list wherever books are listed. Built, for the next
+   release: every list of books, a folder, a group's, an author's, a series' or a kind's page, See
+   all's pages and the search, keeps its own Sort and view in settings, as on the design's board:
+   by title, author, last read, date added or progress, a series' pages in its reading order too,
+   which they start in; as covers or a list; and with its finished books shown or hidden, Select
+   all choosing only what's listed. See [architecture.md](architecture.md#the-library).
 
 ## Left for later
 
@@ -425,7 +430,7 @@ Organise comes in slices, each released on its own:
   - The rows are in order of their names, accents and case aside: authors by the names their
     books give to sort them by, or else their names, so an author no book gives one for sorts by
     their first name; series by their names, not as the board happens to list them; and kinds in
-    kendai's order. Sorting comes with Organise's fifth slice.
+    kendai's order. Sort and view sorts the books on a page, not the rows, as no board sorts them.
   - A book's kind is only kendai's guess from its format, for now: changing it comes with Manage
     books' Edit details, iteration 10.
   - Names are matched however they're spaced or capitalised, but not otherwise: "A. C. Doyle" and
@@ -439,10 +444,31 @@ Organise comes in slices, each released on its own:
   - A book on a server known from before the update shows its first author only, and its number
     only if it was one, until kendai next looks through its server: a pull, or opening one of its
     folders.
+- **Sort and view, beyond the design's Sort and view board:**
+  - The board opens its sheet from the library bar's More over the groups view, whose top lists
+    groups, as the tops of Authors, Series and Kinds list rows: none of them lists books to sort.
+    It opens where books are listed: the bar's More in the folder view, as before, and on See all's,
+    an author's, a series' and a kind's pages, which had none; on a group's page, from the group's
+    menu, first in it, as that bar's More opens the menu (board 3.2); and in the search, from its
+    "Sorted by title" line, a tap away.
+  - Each view keeps one choice for all its pages: every group's page has the groups', every
+    author's page the authors'.
+  - A series' pages also sort in Series order, the series' reading order, which they start in, as
+    a series is read in its order; no other list offers it.
+  - Home's own rows aren't sorted: Continue reading is by last read, Recently added by date added,
+    as the Home board draws them. Their See all pages start as before, as covers in those orders.
+  - Continue reading's page has no Show finished books, as it never lists a finished book, and
+    nor has the search.
+  - A list left empty by hiding its finished books says so, with Show finished books, as no board
+    draws it.
+  - Covers on See all's pages keep their cards, with how far through each is, as the Home board
+    draws them; elsewhere a cover has only its title under it, as the board's grid has. A server's
+    books kept offline while it's out of reach stay rows.
+  - Settings has no default view and sort, though the spec names one: each list keeps its own,
+    set from its own sheet, and the design's Settings board (11.1) has no row for it.
 - **Search, beyond the design's search board:**
   - The board's filter chips, Books, Not finished, Anywhere and Any format, aren't there: they come
-    with the filters, Organise's fifth slice. Until sorting comes with them, "Sorted by title" is
-    said, not chosen.
+    with the filters, Organise's fifth slice.
   - Search is on the library's own bar, in every view, as the boards draw it, and searches the
     whole library wherever it's opened; a group's, an author's, a series' or a kind's page, and
     See all's, have none. It hides while the library can't show books: before its folders are

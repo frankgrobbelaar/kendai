@@ -31,6 +31,7 @@ import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.ui.kit.BookCover
 import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
+import io.github.frankgrobbelaar.kendai.ui.kit.BookTile
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.ReadRule
@@ -42,14 +43,16 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 /**
  * The views by author, series and kind, as on the design's series board: at the top, a row for
  * each, with three of its covers, how many books it has and how far through them the reader is; a
- * tap opens its page ([onOpen], with the view it's in), with its books, a series' in reading order
- * with their numbers.
+ * tap opens its page ([onOpen], with the view it's in), with its books as the view's sort and view
+ * lays them out, a series' with their numbers; or, when they're all finished and hidden, a way to
+ * show them ([onShowFinishedBooks]).
  */
 @Composable
 internal fun CategoryView(
     state: LibraryUiState,
     taps: BookTaps,
     onOpen: (LibraryView, String) -> Unit,
+    onShowFinishedBooks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shelf = state.categories ?: return
@@ -58,19 +61,32 @@ internal fun CategoryView(
         CategoryRows(shelf.rows, state.view, onOpen, modifier)
     } else {
         val select = stringResource(R.string.select)
-        LazyColumn(
-            modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
-        ) {
-            items(shelf.books, key = { it.path }) { book ->
-                val selected = state.selectionOf(book)
-                BookRow(
-                    book = book,
-                    modifier = Modifier.taps(taps, book, selected, select),
-                    selected = selected,
-                    title = if (numbered) numberedTitle(book) else book.title,
-                )
-            }
+        val tapsOn = { book: BookItem ->
+            Modifier.taps(taps, book, state.selectionOf(book), select)
+        }
+        BookGrid(modifier, top = 4.dp) {
+            // Every author, series and kind has books, so with none shown, they're all finished.
+            if (shelf.books.isEmpty()) allFinished(onShowFinishedBooks)
+            bookItems(
+                books = shelf.books,
+                layout = state.sortAndView.layout,
+                cover = {
+                    BookTile(
+                        book = it,
+                        modifier = tapsOn(it),
+                        selected = state.selectionOf(it),
+                        title = if (numbered) numberedTitle(it) else it.title,
+                    )
+                },
+                row = {
+                    BookRow(
+                        book = it,
+                        modifier = tapsOn(it),
+                        selected = state.selectionOf(it),
+                        title = if (numbered) numberedTitle(it) else it.title,
+                    )
+                },
+            )
         }
     }
 }

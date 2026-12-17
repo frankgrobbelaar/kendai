@@ -44,7 +44,7 @@ data class GroupShelf(
     val pinned: List<GroupItem> = emptyList(),
     /** At the top, the other groups there; inside a group, the groups in it. */
     val groups: List<GroupItem> = emptyList(),
-    /** The open group's own books, in order of title. */
+    /** The open group's own books, by title, until the groups' Sort and view arranges them. */
     val books: List<BookItem> = emptyList(),
 )
 

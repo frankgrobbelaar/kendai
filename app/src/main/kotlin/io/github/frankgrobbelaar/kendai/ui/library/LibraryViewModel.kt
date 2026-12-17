@@ -8,6 +8,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.frankgrobbelaar.kendai.BookList
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.Layout
@@ -36,6 +37,7 @@ import io.github.frankgrobbelaar.kendai.library.LibraryBook
 import io.github.frankgrobbelaar.kendai.library.Looks
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
+import io.github.frankgrobbelaar.kendai.library.ShelvedBook
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import java.io.File
@@ -67,21 +69,22 @@ import kotlinx.coroutines.launch
 
 /**
  * The library's ways in, as its chips show them: Home, the user's groups, the real folders, and the
- * views kendai works out from the books' own details, by author, series and kind.
+ * views kendai works out from the books' own details, by author, series and kind. Each but Home has
+ * [pages] of books, which keep one sort and view between them.
  */
-enum class LibraryView {
-    Home,
-    Groups,
-    Folders,
-    Authors,
-    Series,
-    Kinds,
+enum class LibraryView(val pages: BookList?) {
+    Home(null),
+    Groups(BookList.Groups),
+    Folders(BookList.Folders),
+    Authors(BookList.Authors),
+    Series(BookList.Series),
+    Kinds(BookList.Kinds),
 }
 
-/** Home's lists that See all opens on a page of their own. */
-enum class HomeList {
-    ContinueReading,
-    RecentlyAdded,
+/** Home's lists that See all opens on a [page] of their own, which keeps its own sort and view. */
+enum class HomeList(val page: BookList) {
+    ContinueReading(BookList.ContinueReading),
+    RecentlyAdded(BookList.RecentlyAdded),
 }
 
 /**
@@ -131,8 +134,8 @@ data class LibraryUiState(
     val marks: ChosenMarks = ChosenMarks(),
     /** What the folder view shows, or null until it's worked out. */
     val shelf: Shelf? = null,
-    /** The folder view's order and layout. */
-    val folders: SortAndView = SortAndView(),
+    /** How each list of books is sorted and laid out. */
+    val lists: Map<BookList, SortAndView> = BookList.entries.associateWith { it.default },
     /** The look for books under way, if there is one. */
     val finding: Finding? = null,
     /** Whether a look asked for by pulling the list down, or by Try again, is under way. */
@@ -224,6 +227,24 @@ data class LibraryUiState(
         get() = categories?.open?.takeIf { search == null }
 
     /**
+     * The list of books showing, which its Sort and view sheet sorts and lays out: what the search
+     * found, a page of Home's, the group open, the folder view's, or an author's, a series' or a
+     * kind's page. Null on Home and at the top of the views by group, author, series and kind.
+     */
+    val bookList: BookList?
+        get() =
+            when {
+                search != null -> BookList.Search
+                view == LibraryView.Home -> seeing?.page
+                view == LibraryView.Folders || group != null || category != null -> view.pages
+                else -> null
+            }
+
+    /** How the list of books showing is sorted and laid out. */
+    val sortAndView: SortAndView
+        get() = bookList?.let(lists::getValue) ?: SortAndView()
+
+    /**
      * Whether Back goes up first: out of the search, or from a page of Home's, a group, a folder,
      * or an author's page.
      */
@@ -274,7 +295,10 @@ private fun LibraryUiState.reaching(reach: Reach): LibraryUiState {
     val why = id?.let(reach.why::get)
     val unreached =
         if (server == null || why == null) null
-        else Unreached(server, why, reach.kept[id].orEmpty().sortedWith(orderOf(folders.sort)))
+        else {
+            val kept = reach.kept[id].orEmpty().arranged(lists.getValue(BookList.Folders))
+            Unreached(server, why, kept)
+        }
     return copy(outOfReach = reach.why, unreached = unreached)
 }
 
@@ -347,15 +371,19 @@ private class Organised(
     }
 
     /**
-     * The books being read, whether by reading or marked so, the one read or marked last first: the
-     * first few, or [all] of them.
+     * The books being read, whether by reading or marked so: the first few, the one read or marked
+     * last first; or on their own [page], every one, as it arranges them.
      */
-    fun reading(all: Boolean): List<BookItem> =
-        books
-            .filter { it.status == ReadingStatus.Reading }
-            .sortedByDescending { maxOf(it.readAt ?: 0, it.markedAt ?: 0) }
-            .let { if (all) it else it.take(HOME_READING) }
-            .map { item(it, page = true) }
+    fun reading(page: SortAndView?): List<BookItem> {
+        val reading = books.filter { it.status == ReadingStatus.Reading }
+        return if (page != null) {
+            reading.map { item(it, page = true) }.arranged(page)
+        } else {
+            reading.sortedByDescending(::lastReadOf).take(HOME_READING).map {
+                item(it, page = true)
+            }
+        }
+    }
 
     /** What the books with these [fingerprints] are marked. */
     fun marksOf(fingerprints: Collection<String>): ChosenMarks {
@@ -382,15 +410,29 @@ private class Organised(
     fun searchIndex(authors: List<AuthorEntity>): SearchIndex =
         SearchIndex(books, authors, ::placed)
 
-    /** The books found most recently: the first few, or [all] of them. */
-    fun recent(all: Boolean): List<BookItem> =
-        books
-            .sortedWith(
-                compareByDescending<LibraryBook> { it.book.addedAt }
-                    .thenBy(NaturalOrder) { it.book.title }
-            )
-            .let { if (all) it else it.take(HOME_RECENT) }
-            .map { item(it) }
+    /**
+     * The books found most recently: the first few, the one found last first; or on their own
+     * [page], every one, as it arranges them.
+     */
+    fun recent(page: SortAndView?): List<BookItem> =
+        if (page != null) {
+            books.map { item(it) }.arranged(page)
+        } else {
+            books
+                .sortedWith(
+                    compareByDescending<LibraryBook> { it.book.addedAt }
+                        .thenBy(NaturalOrder) { it.book.title }
+                )
+                .take(HOME_RECENT)
+                .map { item(it) }
+        }
+
+    /** [shelved], a file of a book, as the folder view lists it, with how far it's read. */
+    fun item(shelved: ShelvedBook): BookItem {
+        val book = byFingerprint[shelved.book.fingerprint]
+        return if (book == null) itemOf(shelved, coverOf, where = null)
+        else itemOf(book.copy(path = shelved.path), coverOf, where = null)
+    }
 
     private fun item(book: LibraryBook, page: Boolean = false) =
         itemOf(book, coverOf, where = placeOf(book.path, servers), page = page)
@@ -456,7 +498,7 @@ class LibraryViewModel(
     private val access = MutableStateFlow(storageAccess.granted())
     private val refreshing = MutableStateFlow(false)
     private val selection = saved.getStateFlow(SELECTION, emptyList<String>()).map { it.toSet() }
-    private val sortAndView = settings.choices.map { it.folders }.distinctUntilChanged()
+    private val lists = settings.choices.map { it.lists }.distinctUntilChanged()
     private val roots = library.folders.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // The library's folders the folder view shows: not those hidden, nor those in a hidden folder.
@@ -479,25 +521,8 @@ class LibraryViewModel(
             )
         }
 
-    // The servers out of reach, and the books kept offline from each, which still open.
-    private val reach =
-        combine(
-            library.looks.map { it.outOfReach }.distinctUntilChanged(),
-            serverList,
-            library.shelved,
-            offline.fingerprints,
-        ) { why, servers, shelved, kept ->
-            val stranded =
-                shelved
-                    .filter { serverIdOf(it.path) in why && it.book.fingerprint in kept }
-                    .groupBy { serverIdOf(it.path).orEmpty() }
-                    .mapValues { (_, books) ->
-                        books
-                            .distinctBy { it.book.fingerprint }
-                            .map { itemOf(it, library::coverOf, null) }
-                    }
-            Reach(why, servers.filter { it.id in why }.associateBy { it.id }, stranded)
-        }
+    /** How [list] is sorted and laid out, as it changes. */
+    private fun choiceOf(list: BookList) = lists.map { it.getValue(list) }.distinctUntilChanged()
 
     // The books kept offline, and those on their way in a job keeping them, by their fingerprints.
     private val keeping =
@@ -518,22 +543,50 @@ class LibraryViewModel(
             .flowOn(compute)
             .shareIn(viewModelScope, SharingStarted.WhileSubscribed(), replay = 1)
 
+    // The servers out of reach, and the books kept offline from each, which still open.
+    private val reach =
+        combine(
+            library.looks.map { it.outOfReach }.distinctUntilChanged(),
+            serverList,
+            library.shelved,
+            offline.fingerprints,
+            organised,
+        ) { why, servers, shelved, kept, organised ->
+            val stranded =
+                shelved
+                    .filter { serverIdOf(it.path) in why && it.book.fingerprint in kept }
+                    .groupBy { serverIdOf(it.path).orEmpty() }
+                    .mapValues { (_, books) ->
+                        books.distinctBy { it.book.fingerprint }.map(organised::item)
+                    }
+            Reach(why, servers.filter { it.id in why }.associateBy { it.id }, stranded)
+        }
+
+    // Home's own lists, or the one See all opened, as its page arranges it.
     private val home =
-        combine(organised, seeing) { organised, seeing ->
+        combine(organised, seeing, lists) { organised, seeing, lists ->
+                val page = seeing?.let { lists.getValue(it.page) }
                 HomeLists(
                     seeing = seeing,
-                    reading = organised.reading(all = seeing == HomeList.ContinueReading),
-                    recent = organised.recent(all = seeing == HomeList.RecentlyAdded),
+                    reading =
+                        organised.reading(page?.takeIf { seeing == HomeList.ContinueReading }),
+                    recent = organised.recent(page?.takeIf { seeing == HomeList.RecentlyAdded }),
                 )
             }
             .flowOn(compute)
 
     // The groups view's shelf is worked out only while it's showing.
     private val groupsShown =
-        combine(organised, view, group) { organised, view, open ->
+        combine(organised, view, group, choiceOf(BookList.Groups)) { organised, view, open, choice
+                ->
                 GroupsShown(
                     organised = organised,
-                    shelf = if (view == LibraryView.Groups) organised.tree.shelfOf(open) else null,
+                    shelf =
+                        if (view != LibraryView.Groups) null
+                        else
+                            organised.tree.shelfOf(open).let {
+                                it.copy(books = it.books.arranged(choice))
+                            },
                 )
             }
             .flowOn(compute)
@@ -547,11 +600,15 @@ class LibraryViewModel(
             flowOf(null)
         } else {
             val authors = if (view == LibraryView.Authors) library.authors else flowOf(emptyList())
-            combine(organised, authors, saved.getStateFlow<String?>(open, null)) {
+            val choice = view.pages?.let(::choiceOf) ?: flowOf(SortAndView())
+            combine(organised, authors, saved.getStateFlow<String?>(open, null), choice) {
                     organised,
                     authors,
-                    key ->
-                    organised.categories(view, authors, key)?.let { CategoriesShown(view, key, it) }
+                    key,
+                    choice ->
+                    organised.categories(view, authors, key)?.let {
+                        CategoriesShown(view, key, it.copy(books = it.books.arranged(choice)))
+                    }
                 }
                 .flowOn(compute)
                 .onEach { shown -> if (shown != null) closeIfGone(open, shown) }
@@ -593,8 +650,9 @@ class LibraryViewModel(
                         typed.filterNotNull().withIndex().debounce { (i, words) ->
                             if (i == 0 || words.isBlank()) 0L else SEARCH_PAUSE_MILLIS
                         }
-                    combine(looking, asked) { index, (_, words) ->
-                            val books = index.find(words)
+                    combine(looking, asked, choiceOf(BookList.Search)) { index, (_, words), choice
+                            ->
+                            val books = index.find(words).arranged(choice)
                             SearchShelf(words = words, books = books, count = bookCountOf(books))
                         }
                         .flowOn(compute)
@@ -656,31 +714,32 @@ class LibraryViewModel(
         if (view != LibraryView.Folders) {
             flowOf(null)
         } else {
-            combine(library.shelved, shownRoots, placed, folder, sortAndView) {
-                    shelved,
-                    roots,
+            combine(
+                    combine(library.shelved, organised, ::Pair),
+                    shownRoots,
                     placed,
                     folder,
-                    choice ->
-                    shelfOf(shelved, roots, placed.shown, folder, choice.sort, library::coverOf)
+                    choiceOf(BookList.Folders),
+                ) { (shelved, organised), roots, placed, folder, choice ->
+                    shelfOf(shelved, roots, placed.shown, folder, choice, organised::item)
                 }
                 .flowOn(compute)
         }
     }
 
     private val around =
-        combine(view, access, refreshing, library.finding, sortAndView) {
+        combine(view, access, refreshing, library.finding, lists) {
             view,
             access,
             refreshing,
             finding,
-            choice ->
+            lists ->
             LibraryUiState(
                 view = view,
                 access = access,
                 refreshing = refreshing,
                 finding = finding,
-                folders = choice,
+                lists = lists,
             )
         }
 
@@ -963,6 +1022,29 @@ class LibraryViewModel(
     /** Searches the library, over the view showing. */
     val search = Search()
 
+    /** Sorts and lays out each list of books. */
+    val sorting = Sorting()
+
+    /**
+     * Each list of books' sort and view, as its Sort and view sheet sets them, kept in the settings
+     * so they outlive kendai.
+     */
+    inner class Sorting internal constructor() {
+        /** Orders [list] by [sort], if it's one of the orders [list] offers. */
+        fun sort(list: BookList, sort: SortBy) {
+            viewModelScope.launch { settings.setSort(list, sort) }
+        }
+
+        fun layout(list: BookList, layout: Layout) {
+            viewModelScope.launch { settings.setLayout(list, layout) }
+        }
+
+        /** Shows the books finished in [list], or hides them, if it offers to. */
+        fun showFinished(list: BookList, show: Boolean) {
+            viewModelScope.launch { settings.setShowFinished(list, show) }
+        }
+    }
+
     /**
      * The library's search, as on the design's search board: what's typed is kept in the saved
      * state, so it outlives a turn of the screen or kendai being closed behind its back.
@@ -1163,14 +1245,6 @@ class LibraryViewModel(
         val had = access.value
         access.value = storageAccess.granted()
         if (!had && access.value) library.lookSoon()
-    }
-
-    fun setSort(sort: SortBy) {
-        viewModelScope.launch { settings.setFoldersSort(sort) }
-    }
-
-    fun setLayout(layout: Layout) {
-        viewModelScope.launch { settings.setFoldersLayout(layout) }
     }
 
     companion object {

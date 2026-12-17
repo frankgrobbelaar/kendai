@@ -83,8 +83,6 @@ class OrganiseScreenTest {
                     onAllowAccess = {},
                     onChooseFolders = {},
                     onOpenBook = {},
-                    onSort = {},
-                    onLayout = {},
                     onToggle = {},
                     onSelectAll = {},
                     onClearSelection = { stoppedChoosing = true },

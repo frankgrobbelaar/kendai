@@ -1,7 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
 import androidx.compose.runtime.Immutable
-import io.github.frankgrobbelaar.kendai.SortBy
+import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.files.isServerTop
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.files.parentOf
@@ -11,6 +11,7 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.LibraryBook
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
 import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -48,6 +49,11 @@ data class BookItem(
     val progress: Progress? = null,
     /** Its number in its series, as it writes it, or empty. */
     val seriesNumber: String = "",
+    /** Its status: as it's marked by hand, while that holds, or else as far as it's been read. */
+    val status: ReadingStatus = ReadingStatus.New,
+    /** When it was last read or marked, in milliseconds since the epoch; 0 if it never was. */
+    val lastRead: Long = 0,
+    val favourite: Boolean = false,
 )
 
 /** How far through a book its reader has got. */
@@ -130,16 +136,17 @@ data class Shelf(
 
 /**
  * [folder] on [place] as the folder view shows it, from the library's [shelved] books in its
- * folders [roots], with its books in [sort] order. A folder that's no longer in the library, or is
- * on another place, shows the place's top. A server's top folder in the library is its place's top.
+ * folders [roots], with its books, each a list's as [itemOf] makes it, as [choice] arranges them. A
+ * folder that's no longer in the library, or is on another place, shows the place's top. A server's
+ * top folder in the library is its place's top.
  */
 internal fun shelfOf(
     shelved: List<ShelvedBook>,
     roots: List<String>,
     place: Place,
     folder: String?,
-    sort: SortBy,
-    coverOf: (String) -> File,
+    choice: SortAndView,
+    itemOf: (ShelvedBook) -> BookItem,
 ): Shelf {
     val here = roots.on(place)
     val shown = folder?.takeIf { rootOf(it, here) != null } ?: here.find(::isServerTop)
@@ -153,7 +160,7 @@ internal fun shelfOf(
             .groupBy { it.path.removePrefix(prefix).substringBefore('/') }
             .map { (name, books) -> FolderItem("$shown/$name", name, countOf(books)) }
             .sortedWith(compareBy(NaturalOrder) { it.name })
-    val books = own.map { itemOf(it, coverOf, where = null) }.sortedWith(orderOf(sort))
+    val books = own.map(itemOf).arranged(choice)
     val names = shown.removePrefix(root).split('/').filter { it.isNotEmpty() }
     val crumbs =
         names.runningFold(Crumb(nameOf(root), root)) { above, name ->
@@ -214,15 +221,26 @@ internal fun itemOf(shelved: ShelvedBook, coverOf: (String) -> File, where: Stri
 }
 
 /**
- * [book] as a book in a list, as [itemOf] makes one, with how far through it its place is; with
- * [page], the page it's on too, as Continue reading says it.
+ * [book] as a book in a list, as [itemOf] makes one, with how far through it its place is, its
+ * status, when it was last read and whether it's a favourite; with [page], the page it's on too, as
+ * Continue reading says it.
  */
 internal fun itemOf(
     book: LibraryBook,
     coverOf: (String) -> File,
     where: String?,
     page: Boolean = false,
-): BookItem = itemOf(book.shelved, coverOf, where).copy(progress = progressOf(book, page))
+): BookItem =
+    itemOf(book.shelved, coverOf, where)
+        .copy(
+            progress = progressOf(book, page),
+            status = book.status,
+            lastRead = lastReadOf(book),
+            favourite = book.favourite,
+        )
+
+/** When [book] was last read or marked, as Continue reading orders it; 0 if it never was. */
+internal fun lastReadOf(book: LibraryBook): Long = maxOf(book.readAt ?: 0, book.markedAt ?: 0)
 
 /**
  * How far through [book] its place is, as its reader says it, or null if it's never been opened:
@@ -254,18 +272,6 @@ private fun countOf(copies: List<ShelvedBook>): BookCount {
 /** How many [books] there are, saying their kind when they're all one. */
 internal fun bookCountOf(books: Collection<BookItem>): BookCount =
     BookCount(books.size, books.map { it.kind }.distinct().singleOrNull())
-
-internal fun orderOf(sort: SortBy): Comparator<BookItem> =
-    when (sort) {
-        SortBy.Title -> compareBy(NaturalOrder) { it.title }
-        // Books without an author go last.
-        SortBy.Author ->
-            compareBy<BookItem> { it.author.isBlank() }
-                .thenBy(NaturalOrder) { it.author }
-                .thenBy(NaturalOrder) { it.title }
-        SortBy.Added ->
-            compareByDescending<BookItem> { it.addedAt }.thenBy(NaturalOrder) { it.title }
-    }
 
 /** A size in Android's units (1 KB is 1,000 bytes), one decimal below 10: "520 KB", "4.2 MB". */
 internal fun sizeLabel(bytes: Long, locale: Locale = Locale.getDefault()): String {

@@ -47,6 +47,9 @@ object KendaiIcons {
 
     val Chevron: ImageVector by lazy { line("chevron", "M9 6l6 6-6 6") }
 
+    /** Sort and view: lines shorter and shorter. */
+    val Sort: ImageVector by lazy { line("sort", "M4 7h16M4 12h11M4 17h6") }
+
     /** A chevron pointing down: a menu of choices opens under it. */
     val Dropdown: ImageVector by lazy { line("dropdown", "M6 9l6 6 6-6") }
 
