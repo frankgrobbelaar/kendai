@@ -4,6 +4,9 @@ import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.SftpFileSystem
+import io.github.frankgrobbelaar.kendai.files.hostKeyOf
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.Covers
@@ -16,12 +19,22 @@ import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.ReadingData
+import io.github.frankgrobbelaar.kendai.servers.Secret
+import io.github.frankgrobbelaar.kendai.servers.Secrets
+import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import java.nio.file.Files
+import java.security.KeyPairGenerator
+import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory
+import org.apache.sshd.common.keyprovider.KeyPairProvider
+import org.apache.sshd.server.SshServer
+import org.apache.sshd.server.auth.password.PasswordAuthenticator
+import org.apache.sshd.sftp.server.SftpSubsystemFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -44,8 +57,8 @@ class SyncTest {
     private val devices = mutableListOf<Device>()
     private val covers = Files.createTempDirectory("covers").toFile()
 
-    /** A device with its own database and clock, syncing through the server's folder. */
-    private inner class Device(val id: String, scope: TestScope) {
+    /** A device with its own database and clock, syncing through the folder on [files]. */
+    private inner class Device(val id: String, scope: TestScope, files: FileSystem) {
         var now = 1_000L
         private var ids = 0
         private val clock = { now }
@@ -66,7 +79,7 @@ class SyncTest {
             Sync(
                 SyncSettings(MemoryStore(), newId = { id }),
                 database,
-                server,
+                files,
                 scope.backgroundScope,
                 io = StandardTestDispatcher(scope.testScheduler),
                 clock = clock,
@@ -113,7 +126,8 @@ class SyncTest {
             }
     }
 
-    private fun TestScope.device(id: String) = Device(id, this).also { devices += it }
+    private fun TestScope.device(id: String, files: FileSystem = server) =
+        Device(id, this, files).also { devices += it }
 
     @After
     fun closeDatabases() {
@@ -456,6 +470,68 @@ class SyncTest {
     private fun bookFile(vararg bookmarks: SyncedBookmark) =
         BookFile(SYNC_VERSION, MOBY, bookmarks = bookmarks.sortedBy { it.id })
 
+    @Test
+    fun `two devices keep in step through a real SFTP server`() = runTest {
+        val root = Files.createTempDirectory("sftp").toFile()
+        File(root, FOLDER.removePrefix("/")).mkdir()
+        val keys = KeyPairGenerator.getInstance("EC").apply { initialize(EC_BITS) }.genKeyPair()
+        // Made afresh for each run, so it's never written down.
+        val password = UUID.randomUUID().toString()
+        val sshd =
+            SshServer.setUpDefaultServer().apply {
+                host = "127.0.0.1"
+                port = 0
+                keyPairProvider = KeyPairProvider.wrap(keys)
+                passwordAuthenticator = PasswordAuthenticator { user, typed, _ ->
+                    user == "sam" && typed == password
+                }
+                subsystemFactories = listOf(SftpSubsystemFactory())
+                fileSystemFactory = VirtualFileSystemFactory(root.toPath())
+                start()
+            }
+        val secrets =
+            object : Secrets {
+                override suspend fun read(serverId: String) = Secret(password = password)
+
+                override suspend fun write(serverId: String, secret: Secret) = Unit
+
+                override suspend fun forget(serverId: String) = Unit
+            }
+        val home =
+            Server(
+                id = "home",
+                name = "Home",
+                kind = Server.Kind.Sftp,
+                host = "127.0.0.1",
+                port = sshd.port,
+                username = "sam",
+                trustedKey = hostKeyOf(keys.public),
+            )
+        val phoneFiles = SftpFileSystem(home, secrets)
+        val tabletFiles = SftpFileSystem(home, secrets)
+        try {
+            val phone = device("phone", phoneFiles)
+            val tablet = device("tablet", tabletFiles)
+            phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+            phone.syncs()
+            tablet.states.mark(listOf(MOBY), ReadingStatus.Finished)
+            tablet.syncs()
+            phone.syncs()
+
+            assertEquals(listOf("Call me Ishmael."), tablet.bookmarks())
+            assertEquals(ReadingStatus.Finished, phone.status(MOBY))
+            // The book's one file, made whole under its own name, and nothing half-written.
+            val there = File(root, "Books/kendai").list().orEmpty().toList()
+            assertEquals(1, there.count { it.startsWith(MOBY) })
+            assertTrue(there.none { it.endsWith(".part") })
+        } finally {
+            phoneFiles.close()
+            tabletFiles.close()
+            sshd.stop(true)
+            root.deleteRecursively()
+        }
+    }
+
     private fun at(through: Double) =
         Locator(
             href = Url("OEBPS/ch1.xhtml")!!,
@@ -465,6 +541,7 @@ class SyncTest {
 
     private companion object {
         const val FOLDER = "/Books"
+        const val EC_BITS = 256
         const val MOBY = "0000000000000000000000000000000a"
         const val TYPEE = "0000000000000000000000000000000b"
         const val OMOO = "0000000000000000000000000000000c"
