@@ -40,7 +40,8 @@ second `FetchedBooks`), until the user frees its room.
 - **Where the copies are:** in kendai's cache folder, out of other apps' reach but for the copies
   Share and Open with hand them (see The library), one folder for each fingerprint, holding the
   copy under its file's own name, which the readers go by, cut if need be to the 255 bytes a name
-  can take on Android, keeping its extension. The cache,
+  can take on Android, keeping its extension, between characters as they're seen (`cutToBytes`).
+  The cache,
   as every copy can be fetched again: Android takes the space back when the phone runs short,
   clearing kendai's cache in Android's settings empties it, and it's never backed up. Books kept
   offline are in kendai's own files instead, which Android leaves alone and kendai doesn't back up,
@@ -1259,7 +1260,8 @@ Under Files too, for up to 500, each book by its files (`LibraryUiState.chosenFi
 Rename, which asks once (`RenameBooksDialog`), a name typed for one book given to each of its
 files, each keeping its extension, which typed as well isn't doubled (`typedName`), and what no
 card or server takes refused, or names from several books' details, as "Author – Title", made fit
-(`cleanName`, `fittedName`); Move or copy to…, a screen of its own (`MoveBooks`, with each book's
+(`cleanName`, `fittedName`, cut short between characters as they're seen, so a letter keeps its
+accent and a flag its two halves); Move or copy to…, a screen of its own (`MoveBooks`, with each book's
 paths); and last Delete, in the seal's colour, with how much all their files free, which asks once
 what, how much and where (`DeleteBooksDialog`), a row for each file with its place, and its
 folders too where a book has several. Each starts a job (`FileChange`). The question open is saved

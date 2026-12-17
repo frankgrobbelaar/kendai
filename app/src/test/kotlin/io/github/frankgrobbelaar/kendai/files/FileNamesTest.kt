@@ -38,6 +38,22 @@ class FileNamesTest {
     }
 
     @Test
+    fun `a long name is cut between characters as they're seen, never inside one`() {
+        // An é written as an e and its accent, three bytes in all: the last e that fits goes too.
+        val accented = "e\u0301"
+        assertEquals(accented.repeat(83) + ".epub", fittedName(accented.repeat(100), "epub"))
+        // A flag is two letters of four bytes each, and half of the last fits.
+        val japan = "🇯🇵"
+        assertEquals(
+            "Japan " + japan.repeat(30) + ".epub",
+            fittedName("Japan " + japan.repeat(40), "epub"),
+        )
+        // A family is three people joined, 18 bytes in all, and most of the last fits.
+        val family = "👨\u200D👩\u200D👧"
+        assertEquals(family.repeat(13) + ".epub", fittedName(family.repeat(20), "epub"))
+    }
+
+    @Test
     fun `a name that's taken, in any case, gets the first number free`() {
         val taken = setOf("kokoro.epub", "kokoro (1).epub")
 

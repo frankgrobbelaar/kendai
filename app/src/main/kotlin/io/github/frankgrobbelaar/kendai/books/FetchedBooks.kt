@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.books
 import io.github.frankgrobbelaar.kendai.files.ConnectionLost
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.files.cutToBytes
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import java.io.Closeable
@@ -525,23 +526,12 @@ private const val NAME_BYTES = 255
 private const val EXTENSION_CHARS = 16
 
 /**
- * [name], cut to the bytes a file's name can take, keeping its extension and every character whole:
- * a book's copy is named as its file is, and names on servers can be longer.
+ * [name], cut to the bytes a file's name can take, keeping its extension and every character whole
+ * ([cutToBytes]): a book's copy is named as its file is, and names on servers can be longer.
  */
 internal fun fitted(name: String): String {
     if (name.toByteArray().size <= NAME_BYTES) return name
     val dot = name.lastIndexOf('.')
     val tail = if (dot > 0 && name.length - dot <= EXTENSION_CHARS) name.substring(dot) else ""
-    val head = name.dropLast(tail.length)
-    var room = NAME_BYTES - tail.toByteArray().size
-    val stem = StringBuilder()
-    var at = 0
-    while (at < head.length) {
-        val point = head.codePointAt(at)
-        room -= String(Character.toChars(point)).toByteArray().size
-        if (room < 0) break
-        stem.appendCodePoint(point)
-        at += Character.charCount(point)
-    }
-    return stem.toString() + tail
+    return name.dropLast(tail.length).cutToBytes(NAME_BYTES - tail.toByteArray().size) + tail
 }

@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.files
 
+import java.text.BreakIterator
+
 /**
  * The longest name a file can have, in bytes: Android's own storage takes 255 UTF-8 bytes, and FAT,
  * exFAT and SMB 255 characters, which is never fewer.
@@ -45,15 +47,31 @@ fun portableName(name: String): String {
 
 /**
  * The file name from [base] and [extension], [base] cut short if the two are longer than a name can
- * be, never in the middle of a character, keeping [suffix], as a number, at its end.
+ * be ([cutToBytes]), keeping [suffix], as a number, at its end.
  */
 fun fittedName(base: String, extension: String, suffix: String = ""): String {
     val end = suffix + if (extension.isEmpty()) "" else ".$extension"
-    var cut = base
-    while (cut.isNotEmpty() && (cut + end).toByteArray().size > LONGEST_NAME) {
-        cut = cut.dropLast(if (cut.length > 1 && cut[cut.length - 1].isLowSurrogate()) 2 else 1)
+    return base.cutToBytes(LONGEST_NAME - end.toByteArray().size).trimEnd(' ', '.') + end
+}
+
+/**
+ * As much of the start of this as takes no more than [bytes] in UTF-8, cut between characters as
+ * they're seen ([BreakIterator]'s), never inside one, so a letter keeps its accent, and a flag or
+ * an emoji made of several, as a family is, stays whole.
+ */
+fun String.cutToBytes(bytes: Int): String {
+    if (toByteArray().size <= bytes) return this
+    val characters = BreakIterator.getCharacterInstance().apply { setText(this@cutToBytes) }
+    var end = 0
+    var used = 0
+    var next = characters.next()
+    while (next != BreakIterator.DONE) {
+        used += substring(end, next).toByteArray().size
+        if (used > bytes) break
+        end = next
+        next = characters.next()
     }
-    return cut.trimEnd(' ', '.') + end
+    return substring(0, end)
 }
 
 /**
