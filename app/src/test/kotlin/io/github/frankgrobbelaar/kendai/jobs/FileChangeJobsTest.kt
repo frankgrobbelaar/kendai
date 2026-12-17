@@ -8,7 +8,9 @@ import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.Locations
+import io.github.frankgrobbelaar.kendai.files.Sink
 import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
@@ -54,6 +56,9 @@ class FileChangeJobsTest {
     /** What the jobs told the library, in order. */
     private val told = mutableListOf<String>()
 
+    /** What the library was asked to look at again, as each job was done. */
+    private val looked = mutableListOf<Collection<String>>()
+
     private val filed =
         object : FileShelf {
             override suspend fun deleted(book: JobBook) {
@@ -63,7 +68,14 @@ class FileChangeJobsTest {
             override suspend fun placed(book: JobBook, to: Entry, copied: Boolean) {
                 told += (if (copied) "copied " else "placed ") + "${book.path} at ${to.path}"
             }
+
+            override fun done(paths: Collection<String>) {
+                looked += paths
+            }
         }
+
+    /** The time, as the jobs see it. */
+    private var now = 1_000_000L
 
     private fun path(folder: File) = folder.toPath().invariantSeparatorsPathString
 
@@ -98,7 +110,7 @@ class FileChangeJobsTest {
                 ),
             openBooks = openBooks,
             io = io,
-            clock = { 1_000_000L },
+            clock = { now },
             changer = FileChanger(locations, io),
             filed = filed,
         )
@@ -119,6 +131,8 @@ class FileChangeJobsTest {
         assertFalse(File(kokoro.path).exists())
         assertNull(nas.bytesOf("/Books/Omoo.epub"))
         assertEquals(listOf("deleted ${kokoro.path}", "deleted ${omoo.path}"), told)
+        // Looked at again, so a look that read them before can't bring them back.
+        assertEquals(listOf(listOf(kokoro.path, omoo.path)), looked)
     }
 
     @Test
@@ -232,24 +246,8 @@ class FileChangeJobsTest {
     @Test
     fun `a book a failure leaves under its hidden name stops the job, for Try again to put back`() =
         runTest {
-            nas.caseSensitive = false
-            val omoo = onNas("omoo.epub")
-            var refusing = true
-            nasFiles =
-                object : FileSystem by nas {
-                    override suspend fun rename(from: String, to: String): Boolean {
-                        // The book reaches its hidden name, then can go neither on nor back.
-                        if (refusing && ".kendai-" in from) {
-                            throw FileSystemException.AccessDenied(to)
-                        }
-                        return nas.rename(from, to)
-                    }
-                }
-            val jobs = jobs()
-            val names = mapOf(omoo.path to "Omoo.epub")
-
-            val id = jobs.changeFiles(listOf(omoo), FileChange.Rename(names), "NAS")
-            advanceUntilIdle()
+            // The book reaches its hidden name, then can go neither on nor back.
+            val (jobs, id, omoo) = stoppedUnderHiddenName()
 
             val stopped = jobs.job(id)
             assertEquals(Job.Status.Stopped, stopped.status)
@@ -270,22 +268,26 @@ class FileChangeJobsTest {
     fun `a copy that fails part-way leaves the book where it was, and nothing behind`() = runTest {
         val kokoro = onDevice("Kokoro.epub", "x".repeat(2000))
         val botchan = onDevice("Botchan.epub", "y".repeat(2000))
+        val omoo = onDevice("Omoo.epub", "z".repeat(500))
         nas.folder("/Books")
         nas.room = 3000
         val jobs = jobs()
 
-        val id =
-            jobs.changeFiles(listOf(kokoro, botchan), FileChange.Move("server:nas/Books"), "NAS")
+        val moved = listOf(kokoro, botchan, omoo)
+        val id = jobs.changeFiles(moved, FileChange.Move("server:nas/Books"), "NAS")
         advanceUntilIdle()
 
-        // The first fits, and moves; the second doesn't, and stays, and the job says why.
+        // The first fits, and moves; the second doesn't, and stays, and the job stops, saying
+        // why, rather than fill the server again with each book after it.
         val job = jobs.job(id)
-        assertEquals(Job.Status.Saved, job.status)
+        assertEquals(Job.Status.Stopped, job.status)
         assertEquals(mapOf(botchan.path to ChangeFailure.NoSpace), job.unchanged)
+        assertEquals(listOf(omoo), job.left)
         assertFalse(File(kokoro.path).exists())
         assertEquals(2000, nas.bytesOf("/Books/Kokoro.epub")?.size)
         assertEquals("y".repeat(2000), File(botchan.path).readText())
         assertNull(nas.bytesOf("/Books/Botchan.epub"))
+        assertTrue(File(omoo.path).exists())
         assertNoParts()
     }
 
@@ -317,7 +319,7 @@ class FileChangeJobsTest {
         val omoo = onNas("Omoo.epub", size = 600_000)
         val jobs = jobs()
         var id = 0L
-        nasFiles = cancellingAt(300_000) { jobs.cancel(id) }
+        nasFiles = readingPast(300_000) { jobs.cancel(id) }
 
         id = jobs.changeFiles(listOf(omoo), FileChange.Move(shelf), "NAS")
         advanceUntilIdle()
@@ -336,23 +338,25 @@ class FileChangeJobsTest {
             File(kokoro.path).renameTo(File(books, ".kendai-8.part"))
             JobsJournal(File(kept, "jobs.json"))
                 .write(
-                    listOf(
-                        Job(
-                            7,
-                            into = null,
-                            books = listOf(omoo),
-                            status = Job.Status.Running,
-                            change = FileChange.Move("server:nas/Shelf"),
-                            writing = Writing("server:nas/Shelf/.kendai-7.part", omoo.path),
-                        ),
-                        Job(
-                            8,
-                            into = null,
-                            books = listOf(kokoro),
-                            status = Job.Status.Running,
-                            change = FileChange.Rename(mapOf(kokoro.path to "kokoro.epub")),
-                            writing = Writing("$books/.kendai-8.part", kokoro.path),
-                        ),
+                    JobsJournal.Written(
+                        listOf(
+                            Job(
+                                7,
+                                into = null,
+                                books = listOf(omoo),
+                                status = Job.Status.Running,
+                                change = FileChange.Move("server:nas/Shelf"),
+                                writing = Writing("server:nas/Shelf/.kendai-7.part", omoo.path),
+                            ),
+                            Job(
+                                8,
+                                into = null,
+                                books = listOf(kokoro),
+                                status = Job.Status.Running,
+                                change = FileChange.Rename(mapOf(kokoro.path to "kokoro.epub")),
+                                writing = Writing("$books/.kendai-8.part", kokoro.path),
+                            ),
+                        )
                     )
                 )
 
@@ -365,6 +369,235 @@ class FileChangeJobsTest {
             assertTrue(jobs.all.value.all { it.status == Job.Status.Paused && it.writing == null })
         }
 
+    @Test
+    fun `a move whose original went though its answer was lost keeps its copy`() = runTest {
+        val omoo = onNas("Omoo.epub")
+        val typee = onNas("Typee.epub")
+        val mardi = onNas("Mardi.epub")
+        nasFiles =
+            object : FileSystem by nas {
+                override suspend fun delete(path: String) {
+                    // Refused, Mardi is still there; the others are deleted, then Omoo's answer is
+                    // lost as the connection drops, and Typee's try again on a new connection finds
+                    // it gone.
+                    if (nameOf(path) != "Mardi.epub") nas.delete(path)
+                    throw when (nameOf(path)) {
+                        "Omoo.epub" -> FileSystemException.Unreachable("nas")
+                        "Typee.epub" -> FileSystemException.NotFound(path)
+                        else -> FileSystemException.AccessDenied(path)
+                    }
+                }
+            }
+        val jobs = jobs()
+
+        val id = jobs.changeFiles(listOf(omoo, typee, mardi), FileChange.Move(shelf), "NAS")
+        advanceUntilIdle()
+
+        val job = jobs.job(id)
+        assertEquals(mapOf(mardi.path to ChangeFailure.Locked), job.unchanged)
+        assertEquals(setOf("Omoo.epub", "Typee.epub"), File(shelf).list()?.toSet())
+        assertNull(nas.bytesOf("/Books/Omoo.epub"))
+        assertNull(nas.bytesOf("/Books/Typee.epub"))
+        // The one refused stays where it was, and its copy goes again.
+        assertNotNull(nas.bytesOf("/Books/Mardi.epub"))
+        assertNoParts()
+    }
+
+    @Test
+    fun `a move whose original can't be found out about keeps both, and stops the job`() = runTest {
+        val omoo = onNas("Omoo.epub")
+        val typee = onNas("Typee.epub")
+        nasFiles =
+            object : FileSystem by nas {
+                override suspend fun delete(path: String) {
+                    nas.reachable = false
+                    throw FileSystemException.Unreachable("nas")
+                }
+            }
+        val jobs = jobs()
+
+        val id = jobs.changeFiles(listOf(omoo, typee), FileChange.Move(shelf), "NAS")
+        advanceUntilIdle()
+
+        val job = jobs.job(id)
+        assertEquals(Job.Status.Stopped, job.status)
+        assertEquals(mapOf(omoo.path to ChangeFailure.Unchecked), job.unchanged)
+        assertEquals(listOf(typee), job.left)
+        assertEquals(listOf("Omoo.epub"), File(shelf).list()?.toList())
+        assertNotNull(nas.bytesOf("/Books/Omoo.epub"))
+    }
+
+    @Test
+    fun `a book that changes as it's copied is kept, and so is its copy`() = runTest {
+        val omoo = onNas("Omoo.epub", size = 600_000)
+        val changed = Random(1).nextBytes(700_000)
+        nasFiles = readingPast(300_000) { nas.put("/Books/Omoo.epub", changed, modified = 5L) }
+        val jobs = jobs()
+
+        val id = jobs.changeFiles(listOf(omoo), FileChange.Move(shelf), "NAS")
+        advanceUntilIdle()
+
+        assertEquals(mapOf(omoo.path to ChangeFailure.Changed), jobs.job(id).unchanged)
+        assertArrayEquals(changed, nas.bytesOf("/Books/Omoo.epub"))
+        assertEquals(600_000L, File(shelf, "Omoo.epub").length())
+        assertNoParts()
+    }
+
+    @Test
+    fun `a copy that isn't the same as its book goes again, and the book stays`() = runTest {
+        val kokoro = onDevice("Kokoro.epub", "x".repeat(2000))
+        nas.folder("/Books")
+        nasFiles =
+            object : FileSystem by nas {
+                // As big as it should be, but not the same.
+                override suspend fun create(path: String): Sink {
+                    val sink = nas.create(path)
+                    return object : Sink by sink {
+                        override fun write(from: ByteArray, at: Int, length: Int) =
+                            sink.write(ByteArray(length), 0, length)
+                    }
+                }
+            }
+        val jobs = jobs()
+
+        val id = jobs.changeFiles(listOf(kokoro), FileChange.Move("server:nas/Books"), "NAS")
+        advanceUntilIdle()
+
+        assertEquals(mapOf(kokoro.path to ChangeFailure.Failed), jobs.job(id).unchanged)
+        assertTrue(File(kokoro.path).exists())
+        assertTrue(nas.paths.isEmpty())
+    }
+
+    @Test
+    fun `a book from a server is moved under a name any storage takes`() = runTest {
+        val holmes = onNas("Holmes: The Hound?.epub")
+        val jobs = jobs()
+
+        jobs.changeFiles(listOf(holmes), FileChange.Move(shelf), "NAS")
+        advanceUntilIdle()
+
+        assertEquals(listOf("Holmes - The Hound.epub"), File(shelf).list()?.toList())
+        assertEquals(listOf(listOf(holmes.path, shelf)), looked)
+    }
+
+    @Test
+    fun `a book that can't be renamed on the device is passed over, and the rest are renamed`() =
+        runTest {
+            val kokoro = onDevice("Kokoro.epub")
+            val botchan = onDevice("Botchan.epub")
+            val omoo = onDevice("Omoo.epub")
+            val names =
+                mapOf(
+                    kokoro.path to "Natsume Soseki - Kokoro.epub",
+                    // Longer than any storage takes.
+                    botchan.path to "b".repeat(300) + ".epub",
+                    omoo.path to "Herman Melville - Omoo.epub",
+                )
+            val jobs = jobs()
+
+            val id = jobs.changeFiles(listOf(kokoro, botchan, omoo), FileChange.Rename(names))
+            advanceUntilIdle()
+
+            val job = jobs.job(id)
+            assertEquals(Job.Status.Saved, job.status)
+            assertEquals(mapOf(botchan.path to ChangeFailure.Failed), job.unchanged)
+            assertEquals(
+                setOf(
+                    "Natsume Soseki - Kokoro.epub",
+                    "Botchan.epub",
+                    "Herman Melville - Omoo.epub",
+                ),
+                File(books).list()?.toSet(),
+            )
+        }
+
+    @Test
+    fun `a change that can't be written down first uses no hidden file, and stops`() = runTest {
+        val kokoro = onDevice("Kokoro.epub")
+        val jobs = jobs()
+        advanceUntilIdle()
+        // The journal can't be written from here on, as on a device that's full.
+        File(kept, "jobs.json.part").mkdirs()
+
+        val names = mapOf(kokoro.path to "kokoro.epub")
+        val id = jobs.changeFiles(listOf(kokoro), FileChange.Rename(names))
+        advanceUntilIdle()
+
+        val job = jobs.job(id)
+        assertEquals(Job.Status.Stopped, job.status)
+        assertEquals(mapOf(kokoro.path to ChangeFailure.NoSpace), job.unchanged)
+        assertNull(job.writing)
+        assertEquals(listOf("Kokoro.epub"), File(books).list()?.toList())
+    }
+
+    @Test
+    fun `a hidden file that can't be put back yet stops the job again, and outlasts a week`() =
+        runTest {
+            val (jobs, id, omoo) = stoppedUnderHiddenName()
+
+            nas.reachable = false
+            jobs.retry(id)
+            advanceUntilIdle()
+
+            val stopped = jobs.job(id)
+            assertEquals(Job.Status.Stopped, stopped.status)
+            assertEquals(mapOf(omoo.path to ChangeFailure.OutOfReach), stopped.unchanged)
+            assertNotNull(stopped.writing)
+
+            // Kendai starts again more than a week on, the server still out of reach: the job
+            // stays.
+            now += EIGHT_DAYS
+            val later = jobs()
+            advanceUntilIdle()
+            assertNotNull(later.find(id)?.writing)
+        }
+
+    @Test
+    fun `a job dismissed before its hidden file can be put back has it put back later`() = runTest {
+        val (jobs, id, _) = stoppedUnderHiddenName()
+
+        nas.reachable = false
+        jobs.cancel(id)
+        advanceUntilIdle()
+        assertTrue(jobs.all.value.none { it.id == id })
+        assertNull(nas.bytesOf("/Books/omoo.epub"))
+
+        // Kendai starts again with the server back.
+        nas.reachable = true
+        refusing = false
+        jobs()
+        advanceUntilIdle()
+        assertNotNull(nas.bytesOf("/Books/omoo.epub"))
+        assertNoParts()
+    }
+
+    /** Whether the NAS refuses to rename a book from its hidden name, either on or back. */
+    private var refusing = true
+
+    /**
+     * Jobs with a job that stopped renaming a book on the NAS, the book left under its hidden name,
+     * as the NAS let it go there but not on or back.
+     */
+    private suspend fun TestScope.stoppedUnderHiddenName(): Triple<Jobs, Long, JobBook> {
+        nas.caseSensitive = false
+        val omoo = onNas("omoo.epub")
+        nasFiles =
+            object : FileSystem by nas {
+                override suspend fun rename(from: String, to: String): Boolean {
+                    val refuses = refusing && nas.reachable && ".kendai-" in from
+                    if (refuses) throw FileSystemException.AccessDenied(to)
+                    return nas.rename(from, to)
+                }
+            }
+        val jobs = jobs()
+        val names = mapOf(omoo.path to "Omoo.epub")
+        val id = jobs.changeFiles(listOf(omoo), FileChange.Rename(names), "NAS")
+        advanceUntilIdle()
+        assertEquals(Job.Status.Stopped, jobs.job(id).status)
+        assertNull(nas.bytesOf("/Books/omoo.epub"))
+        return Triple(jobs, id, omoo)
+    }
+
     /** No hidden part file is left anywhere. */
     private fun assertNoParts() {
         val onDevice = File(books).list().orEmpty().toList() + File(shelf).list().orEmpty()
@@ -372,8 +605,12 @@ class FileChangeJobsTest {
         assertTrue(nas.paths.none { ".kendai-" in it })
     }
 
+    private companion object {
+        const val EIGHT_DAYS = 8 * 24 * 60 * 60 * 1000L
+    }
+
     /** The NAS, whose files do [what] once, as a read first reaches byte [byte] of one. */
-    private fun cancellingAt(byte: Long, what: () -> Unit): FileSystem =
+    private fun readingPast(byte: Long, what: () -> Unit): FileSystem =
         object : FileSystem by nas {
             private var done = false
 

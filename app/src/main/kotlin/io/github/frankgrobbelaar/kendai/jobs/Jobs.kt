@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -58,7 +59,8 @@ import kotlinx.coroutines.withContext
  * or thrown away.
  *
  * Jobs are kept in [folder] with the books they made, so a job kendai was closed in the middle of
- * comes back paused, and one waiting to be saved still waits. Finished ones are kept for a week.
+ * comes back paused, and one waiting to be saved still waits. Finished ones are kept for a week,
+ * and a change that left a hidden file until that's undone.
  */
 class Jobs(
     private val scope: CoroutineScope,
@@ -81,6 +83,15 @@ class Jobs(
     private val journal = JobsJournal(File(folder, JOURNAL))
     private val jobs = MutableStateFlow(emptyList<Job>())
 
+    /**
+     * Change jobs forgotten before what they were in the middle of could be undone, kept and
+     * written down with the jobs until it is.
+     */
+    private val leftovers = MutableStateFlow(emptyList<Job>())
+
+    /** A lock on each book's file, so a change and a save never touch the same one at once. */
+    private val locks = PathLocks()
+
     /** Done once the jobs written down when kendai last ran are back. */
     private val loaded = CompletableDeferred<Unit>()
     private val ids = AtomicLong()
@@ -94,6 +105,7 @@ class Jobs(
             changer,
             filed,
             openBooks,
+            locks,
             clock,
             current = { id -> jobs.value.find { it.id == id } },
             show = ::show,
@@ -110,10 +122,12 @@ class Jobs(
 
     init {
         scope.launch(io) {
-            val brought = broughtBack()
+            val written = journal.read()
+            val brought = broughtBack(written.jobs)
             // Before any job can start, so no new job's files are taken for leftovers.
             clearUnowned(brought)
             jobs.value = brought
+            leftovers.value = written.leftovers
             ids.set(brought.maxOfOrNull { it.id } ?: 0)
             loaded.complete(Unit)
         }
@@ -127,8 +141,10 @@ class Jobs(
         }
         scope.launch(io) {
             loaded.await()
-            // What a change was in the middle of as kendai stopped, undone as it starts again.
+            // What a change was in the middle of as kendai stopped, undone as it starts again, and
+            // what one forgotten since left.
             jobs.value.filter { it.writing != null }.forEach { changes.undo(it) }
+            leftovers.value.forEach { if (changes.undo(it) == null) forgetLeftover(it.id) }
         }
         scope.launch(io) {
             loaded.await()
@@ -308,17 +324,18 @@ class Jobs(
         writes.trySend(Unit)
     }
 
-    /** Writes the jobs down now, as they are. */
-    private fun writeDown() {
+    /** Writes the jobs down now, as they are: false if they couldn't be, as on a device full. */
+    private fun writeDown(): Boolean =
         synchronized(journal) {
             try {
-                journal.write(jobs.value)
+                journal.write(JobsJournal.Written(jobs.value, leftovers.value))
+                true
             } catch (_: IOException) {
-                // The device is full: the jobs run all the same, and the next change tries writing
-                // them down again.
+                // The jobs run all the same, but for a change's hidden files, and the next change
+                // tries writing them down again.
+                false
             }
         }
-    }
 
     /**
      * Stops the running job with [how]; a job that isn't running changes by [otherwise], or is
@@ -353,6 +370,8 @@ class Jobs(
             change(job.id) { changed }
             return null
         }
+        // Kept until what it was in the middle of is undone, so that's never lost.
+        if (job.writing != null) leftovers.update { it + job }
         jobs.update { list -> list.filterNot { it.id == job.id } }
         keep()
         return job
@@ -370,14 +389,20 @@ class Jobs(
 
     /**
      * Lets word of a [forgotten] job go, and deletes its files off the main thread, undoing what a
-     * change was in the middle of.
+     * change was in the middle of, if it can now.
      */
     private fun clearAway(forgotten: Job) {
         onGone(forgotten.id)
         scope.launch(io) {
-            changes.undo(forgotten)
+            if (changes.undo(forgotten) == null) forgetLeftover(forgotten.id)
             filesOf(forgotten.id).deleteRecursively()
         }
+    }
+
+    /** Lets the leftover of the job with [id] go, if there is one, now that it's undone. */
+    private fun forgetLeftover(id: Long) {
+        val before = leftovers.getAndUpdate { left -> left.filterNot { it.id == id } }
+        if (before.any { it.id == id }) keep()
     }
 
     /** Deletes the files none of the [owners] owns: those of jobs gone while kendai was closed. */
@@ -699,20 +724,20 @@ class Jobs(
     }
 
     /**
-     * The jobs written down when kendai last ran. One it was converting comes back paused, for the
-     * user to carry on with, without any book whose converted file isn't whole; a finished one is
-     * kept for a week.
+     * The jobs [written] down when kendai last ran. One it was converting comes back paused, for
+     * the user to carry on with, without any book whose converted file isn't whole; a finished one
+     * is kept for a week, or until what a change was in the middle of is undone.
      */
-    private fun broughtBack(): List<Job> {
+    private fun broughtBack(written: List<Job>): List<Job> {
         val now = clock()
-        return journal.read().mapNotNull { job ->
+        return written.mapNotNull { job ->
             // A change's files are the books' own, changed as each was done.
             val made =
                 if (job.change != null) job.made
                 else job.made.filterValues { File(it.file).length() == it.size }
             when {
                 job.finishedAt != null && !job.active && job.status != Job.Status.Ready ->
-                    job.takeIf { now - job.finishedAt < KEPT_MILLIS }
+                    job.takeIf { now - job.finishedAt < KEPT_MILLIS || job.writing != null }
                 job.status == Job.Status.Ready && made.size == job.made.size -> job
                 else -> job.copy(status = Job.Status.Paused, made = made, finishedAt = null)
             }
@@ -756,9 +781,20 @@ class Jobs(
                     is Planned.Ready -> planned.places
                 }
             books.zip(places).forEach { (book, place) ->
-                saveOne(job, book, place, saving)?.let {
-                    return SaveOutcome.Failed(it)
-                }
+                // Never while a job changes the book's file, which would lose one or the other,
+                // and an original that job moved or renamed meanwhile isn't brought back.
+                locks
+                    .withLock(book.path) {
+                        val replaces = saving == Saving.Replace
+                        if (replaces && !SavedFiles.replaceable(book, job.replaces)) {
+                            SaveFailure.Changed
+                        } else {
+                            saveOne(job, book, place, saving)
+                        }
+                    }
+                    ?.let {
+                        return SaveOutcome.Failed(it)
+                    }
             }
             change(job.id) { it.copy(status = Job.Status.Saved, finishedAt = clock()) }
             onGone(job.id)

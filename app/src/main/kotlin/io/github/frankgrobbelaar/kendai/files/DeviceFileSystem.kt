@@ -47,7 +47,7 @@ class DeviceFileSystem(private val io: CoroutineDispatcher = Dispatchers.IO) : F
         withContext(io) { mapErrors(path) { entryOf(Paths.get(path)) } }
 
     override suspend fun create(path: String): Sink =
-        withContext(io) {
+        openOn(io) {
             writing(path) {
                 val channel =
                     FileChannel.open(
@@ -62,7 +62,12 @@ class DeviceFileSystem(private val io: CoroutineDispatcher = Dispatchers.IO) : F
     override suspend fun rename(from: String, to: String): Boolean =
         withContext(io) {
             writing(from) {
+                val source = Paths.get(from)
                 val target = Paths.get(to)
+                // A file that isn't there says so, whatever's at [to], as a server's does.
+                if (!Files.exists(source, LinkOption.NOFOLLOW_LINKS)) {
+                    throw FileSystemException.NotFound(from)
+                }
                 // Only a move that may replace what's there is done in one step, so it's looked
                 // for first, as java.nio does for a move that mustn't replace.
                 if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
@@ -72,7 +77,7 @@ class DeviceFileSystem(private val io: CoroutineDispatcher = Dispatchers.IO) : F
                     )
                 }
                 try {
-                    Files.move(Paths.get(from), target, StandardCopyOption.ATOMIC_MOVE)
+                    Files.move(source, target, StandardCopyOption.ATOMIC_MOVE)
                     true
                 } catch (_: AtomicMoveNotSupportedException) {
                     // On another volume, as the SD card is from the device's own storage.

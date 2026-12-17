@@ -465,7 +465,8 @@ Manage books comes in slices, each released on its own:
     server takes a while.
   - Moving books out of the library's folders takes them out of the library, as the screen's foot
     says; their reading data stays, should the folder be added.
-  - A copy is checked by its size; reading it back to compare could come with polish.
+  - A copy is checked by its size and fingerprint, which samples five places in it; comparing every
+    byte could come with polish.
   - The questions show "storage › 1234-5678 › …" for books on an SD card, as Edit details' does.
 - **Details, beyond the design's board:**
   - Where is text, not a link, until Show in folder comes with Manage books' third slice. A book

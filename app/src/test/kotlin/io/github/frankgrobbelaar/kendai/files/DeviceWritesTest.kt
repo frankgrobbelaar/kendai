@@ -1,7 +1,11 @@
 package io.github.frankgrobbelaar.kendai.files
 
+import java.io.Closeable
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +48,26 @@ class DeviceWritesTest {
         assertThrows(FileSystemException.NotFound::class.java) {
             runBlocking { files.delete("$root/Botchan.epub") }
         }
+        // A file that's gone says so, even onto a name that's taken, as a server's does.
+        assertThrows(FileSystemException.NotFound::class.java) {
+            runBlocking { files.rename("$root/Botchan.epub", "$root/Kokoro.epub") }
+        }
+    }
+
+    @Test
+    fun `what's opened as its call is cancelled is closed again`() {
+        var closed = false
+        runBlocking {
+            launch(Dispatchers.Default) {
+                    val call = coroutineContext.job
+                    openOn(Dispatchers.IO) {
+                        call.cancel()
+                        Closeable { closed = true }
+                    }
+                }
+                .join()
+        }
+        assertTrue(closed)
     }
 
     @Test

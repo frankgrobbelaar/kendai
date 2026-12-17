@@ -27,17 +27,7 @@ object JobWords {
      */
     fun title(job: Job, resources: Resources): String {
         val done = job.status == Job.Status.Ready || job.status == Job.Status.Saved
-        val books =
-            if (done) {
-                job.books.filter {
-                    it.path !in job.failures && it.path !in job.notKept && it.path !in job.unchanged
-                }
-            } else {
-                job.books
-            }
-        val what =
-            books.singleOrNull()?.title
-                ?: resources.getQuantityString(R.plurals.job_books, books.size, books.size)
+        val what = whatOf(job, done, resources)
         val into = job.into
         val change = job.change
         return when {
@@ -56,6 +46,24 @@ object JobWords {
             done -> resources.getString(R.string.job_kept, what)
             else -> resources.getString(R.string.job_keeping, what)
         }
+    }
+
+    /**
+     * The book [job] is about, by its title, or how many: once it's [done], only those it
+     * converted, kept or changed. A book with several of its files in a change counts once.
+     */
+    private fun whatOf(job: Job, done: Boolean, resources: Resources): String {
+        val files =
+            if (done) {
+                job.books.filter {
+                    it.path !in job.failures && it.path !in job.notKept && it.path !in job.unchanged
+                }
+            } else {
+                job.books
+            }
+        val books = if (job.change != null) files.distinctBy { it.fingerprint } else files
+        return books.singleOrNull()?.title
+            ?: resources.getQuantityString(R.plurals.job_books, books.size, books.size)
     }
 
     /** What a [change] does to [what], or [done] once it's done. */
@@ -279,6 +287,8 @@ object JobWords {
             ChangeFailure.OutOfReach -> resources.getString(R.string.job_keep_out_of_reach, from)
             ChangeFailure.Refused -> resources.getString(R.string.server_refused, from)
             ChangeFailure.Failed -> resources.getString(R.string.job_change_failed)
+            ChangeFailure.Changed -> resources.getString(R.string.job_change_changed)
+            ChangeFailure.Unchecked -> resources.getString(R.string.job_change_unchecked)
         }
 
     /** What went wrong with a book, in a few words. */

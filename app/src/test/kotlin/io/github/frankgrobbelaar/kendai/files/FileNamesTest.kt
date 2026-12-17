@@ -16,6 +16,15 @@ class FileNamesTest {
     }
 
     @Test
+    fun `a file moved from a server that takes more is named as any storage takes`() {
+        assertEquals("Holmes - The Hound.epub", portableName("Holmes: The Hound?.epub"))
+        assertEquals("Kokoro.epub", portableName("Kokoro.epub"))
+        assertEquals(255, portableName("é".repeat(200) + ".epub").toByteArray().size)
+        // Nothing left of it but what no storage takes: as it is, for its storage to say.
+        assertEquals("??.epub", portableName("??.epub"))
+    }
+
+    @Test
     fun `a long name is cut short to fit, keeping its extension and number`() {
         val long = "é".repeat(200)
 

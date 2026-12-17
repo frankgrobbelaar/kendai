@@ -719,6 +719,8 @@
     <string name="job_change_read_only">The file is on storage that can only be read</string>
     <string name="job_change_no_space">There\'s no room for it there</string>
     <string name="job_change_failed">The file couldn\'t be changed</string>
+    <string name="job_change_changed">It changed as it was copied, so it\'s kept as well as the copy</string>
+    <string name="job_change_unchecked">Copied, but the original may still be there</string>
     <plurals name="job_books">
         <item quantity="one">%d book</item>
         <item quantity="other">%d books</item>

@@ -159,7 +159,7 @@ internal object SavedFiles {
      * Whether [book]'s original can be replaced: it hasn't changed since, and, for a job saving
      * [byItself], it's still there.
      */
-    private fun replaceable(book: JobBook, byItself: Boolean): Boolean =
+    fun replaceable(book: JobBook, byItself: Boolean): Boolean =
         !changed(book) && (!byItself || File(book.path).exists())
 
     /** Whether [book]'s original has changed since it was converted, or can't be read to tell. */

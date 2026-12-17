@@ -35,6 +35,15 @@ fun cleanName(base: String): String =
         .trim(' ', '.')
 
 /**
+ * [name] made one any storage takes, as a file moved from a server that takes more needs: "Holmes:
+ * The Hound.epub" becomes "Holmes - The Hound.epub". One with nothing left to it stays as it is.
+ */
+fun portableName(name: String): String {
+    val base = baseOf(name)
+    return fittedName(cleanName(base).ifEmpty { base }, extensionOf(name))
+}
+
+/**
  * The file name from [base] and [extension], [base] cut short if the two are longer than a name can
  * be, never in the middle of a character, keeping [suffix], as a number, at its end.
  */

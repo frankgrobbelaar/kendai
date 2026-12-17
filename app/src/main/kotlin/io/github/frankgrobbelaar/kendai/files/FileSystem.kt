@@ -7,6 +7,9 @@ import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.Closeable
 import java.net.ConnectException
 import java.net.UnknownHostException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 /** A file or folder, as a file system lists it. */
@@ -183,6 +186,21 @@ private fun whyOf(cause: Throwable?): FileSystemException.Unreachable.Why =
                 else -> null
             }
         } ?: FileSystemException.Unreachable.Why.NoAnswer
+
+/**
+ * What [open] opens, run on [io]; closed again if the call is cancelled meanwhile, as withContext
+ * then drops what it made, which would leave it open, and an SMB server won't delete a file that's
+ * open.
+ */
+internal suspend fun <T : Closeable> openOn(io: CoroutineDispatcher, open: suspend () -> T): T {
+    var opened: T? = null
+    try {
+        return withContext(io) { open().also { opened = it } }
+    } catch (e: CancellationException) {
+        opened?.close()
+        throw e
+    }
+}
 
 /** The secret that signs in to [server]. One that can't be opened is a login to enter again. */
 internal suspend fun secretOf(secrets: Secrets, server: Server): Secret =

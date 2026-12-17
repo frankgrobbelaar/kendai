@@ -1252,13 +1252,16 @@ deleted enough. A write fails with `Unwritable`, saying why: the name taken, the
 full, storage that can only be read (an SD card locked, an SMB share the login can only read, as
 the server says when it's opened, or a server saying so), or something else. A rename says when its
 target is on another volume, as the SD card is from the device's own storage, or another server,
-which only a copy reaches. On the device a rename is `java.nio`'s move in one step, looked for first,
-as java.nio does for a move that mustn't replace; SMB renames with the server told not to replace;
-SFTP's rename doesn't replace, and as OpenSSH says no more than that it failed, a name it fails on
-is looked up to tell a name taken from anything else. SFTP sends a file's writes without waiting
-for each to be answered, and finishing waits for them all; SMB's writes are smbj's, each with the
-answer's 30 seconds. A Clean up replacement is written to a hidden file first and renamed over the
-original only once it's whole.
+which only a copy reaches, and says a file that isn't there is gone, whatever's at its new name. On
+the device a rename is `java.nio`'s move in one step, looked for first, as java.nio does for a move
+that mustn't replace; SMB renames with the server told not to replace; SFTP makes and renames
+without replacing, and as OpenSSH says no more than that it failed, for a full disk too, a name
+either fails on is looked up to tell a name taken from anything else. SFTP sends a file's writes
+without waiting for each to be answered, and finishing waits for them all, then has the server put
+the file on its disk (`fsync@openssh.com`) where it can, as OpenSSH can; SMB's writes are smbj's,
+each with the answer's 30 seconds. A file made as its job is cancelled is closed again, so it can be
+deleted. A Clean up replacement is written to a hidden file first and renamed over the original only
+once it's whole.
 
 ## Sync
 
@@ -1308,45 +1311,61 @@ moving and copying books' files run as jobs.
   that kept some books ends as Saved, saying how many couldn't be kept. A book changed on the
   server since the library looked is kept as it is now, and the library looks through the server
   again, as opening one does, so it knows the book by its new fingerprint.
-- **Changing files** is a job for any books, on the device and servers alike (`Job.change`: delete,
-  rename with each book's new name, or move or copy into a folder; `Job.from` names the servers it
-  reaches). `FileChanger` changes one book at a time through `Locations`, and never writes over a
-  file: a name that's taken, in any case, gets a number ("Kokoro (1).epub"). A rename whose new
-  name differs from the old only in case passes through a hidden name, as storage that doesn't tell
-  cases apart takes one for the other. A move within one file system is a rename; anything else is
-  copied to a hidden part file in the folder it's going to (`.kendai-<job>.part`), checked to be
-  as big as the original, given its name, and only then, for a move, deleted where it was; if that
-  delete fails, the copy goes again. A copy that fails or is cancelled is deleted at once. The
-  hidden file a book uses is written down before it's used (`Job.writing`), so a job stopped
-  midway, by kendai closing or being killed, undoes it as kendai starts again, as its next run
-  starts, or as it's cancelled: a part copy is deleted, and a file half renamed gets its name back.
-  One a failure leaves, as a rename that can go neither on nor back, is undone before the next
-  book, or else the job stops there, to undo it on Try again. A file already in the folder it's
-  moved or copied into stays as it is. Each book done is written down at once. Delete, rename and move wait while the reader has the
-  book open, saying so; a copy doesn't. A book whose file can't be changed is passed over, saying
-  why (gone, not allowed, read-only, no room, or anything else); a server out of reach or turning
-  kendai away stops the job, and Try again carries on with what's left. A file change can be
-  cancelled but not paused; one Android pauses, with every job at the end of a day's data sync,
-  starts its book again. As each file changes, `FileShelf` tells the library at once, so it shows
-  the new path without waiting for its next look (`Library.filesChanged`: a file in none of the
-  library's folders isn't one of its copies), and a book kept offline whose last file on a server
-  goes, deleted or moved to the device, frees its room. Its places, bookmarks, highlights, groups,
-  status, star and edits stay with its fingerprint, as when a file goes any other way, so the book
-  comes back with them wherever its file turns up again.
+- **Changing files** is a job for any books' files, on the device and servers alike (`Job.change`:
+  delete, rename with each file's new name, or move or copy into a folder; `Job.from` names the
+  servers it reaches). `FileChanger` changes one file at a time through `Locations`, and never
+  writes over a file: a name that's taken, in any case, gets a number ("Kokoro (1).epub"). A rename
+  whose new name differs from the old only in case passes through a hidden name, as storage that
+  doesn't tell cases apart takes one for the other. A file moved or copied keeps its name, made one
+  any storage takes (`portableName`), as a renamed one's is. A move within one file system is a
+  rename; anything else is copied to a hidden part file in the folder it's going to
+  (`.kendai-<job>.part`), checked to be as big as the original and to have its fingerprint, and
+  given its name. Only then, for a move, is the original deleted, once it's found as it was when the
+  copy began: one that changed meanwhile, in size or when it was changed, is kept, and so is the
+  copy, the book saying so. A delete that finds it gone counts as done, as when a delete went
+  through but its answer was lost. A delete that fails any other way deletes the copy again, but
+  only once the original's found still there: if it's gone the move is done, and if that can't be
+  found out, both are kept and the job stops. A copy that fails or is cancelled is deleted at once.
+  The hidden file a book uses is written down before it's used (`Job.writing`), and if it can't be,
+  as on a device that's full, the job stops rather than use one. A job stopped midway, by kendai
+  closing or being killed, undoes it as kendai starts again, as its next run starts, or as it's
+  cancelled: a part copy is deleted, and a file half renamed gets its name back. One a failure
+  leaves, as a rename that can go neither on nor back, is undone before the next book, or else the
+  job stops there, to undo it on Try again, which stops again while it can't. One cancelled or
+  dismissed before then is kept in the journal's leftovers, and undone as kendai starts, until it
+  is. A file already in the folder it's moved or copied into stays as it is. Each book done is
+  written down at once. A change and a save of the same book's file wait for each other
+  (`PathLocks`), and a save made to replace its book, finding it moved or changed meanwhile,
+  doesn't. Delete, rename and move wait while the reader has the book open, saying so; a copy
+  doesn't. A book whose file can't be changed is passed over, saying why (gone, not allowed,
+  read-only, or anything else); a server out of reach or turning kendai away, or no room left, stops
+  the job, as the rest would fail the same way, and Try again carries on with what's left. A file
+  change can be cancelled but not paused; one Android pauses, with every job at the end of a day's
+  data sync, starts its book again. As each file changes, `FileShelf` tells the library at once, so
+  it shows the new path without waiting for its next look (`Library.filesChanged`: a file in none of
+  the library's folders isn't one of its copies), and once the job's done the library looks through
+  the device and the servers it changed, so a look that read them before they changed can't leave
+  them as they were. A book kept offline whose last file on a server goes, deleted or moved to the
+  device, frees its room. Its places, bookmarks, highlights, groups, status, star and edits stay
+  with its fingerprint, as when a file goes any other way, so the book comes back with them wherever
+  its file turns up again.
 - **The journal**, `jobs.json` beside the jobs' folders, is written after each change, synced to
-  the disk before it takes the old one's place, and read as kendai starts, off the main thread. A job kendai was closed in the middle of comes back
+  the disk before it takes the old one's place, and read as kendai starts, off the main thread. It
+  holds the jobs, and the leftovers: change jobs cancelled or dismissed while a file was still under
+  a hidden name, kept until that's undone. A job kendai was closed in the middle of comes back
   paused, keeping the books it had converted whole (each is synced to the disk before the journal
   counts it, and checked against its size), and one waiting to be saved still waits. Saved and
-  stopped jobs are kept for a week; files no job owns are cleared away before any job starts.
-  Jobs are numbered by the clock, so a number is never given twice, even across restarts.
+  stopped jobs are kept for a week, but for one with a file still under a hidden name, which stays
+  until that's undone; files no job owns are cleared away before any job starts. Jobs are numbered
+  by the clock, so a number is never given twice, even across restarts.
 - **`JobService`**, a data sync foreground service as in tansu, keeps kendai running while a job
   runs, waits or is being saved, with the running job's progress in a notification with Pause (but
-  for a file change) and Cancel, changed at most once a second; and while a book comes from its server to be opened, with
-  its progress, when no job is running. It stops once nothing is left to do, leaving a
-  notification saying how the last job ended, unless kendai is on the screen; there, the Jobs
-  tab's badge counts every job that isn't saved yet. Each job's notification opens that job, and
-  goes once the job is saved or thrown away. A job started just as the service stops keeps it
-  going. Android won't start the service while kendai is off the screen, as when a save waiting
+  for a file change) and Cancel, changed at most once a second; and while a book comes from its
+  server to be opened, with its progress, when no job is running. It stops once nothing is left to
+  do, leaving a notification saying how the last job ended, unless kendai is on the screen; there,
+  the Jobs tab's badge counts every job that isn't saved yet. Each job's notification opens that
+  job, and goes once the job is saved or thrown away. A job started just as the service stops keeps
+  it going. Android won't start the service while kendai is off the screen, as when a save waiting
   its turn starts after the user leaves; the work carries on anyway. Android 15 caps a day's data
   sync: when it's reached, the jobs pause, to be resumed by hand.
 - **Saving** (`SavedFiles`) first checks where each book goes: a name asked for must be free, and

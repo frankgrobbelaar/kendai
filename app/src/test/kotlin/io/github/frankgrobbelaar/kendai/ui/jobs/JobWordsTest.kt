@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.TextEncoding
+import io.github.frankgrobbelaar.kendai.jobs.FileChange
 import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Made
@@ -47,6 +48,19 @@ class JobWordsTest {
             Job(id = 1, into = BookFormat.Txt, books = listOf(guide), encoding = TextEncoding.EucJp)
 
         assertEquals("Converting Walkthrough to UTF-8", JobWords.title(job, resources))
+    }
+
+    @Test
+    fun `a change to several of one book's files names the book`() {
+        val kokoro = JobBook("/Download/Kokoro.epub", "Kokoro", "k", MB)
+        val emma = JobBook("/Download/Emma.epub", "Emma", "e", MB)
+        val both = listOf(kokoro, kokoro.copy(path = "server:nas/Books/Kokoro.epub"))
+
+        val one = Job(id = 1, into = null, books = both, change = FileChange.Delete)
+        val two = one.copy(books = both + emma)
+
+        assertEquals("Deleting Kokoro", JobWords.title(one, resources))
+        assertEquals("Deleting 2 books", JobWords.title(two, resources))
     }
 
     @Test

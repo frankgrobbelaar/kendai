@@ -9,6 +9,8 @@ import io.github.frankgrobbelaar.kendai.files.freeName
 import io.github.frankgrobbelaar.kendai.files.join
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.files.parentOf
+import io.github.frankgrobbelaar.kendai.files.portableName
+import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -18,8 +20,8 @@ import kotlinx.coroutines.withContext
 /**
  * Changes books' files through [files], one at a time: deletes, renames, moves or copies them. It
  * never writes over a file: a name that's taken gets a number, as "Kokoro (1).epub". A copy is
- * written under a hidden name first, checked to be whole, and only then given its own; a move
- * deletes the original only after that. Nothing it does loses a file, however it fails.
+ * written under a hidden name first, checked to be the same as the file, and only then given its
+ * own; a move deletes the original only after that. Nothing it does loses a file, however it fails.
  */
 class FileChanger(
     private val files: FileSystem,
@@ -72,10 +74,11 @@ class FileChanger(
 
     /**
      * Moves the file at [path] [into] a folder, or copies it there if it [copies], under its own
-     * name, numbered if another file there has it: the file as it now is. A move within a volume is
-     * a rename. Otherwise the file is copied to the hidden [part] there, checked to be whole, given
-     * its name, and only then, for a move, deleted where it was. A copy that fails or is cancelled
-     * is deleted again, and the file stays as it was. [copied] is told how much of it is copied.
+     * name made one any storage takes, numbered if another file there has it: the file as it now
+     * is. A move within a volume is a rename. Otherwise the file is copied to the hidden [part]
+     * there, checked to be the same as the file, given its name, and only then, for a move, deleted
+     * where it was, unless it changed meanwhile. A copy that fails or is cancelled is deleted
+     * again, and the file stays as it was. [copied] is told how much of it is copied.
      */
     suspend fun move(
         path: String,
@@ -86,52 +89,83 @@ class FileChanger(
     ): Entry {
         // Where it's going already: a copy beside it would only be in the way.
         if (parentOf(path) == into) return found(path)
-        val name = nameOf(path)
+        val name = portableName(nameOf(path))
         val taken = namesIn(into)
         if (!copies)
             placed(into, name, taken) { files.rename(path, it) }
                 ?.let {
                     return it
                 }
+        val original = found(path)
         copy(path, part, copied)
         val made =
             placed(into, name, taken) { files.rename(part, it) }
                 ?: error("A part is in the folder its copy is for")
-        if (!copies) {
-            try {
-                files.delete(path)
-            } catch (e: FileSystemException) {
-                // Still where it was: the copy goes again, so the book isn't in two places.
-                withContext(NonCancellable) { delete(made.path) }
-                throw e
-            }
-        }
+        if (!copies) deleteMoved(original, made)
         return made
     }
 
     /**
+     * Deletes the [original] a move [made] a copy of, once it's found as it was when the copy
+     * began: one that changed meanwhile is kept, and so is the copy. If the delete fails, the copy
+     * goes again, so the book isn't in two places, but only once the original's found still there:
+     * one that's gone was deleted, its answer lost on the way. One that can't be found out about is
+     * kept, with its copy, and stops the job.
+     */
+    private suspend fun deleteMoved(original: Entry, made: Entry) {
+        val now = checked(original.path) ?: return
+        if (now.size != original.size || now.modified != original.modified) {
+            throw ChangeException(ChangeFailure.Changed)
+        }
+        try {
+            files.delete(original.path)
+        } catch (_: FileSystemException.NotFound) {
+            // Deleted by a try whose answer was lost.
+        } catch (e: FileSystemException) {
+            if (checked(original.path) == null) return
+            withContext(NonCancellable) { delete(made.path) }
+            throw e
+        }
+    }
+
+    /** The file at [path], or null if it's gone; one that can't be found out about is unchecked. */
+    private suspend fun checked(path: String): Entry? =
+        try {
+            files.find(path)
+        } catch (e: FileSystemException) {
+            throw ChangeException(ChangeFailure.Unchecked, e)
+        }
+
+    /**
      * Copies the file at [path] to the hidden [part], telling [copied] how far it's got, and checks
-     * the copy is whole. One that isn't, or that fails or is cancelled on the way, is deleted.
+     * the copy is the same as the file. One that isn't, or that fails or is cancelled on the way,
+     * is deleted.
      */
     private suspend fun copy(path: String, part: String, copied: (Float) -> Unit) {
         // One a copy left as it stopped, which the job couldn't clear then.
         delete(part)
         files.open(path).use { source ->
-            var whole = false
+            var same = false
             try {
                 files.create(part).use { sink -> pour(source, sink, copied) }
-                val made = files.find(part)?.size
-                if (made != source.size) {
+                same = sameAs(source, part)
+                if (!same) {
                     throw FileSystemException.Unwritable(
                         part,
                         FileSystemException.Unwritable.Why.Other,
                     )
                 }
-                whole = true
             } finally {
-                if (!whole) withContext(NonCancellable) { clearQuietly(part) }
+                if (!same) withContext(NonCancellable) { clearQuietly(part) }
             }
         }
+    }
+
+    /** Whether the file at [copy] is the same as [source]: as big, and with its fingerprint. */
+    private suspend fun sameAs(source: Source, copy: String): Boolean {
+        if (files.find(copy)?.size != source.size) return false
+        val made = files.open(copy)
+        return withContext(io) { made.use { Fingerprint.of(it) } == Fingerprint.of(source) }
     }
 
     /** Writes all of [source] into [sink], and finishes it, stopping as soon as it's cancelled. */

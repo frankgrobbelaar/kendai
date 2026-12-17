@@ -388,6 +388,11 @@ private class FiledChanges(private val library: Library, private val offline: Fe
         if (!copied) freeOffline(book)
     }
 
+    // The device's folders are looked through every time, and a server's with them if asked.
+    override fun done(paths: Collection<String>) {
+        library.lookSoon(paths.mapNotNullTo(mutableSetOf(), ::serverIdOf))
+    }
+
     private suspend fun freeOffline(book: JobBook) {
         if (book.fingerprint !in offline.fingerprints.value) return
         val onServers = library.copiesOf(book.fingerprint).first().any { serverIdOf(it) != null }

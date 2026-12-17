@@ -11,6 +11,7 @@ import java.security.MessageDigest
 import java.security.PublicKey
 import java.util.Base64
 import java.util.EnumSet
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.SocketFactory
 import kotlinx.coroutines.CoroutineDispatcher
@@ -25,10 +26,13 @@ import net.schmizz.sshj.common.SSHException
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.FileMode
 import net.schmizz.sshj.sftp.OpenMode
+import net.schmizz.sshj.sftp.PacketType
 import net.schmizz.sshj.sftp.RemoteFile
 import net.schmizz.sshj.sftp.RemoteResourceInfo
+import net.schmizz.sshj.sftp.Request
 import net.schmizz.sshj.sftp.Response
 import net.schmizz.sshj.sftp.SFTPClient
+import net.schmizz.sshj.sftp.SFTPEngine
 import net.schmizz.sshj.sftp.SFTPException
 import net.schmizz.sshj.transport.TransportException
 import net.schmizz.sshj.transport.verification.HostKeyVerifier
@@ -101,12 +105,12 @@ class SftpFileSystem(
     // Not tried again on a new connection: one made before the old one dropped would be found
     // there, as a name taken.
     override suspend fun create(path: String): Sink =
-        withContext(io) {
+        openOn(io) {
             sessions.use(retry = false) { session ->
                 mapErrors(path, writing = true) {
-                    val modes = EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.EXCL)
-                    val file = taking(path, session.sftp) { session.sftp.open(path, modes) }
-                    SftpSink(file, session, path)
+                    val engine = session.sftp.sftpEngine
+                    val handle = taking(path, session.sftp) { newFile(engine, path) }
+                    SftpSink(RemoteFile(engine, path, handle), handle, session, path)
                 }
             }
         }
@@ -149,6 +153,21 @@ class SftpFileSystem(
             }
             throw e
         }
+
+    /**
+     * Opens a new file at [path] to write, failing if something's there: its handle, which sshj
+     * keeps to itself once it's opened, as [SFTPClient.open] does, and fsync needs.
+     */
+    private fun newFile(engine: SFTPEngine, path: String): ByteArray {
+        val modes = EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.EXCL)
+        val request =
+            engine
+                .newRequest(PacketType.OPEN)
+                .putString(path, engine.subsystem.remoteCharset)
+                .putUInt32(OpenMode.toMask(modes).toLong())
+                .putFileAttributes(FileAttributes.EMPTY)
+        return answerTo(engine, request).ensurePacketTypeIs(PacketType.HANDLE).readBytes()
+    }
 
     private fun connect(secret: Secret): Session {
         val verifier = PinnedKey(server.trustedKey)
@@ -248,11 +267,13 @@ class SftpFileSystem(
         sftpEntryOf(info.name, info.path, info.attributes, sftp::statExistence, sftp::canonicalize)
 
     /**
-     * A new file on the server, written on the [session] it was made on, its writes sent without
-     * waiting for each to be answered. A write that loses the connection marks it lost.
+     * A new file on the server, known by its [handle], written on the [session] it was made on, its
+     * writes sent without waiting for each to be answered. A write that loses the connection marks
+     * it lost.
      */
     private inner class SftpSink(
         private val file: RemoteFile,
+        private val handle: ByteArray,
         private val session: Session,
         private val path: String,
     ) : Sink {
@@ -270,8 +291,14 @@ class SftpFileSystem(
         }
 
         override fun finish() = onFile {
-            // Every write answered before the file's closed.
+            // Every write answered, and on the server's disk where it can say so, before the
+            // file's closed: OpenSSH says so with its fsync.
             out.flush()
+            val engine = session.sftp.sftpEngine
+            if (engine.supportsServerExtension("fsync", "openssh.com")) {
+                val fsync = engine.newExtendedRequest("fsync@openssh.com").putString(handle)
+                answerTo(engine, fsync).ensureStatusPacketIsOK()
+            }
             file.close()
             finished = true
         }
@@ -295,6 +322,10 @@ class SftpFileSystem(
         const val UNCONFIRMED_WRITES = 16
     }
 }
+
+/** The server's answer to [request], waited for as long as any. */
+private fun answerTo(engine: SFTPEngine, request: Request): Response =
+    engine.request(request).retrieve(engine.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
 
 /** Why a server said no to a change, as SFTP's status [code] says. */
 private fun sftpWhyOf(code: Response.StatusCode): FileSystemException.Unwritable.Why =

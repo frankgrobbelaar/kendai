@@ -67,6 +67,9 @@ class SftpFileSystemTest {
     /** How it drops the connection: it hangs up, unless a test breaks it some other way. */
     @Volatile private var drops: (ServerSession) -> Unit = { it.close(true) }
 
+    /** The extensions to SFTP the server was asked for, by name, in turn. */
+    private val extensions = CopyOnWriteArrayList<String>()
+
     private class OneSecret(val secret: Secret) : Secrets {
         override suspend fun read(serverId: String) = secret
 
@@ -97,7 +100,7 @@ class SftpFileSystemTest {
             subsystemFactories =
                 listOf(
                     SftpSubsystemFactory().apply {
-                        addSftpEventListener(Serving(served, dropsAt) { drops(it) })
+                        addSftpEventListener(Serving(served, dropsAt, extensions) { drops(it) })
                     }
                 )
             fileSystemFactory = VirtualFileSystemFactory(folder.root.toPath())
@@ -238,8 +241,11 @@ class SftpFileSystemTest {
                 files.create("/Books/new.part").use { sink ->
                     sink.write(bytes, 0, 1000)
                     sink.write(bytes, 1000, WHOLE - 1000)
+                    assertEquals(emptyList<String>(), extensions)
                     sink.finish()
                 }
+                // On the server's disk before it's said to be whole.
+                assertEquals(listOf("fsync@openssh.com"), extensions)
                 assertEquals(WHOLE.toLong(), files.find("/Books/new.part")?.size)
                 assertTrue(files.rename("/Books/new.part", "/Books/new.epub"))
                 assertNull(files.find("/Books/new.part"))
@@ -414,13 +420,19 @@ class SftpFileSystemTest {
 
     /**
      * Counts the bytes the server reads out of its files into [served], to send, and drops the
-     * connection, as [drop] does, once they reach [dropsAt].
+     * connection, as [drop] does, once they reach [dropsAt]. The [extensions] it's asked for are
+     * noted.
      */
     private class Serving(
         private val served: AtomicLong,
         private val dropsAt: AtomicLong,
+        private val extensions: MutableList<String>,
         private val drop: (ServerSession) -> Unit,
     ) : SftpEventListener {
+        override fun receivedExtension(session: ServerSession, extension: String, id: Int) {
+            extensions += extension
+        }
+
         override fun read(
             session: ServerSession,
             remoteHandle: String,

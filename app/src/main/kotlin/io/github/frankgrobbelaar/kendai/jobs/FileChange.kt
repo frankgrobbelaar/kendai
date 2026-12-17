@@ -62,12 +62,27 @@ enum class ChangeFailure {
     Refused,
 
     /** Anything else: the copy wasn't whole, or the storage said no without saying why. */
-    Failed;
+    Failed,
 
-    /** Whether it stops the job, as it would stop the books after it too. */
+    /** It changed as it was copied to be moved: it's kept, and so is the copy. */
+    Changed,
+
+    /**
+     * It was copied to be moved, but whether it's still where it was couldn't be found out: the
+     * copy is kept, and it may be too.
+     */
+    Unchecked;
+
+    /**
+     * Whether it stops the job, as it would stop the books after it too: a server out of reach or
+     * turning kendai away, a disk full, or storage that can't say what it holds.
+     */
     val stopsAll: Boolean
-        get() = this == OutOfReach || this == Refused
+        get() = this == OutOfReach || this == Refused || this == NoSpace || this == Unchecked
 }
+
+/** A book's file not changed for the reason [why], beyond what its storage said, its [cause]. */
+class ChangeException(val why: ChangeFailure, cause: Throwable? = null) : Exception(why.name, cause)
 
 /** What [e], changing a book's file, says went wrong. */
 fun changeFailureOf(e: FileSystemException): ChangeFailure =
@@ -105,10 +120,18 @@ interface FileShelf {
     /** [book]'s file is now [to], renamed or moved, or a copy of it is, if it was [copied]. */
     suspend fun placed(book: JobBook, to: Entry, copied: Boolean)
 
+    /**
+     * A job is done changing the files at [paths], or in those folders: they're looked at again, so
+     * a look that read them before they changed can't leave them as they were.
+     */
+    fun done(paths: Collection<String>)
+
     /** Tells nobody. */
     object Nobody : FileShelf {
         override suspend fun deleted(book: JobBook) = Unit
 
         override suspend fun placed(book: JobBook, to: Entry, copied: Boolean) = Unit
+
+        override fun done(paths: Collection<String>) = Unit
     }
 }

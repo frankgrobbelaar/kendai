@@ -110,17 +110,19 @@ class SmbFileSystem(
     // Not tried again on a new connection: one made before the old one dropped would be found
     // there, as a name taken.
     override suspend fun create(path: String): Sink =
-        onShare(path, writing = true) { share ->
-            val file =
-                share.openFile(
-                    smbPath(path),
-                    EnumSet.of(AccessMask.GENERIC_WRITE, AccessMask.FILE_READ_ATTRIBUTES),
-                    EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
-                    EnumSet.of(SMB2ShareAccess.FILE_SHARE_READ),
-                    SMB2CreateDisposition.FILE_CREATE,
-                    EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE),
-                )
-            SmbSink(file, path)
+        openOn(io) {
+            onOpenShare(path, writing = true) { share ->
+                val file =
+                    share.openFile(
+                        smbPath(path),
+                        EnumSet.of(AccessMask.GENERIC_WRITE, AccessMask.FILE_READ_ATTRIBUTES),
+                        EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                        EnumSet.of(SMB2ShareAccess.FILE_SHARE_READ),
+                        SMB2CreateDisposition.FILE_CREATE,
+                        EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE),
+                    )
+                SmbSink(file, path)
+            }
         }
 
     override suspend fun rename(from: String, to: String): Boolean =
@@ -180,21 +182,27 @@ class SmbFileSystem(
         writing: Boolean = false,
         retry: Boolean = !writing,
         block: (DiskShare) -> T,
+    ): T = withContext(io) { onOpenShare(path, writing, retry, block) }
+
+    /** [onShare], on the thread it's called on: one that's off the main thread already. */
+    private suspend fun <T> onOpenShare(
+        path: String,
+        writing: Boolean = false,
+        retry: Boolean = !writing,
+        block: (DiskShare) -> T,
     ): T =
-        withContext(io) {
-            sessions.use(retry) { session ->
-                try {
-                    mapErrors(path, writing) { block(session.share) }
-                } catch (e: FileSystemException.AccessDenied) {
-                    throw if (writing && session.share.readOnly) {
-                        FileSystemException.Unwritable(
-                            path,
-                            FileSystemException.Unwritable.Why.ReadOnly,
-                            e,
-                        )
-                    } else {
-                        e
-                    }
+        sessions.use(retry) { session ->
+            try {
+                mapErrors(path, writing) { block(session.share) }
+            } catch (e: FileSystemException.AccessDenied) {
+                throw if (writing && session.share.readOnly) {
+                    FileSystemException.Unwritable(
+                        path,
+                        FileSystemException.Unwritable.Why.ReadOnly,
+                        e,
+                    )
+                } else {
+                    e
                 }
             }
         }
