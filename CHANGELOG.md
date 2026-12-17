@@ -12,9 +12,15 @@ Manage books: share, open with, show in folder, clear reading data, and export h
   while the books have something to export or clear. Every row is at least 48 dp tall.
 - Share sends a file of each book to the app you pick in Android's share sheet: one on the device
   if the book has one, else its copy kept offline, else one fetched from its server, saying how far
-  it's got, with Cancel. Nothing about the server goes with it, only the file.
+  it's got, with Cancel. Nothing about the server goes with it, only the file. A copy fetched for
+  it stays a day, past the cache's 1 GB if it must, for apps that read files a while later. A book
+  whose file has gone from the device since the library last looked is left out, and Share says
+  so; with none left, it says that instead. If Android can't take that many books at once, Share
+  says to try fewer.
 - Open with… opens one book's file in another app: the one set to open its kind of file, or one
-  you pick. If no app on the phone opens it, kendai says so.
+  you pick. If no app on the phone opens it, or Android won't hand it over, kendai says so.
+- A book that can't be fetched for Share or Open with because its server turned kendai away, or
+  its key changed or hasn't been checked, offers Edit server, as the reader does.
 - Show in folder opens the folder view where one book's file is, on the device or a server, with
   the book chosen and scrolled into sight. In Details, each place under Where is now a link to it.
 - Clear reading data asks once, saying what goes, as "3 books: 12 highlights, 4 notes, 2 bookmarks

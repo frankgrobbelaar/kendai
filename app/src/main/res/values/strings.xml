@@ -1135,6 +1135,11 @@
     <!-- Share and Open with, for a book on a server, which is fetched first. -->
     <string name="hand_book_of">Book %1$d of %2$d</string>
     <string name="hand_failed">Kendai can\'t hand %s to another app.</string>
+    <string name="share_failed">Android couldn\'t take that many books at once. Try sharing fewer.</string>
+    <string name="hand_gone_one">%s isn\'t on the phone any more, so it\'s left out.</string>
+    <string name="hand_gone">%s aren\'t on the phone any more, so they\'re left out.</string>
+    <string name="hand_gone_all_one">%s isn\'t on the phone any more.</string>
+    <string name="hand_gone_all">%s aren\'t on the phone any more.</string>
     <string name="open_with_none">No app on this phone opens %s files.</string>
     <plurals name="edit_books">
         <item quantity="one">Edit %d book</item>

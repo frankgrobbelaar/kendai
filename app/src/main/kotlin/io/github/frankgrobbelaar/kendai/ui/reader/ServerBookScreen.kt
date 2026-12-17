@@ -257,7 +257,7 @@ internal val RETRIED = setOf(FetchFailure.OutOfReach, FetchFailure.Unreadable, F
  * What editing the server might mend: where it is, as it's out of reach, or how kendai signs in or
  * trusts it.
  */
-private val EDITED =
+internal val EDITED =
     FetchFailure.entries.toSet() -
         setOf(
             FetchFailure.Gone,

@@ -42,11 +42,14 @@ import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
+import io.github.frankgrobbelaar.kendai.ui.reader.EDITED
 import io.github.frankgrobbelaar.kendai.ui.reader.RETRIED
 import io.github.frankgrobbelaar.kendai.ui.reader.stepOf
 import io.github.frankgrobbelaar.kendai.ui.reader.wordsFor
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -93,8 +96,21 @@ sealed interface Handing {
         val eink: Boolean = false,
     ) : Handing
 
-    /** The [files] are on the phone, for another app to be handed as [how] says. */
-    data class Ready(val how: HandOver, val files: List<Handed>) : Handing
+    /**
+     * The [files] are on the phone, for another app to be handed as [how] says; the books whose
+     * titles are [gone] have gone from this device since the library last looked, and are left out.
+     */
+    data class Ready(
+        val how: HandOver,
+        val files: List<Handed>,
+        val gone: List<String> = emptyList(),
+    ) : Handing
+
+    /**
+     * The books chosen, by their [titles], have all gone from this device since the library last
+     * looked, so there's nothing to hand over.
+     */
+    data class Gone(val titles: List<String>) : Handing
 
     /**
      * The book file [name] couldn't be fetched from [server], none if it's no longer one of
@@ -108,9 +124,9 @@ sealed interface Handing {
  * or else its copy kept offline or fetched before, or else one fetched from its server for it,
  * saying how far it's got, which can be cancelled. Like the reader's, the fetch is for now, while
  * the library waits for it, not a job: Android's share sheet, or the app opening the book, is what
- * the user's waiting for. The copies are held open, so none is dropped to make room, until the
- * other app has been asked to take them; they're kept in the cache with the books opened from
- * servers, whose room the oldest give up.
+ * the user's waiting for. The copies are held open, so none is dropped to make room, until they're
+ * all here; those in the cache, with the books opened from servers, are then marked as handed over,
+ * so they stay a day for the other app, which may read them a while later.
  */
 class OtherAppsViewModel(
     private val fetched: FetchedBooks,
@@ -118,6 +134,8 @@ class OtherAppsViewModel(
     private val offline: FetchedBooks,
     /** The server with an id, or null if there's none. */
     private val serverOf: suspend (String) -> Server?,
+    /** Where the device's files are looked for, as they may have gone since the library looked. */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<Handing>(Handing.Idle)
     val state: StateFlow<Handing> = mutableState.asStateFlow()
@@ -126,9 +144,6 @@ class OtherAppsViewModel(
 
     /** What was asked for last, to ask for again with Try again. */
     private var asked: Asked? = null
-
-    /** The copies held open for the files handed over, until the app's been asked to take them. */
-    private val copies = mutableListOf<FetchedCopy>()
 
     /**
      * Shares a file of each of the [books], each by its files, the one chosen first, as [handedOf]
@@ -151,56 +166,58 @@ class OtherAppsViewModel(
         handing?.cancel()
         handing = null
         asked = null
-        letGo()
+        mutableState.value = Handing.Idle
     }
 
-    /** The other app's been asked to take the files: their copies can go when room's needed. */
+    /**
+     * The other app's been asked to take the files. Their copies in the cache were marked as handed
+     * over, so they stay for it a day.
+     */
     fun handedOver() {
         asked = null
-        letGo()
-    }
-
-    override fun onCleared() {
-        copies.forEach(FetchedCopy::close)
-    }
-
-    private fun letGo() {
-        copies.forEach(FetchedCopy::close)
-        copies.clear()
         mutableState.value = Handing.Idle
     }
 
     private fun start(asked: Asked) {
         if (asked.books.isEmpty()) return
         handing?.cancel()
-        letGo()
         this.asked = asked
+        mutableState.value = Handing.Idle
         handing = viewModelScope.launch { hand(asked) }
     }
 
     /**
-     * Finds a file on this phone for each book [asked] for, fetching those it must, one at a time,
-     * and once they're all here, has them handed over. The copies opened on the way are closed
-     * again if it doesn't get that far.
+     * Hands over a file of each book [asked] for, but those gone from this device since the library
+     * last looked, or says they've all gone.
      */
     private suspend fun hand(asked: Asked) {
+        val chosen = withContext(io) { asked.books.map { handedOf(it, ::isOnDevice) } }
+        val gone = asked.books.filterIndexed { i, _ -> chosen[i] == null }.map { it.first().title }
+        val books = chosen.filterNotNull()
+        if (books.isEmpty()) mutableState.value = Handing.Gone(gone) else gather(asked, books, gone)
+    }
+
+    /**
+     * Finds a file on this phone for each of the [books] [asked] for, fetching those it must, one
+     * at a time, and once they're all here, has them handed over, saying which books are [gone].
+     * The copies opened on the way are held open until then.
+     */
+    private suspend fun gather(asked: Asked, books: List<BookItem>, gone: List<String>) {
         val held = mutableListOf<FetchedCopy>()
-        var ready = false
         try {
-            val chosen = asked.books.map(::handedOf)
-            val found = chosen.map { book -> onPhone(book, held) }.toMutableList()
-            val missing = chosen.indices.filter { found[it] == null }
+            val found = books.map { book -> onPhone(book, held) }.toMutableList()
+            val missing = books.indices.filter { found[it] == null }
             for ((number, i) in missing.withIndex()) {
-                found[i] = fetch(chosen[i], number + 1, missing.size, asked.eink, held) ?: return
+                found[i] = fetch(books[i], number + 1, missing.size, asked.eink, held) ?: return
             }
+            // Those in the cache stay a day for the other app, which may read them a while later.
+            held.forEach { fetched.handedOver(it.fingerprint) }
             // Cancelled as the last of them was found on the phone, nothing's handed over.
             if (!currentCoroutineContext().isActive) return
-            copies += held
-            ready = true
             val files = found.filterNotNull().map { Handed(it, BookFormat.of(it.name)) }
-            mutableState.value = Handing.Ready(asked.how, files)
+            mutableState.value = Handing.Ready(asked.how, files, gone)
         } finally {
-            if (!ready) held.forEach(FetchedCopy::close)
+            held.forEach(FetchedCopy::close)
         }
     }
 
@@ -283,11 +300,18 @@ class OtherAppsViewModel(
 }
 
 /**
- * Which of a book's [files], the one chosen first, another app is handed: the first on this device,
- * which needs no fetching, or else the first.
+ * Which of a book's [files], the one chosen first, another app is handed: the first on this device
+ * that's still there, as [isOnDevice] says, which needs no fetching, or else the first on a server;
+ * or none, if its files on this device have all gone since the library last looked, and it has none
+ * on a server.
  */
-internal fun handedOf(files: List<BookItem>): BookItem =
-    files.firstOrNull { serverIdOf(it.path) == null } ?: files.first()
+internal fun handedOf(files: List<BookItem>, isOnDevice: (String) -> Boolean): BookItem? {
+    val (onDevice, onServers) = files.partition { serverIdOf(it.path) == null }
+    return onDevice.firstOrNull { isOnDevice(it.path) } ?: onServers.firstOrNull()
+}
+
+/** Whether the file at [path] on this device is still there. */
+private fun isOnDevice(path: String): Boolean = File(path).isFile
 
 /**
  * The type files of these [types] are together: theirs, if they share one; else the kind they
@@ -303,28 +327,61 @@ internal fun typeOfAll(types: List<String>): String {
 /**
  * The books chosen on their way to another app, as [state] says: how far a book fetched for it has
  * got, with Cancel ([onCancel]); why one couldn't be, with Try again ([onRetry]) where that might
- * help; and once they're all on the phone, Android's share sheet, or the app that opens the book,
- * after which [onHandedOver] is told.
+ * help, and Edit server ([onEditServer]) where the server's details might; and once they're all on
+ * the phone, Android's share sheet, or the app that opens the book, after which [onHandedOver] is
+ * told. Books gone from the device since the library last looked are said to be left out, or that
+ * they're gone, if that leaves nothing to hand over.
  */
 @Composable
 internal fun HandingOver(
     state: Handing,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
+    onEditServer: (Server) -> Unit,
     onHandedOver: () -> Unit,
 ) {
     when (state) {
         Handing.Idle -> Unit
         is Handing.Fetching -> FetchingDialog(state, onCancel)
-        is Handing.Failed -> NotFetchedDialog(state, onClose = onCancel, onRetry = onRetry)
-        is Handing.Ready -> {
-            val context = LocalContext.current
-            val handed by rememberUpdatedState(onHandedOver)
-            LaunchedEffect(state) {
-                handOver(context, state.how, state.files)
-                handed()
-            }
-        }
+        is Handing.Failed -> NotFetchedDialog(state, onCancel, onRetry, onEditServer)
+        is Handing.Ready ->
+            HandOverOnce(
+                state = state,
+                said = if (state.gone.isEmpty()) null else goneOf(state.gone, leftOut = true),
+                onDone = onHandedOver,
+            )
+        is Handing.Gone -> HandOverOnce(state, goneOf(state.titles, leftOut = false), onHandedOver)
+    }
+}
+
+/**
+ * Says [said], if there's anything to, and hands the files [state] has ready to another app, once,
+ * then tells [onDone].
+ */
+@Composable
+private fun HandOverOnce(state: Handing, said: String?, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val done by rememberUpdatedState(onDone)
+    LaunchedEffect(state) {
+        if (said != null) Toast.makeText(context, said, LENGTH).show()
+        if (state is Handing.Ready) handOver(context, state.how, state.files)
+        done()
+    }
+}
+
+/**
+ * That the books with these [titles] aren't on the phone any more, and if others are handed over,
+ * that these are [leftOut].
+ */
+@Composable
+private fun goneOf(titles: List<String>, leftOut: Boolean): String {
+    val names = namesOf(titles)
+    val one = titles.size == 1
+    return when {
+        leftOut && one -> stringResource(R.string.hand_gone_one, names)
+        leftOut -> stringResource(R.string.hand_gone, names)
+        one -> stringResource(R.string.hand_gone_all_one, names)
+        else -> stringResource(R.string.hand_gone_all, names)
     }
 }
 
@@ -376,11 +433,21 @@ private fun FetchingDialog(state: Handing.Fetching, onCancel: () -> Unit) {
 
 /**
  * Why a book couldn't be fetched for another app, as the reader says it, with Try again ([onRetry])
- * where that might help.
+ * where that might help, or else Edit server ([onEditServer]), which closes it ([onClose]) first,
+ * where its words send the user to the server's details, as for a login refused or a key changed or
+ * not checked yet.
  */
 @Composable
-private fun NotFetchedDialog(state: Handing.Failed, onClose: () -> Unit, onRetry: () -> Unit) {
+private fun NotFetchedDialog(
+    state: Handing.Failed,
+    onClose: () -> Unit,
+    onRetry: () -> Unit,
+    onEditServer: (Server) -> Unit,
+) {
     val (title, body) = wordsFor(state.why, state.server, state.name)
+    // A server out of reach has the reader's Edit server too, but its words say to try again, and
+    // three buttons don't fit a phone's dialog.
+    val edited = state.server?.takeIf { state.why in EDITED && state.why !in RETRIED }
     KendaiDialog(
         title = title,
         onDismiss = onClose,
@@ -388,6 +455,15 @@ private fun NotFetchedDialog(state: Handing.Failed, onClose: () -> Unit, onRetry
             LinkButton(text = stringResource(R.string.close), onClick = onClose)
             if (state.why in RETRIED) {
                 InkButton(text = stringResource(R.string.fetch_try_again), onClick = onRetry)
+            }
+            if (edited != null) {
+                InkButton(
+                    text = stringResource(R.string.fetch_edit_server),
+                    onClick = {
+                        onClose()
+                        onEditServer(edited)
+                    },
+                )
             }
         },
     ) {
@@ -400,28 +476,38 @@ private fun NotFetchedDialog(state: Handing.Failed, onClose: () -> Unit, onRetry
  * read those files alone: with nothing about where they came from, not their server, nor how kendai
  * signs in to it. A file the provider can't hand over, or one no app opens, is said so.
  */
-private fun handOver(context: Context, how: HandOver, files: List<Handed>) {
-    val uris = files.map { handed ->
-        try {
-            FileProvider.getUriForFile(context, "${context.packageName}.files", handed.file)
-        } catch (_: IllegalArgumentException) {
-            // Somewhere the provider doesn't reach, as a storage device that isn't the phone's.
-            val said = context.getString(R.string.hand_failed, handed.file.name)
-            Toast.makeText(context, said, LENGTH).show()
-            return
-        }
+private suspend fun handOver(context: Context, how: HandOver, files: List<Handed>) {
+    // Up to 500 links, each finding its file's real path: not on the main thread.
+    val uris = withContext(Dispatchers.IO) { files.map { linkTo(context, it.file) } }
+    val unlinked = files.zip(uris).firstOrNull { (_, uri) -> uri == null }?.first
+    if (unlinked != null) {
+        // Somewhere the provider doesn't reach, as a storage device that isn't the phone's.
+        val said = context.getString(R.string.hand_failed, unlinked.file.name)
+        Toast.makeText(context, said, LENGTH).show()
+        return
     }
+    val linked = uris.filterNotNull()
     when (how) {
-        HandOver.Share -> share(context, uris, typeOfAll(files.map { it.type }))
-        HandOver.OpenWith -> openWith(context, uris.single(), files.single())
+        HandOver.Share -> share(context, linked, files)
+        HandOver.OpenWith -> openWith(context, linked.single(), files.single())
     }
 }
 
+/** The link kendai's FileProvider gives [file], for another app to read it; null if it can't. */
+private fun linkTo(context: Context, file: File): Uri? =
+    try {
+        FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
 /**
- * Sends the files at [uris], of [type] together, to the app the user picks in Android's share
- * sheet: the grant to read them goes with the clip, which holds every one.
+ * Sends the [files], at [uris], to the app the user picks in Android's share sheet, typed by what
+ * they have in common: the grant to read them goes with the clip, which holds every one. Android
+ * can turn away a share too big for it to pass on, as of hundreds of files with long names, which
+ * is said plainly.
  */
-private fun share(context: Context, uris: List<Uri>, type: String) {
+internal fun share(context: Context, uris: List<Uri>, files: List<Handed>) {
     val send =
         if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.single())
@@ -429,19 +515,28 @@ private fun share(context: Context, uris: List<Uri>, type: String) {
             Intent(Intent.ACTION_SEND_MULTIPLE)
                 .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
         }
-    send.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    send.setType(typeOfAll(files.map { it.type })).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData =
         ClipData.newRawUri(null, uris.first()).apply {
             uris.drop(1).forEach { addItem(ClipData.Item(it)) }
         }
-    context.startActivity(Intent.createChooser(send, null))
+    try {
+        context.startActivity(Intent.createChooser(send, null))
+    } catch (_: RuntimeException) {
+        // As a TransactionTooLargeException, which Android hands back wrapped.
+        val said =
+            files.singleOrNull()?.let { context.getString(R.string.hand_failed, it.file.name) }
+                ?: context.getString(R.string.share_failed)
+        Toast.makeText(context, said, LENGTH).show()
+    }
 }
 
 /**
  * Opens the [file] at [uri] in another app: the one set to open its kind of file, or else the one
- * the user picks from those that can, in Android's own Open with; or says no app can.
+ * the user picks from those that can, in Android's own Open with; or says no app can, or that
+ * Android wouldn't hand it over.
  */
-private fun openWith(context: Context, uri: Uri, file: Handed) {
+internal fun openWith(context: Context, uri: Uri, file: Handed) {
     val view =
         Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, file.type)
@@ -451,6 +546,9 @@ private fun openWith(context: Context, uri: Uri, file: Handed) {
     } catch (_: ActivityNotFoundException) {
         val kind = file.format?.label ?: file.file.extension.uppercase()
         Toast.makeText(context, context.getString(R.string.open_with_none, kind), LENGTH).show()
+    } catch (_: RuntimeException) {
+        val said = context.getString(R.string.hand_failed, file.file.name)
+        Toast.makeText(context, said, LENGTH).show()
     }
 }
 

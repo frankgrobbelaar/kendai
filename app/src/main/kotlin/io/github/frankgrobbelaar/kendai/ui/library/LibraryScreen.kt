@@ -127,11 +127,11 @@ fun LibraryRoute(
     val context = LocalContext.current
     WhenAsked(showInFolder, act = viewModel.inFolder::show, onDone = onShownInFolder)
     WhenAsked(addedServer, act = viewModel::announce, onDone = onAnnounce)
-    val handing by otherApps.state.collectAsStateWithLifecycle()
     HandingOver(
-        state = handing,
+        state = otherApps.state.collectAsStateWithLifecycle().value,
         onCancel = otherApps::cancel,
         onRetry = otherApps::retry,
+        onEditServer = onEditServer,
         onHandedOver = otherApps::handedOver,
     )
     // Android's settings are another app: look again whenever kendai comes back.

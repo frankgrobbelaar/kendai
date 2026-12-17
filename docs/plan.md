@@ -464,8 +464,9 @@ Manage books comes in slices, each released on its own:
   - A book on a server is fetched for Share and Open with while the library waits, with its
     progress and Cancel, as the reader fetches one, not as a job in Jobs: it's wanted only while
     the user waits, and a job would wait behind long ones, such as a Clean up. Its copy stays in
-    the cache with the books opened from servers, where the oldest give up their room for new ones,
-    so an app that reads it much later may find it gone. A job, if that's seen.
+    the cache with the books opened from servers, kept a day for the app, over the cache's 1 GB if
+    it must; after that the oldest give up their room for new ones, so an app that reads it more
+    than a day later may find it gone. A job, if that's seen.
   - Open with asks Android to open the file, so the app set to open its kind of file opens it
     without asking, and Android offers a choice only when none is set. Polish, if a choice every
     time suits better.

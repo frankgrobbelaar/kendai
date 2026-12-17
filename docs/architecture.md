@@ -1026,18 +1026,25 @@ second `FetchedBooks`), until the user frees its room.
   through Android's file picker, as the reader's does (`saveText`), and Share sends it as the
   reader's does (`shareText`).
 - **Handing books to other apps** (`OtherApps.kt`): Share and Open with hand over a file of each
-  book (`handedOf`): the first on the device, else one on a server, whose copy kept offline or
-  fetched before is taken if there's one, or else it's fetched, a book at a time, by
-  `OtherAppsViewModel`, as the reader fetches one: while the library waits, saying how far it's
-  got, with Cancel, and why it couldn't be, with Try again where that might help, as the reader
-  says it. The copies are held open until the other app has been asked to take them, then left in
-  the cache. The files go through kendai's FileProvider, which isn't exported and lets an app read
-  only the files handed to it: the device's storage (a `root-path` at `storage/`, for SD cards
-  too), the books kept offline (`files/offline`) and the copies fetched (`cache/fetched`). Nothing
-  about a book's server goes with it. Share is one `ACTION_SEND`, or `ACTION_SEND_MULTIPLE`, with
-  every file in its clip for the grant, typed by what the files have in common (`typeOfAll`, from
-  `BookFormat.mediaType`), through Android's share sheet; Open with is `ACTION_VIEW`, so the app
-  set for the type opens it, or Android asks which, and a toast says when no app can.
+  book (`handedOf`): the first on the device that's still there, as one may have gone since the
+  library looked, else one on a server, whose copy kept offline or fetched before is taken if
+  there's one, or else it's fetched, a book at a time, by `OtherAppsViewModel`, as the reader
+  fetches one: while the library waits, saying how far it's got, with Cancel, and why it couldn't
+  be, as the reader says it, with Try again where that might help, or Edit server where the
+  server's details might. A book with no file left is left out, and said to be
+  (`Handing.Ready.gone`); with none left, that's said, and nothing's handed over (`Handing.Gone`).
+  The copies are held open until they're all here; those in the cache are then stamped as handed
+  over, so they stay a day for the other app, which may read them a while later, as one sent
+  several files reads them one at a time (see Opening a book). The files go through kendai's
+  FileProvider, which isn't exported and lets an app read only the files handed to it: the
+  device's storage (a `root-path` at `storage/`, for SD cards too), the books kept offline
+  (`files/offline`) and the copies fetched (`cache/fetched`); their links are made off the main
+  thread, as there can be 500. Nothing about a book's server goes with it. Share is one
+  `ACTION_SEND`, or `ACTION_SEND_MULTIPLE`, with every file in its clip for the grant, typed by
+  what the files have in common (`typeOfAll`, from `BookFormat.mediaType`), through Android's
+  share sheet; Open with is `ACTION_VIEW`, so the app set for the type opens it, or Android asks
+  which. A toast says when no app can, or when Android turns the files away, as a share too big
+  for it to pass on.
 - **Show in folder** (`LibraryViewModel.InFolder`) opens the folder view on the file's tab, at its
   folder, with the file chosen, and points at it (`Choosing.point`, shown as
   `LibraryUiState.pointed`) until another choice is made: once it's listed, the folder's grid
