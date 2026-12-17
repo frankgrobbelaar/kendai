@@ -22,7 +22,7 @@ lands on `main`:
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | Done: adding, editing and removing SMB and SFTP servers in Settings, their books and folders in the library, and opening their books, in 0.15.0; then keeping books offline, and a server out of reach saying why, in 0.16.0 |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | Done: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search in 0.25.0; filters and sorting in 0.26.0 |
-| 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | In progress: details and editing built, for the next release |
+| 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | In progress: details and editing in 0.27.0 |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
@@ -205,19 +205,19 @@ Organise comes in slices, each released on its own:
 
 Manage books comes in slices, each released on its own:
 
-1. **Details and editing.** Built, for the next release: the actions sheet split as on the design's
-   Every action board, In kendai and Files, with Details first for one book and Edit details last
-   under In kendai. Details shows one book as on its board, with where each of its files is. Edit
-   details edits one book, or up to 500: what several differ in stays as each has it unless
-   something's typed, and a series given to several numbers them in the order shown, each moved up
-   or down. One book's cover can be one of its pages, a PDF's or a comic's on the device, or a
-   picture. What's edited is kept in kendai by the book's fingerprint, so it follows the book
-   wherever its files are and works for every format and on servers: laid over the file's own
-   wherever the library shows it, and never overwritten by reading the file again. It's Room's
-   version 11, migrated to from 0.26.0's. Also write into the files writes the title, author,
-   series, number and a new cover into EPUB, PDF, FB2 and CBZ files on the device, through Clean
-   up's jobs, after asking once, each saved in its book's place once the reader hasn't it open; the
-   book written keeps the date it was added, and the edits its file now says are let go. See
+1. **Details and editing.** Done in 0.27.0: the actions sheet split as on the design's Every action
+   board, In kendai and Files, with Details first for one book and Edit details last under In
+   kendai. Details shows one book as on its board, with where each of its files is. Edit details
+   edits one book, or up to 500: what several differ in stays as each has it unless something's
+   typed, and a series given to several numbers them in the order shown, each moved up or down. One
+   book's cover can be one of its pages, a PDF's or a comic's on the device, or a picture. What's
+   edited is kept in kendai by the book's fingerprint, so it follows the book wherever its files are
+   and works for every format and on servers: laid over the file's own wherever the library shows
+   it, and never overwritten by reading the file again. It's Room's version 11, migrated to from
+   0.26.0's. Also write into the files writes the title, author, series, number and a new cover into
+   EPUB, PDF, FB2 and CBZ files on the device, through Clean up's jobs, after asking once, each
+   saved in its book's place once the reader hasn't it open; the book written keeps the date it was
+   added, and the edits its file now says are let go. See
    [architecture.md](architecture.md#the-library).
 2. **Delete, rename, and move or copy.**
 3. **Share, open with, show in folder, clear reading data, and export highlights and notes.**

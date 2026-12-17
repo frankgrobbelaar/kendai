@@ -259,6 +259,7 @@ ${hero(latest, repository)}
     <li>Finds books by author, by series in reading order, or by kind: books, comics, guides and documents.</li>
     <li>Searches the library by title, author or series as you type, accents and capitals ignored.</li>
     <li>Filters by kind, reading status, place, format and favourites, sorts every list its own way, and shows books as covers or a list.</li>
+    <li>Shows everything about a book, and edits the title, author, series, language, kind, description and cover of one book or many, kept in kendai or written into the file.</li>
     <li>Brings in folders from your NAS or another computer too, over SMB or SFTP, at home or from anywhere through the Tailscale app, and keeps the books you choose offline. Books you opened lately open again too when the server's out of reach.</li>
     <li>Reads EPUB, FB2 and Kindle books and Markdown and HTML documents with your choice of theme, font and size, in pages or scrolling, and PDFs and comics (CBZ, CBR, CB7 and CBT) with zoom and two pages side by side on a wide screen.</li>
     <li>Opens text guides, such as games' walkthroughs, in a reader of their own, with their maps and tables lined up as their authors drew them.</li>

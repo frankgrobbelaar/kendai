@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.27.0 - 2026-12-17
+
 Manage books: details and editing.
 
 - The actions sheet starts with Details, for one book, as on the design's board: its cover, title
