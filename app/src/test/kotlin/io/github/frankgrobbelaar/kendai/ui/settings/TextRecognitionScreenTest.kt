@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.settings
 
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.intl.LocaleList
 import io.github.frankgrobbelaar.kendai.recognition.LanguageState
 import io.github.frankgrobbelaar.kendai.recognition.OFFERED
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
@@ -103,6 +105,28 @@ class TextRecognitionScreenTest {
         assertEquals("jpn", state.available.first().language.code)
         assertEquals(OFFERED.size - 1, state.available.size)
         assertEquals(listOf("jpn", "deu", "fra", "kor"), state.fewer.map { it.language.code })
+    }
+
+    @Test
+    fun `a language's own name is tagged with its locale, as Han characters' shapes differ`() {
+        show(first = "jpn")
+
+        val detail =
+            compose
+                .onNodeWithText("日本語 · ", substring = true)
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .single()
+        val name = detail.spanStyles.single()
+        assertEquals("日本語", detail.substring(name.start, name.end))
+        assertEquals(LocaleList("ja"), name.item.localeList)
+        // Chinese by its script.
+        assertEquals(
+            listOf("ja", "zh-Hans", "zh-Hant", "ko"),
+            listOf("jpn", "chi_sim", "chi_tra", "kor").map { code ->
+                OFFERED.single { it.code == code }.tag
+            },
+        )
     }
 
     @Test

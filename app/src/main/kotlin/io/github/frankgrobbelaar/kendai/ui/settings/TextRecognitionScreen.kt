@@ -36,7 +36,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -234,19 +238,32 @@ private fun LanguageAction(item: LanguageItem, actions: LanguageActions) {
     }
 }
 
-/** The line under a language's name: how big it is, and where it stands. */
+/**
+ * The line under a language's name: how big it is, and where it stands. Its own name is tagged with
+ * its locale, so it's drawn in its own shapes: Chinese, Japanese and Korean draw some of the same
+ * characters differently.
+ */
 @Composable
-private fun detailOf(item: LanguageItem): String {
+private fun detailOf(item: LanguageItem): AnnotatedString {
     val language = item.language
     val size = sizeLabel(language.size)
-    return when (val state = item.state) {
-        LanguageState.Installed -> stringResource(R.string.languages_installed_detail, size)
-        is LanguageState.Downloading ->
-            stringResource(R.string.languages_downloading, sizeLabel(state.bytesDone), size)
-        LanguageState.Failed -> stringResource(R.string.languages_failed)
-        LanguageState.Available ->
-            if (language.ownName == language.name) size
-            else stringResource(R.string.languages_detail, language.ownName, size)
+    val detail =
+        when (val state = item.state) {
+            LanguageState.Installed -> stringResource(R.string.languages_installed_detail, size)
+            is LanguageState.Downloading ->
+                stringResource(R.string.languages_downloading, sizeLabel(state.bytesDone), size)
+            LanguageState.Failed -> stringResource(R.string.languages_failed)
+            LanguageState.Available ->
+                if (language.ownName == language.name) size
+                else stringResource(R.string.languages_detail, language.ownName, size)
+        }
+    return buildAnnotatedString {
+        append(detail)
+        val at = detail.indexOf(language.ownName)
+        if (at >= 0) {
+            val locale = SpanStyle(localeList = LocaleList(language.tag))
+            addStyle(locale, at, at + language.ownName.length)
+        }
     }
 }
 

@@ -43,7 +43,24 @@ data class Language(
     val ownName: String,
     val size: Long,
     val sha256: String,
-)
+) {
+    /**
+     * The language's tag, as a locale has it, with Chinese's script: what its [ownName] is drawn
+     * with, as Chinese, Japanese and Korean draw some of the same characters differently.
+     */
+    val tag: String
+        get() =
+            when (code) {
+                "chi_sim" -> "zh-Hans"
+                "chi_tra" -> "zh-Hant"
+                else -> TWO_LETTER[code] ?: code
+            }
+}
+
+/** The languages' two-letter codes by their three-letter ones, which Tesseract's are. */
+private val TWO_LETTER by lazy {
+    Locale.getISOLanguages().associateBy { Locale.forLanguageTag(it).isO3Language }
+}
 
 /** Where a language stands on this device. */
 sealed interface LanguageState {

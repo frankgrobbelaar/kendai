@@ -2055,8 +2055,10 @@ asks for a language, and fixing details.
   recognition (`ui/settings/TextRecognitionScreen`), as on the design's board 11.4, lists those
   installed, each with Remove, as the board's tick would leave no way to take one off, then the
   rest, the device's own language first and three until More languages, though one downloading or
-  failed is always listed; each says its size, then how far it's got, with Cancel. Settings'
-  Languages row names those installed.
+  failed is always listed; each says its size, then how far it's got, with Cancel. A language
+  available says its own name too, tagged with its locale (`Language.tag`), Chinese's with its
+  script, so it's drawn in its own shapes, as Chinese, Japanese and Korean draw some of the same
+  characters differently. Settings' Languages row names those installed.
 - **The text layer** (`TextLayers`): the words read on a page are laid over it as invisible text,
   render mode 3, as Tesseract's own PDFs do, so search, selection, highlights and read-aloud, which
   read PDFium's text, find each word over its picture. The font is Tesseract's GlyphLessFont, the
