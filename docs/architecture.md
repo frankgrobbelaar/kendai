@@ -979,9 +979,12 @@ second `FetchedBooks`), until the user frees its room.
   whose own group is gone, which kendai never leaves, is at the top.
   Books chosen go into groups from the selecting bar or the actions sheet, ticked into as many as
   you like, a group ticked when it holds them all; in a group, the sheet also moves them out of it
-  into another, or takes them out of it. A group's books say where they are, the device or their
-  server, where Home's say their folder. A request a sheet left open over an older tree could
-  make, a name of only spaces or a group moved inside itself, does nothing.
+  into another, or takes them out of it. The sheets that list every group set each under the group
+  it's in, 33 dp further in, with a hairline down from that group's tile, as the Add to group board
+  draws them; groups nested too deep for that go in less at each step, the same at every one, so
+  the deepest keeps 200 dp of its row for its name (`treeIndent`). A group's books say where they
+  are, the device or their server, where Home's say their folder. A request a sheet left open over
+  an older tree could make, a name of only spaces or a group moved inside itself, does nothing.
 - **Statuses:** a book is new, being read or finished (`ReadingStatus`). Reading sets it: a book
   with no place is new, one whose reader counted its last screen or page is finished, any other is
   being read (`readingStatusOf`). A status marked by hand comes first, kept with when it was marked,

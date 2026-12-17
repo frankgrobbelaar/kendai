@@ -47,6 +47,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -56,7 +57,11 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
@@ -70,6 +75,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.TickBox
 import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
+import kotlin.math.roundToInt
 
 /**
  * The sheet or dialog that asks what [asking] is about, with the groups as [state] has them. Each
@@ -538,10 +544,12 @@ private fun ParentChoices(
         ) {
             Radio(chosen == null)
         }
+        val deepest = groups.deepest
         groups.forEach { line ->
             val selected = line.group.id == chosen
             GroupChoice(
                 line = line,
+                deepest = deepest,
                 modifier =
                     Modifier.selectable(
                         selected = selected,
@@ -587,35 +595,74 @@ private fun TopChoice(
 
 /**
  * A group in a list of them all, as on the design's Add to group board: under the group it's in,
- * with a hairline down from that group's tile, then [trailing].
+ * with a hairline down from that group's tile, then [trailing]. The list's [deepest] group is that
+ * many groups down, which sets how far in each one goes ([treeIndent]).
  */
 @Composable
 private fun GroupChoice(
     line: GroupLine,
+    deepest: Int,
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    val rule = MaterialTheme.colorScheme.outlineVariant
-    val width = Washi.ruleWidth
     FolderRow(
         name = line.group.name,
         detail = groupDetail(line.group),
         modifier =
-            modifier
-                .drawBehind {
-                    repeat(line.depth) { level ->
-                        val x = (TREE_LINE + TREE_STEP * level).toPx()
-                        drawLine(rule, Offset(x, 0f), Offset(x, size.height), width.toPx())
-                    }
-                }
-                .padding(start = TREE_STEP * line.depth),
+            modifier.treeIndent(
+                depth = line.depth,
+                deepest = deepest,
+                rule = MaterialTheme.colorScheme.outlineVariant,
+                width = Washi.ruleWidth,
+            ),
         trailing = trailing,
     )
 }
 
+/**
+ * Indents a group [depth] groups down, with a [rule] hairline [width] wide down from the tile of
+ * each group it's in. Each group down goes in [TREE_STEP], as on the design's Add to group board,
+ * unless that would leave the list's [deepest] group less than [ROW_ROOM], as groups nested five
+ * deep would on a phone: then each goes in as much less as leaves it that, the same in every row,
+ * so every name has room and every hairline stays under its group's tile.
+ */
+private fun Modifier.treeIndent(depth: Int, deepest: Int, rule: Color, width: Dp): Modifier =
+    drawBehind {
+        val step = treeStep(deepest, size.width)
+        repeat(depth) { level ->
+            val start = TREE_LINE.toPx() + step * level
+            val x = if (layoutDirection == LayoutDirection.Rtl) size.width - start else start
+            drawLine(rule, Offset(x, 0f), Offset(x, size.height), width.toPx())
+        }
+    }
+    .layout { row, constraints ->
+        val indent = (treeStep(deepest, constraints.maxWidth.toFloat()) * depth).roundToInt()
+        val placed = row.measure(constraints.offset(horizontal = -indent))
+        layout(placed.width + indent, placed.height) { placed.placeRelative(indent, 0) }
+    }
+
+/**
+ * How far in, in pixels, each group down goes in a row [rowWidth] pixels wide, where the deepest
+ * group is [deepest] groups down: [TREE_STEP], or less, to leave that one [ROW_ROOM].
+ */
+private fun Density.treeStep(deepest: Int, rowWidth: Float): Float {
+    val most = (rowWidth - ROW_ROOM.toPx()).coerceAtLeast(0f)
+    return minOf(TREE_STEP.toPx(), most / deepest.coerceAtLeast(1))
+}
+
+/** How many groups down the deepest of these is. */
+private val List<GroupLine>.deepest: Int
+    get() = maxOfOrNull { it.depth } ?: 0
+
 /** Where the hairline down from a group's tile is, and how far in each group down goes. */
 private val TREE_LINE = 17.5.dp
 private val TREE_STEP = 33.dp
+
+/**
+ * The least room a group's row keeps for its tile, its name and what's after it, however deep it
+ * is: on a phone, about a dozen letters of its name.
+ */
+private val ROW_ROOM = 200.dp
 
 /**
  * Which group to move [group] into: the top, or any group but itself and the groups inside it. A
@@ -675,10 +722,12 @@ private fun AddToGroupsSheet(
             )
         },
     ) {
+        val deepest = state.groups.deepest
         state.groups.forEach { line ->
             val ticked = line.group.id in state.ticked
             GroupChoice(
                 line = line,
+                deepest = deepest,
                 modifier =
                     Modifier.toggleable(
                         value = ticked,
@@ -715,18 +764,19 @@ private fun MoveToGroupSheet(
             if (note != null) SheetNote(note)
         },
     ) {
-        state.groups
-            .filter { it.group.id != from?.id }
-            .forEach { line ->
-                GroupChoice(
-                    line = line,
-                    modifier =
-                        Modifier.clickable(role = Role.Button) {
-                            onAsk(null)
-                            actions.onMoveChosenTo(line.group.id)
-                        },
-                )
-            }
+        val groups = state.groups.filter { it.group.id != from?.id }
+        val deepest = groups.deepest
+        groups.forEach { line ->
+            GroupChoice(
+                line = line,
+                deepest = deepest,
+                modifier =
+                    Modifier.clickable(role = Role.Button) {
+                        onAsk(null)
+                        actions.onMoveChosenTo(line.group.id)
+                    },
+            )
+        }
     }
 }
 
