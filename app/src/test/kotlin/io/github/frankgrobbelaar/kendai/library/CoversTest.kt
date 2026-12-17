@@ -63,27 +63,71 @@ class CoversTest {
         return file.readBytes()
     }
 
+    /** The cover called [name], as it was kept. */
+    private fun Covers.kept(name: String) =
+        checkNotNull(BitmapFactory.decodeFile(fileOf(name).path))
+
     /** Whether the cover called [name] is red, rather than blue, [x] and [y] pixels in. */
     private fun Covers.redAt(name: String, x: Int, y: Int): Boolean {
-        val kept = checkNotNull(BitmapFactory.decodeFile(fileOf(name).path))
-        assertEquals(60 to 90, kept.width to kept.height)
-        val pixel = kept.getPixel(x, y)
+        val pixel = kept(name).getPixel(x, y)
         return Color.red(pixel) > Color.blue(pixel)
     }
 
     @Test
     fun `keeps a picture its EXIF turns, or mirrors, upright`() {
         val covers = Covers(File(folder.root, "covers"))
+        val orientations =
+            mapOf(
+                "right" to ExifInterface.ORIENTATION_ROTATE_90,
+                "left" to ExifInterface.ORIENTATION_ROTATE_270,
+                "mirrored" to ExifInterface.ORIENTATION_TRANSPOSE,
+                "flipped" to ExifInterface.ORIENTATION_FLIP_VERTICAL,
+            )
 
-        assertTrue(covers.keep("turned", turned(ExifInterface.ORIENTATION_ROTATE_90)))
-        assertTrue(covers.keep("mirrored", turned(ExifInterface.ORIENTATION_TRANSPOSE)))
+        for ((name, orientation) in orientations) assertTrue(covers.keep(name, turned(orientation)))
 
+        for (name in listOf("right", "left", "mirrored")) {
+            assertEquals(name, 60 to 90, covers.kept(name).let { it.width to it.height })
+        }
         // A quarter turn clockwise takes the top left to the top right.
-        assertTrue(covers.redAt("turned", x = 45, y = 20))
-        assertFalse(covers.redAt("turned", x = 15, y = 20))
-        // Mirrored across from the top left to the bottom right, it stays at the top left.
+        assertTrue(covers.redAt("right", x = 45, y = 20))
+        assertFalse(covers.redAt("right", x = 15, y = 20))
+        // A quarter turn the other way takes it to the bottom left.
+        assertTrue(covers.redAt("left", x = 15, y = 65))
+        assertFalse(covers.redAt("left", x = 15, y = 20))
+        // Mirrored across from the top left to the bottom right, it stays at the top left: mirrored
+        // first, then turned, as EXIF has it, it would otherwise be at the bottom right.
         assertTrue(covers.redAt("mirrored", x = 15, y = 20))
         assertFalse(covers.redAt("mirrored", x = 45, y = 20))
+        assertFalse(covers.redAt("mirrored", x = 45, y = 65))
+        // Upside down, it's at the bottom left, as wide as it was.
+        assertEquals(90 to 60, covers.kept("flipped").let { it.width to it.height })
+        assertTrue(covers.redAt("flipped", x = 20, y = 45))
+        assertFalse(covers.redAt("flipped", x = 20, y = 15))
+        assertFalse(covers.redAt("flipped", x = 70, y = 45))
+    }
+
+    @Test
+    fun `keeps a tall picture its EXIF turns at most 720 pixels tall, upright`() {
+        val covers = Covers(File(folder.root, "covers"))
+        val wide =
+            ByteArrayOutputStream()
+                .also {
+                    ImageIO.write(BufferedImage(1000, 300, BufferedImage.TYPE_INT_RGB), "jpg", it)
+                }
+                .toByteArray()
+        val file = folder.newFile().apply { writeBytes(wide) }
+        ExifInterface(file).apply {
+            setAttribute(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_ROTATE_90.toString(),
+            )
+            saveAttributes()
+        }
+
+        assertTrue(covers.keep("tall", file.readBytes()))
+
+        assertEquals(216 to 720, covers.kept("tall").let { it.width to it.height })
     }
 
     @Test
