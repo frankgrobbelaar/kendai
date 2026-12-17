@@ -2254,9 +2254,12 @@ asks for a language, and fixing details.
     a cover, a new manifest item beside the package document, EPUB 3's only `cover-image`, taken
     from an EPUB 2's old cover too where one strays there, which EPUB 2's `cover` meta names too;
     and an EPUB 3's `dcterms:modified`. A ZIP whose names aren't UTF-8, and don't say they are,
-    as an older tool wrote them in its computer's code page, has them read a byte a character
-    (ISO 8859-1) and written again so, as they're stored; one that's encrypted, or whose names say
-    they're UTF-8 but for one that isn't, can't be copied raw, so it isn't written.
+    as an older tool wrote them in its computer's code page, has them read in one that gives each
+    back as it's stored, and written again so: a byte a character (ISO 8859-1), unless a name from
+    Windows has a backslash's byte but no slash, which Commons Compress takes for a DOS path's, as
+    a character's second byte can be in Japanese and Chinese, when Windows' Japanese code page, GBK
+    and Big5 are tried first. One that's encrypted, whose names say they're UTF-8 but for one that
+    isn't, or that none of those reads as it's stored, can't be copied raw, so it isn't written.
   - An FB2 (`Fb2DetailsWriter`) is read and written a token at a time, in UTF-8 whatever it was
     in, its declaration saying so, even after white space, as its encoding is found there, so its
     text stays character for character; only its

@@ -69,7 +69,8 @@ internal class ZipRewrite(file: File) : Closeable {
         entries.forEach(::checkCopyable)
         val byName = changed.associateBy { it.name }
         ZipArchiveOutputStream(BufferedOutputStream(FileOutputStream(to))).use { out ->
-            // The names go in as they were read: in UTF-8, saying so, or a byte a character.
+            // The names go in as they were read: in UTF-8, saying so, or in the code page that
+            // reads them as they're stored, which a ZIP doesn't say.
             out.setEncoding(encoding.name())
             if (mimetype != null) out.add(NewEntry(MIMETYPE, mimetype, deflated = false))
             entries.forEachIndexed { index, entry ->
@@ -97,14 +98,18 @@ internal class ZipRewrite(file: File) : Closeable {
 
     /**
      * Fails for an [entry] that can't be copied as it's stored: one encrypted, as the ZIP would no
-     * longer say it is, or one whose name wouldn't be written as it's stored, as one that isn't in
-     * UTF-8 where others say they are.
+     * longer say it is, or one whose name wouldn't be written as it's stored ([zipIn]): one read as
+     * a DOS path, or one that isn't UTF-8 where others say theirs are.
      */
     private fun checkCopyable(entry: ZipArchiveEntry) {
-        if (entry.generalPurposeBit.usesEncryption()) {
-            throw IOException("${entry.name} is encrypted")
-        }
-        if (!nameReadRight(entry, encoding)) throw IOException("A name in the ZIP isn't in UTF-8")
+        val why =
+            when {
+                entry.generalPurposeBit.usesEncryption() -> "is encrypted"
+                nameReadRight(entry, encoding) -> null
+                dosPathLike(entry) -> "has a backslash's byte, which reads as a slash"
+                else -> "isn't UTF-8, though others in the ZIP say theirs are"
+            }
+        if (why != null) throw IOException("${entry.name} $why")
     }
 
     companion object {
@@ -115,8 +120,11 @@ internal class ZipRewrite(file: File) : Closeable {
 /**
  * The ZIP in [source], called [name], its names read in UTF-8, as most are. Where one isn't, and
  * none says it is, an older tool wrote them, Windows' own among them, in its computer's code page,
- * which a ZIP doesn't say: so they're read a byte a character (ISO 8859-1), to be written again as
- * they're stored, for other apps to read as they did.
+ * which a ZIP doesn't say: so they're read in one that gives each back as it's stored, to be
+ * written again so, for other apps to read as they did. A byte a character (ISO 8859-1) does,
+ * unless a name with no slash has a backslash's byte ([dosPathLike]), as a character's second byte
+ * can in Japanese and Chinese: read as a backslash, Commons Compress takes it for a DOS path's
+ * slash, so their code pages are tried first ([WIDE_CODE_PAGES]).
  */
 private fun zipIn(source: FileSource, name: String): ZipFile {
     val utf8 = ZipFile(SourceChannel(source), name, Charsets.UTF_8.name(), true, true)
@@ -126,7 +134,26 @@ private fun zipIn(source: FileSource, name: String): ZipFile {
             entries.any { !nameReadRight(it, Charsets.UTF_8) }
     if (!asStored) return utf8
     utf8.close()
-    return ZipFile(SourceChannel(source), name, Charsets.ISO_8859_1.name(), false, true)
+    val pages = if (entries.any(::dosPathLike)) WIDE_CODE_PAGES else emptyList()
+    // A byte a character reads every name as it's stored but a DOS path's, refused as it's written.
+    return pages.firstNotNullOfOrNull { zipReadIn(source, name, it) }
+        ?: ZipFile(SourceChannel(source), name, Charsets.ISO_8859_1.name(), false, true)
+}
+
+/**
+ * The ZIP in [source], called [name], its names read in [encoding], if each reads as it's stored:
+ * null if one doesn't, or has a byte that means nothing in it, which Commons Compress won't open.
+ */
+private fun zipReadIn(source: FileSource, name: String, encoding: Charset): ZipFile? {
+    val zip =
+        try {
+            ZipFile(SourceChannel(source), name, encoding.name(), false, true)
+        } catch (_: IOException) {
+            null
+        }
+    val right = zip?.entriesInPhysicalOrder?.toList()?.all { nameReadRight(it, encoding) } == true
+    if (!right) zip?.close()
+    return zip?.takeIf { right }
 }
 
 /**
@@ -137,6 +164,26 @@ private fun zipIn(source: FileSource, name: String): ZipFile {
 private fun nameReadRight(entry: ZipArchiveEntry, encoding: Charset): Boolean =
     entry.nameSource != ZipArchiveEntry.NameSource.NAME ||
         entry.rawName?.contentEquals(entry.name.toByteArray(encoding)) != false
+
+/**
+ * Whether [entry]'s stored name is from Windows, as the ZIP says, and has a backslash's byte but no
+ * slash, so Commons Compress reads it as a DOS path, each backslash a slash.
+ */
+private fun dosPathLike(entry: ZipArchiveEntry): Boolean {
+    val raw = entry.rawName ?: return false
+    return entry.platform == ZipArchiveEntry.PLATFORM_FAT && BACKSLASH in raw && SLASH !in raw
+}
+
+/** A backslash's byte, and a slash's, in ASCII and every code page here. */
+private const val BACKSLASH: Byte = 0x5C
+private const val SLASH: Byte = 0x2F
+
+/**
+ * Windows' code pages for Japanese and Chinese that Android has, in which a character's second byte
+ * can be a backslash's, as 表's is in Shift_JIS, 95 5C, and 許's in Big5, B3 5C; Korean's never is.
+ */
+private val WIDE_CODE_PAGES =
+    listOf("windows-31j", "GBK", "Big5").filter(Charset::isSupported).map(Charset::forName)
 
 /**
  * A file to write into a ZIP: [bytes] called [name], [deflated], or stored, as pictures are best,

@@ -9,6 +9,7 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Samples
 import java.io.File
 import java.nio.ByteBuffer
+import java.nio.charset.Charset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -143,29 +144,18 @@ class DetailsEdgeCasesTest {
     @Test
     fun `a CBZ whose names aren't UTF-8 gets its details, its names as they're stored`() {
         // As a comic zipped on a Japanese Windows: its names in Shift_JIS, which it doesn't say.
-        val shiftJis = charset("Shift_JIS")
-        val pages = listOf("アキラ/001.png", "アキラ/002.png")
-        val cbz = file("akira.cbz")
-        ZipOutputStream(cbz.outputStream(), shiftJis).use { zip ->
-            for (name in pages) {
-                zip.putNextEntry(ZipEntry(name))
-                zip.write(Samples.PNG)
-                zip.closeEntry()
-            }
-        }
-        val out = file("new.cbz")
+        assertWrittenAsStored(listOf("アキラ/001.png", "アキラ/002.png"), charset("Shift_JIS"))
+    }
 
-        CbzDetailsWriter.write(cbz, NewDetails(title = "Akira"), out)
-
-        // Read a byte a character, as the names are stored, which fails for any said to be UTF-8.
-        val written =
-            ZipFile(out, Charsets.ISO_8859_1).use { zip ->
-                zip.entries().toList().associate { it.name to zip.getInputStream(it).readBytes() }
-            }
-        val stored = pages.map { String(it.toByteArray(shiftJis), Charsets.ISO_8859_1) }
-        assertEquals(stored + "ComicInfo.xml", written.keys.toList())
-        assertArrayEquals(Samples.PNG, written.getValue(stored.first()))
-        assertEquals(mapOf("Title" to "Akira"), comicInfoOf(written.getValue("ComicInfo.xml")))
+    @Test
+    fun `names with a backslash's byte keep it too, though they're in no folder`() {
+        // In a name from Windows with no slash, a byte read as a backslash is taken for a DOS
+        // path's slash, as 表's second is in Shift_JIS, 95 5C. Japanese Windows' code page reads
+        // it as it's stored, but can't read 俓, 82 5C in GBK, at all, and reads 許功, B3 5C A5 5C
+        // in Big5, with backslashes: so for each, the next is tried.
+        assertWrittenAsStored(listOf("表紙.png", "ページ01.png"), charset("Shift_JIS"))
+        assertWrittenAsStored(listOf("俓.png", "002.png"), charset("GBK"))
+        assertWrittenAsStored(listOf("許功.png", "002.png"), charset("Big5"))
     }
 
     @Test
@@ -186,4 +176,40 @@ class DetailsEdgeCasesTest {
             strictDecoder(Charsets.UTF_8).decode(ByteBuffer.wrap(out.readBytes())).toString(),
         )
     }
+
+    /**
+     * Writes details into a CBZ of [pages] named in [encoding], which it doesn't say, and checks
+     * its names come out as they were stored, a new ComicInfo.xml after them, with its details.
+     */
+    private fun assertWrittenAsStored(pages: List<String>, encoding: Charset) {
+        val cbz = cbz(pages, encoding)
+        val out = file("${encoding.name()} new.cbz")
+
+        CbzDetailsWriter.write(cbz, NewDetails(title = "Akira"), out)
+
+        // Read a byte a character, as the names are stored, which fails for any said to be UTF-8.
+        val written =
+            ZipFile(out, Charsets.ISO_8859_1).use { zip ->
+                zip.entries().toList().associate { it.name to zip.getInputStream(it).readBytes() }
+            }
+        val stored = pages.map { String(it.toByteArray(encoding), Charsets.ISO_8859_1) }
+        assertEquals(stored + "ComicInfo.xml", written.keys.toList())
+        assertArrayEquals(Samples.PNG, written.getValue(stored.first()))
+        assertEquals(mapOf("Title" to "Akira"), comicInfoOf(written.getValue("ComicInfo.xml")))
+    }
+
+    /**
+     * A CBZ of [pages], each a PNG, named in [encoding], which it doesn't say but for UTF-8, from
+     * Windows, as Java writes ZIPs.
+     */
+    private fun cbz(pages: List<String>, encoding: Charset): File =
+        file("${encoding.name()}.cbz").also { cbz ->
+            ZipOutputStream(cbz.outputStream(), encoding).use { zip ->
+                for (name in pages) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(Samples.PNG)
+                    zip.closeEntry()
+                }
+            }
+        }
 }
