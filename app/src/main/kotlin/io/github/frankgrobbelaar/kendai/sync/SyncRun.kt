@@ -52,7 +52,10 @@ internal class SyncRun(
     private var tooBig = 0
     private var ahead = false
 
-    /** Syncs, failing with a [FileSystemException] if the folder couldn't be reached or changed. */
+    /**
+     * Syncs, failing with a [FileSystemException] if the folder couldn't be reached or changed, or
+     * [ConnectionLost] if the connection was lost as a file was read.
+     */
     suspend fun run(): SyncReport {
         val entries = entriesThere()
         // What a sync cut short here left, which no other device writes.
