@@ -59,6 +59,10 @@ class DeviceFileSystem(private val io: CoroutineDispatcher = Dispatchers.IO) : F
             }
         }
 
+    override suspend fun makeFolder(path: String) {
+        withContext(io) { writing(path) { Files.createDirectory(Paths.get(path)) } }
+    }
+
     override suspend fun rename(from: String, to: String): Boolean =
         withContext(io) {
             writing(from) {

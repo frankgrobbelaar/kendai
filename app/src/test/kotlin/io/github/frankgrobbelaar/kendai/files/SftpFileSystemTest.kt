@@ -269,6 +269,21 @@ class SftpFileSystemTest {
     }
 
     @Test
+    fun `makes a folder, but never where something is`() {
+        sftp().use { files ->
+            runBlocking { files.makeFolder("/Books/kendai") }
+            assertTrue(File(folder.root, "Books/kendai").isDirectory)
+
+            val again =
+                refusal<FileSystemException.Unwritable>(files, "/Books/kendai") { makeFolder(it) }
+            val onFile =
+                refusal<FileSystemException.Unwritable>(files, "/notes.txt") { makeFolder(it) }
+            assertEquals(FileSystemException.Unwritable.Why.NameTaken, again.why)
+            assertEquals(FileSystemException.Unwritable.Why.NameTaken, onFile.why)
+        }
+    }
+
+    @Test
     fun `lists a folder once the server's key is the one trusted`() {
         sftp().use { files ->
             val entries = runBlocking { files.list("/") }.associateBy { it.name }

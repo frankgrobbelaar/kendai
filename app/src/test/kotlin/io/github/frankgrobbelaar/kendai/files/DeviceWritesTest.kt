@@ -55,6 +55,21 @@ class DeviceWritesTest {
     }
 
     @Test
+    fun `makes a folder, but never where something is`() {
+        File(temporary.root, "Kokoro.epub").writeText("Kokoro")
+        runBlocking { files.makeFolder("$root/kendai") }
+        assertTrue(File(temporary.root, "kendai").isDirectory)
+
+        val again = refused { files.makeFolder("$root/kendai") }
+        val onFile = refused { files.makeFolder("$root/Kokoro.epub") }
+        assertEquals(FileSystemException.Unwritable.Why.NameTaken, again.why)
+        assertEquals(FileSystemException.Unwritable.Why.NameTaken, onFile.why)
+        assertThrows(FileSystemException.NotFound::class.java) {
+            runBlocking { files.makeFolder("$root/gone/kendai") }
+        }
+    }
+
+    @Test
     fun `what's opened as its call is cancelled is closed again`() {
         var closed = false
         runBlocking {

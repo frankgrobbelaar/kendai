@@ -53,6 +53,12 @@ interface FileSystem {
     suspend fun create(path: String): Sink
 
     /**
+     * Makes a new, empty folder at [path], in a folder that's there. Like [create], it fails if
+     * something's at [path] already, saying the name is taken.
+     */
+    suspend fun makeFolder(path: String)
+
+    /**
      * Gives the file at [from] the path [to], in its folder or another: true once it has, or false
      * if [to] is on another volume, which only a copy reaches.
      */

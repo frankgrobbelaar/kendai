@@ -98,6 +98,11 @@ class Locations(
         }
     }
 
+    override suspend fun makeFolder(path: String) {
+        val serverId = serverIdOf(path) ?: return device.makeFolder(path)
+        onServer(serverId) { it.makeFolder(serverPathOf(path)) }
+    }
+
     /** False for [to] on another server, or on the device, from one, as well as another volume. */
     override suspend fun rename(from: String, to: String): Boolean {
         val serverId = serverIdOf(from)

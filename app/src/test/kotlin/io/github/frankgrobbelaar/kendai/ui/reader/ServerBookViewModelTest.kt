@@ -322,6 +322,8 @@ class ServerBookViewModelTest {
 
         override suspend fun create(path: String): Sink = throw refusal
 
+        override suspend fun makeFolder(path: String) = throw refusal
+
         override suspend fun rename(from: String, to: String): Boolean = throw refusal
 
         override suspend fun delete(path: String) = throw refusal

@@ -115,6 +115,16 @@ class SftpFileSystem(
             }
         }
 
+    // Not tried again on a new connection, as create isn't.
+    override suspend fun makeFolder(path: String) =
+        withContext(io) {
+            sessions.use(retry = false) { session ->
+                mapErrors(path, writing = true) {
+                    taking(path, session.sftp) { session.sftp.mkdir(path) }
+                }
+            }
+        }
+
     override suspend fun rename(from: String, to: String): Boolean =
         withContext(io) {
             sessions.use(retry = false) { session ->

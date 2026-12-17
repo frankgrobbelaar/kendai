@@ -1327,26 +1327,26 @@ a name it doesn't know, a damaged private key or one kept on a security key, a g
 a server that signs every connection, and a server with no way of connecting in common are each
 said at once. The server's form says what anything nobody foresaw was, rather than closing kendai.
 
-Every change to a real file (delete, rename, move, copy, or Clean up replacing a book) goes through
-it. Each backend also finds one file, makes a new one to write from its start (`Sink`), renames a
-file within its file system and deletes one; `Locations` routes them as it does the reading side.
-None ever replaces what's there: making or renaming over a name that's taken fails, saying so.
-Making and renaming aren't tried again on a new connection, as one that went through before the
-connection dropped would then be found as a name taken; deleting is, as a file deleted already is
-deleted enough. A write fails with `Unwritable`, saying why: the name taken, the device or server
-full, storage that can only be read (an SD card locked, an SMB share the login can only read, as
-the server says when it's opened, or a server saying so), or something else. A rename says when its
-target is on another volume, as the SD card is from the device's own storage, or another server,
-which only a copy reaches, and says a file that isn't there is gone, whatever's at its new name. On
-the device a rename is `java.nio`'s move in one step, looked for first, as java.nio does for a move
-that mustn't replace; SMB renames with the server told not to replace; SFTP makes and renames
-without replacing, and as OpenSSH says no more than that it failed, for a full disk too, a name
-either fails on is looked up to tell a name taken from anything else. SFTP sends a file's writes
-without waiting for each to be answered, and finishing waits for them all, then has the server put
-the file on its disk (`fsync@openssh.com`) where it can, as OpenSSH can; SMB's writes are smbj's,
-each with the answer's 30 seconds. A file made as its job is cancelled is closed again, so it can be
-deleted. A Clean up replacement is written to a hidden file first and renamed over the original only
-once it's whole.
+Every change to a real file (delete, rename, move, copy, Clean up replacing a book, or sync) goes
+through it. Each backend also finds one file, makes a new one to write from its start (`Sink`),
+makes a folder, renames a file within its file system and deletes one; `Locations` routes them as it
+does the reading side. None ever replaces what's there: making or renaming over a name that's taken
+fails, saying so. Making and renaming aren't tried again on a new connection, as one that went
+through before the connection dropped would then be found as a name taken; deleting is, as a file
+deleted already is deleted enough. A write fails with `Unwritable`, saying why: the name taken, the
+device or server full, storage that can only be read (an SD card locked, an SMB share the login can
+only read, as the server says when it's opened, or a server saying so), or something else. A rename
+says when its target is on another volume, as the SD card is from the device's own storage, or
+another server, which only a copy reaches, and says a file that isn't there is gone, whatever's at
+its new name. On the device a rename is `java.nio`'s move in one step, looked for first, as java.nio
+does for a move that mustn't replace; SMB renames with the server told not to replace; SFTP makes
+and renames without replacing, and as OpenSSH says no more than that it failed, for a full disk too,
+a name either fails on is looked up to tell a name taken from anything else. SFTP sends a file's
+writes without waiting for each to be answered, and finishing waits for them all, then has the
+server put the file on its disk (`fsync@openssh.com`) where it can, as OpenSSH can; SMB's writes are
+smbj's, each with the answer's 30 seconds. A file made as its job is cancelled is closed again, so
+it can be deleted. A Clean up replacement is written to a hidden file first and renamed over the
+original only once it's whole.
 
 ## Sync
 

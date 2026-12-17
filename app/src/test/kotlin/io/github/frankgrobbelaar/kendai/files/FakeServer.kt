@@ -234,6 +234,12 @@ class FakeServer(private val host: String = "nas") : FileSystem {
         }
     }
 
+    override suspend fun makeFolder(path: String) {
+        changing(path)
+        making(path)
+        folders += path
+    }
+
     override suspend fun rename(from: String, to: String): Boolean {
         changing(from)
         val file = files[from] ?: throw FileSystemException.NotFound(from)

@@ -117,6 +117,24 @@ class SmbFileSystemTest {
     }
 
     @Test
+    fun `makes a folder, but never where something is`() {
+        smb().use { files ->
+            val name = "/kendai-${UUID.randomUUID()}"
+            runBlocking { files.makeFolder(name) }
+            assertEquals(true, runBlocking { files.find(name) }?.isFolder)
+
+            assertEquals(
+                FileSystemException.Unwritable.Why.NameTaken,
+                changeRefused { files.makeFolder(name) }.why,
+            )
+            assertEquals(
+                FileSystemException.Unwritable.Why.NameTaken,
+                changeRefused { files.makeFolder("/hello.txt") }.why,
+            )
+        }
+    }
+
+    @Test
     fun `a share this login can only read says so`() {
         smb(share = "Shelf").use { files ->
             assertEquals(

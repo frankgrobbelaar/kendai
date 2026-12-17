@@ -125,6 +125,10 @@ class SmbFileSystem(
             }
         }
 
+    // Not tried again on a new connection, as create isn't.
+    override suspend fun makeFolder(path: String) =
+        onShare(path, writing = true) { share -> share.mkdir(smbPath(path)) }
+
     override suspend fun rename(from: String, to: String): Boolean =
         onShare(from, writing = true) { share ->
             share
