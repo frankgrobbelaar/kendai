@@ -22,7 +22,7 @@ lands on `main`:
 | 7 | Reading tools | Search, bookmarks, highlights and notes, the dictionary, read-aloud with a choice of the device's voices, keeping the screen on, Back after a jump | Done: read-aloud, in 0.5.0; bookmarks and Back after a jump, in 0.7.0; search, in 0.8.0; highlights and notes with the dictionary, keeping the screen on, the reading defaults and starting a finished book again, in 0.9.0; read-aloud for PDFs, in 0.12.0; read-aloud for guides, in 0.14.0 |
 | 8 | Servers | SMB and SFTP as in tansu, server folders in the library, keeping books offline | Done: adding, editing and removing SMB and SFTP servers in Settings, their books and folders in the library, and opening their books, in 0.15.0; then keeping books offline, and a server out of reach saying why, in 0.16.0 |
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | Done: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search in 0.25.0; filters and sorting in 0.26.0 |
-| 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | In progress: details and editing in 0.27.0; delete, rename, and move or copy in 0.28.0; share, open with, show in folder, clear reading data, and export built, for the next release |
+| 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | Done: details and editing in 0.27.0; delete, rename, and move or copy in 0.28.0; share, open with, show in folder, clear reading data, and export in 0.29.0 |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
@@ -234,20 +234,20 @@ Manage books comes in slices, each released on its own:
    and only then deleted where it was, and a copy cut short is deleted at once or as kendai starts
    again. A book open in the reader waits until it's closed, but for a copy. See
    [architecture.md](architecture.md#jobs).
-3. **Share, open with, show in folder, clear reading data, and export highlights and notes.** Built, for the next release:
-   the actions sheet's Files offer Share, for up to 500 books, and for one book Open with… and Show
-   in folder, after keeping offline; In kendai ends with Export highlights and notes, and Clear
-   reading data in the seal's colour, each offered while the books have something of it. Share and
-   Open with hand other apps a file of each book through kendai's FileProvider, nothing about its
-   server with it: one on the device, else its copy kept offline or fetched before, else one
-   fetched from its server, as the reader fetches one, with its progress and Cancel. Open with asks
-   Android to open the file, and says so if no app can. Show in folder opens the folder view at the
-   file's folder, on its tab, the book chosen and scrolled into sight, and Details' Where links each
-   of the book's files to it. Clear reading data asks once, counting what goes, then forgets the
-   books' places, the statuses they were marked by hand, their bookmarks and their highlights with
-   their notes, so they're new everywhere; groups, stars and edits stay. Export writes the books'
-   highlights as plain text, a part for each, saved where the user chooses or shared, naming the
-   books left out with none. See [architecture.md](architecture.md#the-library).
+3. **Share, open with, show in folder, clear reading data, and export highlights and notes.** Done
+   in 0.29.0: the actions sheet's Files offer Share, for up to 500 books, and for one book Open
+   with… and Show in folder, after keeping offline; In kendai ends with Export highlights and notes,
+   and Clear reading data in the seal's colour, each offered while the books have something of it.
+   Share and Open with hand other apps a file of each book through kendai's FileProvider, nothing
+   about its server with it: one on the device, else its copy kept offline or fetched before, else
+   one fetched from its server, as the reader fetches one, with its progress and Cancel. Open with
+   asks Android to open the file, and says so if no app can. Show in folder opens the folder view at
+   the file's folder, on its tab, the book chosen and scrolled into sight, and Details' Where links
+   each of the book's files to it. Clear reading data asks once, counting what goes, then forgets
+   the books' places, the statuses they were marked by hand, their bookmarks and their highlights
+   with their notes, so they're new everywhere; groups, stars and edits stay. Export writes the
+   books' highlights as plain text, a part for each, saved where the user chooses or shared, naming
+   the books left out with none. See [architecture.md](architecture.md#the-library).
 
 ## Left for later
 

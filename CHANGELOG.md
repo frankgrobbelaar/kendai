@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.29.0 - 2026-12-17
+
 Manage books: share, open with, show in folder, clear reading data, and export highlights and notes.
 
 - The actions sheet's Files gain Share, for up to 500 books, and for one book Open with… and Show
