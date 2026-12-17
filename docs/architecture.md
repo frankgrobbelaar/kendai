@@ -1153,7 +1153,8 @@ second `FetchedBooks`), until the user frees its room.
   (`orderOf`). A list is arranged as it's worked out, off the main thread, never during composition
   (`arranged`), which leaves out its finished books if it hides them, so Select all, choosing
   what's listed, leaves them out too, and a list they leave empty says so, with a button that shows
-  them; Recently added's page, which lists every book, says so only when it's hiding some
+  them, as a group does of its own books under the groups in it (`GroupShelf.ownCount`); Recently
+  added's page, which lists every book, says so only when it's hiding some
   (`LibraryUiState.finishedHidden`), and is otherwise the empty library's. A server out of reach's
   card lists every book kept offline from it, finished or not, as it says they still open. Which
   list shows, and so which sheet the bar opens, is

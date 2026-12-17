@@ -1,10 +1,12 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
+import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.GroupBookEntity
 import io.github.frankgrobbelaar.kendai.library.GroupEntity
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus.Finished
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -116,6 +118,17 @@ class GroupItemsTest {
             listOf("Starfall maps", "Starfall walkthrough"),
             starfall.books.map { it.title },
         )
+    }
+
+    @Test
+    fun `a group counts its own books, though its sort and view hides those finished`() {
+        val read = books + ("Retro manual" to book("Retro manual").copy(status = Finished))
+        val games = groupTreeOf(groups, members, read).shelfOf("games")
+        // As the groups view arranges them.
+        val shown = games.copy(books = games.books.arranged(SortAndView(finished = false)))
+
+        assertEquals(emptyList<BookItem>(), shown.books)
+        assertEquals(1, shown.ownCount)
     }
 
     @Test

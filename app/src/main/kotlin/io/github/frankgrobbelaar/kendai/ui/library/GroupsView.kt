@@ -43,7 +43,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
  * The groups view, as on the design's Organise board: at its top, the groups pinned to Home and the
  * others there, then New group; inside a group, the way down to it, its groups and its own books,
  * as a group's sort and view lays them out, with [onShowFinishedBooks] when they're all finished
- * and hidden.
+ * and hidden, under its groups if it has any.
  */
 @Composable
 internal fun GroupsView(
@@ -65,19 +65,18 @@ internal fun GroupsView(
         Column(modifier.fillMaxSize()) {
             GroupCrumbs(shelf.crumbs, groupTaps.onOpen)
             BookGrid(sortedBy = shelf.sortedBy) {
+                // Its books are there, but finished, and hidden.
+                val hidden = shelf.books.isEmpty() && shelf.ownCount > 0
                 val none = shelf.groups.isEmpty() && shelf.books.isEmpty()
-                when {
-                    // Its books are there, but finished, and hidden.
-                    none && group.count.books > 0 -> allFinished(onShowFinishedBooks)
-                    none ->
-                        wide(key = "empty") {
-                            EmptyState(
-                                icon = KendaiIcons.Folder,
-                                title = stringResource(R.string.group_empty_title, group.name),
-                                body = stringResource(R.string.group_empty_body),
-                                modifier = Modifier.padding(top = 48.dp),
-                            )
-                        }
+                if (none && !hidden) {
+                    wide(key = "empty") {
+                        EmptyState(
+                            icon = KendaiIcons.Folder,
+                            title = stringResource(R.string.group_empty_title, group.name),
+                            body = stringResource(R.string.group_empty_body),
+                            modifier = Modifier.padding(top = 48.dp),
+                        )
+                    }
                 }
                 if (shelf.groups.isNotEmpty()) {
                     wide(key = "inside") { GroupOverline(stringResource(R.string.groups_inside)) }
@@ -89,7 +88,8 @@ internal fun GroupsView(
                         GroupRow(it, groupTaps)
                     }
                 }
-                if (shelf.books.isNotEmpty()) {
+                // Its books, or why none show, under its groups if it has any.
+                if (shelf.books.isNotEmpty() || (hidden && !none)) {
                     wide(key = "books") {
                         GroupOverline(
                             text = stringResource(R.string.groups_in, group.name),
@@ -99,6 +99,7 @@ internal fun GroupsView(
                         )
                     }
                 }
+                if (hidden) allFinished(onShowFinishedBooks, top = if (none) 48.dp else 16.dp)
                 bookItems(
                     books = shelf.books,
                     layout = state.sortAndView.layout,

@@ -93,15 +93,15 @@ internal fun LazyGridScope.bookItems(
 
 /**
  * Why a list that has books shows none: every one of them is finished, and finished books are
- * hidden here, which [onShow] stops.
+ * hidden here, which [onShow] stops. It's [top] under what's over it.
  */
-internal fun LazyGridScope.allFinished(onShow: () -> Unit) {
+internal fun LazyGridScope.allFinished(onShow: () -> Unit, top: Dp = 48.dp) {
     item(key = "finished", span = { GridItemSpan(maxLineSpan) }) {
         EmptyState(
             icon = KendaiIcons.EyeOff,
             title = stringResource(R.string.finished_hidden_title),
             body = stringResource(R.string.finished_hidden_body),
-            modifier = Modifier.padding(top = 48.dp),
+            modifier = Modifier.padding(top = top),
         ) {
             InkButton(text = stringResource(R.string.show_finished), onClick = onShow)
         }

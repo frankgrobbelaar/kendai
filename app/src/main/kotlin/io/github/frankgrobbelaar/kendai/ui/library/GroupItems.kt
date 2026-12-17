@@ -49,6 +49,11 @@ data class GroupShelf(
     /** The open group's own books, by title, until the groups' Sort and view arranges them. */
     val books: List<BookItem> = emptyList(),
     /**
+     * How many books of its own the open group has, those [books] leaves out too: they're without
+     * those finished while the groups' Sort and view hides them.
+     */
+    val ownCount: Int = books.size,
+    /**
      * The order [books] are in, as their Sort and view arranged them, which comes with them, after
      * the choice, as they're arranged again; null before they are.
      */
