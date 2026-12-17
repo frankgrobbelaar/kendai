@@ -3,7 +3,6 @@ package io.github.frankgrobbelaar.kendai.library
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.IOException
@@ -25,7 +24,14 @@ class Covers(private val folder: File) {
         folder.mkdirs()
         val partial = File(folder, "$name.part")
         val written =
-            partial.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
+            try {
+                partial.outputStream().use {
+                    small.compress(Bitmap.CompressFormat.JPEG, QUALITY, it)
+                }
+            } finally {
+                // Its memory goes as soon as it's written, rather than whenever it's collected.
+                small.recycle()
+            }
         if (!written) partial.delete()
         return written && partial.renameTo(fileOf(name))
     }
@@ -52,14 +58,9 @@ class Covers(private val folder: File) {
         val height = if (degrees % HALF_TURN == 0) bounds.outHeight else bounds.outWidth
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
         val options = BitmapFactory.Options().apply { inSampleSize = sampleFor(height, longest) }
-        val mirrored = exif?.isFlipped == true
-        return BitmapFactory.decodeByteArray(picture, 0, picture.size, options)
-            ?.let { upright(it, degrees, mirrored) }
-            ?.let {
-                if (it.height > HEIGHT)
-                    it.scale((it.width * HEIGHT / it.height).coerceAtLeast(1), HEIGHT)
-                else it
-            }
+        return BitmapFactory.decodeByteArray(picture, 0, picture.size, options)?.let {
+            uprightAndSmall(it, degrees, mirrored = exif?.isFlipped == true)
+        }
     }
 
     /**
@@ -82,16 +83,21 @@ class Covers(private val folder: File) {
 
     /**
      * [decoded] [mirrored] left to right, if it's to be, then turned [degrees] clockwise, as EXIF
-     * says.
+     * says, and made at most [HEIGHT] tall, drawn once; [decoded] is let go if it's drawn again.
      */
-    private fun upright(decoded: Bitmap, degrees: Int, mirrored: Boolean): Bitmap {
-        if (degrees == 0 && !mirrored) return decoded
-        val turn =
+    private fun uprightAndSmall(decoded: Bitmap, degrees: Int, mirrored: Boolean): Bitmap {
+        val height = if (degrees % HALF_TURN == 0) decoded.height else decoded.width
+        val scale = minOf(1f, HEIGHT.toFloat() / height)
+        val drawing =
             Matrix().apply {
                 if (mirrored) setScale(-1f, 1f)
                 postRotate(degrees.toFloat())
+                postScale(scale, scale)
             }
-        return Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, turn, true)
+        if (drawing.isIdentity) return decoded
+        val drawn = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, drawing, true)
+        if (drawn !== decoded) decoded.recycle()
+        return drawn
     }
 
     private companion object {
