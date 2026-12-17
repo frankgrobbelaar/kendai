@@ -3,11 +3,9 @@ package io.github.frankgrobbelaar.kendai.ui.library
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -212,13 +210,12 @@ class ActionsSheetTest {
     }
 
     @Test
-    fun `several books are shared together, but opened or shown in a folder one at a time`() {
+    fun `several books are shared together, but only one is opened or shown in a folder`() {
         val asked = mutableListOf<String>()
         showOutside(listOf(book("Emma.epub", BookFormat.Epub), book("Ulysses.pdf", Pdf)), asked)
 
-        compose.onNodeWithText("Open with…").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Show in folder").performScrollTo().assertIsNotEnabled()
-        compose.onAllNodesWithText("One book at a time").assertCountEquals(2)
+        compose.onNodeWithText("Open with…").assertDoesNotExist()
+        compose.onNodeWithText("Show in folder").assertDoesNotExist()
         compose.onNodeWithText("Share").performScrollTo().performClick()
 
         assertEquals(listOf("share"), asked)

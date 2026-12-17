@@ -262,14 +262,12 @@ class ReadingActions(val onExport: () -> Unit = {}, val onClear: () -> Unit = {}
 
 /**
  * Sharing the [books]' files with another app, as many at a time as Edit details takes; and for one
- * book, opening its file in another app, and showing it in its folder, unless the folder view has
- * it open already ([folderShown]), as [outside] does.
+ * book, as board 8.2 has Details, opening its file in another app, and showing it in its folder,
+ * unless the folder view has it open already ([folderShown]), as [outside] does.
  */
 @Composable
 private fun OutsideRows(books: List<BookItem>, outside: OutsideActions, folderShown: Boolean) {
     val tooMany = books.size > MOST_EDITED
-    val one = books.size == 1
-    val oneAtATime = if (one) null else stringResource(R.string.action_one_at_a_time)
     Column {
         Action(
             icon = KendaiIcons.Share,
@@ -278,21 +276,19 @@ private fun OutsideRows(books: List<BookItem>, outside: OutsideActions, folderSh
             enabled = !tooMany,
             detail = if (tooMany) stringResource(R.string.action_edit_details_most) else null,
         )
-        Action(
-            icon = KendaiIcons.OpenWith,
-            label = stringResource(R.string.action_open_with),
-            onClick = outside.onOpenWith,
-            enabled = one,
-            detail = oneAtATime,
-        )
-        if (!folderShown) {
+        if (books.size == 1) {
             Action(
-                icon = KendaiIcons.Folder,
-                label = stringResource(R.string.action_show_in_folder),
-                onClick = outside.onShowInFolder,
-                enabled = one,
-                detail = oneAtATime,
+                icon = KendaiIcons.OpenWith,
+                label = stringResource(R.string.action_open_with),
+                onClick = outside.onOpenWith,
             )
+            if (!folderShown) {
+                Action(
+                    icon = KendaiIcons.Folder,
+                    label = stringResource(R.string.action_show_in_folder),
+                    onClick = outside.onShowInFolder,
+                )
+            }
         }
     }
 }

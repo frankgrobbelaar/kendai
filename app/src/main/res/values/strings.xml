@@ -1086,7 +1086,6 @@
     <string name="action_open_with">Open with…</string>
     <string name="action_show_in_folder">Show in folder</string>
     <!-- Why Open with and Show in folder can't be chosen for several books. -->
-    <string name="action_one_at_a_time">One book at a time</string>
     <string name="action_export">Export highlights and notes</string>
     <string name="action_export_none">No highlights yet</string>
     <string name="action_clear_reading">Clear reading data</string>
