@@ -6,10 +6,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * The books open in Readium's reader or the page reader, by their fingerprints: from when the
- * reader opens one until it has saved its last place in it. The reader keeps a book's places,
- * bookmarks and highlights by its fingerprint, so a job made to take a book's place, as Edit
- * details' are, waits while the book's open.
+ * The books open in Readium's reader, the page reader or the guide reader, by their fingerprints:
+ * from when the reader opens one until it has saved its last place in it. The reader keeps a book's
+ * places, bookmarks and highlights by its fingerprint, so a job made to take a book's place, as
+ * Edit details' are, and Clear reading data wait while the book's open.
  */
 class OpenBooks {
     private val counts = MutableStateFlow(emptyMap<String, Int>())

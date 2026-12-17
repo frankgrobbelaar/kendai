@@ -19,6 +19,7 @@ import io.github.frankgrobbelaar.kendai.books.GuideFound
 import io.github.frankgrobbelaar.kendai.books.GuideSearch
 import io.github.frankgrobbelaar.kendai.books.GuideSection
 import io.github.frankgrobbelaar.kendai.books.Guides
+import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.Searched
@@ -249,6 +250,11 @@ class GuideViewModel(
      * the background.
      */
     private val savedState: SavedStateHandle,
+    /**
+     * Told while the guide is open, until its last place is saved, which Clear reading data and a
+     * job wait for.
+     */
+    private val openBooks: OpenBooks = OpenBooks(),
 ) : ViewModel() {
     private val mutableState =
         MutableStateFlow<GuideUiState>(
@@ -315,6 +321,7 @@ class GuideViewModel(
         }
 
     init {
+        openBooks.opened(book.fingerprint)
         // The look follows Settings and the other readers' night button.
         viewModelScope.launch {
             settings.choices.collect { now ->
@@ -750,6 +757,7 @@ class GuideViewModel(
             } finally {
                 search.stopped()
                 guide?.close()
+                openBooks.closed(book.fingerprint)
             }
         }
     }
@@ -773,6 +781,7 @@ class GuideViewModel(
                     appScope = container.scope,
                     readAloud = container.readAloud,
                     savedState = createSavedStateHandle(),
+                    openBooks = container.openBooks,
                 )
             }
         }

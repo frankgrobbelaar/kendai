@@ -9,6 +9,7 @@ import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.books.Guides
+import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.SampleGuides
 import io.github.frankgrobbelaar.kendai.books.SectionsFrom
@@ -110,12 +111,13 @@ class GuideViewModelTest {
         )
 
     /**
-     * A reader of [file], saving in the test's own scope, which the test waits for, and keeping
-     * what it keeps while Android stops kendai in [savedState].
+     * A reader of [file], saving in the test's own scope, which the test waits for, keeping what it
+     * keeps while Android stops kendai in [savedState], and telling [open] while it's open.
      */
     private fun TestScope.reader(
         file: File,
         savedState: SavedStateHandle = SavedStateHandle(),
+        open: OpenBooks = OpenBooks(),
     ): GuideViewModel {
         val factory = viewModelFactory {
             initializer {
@@ -131,6 +133,7 @@ class GuideViewModelTest {
                     readAloud =
                         ReadAloud(RuntimeEnvironment.getApplication(), settings, this@reader),
                     savedState = savedState,
+                    openBooks = open,
                 )
             }
         }
@@ -207,6 +210,21 @@ class GuideViewModelTest {
         assertEquals(place, again.start)
         assertEquals(120..120, again.shown)
     }
+
+    @Test
+    fun `the guide is open, to Clear reading data and jobs, until its last place is saved`() =
+        readingTest {
+            val open = OpenBooks()
+            val reader = reader(starfallFile(), open = open)
+            reader.reading()
+            reader.onMove(GuidePlace(line = 120), shown = 120..150)
+
+            assertEquals(mapOf("fingerprint" to 1), open.open.value)
+            readers.leave()
+            savedSoon { open.open.value.isEmpty() }
+            // Closed only once its last place was saved.
+            assertEquals(120, places.of("fingerprint")?.toGuidePlace()?.line)
+        }
 
     @Test
     fun `a guide that's got shorter since opens at its last line, not past its end`() =
