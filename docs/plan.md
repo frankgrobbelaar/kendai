@@ -193,15 +193,15 @@ Organise comes in slices, each released on its own:
    list, Select all choosing it all, and Back goes back to the view under it; what's typed, what's
    found and what's chosen outlive a turn of the screen or kendai being closed behind its back. See
    [architecture.md](architecture.md#the-library).
-5. **Filters and sorting,** with covers or a list wherever books are listed. Built, for the next
-   release: every list of books, a folder, a group's, an author's, a series' or a kind's page, See
-   all's pages and the search, keeps its own Sort and view in settings, as on the design's board:
-   by title, author, last read, date added or progress, a series' pages in its reading order too,
-   which they start in; as covers or a list; and with its finished books shown or hidden, Select
-   all choosing only what's listed. The search has filters for kind, status, place and format, and
-   the favourites, which combine, say how many match and outlive kendai being closed behind its
-   back; with no words typed, they list every book that passes, so a filter and Select all make a
-   bulk action. See [architecture.md](architecture.md#the-library).
+5. **Filters and sorting,** with covers or a list wherever books are listed.
+   Built, for the next release: every list of books, a folder, a group's, an author's, a series' or
+   a kind's page, See all's pages and the search, keeps its own Sort and view in settings, as on the
+   design's board: by title, author, last read, date added or progress, a series' pages in its
+   reading order too, which they start in; as covers or a list; and with its finished books shown or
+   hidden, Select all choosing only what's listed. The search has filters for kind, status, place
+   and format, and the favourites, which combine, say how many match and outlive kendai being closed
+   behind its back; with no words typed, they list every book that passes, so a filter and Select
+   all make a bulk action. See [architecture.md](architecture.md#the-library).
 
 ## Left for later
 
