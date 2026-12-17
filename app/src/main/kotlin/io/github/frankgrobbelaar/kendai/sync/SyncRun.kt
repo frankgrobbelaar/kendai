@@ -14,8 +14,8 @@ internal const val KENDAI_FOLDER = "kendai"
 
 /**
  * What a sync found that it couldn't take as it is: files it couldn't read or replace, ones a newer
- * kendai wrote, and books [tooBig] to write; and whether it found changes dated more than a day
- * [ahead] of this device's clock.
+ * kendai wrote, and books [tooBig] to write; and whether changes came dated more than a day [ahead]
+ * of this device's clock.
  */
 data class SyncReport(
     val unreadable: Int = 0,
@@ -34,8 +34,8 @@ data class SyncReport(
  * takes together. A file is only taken away once what it held is in another.
  *
  * Changes are taken as they're dated, however far ahead, as a change made here is dated after what
- * it replaces, whatever this device's clock says. One dated more than a day after [now], by that
- * clock, is said, as a clock somewhere is wrong.
+ * it replaces, whatever this device's clock says. One that comes dated more than a day after [now],
+ * by that clock, to a book or the groups that had none, is said, as a clock somewhere is wrong.
  */
 internal class SyncRun(
     private val files: FileSystem,
@@ -103,7 +103,6 @@ internal class SyncRun(
         known: SyncFileEntity?,
         kind: Kind<T>,
     ) {
-        if (isAhead(here)) ahead = true
         val measured = here?.let { measureOf(kind.serializer, it) }
         if (measured?.hash == known?.hash && there.toSet() == setOfNotNull(known?.file)) {
             // Here and there as the last sync left them: there's nothing to do.
@@ -113,7 +112,8 @@ internal class SyncRun(
         val fine = fineThere(there, kind.serializer)
         val taken = fine.values.map { kind.fromElsewhere(it, me) }
         val merged = kind.merged(key, listOfNotNull(here) + taken)
-        if (isAhead(merged)) ahead = true
+        // Said once, as it comes: what's changed after it is dated after it, wherever it's made.
+        if (isAhead(merged) && !isAhead(here)) ahead = true
         if (kind.holdsAnything(merged)) keep(key, merged, fine, kind)
     }
 

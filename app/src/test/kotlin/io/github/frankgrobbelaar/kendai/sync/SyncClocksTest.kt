@@ -63,6 +63,10 @@ class SyncClocksTest {
             phone.syncs()
             tablet.syncs()
 
+            // The tablet, whose clock is right, says a clock is wrong; the phone's own is ahead.
+            assertEquals(SyncProblem.Ahead, tablet.sync.state.first().problem)
+            assertNull(phone.sync.state.first().problem)
+
             tablet.marks.bookmark(MOBY, at(0.5), "Towards thee I roll")
             tablet.states.mark(listOf(MOBY), ReadingStatus.Reading)
             tablet.states.favour(listOf(MOBY), favourite = false)
@@ -76,10 +80,9 @@ class SyncClocksTest {
                 assertEquals(listOf("Towards thee I roll"), device.bookmarks())
                 assertEquals(ReadingStatus.Reading, device.status(MOBY))
                 assertFalse(device.favourite(MOBY))
+                // Said as it came, and not again for what's changed after it.
+                assertNull(device.sync.state.first().problem)
             }
-            // The tablet, whose clock is right, says a clock is wrong; the phone's own is ahead.
-            assertEquals(SyncProblem.Ahead, tablet.sync.state.first().problem)
-            assertNull(phone.sync.state.first().problem)
         }
 
     @Test
@@ -92,6 +95,7 @@ class SyncClocksTest {
         laptop.states.favour(listOf(MOBY), favourite = true)
         laptop.syncs()
         tablet.syncs()
+        assertEquals(SyncProblem.Ahead, tablet.sync.state.first().problem)
 
         // The laptop's clock is put right, and the tablet changes what the laptop did.
         laptop.now = 2_000L
@@ -108,7 +112,9 @@ class SyncClocksTest {
             assertFalse(device.favourite(MOBY))
         }
         assertEquals(ReadingStatus.Reading, synced.bookThere().status?.status)
-        assertEquals(SyncProblem.Ahead, laptop.sync.state.first().problem)
+        // What's dated ahead of the laptop's clock now came after what it dated so itself.
+        assertNull(laptop.sync.state.first().problem)
+        assertNull(tablet.sync.state.first().problem)
     }
 
     @Test

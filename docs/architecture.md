@@ -1402,9 +1402,10 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   (`stampAfter`, in `Stamps.kt`), so a change made to what a device has from another wins,
   whatever either clock says. Clearing reading data is stamped after all it clears, and deleting a
   group after it and its books last changed. Changes are taken as they're dated, however far
-  ahead, as dating one again would let it beat what's changed after it; one dated more than a day
-  ahead of this device's clock only has Settings › Sync say a clock is wrong (`SyncProblem.Ahead`).
-  What that leaves: a change made on a device before it has synced one to the same thing from a
+  ahead, as dating one again would let it beat what's changed after it. One that comes dated more
+  than a day ahead of this device's clock, to a book or the groups that had none, only has
+  Settings › Sync say a clock is wrong, on that sync (`SyncProblem.Ahead`), as what's changed after
+  it is dated after it, whatever the clocks say now. What that leaves: a change made on a device before it has synced one to the same thing from a
   device whose clock was far ahead loses to it, until real time passes the time that clock gave
   it; and Continue reading, which orders books by when their places and marks are stamped, keeps
   one a clock far ahead stamped first till then, as nothing says when it was really read. A file

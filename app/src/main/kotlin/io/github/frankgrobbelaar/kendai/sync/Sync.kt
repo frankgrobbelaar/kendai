@@ -68,8 +68,8 @@ sealed interface SyncProblem {
     data class Unreadable(val files: Int) : SyncProblem
 
     /**
-     * Changes dated more than a day ahead of this device's clock: a clock on one of the user's
-     * devices is wrong, this one's or another's.
+     * Changes that came dated more than a day ahead of this device's clock: a clock on one of the
+     * user's devices is wrong, this one's or another's.
      */
     data object Ahead : SyncProblem
 
