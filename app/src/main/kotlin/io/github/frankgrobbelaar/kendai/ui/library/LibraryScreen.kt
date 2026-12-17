@@ -204,16 +204,16 @@ private fun fileChangesOf(viewModel: LibraryViewModel, notifying: () -> Unit) =
     FileChanges(
         onKeepOffline = {
             notifying()
-            viewModel.keepOffline()
+            viewModel.files.keepOffline()
         },
-        onFreeOffline = viewModel::freeOffline,
+        onFreeOffline = viewModel.files::freeOffline,
         onDelete = {
             notifying()
-            viewModel.delete()
+            viewModel.files.delete()
         },
         onRename = {
             notifying()
-            viewModel.rename(it)
+            viewModel.files.rename(it)
         },
     )
 

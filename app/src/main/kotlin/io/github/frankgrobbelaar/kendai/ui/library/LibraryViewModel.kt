@@ -993,47 +993,6 @@ class LibraryViewModel(
     }
 
     /**
-     * Keeps the chosen books on servers that aren't kept yet offline, as a job for each server, and
-     * stops choosing.
-     */
-    fun keepOffline() {
-        val state = state.value
-        val names =
-            state.places.filterIsInstance<Place.OnServer>().associate { it.serverId to it.name }
-        val byServer = state.offline.keep.groupBy { serverIdOf(it.path).orEmpty() }
-        clearSelection()
-        viewModelScope.launch {
-            byServer.forEach { (serverId, books) ->
-                val asked = books.map { JobBook(it.path, it.title, it.fingerprint, it.size) }
-                jobs.keepOffline(asked, from = names[serverId].orEmpty())
-            }
-        }
-    }
-
-    /** Deletes the files of the books chosen for good, in a job, and stops choosing. */
-    fun delete() = changeChosen(FileChange.Delete)
-
-    /**
-     * Gives the files of the books chosen the [names] asked for, by their paths, in a job, and
-     * stops choosing.
-     */
-    fun rename(names: Map<String, String>) =
-        changeChosen(FileChange.Rename(names)) { it.path in names }
-
-    /**
-     * Changes the files of the books chosen, or [only] some of them, as [change] says, in a job,
-     * and stops choosing.
-     */
-    private fun changeChosen(change: FileChange, only: (BookItem) -> Boolean = { true }) {
-        val state = state.value
-        val books = state.chosenFilesFor(only)
-        if (books.isEmpty()) return
-        val servers = serversNamed(books.map { it.path }, state.places)
-        clearSelection()
-        viewModelScope.launch { jobs.changeFiles(books, change, servers) }
-    }
-
-    /**
      * Makes a group called [name] inside the group [parent], or at the top; for the books chosen,
      * it holds them as [forChosen] says, and moving them stops choosing.
      */
@@ -1050,13 +1009,6 @@ class LibraryViewModel(
                 null -> Unit
             }
         }
-    }
-
-    /** Frees the room the chosen books kept offline take, and stops choosing. */
-    fun freeOffline() {
-        val books = state.value.offline.free
-        clearSelection()
-        viewModelScope.launch { books.forEach { offline.remove(it.fingerprint) } }
     }
 
     /** Shows the group with [id] on Home, or stops showing it there. */
@@ -1124,6 +1076,9 @@ class LibraryViewModel(
 
     /** Searches the library, over the view showing. */
     val search = Search()
+
+    /** Changes the files of the books chosen. */
+    val files = Files()
 
     /** Sorts and lays out each list of books. */
     val sorting = Sorting()
@@ -1225,6 +1180,53 @@ class LibraryViewModel(
             val shown = state.value.shelf?.folders.orEmpty().any { it.path == path }
             if (!shown) return
             viewModelScope.launch { states.hideFolder(path) }
+        }
+    }
+
+    /**
+     * What changes the files of the books chosen, in jobs, each of which stops choosing: keeping
+     * them offline or freeing their room, deleting them and renaming them.
+     */
+    inner class Files internal constructor() {
+        /**
+         * Keeps the chosen books on servers that aren't kept yet offline, as a job for each server.
+         */
+        fun keepOffline() {
+            val state = state.value
+            val names =
+                state.places.filterIsInstance<Place.OnServer>().associate { it.serverId to it.name }
+            val byServer = state.offline.keep.groupBy { serverIdOf(it.path).orEmpty() }
+            clearSelection()
+            viewModelScope.launch {
+                byServer.forEach { (serverId, books) ->
+                    val asked = books.map { JobBook(it.path, it.title, it.fingerprint, it.size) }
+                    jobs.keepOffline(asked, from = names[serverId].orEmpty())
+                }
+            }
+        }
+
+        /** Frees the room the chosen books kept offline take. */
+        fun freeOffline() {
+            val books = state.value.offline.free
+            clearSelection()
+            viewModelScope.launch { books.forEach { offline.remove(it.fingerprint) } }
+        }
+
+        /** Deletes the files of the books chosen for good. */
+        fun delete() = changeChosen(FileChange.Delete)
+
+        /** Gives the files of the books chosen the [names] asked for, by their paths. */
+        fun rename(names: Map<String, String>) =
+            changeChosen(FileChange.Rename(names)) { it.path in names }
+
+        /** Changes the files of the books chosen, or [only] some of them, as [change] says. */
+        private fun changeChosen(change: FileChange, only: (BookItem) -> Boolean = { true }) {
+            val state = state.value
+            val books = state.chosenFilesFor(only)
+            if (books.isEmpty()) return
+            val servers = serversNamed(books.map { it.path }, state.places)
+            clearSelection()
+            viewModelScope.launch { jobs.changeFiles(books, change, servers) }
         }
     }
 

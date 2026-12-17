@@ -493,7 +493,7 @@ class LibraryViewModelTest {
 
             val one = screen.state.first { it.chosenFiles.isNotEmpty() }.chosenFiles
             assertEquals(listOf(listOf("$root/Books/Classics/Moby-Dick.epub")), one.pathsOf())
-            screen.delete()
+            screen.files.delete()
 
             jobs.all.first { all -> all.any { it.status == Job.Status.Saved } }
             assertTrue(File("$root/Books/Moby-Dick.epub").exists())
@@ -525,7 +525,7 @@ class LibraryViewModelTest {
                 OfflineChoice(keep = listOf(nemo), servers = listOf("NAS")),
                 choosing.offline,
             )
-            screen.keepOffline()
+            screen.files.keepOffline()
 
             assertEquals(OfflineChoice(), screen.state.first { it.selected.isEmpty() }.offline)
             val job = jobs.all.first { all -> all.any { it.status == Job.Status.Saved } }.single()
@@ -539,7 +539,7 @@ class LibraryViewModelTest {
             screen.toggle(nemo)
             val kept = screen.state.first { it.selected.size == 1 }.offline
             assertEquals(OfflineChoice(free = listOf(nemo)), kept)
-            screen.freeOffline()
+            screen.files.freeOffline()
             offline.fingerprints.first { it.isEmpty() }
         }
 
@@ -608,7 +608,7 @@ class LibraryViewModelTest {
             val choosing = screen.state.first { it.selected.isNotEmpty() }
             assertEquals(setOf(nemo.path), choosing.selected)
             assertEquals(OfflineChoice(free = listOf(nemo)), choosing.offline)
-            screen.freeOffline()
+            screen.files.freeOffline()
             offline.fingerprints.first { it.isEmpty() }
         }
 
