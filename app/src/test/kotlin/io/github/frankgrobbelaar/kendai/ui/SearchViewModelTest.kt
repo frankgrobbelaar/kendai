@@ -15,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
 import io.github.frankgrobbelaar.kendai.servers.ServerStore
@@ -24,6 +25,9 @@ import io.github.frankgrobbelaar.kendai.ui.library.BookItem
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryUiState
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryView
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
+import io.github.frankgrobbelaar.kendai.ui.library.Place
+import io.github.frankgrobbelaar.kendai.ui.library.SearchFilters
+import io.github.frankgrobbelaar.kendai.ui.library.StatusFilter
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -231,6 +235,63 @@ class SearchViewModelTest {
         screen.show(LibraryView.Home)
         assertNull(screen.until { it.view == LibraryView.Home }.search)
     }
+
+    @Test
+    fun `filters with no words list every book that passes, which select all acts on`() = runTest {
+        val screen = libraryScreen()
+        val kokoro = screen.books().getValue("Kokoro")
+        states().mark(listOf(kokoro.fingerprint), ReadingStatus.Finished)
+        screen.search.open()
+        screen.until { it.search != null }
+
+        screen.search.filter(SearchFilters(status = StatusFilter.NotFinished))
+        val found = screen.until { it.titles() == listOf("Botchan", "Moby-Dick") }
+        assertEquals(SearchFilters(status = StatusFilter.NotFinished), found.search?.filters)
+        screen.selectAll()
+        val chosen = screen.until { it.chosen.size == 2 }
+        assertEquals(listOf("Botchan", "Moby-Dick"), chosen.chosen.map { it.title })
+        screen.marking.favourite(true)
+        screen.until { it.selected.isEmpty() }
+
+        // The finished book, then the favourites: only those the filter listed were starred.
+        screen.search.filter(SearchFilters(status = StatusFilter.Finished))
+        screen.until { it.titles() == listOf("Kokoro") }
+        screen.search.filter(SearchFilters(favourites = true))
+        screen.until { it.titles() == listOf("Botchan", "Moby-Dick") }
+
+        // With the filters taken away and no words, the search is back at its start.
+        screen.search.filter(SearchFilters())
+        val start = screen.until { it.search?.looked == false }
+        assertEquals(emptyList<BookItem>(), start.books)
+    }
+
+    @Test
+    fun `the filters outlive kendai being closed behind its back, and a new search has none`() =
+        runTest {
+            val saved = SavedStateHandle()
+            val screen = libraryScreen(saved)
+            val kokoro = screen.books().getValue("Kokoro")
+            states().mark(listOf(kokoro.fingerprint), ReadingStatus.Finished)
+            screen.search.open()
+            screen.search.type("natsume")
+            screen.until { it.titles() == listOf("Botchan", "Kokoro") }
+            val filters = SearchFilters(status = StatusFilter.Finished, place = Place.Device)
+            screen.search.filter(filters)
+            screen.until { it.titles() == listOf("Kokoro") }
+
+            val again = libraryScreen(SavedStateHandle(saved.keys().associateWith { saved[it] }))
+            val back = again.until { it.search?.words == "natsume" && it.books.isNotEmpty() }
+
+            assertEquals(listOf("Kokoro"), back.titles())
+            assertEquals(filters, back.search?.filters)
+            // Opened again, it starts afresh, as it does with nothing typed.
+            again.search.close()
+            again.until { it.search == null }
+            again.search.open()
+            val fresh = again.until { it.search?.filters == SearchFilters() }
+            assertEquals("", fresh.search?.typed)
+            assertEquals(emptyList<BookItem>(), fresh.books)
+        }
 
     @Test
     fun `what's typed, what's found and what's chosen outlive kendai being closed behind its back`() =

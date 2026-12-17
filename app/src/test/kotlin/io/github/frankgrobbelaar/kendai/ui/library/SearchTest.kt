@@ -49,7 +49,7 @@ class SearchTest {
         )
 
     private fun find(words: String, books: List<LibraryBook> = library) =
-        SearchIndex(books, authors) { item(it) }.find(words).map { it.title }
+        SearchIndex(books, authors, files = emptyList()) { item(it) }.find(words).map { it.title }
 
     private fun item(book: LibraryBook) =
         BookItem(
@@ -114,7 +114,9 @@ class SearchTest {
     fun `a book whose authors aren't known yet is found by the author its line shows`() {
         assertEquals(
             listOf("Good Omens"),
-            SearchIndex(library, emptyList()) { item(it) }.find("gaiman").map { it.title },
+            SearchIndex(library, emptyList(), emptyList()) { item(it) }
+                .find("gaiman")
+                .map { it.title },
         )
     }
 

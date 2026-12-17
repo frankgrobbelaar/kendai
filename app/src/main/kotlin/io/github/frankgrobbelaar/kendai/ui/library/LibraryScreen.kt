@@ -202,6 +202,7 @@ private fun organiseActionsOf(viewModel: LibraryViewModel) =
             LibrarySearchActions(
                 onOpen = viewModel.search::open,
                 onType = viewModel.search::type,
+                onFilter = viewModel.search::filter,
                 onClose = viewModel.search::close,
             ),
         sorting =
@@ -614,7 +615,8 @@ private fun Shelves(
                     onClick = onChooseFolders,
                 )
             }
-        search != null -> SearchResults(state, search, taps, onSortAndView)
+        search != null ->
+            SearchResults(state, search, taps, onSortAndView, onFilter = organise.search.onFilter)
         else ->
             Views(
                 state = state,
@@ -689,7 +691,10 @@ private fun SelectionLine(
     val search = state.search
     val name =
         if (search != null) {
-            stringResource(R.string.library_search_named, search.words.orEmpty())
+            // With no words, what the filters let through.
+            val words = search.words
+            if (words.isNullOrBlank()) stringResource(R.string.library_search)
+            else stringResource(R.string.library_search_named, words)
         } else {
             when (state.view) {
                 LibraryView.Home -> listTitle(state.seeing ?: HomeList.RecentlyAdded)

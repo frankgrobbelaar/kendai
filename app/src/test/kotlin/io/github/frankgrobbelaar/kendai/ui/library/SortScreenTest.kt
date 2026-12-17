@@ -240,6 +240,7 @@ class SortScreenTest {
                     SearchShelf(
                         typed = "so",
                         words = "so",
+                        looked = true,
                         books = books,
                         count = BookCount(books.size),
                     ),

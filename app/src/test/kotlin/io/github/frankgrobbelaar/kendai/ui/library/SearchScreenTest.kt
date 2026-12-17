@@ -94,6 +94,7 @@ class SearchScreenTest {
                 SearchShelf(
                     typed = words,
                     words = words,
+                    looked = words.isNotBlank(),
                     books = books.toList(),
                     count = BookCount(books.size, BookKind.Book),
                 ),
@@ -169,8 +170,8 @@ class SearchScreenTest {
         val start =
             compose
                 .onNodeWithContentDescription(
-                    "Search your library. Type part of a title, an author or a series. " +
-                        "Accents and capitals don't matter."
+                    "Search your library. Type part of a title, an author or a series, or " +
+                        "choose a filter. Accents and capitals don't matter."
                 )
                 .assert(polite)
                 .getUnclippedBoundsInRoot()

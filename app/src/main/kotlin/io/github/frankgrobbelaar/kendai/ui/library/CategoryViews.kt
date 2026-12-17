@@ -207,9 +207,9 @@ internal fun categoryName(name: CategoryName): String =
         is CategoryName.OfKind -> kindName(name.kind)
     }
 
-/** "Books", "Comics", "Guides" or "Documents". */
+/** "Books", "Comics", "Guides" or "Documents", as the view by kind and the kind filter say. */
 @Composable
-private fun kindName(kind: BookKind): String =
+internal fun kindName(kind: BookKind): String =
     stringResource(
         when (kind) {
             BookKind.Book -> R.string.kinds_books

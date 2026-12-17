@@ -19,6 +19,14 @@ Organise: filters, sorting, and covers or a list.
   now says the order chosen.
 - Covers show three to a line on a phone, each with its title. With finished books hidden, Select
   all leaves them out, and a list of only finished books says so, with a button to show them.
+- The search has filters, as on the design's board: kind, status (not finished, new, reading or
+  finished), place (the device or a server), format, and favourites. They combine, and the count
+  says how many books match.
+- With no words typed, the filters list every book that passes, so a filter and Select all mark,
+  star, hide or group them all at once. A book with files in more than one place shows with its
+  file on the place you filter for.
+- The filters stay through a turn of the screen, or kendai being closed in the background; each
+  new search starts without them.
 
 ## 0.25.0 - 2026-12-15
 

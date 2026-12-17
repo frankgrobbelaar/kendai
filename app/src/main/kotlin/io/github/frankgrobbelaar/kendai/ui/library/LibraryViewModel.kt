@@ -406,9 +406,9 @@ private class Organised(
     fun categories(view: LibraryView, authors: List<AuthorEntity>, open: String?): CategoryShelf? =
         categoryShelfOf(view, books, authors, open, ::placed)
 
-    /** The books as the search looks through them, by the [authors] each names. */
-    fun searchIndex(authors: List<AuthorEntity>): SearchIndex =
-        SearchIndex(books, authors, ::placed)
+    /** The books as the search looks through them, by the [authors] each names and its [files]. */
+    fun searchIndex(authors: List<AuthorEntity>, files: List<ShelvedBook>): SearchIndex =
+        SearchIndex(books, authors, files, ::placed)
 
     /**
      * The books found most recently: the first few, the one found last first; or on their own
@@ -628,10 +628,16 @@ class LibraryViewModel(
     // What's typed in the search while it's open; null while it's closed.
     private val typed = saved.getStateFlow<String?>(QUERY, null)
 
+    // The search's filters, a place on a server named as it is now.
+    private val filters =
+        combine(saved.getStateFlow<List<String>?>(FILTERS, null), serverList, ::filtersOf)
+            .distinctUntilChanged()
+
     // The books the search finds, worked out only while it's open, from the books Home and the
-    // groups have, with their authors, once the typing pauses; at once for words cleared, and for
-    // those it opens with, as after kendai's closed behind its back. Opened again with words, as
-    // the screen comes back, it shows what it found before until it's found them again.
+    // groups have, with their authors and their files, once the typing pauses; at once for words
+    // cleared, for those it opens with, as after kendai's closed behind its back, and for the
+    // filters. Opened again with words, as the screen comes back, it shows what it found before
+    // until it's found them again.
     private val found =
         typed
             .map { it != null }
@@ -642,26 +648,38 @@ class LibraryViewModel(
                 } else {
                     // A look's burst of changes builds the index once, for the last of them.
                     val looking =
-                        combine(organised, library.authors, ::Pair).conflate().map {
-                            (organised, authors) ->
-                            organised.searchIndex(authors)
-                        }
+                        combine(organised, library.authors, library.shelved, ::Triple)
+                            .conflate()
+                            .map { (organised, authors, files) ->
+                                organised.searchIndex(authors, files)
+                            }
                     val asked =
                         typed.filterNotNull().withIndex().debounce { (i, words) ->
                             if (i == 0 || words.isBlank()) 0L else SEARCH_PAUSE_MILLIS
                         }
-                    combine(looking, asked, choiceOf(BookList.Search)) { index, (_, words), choice
-                            ->
-                            val books = index.find(words).arranged(choice)
-                            SearchShelf(words = words, books = books, count = bookCountOf(books))
+                    combine(looking, asked, filters, choiceOf(BookList.Search)) {
+                            index,
+                            (_, words),
+                            filters,
+                            choice ->
+                            val books = index.find(words, filters).arranged(choice)
+                            SearchShelf(
+                                words = words,
+                                looked = words.isNotBlank() || filters.set,
+                                books = books,
+                                count = bookCountOf(books),
+                                kinds = index.kinds,
+                                formats = index.formats,
+                            )
                         }
                         .flowOn(compute)
                 }
             }
 
+    // The filters show as they're set, ahead of the books found with them.
     private val searchShelf =
-        combine(typed, found) { typed, found ->
-            typed?.let { (found ?: SearchShelf()).copy(typed = it) }
+        combine(typed, filters, found) { typed, filters, found ->
+            typed?.let { (found ?: SearchShelf()).copy(typed = it, filters = filters) }
         }
 
     // A server just added, which the library says how it's going with until it's seen.
@@ -1046,14 +1064,20 @@ class LibraryViewModel(
     }
 
     /**
-     * The library's search, as on the design's search board: what's typed is kept in the saved
-     * state, so it outlives a turn of the screen or kendai being closed behind its back.
+     * The library's search, as on the design's search board: what's typed and the filters set are
+     * kept in the saved state, so they outlive a turn of the screen or kendai being closed.
      */
     inner class Search internal constructor() {
-        /** Opens the search, with nothing typed yet. */
+        /** Opens the search, with nothing typed yet and no filters set. */
         fun open() {
             clearSelection()
+            saved[FILTERS] = null
             saved[QUERY] = ""
+        }
+
+        /** Sets the search's [filters], while it's open. */
+        fun filter(filters: SearchFilters) {
+            if (saved.get<String>(QUERY) != null) saved[FILTERS] = savedOf(filters)
         }
 
         /** Searches for the [words] typed, once the typing pauses, while the search is open. */
@@ -1260,6 +1284,7 @@ class LibraryViewModel(
         private const val SERIES = "series"
         private const val KIND = "kind"
         private const val QUERY = "query"
+        private const val FILTERS = "search_filters"
         private const val STOP_AFTER_MILLIS = 5_000L
 
         /** How long the typing pauses before the search looks for what's typed. */

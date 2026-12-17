@@ -198,7 +198,10 @@ Organise comes in slices, each released on its own:
    all's pages and the search, keeps its own Sort and view in settings, as on the design's board:
    by title, author, last read, date added or progress, a series' pages in its reading order too,
    which they start in; as covers or a list; and with its finished books shown or hidden, Select
-   all choosing only what's listed. See [architecture.md](architecture.md#the-library).
+   all choosing only what's listed. The search has filters for kind, status, place and format, and
+   the favourites, which combine, say how many match and outlive kendai being closed behind its
+   back; with no words typed, they list every book that passes, so a filter and Select all make a
+   bulk action. See [architecture.md](architecture.md#the-library).
 
 ## Left for later
 
@@ -418,8 +421,8 @@ Organise comes in slices, each released on its own:
   also offers Mark reading, Mark new and Remove from favourites there, each only when it would
   change a book chosen, and hides a folder from a long press on it in Folders, which no board
   shows. The canvas can catch up with polish.
-- **Favourites show only in the actions sheet,** as Remove from favourites, for now, as the boards
-  show no star elsewhere: the filters, in Organise's fifth slice, find them.
+- **Favourites show only in the actions sheet,** as Remove from favourites, and in the search,
+  whose Favourites filter finds them, as the boards show no star elsewhere.
 - **The views by author, series and kind,** beyond the design's series board:
   - Kinds is a view of its own, a chip after Series, as no board draws one; its rows, and the
     authors', are drawn as the board draws a series, as they're shelves of the same sort, and a
@@ -458,7 +461,7 @@ Organise comes in slices, each released on its own:
   - Home's own rows aren't sorted: Continue reading is by last read, Recently added by date added,
     as the Home board draws them. Their See all pages start as before, as covers in those orders.
   - Continue reading's page has no Show finished books, as it never lists a finished book, and
-    nor has the search.
+    nor has the search, whose status filter does that.
   - A list left empty by hiding its finished books says so, with Show finished books, as no board
     draws it.
   - Covers on See all's pages keep their cards, with how far through each is, as the Home board
@@ -466,9 +469,20 @@ Organise comes in slices, each released on its own:
     books kept offline while it's out of reach stay rows.
   - Settings has no default view and sort, though the spec names one: each list keeps its own,
     set from its own sheet, and the design's Settings board (11.1) has no row for it.
+- **Filters, beyond the design's search board:**
+  - A fifth chip, Favourites, comes after the board's four, as the filters were to find the
+    favourites; a tap sets it, as it has no choices to open.
+  - The status filter offers New, Reading and Finished as well as the board's Not finished, and
+    each chip opens a sheet of its choices, as no board draws one.
+  - The kinds and formats offered are those the library's books are, and a filter the library has
+    only one choice for, such as the place while every book is on the device, has no chip until
+    it's set.
+  - With no words typed, the filters list every book that passes, as the board doesn't say, so a
+    filter and Select all make a bulk action. Each search starts with none set, as it starts with
+    nothing typed.
+  - A book with files on more than one place is listed, while a place is set, with its file there;
+    with none set, with its file on the device first, as everywhere.
 - **Search, beyond the design's search board:**
-  - The board's filter chips, Books, Not finished, Anywhere and Any format, aren't there: they come
-    with the filters, Organise's fifth slice.
   - Search is on the library's own bar, in every view, as the boards draw it, and searches the
     whole library wherever it's opened; a group's, an author's, a series' or a kind's page, and
     See all's, have none. It hides while the library can't show books: before its folders are

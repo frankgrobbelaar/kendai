@@ -184,10 +184,11 @@ private fun ClearButton(onClick: () -> Unit) {
 }
 
 /**
- * What the search found, as on the design's search board: how many books match, and how they're
- * sorted, which opens their Sort and view ([onSortAndView]), over their rows or covers, each tapped
- * as [taps] says; or, before anything's typed and when nothing matches, an empty state. TalkBack
- * says each as it changes, politely, after what's typed.
+ * What the search found, as on the design's search board: its filters, set as [onFilter] says, then
+ * how many books match, and how they're sorted, which opens their Sort and view ([onSortAndView]),
+ * over their rows or covers, each tapped as [taps] says; or, before anything's typed or a filter's
+ * set, and when nothing matches, an empty state. TalkBack says each as it changes, politely, after
+ * what's typed.
  */
 @Composable
 internal fun SearchResults(
@@ -195,16 +196,10 @@ internal fun SearchResults(
     search: SearchShelf,
     taps: BookTaps,
     onSortAndView: () -> Unit,
+    onFilter: (SearchFilters) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val words = search.words
-    val showing =
-        when {
-            words == null -> if (search.typed.isBlank()) Showing.Start else Showing.Finding
-            words.isBlank() -> Showing.Start
-            search.books.isEmpty() -> Showing.None
-            else -> Showing.Books
-        }
+    val showing = showingOf(search)
     val said = saidOf(showing, search)
     val density = LocalDensity.current
     // The library isn't laid out above the keyboard, which comes up over its bar too: as much of
@@ -219,6 +214,7 @@ internal fun SearchResults(
             }
             .padding(bottom = with(density) { covered.toDp() })
     ) {
+        FilterRow(search, state.places, onFilter)
         Row(
             Modifier.fillMaxWidth().then(if (showing.fills) Modifier.weight(1f) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
@@ -238,13 +234,7 @@ internal fun SearchResults(
                             title = stringResource(R.string.library_search_start_title),
                             body = stringResource(R.string.library_search_start_body),
                         )
-                    Showing.None ->
-                        EmptyState(
-                            icon = KendaiIcons.Search,
-                            title =
-                                stringResource(R.string.library_search_none_title, words.orEmpty()),
-                            body = stringResource(R.string.library_search_none_body),
-                        )
+                    Showing.None -> NoneState(search)
                     Showing.Books -> MatchLine(search)
                     Showing.Finding -> Unit
                 }
@@ -299,8 +289,11 @@ private fun FoundBooks(
 ) {
     val select = stringResource(R.string.select)
     val tapsOn = { book: BookItem -> Modifier.taps(taps, book, state.selectionOf(book), select) }
-    // Other words start at the top.
-    val grid = rememberSaveable(search.words, saver = LazyGridState.Saver) { LazyGridState() }
+    // Other words, or other filters, start at the top.
+    val grid =
+        rememberSaveable(search.words, search.filters, saver = LazyGridState.Saver) {
+            LazyGridState()
+        }
     BookGrid(modifier, state = grid) {
         bookItems(
             books = search.books,
@@ -334,13 +327,45 @@ private fun saidOf(showing: Showing, search: SearchShelf): String =
                 ". " +
                 stringResource(R.string.library_search_start_body)
         // Said once as nothing matches, not again for each word typed after.
-        Showing.None ->
-            stringResource(R.string.library_search_none) +
-                ". " +
-                stringResource(R.string.library_search_none_body)
+        Showing.None -> stringResource(R.string.library_search_none) + ". " + noneBodyOf(search)
         Showing.Books -> matchesOf(search)
         Showing.Finding -> ""
     }
+
+/**
+ * What [search] shows under its bar: what it found, or that nothing matches; or, until words are
+ * typed or a filter's set, the start; or nothing yet, while what's asked for is being found.
+ */
+private fun showingOf(search: SearchShelf): Showing =
+    when {
+        search.words == null ->
+            if (search.typed.isBlank() && !search.filters.set) Showing.Start else Showing.Finding
+        !search.looked -> Showing.Start
+        search.books.isEmpty() -> Showing.None
+        else -> Showing.Books
+    }
+
+/** That no books match [search]'s words, or its filters with none typed, and what to try. */
+@Composable
+private fun NoneState(search: SearchShelf, modifier: Modifier = Modifier) {
+    val words = search.words
+    EmptyState(
+        icon = KendaiIcons.Search,
+        title =
+            if (words.isNullOrBlank()) stringResource(R.string.library_search_none)
+            else stringResource(R.string.library_search_none_title, words),
+        body = noneBodyOf(search),
+        modifier = modifier,
+    )
+}
+
+/** What to try when nothing matches: other words, or with filters set, fewer of them. */
+@Composable
+private fun noneBodyOf(search: SearchShelf): String =
+    stringResource(
+        if (search.filters.set) R.string.library_search_none_filtered_body
+        else R.string.library_search_none_body
+    )
 
 /** "5 books match", the count in bold, as the search board says it. */
 @Composable

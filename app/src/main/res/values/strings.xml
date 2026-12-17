@@ -71,10 +71,26 @@
         <item quantity="other">%s match</item>
     </plurals>
     <string name="library_search_start_title">Search your library</string>
-    <string name="library_search_start_body">Type part of a title, an author or a series. Accents and capitals don\'t matter.</string>
+    <string name="library_search_start_body">Type part of a title, an author or a series, or choose a filter. Accents and capitals don\'t matter.</string>
     <string name="library_search_none_title">No books match “%s”</string>
     <string name="library_search_none">No books match</string>
     <string name="library_search_none_body">Try part of a title, an author or a series. Hidden books aren\'t searched.</string>
+    <string name="library_search_none_filtered_body">Try fewer filters, or other words. Hidden books aren\'t searched.</string>
+    <string name="filter_kind">Kind</string>
+    <string name="filter_any_kind">Any kind</string>
+    <string name="filter_status">Status</string>
+    <string name="filter_any_status">Any status</string>
+    <string name="filter_not_finished">Not finished</string>
+    <string name="filter_new">New</string>
+    <string name="filter_reading">Reading</string>
+    <string name="filter_finished">Finished</string>
+    <string name="filter_place">Place</string>
+    <string name="filter_anywhere">Anywhere</string>
+    <string name="filter_format">Format</string>
+    <string name="filter_any_format">Any format</string>
+    <string name="filter_favourites">Favourites</string>
+    <!-- What TalkBack hears of a filter's chip: "Kind: Books". -->
+    <string name="filter_said">%1$s: %2$s</string>
     <string name="library_search_named">“%s”</string>
     <string name="library_recent">Recently added</string>
     <string name="library_continue">Continue reading</string>

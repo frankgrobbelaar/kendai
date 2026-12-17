@@ -990,6 +990,22 @@ second `FetchedBooks`), until the user frees its room.
   many match alone, and that none do without the words, so it isn't said again for each word.
   The keyboard comes up with the field while it's empty; Back from a book shows what was found,
   without it. Turning the phone while typing still puts it away, which the plan leaves for later.
+- **Filters** (`SearchFilters`, `FilterChips.kt`) are the search's chips, as the design's search
+  board draws them, each set to one choice or to any: the kind; the status (`StatusFilter`: not
+  finished, new, being read or finished, as `LibraryBook.status` says); the place, the device or a
+  server; the format; and the favourites alone. They combine, with each other and with the words
+  (`SearchIndex.find`), and with no words, every book that passes is found, so a filter and Select
+  all make a bulk action; with neither, none is. A book is on a place if any of its files is
+  there, as the index knows every file (`LibraryDao.shelved`), and while a place is set it's listed
+  with its file there, so its line names that place and it opens from there. The kinds and formats
+  offered are those of the library's books, the places those of the folder view's tabs, and a
+  filter with only one choice has no chip until it's set. The view model's `Search` keeps them in
+  the saved state with what's typed (`savedOf`, `filtersOf`), a place by its server's id, named as
+  the server is now, or any place once the server's gone; each search starts with none set. They
+  apply at once, without the typing's pause: the chips show them as they're set, ahead of the books
+  found with them, and `SearchShelf.looked` says whether those books were looked for, with words
+  typed or a filter set, so the start shows only while neither is. With no words typed, the
+  selecting line names the list Search.
 - **Sort and view** (`SortOrder.kt`, `SortSheet.kt`, `BookGrid.kt`): each list of books
   (`BookList`) keeps its own order, its covers or list, and whether its finished books show, as the
   design's Sort and view board draws its sheet: the folder view; the groups', the authors', the
@@ -1012,8 +1028,8 @@ second `FetchedBooks`), until the user frees its room.
   kind's pages, from the open group's menu, and from the search's "Sorted by …" line. Covers are a
   lazy grid of covers at least 96 dp wide, three to a line on a phone, each with its title, See
   all's as Home's cards; List is the rows, a line each in the same grid, so either keeps the same
-  keys. The search has no Show finished books, nor has Continue reading's page, which never lists a
-  finished book.
+  keys. The search has no Show finished books, as its status filter does that, nor has Continue
+  reading's page, which never lists a finished book.
 - **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
   the library knows its folders and files (a device path, or `server:<id>/path`), hides every file
   in it at any depth, matched on the path and a slash, so `Comics 2` isn't in `Comics`. The

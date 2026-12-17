@@ -1,45 +1,150 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
 import androidx.compose.runtime.Immutable
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.AuthorEntity
 import io.github.frankgrobbelaar.kendai.library.BookCount
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.LibraryBook
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
+import io.github.frankgrobbelaar.kendai.library.ShelvedBook
 import io.github.frankgrobbelaar.kendai.library.tidy
+import io.github.frankgrobbelaar.kendai.servers.Server
 import java.text.Normalizer
 import java.util.Locale
 
 /**
- * The library's search while it's open, as on the design's search board: what's [typed], and the
- * [books] found for the [words], which trail what's typed until the typing pauses.
+ * The library's search while it's open, as on the design's search board: what's [typed] and the
+ * [filters] set, and the [books] found for the [words], which trail what's typed until the typing
+ * pauses.
  */
 @Immutable
 data class SearchShelf(
     val typed: String = "",
     /** The words the [books] were found for, or null until the first are found. */
     val words: String? = null,
-    /** The books with every one of the [words] in their title, an author or their series. */
+    val filters: SearchFilters = SearchFilters(),
+    /** Whether the [books] were looked for, as words were typed or a filter was set. */
+    val looked: Boolean = false,
+    /**
+     * The books with every one of the [words] in their title, an author or their series, that pass
+     * the filters; with no words, every book that passes them.
+     */
     val books: List<BookItem> = emptyList(),
     val count: BookCount = BookCount(0),
-)
-
-/** What the library's search does: opens from the library's bar, takes what's typed, and closes. */
-class LibrarySearchActions(
-    val onOpen: () -> Unit = {},
-    val onType: (String) -> Unit = {},
-    val onClose: () -> Unit = {},
+    /** The kinds of the library's books, which the kind filter offers. */
+    val kinds: List<BookKind> = emptyList(),
+    /** The formats of the library's books, which the format filter offers. */
+    val formats: List<BookFormat> = emptyList(),
 )
 
 /**
+ * The search's filters, as on the design's search board: the books of one [kind], so far through
+ * ([status]), on one [place], in one [format], and the [favourites] only; each lets every book
+ * through while it isn't set. They combine: a book is found only if it passes every one.
+ */
+@Immutable
+data class SearchFilters(
+    val kind: BookKind? = null,
+    val status: StatusFilter? = null,
+    val place: Place? = null,
+    val format: BookFormat? = null,
+    val favourites: Boolean = false,
+) {
+    /** Whether any is set, so the books that pass are found with no words typed. */
+    val set: Boolean
+        get() = this != SearchFilters()
+}
+
+/** How far through the books the search's status filter lets through are. */
+enum class StatusFilter {
+    NotFinished,
+    New,
+    Reading,
+    Finished;
+
+    /** Whether a book [status] passes. */
+    fun passes(status: ReadingStatus): Boolean =
+        when (this) {
+            NotFinished -> status != ReadingStatus.Finished
+            New -> status == ReadingStatus.New
+            Reading -> status == ReadingStatus.Reading
+            Finished -> status == ReadingStatus.Finished
+        }
+}
+
+/**
+ * What the library's search does: opens from the library's bar, takes what's typed and the filters
+ * set, and closes.
+ */
+class LibrarySearchActions(
+    val onOpen: () -> Unit = {},
+    val onType: (String) -> Unit = {},
+    val onFilter: (SearchFilters) -> Unit = {},
+    val onClose: () -> Unit = {},
+)
+
+/** [filters] as the saved state keeps them: each set, as its name and its value. */
+internal fun savedOf(filters: SearchFilters): ArrayList<String> =
+    arrayListOf<String>().apply {
+        filters.kind?.let { add("$KIND:${it.name}") }
+        filters.status?.let { add("$STATUS:${it.name}") }
+        // The device, as it has no server's id, by none.
+        filters.place?.let { add("$PLACE:${it.serverId.orEmpty()}") }
+        filters.format?.let { add("$FORMAT:${it.name}") }
+        if (filters.favourites) add("$FAVOURITES:")
+    }
+
+/**
+ * The filters [saved] keeps, as [savedOf] keeps them, a place on a server by its name among
+ * [servers]: a server gone, any place.
+ */
+internal fun filtersOf(saved: List<String>?, servers: List<Server>): SearchFilters {
+    val values = saved.orEmpty().associate { it.substringBefore(':') to it.substringAfter(':') }
+    val place =
+        values[PLACE]?.let { id ->
+            if (id.isEmpty()) Place.Device
+            else servers.find { it.id == id }?.let { Place.OnServer(it.id, it.name) }
+        }
+    return SearchFilters(
+        kind = BookKind.entries.find { it.name == values[KIND] },
+        status = StatusFilter.entries.find { it.name == values[STATUS] },
+        place = place,
+        format = BookFormat.entries.find { it.name == values[FORMAT] },
+        favourites = FAVOURITES in values,
+    )
+}
+
+private const val KIND = "kind"
+private const val STATUS = "status"
+private const val PLACE = "place"
+private const val FORMAT = "format"
+private const val FAVOURITES = "favourites"
+
+/**
  * The library's [books] as the search looks through them: each by its title, its series and every
- * one of its [authors], accents and capitals aside, in the library's order of titles. It's made
- * once for every search while the books don't change; [itemOf] makes each book a list's.
+ * one of its [authors], accents and capitals aside, in the library's order of titles, and where
+ * each has its [files]. It's made once for every search while the books don't change; [itemOf]
+ * makes each book a list's.
  */
 internal class SearchIndex(
     books: List<LibraryBook>,
     authors: List<AuthorEntity>,
+    files: List<ShelvedBook>,
     private val itemOf: (LibraryBook) -> BookItem,
 ) {
+    /** The paths of each book's files, by its fingerprint, in order. */
+    private val paths: Map<String, List<String>> =
+        files.groupBy({ it.book.fingerprint }, { it.path }).mapValues { it.value.sorted() }
+
+    /** The kinds of the books, in kendai's order. */
+    val kinds: List<BookKind> = books.mapTo(sortedSetOf()) { it.book.kind }.toList()
+
+    /** The formats of the books, in kendai's order. */
+    val formats: List<BookFormat> = books.mapTo(sortedSetOf()) { it.book.format }.toList()
+
     private val keyed: List<Pair<LibraryBook, List<String>>> = run {
         val byBook = authors.groupBy({ it.fingerprint }, { it.name })
         books
@@ -53,13 +158,36 @@ internal class SearchIndex(
             }
     }
 
-    /** The books with every one of [words] in their title, an author or their series, if any. */
-    fun find(words: String): List<BookItem> {
+    /**
+     * The books with every one of [words] in their title, an author or their series, that pass
+     * [filters]; with no words, every book that passes them, if any is set. A book on the place the
+     * filters ask for is listed with its file there.
+     */
+    fun find(words: String, filters: SearchFilters = SearchFilters()): List<BookItem> {
         val wanted = searchKeyOf(words).split(' ').filter { it.isNotEmpty() }.distinct()
-        if (wanted.isEmpty()) return emptyList()
+        if (wanted.isEmpty() && !filters.set) return emptyList()
         return keyed
             .filter { (_, keys) -> wanted.all { word -> keys.any { word in it } } }
-            .map { itemOf(it.first) }
+            .mapNotNull { (book, _) -> passing(book, filters) }
+            .map(itemOf)
+    }
+
+    /** [book] if it passes [filters], with its file on their place if one's set; or else null. */
+    private fun passing(book: LibraryBook, filters: SearchFilters): LibraryBook? {
+        val passes =
+            (filters.kind == null || book.book.kind == filters.kind) &&
+                filters.status?.passes(book.status) != false &&
+                (filters.format == null || book.book.format == filters.format) &&
+                (!filters.favourites || book.favourite)
+        val place = filters.place
+        return when {
+            !passes -> null
+            place == null || serverIdOf(book.path) == place.serverId -> book
+            else ->
+                paths[book.book.fingerprint]
+                    ?.firstOrNull { serverIdOf(it) == place.serverId }
+                    ?.let { book.copy(path = it) }
+        }
     }
 }
 
