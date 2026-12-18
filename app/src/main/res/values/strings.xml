@@ -290,6 +290,9 @@
     <string name="tap_zones_back">Back</string>
     <string name="tap_zones_menu">Menu</string>
     <string name="tap_zones_next">Next</string>
+    <string name="tap_zones_back_said">Back: a tap on this side goes back a page</string>
+    <string name="tap_zones_menu_said">Menu: a tap in the middle brings the menu</string>
+    <string name="tap_zones_next_said">Next: a tap on this side turns to the next page</string>
     <string name="tap_zones_done">Got it</string>
     <string name="reader_pages_tab">Pages</string>
     <string name="reader_outline_tab">Outline</string>

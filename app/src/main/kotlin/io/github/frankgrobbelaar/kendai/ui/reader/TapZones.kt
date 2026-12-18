@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -33,9 +34,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -49,6 +54,7 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 /**
  * The reader's [content], with where to tap to turn pages shown over it once the book's being
  * [reading], the first time a book is read in e-ink. The sides swap for a book read [rightToLeft].
+ * While they're over the page, TalkBack reads only them, as a tap reaches only them.
  */
 @Composable
 internal fun TapZonesOnce(
@@ -59,9 +65,10 @@ internal fun TapZonesOnce(
     content: @Composable () -> Unit,
 ) {
     val shown by viewModel.shown.collectAsStateWithLifecycle()
+    val over = shown && reading
     Box(modifier) {
-        content()
-        if (shown && reading) TapZones(rightToLeft, onDone = viewModel::seen)
+        Box(if (over) Modifier.clearAndSetSemantics {} else Modifier) { content() }
+        if (over) TapZones(rightToLeft, onDone = viewModel::seen)
     }
 }
 
@@ -74,8 +81,6 @@ internal fun TapZonesOnce(
 internal fun TapZones(rightToLeft: Boolean, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val title = stringResource(R.string.tap_zones_title)
-    val back = stringResource(R.string.tap_zones_back)
-    val next = stringResource(R.string.tap_zones_next)
     BackHandler(onBack = onDone)
     Box(
         modifier
@@ -83,7 +88,12 @@ internal fun TapZones(rightToLeft: Boolean, onDone: () -> Unit, modifier: Modifi
             .pointerInput(Unit) {
                 awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() }
             }
-            .semantics { paneTitle = title }
+            .semantics {
+                paneTitle = title
+                // First, before anything of the reader's that's still to be read under it.
+                isTraversalGroup = true
+                traversalIndex = -1f
+            }
             .windowInsetsPadding(WindowInsets.safeDrawing)
             // Clear of the page's foot, which stays as it was.
             .padding(bottom = FOOTER_ROOM)
@@ -94,9 +104,9 @@ internal fun TapZones(rightToLeft: Boolean, onDone: () -> Unit, modifier: Modifi
                 Modifier.fillMaxSize().padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Zone(if (rightToLeft) next else back, Modifier.weight(SIDE))
-                Zone(stringResource(R.string.tap_zones_menu), Modifier.weight(MIDDLE))
-                Zone(if (rightToLeft) back else next, Modifier.weight(SIDE))
+                Zone(if (rightToLeft) TapZone.Next else TapZone.Back, Modifier.weight(SIDE))
+                Zone(TapZone.Menu, Modifier.weight(MIDDLE))
+                Zone(if (rightToLeft) TapZone.Back else TapZone.Next, Modifier.weight(SIDE))
             }
         }
         Column(
@@ -126,17 +136,27 @@ internal fun TapZones(rightToLeft: Boolean, onDone: () -> Unit, modifier: Modifi
     }
 }
 
-/** A zone a tap turns the page in, or brings the menu in, ringed with a dashed rule and named. */
+/** A zone of the page: its name, and what TalkBack says a tap there does. */
+private enum class TapZone(@param:StringRes val named: Int, @param:StringRes val said: Int) {
+    Back(R.string.tap_zones_back, R.string.tap_zones_back_said),
+    Menu(R.string.tap_zones_menu, R.string.tap_zones_menu_said),
+    Next(R.string.tap_zones_next, R.string.tap_zones_next_said),
+}
+
+/** A [zone] a tap turns the page in, or brings the menu in, ringed with a dashed rule and named. */
 @Composable
-private fun Zone(name: String, modifier: Modifier = Modifier) {
+private fun Zone(zone: TapZone, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val rule = Washi.ruleWidth
+    val said = stringResource(zone.said)
     Box(
-        modifier.fillMaxHeight().dashed(rule, colors.outline),
+        modifier.fillMaxHeight().dashed(rule, colors.outline).clearAndSetSemantics {
+            contentDescription = said
+        },
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            name,
+            stringResource(zone.named),
             style = MaterialTheme.typography.titleSmall,
             modifier =
                 Modifier.background(colors.surface, WashiCorners.Button)

@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -29,13 +30,17 @@ class TapZonesTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun `each zone's name is where a tap does what it says`() {
+    fun `each zone is where a tap does what it says, and says so to TalkBack`() {
         show(rightToLeft = false)
 
         assertEquals(listOf("Back", "Menu", "Next"), fromTheLeft())
-        assertTrue(spanOf("Back").endInclusive < SIDE)
-        assertTrue(spanOf("Menu").let { it.start > SIDE && it.endInclusive < 1 - SIDE })
-        assertTrue(spanOf("Next").start > 1 - SIDE)
+        assertTrue(spanOf("Back").endInclusive <= SIDE + ROUNDING)
+        assertTrue(
+            spanOf("Menu").let {
+                it.start >= SIDE - ROUNDING && it.endInclusive <= 1 - SIDE + ROUNDING
+            }
+        )
+        assertTrue(spanOf("Next").start >= 1 - SIDE - ROUNDING)
     }
 
     @Test
@@ -80,7 +85,7 @@ class TapZonesTest {
             }
         }
 
-        compose.onNodeWithText("Next").performClick()
+        zone("Next").performClick()
 
         assertFalse(turned)
     }
@@ -91,20 +96,31 @@ class TapZonesTest {
         }
     }
 
-    private fun fromTheLeft(): List<String> =
-        listOf("Back", "Menu", "Next").sortedBy {
-            compose.onNodeWithText(it).getBoundsInRoot().left
-        }
+    /** The zone [name]d, found by what TalkBack says of it. */
+    private fun zone(name: String) = compose.onNodeWithContentDescription(SAID.getValue(name))
 
-    /** Where [name] runs across the screen, as shares of its width. */
+    private fun fromTheLeft(): List<String> = SAID.keys.sortedBy { zone(it).getBoundsInRoot().left }
+
+    /** Where the zone [name]d runs across the screen, as shares of its width. */
     private fun spanOf(name: String): ClosedFloatingPointRange<Float> {
         val width = compose.onRoot().getBoundsInRoot().width
-        val bounds = compose.onNodeWithText(name).getBoundsInRoot()
+        val bounds = zone(name).getBoundsInRoot()
         return bounds.left / width..bounds.right / width
     }
 
     private companion object {
+        /** What TalkBack says of each zone, by its name. */
+        val SAID =
+            mapOf(
+                "Back" to "Back: a tap on this side goes back a page",
+                "Menu" to "Menu: a tap in the middle brings the menu",
+                "Next" to "Next: a tap on this side turns to the next page",
+            )
+
         /** The share of the width a tap at either side turns the page in. */
         const val SIDE = 0.3f
+
+        /** How far a zone's edge may be from a side's, as its pixels are rounded. */
+        const val ROUNDING = 0.001f
     }
 }
