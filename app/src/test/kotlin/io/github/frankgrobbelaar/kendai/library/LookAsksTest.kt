@@ -1,5 +1,8 @@
 package io.github.frankgrobbelaar.kendai.library
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The asks for a look: answered together by one look, which is the only one they bring. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class LookAsksTest {
     private val asks = LookAsks()
 
@@ -47,9 +51,12 @@ class LookAsksTest {
 
     @Test
     fun `the next look waits for an ask`() = runTest {
-        val answer = asks.ask(setOf("nas"))
+        val waiting = async { asks.next() }
+        runCurrent()
+        assertFalse(waiting.isCompleted)
 
-        val asked = asks.next()
+        val answer = asks.ask(setOf("nas"))
+        val asked = waiting.await()
 
         assertEquals(listOf(answer), asked.answered)
         assertFalse(asks.signalled())

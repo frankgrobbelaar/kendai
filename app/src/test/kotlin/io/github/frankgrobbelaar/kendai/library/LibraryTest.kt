@@ -134,6 +134,8 @@ class LibraryTest {
                 giving.start()
                 moved.copy(folder = checkNotNull(tree.holderOf(moved.path)))
             }
+            // The removal waited for the copy to be put.
+            assertFalse(giving.isCompleted)
             giving.await()
 
             assertEquals(emptyList<String>(), dao.folderList())

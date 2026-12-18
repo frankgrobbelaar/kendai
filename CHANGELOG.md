@@ -7,11 +7,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 Performance: kendai keeps up with a big library.
 
-Performance: kendai keeps up with a big library.
 - Search answers at once on a library of thousands of books: its index is built about three times
   faster, and each search no longer makes a row again for every book it finds.
 - The keyboard coming up over the search no longer redraws what it found at each step of its
-  motion, and what it found isn't redrawn as a look for books goes on behind it.
+  motion.
 - Lists of thousands of books come up sooner: by title, by kind, an author's page and the rest sort
   their titles several times faster.
 - A look for books asked for twice in a row no longer runs a second look that finds nothing.

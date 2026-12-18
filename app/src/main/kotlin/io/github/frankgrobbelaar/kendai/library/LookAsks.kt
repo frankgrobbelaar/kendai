@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.library
 
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 
@@ -54,6 +55,6 @@ internal class LookAsks {
             }
         }
 
-    /** Whether a signal is left that nobody took, taking it. */
-    fun signalled(): Boolean = signal.tryReceive().isSuccess
+    /** Whether a signal is left that nobody took, taking it. For tests. */
+    @VisibleForTesting fun signalled(): Boolean = signal.tryReceive().isSuccess
 }

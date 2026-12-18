@@ -396,7 +396,7 @@ fun LibraryScreen(
             )
             Shelves(
                 state = state,
-                taps = BookTaps(onOpen = onOpenBook, onToggle = onToggle),
+                taps = remember(onOpenBook, onToggle) { BookTaps(onOpenBook, onToggle) },
                 onRefresh = onRefresh,
                 onOpenFolder = onOpenFolder,
                 onPlace = onPlace,

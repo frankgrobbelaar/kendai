@@ -159,16 +159,19 @@ internal fun SearchBar(
 @Composable
 private fun rememberKeyboardOnFocus(typed: String): MutableState<Boolean> {
     val activity = LocalActivity.current
-    // Asked as the state is saved, not in composition, which the keyboard's motion would recompose
-    // at each step.
+    // Read as it moves, not in composition, which its motion would recompose at each step.
     val keyboard = WindowInsets.ime
     val density = LocalDensity.current
+    // Kept as the keyboard moves, in a holder nothing reads in composition: a turn saves after the
+    // screen's paused, when its insets may already be gone.
+    val up = remember { BooleanArray(1) }
+    LaunchedEffect(keyboard, density) {
+        snapshotFlow { keyboard.getBottom(density) > 0 }.collect { up[0] = it }
+    }
     return rememberSaveable(
         stateSaver =
             Saver<Boolean, Boolean>(
-                save = {
-                    keyboard.getBottom(density) > 0 && activity?.isChangingConfigurations == true
-                },
+                save = { up[0] && activity?.isChangingConfigurations == true },
                 restore = { it },
             )
     ) {
@@ -261,7 +264,9 @@ internal fun SearchResults(
             if (showing == Showing.Books) SortLink(state.sortAndView.sort, onSortAndView)
         }
         if (showing == Showing.Books) {
-            FoundBooks(state.selected, state.sortAndView.layout, search, taps, Modifier.weight(1f))
+            // The same set while the same books are chosen, as a look's progress makes a new state.
+            val selected = remember(state.selected) { state.selected }
+            FoundBooks(selected, state.sortAndView.layout, search, taps, Modifier.weight(1f))
         }
     }
 }
