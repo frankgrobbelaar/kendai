@@ -222,6 +222,21 @@ class DetailsWritersTest {
         assertEquals("Le" to "Corbusier", namesWritten(fb2, "Le Corbusier"))
     }
 
+    @Test
+    fun `an FB2 author named again keeps the length of their last name`() {
+        val authors =
+            "<author><first-name>Gabriel</first-name><last-name>García Márquez</last-name></author>"
+        val fb2 = Samples.fb2(file("valley.fb2"), authors = authors)
+
+        assertEquals("Gabriel" to "Garcia Marquez", namesWritten(fb2, "Gabriel Garcia Marquez"))
+        assertEquals(
+            "Gabriel José" to "García Márquez",
+            namesWritten(fb2, "Gabriel José García Márquez"),
+        )
+        // Someone else is named by the rule.
+        assertEquals("Isaac Yudovich" to "Asimov", namesWritten(fb2, "Isaac Yudovich Asimov"))
+    }
+
     /** The first and last names [author] is written into [fb2] with. */
     private fun namesWritten(fb2: File, author: String): Pair<String, String> {
         val out = file("names.fb2")

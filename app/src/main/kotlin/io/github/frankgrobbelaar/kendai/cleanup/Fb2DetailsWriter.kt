@@ -198,8 +198,8 @@ private class TitleInfo(private val description: XmlElement, private val root: X
      * ([namesOf]). What else it says, such as a home page, is kept.
      */
     private fun author(author: String) {
-        val names = namesOf(author)
         val element = info.child("author")
+        val names = namesOf(author, element)
         if (element == null) {
             insertAfterLast(authorCalled(author), listOf("genre"))
             return
@@ -240,20 +240,35 @@ private class TitleInfo(private val description: XmlElement, private val root: X
 
     /** A new author called [name]. */
     private fun authorCalled(name: String): XmlElement =
-        XmlElement.of(prefix + "author").apply { namesOf(name).forEach { append(it) } }
+        XmlElement.of(prefix + "author").apply { namesOf(name, null).forEach { append(it) } }
 
     /**
      * [author]'s name as FB2 has it: the last of its words its last name, with those before it that
-     * start one, as Le Guin's and van Gogh's do, and the rest its first, a word at least.
+     * start one, as Le Guin's and van Gogh's do, and the rest its first, a word at least. Where the
+     * [old] author is the same person, named again, their last name keeps its length, as García
+     * Márquez's, which no rule can tell from a middle name.
      */
-    private fun namesOf(author: String): List<XmlElement> {
-        val words = author.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        var last = maxOf(words.size - 1, 0)
-        while (last > 1 && words[last - 1].lowercase() in PARTICLES) last--
+    private fun namesOf(author: String, old: XmlElement?): List<XmlElement> {
+        val words = author.trim().split(WHITE).filter { it.isNotEmpty() }
+        val kept = lastNameLength(old, words)
+        var last = if (kept != null) words.size - kept else maxOf(words.size - 1, 0)
+        while (kept == null && last > 1 && words[last - 1].lowercase() in PARTICLES) last--
         return listOf(
             XmlElement.of(prefix + "first-name", text = words.take(last).joinToString(" ")),
             XmlElement.of(prefix + "last-name", text = words.drop(last).joinToString(" ")),
         )
+    }
+
+    /**
+     * How many of [words] the [old] author's last name was, if [words] name them again: with their
+     * first or last word, and more words than it.
+     */
+    private fun lastNameLength(old: XmlElement?, words: List<String>): Int? {
+        fun wordsOf(local: String) = old?.child(local)?.text?.trim()?.split(WHITE).orEmpty()
+        val last = wordsOf("last-name").filter { it.isNotEmpty() }
+        val first = wordsOf("first-name").filter { it.isNotEmpty() }
+        val again = words.last() == last.lastOrNull() || words.first() == first.firstOrNull()
+        return last.size.takeIf { last.isNotEmpty() && again && it < words.size }
     }
 
     /**
@@ -347,6 +362,7 @@ private class TitleInfo(private val description: XmlElement, private val root: X
                 "von",
                 "zu",
             )
+        val WHITE = Regex("\\s+")
         val BEFORE_TITLE = listOf("genre", "author")
         val BEFORE_COVER = BEFORE_TITLE + listOf("book-title", "annotation", "keywords", "date")
     }

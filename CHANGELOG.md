@@ -17,6 +17,11 @@ Accessibility: kendai works better with TalkBack and large text.
   buttons.
 - Bars, chips, menus and fields grow with large text instead of cutting it off.
 
+Polish: more of the small things a reader would notice.
+
+- Fix the details keeps a long last name whole when you edit an author's name: García Márquez stays
+  García Márquez.
+
 ## 0.35.0 - 2026-12-18
 
 Polish: more of the small things a reader would notice.
