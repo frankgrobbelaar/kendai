@@ -25,7 +25,7 @@ lands on `main`:
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | Done: details and editing in 0.27.0; delete, rename, and move or copy in 0.28.0; share, open with, show in folder, clear reading data, and export in 0.29.0 |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | Done: syncing through a server folder, with Settings › Sync, in 0.30.0; as you read, in 0.31.0 |
-| 13 | Tablets and e-ink | Checking and polishing both on real devices | In progress: tablets, built for the next release |
+| 13 | Tablets and e-ink | Checking and polishing both on real devices | In progress: tablets, in 0.32.0 |
 | 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0; converting comics and guides in 0.21.0 |
 | 15 | Polish | Accessibility, performance, and the small things | In progress: smaller fixes in 0.29.1, 0.29.2, 0.30.0, 0.30.1 and 0.31.1 |
 
@@ -275,16 +275,15 @@ Sync comes in slices, each released on its own:
 
 Tablets and e-ink come in slices, each released on its own:
 
-1. **Tablets.** Built, for the next release: Home's pinned groups beside Recently added, as on the
-   Tablet library board, in a window 600 dp wide or more; "this tablet" or "this e-reader" where
-   kendai said "this phone", by the kind of device Sync names; and in a split screen, where Android
-   keeps its bars, books, PDFs and comics kept clear of them, the read-aloud bar's room counting
-   the navigation bar under it; the read-aloud bar compact in a window on its side or one less
-   than 480 dp high, in one row where it fits; a book's pages in two columns on a tablet on its
-   side; and the contents, sections, bookmarks, highlights and search in a panel beside the page in a
-   window 840 dp wide or more, as on the Tablet guide board, staying open until hidden and keeping
-   the reader's place as it opens and closes. See
-   [architecture.md](architecture.md#tablets-and-e-ink).
+1. **Tablets.** Done in 0.32.0: Home's pinned groups beside Recently added, as on the Tablet library
+   board, in a window 600 dp wide or more; "this tablet" or "this e-reader" where kendai said "this
+   phone", by the kind of device Sync names; and in a split screen, where Android keeps its bars,
+   books, PDFs and comics kept clear of them, the read-aloud bar's room counting the navigation bar
+   under it; the read-aloud bar compact in a window on its side or one less than 480 dp high, in one
+   row where it fits; a book's pages in two columns on a tablet on its side; and the contents,
+   sections, bookmarks, highlights and search in a panel beside the page in a window 840 dp wide or
+   more, as on the Tablet guide board, staying open until hidden and keeping the reader's place as
+   it opens and closes. See [architecture.md](architecture.md#tablets-and-e-ink).
 2. **E-ink**, as on the E-ink library and reader boards, with E-ink, the rest of the way, under Left
    for later.
 

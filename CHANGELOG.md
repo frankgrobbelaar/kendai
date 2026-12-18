@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.32.0 - 2026-12-18
+
 Tablets and e-ink: tablets.
 
 - On a tablet, Home has the pinned groups beside Recently added, as on its design, rather than one
