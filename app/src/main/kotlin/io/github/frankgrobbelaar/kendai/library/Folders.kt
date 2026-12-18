@@ -86,6 +86,14 @@ abstract class FoldersDao : DetailsDao() {
     /** The library's folders and those left out of them, as they are. */
     suspend fun treeNow() = FolderTree(folderList().toSet(), leftOutList().toSet())
 
+    /**
+     * The files found in the library's folders, with its folders and those left out of them, as
+     * they are together: read apart, a folder that gives way between them would leave its files
+     * naming a folder that's gone.
+     */
+    @Transaction
+    open suspend fun copiesAndTree(): Pair<List<CopyEntity>, FolderTree> = copies() to treeNow()
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun addFolders(folders: List<FolderEntity>)
 

@@ -857,15 +857,18 @@ second `FetchedBooks`), until the user frees its room.
   its books are in both places. SFTP follows a link to a folder, and leaves out one that leads
   nowhere or that kendai may not follow, rather than failing its folder (`sftpEntryOf`); a link to a
   file is the file. One look runs at a time; asking during one queues one more, so a folder added
-  meanwhile is never missed. A file whose size and modified time haven't changed isn't read again, a
-  gone one is dropped, and a folder that can't be read, such as an SD card taken out, keeps what was
-  found in it. Folders on a server are looked through when the list is pulled down, when one is
-  opened in the folder view (at most every five minutes, but at once after a look found the server
-  out of reach) and once a new server's folders are chosen;
-  the look when kendai opens walks only the device, and leaves every server's books as they were. A
-  server that can't be reached keeps its books, and so does one that stops answering part-way, when
-  a book won't open or the connection's lost reading one twice: the first time, the book is read
-  again from its start, on a new connection, as a read that fails keeps nothing of it
+  meanwhile is never missed. A look reads the files found and the library's folders together
+  (`FoldersDao.copiesAndTree`): read apart, a folder of the library's giving way between them, as
+  one does when a folder it's in is put back or added, would leave its files naming a folder that's
+  gone, and the look would drop them, even from a server out of reach. A file whose size and
+  modified time haven't changed isn't read again, a gone one is dropped, and a folder that can't be
+  read, such as an SD card taken out, keeps what was found in it. Folders on a server are looked
+  through when the list is pulled down, when one is opened in the folder view (at most every five
+  minutes, but at once after a look found the server out of reach) and once a new server's folders
+  are chosen; the look when kendai opens walks only the device, and leaves every server's books as
+  they were. A server that can't be reached keeps its books, and so does one that stops answering
+  part-way, when a book won't open or the connection's lost reading one twice: the first time, the
+  book is read again from its start, on a new connection, as a read that fails keeps nothing of it
   (`Library.read`; `ConnectionLost`, which a server's file
   throws only for the connection dropping, being reset or timing out, as `smbIo` and `sftpIo` sort
   them; once it's lost, `ReadAhead` asks nothing more of the server, each later read failing the

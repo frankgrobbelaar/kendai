@@ -560,15 +560,19 @@ class Library(
     }
 
     private suspend fun lookThrough(servers: Set<String>): Look {
-        val known = dao.copies().associateBy { it.path }
-        val folders = dao.folderList()
+        // Read together: had a folder of the library's given way between two reads, as one does
+        // when a folder it's in is put back or added, its files would name a folder that's gone,
+        // and be dropped below, even on a server out of reach.
+        val (copies, tree) = dao.copiesAndTree()
+        val known = copies.associateBy { it.path }
+        val folders = tree.folders.toList()
         val look =
             Look(
                 known,
                 dao.wholeFingerprints().toMutableSet(),
                 serversOf(folders),
                 dao.rereads().toMutableSet(),
-                dao.leftOutList().toSet(),
+                tree.leftOut,
             )
         for (folder in folders) {
             val server = serverIdOf(folder)
