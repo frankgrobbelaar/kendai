@@ -168,7 +168,7 @@ private fun furtherTitle(further: Further<*>): String =
         }
     )
 
-/** "On the Galaxy Tab you're on page 214. Here you're on page 180.", or on a line. */
+/** "On Galaxy Tab you're on page 214. Here you're on page 180.", or on a line. */
 @Composable
 private fun furtherBody(further: Further<*>, lines: Boolean): String {
     val name = further.device?.name

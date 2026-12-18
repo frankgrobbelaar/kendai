@@ -41,7 +41,7 @@ class FurtherDialogTest {
 
         compose.onNodeWithText("Your tablet got further").assertIsDisplayed()
         compose
-            .onNodeWithText("On the Galaxy Tab you're on page 214. Here you're on page 180.")
+            .onNodeWithText("On Galaxy Tab you're on page 214. Here you're on page 180.")
             .assertIsDisplayed()
         compose.onNodeWithText("Go to page 214").performClick()
         compose.onNodeWithText("Stay here").performClick()
@@ -58,7 +58,7 @@ class FurtherDialogTest {
 
         compose.onNodeWithText("Your other phone got further").assertIsDisplayed()
         compose
-            .onNodeWithText("On the Pixel 8 you're on line 1,482. Here you're on line 1,200.")
+            .onNodeWithText("On Pixel 8 you're on line 1,482. Here you're on line 1,200.")
             .assertIsDisplayed()
         compose.onNodeWithText("Go to line 1,482").assertIsDisplayed()
     }

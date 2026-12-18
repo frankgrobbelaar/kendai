@@ -5,6 +5,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Polish: the first of the small things a reader would notice.
+
+- A device's name reads right in the offer to go where it got further: "On Alex's Pixel", not "On the
+  Alex's Pixel".
+
 ## 0.33.1 - 2026-12-18
 
 Fixes: kendai no longer closes while adding a server folder with big PDFs.

@@ -383,8 +383,8 @@
     <string name="reader_further_ereader">Your e-reader got further</string>
     <string name="reader_further_other_ereader">Your other e-reader got further</string>
     <string name="reader_further_device">Another device got further</string>
-    <string name="reader_further_page">On the %1$s you\'re on page %2$d. Here you\'re on page %3$d.</string>
-    <string name="reader_further_line">On the %1$s you\'re on line %2$,d. Here you\'re on line %3$,d.</string>
+    <string name="reader_further_page">On %1$s you\'re on page %2$d. Here you\'re on page %3$d.</string>
+    <string name="reader_further_line">On %1$s you\'re on line %2$,d. Here you\'re on line %3$,d.</string>
     <string name="reader_further_somewhere_page">On another device you\'re on page %1$d. Here you\'re on page %2$d.</string>
     <string name="reader_further_somewhere_line">On another device you\'re on line %1$,d. Here you\'re on line %2$,d.</string>
     <string name="reader_further_stay">Stay here</string>
