@@ -2,6 +2,8 @@ package io.github.frankgrobbelaar.kendai.cleanup
 
 import io.github.frankgrobbelaar.kendai.books.comicPagesOf
 import io.github.frankgrobbelaar.kendai.books.isComicInfo
+import io.github.frankgrobbelaar.kendai.library.declaredUtf8
+import io.github.frankgrobbelaar.kendai.library.xmlTextOrWindows
 import java.io.File
 
 /**

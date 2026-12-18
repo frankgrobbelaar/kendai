@@ -15,8 +15,9 @@ Polish: more smaller fixes from the plan.
   as a JPEG; a smaller one goes in as it is.
 - A Clean up job's "page 15 of 42" counts the book's own pages, 42 being how many it has, whichever
   pages are cleaned up, and a page split in two counts once.
-- Clean up keeps a comic's details written in an encoding other than UTF-8, such as an accented
-  title, rather than garbling them, even when they don't say which encoding they're in.
+- The library shows a comic's details written in an encoding other than UTF-8, such as an accented
+  title, as they're written, and Clean up keeps them so, rather than garbling them, even when they
+  don't say which encoding they're in.
 - Fixing a comic's details keeps everything else its ComicInfo.xml says, its summary and list of
   pages among them, when the file isn't in the encoding it says it's in, rather than writing a new
   one with only the details changed.

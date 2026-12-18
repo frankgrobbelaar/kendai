@@ -10,6 +10,7 @@ import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Details
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.library.strictDecoder
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

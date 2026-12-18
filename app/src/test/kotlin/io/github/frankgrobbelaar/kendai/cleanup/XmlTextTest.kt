@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import io.github.frankgrobbelaar.kendai.library.declaredUtf8
+import io.github.frankgrobbelaar.kendai.library.xmlTextOf
 import java.io.IOException
 import java.io.StringReader
 import org.junit.Assert.assertEquals

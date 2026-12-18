@@ -299,6 +299,33 @@ class BookDetailsTest {
     }
 
     @Test
+    fun `a comic's ComicInfo in Windows' letters, saying none or UTF-8, keeps its accents`() {
+        val info =
+            "<ComicInfo><Title>Café Latín</Title><Series>Flâneur</Series>" +
+                "<Summary>Résumé kept</Summary><Writer>Ana Muñoz</Writer><Manga>No</Manga></ComicInfo>"
+        val written =
+            mapOf(
+                "undeclared" to info,
+                "mislabelled" to """<?xml version="1.0" encoding="UTF-8"?>$info""",
+            )
+        for ((name, xml) in written) {
+            val comic = file("$name.cbz")
+            ZipOutputStream(comic.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("ComicInfo.xml"))
+                zip.write(xml.toByteArray(charset("windows-1252")))
+                zip.closeEntry()
+            }
+
+            val details = BookDetails.read(comic, BookFormat.Cbz).details
+
+            assertEquals(name, "Café Latín", details.title)
+            assertEquals(name, "Ana Muñoz", details.author)
+            assertEquals(name, "Flâneur", details.series)
+            assertEquals(name, "Résumé kept", details.description)
+        }
+    }
+
+    @Test
     fun `a comic's ComicInfo in UTF-16 still names its front cover`() {
         val front = """<Pages><Page Image="1" Type="FrontCover"/></Pages>"""
         val comic = Samples.cbz(file("nemo.cbz"), more = front, encoding = Charsets.UTF_16)

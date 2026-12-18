@@ -408,8 +408,7 @@ second `FetchedBooks`), until the user frees its room.
   turned is shown whole, so that's the place kept for it. The pages lie left to right whatever
   language the phone is in; only a book read right to left turns them the other way. The fit, two
   pages and right to left are kept for each book. Right to left starts as the comic's `ComicInfo.xml` says (`Manga` of
-  `YesAndRightToLeft`), read in the encoding it declares, or else UTF-8, as the library reads it
-  (`comicInfoOf`); Clean up still reads it as UTF-8.
+  `YesAndRightToLeft`), read as the library reads it (`comicInfoOf`).
 - **A PDF's outline** is read through PDFium's core (`pdfiumandroid-core`), a line at a time,
   each line visited once and at most 16 deep, so a damaged outline whose lines lead back to each
   other can't hang the reader as the wrapper's own walk would.
@@ -901,25 +900,26 @@ second `FetchedBooks`), until the user frees its room.
   one waiter looks at their servers again once it's closed, however many looks they waited
   through.
 - **Details and covers** are read once per fingerprint: the EPUB package, FB2's description and
-  binary cover, a comic's `ComicInfo.xml`, in the encoding it declares, or else UTF-8, as one is
-  read whose encoding Android doesn't know or that isn't written in the one it says, and first
-  page in page order (in one pass through a RAR, 7z or tar), or in a ZIP the page its
-  `ComicInfo.xml` marks as the front cover, a PDF's title and
-  author and its first page, drawn by PDFium, a Markdown document's front matter title or first
+  binary cover, a comic's `ComicInfo.xml`, in the encoding it declares, or else, if it isn't text in
+  that or Android doesn't know it, in UTF-8 if it's text in that, or else as Windows writes Western
+  letters, as a tool that didn't say, or said wrongly, most likely wrote it (`xmlTextOrWindows`, as
+  Clean up and Fix the details read it too), and first page in page order (in one pass through a
+  RAR, 7z or tar), or in a ZIP the page its `ComicInfo.xml` marks as the front cover, a PDF's title
+  and author and its first page, drawn by PDFium, a Markdown document's front matter title or first
   heading, an HTML title and a text guide's first lines, falling back to the file name. A PDF title
   that only names the file it was made from ("Microsoft Word - report.docx") gives way to the file's
-  name. A series' number is kept as the book writes it ("1A", "2.5"), and as a number to sort by
-  if it's one; an EPUB's series is its collection of type series, or else one with no type, or
-  else Calibre's. Kindle EXTH records come with their reader. Covers are kept as small JPEGs in
-  kendai's files, turned or mirrored upright as a picture's EXIF says (`Covers`), and shown
-  with Coil. A book's description and language (`Details.description`,
-  `Details.language`) are read with the rest, but not kept: Details and Edit details read them again
-  from the file when they open (`Library.aboutOf`, on a server a part at a time): an EPUB's
-  `dc:description` and `dc:language`, an FB2's annotation and `lang`, a comic's `Summary` and
-  `LanguageISO`, and a Kindle book's EXTH description and language. A PDF has neither. A
-  description written in HTML, as Calibre writes them, is read for its text, its paragraphs and
-  line breaks each starting a paragraph (`descriptionOf`), and one with HTML's elements in it,
-  which an EPUB's package shouldn't have, is read whole rather than failing the book.
+  name. A series' number is kept as the book writes it ("1A", "2.5"), and as a number to sort by if
+  it's one; an EPUB's series is its collection of type series, or else one with no type, or else
+  Calibre's. Kindle EXTH records come with their reader. Covers are kept as small JPEGs in kendai's
+  files, turned or mirrored upright as a picture's EXIF says (`Covers`), and shown with Coil. A
+  book's description and language (`Details.description`, `Details.language`) are read with the
+  rest, but not kept: Details and Edit details read them again from the file when they open
+  (`Library.aboutOf`, on a server a part at a time): an EPUB's `dc:description` and `dc:language`,
+  an FB2's annotation and `lang`, a comic's `Summary` and `LanguageISO`, and a Kindle book's EXTH
+  description and language. A PDF has neither. A description written in HTML, as Calibre writes
+  them, is read for its text, its paragraphs and line breaks each starting a paragraph
+  (`descriptionOf`), and one with HTML's elements in it, which an EPUB's package shouldn't have, is
+  read whole rather than failing the book.
 - **Authors:** every author a book names is kept, in its order (`Details.authors`): an EPUB's
   creators who wrote it, those whose role (EPUB 2's `opf:role`, EPUB 3's `role` refinements) is
   `aut` or who have none, not its translators, illustrators and the rest, or every creator if none
@@ -2459,9 +2459,8 @@ asks for a language, and fixing details.
     isn't saved bigger than it was: a JPEG's, read from its luminance table against the standard's,
     as the IJG's encoder scales it by quality (`Jpeg.qualityOf`), or 90 for a picture that doesn't
     say. Its ComicInfo.xml stays, saying the new page count, without its list of pages, which no
-    longer fits: read in the encoding it says it's in, or as Windows writes Western letters if it
-    isn't text in that, as a tool that didn't say, or said wrongly, most likely wrote it
-    (`xmlTextOrWindows`), and written in UTF-8, saying so.
+    longer fits: read as the library reads it (`xmlTextOrWindows`), and written in UTF-8, saying
+    so.
   - Shrink never offers a bigger file. When it's all that changed a book, whatever else was chosen,
     because nothing else drew its pages again and every page was kept whole and in its place, a book
     that comes out no smaller isn't offered: the job stops, saying shrinking wouldn't make it any
@@ -2508,8 +2507,8 @@ asks for a language, and fixing details.
     does; ComicInfo.xml, made if there isn't one, or if it's blank or broken, rather than fail a
     long job at its end, gets Title, Series, Number and Writer, each where the schema's order puts
     it, and keeps what else it says, every element and attribute: one that isn't text in the
-    encoding it says is read as Windows writes Western letters (`xmlTextOrWindows`), rather than
-    made afresh. A comic's cover is one of its pages,
+    encoding it says is read as the library reads it (`xmlTextOrWindows`), rather than made
+    afresh. A comic's cover is one of its pages,
     marked `FrontCover` in its list of pages, as the schema has it, rather than moved: its pages
     stay as they are, and a reader that doesn't read the mark shows the first, as it did. Kendai
     reads the mark in a ZIP's comic (`ComicDetails`).

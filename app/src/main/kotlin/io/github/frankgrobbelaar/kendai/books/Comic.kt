@@ -8,7 +8,7 @@ import android.os.Build
 import androidx.core.graphics.scale
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.bookXmlParser
-import java.io.ByteArrayInputStream
+import io.github.frankgrobbelaar.kendai.library.xmlTextOrWindows
 import java.io.IOException
 import java.io.OutputStream
 import java.io.StringReader
@@ -111,15 +111,12 @@ internal fun comicInfoOf(xml: String): Map<String, String> = comicInfoOf {
 }
 
 /**
- * ComicInfo.xml's fields, as [comicInfoOf] its text gives them, from its [bytes]: decoded as its
- * byte order mark or declaration says, as one in ISO 8859-1 can be, or else as UTF-8. One that
- * can't be read so, in an encoding Android doesn't know or one it isn't written in, is read as
- * UTF-8, as most are.
+ * ComicInfo.xml's fields, as [comicInfoOf] its text gives them, from its [bytes], read as text as
+ * [xmlTextOrWindows] reads it: in the encoding its byte order mark or declaration says, or else in
+ * UTF-8, or else as Windows writes Western letters, as a tool that didn't say most likely wrote it.
  */
-internal fun comicInfoOf(bytes: ByteArray): Map<String, String> {
-    val declared = comicInfoOf { setInput(ByteArrayInputStream(bytes), null) }
-    return declared.ifEmpty { comicInfoOf(bytes.toString(Charsets.UTF_8)) }
-}
+internal fun comicInfoOf(bytes: ByteArray): Map<String, String> =
+    comicInfoOf(xmlTextOrWindows(bytes))
 
 /** ComicInfo.xml's fields, read by a parser given its [input]. */
 private fun comicInfoOf(input: XmlPullParser.() -> Unit): Map<String, String> {
@@ -160,12 +157,9 @@ internal fun comicFrontCoverOf(xml: String): Int? = comicFrontCoverOf {
 
 /**
  * The page ComicInfo.xml marks as the comic's front cover, as [comicFrontCoverOf] its text gives
- * it, from its [bytes], read in the encoding they say, or else as UTF-8, as [comicInfoOf] reads
- * them.
+ * it, from its [bytes], read as text as [comicInfoOf] reads them.
  */
-internal fun comicFrontCoverOf(bytes: ByteArray): Int? =
-    comicFrontCoverOf { setInput(ByteArrayInputStream(bytes), null) }
-        ?: comicFrontCoverOf(bytes.toString(Charsets.UTF_8))
+internal fun comicFrontCoverOf(bytes: ByteArray): Int? = comicFrontCoverOf(xmlTextOrWindows(bytes))
 
 /** The page ComicInfo.xml marks as the comic's front cover, read by a parser given its [input]. */
 private fun comicFrontCoverOf(input: XmlPullParser.() -> Unit): Int? {

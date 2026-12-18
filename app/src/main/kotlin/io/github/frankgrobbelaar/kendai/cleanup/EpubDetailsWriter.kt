@@ -1,6 +1,8 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import io.github.frankgrobbelaar.kendai.library.declaredUtf8
 import io.github.frankgrobbelaar.kendai.library.matchKeyOf
+import io.github.frankgrobbelaar.kendai.library.xmlTextOf
 import java.io.File
 import java.io.IOException
 import java.time.Instant

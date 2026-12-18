@@ -5,6 +5,7 @@ import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.common.PDMetadata
 import io.github.frankgrobbelaar.kendai.books.comicInfoOf
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.library.strictDecoder
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer

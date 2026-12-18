@@ -7,6 +7,8 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.library.declaredUtf8
+import io.github.frankgrobbelaar.kendai.library.xmlTextOf
 import java.io.File
 import java.io.IOException
 

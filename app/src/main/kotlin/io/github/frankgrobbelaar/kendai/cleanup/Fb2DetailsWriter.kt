@@ -1,8 +1,11 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
 import io.github.frankgrobbelaar.kendai.convert.CountingStream
+import io.github.frankgrobbelaar.kendai.library.inUtf8
 import io.github.frankgrobbelaar.kendai.library.matchKeyOf
 import io.github.frankgrobbelaar.kendai.library.readUpTo
+import io.github.frankgrobbelaar.kendai.library.strictDecoder
+import io.github.frankgrobbelaar.kendai.library.xmlCharsetOf
 import java.io.File
 import java.io.IOException
 import java.io.InputStreamReader
