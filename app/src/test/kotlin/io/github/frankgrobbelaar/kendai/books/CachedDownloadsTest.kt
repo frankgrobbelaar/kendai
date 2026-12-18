@@ -3,14 +3,17 @@ package io.github.frankgrobbelaar.kendai.books
 import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import kotlin.random.Random
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -20,7 +23,8 @@ class CachedDownloadsTest {
     @get:Rule val temporary = TemporaryFolder()
 
     private val nas = FakeServer()
-    private val server =
+    /** The NAS, until it's removed. */
+    private var server: Server? =
         Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
     private val locations =
         Locations(device = DeviceFileSystem(), serverOf = { server }, connect = { nas })
@@ -64,6 +68,29 @@ class CachedDownloadsTest {
         // Read from the NAS once, as it was fetched to be read.
         assertEquals(bytes.size.toLong(), nas.read)
     }
+
+    @Test
+    fun `a book in the cache isn't kept from a server that's gone, as no other book is`() =
+        runTest {
+            val bytes = put("/Books/Little Nemo.cbz", 3 * MB)
+            cache.fetch("server:nas/Books/Little Nemo.cbz").close()
+            server = null
+
+            val gone =
+                assertThrows(FileSystemException.NotFound::class.java) {
+                    runBlocking {
+                        offline.download(
+                            "server:nas/Books/Little Nemo.cbz",
+                            File(temporary.newFolder("job"), "1.partial"),
+                            from = 0,
+                            fingerprint = fingerprintOf(bytes),
+                        )
+                    }
+                }
+
+            assertEquals(FetchFailure.ServerGone, failureOf(gone))
+            assertEquals(emptySet<String>(), offline.fingerprints.value)
+        }
 
     private companion object {
         const val MB = 1024 * 1024

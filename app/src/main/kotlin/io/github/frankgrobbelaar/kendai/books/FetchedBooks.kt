@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.books
 import io.github.frankgrobbelaar.kendai.files.ConnectionLost
 import io.github.frankgrobbelaar.kendai.files.FileSource
 import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.files.cutToBytes
 import io.github.frankgrobbelaar.kendai.files.nameOf
@@ -173,7 +174,7 @@ class FetchedBooks(
      * starts once more from the start. [synced] is told how many bytes are safely on the disk,
      * every few megabytes and as it stops, for a download carried on later to start from. A
      * download that stops part-way leaves [partial] as it is. A book fetched to be read already is
-     * copied from the cache's copy ([cached]) instead.
+     * copied from the cache's copy ([cached]) instead, while its server is still kendai's.
      */
     suspend fun download(
         location: String,
@@ -184,9 +185,27 @@ class FetchedBooks(
         synced: (Long) -> Unit = {},
     ): FetchedCopy =
         // Open while it's copied, so the cache doesn't drop it to make room meanwhile.
-        cached(fingerprint).use { there ->
+        cachedFor(location, fingerprint).use { there ->
             copy(location, partial, from, progress, synced, fingerprint, there?.file)
         }
+
+    /**
+     * The cache's copy of the book with [fingerprint], opened, if it has one. A server that's gone
+     * fails the download as it would without the cache's copy, so nothing is kept from it.
+     */
+    private suspend fun cachedFor(location: String, fingerprint: String): FetchedCopy? {
+        val there = cached(fingerprint) ?: return null
+        try {
+            files.find(location)
+        } catch (e: FileSystemException) {
+            if (failureOf(e) == FetchFailure.ServerGone) {
+                there.close()
+                throw e
+            }
+            // Any other trouble leaves the cache's copy to be kept, as it's the book all the same.
+        }
+        return there
+    }
 
     /**
      * Copies the book at [location] into [partial], from [from] on if that's still the file's, and

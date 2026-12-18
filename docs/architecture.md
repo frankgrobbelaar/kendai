@@ -62,10 +62,12 @@ second `FetchedBooks`), until the user frees its room.
   file changed size starts again. One carried on whose copy doesn't end as the book the library
   knows began as the file before it changed at the same size: that copy goes, and it starts once
   more from the start. A fetch or download is done, its partial deleted and its copy kept and
-  opened, before whatever asked hears of it, so a copy kept is always handed over to be closed,
-  even if the reader's left just then. A book fetched to be read already, whose copy the cache still
-  has for the fingerprint the library knows, is copied from the cache instead, without asking the
-  server again, its copy there held open meanwhile, so it isn't dropped to make room (`cached`).
+  opened, before whatever asked hears of it, so a copy kept is always handed over to be closed, even
+  if the reader's left just then. A book fetched to be read already, whose copy the cache still has
+  for the fingerprint the library knows, is copied from the cache instead, rather than downloaded
+  again, its copy there held open meanwhile, so it isn't dropped to make room (`cached`). The
+  server's asked for the file first, so one that's gone fails the download as it would without the
+  cache's copy, and nothing is kept from it.
 - **A dropped connection** is made again, and the fetch carries on from the byte it got to, for as
   long as each new connection gets somewhere: two in a row that get nowhere fail it. Every call
   has the backends' timeouts (see Files).
