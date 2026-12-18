@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.31.1 - 2026-12-18
+
 Polish: more smaller fixes from the plan.
 
 - A book on its way from a server when Android ends kendai carries on from where it had got to
