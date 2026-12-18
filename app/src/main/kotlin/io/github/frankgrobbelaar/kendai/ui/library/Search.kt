@@ -129,6 +129,14 @@ private const val PLACE = "place"
 private const val FORMAT = "format"
 private const val FAVOURITES = "favourites"
 
+/** The kinds of [books], in kendai's order. */
+internal fun kindsOf(books: List<LibraryBook>): List<BookKind> =
+    books.mapTo(sortedSetOf()) { it.book.kind }.toList()
+
+/** The formats of [books], in kendai's order. */
+internal fun formatsOf(books: List<LibraryBook>): List<BookFormat> =
+    books.mapTo(sortedSetOf()) { it.book.format }.toList()
+
 /**
  * The library's [books] as the search looks through them: each by its title, its series and every
  * one of its [authors], accents and capitals aside, in the library's order of titles, and where
@@ -144,12 +152,6 @@ internal class SearchIndex(
     /** The paths of each book's files, by its fingerprint, in order. */
     private val paths: Map<String, List<String>> =
         files.groupBy({ it.book.fingerprint }, { it.path }).mapValues { it.value.sorted() }
-
-    /** The kinds of the books, in kendai's order. */
-    val kinds: List<BookKind> = books.mapTo(sortedSetOf()) { it.book.kind }.toList()
-
-    /** The formats of the books, in kendai's order. */
-    val formats: List<BookFormat> = books.mapTo(sortedSetOf()) { it.book.format }.toList()
 
     private val keyed: List<Pair<LibraryBook, List<String>>> = run {
         val byBook = authors.groupBy({ it.fingerprint }, { it.name })

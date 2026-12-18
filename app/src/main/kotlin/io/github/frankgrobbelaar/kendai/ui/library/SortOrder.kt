@@ -23,7 +23,8 @@ internal fun orderOf(sort: SortBy): Comparator<BookItem> {
     val first: Comparator<BookItem>? =
         when (sort) {
             SortBy.SeriesOrder -> compareBy { SeriesPlace.of(it.seriesNumber) }
-            // When it was read, not marked: those never read go last.
+            // When it was read: on Continue reading's page, read or marked. Those never read go
+            // last.
             SortBy.LastRead -> compareByDescending { it.lastRead }
             SortBy.Title -> null
             // By the names authors are sorted by, those without one last.

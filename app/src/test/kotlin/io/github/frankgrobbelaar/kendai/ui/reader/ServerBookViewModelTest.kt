@@ -69,7 +69,7 @@ class ServerBookViewModelTest {
     private val readers = Readers()
     private var opened = 0
 
-    /** The servers the library was told had a file that changed since it last looked. */
+    /** The servers the library was told to look through again: a file changed, or out of reach. */
     private val changed = mutableListOf<String>()
 
     private fun bookTest(body: suspend TestScope.() -> Unit) = runTest {
@@ -203,6 +203,9 @@ class ServerBookViewModelTest {
             assertEquals(FetchFailure.OutOfReach, failed.why)
             assertEquals(server, failed.server)
             assertEquals("Kokoro", failed.title)
+            // The library looks again, which finds the server out of reach and lists its books by
+            // their copies on the device.
+            assertEquals(listOf("nas"), changed)
 
             nas.reachable = true
             opening.retry()

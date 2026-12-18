@@ -147,8 +147,8 @@ class FilterTest {
 
     @Test
     fun `the filters offer the kinds and formats the books are, in kendai's order`() {
-        assertEquals(listOf(BookKind.Book, BookKind.Comic, BookKind.Document), index.kinds)
-        assertEquals(listOf(BookFormat.Epub, BookFormat.Pdf, BookFormat.Cbz), index.formats)
+        assertEquals(listOf(BookKind.Book, BookKind.Comic, BookKind.Document), kindsOf(library))
+        assertEquals(listOf(BookFormat.Epub, BookFormat.Pdf, BookFormat.Cbz), formatsOf(library))
     }
 
     @Test

@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.pluralStringResource
@@ -100,8 +102,24 @@ private fun CategoryRows(
     modifier: Modifier = Modifier,
 ) {
     val numbered = view == LibraryView.Series
+    val state = rememberLazyListState()
+    // So an author, series or kind that a look finds sorting first comes in above the screen, and
+    // a list at its top moves up to show it.
+    LaunchedEffect(state) {
+        keepAtTop(
+            position = {
+                val key =
+                    state.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == state.firstVisibleItemIndex }
+                        ?.key
+                Triple(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, key)
+            },
+            toTop = { state.requestScrollToItem(0) },
+        )
+    }
     LazyColumn(
         modifier.fillMaxSize(),
+        state = state,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
     ) {
         if (rows.isEmpty()) {

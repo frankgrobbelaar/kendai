@@ -5,6 +5,19 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Polish: more of the small things a reader would notice.
+
+- A pull that finds an author, series or kind sorting first shows it at once, rather than above the
+  screen until you scroll up.
+- On Continue reading's page, a book you marked as being read, and haven't opened, comes first, as
+  it does on Home, rather than last.
+- The Kind and Format chips in the search's filters are there as the search opens on a big library,
+  rather than coming in late and shifting the others along.
+- Free room, on a book kept offline from a NAS that's away, is offered when the book is listed by
+  its copy on the phone.
+- A book that can't be opened because its server has gone away is listed by its copy on the phone,
+  if it has one, from then on, rather than only after the library looks again.
+
 ## 0.34.0 - 2026-12-18
 
 Folders: choose and leave out a server's folders at any depth.

@@ -1272,7 +1272,7 @@ second `FetchedBooks`), until the user frees its room.
   the measure that brings them in (`requestScrollToItem`). A folder or book that comes in before
   the first in view, as a look finds one that sorts first, goes in above it, out of sight, so a
   list at its top moves up to show it, as soon as it's laid out, and one scrolled down stays put
-  (`keepAtTop`). The search has no Show finished books, as its status filter does that, nor has
+  (`keepAtTop`), as does the list of authors, series or kinds. The search has no Show finished books, as its status filter does that, nor has
   Continue reading's page, which never lists a finished book.
 - **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
   the library knows its folders and files (a device path, or `server:<id>/path`), hides every file

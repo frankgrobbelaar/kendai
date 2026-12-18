@@ -94,7 +94,11 @@ class ServerBookViewModel(
     private val serverOf: suspend (String) -> Server?,
     private val settings: KendaiSettings,
     private val einkScreen: Boolean,
-    /** Told the server whose file changed since the library last looked through it. */
+    /**
+     * Told the server to look through again: its file changed since the library last did, or it
+     * couldn't be reached, which a look finds too, so the library lists its books by their copies
+     * on the device, if they have them, as it does for one it found out of reach itself.
+     */
     private val onChanged: (serverId: String) -> Unit,
     /**
      * Completes the book a copy is of from the copy, before the reader opens it, if the library
@@ -182,6 +186,7 @@ class ServerBookViewModel(
     /** Says [why] the fetch failed, or that the server was removed meanwhile, if it was. */
     private suspend fun failFetching(why: FetchFailure) {
         val server = serverOf(serverId) ?: return fail(FetchFailure.ServerGone, server = null)
+        if (why == FetchFailure.OutOfReach) onChanged(serverId)
         fail(why, server)
     }
 

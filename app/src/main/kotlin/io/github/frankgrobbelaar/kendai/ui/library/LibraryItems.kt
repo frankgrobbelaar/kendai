@@ -249,7 +249,9 @@ internal fun itemOf(
         .copy(
             progress = progressOf(book, page),
             status = book.status,
-            lastRead = book.readAt ?: 0,
+            // Continue reading goes by when a book was read or marked, so its page puts a book
+            // marked by hand where its Home row does, rather than last.
+            lastRead = if (page) lastReadOf(book) else book.readAt ?: 0,
             favourite = book.favourite,
             authorKey = authorKey,
         )

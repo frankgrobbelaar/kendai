@@ -69,26 +69,33 @@ internal fun BookGrid(
     )
 }
 
+/** Keeps the grid at its top while it's there; see [keepAtTop]. */
+private suspend fun LazyGridState.keepAtTop() =
+    keepAtTop(
+        position = {
+            val key =
+                layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstVisibleItemIndex }?.key
+            Triple(firstVisibleItemIndex, firstVisibleItemScrollOffset, key)
+        },
+        toTop = { requestScrollToItem(0) },
+    )
+
 /**
- * Keeps the grid at its top while it's there. Laid out with the item that was first still first in
- * view, at the top of the screen, but no longer the first item, something's come in above it, and
- * the grid moves up to show it. Laid out anywhere else, it's been scrolled from its top.
+ * Keeps a lazy list at its top while it's there. Laid out with the item that was first still first
+ * in view, at the top of the screen, but no longer the first item, something's come in above it,
+ * and [toTop] moves up to show it. Laid out anywhere else, it's been scrolled from its top.
+ * [position] is the index of the first item in view, its scroll offset and its key.
  */
-private suspend fun LazyGridState.keepAtTop() {
-    // The item first at the grid's top, by its key, while it's there.
+internal suspend fun keepAtTop(position: () -> Triple<Int, Int, Any?>, toTop: () -> Unit) {
+    // The item first at the top, by its key, while it's there.
     var first: Any? = null
-    snapshotFlow {
-        val index = firstVisibleItemIndex
-        val key = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key
-        Triple(index, firstVisibleItemScrollOffset, key)
-    }
-        .collect { (index, offset, key) ->
-            when {
-                offset == 0 && index == 0 -> first = key
-                offset == 0 && key != null && key == first -> requestScrollToItem(0)
-                else -> first = null
-            }
+    snapshotFlow(position).collect { (index, offset, key) ->
+        when {
+            offset == 0 && index == 0 -> first = key
+            offset == 0 && key != null && key == first -> toTop()
+            else -> first = null
         }
+    }
 }
 
 /**

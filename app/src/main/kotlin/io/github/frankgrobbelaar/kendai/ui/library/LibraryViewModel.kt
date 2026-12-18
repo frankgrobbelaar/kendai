@@ -27,6 +27,7 @@ import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.library.AuthorEntity
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.FailedLook
 import io.github.frankgrobbelaar.kendai.library.Finding
@@ -457,6 +458,10 @@ private class Organised(
 
     private val authorKeys = authorKeysOf(books, authors)
 
+    /** The kinds and formats of the books, which the search's filters offer. */
+    val kinds: List<BookKind> = kindsOf(books)
+    val formats: List<BookFormat> = formatsOf(books)
+
     val tree: GroupTree = run {
         val held = members.mapTo(mutableSetOf()) { it.fingerprint }
         val items =
@@ -812,8 +817,6 @@ class LibraryViewModel(
                                 books = books,
                                 count = bookCountOf(books),
                                 sortedBy = choice.sort,
-                                kinds = index.kinds,
-                                formats = index.formats,
                             )
                         }
                         .flowOn(compute)
@@ -821,9 +824,19 @@ class LibraryViewModel(
             }
 
     // The filters show as they're set, ahead of the books found with them.
+    // The kinds and formats they offer come with the books, not the index, which a big library
+    // takes
+    // a while to build, so the chips don't come in late and shift the others along.
     private val searchShelf =
-        combine(typed, filters, found) { typed, filters, found ->
-            typed?.let { (found ?: SearchShelf()).copy(typed = it, filters = filters) }
+        combine(typed, filters, found, organised) { typed, filters, found, organised ->
+            typed?.let {
+                (found ?: SearchShelf()).copy(
+                    typed = it,
+                    filters = filters,
+                    kinds = organised.kinds,
+                    formats = organised.formats,
+                )
+            }
         }
 
     // A server just added, which the library says how it's going with until it's seen.
@@ -1687,9 +1700,10 @@ internal fun LibraryUiState.withOffline(kept: Set<String>, coming: Set<String>):
     val keep = onServers.filter { it.fingerprint !in kept && it.fingerprint !in coming }
     val names = places.filterIsInstance<Place.OnServer>().associate { it.serverId to it.name }
     val servers = keep.mapNotNull { serverIdOf(it.path) }.distinct().map { names[it].orEmpty() }
-    return copy(
-        offline = OfflineChoice(keep, servers, free = onServers.filter { it.fingerprint in kept })
-    )
+    // A kept book's room is freed whichever copy lists it: with its server away, the book is listed
+    // by its copy on the device, which isn't on a server.
+    val free = chosen.filter { it.fingerprint in kept }.distinctBy { it.fingerprint }
+    return copy(offline = OfflineChoice(keep, servers, free))
 }
 
 /** Where the book at [path] is, as a list says: its folder's name, or the name of its server. */

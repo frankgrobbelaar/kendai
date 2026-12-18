@@ -367,11 +367,6 @@ Tablets and e-ink come in slices, each released on its own:
 - **Covers for server PDFs over 16 MB** come once they're opened, with their titles and authors,
   which until then are their files' names; FPDFAvail-style progressive loading could give them
   sooner, reading only what PDFium says it needs.
-- **A server that's just gone away** isn't known to be out of reach until the library looks again.
-  Until then, the place filter still lists a book by its file on the server, and opening it says the
-  server can't be reached, though the book may have a copy on the device. That screen could open the
-  device's copy when the book has one, or a failed open could mark the server out of reach. From an
-  emulator run of the polish.
 - **Keeping books offline, the small things**, from the review of slice 4: Pause and Cancel wait for
   a file to open on a link that's gone bad; a job keeps one `Job.downloaded`, for the book on its
   way; its progress goes by books, not bytes; the journal saves its enums by name, so renaming one
@@ -676,9 +671,8 @@ Tablets and e-ink come in slices, each released on its own:
     a series is read in its order; no other list offers it.
   - Home's own rows aren't sorted: Continue reading is by last read, Recently added by date added,
     as the Home board draws them. Their See all pages start as before, as covers in those orders.
-  - Last read is when a book was read: a book marked being read by hand, never opened, is last on
-    Continue reading's page, though Home's row, which goes by when it was read or marked, has it
-    first once it's marked.
+  - Last read is when a book was read, but on Continue reading's page it's when it was read or
+    marked, as Home's row goes, so a book marked being read by hand, never opened, comes first.
   - Continue reading's page has no Show finished books, as it never lists a finished book, and
     nor has the search, whose status filter does that.
   - A list left empty by hiding its finished books says so, with Show finished books, as no board
@@ -723,11 +717,6 @@ Tablets and e-ink come in slices, each released on its own:
     composition, which recomposes it at each step of the keyboard's motion.
   - **Keyboard on turning,** polish: turning the phone while typing still puts the keyboard away.
     The search keeps that it was up, but it doesn't come back on the emulator; find out why.
-- **Filters and sorting, the small things**, from the slice's review. Polish:
-  - The Kind and Format chips appear only once the search's index is built, so on a big library the
-    chips shift along as they come.
-  - Keep offline's choice (`withOffline`) leaves out the books listed by their copy on the device,
-    so Free room on a NAS that's away misses them.
 - **Reading on after a book is laid out again:** the first place a reader saves after a book opens
   never counts as reading on, but a book laid out again while it's open can land a page away and
   count, ending a status marked by hand: a reflowed book turned the other way up or given another
@@ -744,9 +733,6 @@ Tablets and e-ink come in slices, each released on its own:
   isn't shown or counted there until a file of it turns up again. The design's Missing rows and
   sheet, with Find it and Remove from library, come with Manage books, iteration 10, when a book
   can be removed from the library.
-- **A pull that finds an author, series or kind sorting before the first row on the screen** adds
-  it above, out of sight, since the list keeps its first row where it was. Scrolling up shows it.
-  The lists of folders and books move up to show theirs (`keepAtTop`). Polish.
 - **The chapter in the bars** is the contents line at the start of the page's file. Where a line
   that points inside a file (`#scene-2`) starts isn't known, so a file holding several chapters
   shows its first throughout. Finding those lines on the page can come with polish.
