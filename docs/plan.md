@@ -657,6 +657,10 @@ Sync comes in slices, each released on its own:
     card says they still open.
   - Settings has no default view and sort, though the spec names one: each list keeps its own,
     set from its own sheet, and the design's Settings board (11.1) has no row for it.
+  - A book just read moves in a list by last read or progress as you leave its reader, which saves
+    its place as it closes (`onCleared`): it moves while the reader covers the list, and you come
+    back expecting it on top. The list stays scrolled where it was. Decided with the owner on
+    2026-12-18.
 - **Filters, beyond the design's search board:**
   - A fifth chip, Favourites, comes after the board's four, as the filters were to find the
     favourites; a tap sets it, as it has no choices to open.
@@ -692,8 +696,6 @@ Sync comes in slices, each released on its own:
     no list shows until the library's loaded, which closes it (`SortAndViewSheet`).
   - The Kind and Format chips appear only once the search's index is built, so on a big library the
     chips shift along as they come.
-  - A book moves in a list by last read or progress just after you come back from it, as its reader
-    saves its place as it closes (`onCleared`).
   - Books are chosen by their paths (`choosing`), so one chosen in the search drops out of the
     choice when a server's reach changes, as the place filter lists it by another file then. And
     Keep offline's choice (`withOffline`) leaves out the books listed by their copy on the device,
