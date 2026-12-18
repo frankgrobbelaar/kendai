@@ -2425,10 +2425,11 @@ asks for a language, and fixing details.
     page 32 of 64 · 3 min left", from the moment it starts on one. It counts the book's own pages,
     64 being how many the file has, known as the job starts, whichever are planned, and a page split
     in two is one page, whether its pages are kept as they are or drawn again; so does the job's
-    "Page 33 of 64" while it isn't reading (`Cleanup.count`). Decided with the owner on 2026-12-18.
-    Of a PDF kept as it is, looking at the pages takes 5% of the progress, shrinking its pictures
-    10%, and reading the rest. A pause or cancel stops Tesseract partway through the page; a paused
-    Clean up starts its book again when it carries on, as it always has.
+    "Page 33 of 64" while it isn't reading (`Cleanup.count`), 33 being the book's own number for the
+    planned page it's on. Decided with the owner on 2026-12-18. Of a PDF kept as it is, looking at
+    the pages takes 5% of the progress, shrinking its pictures 10%, and reading the rest. A pause or
+    cancel stops Tesseract partway through the page; a paused Clean up starts its book again when it
+    carries on, as it always has.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order, with at least four
     digits, and stored, as pictures are compressed already, but for a BMP, which is deflated, and a
     picture whose first 64 KB deflate a tenth smaller or more, at the quickest level, which is then

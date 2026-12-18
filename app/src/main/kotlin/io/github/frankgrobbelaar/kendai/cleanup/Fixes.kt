@@ -195,15 +195,15 @@ data class Cleanup(
     val count: Int = 0,
 ) {
     /**
-     * Whether all it does to a book of [count] pages is write its details: each page stays, as it's
-     * planned one by one, or as none is, when only the details were asked for, as Edit details
-     * asks.
+     * Whether all it does to a book of [pagesInBook] pages is write its details: each page stays,
+     * as it's planned one by one, or as none is, when only the details were asked for, as Edit
+     * details asks.
      */
-    fun detailsAlone(count: Int): Boolean =
+    fun detailsAlone(pagesInBook: Int): Boolean =
         details != null &&
             fixes.count == 0 &&
             (pages.isEmpty() ||
-                pages.size == count &&
+                pages.size == pagesInBook &&
                     pages.withIndex().all { (index, page) ->
                         page.page == index && page.turns == 0
                     })

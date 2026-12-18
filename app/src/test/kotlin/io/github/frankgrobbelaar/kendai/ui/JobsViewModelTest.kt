@@ -406,8 +406,8 @@ class JobsViewModelTest {
     @Test
     fun `a Clean up job says which page it's on`() {
         val manual = JobBook("/b/Manual.pdf", "Manual", "m")
-        // Of the book's own 64 pages, as many as it has, the last two left out.
-        val cleanup = Cleanup(Fixes(), List(62) { PlannedPage(it) }, count = 64)
+        // Of the book's own 64 pages, the first 32 left out: halfway, it's on page 49.
+        val cleanup = Cleanup(Fixes(), List(32) { PlannedPage(it + 32) }, count = 64)
         val running =
             Job(
                 1,
@@ -424,7 +424,12 @@ class JobsViewModelTest {
             )
 
         assertEquals("Cleaning up Manual", JobWords.title(running, resources))
-        assertEquals("Page 33 of 64 · 3 min left", JobWords.detail(running, resources))
+        assertEquals("Page 49 of 64 · 3 min left", JobWords.detail(running, resources))
+        // A job from before it knew the book's pages counts those planned.
+        assertEquals(
+            "Page 17 of 32 · 3 min left",
+            JobWords.detail(running.copy(cleanup = cleanup.copy(count = 0)), resources),
+        )
         // Reading its text, it says so, as reading a page takes far longer than cleaning it up.
         val reading = Progress(fraction = 0.5f, secondsLeft = 150, reading = Reading(32, 64))
         assertEquals(

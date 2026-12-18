@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.ui.jobs
 import android.content.res.Resources
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
+import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.jobs.ChangeFailure
@@ -199,6 +200,21 @@ object JobWords {
         return resources.getString(R.string.job_part_of, part, of)
     }
 
+    /**
+     * The page a Clean up job is on, [done] of the way through those planned for [cleanup], the one
+     * after those done: by its own number, of the book's own pages; or, in a job from before it
+     * knew the book's pages, by its place among those planned.
+     */
+    private fun pageOn(cleanup: Cleanup, done: Float, resources: Resources): String {
+        val planned = cleanup.pages
+        val index = (done * planned.size).toInt().coerceIn(0, planned.size - 1)
+        return if (cleanup.count > 0) {
+            resources.getString(R.string.job_page_of, planned[index].page + 1, cleanup.count)
+        } else {
+            resources.getString(R.string.job_page_of, index + 1, planned.size)
+        }
+    }
+
     private fun running(job: Job, resources: Resources): String {
         val progress = job.progress
         if (progress.waiting) {
@@ -207,12 +223,8 @@ object JobWords {
                 job.books[progress.book].title,
             )
         }
-        // The book's own pages, however many are planned; an EPUB or an FB2 has none Clean up goes
-        // through: how far, then.
-        val pages =
-            job.cleanup
-                ?.takeIf { it.pages.isNotEmpty() }
-                ?.let { cleanup -> cleanup.count.takeIf { it > 0 } ?: cleanup.pages.size }
+        // An EPUB or an FB2 has no pages Clean up goes through: how far, then.
+        val cleanup = job.cleanup?.takeIf { it.pages.isNotEmpty() }
         val parts = buildList {
             if (job.books.size > 1) {
                 add(resources.getString(R.string.job_book_of, progress.book + 1, job.books.size))
@@ -220,10 +232,8 @@ object JobWords {
             val reading = progress.reading
             if (reading != null) {
                 add(resources.getString(R.string.job_recognising_page, reading.page, reading.pages))
-            } else if (pages != null) {
-                // The page it's on: the one after those done.
-                val page = ((progress.fraction * pages).toInt() + 1).coerceAtMost(pages)
-                add(resources.getString(R.string.job_page_of, page, pages))
+            } else if (cleanup != null) {
+                add(pageOn(cleanup, progress.fraction, resources))
             } else {
                 add(
                     resources.getString(R.string.job_percent, (progress.fraction * PERCENT).toInt())
