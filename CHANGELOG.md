@@ -5,6 +5,12 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Performance: kendai keeps up with a big library.
+- Search answers at once on a library of thousands of books: its index is built about three times
+  faster, and each search no longer makes a row again for every book it finds.
+- The keyboard coming up over the search no longer redraws what it found at each step of its
+  motion, and what it found isn't redrawn as a look for books goes on behind it.
+
 ## 0.36.0 - 2026-12-19
 
 Accessibility: kendai works better with TalkBack and large text.

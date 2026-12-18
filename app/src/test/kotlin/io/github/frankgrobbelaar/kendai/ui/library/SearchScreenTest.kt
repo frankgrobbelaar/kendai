@@ -1,8 +1,10 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
+import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -13,12 +15,18 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
@@ -39,8 +47,11 @@ class SearchScreenTest {
 
     private val calls = mutableListOf<String>()
 
+    private lateinit var view: View
+
     private fun show(state: () -> LibraryUiState) {
         compose.setContent {
+            view = LocalView.current
             KendaiTheme {
                 LibraryScreen(
                     state = state(),
@@ -195,5 +206,41 @@ class SearchScreenTest {
         compose.onNodeWithText("Select all").performClick()
 
         assertEquals(listOf("select all"), calls)
+    }
+
+    /** Android saying the keyboard is [height] high. */
+    private fun keyboardAt(height: Dp) {
+        val bottom = with(compose.density) { height.roundToPx() }
+        ViewCompat.dispatchApplyWindowInsets(
+            view,
+            WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, bottom))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build(),
+        )
+    }
+
+    @Test
+    fun `what's found is kept above the keyboard as it comes up, and back down as it goes`() {
+        val found = (1..30).map { book("Volume $it") }.toTypedArray()
+        show { searching("volume", *found) }
+        val screen = compose.onRoot().getUnclippedBoundsInRoot()
+        val rows = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        val lower = compose.onAllNodes(rows).onFirst().getUnclippedBoundsInRoot().bottom
+
+        keyboardAt(300.dp)
+        compose.waitForIdle()
+
+        val raised = compose.onAllNodes(rows).onFirst().getUnclippedBoundsInRoot().bottom
+        assertTrue(
+            "The books end at $raised, the keyboard starts at ${screen.bottom - 300.dp}",
+            raised <= screen.bottom - 300.dp,
+        )
+        assertTrue("The books end at $raised, as they did at $lower", raised < lower)
+
+        keyboardAt(0.dp)
+        compose.waitForIdle()
+
+        assertEquals(lower, compose.onAllNodes(rows).onFirst().getUnclippedBoundsInRoot().bottom)
     }
 }

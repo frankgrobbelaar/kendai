@@ -1189,7 +1189,8 @@ second `FetchedBooks`), until the user frees its room.
   state, so it outlives a turn of the screen or kendai being closed behind its back. It's worked
   out only while it's open, off the main thread, from the books Home and the groups have and every
   book's authors: `SearchIndex` keeps each book's title, series, the author its line shows and
-  every author it names, in the library's order of titles, made again whenever anything Home and
+  every author it names, in the library's order of titles, with each book's row (`BookItem`) made as
+  the index is, so a search makes none, made again whenever anything Home and
   the groups are worked out from changes (the books, the groups or the servers), or the authors
   do, once for a burst of changes (`conflate`). Each is kept as it's searched (`searchKeyOf`), as
   the words typed are: in Unicode's compatibility decomposition, so "№" is "No", then in small
@@ -1215,6 +1216,11 @@ second `FetchedBooks`), until the user frees its room.
   without it. A filter's sheet and Sort and view's take the field's focus before they open, so it
   doesn't bring the keyboard back as they close: only opening the search, tapping the field or
   Clear does. Turning the phone while typing still puts it away, which the plan leaves for later.
+  What's found is kept clear of the keyboard by reading `WindowInsets.ime` as the results are laid
+  out, not in composition, which would recompose them at each step of the keyboard's motion; and
+  the rows are given only what they show (`FoundBooks` takes the books chosen, not the whole state),
+  so a look's progress behind the search doesn't lay them out again. Read insets as a layout needs
+  them, in `layout` or `offset`, never in a composable body.
 - **Filters** (`SearchFilters`, `FilterChips.kt`) are the search's chips, as the design's search
   board draws them, each set to one choice or to any: the kind; the status (`StatusFilter`: not
   finished, new, being read or finished, as `LibraryBook.status` says); the place, the device or a

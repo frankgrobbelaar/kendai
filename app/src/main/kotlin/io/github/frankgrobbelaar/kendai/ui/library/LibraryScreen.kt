@@ -972,7 +972,10 @@ internal fun Modifier.taps(
     }
 
 /** Whether [book] is chosen, while books are being chosen; null when they aren't. */
-internal fun LibraryUiState.selectionOf(book: BookItem): Boolean? =
+internal fun LibraryUiState.selectionOf(book: BookItem): Boolean? = selectionOf(selected, book)
+
+/** Whether [book] is among the [selected], while books are being chosen; null when none are. */
+internal fun selectionOf(selected: Set<String>, book: BookItem): Boolean? =
     if (selected.isEmpty()) null else book.path in selected
 
 /**

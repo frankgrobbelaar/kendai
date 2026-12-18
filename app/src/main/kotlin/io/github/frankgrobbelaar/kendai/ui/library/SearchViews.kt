@@ -7,14 +7,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -48,6 +46,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -65,7 +64,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
+import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
@@ -153,15 +156,19 @@ internal fun SearchBar(
  * turns if it was up. Back from a book to what was found shows the books, until the field is
  * touched or cleared, so only a turn keeps whether the keyboard was up.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun rememberKeyboardOnFocus(typed: String): MutableState<Boolean> {
     val activity = LocalActivity.current
-    val keyboardUp by rememberUpdatedState(WindowInsets.isImeVisible)
+    // Asked as the state is saved, not in composition, which the keyboard's motion would recompose
+    // at each step.
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
     return rememberSaveable(
         stateSaver =
             Saver<Boolean, Boolean>(
-                save = { keyboardUp && activity?.isChangingConfigurations == true },
+                save = {
+                    keyboard.getBottom(density) > 0 && activity?.isChangingConfigurations == true
+                },
                 restore = { it },
             )
     ) {
@@ -203,18 +210,28 @@ internal fun SearchResults(
 ) {
     val showing = showingOf(search)
     val said = saidOf(showing, search)
-    val density = LocalDensity.current
     // The library isn't laid out above the keyboard, which comes up over its bar too: as much of
     // the search as it covers is kept clear, so what it found and its empty states stay in sight.
+    // Read as it's laid out, not in composition, which the keyboard's motion would recompose at
+    // each step.
     var below by remember { mutableIntStateOf(0) }
-    val covered = (WindowInsets.ime.getBottom(density) - below).coerceAtLeast(0)
+    val keyboard = WindowInsets.ime
     Column(
         modifier
             .fillMaxSize()
             .onPlaced {
                 below = it.findRootCoordinates().size.height - it.boundsInRoot().bottom.roundToInt()
             }
-            .padding(bottom = with(density) { covered.toDp() })
+            .layout { measurable, constraints ->
+                val covered = (keyboard.getBottom(this) - below).coerceAtLeast(0)
+                val placeable = measurable.measure(constraints.offset(vertical = -covered))
+                layout(
+                    constraints.constrainWidth(placeable.width),
+                    constraints.constrainHeight(placeable.height + covered),
+                ) {
+                    placeable.place(0, 0)
+                }
+            }
     ) {
         FilterRow(search, state.places, onFilter)
         Row(
@@ -243,7 +260,9 @@ internal fun SearchResults(
             }
             if (showing == Showing.Books) SortLink(state.sortAndView.sort, onSortAndView)
         }
-        if (showing == Showing.Books) FoundBooks(state, search, taps, Modifier.weight(1f))
+        if (showing == Showing.Books) {
+            FoundBooks(state.selected, state.sortAndView.layout, search, taps, Modifier.weight(1f))
+        }
     }
 }
 
@@ -283,18 +302,22 @@ private fun SortLink(sort: SortBy, onClick: () -> Unit, modifier: Modifier = Mod
 }
 
 /**
- * The books [search] found, as the search's sort and view lays them out, tapped as [taps] says,
- * chosen as [state] says.
+ * The books [search] found, laid out as [layout] says, tapped as [taps] says, those in [selected]
+ * chosen. They're what it takes of the library's state, so it's laid out again only as they change,
+ * not as the rest of the state does.
  */
 @Composable
 private fun FoundBooks(
-    state: LibraryUiState,
+    selected: Set<String>,
+    layout: Layout,
     search: SearchShelf,
     taps: BookTaps,
     modifier: Modifier = Modifier,
 ) {
     val select = stringResource(R.string.select)
-    val tapsOn = { book: BookItem -> Modifier.taps(taps, book, state.selectionOf(book), select) }
+    val tapsOn = { book: BookItem ->
+        Modifier.taps(taps, book, selectionOf(selected, book), select)
+    }
     // Other words, or other filters, start at the top.
     val grid =
         rememberSaveable(search.words, search.filters, saver = LazyGridState.Saver) {
@@ -303,9 +326,9 @@ private fun FoundBooks(
     BookGrid(modifier, sortedBy = search.sortedBy, state = grid) {
         bookItems(
             books = search.books,
-            layout = state.sortAndView.layout,
-            cover = { BookTile(it, tapsOn(it), state.selectionOf(it)) },
-            row = { BookRow(it, tapsOn(it), state.selectionOf(it)) },
+            layout = layout,
+            cover = { BookTile(it, tapsOn(it), selectionOf(selected, it)) },
+            row = { BookRow(it, tapsOn(it), selectionOf(selected, it)) },
         )
     }
 }

@@ -141,7 +141,7 @@ internal fun formatsOf(books: List<LibraryBook>): List<BookFormat> =
  * The library's [books] as the search looks through them: each by its title, its series and every
  * one of its [authors], accents and capitals aside, in the library's order of titles, and where
  * each has its [files]. It's made once for every search while the books don't change; [itemOf]
- * makes each book a list's.
+ * makes each book a list's, once, as the index is made.
  */
 internal class SearchIndex(
     books: List<LibraryBook>,
@@ -153,7 +153,7 @@ internal class SearchIndex(
     private val paths: Map<String, List<String>> =
         files.groupBy({ it.book.fingerprint }, { it.path }).mapValues { it.value.sorted() }
 
-    private val keyed: List<Pair<LibraryBook, List<String>>> = run {
+    private val keyed: List<Indexed> = run {
         val byBook = authors.groupBy({ it.fingerprint }, { it.name })
         books
             .sortedWith(
@@ -162,9 +162,16 @@ internal class SearchIndex(
             .map { book ->
                 // The author its line shows too, for a book whose authors aren't all known yet.
                 val names = byBook[book.book.fingerprint].orEmpty() + book.book.author
-                book to (names + book.book.title + book.book.series).map(::searchKeyOf)
+                Indexed(
+                    book,
+                    (names + book.book.title + book.book.series).map(::searchKeyOf),
+                    itemOf(book),
+                )
             }
     }
+
+    /** A [book] with the [keys] it's searched by, and its [item] as its own file shows it. */
+    private class Indexed(val book: LibraryBook, val keys: List<String>, val item: BookItem)
 
     /**
      * The books with every one of [words] in their title, an author or their series, that pass
@@ -180,9 +187,13 @@ internal class SearchIndex(
         val wanted = searchKeyOf(words).split(' ').filter { it.isNotEmpty() }.distinct()
         if (wanted.isEmpty() && !filters.set) return emptyList()
         return keyed
-            .filter { (_, keys) -> wanted.all { word -> keys.any { word in it } } }
-            .mapNotNull { (book, _) -> passing(book, filters, outOfReach) }
-            .map(itemOf)
+            .filter { indexed -> wanted.all { word -> indexed.keys.any { word in it } } }
+            .mapNotNull { indexed ->
+                passing(indexed.book, filters, outOfReach)?.let {
+                    // Its own file's item is made already; a file on another place makes another.
+                    if (it.path == indexed.book.path) indexed.item else itemOf(it)
+                }
+            }
     }
 
     /**

@@ -693,12 +693,6 @@ Tablets and e-ink come in slices, each released on its own:
     board draws them. Its rows have no More, as A book row's More button, below, says.
   - It finds any part of a word, each word typed anywhere among a book's title, authors and
     series, as the spec doesn't say how.
-  - **SearchIndex speed,** polish: cache each book's `BookItem` as the index is built, instead of
-    calling `itemOf` for each match at each search; work out `NaturalOrder`'s sort keys once, as
-    its regex split runs on every compare; and pass `selected` to `FoundBooks` instead of the
-    whole state, so the rows don't all recompose for each search.
-  - **Keyboard insets,** polish: read `WindowInsets.ime` as the search is laid out, instead of in
-    composition, which recomposes it at each step of the keyboard's motion.
   - **Keyboard on turning,** polish: turning the phone while typing still puts the keyboard away.
     The search keeps that it was up, but it doesn't come back on the emulator; find out why.
 - **Reading on after a book is laid out again:** the first place a reader saves after a book opens

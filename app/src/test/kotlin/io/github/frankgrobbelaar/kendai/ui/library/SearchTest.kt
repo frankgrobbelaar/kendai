@@ -163,4 +163,28 @@ class SearchTest {
         assertEquals(listOf("ガイド"), find("ガイ", books))
         assertEquals(listOf("カイト"), find("カイ", books))
     }
+
+    @Test
+    fun `makes each book's item as the index is made, not for each search`() {
+        var made = 0
+        val index =
+            SearchIndex(library, authors, files = emptyList()) {
+                made++
+                item(it)
+            }
+        assertEquals(library.size, made)
+
+        val found = index.find("the").map { it.title }
+        index.find("sherlock holmes")
+        index.find("", SearchFilters(favourites = true))
+
+        assertEquals(library.size, made)
+        assertEquals(
+            listOf(
+                "The Adventures of Sherlock Holmes",
+                "The Hound of the Baskervilles",
+            ),
+            found,
+        )
+    }
 }
