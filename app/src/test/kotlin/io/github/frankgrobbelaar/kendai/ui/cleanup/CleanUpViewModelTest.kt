@@ -259,6 +259,23 @@ class CleanUpViewModelTest {
         }
 
     @Test
+    fun `a download Recognise text asked for that failed is no longer its to cancel`() = runTest {
+        val languages = languages(`as` = null)
+        val screen = viewModel(languages = languages)
+        screen.state.first { it.open && it.recognition.offers != null }
+        screen.recognise(true)
+        screen.downloadLanguage()
+        screen.state.first { it.recognition.stands == LanguageState.Failed }
+
+        // Asked for again in Settings, and on its way till the test's scheduler runs.
+        languages.download("eng")
+        screen.recognise(true)
+        screen.recognise(false)
+
+        assertTrue(languages.states.value?.get("eng") is LanguageState.Downloading)
+    }
+
+    @Test
     fun `a language that doesn't download turns Recognise text off again, saying so`() = runTest {
         val screen = viewModel(languages = languages(`as` = null))
         screen.state.first { it.open && it.recognition.offers != null }
