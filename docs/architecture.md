@@ -1332,14 +1332,13 @@ with them. While choosing, Back stops choosing first. The sheets and dialogs abo
 library screen's saved state (`Asking`), as are the actions sheet, Sort and view and the questions
 their actions ask, so they stay as the screen turns, and as kendai's closed behind its back: it
 comes back before the library's loaded (`LibraryUiState.loaded`), with no books chosen and no list
-showing until it is, its folders read with the rest, so the sheets wait for it rather than
-closing. The actions sheet offers
-what suits the books chosen, as on the design's Every action board, under In kendai and Files:
-for one book, Details; Add to group, and in a group, Move to group and taking them out of it;
-Mark finished, reading or new, Favourite or Remove from favourites, and Hide, as they'd change them;
-Edit details, for up to 500, as their paths go with its screen (`BookScreens`); and last Export
-highlights and notes and, in the seal's colour, Clear reading data, while the books have something
-of either (`ChosenReading`), each asking once (`ReadingQuestion`, see The library);
+showing until it is, its folders read with the rest, so the sheets wait for it rather than closing.
+The actions sheet offers what suits the books chosen, as on the design's Every action board, under
+In kendai and Files: for one book, Details; Add to group, and in a group, Move to group and taking
+them out of it; Mark finished, reading or new, Favourite or Remove from favourites, and Hide, as
+they'd change them; Edit details, for up to 500, as their paths go with its screen (`BookScreens`);
+and last Export highlights and notes and, in the seal's colour, Clear reading data, while the books
+have something of either (`ChosenReading`), each asking once (`ReadingQuestion`, see The library);
 Keep offline for those on servers that aren't kept or on their way yet, a job for each server;
 Remove the offline copy for those kept, at once, as the server keeps the book, though a copy open,
 as for a moment as it's shared or its download ends, is deleted only once it's closed, in the
