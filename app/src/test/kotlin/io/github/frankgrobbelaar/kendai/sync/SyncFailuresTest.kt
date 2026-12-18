@@ -354,8 +354,4 @@ class SyncFailuresTest {
         assertNull(phone.sync.state.first().problem)
         assertEquals(1, synced.filesThere().size)
     }
-
-    private companion object {
-        const val MB = 1024 * 1024
-    }
 }

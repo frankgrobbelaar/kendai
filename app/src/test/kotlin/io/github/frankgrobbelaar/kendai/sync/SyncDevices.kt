@@ -44,6 +44,9 @@ internal const val OMOO = "0000000000000000000000000000000c"
 /** A day, in milliseconds. */
 internal const val DAY = 24L * 60 * 60 * 1000
 
+/** A megabyte. */
+internal const val MB = 1024 * 1024
+
 /**
  * Devices, each with its own database and clock, syncing through [FOLDER] on one pretend [server],
  * unless a device is given its own way there. Closed after each test.

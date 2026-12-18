@@ -463,6 +463,48 @@ class SyncTest {
     }
 
     @Test
+    fun `a file of a few megabytes syncs both ways, read and written a megabyte at a time`() =
+        runTest {
+            var writes = 0
+            val files =
+                object : FileSystem by server {
+                    override suspend fun create(path: String): Sink {
+                        val sink = server.create(path)
+                        return object : Sink by sink {
+                            override fun write(from: ByteArray, at: Int, length: Int) {
+                                writes++
+                                sink.write(from, at, length)
+                            }
+                        }
+                    }
+                }
+            val phone = device("phone", files)
+            val tablet = device("tablet", files)
+            // A megabyte of note on each of five highlights.
+            val notes = (1..5).map { "$it".repeat(MB) }
+            notes.forEachIndexed { i, note ->
+                phone.marks.highlight(MOBY, at(i / 10.0), HighlightColour.Sage, note)
+            }
+            phone.syncs()
+
+            val size = server.bytesOf("$FOLDER/kendai/${synced.filesThere().single()}")!!.size
+            assertTrue(size.toLong() in 5L * MB..LARGEST)
+            assertTrue(writes > 1)
+
+            tablet.syncs()
+            tablet.marks.bookmark(MOBY, at(0.5), "Towards thee I roll")
+            tablet.syncs()
+            phone.syncs()
+
+            for (device in listOf(phone, tablet)) {
+                assertEquals(notes, device.highlights().sorted())
+                assertEquals(listOf("Towards thee I roll"), device.bookmarks())
+            }
+            assertTrue(server.opened.isNotEmpty() && server.opened.all { it.second.reads > 1 })
+            assertEquals(1, synced.filesThere().size)
+        }
+
+    @Test
     fun `two devices keep in step through a real SFTP server`() = runTest {
         val root = Files.createTempDirectory("sftp").toFile()
         File(root, FOLDER.removePrefix("/")).mkdir()
@@ -505,12 +547,18 @@ class SyncTest {
             val phone = device("phone", phoneFiles)
             val tablet = device("tablet", tabletFiles)
             phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+            // Notes making the file megabytes long: written, and read, in many requests.
+            val notes = (1..3).map { "$it".repeat(MB) }
+            notes.forEachIndexed { i, note ->
+                phone.marks.highlight(MOBY, at(0.2 + i / 10.0), HighlightColour.Sage, note)
+            }
             phone.syncs()
             tablet.states.mark(listOf(MOBY), ReadingStatus.Finished)
             tablet.syncs()
             phone.syncs()
 
             assertEquals(listOf("Call me Ishmael."), tablet.bookmarks())
+            assertEquals(notes, tablet.highlights().sorted())
             assertEquals(ReadingStatus.Finished, phone.status(MOBY))
             // The book's one file, made whole under its own name, and nothing half-written.
             val there = File(root, "Books/kendai").list().orEmpty().toList()
