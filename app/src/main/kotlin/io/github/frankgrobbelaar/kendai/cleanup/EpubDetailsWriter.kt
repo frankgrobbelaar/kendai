@@ -12,8 +12,9 @@ import java.time.temporal.ChronoUnit
 
 /**
  * Writes a book's details into an EPUB: only its package document's metadata changes, and its
- * manifest, for a new cover. Every other file is copied as it's stored, byte for byte, with the
- * `mimetype` first and stored, and a new cover is added beside the package document.
+ * manifest, for a new cover, and the cover pages that show the old cover's picture, which show the
+ * new one. Every other file is copied as it's stored, byte for byte, with the `mimetype` first and
+ * stored, and a new cover is added beside the package document.
  */
 internal object EpubDetailsWriter {
     /**
@@ -78,26 +79,37 @@ internal object EpubDetailsWriter {
                     // A page that isn't readable as markup keeps showing what it showed.
                     return@mapNotNull null
                 }
-            val folder = path.substringBeforeLast('/', "")
+            val pageFolder = path.substringBeforeLast('/', "")
             val pictures = page.all().filter { it.local == "img" || it.local == "image" }
-            val changed = pictures.count { relink(it, folder, old, newPath) } > 0
+            val changed = pictures.count { relink(it, pageFolder, old, newPath) } > 0
             if (changed) NewEntry(path, declaredUtf8(page.toString()).toByteArray()) else null
         }
     }
 
-    /** Points [picture], on a page in [folder], at [new] if it shows [old]; whether it did. */
+    /**
+     * Points every link of [picture], on a page in [folder], that shows [old], such as an `img`'s
+     * `src` or an SVG `image`'s `href` and `xlink:href`, at [new]; whether any did.
+     */
     private fun relink(picture: XmlElement, folder: String, old: String, new: String): Boolean {
-        val (name, value) =
-            picture.attributeNamed("src") ?: picture.attributeNamed("href") ?: return false
-        if (resolve(folder, value) != old) return false
-        picture.setAttribute(name, relative(folder, new))
-        return true
+        val links =
+            picture.attributes.filter {
+                it.first.substringAfter(':') in LINKS && resolve(folder, it.second) == old
+            }
+        links.forEach { picture.setAttribute(it.first, relative(folder, new)) }
+        return links.isNotEmpty()
     }
 
     /** [href], relative to [folder] of the EPUB, as a path in it, with its percent codes read. */
     private fun resolve(folder: String, href: String): String {
         val parts = ArrayDeque<String>()
-        val path = URLDecoder.decode(href.substringBefore('#').replace("+", "%2B"), "UTF-8")
+        val raw = href.substringBefore('#')
+        // A stray % isn't a code: the name is as written.
+        val path =
+            try {
+                URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8")
+            } catch (_: IllegalArgumentException) {
+                raw
+            }
         for (part in (if (folder.isEmpty()) path else "$folder/$path").split('/')) {
             when (part) {
                 "",
@@ -149,6 +161,7 @@ internal object EpubDetailsWriter {
     }
 
     private const val CONTAINER = "META-INF/container.xml"
+    private val LINKS = setOf("src", "href")
     private const val MIMETYPE = "application/epub+zip"
 }
 

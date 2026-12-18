@@ -261,13 +261,17 @@ private class TitleInfo(private val description: XmlElement, private val root: X
 
     /**
      * How many of [words] the [old] author's last name was, if [words] name them again: with their
-     * first or last word, and more words than it.
+     * last word, or with their first and the whole of the old last name among them, and more words
+     * than it. None if [words] are none.
      */
     private fun lastNameLength(old: XmlElement?, words: List<String>): Int? {
         fun wordsOf(local: String) = old?.child(local)?.text?.trim()?.split(WHITE).orEmpty()
         val last = wordsOf("last-name").filter { it.isNotEmpty() }
         val first = wordsOf("first-name").filter { it.isNotEmpty() }
-        val again = words.last() == last.lastOrNull() || words.first() == first.firstOrNull()
+        if (words.isEmpty()) return null
+        val again =
+            words.last() == last.lastOrNull() ||
+                (words.first() == first.firstOrNull() && words.containsAll(last))
         return last.size.takeIf { last.isNotEmpty() && again && it < words.size }
     }
 

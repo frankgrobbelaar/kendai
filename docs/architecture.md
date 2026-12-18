@@ -2534,8 +2534,10 @@ asks for a language, and fixing details.
     "Page 33 of 64" while it isn't reading (`Cleanup.count`), 33 being the book's own number for the
     planned page it's on. Decided with the owner on 2026-12-18. Of a PDF kept as it is, looking at
     the pages takes 5% of the progress, shrinking its pictures 10%, and reading the rest. A pause or
-    cancel stops Tesseract partway through the page; a paused Clean up starts its book again when it
-    carries on, as it always has.
+    cancel stops Tesseract partway through the page; a paused Clean up draws its pages again from
+    the first when it carries on, as it always has, but the text already read isn't read again: each
+    picture's text is kept as JSON in the job's `texts` folder (`Work.keep`), in the order the
+    pictures are read, and let go once the book is whole.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order, with at least four
     digits, and stored, as pictures are compressed already, but for a BMP, which is deflated, and a
     picture whose first 64 KB deflate a tenth smaller or more, at the quickest level, which is then
@@ -2549,7 +2551,8 @@ asks for a language, and fixing details.
     length. A page Shrink alone changes keeps its picture if the new one wouldn't be smaller in the
     CBZ, deflated or stored as each would be (`CbzWriter.sizeInCbz`): a 1.5 MB JPEG that deflates to
     750 KB isn't swapped for a 1 MB one that doesn't. A page drawn again is a PNG if its picture was
-    one or it's black and white, and otherwise a JPEG at about its own quality, so a page cropped
+    one or it's black and white, a grey one a grey PNG and a black and white one a one-bit PNG
+    (`GreyPng`, as Android writes only colour ones), and otherwise a JPEG at about its own quality, so a page cropped
     isn't saved bigger than it was: a JPEG's, read from its luminance table against the standard's,
     as the IJG's encoder scales it by quality (`Jpeg.qualityOf`), or 90 for a picture that doesn't
     say. Its ComicInfo.xml stays, saying the new page count, without its list of pages, which no
@@ -2576,7 +2579,9 @@ asks for a language, and fixing details.
   and a new element is set in as its neighbours are.
   - An EPUB (`EpubDetailsWriter`) keeps every file as it's stored, byte for byte, copied raw with
     the Apache Commons Compress that Readium carries (`ZipRewrite`), its `mimetype` first and
-    stored, as OCF asks. Only its package document is written again: `dc:title` and the first
+    stored, as OCF asks. Only its package document is written again, and any cover page that shows the old cover's
+    picture, so it shows the new one (the guide's cover and the first in the spine; their `img` or
+    SVG `image` links): `dc:title` and the first
     `dc:creator`, each without the old name to sort by or in another script; the series, as EPUB
     3's collection of type series, or else the one with no type, as kendai reads it, with its group
     position, and as Calibre's `calibre:series` and `calibre:series_index` metas, which EPUB 2 books
@@ -2595,7 +2600,9 @@ asks for a language, and fixing details.
     its declaration saying so, even after white space, as its encoding is found there, so its text
     stays character for character; only its title-info changes: the book title, the first author's
     name (its last word the last name, with the words before it that start one, as in Le Guin or van
-    Gogh, and the rest the first), the first sequence's name and number, a whole number as FB2's
+    Gogh, and the rest the first; but a name given again for an author the book has, sharing its
+    last word, or its first with the whole old last name, keeps the old last name's length, as García
+    Márquez's), the first sequence's name and number, a whole number as FB2's
     schema has it, and a coverpage showing a new binary, put after the others, the old one kept.
   - A CBZ (`CbzDetailsWriter`) keeps every file but its ComicInfo.xml byte for byte, as an EPUB
     does; ComicInfo.xml, made if there isn't one, or if it's blank or broken, rather than fail a

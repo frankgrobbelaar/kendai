@@ -173,6 +173,73 @@ class DetailsWritersTest {
         )
     }
 
+    /** The page [pagePath] of an EPUB 2 with the old cover, [page], written with a new cover. */
+    private fun coverPageAfter(page: String, pagePath: String = "text.html"): String {
+        val epub = epub2(file("emma.epub"), page = page, pagePath = pagePath)
+        val out = file("new.epub")
+
+        EpubDetailsWriter.write(epub, NewDetails(cover = picture(jpeg)), out)
+
+        return String(entriesOf(out).getValue(pagePath).bytes)
+    }
+
+    @Test
+    fun `a cover page in a folder is linked to the new cover from there`() {
+        val shown =
+            coverPageAfter(
+                """<html><body><img src="../old.png"/></body></html>""",
+                "pages/cover.html",
+            )
+
+        assertTrue(
+            shown.matches(Regex("""(?s).*<img src="\.\./kendai-cover-[0-9a-f]{8}\.jpg"/>.*"""))
+        )
+    }
+
+    @Test
+    fun `a cover page naming the old cover with percent codes shows the new one`() {
+        val shown = coverPageAfter("""<html><body><img src="o%6Cd.png"/></body></html>""")
+
+        assertFalse(shown.contains("o%6Cd"))
+        assertTrue(shown.contains("kendai-cover-"))
+    }
+
+    @Test
+    fun `a cover page's SVG image is linked to the new cover by both its links`() {
+        val shown =
+            coverPageAfter(
+                """<html><body><svg xmlns:xlink="http://www.w3.org/1999/xlink">""" +
+                    """<image xlink:href="old.png" href="old.png"/></svg></body></html>"""
+            )
+
+        assertFalse(shown.contains("old.png"))
+        assertEquals(2, Regex("kendai-cover-").findAll(shown).count())
+    }
+
+    @Test
+    fun `a cover page showing another picture is left as it was`() {
+        val page = """<html><body><img src="other.png"/></body></html>"""
+
+        assertEquals(page, coverPageAfter(page))
+    }
+
+    @Test
+    fun `a stray percent sign in a link doesn't fail the details being written`() {
+        val page = """<html><body><img src="50%.jpg"/></body></html>"""
+
+        assertEquals(page, coverPageAfter(page))
+    }
+
+    @Test
+    fun `an FB2's blank author clears its names, and one with a shared first name is another`() {
+        val authors =
+            "<author><first-name>Ursula</first-name><last-name>Le Guin</last-name></author>"
+        val fb2 = Samples.fb2(file("valley.fb2"), authors = authors)
+
+        assertEquals("" to "", namesWritten(fb2, ""))
+        assertEquals("Ursula Smith" to "Jones", namesWritten(fb2, "Ursula Smith Jones"))
+    }
+
     @Test
     fun `an EPUB 2's stray cover-image goes with its old cover, so the new one shows`() {
         val epub = epub2(file("emma.epub"), oldCover = "cover-image")
@@ -243,7 +310,9 @@ class DetailsWritersTest {
             "<author><first-name>Gabriel</first-name><last-name>García Márquez</last-name></author>"
         val fb2 = Samples.fb2(file("valley.fb2"), authors = authors)
 
-        assertEquals("Gabriel" to "Garcia Marquez", namesWritten(fb2, "Gabriel Garcia Marquez"))
+        assertEquals("Gabo" to "García Márquez", namesWritten(fb2, "Gabo García Márquez"))
+        // Both names changed, it's the rule's to say, which can't tell a last name of two words.
+        assertEquals("Gabriel Garcia" to "Marquez", namesWritten(fb2, "Gabriel Garcia Marquez"))
         assertEquals(
             "Gabriel José" to "García Márquez",
             namesWritten(fb2, "Gabriel José García Márquez"),
@@ -600,6 +669,7 @@ class DetailsWritersTest {
         file: File,
         oldCover: String? = null,
         page: String = "<html><body><p>Emma Woodhouse</p></body></html>",
+        pagePath: String = "text.html",
     ): File {
         val properties = oldCover?.let { " properties=\"$it\"" }.orEmpty()
         val opf =
@@ -614,7 +684,7 @@ class DetailsWritersTest {
                           </metadata>
                           <manifest>
                             <item id="old" href="old.png" media-type="image/png"$properties/>
-                            <item id="text" href="text.html" media-type="application/xhtml+xml"/>
+                            <item id="text" href="$pagePath" media-type="application/xhtml+xml"/>
                           </manifest>
                           <spine><itemref idref="text"/></spine>
                         </package>
@@ -632,7 +702,7 @@ class DetailsWritersTest {
                     "META-INF/container.xml" to container.toByteArray(),
                     "content.opf" to opf.toByteArray(),
                     "old.png" to Samples.PNG,
-                    "text.html" to page.toByteArray(),
+                    pagePath to page.toByteArray(),
                 )) {
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(bytes)

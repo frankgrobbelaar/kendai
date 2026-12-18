@@ -31,24 +31,44 @@ internal object GreyPng {
         return out.toByteArray()
     }
 
-    /** The rows of [plane], each after a byte saying it's not filtered, deflated. */
+    /**
+     * The rows of [plane], each after a byte saying how it's filtered, deflated: grey levels by
+     * their difference from the row above, which smooth greys deflate well, bits as they are.
+     */
     private fun compressed(plane: Plane, bilevel: Boolean): ByteArray {
         val bytes = ByteArrayOutputStream()
-        DeflaterOutputStream(bytes, Deflater(Deflater.BEST_COMPRESSION)).use { deflated ->
-            val row = ByteArray(1 + if (bilevel) (plane.width + BIT_MASK) / BITS else plane.width)
-            for (y in 0 until plane.height) {
-                row.fill(0)
-                for (x in 0 until plane.width) {
-                    val level = plane[x, y]
-                    if (!bilevel) row[1 + x] = level.toByte()
-                    else if (level >= HALF)
-                        row[1 + x / BITS] =
-                            (row[1 + x / BITS].toInt() or (HIGH_BIT shr x % BITS)).toByte()
+        val deflater = Deflater(Deflater.BEST_COMPRESSION)
+        try {
+            DeflaterOutputStream(bytes, deflater).use { deflated ->
+                val row =
+                    ByteArray(1 + if (bilevel) (plane.width + BIT_MASK) / BITS else plane.width)
+                for (y in 0 until plane.height) {
+                    row.fill(0)
+                    if (bilevel) bitsOf(plane, y, row) else differencesOf(plane, y, row)
+                    row[0] = if (bilevel) FILTER_NONE else FILTER_UP
+                    deflated.write(row)
                 }
-                deflated.write(row)
             }
+        } finally {
+            deflater.end()
         }
         return bytes.toByteArray()
+    }
+
+    /** Row [y] of [plane] as bits into [row], after its filter byte, white ones set. */
+    private fun bitsOf(plane: Plane, y: Int, row: ByteArray) {
+        for (x in 0 until plane.width) {
+            if (plane[x, y] < HALF) continue
+            row[1 + x / BITS] = (row[1 + x / BITS].toInt() or (HIGH_BIT shr x % BITS)).toByte()
+        }
+    }
+
+    /** Row [y] of [plane] into [row], after its filter byte, as differences from the row above. */
+    private fun differencesOf(plane: Plane, y: Int, row: ByteArray) {
+        for (x in 0 until plane.width) {
+            val above = if (y > 0) plane[x, y - 1] else 0
+            row[1 + x] = (plane[x, y] - above).toByte()
+        }
     }
 
     private fun chunk(out: ByteArrayOutputStream, type: String, data: ByteArray) {
@@ -62,6 +82,8 @@ internal object GreyPng {
 
     private val SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
     private const val GREY = 0
+    private const val FILTER_NONE: Byte = 0
+    private const val FILTER_UP: Byte = 2
     private const val BYTE_BITS = 8
     private const val BITS = 8
     private const val BIT_MASK = 7

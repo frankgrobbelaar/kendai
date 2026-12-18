@@ -429,6 +429,9 @@ Tablets and e-ink come in slices, each released on its own:
     the rest of Clean up.
   - A CBR, CB7 or CBT has no Details of its own: converted to a CBZ, it has. Fix the details could
     offer to convert it on the way. Polish.
+  - A new author, or one renamed wholly, typed as "Gabriel Garcia Marquez" or "Linh Van Nguyen", still
+    goes through the particle rule, which can't tell a two-word last name from a middle name.
+    Polish.
   - A comic's cover is a page marked FrontCover in ComicInfo.xml, which kendai and readers that
     read ComicInfo's pages show; others show the first page. Moving the page to the front would
     suit them too, but changes the comic's order. Polish, if it's seen.
