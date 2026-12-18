@@ -5,6 +5,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Polish: more smaller fixes from the plan.
+
+- Back on a server out of reach's card, in one of its folders, goes to the server's tab at once,
+  rather than up folders the card hides, showing the same card each time.
+
 ## 0.31.0 - 2026-12-18
 
 Sync: as you read.

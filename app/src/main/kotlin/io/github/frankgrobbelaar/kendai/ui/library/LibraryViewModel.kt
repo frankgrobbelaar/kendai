@@ -1382,8 +1382,8 @@ class LibraryViewModel(
     /**
      * Up from where the view is: out of the search, from a page of Home's to Home, from a group to
      * the group it's in, or to Home from the pinned group opened there, up a folder in the folder
-     * view, from a library folder to the view's top, and from an author's, a series' or a kind's
-     * page to its view's top.
+     * view, from a library folder, or a server out of reach's card, to the view's top, and from an
+     * author's, a series' or a kind's page to its view's top.
      */
     fun up() {
         if (saved.get<String>(QUERY) != null) {
@@ -1412,6 +1412,9 @@ class LibraryViewModel(
 
     private fun upAFolder() {
         val current = folder.value ?: return
+        // A server out of reach shows its card in place of its folders, so Back leaves them at
+        // once.
+        if (state.value.unreached != null) return open(null)
         val root =
             roots.value
                 .filter { current == it || current.startsWith("$it/") }

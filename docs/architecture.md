@@ -853,7 +853,8 @@ second `FetchedBooks`), until the user frees its room.
   and Edit server, whose save looks through it again, so a reason put right goes, over the books
   kept offline from it, which still open, rather than folders whose
   books can't be fetched. Those are the books the view shows, which are chosen and Select all
-  chooses, and the snackbar doesn't say it again over the card. Neither is said of a
+  chooses, and the snackbar doesn't say it again over the card. Back from one of the server's
+  folders goes to the tab's top at once, rather than up the folders the card hides. Neither is said of a
   server once the library holds none of its folders, as there's nothing on it to look through. A
   look's progress and how the looks went are one state (`Library.looks`), which changes as one, so
   Home never shows a look done with what went wrong before it; a look is under way from when it's
