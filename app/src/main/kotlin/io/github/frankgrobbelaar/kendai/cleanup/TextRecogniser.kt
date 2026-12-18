@@ -1,16 +1,19 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
 import java.io.Closeable
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /**
  * A word read in a picture of a page: its [text], and the [box] round it, in the picture's pixels.
  */
-data class Word(val text: String, val box: PixelBox)
+@Serializable data class Word(val text: String, val box: PixelBox)
 
 /** A line of [words] read in a picture of a page, which has at least one. */
+@Serializable
 data class TextLine(val words: List<Word>) {
     /** The box round its words, in the picture's pixels. */
-    val box: PixelBox = words.map { it.box }.reduce(PixelBox::union)
+    @Transient val box: PixelBox = words.map { it.box }.reduce(PixelBox::union)
 }
 
 /**

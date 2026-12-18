@@ -8,11 +8,13 @@ import com.tom_roush.pdfbox.cos.COSStream
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import java.util.Locale
+import kotlinx.serialization.Serializable
 
 /**
  * The [lines] of text read on a picture of a page, [width] by [height] pixels, the page as it's
  * shown.
  */
+@Serializable
 internal data class PageText(val lines: List<TextLine>, val width: Int, val height: Int)
 
 /**

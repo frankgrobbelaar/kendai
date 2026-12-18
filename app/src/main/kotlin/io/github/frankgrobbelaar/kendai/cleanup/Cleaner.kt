@@ -9,12 +9,17 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /** What a Clean up job does with its book. */
 fun interface Cleaner {
@@ -177,14 +182,16 @@ internal suspend fun cleanPages(
     recogniser: (List<String>) -> TextRecogniser = NO_RECOGNISER,
     progress: (CleanProgress) -> Unit,
 ): List<Piece> {
-    val made =
-        Work(cleanup, pages.count, to, scratch, mostPixels, recogniser, progress).use { work ->
-            when (pages) {
-                is PdfPages -> work.pdf(source, pages)
-                is ComicPageSource -> work.comic(pages)
-                else -> error("Clean up can't read $source")
-            }
+    val work = Work(cleanup, pages.count, to, scratch, mostPixels, recogniser, progress)
+    val made = work.use {
+        when (pages) {
+            is PdfPages -> work.pdf(source, pages)
+            is ComicPageSource -> work.comic(pages)
+            else -> error("Clean up can't read $source")
         }
+    }
+    // Whole, nothing needs the text read on the way again.
+    work.forgetTexts()
     // Shrinking all it did, it offers nothing that isn't smaller.
     if (shrinksAlone(cleanup, pages.count, made) && to.length() >= source.length()) {
         throw ConvertException(ConvertFailure.NotSmaller)
@@ -224,6 +231,13 @@ private class Work(
     private val fixes = cleanup.fixes
     private val fixer = PageFixer(fixes)
     private var reader: TextRecogniser? = null
+
+    /**
+     * The text of the pictures read so far is kept here, in the job's folder, so a paused job
+     * doesn't read them again.
+     */
+    private val texts = File(to.parentFile, TEXTS)
+    private var reads = 0
 
     /** Whether pages are looked at before they're kept: to straighten, crop, split or leave out. */
     private val looks = fixes.straighten || fixes.crop || fixes.split || fixes.dropBlank
@@ -318,9 +332,47 @@ private class Work(
      * dpi, which Tesseract reads as well as it reads 300, if a little slower.
      */
     private suspend fun textOf(picture: Picture, dpi: Float, progress: (Float) -> Unit): PageText {
+        val number = reads++
+        kept(number, picture)?.let {
+            progress(1f)
+            return it
+        }
         val engine = reader ?: recogniser(cleanup.languages).also { reader = it }
         val lines = engine.read(picture.luminance(), dpi, progress)
-        return PageText(lines, picture.width, picture.height)
+        return PageText(lines, picture.width, picture.height).also { keep(number, it) }
+    }
+
+    /**
+     * The text read on the [picture] that was the [number]th read, if an earlier run, paused or
+     * stopped, kept it: the pictures come in the same order every run, so one that's the same size
+     * is the same one.
+     */
+    private fun kept(number: Int, picture: Picture): PageText? {
+        val file = File(texts, number.toString())
+        if (!file.isFile) return null
+        val text =
+            try {
+                Json.decodeFromString<PageText>(file.readText())
+            } catch (_: SerializationException) {
+                // Half a file, as a stop can leave; the page is read again.
+                return null
+            }
+        return text.takeIf { it.width == picture.width && it.height == picture.height }
+    }
+
+    /** Keeps the [text] of the [number]th picture read, for a run that carries on from here. */
+    private fun keep(number: Int, text: PageText) {
+        texts.mkdirs()
+        val part = File(texts, "$number.part")
+        part.writeText(Json.encodeToString(text))
+        if (!part.renameTo(File(texts, number.toString()))) {
+            throw IOException("Couldn't keep the text of picture $number")
+        }
+    }
+
+    /** Lets what earlier runs kept go, once the pages are whole. */
+    fun forgetTexts() {
+        texts.deleteRecursively()
     }
 
     /**
@@ -544,6 +596,7 @@ private val NO_RECOGNISER: (List<String>) -> TextRecogniser = {
 }
 
 private const val SCRATCH = "scratch"
+private const val TEXTS = "texts"
 
 /** The longest side of a page drawn only to be looked at, in pixels, here and on the screen. */
 internal const val LOOK_SIDE = 1600

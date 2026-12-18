@@ -412,10 +412,10 @@ Tablets and e-ink come in slices, each released on its own:
     reads a PDF's. Polish.
   - Words are laid along level boxes, so on a page kept as it is that's skewed, a highlight sits a
     little off its slanting line; Straighten draws the page level first. Polish.
-  - A paused Clean up starts its book again, which with Recognise text loses minutes of reading;
-    keeping the text read so far in the job's folder would save it. And Android 15 lets data-sync
-    work run 6 hours a day, so a recognising job longer than that, starting again from its first
-    page each time, can never finish. Polish.
+  - A paused Clean up draws its book's pages again from the first, though the text Recognise text
+    read is kept in the job's folder and isn't read again. And Android 15 lets data-sync work run 6
+    hours a day, so a job longer than that, starting again from its first page each time, can never
+    finish. Polish.
   - A Chinese or Japanese character is laid over the box Tesseract gives it, and tessdata_fast's
     boxes are rough: a word's first character often covers the whole word, so on the emulator's
     Japanese page a highlight could sit a character off. Search, selection and read-aloud find the
@@ -465,9 +465,9 @@ Tablets and e-ink come in slices, each released on its own:
   - A copy drawn again and saved as a new file keeps the original's title, so the library shows
     two books called "Crooked Scan", 1.2 MB and 987 KB; a copy only cropped shows its file's name,
     "Router manual (clean)". A copy saved as a new file should be titled like its file. Polish.
-  - A paused clean-up starts again from the first page when it's resumed: Router manual, drawn
+  - A paused clean-up draws its pages again from the first when it's resumed: Router manual, drawn
     again, was paused at page 4 of 24 and resumed at page 2. Fine for 24 pages, slow for a
-    500-page scan. Polish.
+    500-page scan, though text it read isn't read again. Polish.
   - A blank page with only a three-digit page number on it, "123" at 10 pt, is kept: its digits
     cover just over a page number's worth, 191 pixels against 181 on an A4 page looked at 1,600
     pixels tall. Polish.

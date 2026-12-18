@@ -23,10 +23,12 @@ Polish: more of the small things a reader would notice.
   García Márquez.
 - Fix the details changes the picture on an EPUB's own cover page too, so a book that opens with one
   shows the new cover there, as it does in the library.
-- Keeping books offline shows its progress by how much of the books' bytes it has kept, not by how
-  many books, so one big book moves the bar as it comes.
 - Clean up saves a comic page that's grey or only black and white as a grey or a one-bit PNG, so
   the page, and the book, come out smaller than they did when every PNG was saved in colour.
+- Keeping books offline shows its progress by how much of the books' bytes it has kept, not by how
+  many books, so one big book moves the bar as it comes.
+- A Clean up job you pause or that stops carries on without reading again the text it had already
+  recognised on the pages before, which saves minutes on a long scan.
 
 ## 0.35.0 - 2026-12-18
 

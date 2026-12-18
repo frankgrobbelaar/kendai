@@ -15,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.ZipEntry
@@ -764,10 +765,14 @@ internal class FakePdfPages(
 
 /**
  * Reads "Kendai" on every page, a tenth of the way across, from a tenth of the way down to 15%,
- * saying it's halfway through each first; or, if it's [holding], waits there until it's stopped.
- * Keeps the size and resolution of each page it's given, and counts how often it's closed.
+ * saying it's halfway through each first; or, if it's [holding], waits there until it's stopped; or
+ * fails as it starts to read the page at index [stopAt]. Keeps the size and resolution of each page
+ * it's given, and counts how often it's closed.
  */
-internal class FakeRecogniser(private val holding: Boolean = false) : TextRecogniser {
+internal class FakeRecogniser(
+    private val holding: Boolean = false,
+    private val stopAt: Int = -1,
+) : TextRecogniser {
     /** A page read: its size and the resolution it was drawn at. */
     data class Read(val width: Int, val height: Int, val dpi: Float)
 
@@ -778,6 +783,7 @@ internal class FakeRecogniser(private val holding: Boolean = false) : TextRecogn
     override suspend fun read(page: Plane, dpi: Float, progress: (Float) -> Unit): List<TextLine> {
         check(closed == 0) { "Read once it was closed" }
         pages += Read(page.width, page.height, dpi)
+        if (pages.size - 1 == stopAt) throw IOException("Stopped")
         progress(HALF)
         if (holding) awaitCancellation()
         val box =

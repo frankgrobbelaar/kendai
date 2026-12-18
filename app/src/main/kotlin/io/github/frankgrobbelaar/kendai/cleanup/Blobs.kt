@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.cleanup
 
 import java.util.BitSet
 import kotlin.math.abs
+import kotlinx.serialization.Serializable
 
 /**
  * A dark blob on a page: pixels darker than a threshold that touch, side by side or corner to
@@ -88,6 +89,7 @@ internal class Labelling(
 }
 
 /** A box of pixels: from [left] and [top] up to, but not including, [right] and [bottom]. */
+@Serializable
 data class PixelBox(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val width: Int
         get() = right - left
