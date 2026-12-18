@@ -11,10 +11,20 @@ internal class ProgressClock(job: Job, private val clock: () -> Long) {
     private val startedAt = clock()
 
     /**
+     * How much of the job each book is: its bytes, for books kept offline, whose time goes by their
+     * size, so a big one doesn't sit at one percent; one share for every other book.
+     */
+    private val weights: List<Float> = weightsOf(job)
+
+    /** How far through the job each book starts, and, last, whole. */
+    private val starts: List<Float> =
+        weights.runningFold(0f) { before, weight -> before + weight }.dropLast(1) + 1f
+
+    /**
      * How much was done before this run began: the books done before it was paused, and as much of
      * the book it was keeping offline as it had.
      */
-    private val startedFrom = (books - job.left.size + carriedOn(job)) / books
+    private val startedFrom = startedFrom(job)
 
     private var shown = -1
     private var shownReading: Reading? = null
@@ -24,7 +34,7 @@ internal class ProgressClock(job: Job, private val clock: () -> Long) {
      * its pages, if it is, unless that's no news.
      */
     fun at(index: Int, fraction: Float, reading: Reading? = null): Progress? {
-        val whole = (index + fraction.coerceIn(0f, 1f)) / books
+        val whole = starts[index] + fraction.coerceIn(0f, 1f) * weights[index]
         val percent = (whole * PERCENT).toInt()
         if (percent == shown && reading == shownReading) return null
         shown = percent
@@ -34,7 +44,7 @@ internal class ProgressClock(job: Job, private val clock: () -> Long) {
 
     /** How far it is once the book at [index] is done with. */
     fun done(index: Int): Progress {
-        val whole = (index + 1f) / books
+        val whole = starts[index + 1]
         shown = (whole * PERCENT).toInt()
         return Progress((index + 1).coerceAtMost(books - 1), whole, secondsLeft(whole))
     }
@@ -47,11 +57,25 @@ internal class ProgressClock(job: Job, private val clock: () -> Long) {
         return ((1 - whole) / done * spent / MILLIS).toLong()
     }
 
+    private fun startedFrom(job: Job): Float {
+        val first = job.left.firstOrNull()?.let(job.books::indexOf) ?: return 1f
+        return starts[first] + carriedOn(job) * weights[first]
+    }
+
     /** How much of the first book left a job had downloaded before, as a share of it. */
     private fun carriedOn(job: Job): Float {
         val size = job.left.firstOrNull()?.size ?: 0
         return if (!job.keepsOffline || size <= 0) 0f
         else (job.downloaded.toFloat() / size).coerceIn(0f, 1f)
+    }
+
+    private fun weightsOf(job: Job): List<Float> {
+        val total = job.bytes
+        return if (job.keepsOffline && job.books.all { it.size > 0 }) {
+            job.books.map { it.size.toFloat() / total }
+        } else {
+            job.books.map { 1f / books }
+        }
     }
 
     private companion object {

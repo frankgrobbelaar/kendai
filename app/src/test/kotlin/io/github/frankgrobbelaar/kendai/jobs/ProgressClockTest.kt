@@ -46,4 +46,21 @@ class ProgressClockTest {
         // And so does its end.
         assertEquals(Progress(0, 0.509f, null), clock.at(0, 0.509f))
     }
+
+    @Test
+    fun `books kept offline count for their bytes, so a big one moves the progress`() {
+        val small = JobBook("server:nas/a", "A", "1", size = 10)
+        val big = JobBook("server:nas/b", "B", "2", size = 90)
+        val clock = ProgressClock(Job(1, null, listOf(small, big)), clock = { 0L })
+
+        assertEquals(0.05f, clock.at(0, 0.5f)?.fraction ?: -1f, EPSILON)
+        assertEquals(0.1f, clock.done(0).fraction, EPSILON)
+        assertEquals(1, clock.done(0).book)
+        assertEquals(0.55f, clock.at(1, 0.5f)?.fraction ?: -1f, EPSILON)
+        assertEquals(1f, clock.done(1).fraction, 0f)
+    }
+
+    private companion object {
+        const val EPSILON = 0.0001f
+    }
 }

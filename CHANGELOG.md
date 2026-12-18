@@ -23,6 +23,8 @@ Polish: more of the small things a reader would notice.
   García Márquez.
 - Fix the details changes the picture on an EPUB's own cover page too, so a book that opens with one
   shows the new cover there, as it does in the library.
+- Keeping books offline shows its progress by how much of the books' bytes it has kept, not by how
+  many books, so one big book moves the bar as it comes.
 
 ## 0.35.0 - 2026-12-18
 

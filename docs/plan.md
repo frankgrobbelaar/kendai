@@ -367,10 +367,10 @@ Tablets and e-ink come in slices, each released on its own:
   sooner, reading only what PDFium says it needs.
 - **Keeping books offline, the small things**, from the review of slice 4: Pause and Cancel wait for
   a file to open on a link that's gone bad; a job keeps one `Job.downloaded`, for the book on its
-  way; its progress goes by books, not bytes; the journal saves its enums by name, so renaming one
-  loses the jobs that use it; and the books kept offline from a server's old share wait in memory
-  for a look at its new one, so if Android ends kendai first, those the new share doesn't have stay
-  on the device, out of sight. Keeping that wait in the database would need a migration.
+  way; the journal saves its enums by name, so renaming one loses the jobs that use it; and the
+  books kept offline from a server's old share wait in memory for a look at its new one, so if
+  Android ends kendai first, those the new share doesn't have stay on the device, out of sight.
+  Keeping that wait in the database would need a migration.
 - **Converting and cleaning up a server's books.** Iteration 8 hides converting for books on a
   server, and Clean up is offered only for books on the device too: a server's book would need
   fetching first, and the save sheet can't save next to it or in its place. Jobs read from and write
