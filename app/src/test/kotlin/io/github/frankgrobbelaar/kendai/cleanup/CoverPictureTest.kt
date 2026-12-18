@@ -44,6 +44,20 @@ class CoverPictureTest {
     }
 
     @Test
+    fun `a big picture is decoded straight to 2,400 pixels long, never at its own size`() {
+        val decoded = decodedLongest(picture(4000, 3000, Bitmap.CompressFormat.PNG).readBytes())
+
+        assertEquals(2400 to 1800, decoded.width to decoded.height)
+    }
+
+    @Test
+    fun `a picture there isn't the memory to draw again goes in as it is`() {
+        val bytes = picture(3000, 1500, Bitmap.CompressFormat.PNG).readBytes()
+
+        assertArrayEquals(bytes, fittedCover(bytes) { throw OutOfMemoryError() })
+    }
+
+    @Test
     fun `a picture no more than 2,400 pixels long goes in as it is`() {
         val file = picture(2400, 1000, Bitmap.CompressFormat.PNG)
 
