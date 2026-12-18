@@ -726,8 +726,9 @@ Tablets and e-ink come in slices, each released on its own:
   isn't shown or counted there until a file of it turns up again. The design's Missing rows and
   sheet, with Find it and Remove from library, come with Manage books, iteration 10, when a book
   can be removed from the library.
-- **A pull that finds a folder or book sorting before the first one on the screen** adds it above,
-  out of sight, since the list keeps its first item where it was. Scrolling up shows it. Polish.
+- **A pull that finds an author, series or kind sorting before the first row on the screen** adds
+  it above, out of sight, since the list keeps its first row where it was. Scrolling up shows it.
+  The lists of folders and books move up to show theirs (`keepAtTop`). Polish.
 - **A book chosen during a look** is let go if the look then finds another file of it whose path
   sorts first: Home lists a book by its first file by path, and a choice is kept by the file the
   book was listed by. Polish.

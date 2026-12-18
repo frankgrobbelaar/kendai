@@ -177,6 +177,35 @@ class SortScreenTest {
     }
 
     @Test
+    fun `a list at its top shows a folder or book a look finds that sorts first`() {
+        val folder = "/storage/emulated/0/Books"
+        fun inFolder(folders: List<FolderItem>, books: List<BookItem>) =
+            LibraryUiState(
+                view = LibraryView.Folders,
+                recent = emptyList(),
+                shelf =
+                    Shelf(
+                        folder = folder,
+                        crumbs = listOf(Crumb("Books", folder)),
+                        folders = folders,
+                        books = books,
+                        count = BookCount(books.size),
+                        sortedBy = SortBy.Title,
+                    ),
+            )
+        val byTitle = (1..40).map { book("Book %02d".format(it)) }
+        val shown = showing(inFolder(emptyList(), byTitle))
+        assertFirst("Book 01")
+
+        // The grid keeps the book first in sight where it was, but a list at its top moves up.
+        val more = listOf(book("Book 00")) + byTitle
+        shown.value = inFolder(emptyList(), more)
+        assertFirst("Book 00")
+        shown.value = inFolder(listOf(FolderItem("$folder/Comics", "Comics", BookCount(3))), more)
+        assertFirst("Comics")
+    }
+
+    @Test
     fun `covers lay a list's books out three to a line on a phone`() {
         show(groupPage(Layout.Covers))
 

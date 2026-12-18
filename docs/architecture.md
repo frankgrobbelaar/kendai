@@ -1254,8 +1254,11 @@ second `FetchedBooks`), until the user frees its room.
   a book do. A list sorted again shows from its top, as the grid would otherwise keep that book in
   view wherever the new order puts it: each list's books come with the order they were arranged in
   (`sortedBy`), a moment after the choice, and `BookGrid` asks for its top as they come, before
-  the measure that brings them in (`requestScrollToItem`). The search has no Show finished books, as its status filter does that, nor has Continue
-  reading's page, which never lists a finished book.
+  the measure that brings them in (`requestScrollToItem`). A folder or book that comes in before
+  the first in view, as a look finds one that sorts first, goes in above it, out of sight, so a
+  list at its top moves up to show it, as soon as it's laid out, and one scrolled down stays put
+  (`keepAtTop`). The search has no Show finished books, as its status filter does that, nor has
+  Continue reading's page, which never lists a finished book.
 - **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
   the library knows its folders and files (a device path, or `server:<id>/path`), hides every file
   in it at any depth, matched on the path and a slash, so `Comics 2` isn't in `Comics`. The

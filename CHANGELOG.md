@@ -13,6 +13,8 @@ Polish: more smaller fixes from the plan.
   you read on; and a guide offers it too, opened at its end or marked finished.
 - The library's sheets stay open when Android closes kendai behind its back: the actions sheet,
   the sheets for the books chosen and Sort and view come back with the books chosen and the list.
+- A folder or book a look finds that sorts first shows at the top of a list that's at its top,
+  rather than going in above it, out of sight, until you scroll up.
 
 ## 0.32.0 - 2026-12-18
 

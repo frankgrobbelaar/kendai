@@ -15,9 +15,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -32,7 +34,8 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 /**
  * A list of books, as on the design's Sort and view board: as many columns of covers as fit, three
  * on a phone, with what isn't a cover across them, [top] room above it all. Sorted again, as
- * [sortedBy] says once its books are in their new order, it shows them from the top.
+ * [sortedBy] says once its books are in their new order, it shows them from the top; and at its
+ * top, it stays there as a folder or book comes in above the first.
  */
 @Composable
 internal fun BookGrid(
@@ -53,6 +56,9 @@ internal fun BookGrid(
             shownSortedBy.value = sortedBy
         }
     }
+    // So a folder or book that comes in before the first in view, as a look finds one, goes in
+    // above it, out of sight: a list at its top moves up to show it.
+    LaunchedEffect(state) { state.keepAtTop() }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 96.dp),
         modifier = modifier.fillMaxSize(),
@@ -61,6 +67,28 @@ internal fun BookGrid(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         content = content,
     )
+}
+
+/**
+ * Keeps the grid at its top while it's there. Laid out with the item that was first still first in
+ * view, at the top of the screen, but no longer the first item, something's come in above it, and
+ * the grid moves up to show it. Laid out anywhere else, it's been scrolled from its top.
+ */
+private suspend fun LazyGridState.keepAtTop() {
+    // The item first at the grid's top, by its key, while it's there.
+    var first: Any? = null
+    snapshotFlow {
+        val index = firstVisibleItemIndex
+        val key = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key
+        Triple(index, firstVisibleItemScrollOffset, key)
+    }
+        .collect { (index, offset, key) ->
+            when {
+                offset == 0 && index == 0 -> first = key
+                offset == 0 && key != null && key == first -> requestScrollToItem(0)
+                else -> first = null
+            }
+        }
 }
 
 /**
