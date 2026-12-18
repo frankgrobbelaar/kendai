@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +64,11 @@ internal fun ServerBookRoute(
     when (val shown = state) {
         is ServerBookUiState.Ready ->
             BookRoute(book = shown.book, onBack = onBack, modifier = modifier)
+        // Called off from its notification, it goes back, as its own Cancel does.
+        is ServerBookUiState.CalledOff -> {
+            val back by rememberUpdatedState(onBack)
+            LaunchedEffect(Unit) { back() }
+        }
         else ->
             ServerBookScreen(
                 state = shown,
@@ -105,6 +111,7 @@ internal fun ServerBookScreen(
                     KendaiTopBar(title = state.title, onBack = onBack)
                     NotFetched(state, onRetry, onEditServer, modifier = Modifier.weight(1f))
                 }
+                is ServerBookUiState.CalledOff,
                 is ServerBookUiState.Ready -> Unit
             }
         }

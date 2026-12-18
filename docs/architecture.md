@@ -91,15 +91,18 @@ second `FetchedBooks`), until the user frees its room.
   screen reader, how far it's got in bytes and as a share, and Cancel, which leaves as Back does and
   stops the fetch. The fetch is the reader's, as the book's only wanted while it waits for it, and
   it doesn't wait behind jobs; but while it runs, `JobService` keeps kendai going, with the book's
-  progress in a notification that goes back to it, so switching away doesn't stall it. It's in the
-  reading look, or a comic's dark one, as the reader that takes over
-  is, so the page doesn't flash. A copy whose fingerprint isn't the one the library knows is a file
-  changed since the library looked: it opens as the new book it is, as a changed file on the device
-  would, and the library looks through the server soon. A fetch that fails on a server removed
-  meanwhile says the server's gone. The copy is read as a book on the device is,
-  under the same name, by its fingerprint, so a book's place, bookmarks, highlights, read-aloud and
-  search are the same wherever its copy is, and a book converted to read is converted from the copy.
-  It stays open until the reader is left, so it isn't dropped to make room.
+  progress in a notification that goes back to it, so switching away doesn't stall it. The
+  notification's Cancel calls the fetch off (`FetchedBooks.cancel`), and the screen waiting for it
+  does as its own Cancel would: the reader goes back, and Share and Open with stop
+  (`FetchedBooks.CalledOff`). Decided with the owner on 2026-12-18. It's in the reading look, or a
+  comic's dark one, as the reader that takes over is, so the page doesn't flash. A copy whose
+  fingerprint isn't the one the library knows is a file changed since the library looked: it opens
+  as the new book it is, as a changed file on the device would, and the library looks through the
+  server soon. A fetch that fails on a server removed meanwhile says the server's gone. The copy is
+  read as a book on the device is, under the same name, by its fingerprint, so a book's place,
+  bookmarks, highlights, read-aloud and search are the same wherever its copy is, and a book
+  converted to read is converted from the copy. It stays open until the reader is left, so it isn't
+  dropped to make room.
 - **When it can't come:** a server out of reach, or a connection that kept dropping, says so in the
   words of the design's board 10.3, with Try again and Edit server, which opens the server's form in
   Settings; a server that turns kendai away says why in Settings' words, with Edit server; a file

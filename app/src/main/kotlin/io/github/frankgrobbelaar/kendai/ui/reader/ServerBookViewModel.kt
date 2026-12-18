@@ -52,6 +52,15 @@ sealed interface ServerBookUiState {
         override val eink: Boolean = false,
     ) : ServerBookUiState
 
+    /**
+     * The book's fetch was called off from its notification: the reader goes back, as its own
+     * Cancel does.
+     */
+    data class CalledOff(
+        override val look: ReadingLook = ReadingLook(),
+        override val eink: Boolean = false,
+    ) : ServerBookUiState
+
     /** The book's copy on the phone, to read as a book on the device is. */
     data class Ready(
         val book: ReadBook,
@@ -143,13 +152,19 @@ class ServerBookViewModel(
         val fetchedCopy =
             try {
                 fetched.fetch(book.path, ::fetching)
+            } catch (_: FetchedBooks.CalledOff) {
+                null
             } catch (e: FileSystemException) {
                 return failFetching(failureOf(e))
             } catch (e: IOException) {
                 return failFetching(failureOf(e))
             }
-        if (fetchedCopy.fingerprint != book.fingerprint) onChanged(serverId)
-        ready(fetchedCopy)
+        if (fetchedCopy == null) {
+            mutableState.update { ServerBookUiState.CalledOff(it.look, it.eink) }
+        } else {
+            if (fetchedCopy.fingerprint != book.fingerprint) onChanged(serverId)
+            ready(fetchedCopy)
+        }
     }
 
     /** Hands [copy] to the reader, unless the reader's been left meanwhile. */
@@ -217,6 +232,7 @@ private const val TENTHS = 10
 private fun ServerBookUiState.inLook(look: ReadingLook, eink: Boolean): ServerBookUiState =
     when (this) {
         is ServerBookUiState.Fetching -> copy(look = look, eink = eink)
+        is ServerBookUiState.CalledOff -> copy(look = look, eink = eink)
         is ServerBookUiState.Ready -> copy(look = look, eink = eink)
         is ServerBookUiState.Failed -> copy(look = look, eink = eink)
     }

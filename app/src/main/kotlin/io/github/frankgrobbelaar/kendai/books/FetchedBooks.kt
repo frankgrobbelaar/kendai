@@ -17,6 +17,7 @@ import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,7 +45,7 @@ import kotlinx.coroutines.withContext
  * at the next start ([clearLeftovers]). The copies stay within [cap], the least recently opened
  * going first to make room for a new one, never one that's open or was handed to another app in the
  * last day ([handedOver]). [onBusy] is told as a book starts on its way to be opened, so kendai is
- * kept going until it's come ([opening]).
+ * kept going until it's come ([opening]), and its notification's Cancel calls it off ([cancel]).
  */
 class FetchedBooks(
     private val folder: File,
@@ -86,6 +88,9 @@ class FetchedBooks(
     private val keptNow = MutableStateFlow(emptySet<String>())
 
     private val openingNow = MutableStateFlow(emptyList<Opening>())
+
+    /** The books on their way to be opened called off from their notification, by their ids. */
+    private val calledOff = ConcurrentHashMap.newKeySet<Int>()
 
     /** The books on their way to be opened ([fetch]), and how far each has got. */
     val opening: StateFlow<List<Opening>> = openingNow.asStateFlow()
@@ -136,7 +141,8 @@ class FetchedBooks(
      * lost on the way is made again, and the fetch carries on from where it got to, for as long as
      * each new connection gets somewhere. It stops with a CancellationException once whatever asked
      * stops waiting, leaving nothing behind; a copy that's whole is kept and opened even then, so
-     * it can be closed again.
+     * it can be closed again. Called off from its notification ([cancel]), it stops the same way,
+     * with [CalledOff], while whatever asked still waits.
      *
      * It fails with the server's own [io.github.frankgrobbelaar.kendai.files.FileSystemException]
      * if the file can't be opened, [ConnectionLost] if the connection kept dropping, [NoRoom] if
@@ -157,16 +163,40 @@ class FetchedBooks(
                 }
                 progress(done, size)
             }
-            return copy(location, partial, from = 0, told, synced = {})
+            return copy(location, partial, from = 0, told, synced = {}) { number in calledOff }
+        } catch (e: CancellationException) {
+            if (number in calledOff && currentCoroutineContext().isActive)
+                throw CalledOff(location, e)
+            throw e
         } finally {
+            calledOff -= number
             openingNow.update { all -> all.filterNot { it.id == number } }
         }
+    }
+
+    /**
+     * Calls off the book on its way to be opened with [id], as its notification's Cancel does: its
+     * fetch stops, leaving nothing behind, as if whatever asked had stopped waiting.
+     */
+    fun cancel(id: Int) {
+        if (openingNow.value.any { it.id == id }) calledOff += id
     }
 
     /**
      * A book on its way to be opened, by its file's [name], with [done] of its [size] bytes come.
      */
     data class Opening(val id: Int, val name: String, val done: Long = 0, val size: Long = 0)
+
+    /**
+     * The fetch of the book at [location] was called off from its notification ([cancel]), as it
+     * stopped for the [cause] given: what waits for it does as its own Cancel would.
+     */
+    class CalledOff(location: String, cause: Throwable) :
+        CancellationException("Fetching $location was called off") {
+        init {
+            initCause(cause)
+        }
+    }
 
     /**
      * Downloads the book at [location] to keep, as [fetch] does, into [partial], whoever's file
@@ -226,6 +256,7 @@ class FetchedBooks(
      * end as the book with [fingerprint]. Without one, it's a fetch, whose partial goes whatever
      * happens. It's read from [cachedCopy], the book's copy in the cache, if there's one. It's all
      * done before whatever asked hears of it, so a copy kept is always handed over, to be closed.
+     * It stops too once it's [calledOff].
      */
     private suspend fun copy(
         location: String,
@@ -235,9 +266,10 @@ class FetchedBooks(
         synced: (Long) -> Unit,
         fingerprint: String? = null,
         cachedCopy: File? = null,
+        calledOff: () -> Boolean = { false },
     ): FetchedCopy {
         val asking = currentCoroutineContext().job
-        val wanted = { asking.isActive }
+        val wanted = { asking.isActive && !calledOff() }
         return withContext(NonCancellable) {
             withContext(io) {
                 try {

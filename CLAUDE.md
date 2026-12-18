@@ -125,6 +125,10 @@ Decided with the owner on 2026-11-24:
   Keystore key.
 - Coil 3 for covers. Read-aloud with Android's `TextToSpeech` in a media playback foreground
   service. Downloads, file changes and Clean up run as jobs in a data sync foreground service.
+  Fetching a server's book stays with the screen that waits for it (the reader, Share, Open with):
+  it runs in the job service, with Cancel in its notification, but not in Jobs, as it's wanted now
+  and in Jobs it would wait behind a long Clean up; Keep offline is the job for books wanted later
+  (decided with the owner on 2026-12-18).
 - For Clean up: kendai's own Kotlin cleans pages, from textbook methods; Tesseract, with the
   Leptonica its Android builds bundle, recognises text; and PDFBox's Apache-licensed Android port
   writes PDFs. OpenCV was the first plan for cleaning pages, but its Android library would add

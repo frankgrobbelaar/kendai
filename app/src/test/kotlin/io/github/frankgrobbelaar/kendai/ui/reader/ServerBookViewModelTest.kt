@@ -226,6 +226,24 @@ class ServerBookViewModelTest {
     }
 
     @Test
+    fun `a book called off from its notification goes back, as Cancel does`() = bookTest {
+        val fingerprint = fingerprintOf(put("/Comics/Little Nemo.cbz", 4 * MB))
+        val gate = CountDownLatch(1)
+        connect = { Held(nas, gate, from = MB.toLong()) }
+        val opening = opening(ReadBook(fingerprint, "server:nas/Comics/Little Nemo.cbz"))
+        opening.state.first { it is ServerBookUiState.Fetching && it.done >= MB }
+
+        fetched.cancel(fetched.opening.value.single().id)
+        gate.countDown()
+
+        assertTrue(
+            opening.state.first { it !is ServerBookUiState.Fetching } is ServerBookUiState.CalledOff
+        )
+        assertTrue(nas.read < 4 * MB)
+        assertEquals(emptyList<String>(), leftovers())
+    }
+
+    @Test
     fun `a server that turns kendai away says why, with the server to edit`() = bookTest {
         val fingerprint = fingerprintOf(put("/Books/Kokoro.epub"))
         val refusals =

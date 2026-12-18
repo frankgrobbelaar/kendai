@@ -37,7 +37,8 @@ class JobService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val container by lazy { (application as KendaiApplication).container }
     private val jobs: Jobs by lazy { container.jobs }
-    private val opening by lazy { container.fetched.opening }
+    private val fetched by lazy { container.fetched }
+    private val opening by lazy { fetched.opening }
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private var watcher: kotlinx.coroutines.Job? = null
 
@@ -57,6 +58,7 @@ class JobService : Service() {
         when (intent?.action) {
             ACTION_PAUSE -> jobs.pause(id)
             ACTION_CANCEL -> jobs.cancel(id)
+            ACTION_CALL_OFF -> fetched.cancel(id.toInt())
         }
         channel(this)
         startForeground(
@@ -161,7 +163,7 @@ class JobService : Service() {
 
     /**
      * A book on its way to be opened, and how far it's got; tapping it goes back to kendai, where
-     * the reader waits for it with Cancel.
+     * the screen waiting for it has Cancel too.
      */
     private fun openingNotification(book: FetchedBooks.Opening): Notification {
         val fraction = if (book.size > 0) book.done.toFloat() / book.size else 0f
@@ -189,6 +191,7 @@ class JobService : Service() {
                 )
             )
             .setProgress(PROGRESS_MAX, (fraction * PROGRESS_MAX).toInt(), book.size == 0L)
+            .addAction(0, getString(R.string.cancel), action(ACTION_CALL_OFF, book.id.toLong()))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
@@ -211,15 +214,16 @@ class JobService : Service() {
                 )
             )
 
-    private fun action(name: String, jobId: Long): PendingIntent =
+    /** Does [name] to the job, or the book on its way to be opened, with [id]. */
+    private fun action(name: String, id: Long): PendingIntent =
         PendingIntent.getService(
             this,
             0,
             Intent(this, JobService::class.java)
                 .setAction(name)
-                .putExtra(EXTRA_JOB, jobId)
-                // Its own for each job, so a tap acts on the job it was shown for.
-                .setIdentifier("$name/$jobId"),
+                .putExtra(EXTRA_JOB, id)
+                // Its own for each, so a tap acts on the one it was shown for.
+                .setIdentifier("$name/$id"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -233,6 +237,7 @@ class JobService : Service() {
         private const val NOTIFY_EVERY_MILLIS = 1_000L
         private const val ACTION_PAUSE = "pause"
         private const val ACTION_CANCEL = "cancel"
+        private const val ACTION_CALL_OFF = "call-off"
         private const val EXTRA_JOB = "job"
         private const val EXTRA_SINCE = "since"
         private const val NO_JOB = -1L

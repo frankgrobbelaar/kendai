@@ -274,6 +274,24 @@ class OtherAppsTest {
     }
 
     @Test
+    fun `called off from its notification part-way through a fetch, nothing's handed over`() =
+        runTest {
+            val otherApps = otherApps()
+            onNas("/Books/Kokoro.epub", size = 3 * MB)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                otherApps.state.first { it is Handing.Fetching && it.done > 0 }
+                fetched.cancel(fetched.opening.value.single().id)
+            }
+
+            otherApps.share(listOf(listOf(book("server:nas/Books/Kokoro.epub"))))
+            advanceUntilIdle()
+
+            assertEquals(Handing.Idle, otherApps.state.value)
+            assertTrue(nasFiles.read in 1 until 3L * MB)
+            assertEquals(emptyList<String>(), temporary.root.resolve("fetched").list()?.toList())
+        }
+
+    @Test
     fun `cancelled, nothing is fetched or handed over`() = runTest {
         val otherApps = otherApps()
         onNas("/Books/Kokoro.epub")

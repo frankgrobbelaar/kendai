@@ -254,12 +254,24 @@ class OtherAppsViewModel(
                 val copy = fetched.fetch(book.path, ::fetching)
                 held += copy
                 return copy.file
+            } catch (_: FetchedBooks.CalledOff) {
+                null
             } catch (e: FileSystemException) {
                 failureOf(e)
             } catch (e: IOException) {
                 failureOf(e)
             }
-        return fail(why, book, server)
+        return if (why == null) calledOff() else fail(why, book, server)
+    }
+
+    /**
+     * Stops, as [cancel] does, the fetch having been called off from its notification: null, for no
+     * file.
+     */
+    private fun calledOff(): File? {
+        asked = null
+        mutableState.value = Handing.Idle
+        return null
     }
 
     /** Says why [book]'s file couldn't be fetched from [server]: null, for no file. */

@@ -189,6 +189,25 @@ class FetchedBooksTest {
     }
 
     @Test
+    fun `a fetch called off from its notification stops, saying so, and leaves nothing behind`() =
+        runTest {
+            put("/Books/Little Nemo.cbz", 4 * MB)
+            val books = fetched()
+
+            assertThrows(FetchedBooks.CalledOff::class.java) {
+                runBlocking {
+                    books.fetch("server:nas/Books/Little Nemo.cbz") { done, _ ->
+                        if (done >= MB) books.cancel(books.opening.value.single().id)
+                    }
+                }
+            }
+
+            assertTrue(nas.read < 4 * MB)
+            assertEquals(emptyList<FetchedBooks.Opening>(), books.opening.value)
+            assertEquals(emptyList<String>(), folder.list().orEmpty().toList())
+        }
+
+    @Test
     fun `a fetch called off as its file opens drops nothing to make room, and sets none aside`() =
         runTest {
             put("/Books/A.pdf", MB)
