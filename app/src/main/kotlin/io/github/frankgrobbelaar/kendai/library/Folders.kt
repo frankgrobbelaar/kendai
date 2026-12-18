@@ -67,7 +67,7 @@ abstract class FoldersDao : DetailsDao() {
     }
 
     /** The library's folders and those left out of them, as they are. */
-    private suspend fun treeNow() = FolderTree(folderList().toSet(), leftOutList().toSet())
+    suspend fun treeNow() = FolderTree(folderList().toSet(), leftOutList().toSet())
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun addFolders(folders: List<FolderEntity>)

@@ -20,7 +20,13 @@ data class FolderChanges(
  */
 data class FolderTree(val folders: Set<String>, val leftOut: Set<String> = emptySet()) {
     /** Whether the library looks through the folder at [path]. */
-    fun includes(path: String): Boolean = nearest(path)?.let { it in folders } == true
+    fun includes(path: String): Boolean = holderOf(path) != null
+
+    /**
+     * The library's folder it looks through the folder or file at [path] with, if it does: the
+     * nearest of [path] and the folders it's in that decides, when that's one of the library's.
+     */
+    fun holderOf(path: String): String? = nearest(path)?.takeIf { it in folders }
 
     /**
      * Whether the folder at [path] is left out with a folder it's in: the nearest of those that

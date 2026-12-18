@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.library
 
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
@@ -126,6 +127,35 @@ class LeftOutFoldersTest {
             assertEquals(0.5, database.places().place(nemo.book.fingerprint)?.progression)
             assertEquals(emptyList<String>(), library.leftOut.first())
         }
+
+    @Test
+    fun `a book moved into a folder left out leaves at once, as one moved out of the library`() =
+        runTest {
+            book("/Books/Moby-Dick.epub", "Moby-Dick")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            library.arrange(
+                FolderChanges(
+                    leftOut = setOf("server:nas/Books/Comics"),
+                    added = setOf("server:nas/Books/Comics/Older"),
+                )
+            )
+            library.lookSoon(setOf("nas")).await()
+            val moby = library.shelved.first().single().book.fingerprint
+            val comics = "server:nas/Books/Comics/Moby-Dick.epub"
+            val older = "server:nas/Books/Comics/Older/Moby-Dick.epub"
+
+            library.filesChanged(moby, from = "server:nas/Books/Moby-Dick.epub", to = file(comics))
+
+            assertEquals(emptyList<String>(), library.copiesOf(moby).first())
+            // One moved on into a folder chosen inside it is found through that one.
+            library.filesChanged(moby, from = comics, to = file(older))
+            assertEquals("server:nas/Books/Comics/Older", library.fileAt(older)?.folder)
+        }
+
+    /** The file at [path] as a change to it finds it. */
+    private fun file(path: String) =
+        Entry(path.substringAfterLast('/'), path, isFolder = false, size = 1, modified = 1)
 
     @Test
     fun `a folder chosen inside one left out is looked through as one of the library's`() =

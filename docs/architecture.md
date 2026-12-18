@@ -1706,10 +1706,12 @@ moving and copying books' files run as jobs.
   what's left. A file change can be cancelled but not paused; one Android pauses, with every job at
   the end of a day's data sync, starts its book again. As each file changes, `FileShelf` tells the
   library at once, so it shows the new path without waiting for its next look
-  (`Library.filesChanged`: a file in none of the library's folders isn't one of its copies), and
-  once the job's done the library looks through the device and the servers it changed, so a look
+  (`Library.filesChanged`: a file where the library doesn't look, in none of its folders or in one
+  left out of them, isn't one of its copies), and once the job's done the library looks through the
+  device and the servers it changed, so a look
   that read them before they changed can't leave them as they were. A book kept offline whose last
-  file on a server goes, deleted or moved to the device, frees its room. Its places, bookmarks,
+  file on a server goes, deleted, moved to the device or moved where the library doesn't look, frees
+  its room. Its places, bookmarks,
   highlights, groups, status, star and edits stay with its fingerprint, as when a file goes any
   other way, so the book comes back with them wherever its file turns up again.
 - **The journal**, `jobs.json` beside the jobs' folders, is written after each change, synced to

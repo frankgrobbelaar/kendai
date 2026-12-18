@@ -18,7 +18,8 @@ Folders: choose and leave out a server's folders at any depth.
 - Settings › Library folders lists the folders left out under the one they're in, each with Put
   back.
 - Move or copy says the library doesn't look in a folder left out, as it says of one outside the
-  library's folders.
+  library's folders, and a book moved there leaves the library at once, as one moved out of its
+  folders does.
 
 Polish: the first of the small things a reader would notice.
 
