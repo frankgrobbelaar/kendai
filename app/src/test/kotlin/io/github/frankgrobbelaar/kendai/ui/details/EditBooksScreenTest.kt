@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import io.github.frankgrobbelaar.kendai.files.serverLocation
 import io.github.frankgrobbelaar.kendai.library.About
@@ -31,15 +32,22 @@ import org.robolectric.annotation.Config
 class EditBooksScreenTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun book(fingerprint: String, title: String, path: String? = null) =
+    private fun book(
+        fingerprint: String,
+        title: String,
+        path: String? = null,
+        series: String = "",
+        number: String = "",
+    ) =
         EditedBook(
             ShelvedBook(
                 BookEntity(
                     fingerprint = fingerprint,
                     title = title,
                     author = "Arthur Conan Doyle",
-                    series = "",
-                    seriesIndex = null,
+                    series = series,
+                    seriesIndex = number.toDoubleOrNull(),
+                    seriesNumber = number,
                     format = BookFormat.Epub,
                     kind = BookFormat.Epub.kind,
                     size = 412_000,
@@ -99,6 +107,17 @@ class EditBooksScreenTest {
                 coverOf = { null },
             )
         compose.setContent { KendaiTheme { EditBooksScreen(state, actions, onClose = {}) } }
+    }
+
+    @Test
+    fun `emptying the series empties the number shown with it`() {
+        show(book("study", "A Study in Scarlet", series = "Holmes", number = "3"))
+
+        compose.onNodeWithText("3").assertExists()
+
+        compose.onNodeWithText("Holmes").performTextClearance()
+
+        compose.onNodeWithText("3").assertDoesNotExist()
     }
 
     @Test

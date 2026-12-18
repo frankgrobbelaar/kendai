@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -356,7 +358,8 @@ internal fun FormNote(text: String, modifier: Modifier = Modifier) =
 
 /**
  * One of the form's fields, showing [value] and telling [onValueChange] what's typed. It keeps
- * what's typed itself, from [value] when it's first shown.
+ * what's typed itself, from [value] when it's first shown, and takes a [value] changed from
+ * outside, as a number emptied with its series, but not a late echo of what was typed before.
  */
 @Composable
 internal fun DetailsField(
@@ -373,8 +376,25 @@ internal fun DetailsField(
     val typed = rememberTextFieldState(value)
     val current by rememberUpdatedState(value)
     val change by rememberUpdatedState(onValueChange)
+    // What's been told, oldest first, whose echoes in [value] may still come.
+    val told = remember { mutableListOf<String>() }
     LaunchedEffect(typed) {
-        snapshotFlow { typed.text.toString() }.collect { if (it != current) change(it) }
+        snapshotFlow { typed.text.toString() }
+            .collect {
+                if (it != current) {
+                    told += it
+                    change(it)
+                }
+            }
+    }
+    LaunchedEffect(value) {
+        val echoed = told.indexOf(value)
+        if (echoed >= 0) {
+            repeat(echoed + 1) { told.removeAt(0) }
+        } else if (value != typed.text.toString()) {
+            told.clear()
+            typed.setTextAndPlaceCursorAtEnd(value)
+        }
     }
     KendaiField(
         label = label,
