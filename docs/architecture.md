@@ -1306,7 +1306,9 @@ second `FetchedBooks`), until the user frees its room.
   up, which Settings can show. Those the library holds already are ticked and can't be unticked
   there, as Settings takes them out, and TalkBack says why. Any other folder, at any depth, can be
   ticked or unticked (`ChooseFoldersUiState.ticking`, `unticking`). Ticking one chooses it with
-  everything in it, putting back what's left out inside it. Unticking one inside a folder chosen, or
+  everything in it but what's left out inside it, and ticking one left out puts it back with what's
+  left out inside it; ticking one unticked just now undoes that, leaving what's inside it as it was.
+  Unticking one inside a folder chosen, or
   one the library holds, leaves it out, with everything in it: the library doesn't look in it, so
   its books don't join, nor are they fetched or read. A folder inside one left out can be ticked to
   choose it on its own, and becomes one of the library's folders. TalkBack says why a tick is as it

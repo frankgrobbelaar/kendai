@@ -178,17 +178,22 @@ data class ChooseFoldersUiState(
         (tree.folders + tree.leftOut).any { it.startsWith("$location/") }
 
     /**
-     * Ticks the folder at [location], unticked: it's chosen with everything in it, put back if it
-     * was left out, or added to the library if it's in no folder the library looks through.
+     * Ticks the folder at [location], unticked. One unticked just now is as it was before, with
+     * what's inside it. One left out of the library's folders is put back, with what's left out
+     * inside it. Any other is chosen, with everything in it but what's left out inside it.
      */
     fun ticking(location: String): ChooseFoldersUiState {
-        val within = { path: String -> path == location || path.startsWith("$location/") }
-        val changed =
-            copy(
-                chosen = chosen.filterNotTo(mutableSetOf()) { it.startsWith("$location/") },
-                leavingOut = leavingOut.filterNotTo(mutableSetOf(), within),
-                puttingBack = puttingBack + leftOut.filter(within),
-            )
+        if (location in leavingOut) return copy(leavingOut = leavingOut - location)
+        val inside = { path: String -> path.startsWith("$location/") }
+        val putBack =
+            if (location !in leftOut) this
+            else
+                copy(
+                    leavingOut = leavingOut.filterNotTo(mutableSetOf(), inside),
+                    puttingBack = puttingBack + location + leftOut.filter(inside),
+                )
+        // The folders chosen inside it give way to it.
+        val changed = putBack.copy(chosen = chosen.filterNotTo(mutableSetOf(), inside))
         return if (changed.ticked(location)) changed
         else changed.copy(chosen = changed.chosen + location)
     }

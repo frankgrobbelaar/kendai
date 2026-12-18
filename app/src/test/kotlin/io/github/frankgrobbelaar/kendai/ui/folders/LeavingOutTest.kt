@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
@@ -150,7 +151,7 @@ class LeavingOutTest {
     }
 
     @Test
-    fun `ticking a folder again puts back what's left out in it, and its count says so`() {
+    fun `ticking a folder just unticked undoes it, leaving what's left out in it so`() {
         runBlocking {
             library.addFolders(listOf("server:nas/Media"))
             library.arrange(FolderChanges(leftOut = setOf("server:nas/Media/Books/Older")))
@@ -164,10 +165,8 @@ class LeavingOutTest {
         compose.onNodeWithContentDescription("Choose Books").assert(said("Left out"))
         compose.onNodeWithContentDescription("Choose Books").performClick()
 
-        compose.waitForText("3 books")
-        compose.onNodeWithText("Save changes").performClick()
-        waitToFinish()
-        assertEquals(emptyList<String>(), runBlocking { library.leftOut.first() })
+        compose.onNodeWithContentDescription("Choose Books").assertIsOn()
+        compose.onNodeWithText("Add 0 folders").assertIsNotEnabled()
     }
 
     @Test
