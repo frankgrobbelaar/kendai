@@ -399,6 +399,12 @@ sealed interface LookFailed {
 private data class Wrong(val failed: FailedLook?, val outOfReach: Set<String>)
 
 /** What went wrong in [looks], or null if nothing did. */
+/** The library's folders [roots] that aren't [hidden], nor in a hidden folder. */
+private fun shownOf(roots: List<String>, hidden: List<String>): List<String> =
+    roots.filterNot { root ->
+        hidden.any { root == it || root.startsWith("$it/") }
+    }
+
 private fun wrongOf(looks: Looks): Wrong? =
     if (looks.failed == null && looks.outOfReach.isEmpty()) null
     else Wrong(looks.failed, looks.outOfReach.keys)
@@ -605,15 +611,13 @@ class LibraryViewModel(
     private val roots = library.folders.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // The library's folders the folder view shows: not those hidden, nor those in a hidden folder.
-    private val shownRoots =
-        combine(roots, states.hiddenFolderPaths) { roots, hidden ->
-            roots.filterNot { root -> hidden.any { root == it || root.startsWith("$it/") } }
-        }
+    private val shownRoots = combine(roots, states.hiddenFolderPaths, ::shownOf)
 
-    // Whether the library holds any folders, and whether every one it holds is hidden.
+    // Whether the library holds any folders, and whether every one it holds is hidden: from the
+    // folders themselves, as the ones shown can lag a moment behind them.
     private val held =
-        combine(roots, shownRoots) { roots, shown ->
-            roots.isNotEmpty() to (roots.isNotEmpty() && shown.isEmpty())
+        combine(roots, states.hiddenFolderPaths) { roots, hidden ->
+            roots.isNotEmpty() to (roots.isNotEmpty() && shownOf(roots, hidden).isEmpty())
         }
 
     // The place whose tab the folder view shows: the one chosen while it's still a place, or else

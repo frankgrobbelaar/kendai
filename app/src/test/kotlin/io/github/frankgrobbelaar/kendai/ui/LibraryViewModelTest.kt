@@ -44,11 +44,13 @@ import io.github.frankgrobbelaar.kendai.ui.library.SearchFilters
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.After
@@ -655,6 +657,24 @@ class LibraryViewModelTest {
         assertFalse(hidden.showsBooks)
         states.unhideFolder("$root/Books")
         screen.state.first { !it.foldersHidden && it.showsBooks }
+    }
+
+    // Every state is seen as it comes, rather than only the latest.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a library's first folder never shows as hidden on its way in`() = runTest {
+        val screen = libraryScreen()
+        library.removeFolder("$root/Books")
+        screen.state.first { !it.hasFolders }
+        val hidden = mutableListOf<Boolean>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            screen.state.collect { hidden += it.foldersHidden }
+        }
+
+        library.addFolders(listOf("$root/Books"))
+        screen.state.first { it.hasFolders }
+
+        assertFalse(true in hidden)
     }
 
     @Test
