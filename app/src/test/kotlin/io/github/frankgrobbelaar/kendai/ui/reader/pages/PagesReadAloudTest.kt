@@ -1,7 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
-import android.net.Uri
 import android.speech.tts.TextToSpeech
+import androidx.media3.common.Timeline
 import io.github.frankgrobbelaar.kendai.books.FakePdf
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.SHORT
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.line
@@ -27,6 +27,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -299,23 +300,46 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
         }
 
     @Test
-    fun `a PDF read aloud shows its cover in the notification, by the cover's address`() =
+    fun `a PDF read aloud shows its cover in the notification, on what's read, not each part`() =
         readingTest {
             aVoice()
             val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
             val cover = File(RuntimeEnvironment.getApplication().filesDir, "covers/fingerprint.jpg")
+            cover.parentFile?.mkdirs()
+            cover.writeBytes("A cover".toByteArray())
             val reader = reader(garden(), readAloud, ShownBook("Kendai tests", cover))
             reader.reading()
 
             reader.startReadingAloud()
             readAloudUntil { reader.now.readAloud is ReadAloudUi.On }
 
-            // Media3 reads the picture from there, rather than keeping a copy for each part.
-            val metadata = checkNotNull(readAloud.speech.value).player.mediaMetadata
-            assertEquals(Uri.fromFile(cover), metadata.artworkUri)
-            assertNull(metadata.artworkData)
+            // As a picture: Android's media controls can't read the file kendai keeps it in.
+            val player = checkNotNull(readAloud.speech.value).player
+            assertArrayEquals("A cover".toByteArray(), player.mediaMetadata.artworkData)
+            assertNull(player.mediaMetadata.artworkUri)
+            // Readium's parts of the book go without: Media3 would keep a copy of it for each.
+            val part = player.currentTimeline.getWindow(0, Timeline.Window()).mediaItem
+            assertNull(part.mediaMetadata.artworkData)
+            assertNull(part.mediaMetadata.artworkUri)
             readAloud.stop()
         }
+
+    @Test
+    fun `a PDF read aloud whose cover can't be read is read without one`() = readingTest {
+        aVoice()
+        val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+        val gone = File(RuntimeEnvironment.getApplication().filesDir, "covers/gone.jpg")
+        val reader = reader(garden(), readAloud, ShownBook("Kendai tests", gone))
+        reader.reading()
+
+        reader.startReadingAloud()
+        readAloudUntil { reader.now.readAloud is ReadAloudUi.On }
+
+        val metadata = checkNotNull(readAloud.speech.value).player.mediaMetadata
+        assertNull(metadata.artworkData)
+        assertNull(metadata.artworkUri)
+        readAloud.stop()
+    }
 
     @Test
     fun `a PDF read aloud is by its author in the notification, as the library has it`() =

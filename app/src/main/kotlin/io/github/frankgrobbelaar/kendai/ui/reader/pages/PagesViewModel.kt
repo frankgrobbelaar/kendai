@@ -1,7 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
 import android.app.Application
-import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
@@ -826,7 +825,7 @@ class PagesViewModel(
                     pdf.publication,
                     pdf.readFrom(start),
                     author = shown?.author,
-                    cover = shown?.cover?.let(Uri::fromFile),
+                    cover = shown?.cover,
                 )
             // Unless what was read aloud before was stopped meanwhile, so it didn't start.
             if (trouble == null && speech() != null) heard(start, follow = true)

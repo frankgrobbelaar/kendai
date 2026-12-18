@@ -76,6 +76,8 @@ internal constructor(
      * say at the end.
      */
     private val lastSentence: LastSentence,
+    /** The book's cover, a picture's bytes, for the notification, if it's given one. */
+    cover: ByteArray?,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val tuning = MutableStateFlow(Tuning(voice, speed))
@@ -109,7 +111,7 @@ internal constructor(
     /**
      * The speech reader as a media player, for the media session, its notification and headsets.
      */
-    val player: Player = SentencePlayer(navigator.asMedia3Player(), ::previous, ::next)
+    val player: Player = SentencePlayer(navigator.asMedia3Player(), cover, ::previous, ::next)
 
     val state: StateFlow<SpeechState> =
         combine(

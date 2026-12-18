@@ -3,13 +3,14 @@
 package io.github.frankgrobbelaar.kendai.speech
 
 import android.app.Application
-import android.net.Uri
 import android.util.Log
 import io.github.frankgrobbelaar.kendai.KendaiSettings
+import java.io.File
 import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -103,24 +104,23 @@ class ReadAloud(
      * reads in its place; with none, it's left paused, as in the notification, to play or stop.
      *
      * The notification shows the book by [author], or with none, by the author it names, if any;
-     * and the picture at [cover], which Media3 reads from there, rather than keeping a copy for
-     * each part of the book, or with none, the book's own cover, if it has one.
+     * and the picture in [cover], or with none, the book's own cover, if it has one.
      */
     suspend fun startAt(
         publication: Publication,
         from: Locator?,
         author: String? = null,
-        cover: Uri? = null,
+        cover: File? = null,
     ): ReadAloudTrouble? {
         val before = current.value?.apply { hold() }
-        val shown =
-            DefaultMediaMetadataProvider(author = author ?: authorOf(publication), cover = cover)
+        val shown = DefaultMediaMetadataProvider(author = author ?: authorOf(publication))
+        val picture = cover?.let { pictureIn(it) }
         val voices = Voices.open(application)
         var made: Try<Speech, ReadAloudTrouble>? = null
         try {
             made =
                 if (voices == null) Try.failure(ReadAloudTrouble.NoEngine)
-                else speechOf(publication, from, voices, shown)
+                else speechOf(publication, from, voices, shown, picture)
         } finally {
             // The voices are the speech's to close once there's one.
             if (made?.getOrNull() == null) voices?.close()
@@ -164,13 +164,14 @@ class ReadAloud(
 
     /**
      * What reads [publication] aloud [from] there in one of [voices], shown in the notification as
-     * [shown] has it, once played; or why not.
+     * [shown] has it, with the picture [cover], if there's one, once played; or why not.
      */
     private suspend fun speechOf(
         publication: Publication,
         from: Locator?,
         voices: Voices,
         shown: MediaMetadataProvider,
+        cover: ByteArray?,
     ): Try<Speech, ReadAloudTrouble> {
         val language = readingLanguage(publication.metadata.language)
         val chosen = settings.choices.first().readAloud
@@ -193,6 +194,7 @@ class ReadAloud(
                 appScope = scope,
                 onEnd = { stop(publication) },
                 lastSentence = lastSentence,
+                cover = cover,
             )
         }
     }
@@ -262,6 +264,20 @@ class ReadAloud(
             }
         }
     }
+
+    /**
+     * The picture in [file], a book's cover, or none if it can't be read, as when it's gone: the
+     * notification goes without.
+     */
+    private suspend fun pictureIn(file: File): ByteArray? =
+        withContext(Dispatchers.IO) {
+            try {
+                file.readBytes()
+            } catch (e: IOException) {
+                Log.w(TAG, "The cover to show couldn't be read: ${e.javaClass.name}")
+                null
+            }
+        }
 
     private companion object {
         const val TAG = "ReadAloud"
