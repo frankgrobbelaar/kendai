@@ -74,30 +74,43 @@ class PlacesTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `a place on the page this device left the book on isn't kept again, nor said`() = runTest {
-        var said = 0
-        backgroundScope.launch { places.kept.collect { said++ } }
-        places.keep("fingerprint", chapter41)
-        runCurrent()
+    fun `two screens on one page, the book opens again at the second, but syncs the first`() =
+        runTest {
+            var said = 0
+            backgroundScope.launch { places.kept.collect { said++ } }
+            places.keep("fingerprint", chapter41)
+            runCurrent()
 
-        now = 2_000L
-        // Laid out again, the page starts a little earlier in its chapter.
-        val laidOut = chapter41.copy(locations = chapter41.locations.copy(progression = 0.39))
-        places.keep("fingerprint", laidOut)
-        runCurrent()
+            now = 2_000L
+            // A big font's next screen, on the same page of Readium's.
+            val nextScreen =
+                chapter41.copy(locations = chapter41.locations.copy(progression = 0.42))
+            places.keep("fingerprint", nextScreen)
+            runCurrent()
 
-        assertEquals(1, said)
-        assertEquals(1_000L, places.here("fingerprint")?.savedAt)
-        assertEquals(chapter41, places.of("fingerprint"))
+            assertEquals(nextScreen, places.of("fingerprint"))
+            // Not reading on, so not said for sync, which sends the place as it was kept.
+            assertEquals(1, said)
+            assertEquals(
+                PlaceEntity(
+                    "fingerprint",
+                    chapter41.toJSON().toString(),
+                    0.35,
+                    savedAt = 1_000L,
+                    spot = nextScreen.toJSON().toString(),
+                ),
+                places.here("fingerprint"),
+            )
 
-        val next = chapter41.copy(locations = chapter41.locations.copy(position = 215))
-        places.keep("fingerprint", next)
-        runCurrent()
+            val next = chapter41.copy(locations = chapter41.locations.copy(position = 215))
+            places.keep("fingerprint", next)
+            runCurrent()
 
-        assertEquals(2, said)
-        assertEquals(2_000L, places.here("fingerprint")?.savedAt)
-        assertEquals(next, places.of("fingerprint"))
-    }
+            assertEquals(2, said)
+            assertEquals(2_000L, places.here("fingerprint")?.savedAt)
+            assertNull(places.here("fingerprint")?.spot)
+            assertEquals(next, places.of("fingerprint"))
+        }
 
     @Test
     fun `where a book is laid out as it opens isn't kept, unless it's the book's first place here`() =
@@ -116,6 +129,10 @@ class PlacesTest {
 
             assertTrue(dao.keep(place(214, at = 1_000L), opening = true))
             assertFalse(dao.keep(place(213, at = 2_000L), opening = true))
+            // Laid out on its page, it starts a little earlier in its chapter than it was left.
+            val earlier = chapter41.copy(locations = chapter41.locations.copy(progression = 0.39))
+            val laidOut = place(214, at = 2_000L).copy(locator = earlier.toJSON().toString())
+            assertFalse(dao.keep(laidOut, opening = true))
             assertEquals(place(214, at = 1_000L), dao.place("fingerprint"))
 
             assertTrue(dao.keep(place(213, at = 3_000L)))

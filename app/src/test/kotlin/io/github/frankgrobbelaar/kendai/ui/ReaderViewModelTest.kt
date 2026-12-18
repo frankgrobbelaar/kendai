@@ -22,6 +22,7 @@ import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.savedSoon
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.sync.DeviceKind
@@ -403,6 +404,27 @@ class ReaderViewModelTest {
         savedSoon { places.of("fingerprint") != null }
         assertEquals(0.5, places.of("fingerprint")?.locations?.totalProgression)
     }
+
+    @Test
+    fun `two screens within one of Readium's pages, the book opens again at the second`() =
+        readingTest {
+            val book = Samples.epub(File(folder.root, "Moby-Dick.epub"))
+            val reader = reader(book)
+            reader.reading()
+            val first = checkNotNull(reader.locatorAt(0.0))
+            reader.onLocation(first)
+            savedSoon { places.of("fingerprint") == first }
+            // A big font makes the page two screens: the second is on the same page.
+            val second = first.copy(locations = first.locations.copy(progression = 0.5))
+
+            reader.onLocation(second)
+            readers.leave()
+
+            savedSoon { places.of("fingerprint") == second }
+            assertEquals(second, reader(book).reading().openedAt)
+            // What sync sends is the place as it was kept, at the page's first screen.
+            assertEquals(first, places.here("fingerprint")?.locator?.let(::locatorOf))
+        }
 
     @Test
     fun `bookmarks are listed in reading order, with their chapter and page`() = readingTest {

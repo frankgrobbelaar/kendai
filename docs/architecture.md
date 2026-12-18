@@ -730,8 +730,8 @@ second `FetchedBooks`), until the user frees its room.
   (`FurtherOffer`, `FurtherDialog`). It's the newest of the other devices' places
   (`Sync.elsewhere`), offered if it's newer than this device's own place and on a later page, or
   line of a guide; a book with no place of its own here opens at theirs anyway. Only reading on here
-  makes this device's place newer: opening, closing or staying keeps it as it was
-  (`PlacesDao.keep`), so the newest place is always where the book was read last. Pages are
+  makes this device's place newer: opening, closing, staying or moving within its page keeps it as
+  it was (`PlacesDao.keep`), so the newest place is always where the book was read last. Pages are
   Readium's, which every device counts alike, or a PDF's or comic's own; a sentence read aloud,
   which Readium doesn't give a page, is kept on the page as far through its chapter
   (`Pages.pageOf`), and a place whose page can't be told isn't offered. What's synced already is
@@ -791,15 +791,16 @@ second `FetchedBooks`), until the user frees its room.
   book gives to sort them by (`Authors.kt`), and each book's number in its series as it writes it,
   migrated to from 0.23.0's version 9 (see Reading details again, below). Version 11 brought the
   details the user edits in kendai (`Edits.kt`, see Edited details, below), migrated to from
-  0.26.0's version 10 by Room's automatic migration, which adds their table. Version 12 brought
-  what sync needs (see [Sync](#sync)): when each bookmark, highlight, status, favourite, hidden
-  book, group, book in a group and edit last changed and on which device, what's been taken away
+  0.26.0's version 10 by Room's automatic migration, which adds their table. Version 12 brought what
+  sync needs (see [Sync](#sync)): when each bookmark, highlight, status, favourite, hidden book,
+  group, book in a group and edit last changed and on which device, what's been taken away
   (`Removals.kt`), where other devices left each book, and what the last sync made of each file,
   migrated to from 0.29.0's version 11 by Room's automatic migration, which adds the columns and
-  tables, and says each bookmark changed when it was made. Each version of the schema is kept in
-  `app/schemas`, so later ones can be migrated to; the migrations from 0.21.0's, 0.22.0's,
-  0.23.0's, 0.26.0's and 0.29.0's are tested on databases made as they were
-  (`LibraryDatabaseTest`).
+  tables, and says each bookmark changed when it was made. Version 13 brought where on its page this
+  device left each book (`PlaceEntity.spot`, see [Sync](#sync)), migrated to from 0.30.0's version
+  12 by Room's automatic migration, which adds the column. Each version of the schema is kept in
+  `app/schemas`, so later ones can be migrated to; the migrations from 0.21.0's, 0.22.0's, 0.23.0's,
+  0.26.0's, 0.29.0's and 0.30.0's are tested on databases made as they were (`LibraryDatabaseTest`).
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
   when the list is pulled down, skipping hidden folders and the storage's `Android` folder, and
   going at most 32 folders deep. A link can lead back up to a folder it's in, so a walk keeps the
@@ -1042,8 +1043,9 @@ second `FetchedBooks`), until the user frees its room.
   book counting apart from the page it starts on (`samePageAs`); places with no page, as an EPUB's
   sentences read aloud were kept by earlier versions, are the same only at the same place; and a
   page against a sentence, or a PDF's page against its EPUB's, can't be told apart, so it never
-  counts. A place on the page this device's place is on isn't kept again at all, so it keeps when it
-  was kept; nor is where the book is laid out, as it opens or the phone turns, while the reader is
+  counts. A place on the page this device's place is on isn't kept again, so it keeps when it was
+  kept: it's only where on that page the reader is (`PlaceEntity.spot`), which the book opens at
+  again here; nor is where the book is laid out, as it opens or the phone turns, while the reader is
   still there (`Moves`, `PlacesDao.keep`'s `opening`), as the book, laid out anew, can come out a
   page either side of where it was left. Only the first place a book ever has here is kept as it
   opens. A place carried over to a saved book is put as it is (`PlacesDao.put`), as nothing's been
@@ -1482,12 +1484,16 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   apart (`device_places`): while a book has no place here, it opens at the latest of theirs, and the
   library shows how far that is (`PLACES`); once it's read here, its own counts alone. A place is
   only kept here, and synced, once the reader reads on to another page, so opening a book, closing
-  it or going into the background leaves its place, and when it was kept, as they were. A place kept
-  here is stamped after the newest of theirs too, as it's read on from theirs, so a device that has
-  no place of its own opens the book where it was read last, whatever the clocks say, as long as the
-  device that read it last had synced before it read: one that hadn't stamps its place only after
-  those it had. An edited cover stays on its device: only the words of an edit sync, and changing
-  the cover alone keeps when they last changed. Removals are kept for good, as they're small.
+  it or going into the background leaves its place, and when it was kept, as they were. A move
+  within its page is kept apart, as where on the page the reader is (`PlaceEntity.spot`): the book
+  opens there again here, but it never syncs, so the other devices keep the place they had. Kept in
+  the place itself at the same stamp, it would leave this device and the book's file disagreeing at
+  one stamp, so every sync would read the file again. A place kept here is stamped after the newest
+  of theirs too, as it's read on from theirs, so a device that has no place of its own opens the
+  book where it was read last, whatever the clocks say, as long as the device that read it last had
+  synced before it read: one that hadn't stamps its place only after those it had. An edited cover
+  stays on its device: only the words of an edit sync, and changing the cover alone keeps when they
+  last changed. Removals are kept for good, as they're small.
 - **Devices:** each says in the devices' file what it's called and what kind it is
   (`UserDevices.kt`): what Android calls it (`Settings.Global.DEVICE_NAME`), which the user can
   change, or else its maker and model; an e-reader if kendai knows its screen is e-ink

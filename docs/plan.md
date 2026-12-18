@@ -308,13 +308,10 @@ Sync comes in slices, each released on its own:
   folder's chosen, the old folder's other devices' places still offer to go further. A device
   reinstalled syncs under a new id, so it's listed twice, by the same name, for 30 days; and a
   foldable flips between phone and tablet, writing its entry in the devices' file again each time.
-  Board 10.2's "On the %s" reads oddly with a possessive name, as "On the Alex's Pixel". Only
-  another page counts as reading on, so a place moved within its page, as a big font's next screen
-  of one of Readium's pages, or further down a tall PDF page, isn't kept, and the book opens again
-  where on the page it was kept. A page turned within three seconds of the book opening, or the
-  phone turning, counts as where it's laid out, so if it's the only one, it isn't kept, and an offer
-  can still come after it; a layout slower than that, as a long chapter's in e-ink, counts as
-  reading on.
+  Board 10.2's "On the %s" reads oddly with a possessive name, as "On the Alex's Pixel". A page
+  turned within three seconds of the book opening, or the phone turning, counts as where it's laid
+  out, so if it's the only one, it isn't kept, and an offer can still come after it; a layout slower
+  than that, as a long chapter's in e-ink, counts as reading on.
 - **A find already on the screen** in a guide still offers Back, to the line you're on, though
   the guide didn't move. Polish.
 - **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,

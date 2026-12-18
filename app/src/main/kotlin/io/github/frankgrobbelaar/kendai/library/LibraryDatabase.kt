@@ -399,7 +399,7 @@ abstract class LibraryDao : DetailsDao() {
             DevicePlaceEntity::class,
             SyncFileEntity::class,
         ],
-    version = 12,
+    version = 13,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
@@ -425,6 +425,8 @@ abstract class LibraryDao : DetailsDao() {
             // 12: sync: when each thing changed and on which device, what's been taken away,
             // where other devices left each book, and what sync last made of each file.
             AutoMigration(from = 11, to = 12, spec = LibraryDatabase.StampBookmarks::class),
+            // 13: where on its page this device left each book, for it alone.
+            AutoMigration(from = 12, to = 13),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {

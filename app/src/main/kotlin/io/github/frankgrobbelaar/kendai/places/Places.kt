@@ -32,6 +32,13 @@ data class PlaceEntity(
     val progression: Double,
     /** When it was saved, in milliseconds since the epoch. */
     val savedAt: Long,
+    /**
+     * Where on the place's page the reader was last, as Readium's locator, as JSON, if they moved
+     * within the page after the place was kept: a big font's next screen of one of Readium's pages,
+     * or further down a tall PDF page. It's this device's alone, so the book opens there again
+     * here, while the place, and when it was kept, stay as the other devices have them.
+     */
+    val spot: String? = null,
 )
 
 /**
@@ -49,13 +56,13 @@ data class DevicePlaceEntity(
 )
 
 /**
- * Where each book was left, as the library shows it: on this device, or while it has no place here,
- * where another of the user's devices left it last, as sync brought it. Once the book's read here,
- * its own place counts alone.
+ * Where each book was left, as the library shows it: on this device, with where on its page the
+ * reader was last, or while it has no place here, where another of the user's devices left it last,
+ * as sync brought it. Once the book's read here, its own place counts alone.
  */
 internal const val PLACES =
-    "(SELECT fingerprint, locator, progression, savedAt FROM places UNION ALL " +
-        "SELECT fingerprint, locator, progression, savedAt FROM device_places d " +
+    "(SELECT fingerprint, locator, progression, savedAt, spot FROM places UNION ALL " +
+        "SELECT fingerprint, locator, progression, savedAt, NULL FROM device_places d " +
         "WHERE fingerprint NOT IN (SELECT fingerprint FROM places) AND NOT EXISTS " +
         "(SELECT 1 FROM device_places n WHERE n.fingerprint = d.fingerprint AND " +
         "(n.savedAt > d.savedAt OR n.savedAt = d.savedAt AND n.device > d.device)))"
@@ -91,11 +98,12 @@ abstract class PlacesDao : StampsDao() {
     abstract suspend fun placeAnywhere(fingerprint: String): PlaceEntity?
 
     /**
-     * Keeps [place] as where its reader left the book, if they've read on: true if it did. A place
-     * on the page this device left the book on, or where the book is laid out as it opens
-     * ([opening]), which can be a page either side of it, isn't reading on, so this device's place
-     * stays as it was, and when: the newest place, which another device offers to go to, is only
-     * ever where a book was read last. The first place a book has here is kept, opening or not.
+     * Keeps [place] as where its reader left the book, if they've read on: true if it did. Where
+     * the book is laid out as it opens ([opening]), which can be a page either side of it, isn't
+     * reading on, nor is a move within the page this device left the book on, which is kept as
+     * where on it the reader is ([PlaceEntity.spot]), and never synced: this device's place stays
+     * as it was, and when, as the newest place, which another device offers to go to, is only ever
+     * where a book was read last. The first place a book has here is kept, opening or not.
      *
      * A place kept comes after the place it replaces, after the newest place another device left
      * the book at, and after the book's reading data was cleared ([stampAfter]). A device with no
@@ -107,7 +115,12 @@ abstract class PlacesDao : StampsDao() {
     open suspend fun keep(place: PlaceEntity, opening: Boolean = false): Boolean {
         val before = place(place.fingerprint)
         val samePage = before?.let(place::samePageAs)
-        if (before != null && (opening || samePage == true)) return false
+        if (before != null && opening) return false
+        if (before != null && samePage == true) {
+            val spot = place.locator.takeUnless { it == before.locator }
+            if (spot != before.spot) upsert(before.copy(spot = spot))
+            return false
+        }
         val savedAt =
             stampAfter(
                 place.savedAt,
@@ -115,7 +128,7 @@ abstract class PlacesDao : StampsDao() {
                 newestElsewhere(place.fingerprint),
                 clearedAt(place.fingerprint),
             )
-        upsert(place.copy(savedAt = savedAt))
+        upsert(place.copy(savedAt = savedAt, spot = null))
         if (samePage == false) {
             val marked = markedAt(place.fingerprint) ?: return true
             unmark(place.fingerprint)
@@ -220,22 +233,23 @@ class Places(
     val kept: Flow<Unit> = keeping.asSharedFlow()
 
     /**
-     * Where the book was left: here, or while it has no place here, where another of the user's
-     * devices left it last, as sync brought it; null if it's never been opened.
+     * Where the book was left: here, where on its page the reader was last, or while it has no
+     * place here, where another of the user's devices left it last, as sync brought it; null if
+     * it's never been opened.
      */
     suspend fun of(fingerprint: String): Locator? =
         withContext(io) {
             // A place that can't be read back opens the book at its start.
-            dao.placeAnywhere(fingerprint)?.let { locatorOf(it.locator) }
+            dao.placeAnywhere(fingerprint)?.let { locatorOf(it.spot ?: it.locator) }
         }
 
     /** Where this device left the book, and when, if it has: never another device's place. */
     suspend fun here(fingerprint: String): PlaceEntity? = withContext(io) { dao.place(fingerprint) }
 
     /**
-     * Keeps [locator] as where the book was left, if the reader has read on ([PlacesDao.keep]);
-     * [opening] for where the book is laid out as it opens, or again as the phone turns, which only
-     * says where it is.
+     * Keeps [locator] as where the book was left, if the reader has read on, or else as where on
+     * its page they are ([PlacesDao.keep]); [opening] for where the book is laid out as it opens,
+     * or again as the phone turns, which only says where it is.
      */
     suspend fun keep(fingerprint: String, locator: Locator, opening: Boolean = false) {
         val kept =
@@ -297,6 +311,7 @@ class Places(
                 fingerprint = to,
                 locator = moved.toJSON().toString(),
                 progression = moved.locations.totalProgression ?: place.progression,
+                spot = place.spot?.let(::locatorOf)?.let(move::place)?.toJSON()?.toString(),
             )
         )
     }

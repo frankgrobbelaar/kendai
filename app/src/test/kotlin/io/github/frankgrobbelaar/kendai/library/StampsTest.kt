@@ -61,8 +61,8 @@ class StampsTest {
         groups.add(sea, listOf(MOBY))
 
         now = 500L
-        // On another page, as one on the same page isn't kept again at all; read on to, it takes
-        // the status marked by hand away, then.
+        // On another page, as one on the same page keeps when the place was kept; read on to, it
+        // takes the status marked by hand away, then.
         places.keep(MOBY, at(0.2))
         marks.name(synced.bookmarks(listOf(MOBY)).single().id, "Ishmael")
         marks.changeHighlight(

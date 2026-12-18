@@ -21,6 +21,7 @@ import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.places.toPagePlace
 import io.github.frankgrobbelaar.kendai.savedSoon
@@ -250,6 +251,27 @@ class PagesViewModelTest {
             val saved = checkNotNull(places.of("fingerprint"))
             assertEquals(1.0, saved.locations.totalProgression)
             assertEquals(place, saved.toPagePlace())
+        }
+
+    @Test
+    fun `further down a tall page, the PDF opens again there, though its place stays at the top`() =
+        readingTest {
+            fun pdf() = openAt(FakePdf(List(3) { listOf(line("A page.", row = 0)) }))
+            val file = File(folder.root, "Moby-Dick.pdf")
+            val reader = reader(file, openPages = pdf())
+            reader.reading()
+            val top = PagePlace(page = 1)
+            reader.onMove(top, showing = 1..1)
+            savedSoon { places.of("fingerprint")?.toPagePlace() == top }
+            val further = PagePlace(page = 1, y = 0.6f)
+
+            reader.onMove(further, showing = 1..1)
+            readers.leave()
+
+            savedSoon { places.of("fingerprint")?.toPagePlace() == further }
+            assertEquals(further, reader(file, openPages = pdf()).reading().start)
+            // The place sync sends, and offers on the other devices, is still the page's top.
+            assertEquals(top, places.here("fingerprint")?.locator?.let(::locatorOf)?.toPagePlace())
         }
 
     @Test

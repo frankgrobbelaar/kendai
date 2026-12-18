@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.library
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.files.parentOf
+import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.first
@@ -361,6 +362,26 @@ class LibraryDatabaseTest {
             assertEquals(emptyList<Any>(), books.removals(listOf("moby", "typee")))
             assertEquals(emptyList<Any>(), books.devicePlaces(listOf("moby")))
             assertEquals(emptyList<Any>(), database.syncFiles().all())
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun `0_30_0's database keeps its places, with no spot on their pages yet`() = runTest {
+        databaseAt(version = 12).use { old ->
+            old.execSQL(
+                "INSERT INTO places (fingerprint, locator, progression, savedAt) " +
+                    "VALUES ('moby', '$LOCATOR', 0.5, 4)"
+            )
+        }
+
+        val database = Room.databaseBuilder(application, LibraryDatabase::class.java, NAME).build()
+        try {
+            assertEquals(
+                PlaceEntity("moby", LOCATOR, 0.5, savedAt = 4),
+                database.places().place("moby"),
+            )
         } finally {
             database.close()
         }
