@@ -96,6 +96,48 @@ class CachedDownloadsTest {
         }
 
     @Test
+    fun `a book whose copy in the cache has gone is downloaded from its server`() = runTest {
+        val bytes = put("/Books/Little Nemo.cbz", 3 * MB)
+        cache.fetch(NEMO).close()
+        // Gone as it's about to be copied, as Android clearing the cache would leave it.
+        val keeping =
+            FetchedBooks(
+                temporary.newFolder(),
+                locations,
+                allocate = { _, _ -> },
+                cached = { fingerprint -> cache.kept(fingerprint)?.also { it.file.delete() } },
+            )
+        val partial = File(temporary.newFolder(), "1.partial")
+
+        val copy = keeping.download(NEMO, partial, 0, fingerprintOf(bytes), 3L * MB, modified = 1)
+
+        copy.use { assertArrayEquals(bytes, it.file.readBytes()) }
+        // Read from the NAS twice: fetched to be read, then kept.
+        assertEquals(2L * bytes.size, nas.read)
+    }
+
+    @Test
+    fun `a download carried on once its book is in the cache carries on from the cache`() =
+        runTest {
+            val bytes = put("/Books/Little Nemo.cbz", 3 * MB)
+            // Paused a megabyte in, with that much safely on the phone.
+            val partial = File(temporary.newFolder(), "1.partial")
+            RandomAccessFile(partial, "rw").use {
+                it.setLength(bytes.size.toLong())
+                it.write(bytes, 0, MB)
+            }
+            cache.fetch(NEMO).close()
+            val read = nas.read
+            val told = mutableListOf<Long>()
+
+            val copy = keep(fingerprintOf(bytes), MB.toLong(), partial) { done, _ -> told += done }
+
+            copy.use { assertArrayEquals(bytes, it.file.readBytes()) }
+            assertEquals(MB.toLong(), told.first())
+            assertEquals(read, nas.read)
+        }
+
+    @Test
     fun `a book changed on its server since the library looked is kept as it is now`() = runTest {
         val before = put("/Books/Little Nemo.cbz", 3 * MB)
         cache.fetch(NEMO).close()
