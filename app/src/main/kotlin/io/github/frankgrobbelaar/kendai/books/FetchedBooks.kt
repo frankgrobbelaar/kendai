@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.books
 
 import io.github.frankgrobbelaar.kendai.files.ConnectionLost
+import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSource
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
@@ -207,21 +208,44 @@ class FetchedBooks(
      * Where a fetch of [location] into [partial] starts, and what it's told as more of it is safely
      * written: from what a fetch Android ended had safely written into it, if the server's file is
      * still as long and changed at the same time, as the record beside it ([SYNCED]) says; or else
-     * the start. A partial of this run's own starts at the start, and keeps no record.
+     * the start. The server's asked for the file's size and time only then, or once [SYNC_EVERY]
+     * bytes have come, as the first record's kept, as most books come sooner, and never as a fetch
+     * stops, as on a link that's gone the answer would be long coming. A partial of this run's own
+     * starts at the start, and keeps no record.
      */
-    private suspend fun carryOn(location: String, partial: File): Pair<Long, (Long) -> Unit> {
+    private suspend fun carryOn(
+        location: String,
+        partial: File,
+    ): Pair<Long, suspend (Long) -> Unit> {
         if (partial.name.startsWith(run)) return 0L to {}
-        val file = files.find(location) ?: return 0L to {}
         val record = recordOf(partial)
         val held = withContext(io) { heldIn(record) }
-        val from = held?.takeIf { it.size == file.size && it.modified == file.modified }?.synced
+        val found = if (held != null) files.find(location) else null
+        val from =
+            held
+                ?.takeIf { found != null && it.size == found.size && it.modified == found.modified }
+                ?.synced
         // Starting again, what it had is no longer safely written.
         if (from == null) withContext(io) { record.delete() }
+        var file = found
+        var asked = found != null
         return (from ?: 0) to
             { synced ->
-                keepRecord(record, Held(file.size, file.modified, synced))
+                if (!asked && synced >= SYNC_EVERY) {
+                    asked = true
+                    file = findOrNull(location)
+                }
+                file?.let { keepRecord(record, Held(it.size, it.modified, synced)) }
             }
     }
+
+    /** The server's file at [location], or null if it can't say just now. */
+    private suspend fun findOrNull(location: String): Entry? =
+        try {
+            files.find(location)
+        } catch (_: FileSystemException) {
+            null
+        }
 
     /** The record of what's safely written into a fetch's [partial] file, beside it. */
     private fun recordOf(partial: File) = File("${partial.path}$SYNCED")
@@ -343,7 +367,7 @@ class FetchedBooks(
         partial: File,
         from: Long,
         progress: (done: Long, size: Long) -> Unit,
-        synced: (Long) -> Unit,
+        synced: suspend (Long) -> Unit,
         fingerprint: String? = null,
         cachedCopy: File? = null,
         record: File? = null,
@@ -388,7 +412,7 @@ class FetchedBooks(
         from: Long,
         wanted: () -> Boolean,
         progress: (done: Long, size: Long) -> Unit,
-        synced: (Long) -> Unit,
+        synced: suspend (Long) -> Unit,
         cachedCopy: File?,
     ): Pair<FetchedCopy, Long> {
         val fromCache = cachedCopy?.let(::sourceOrNull)
@@ -612,7 +636,7 @@ class FetchedBooks(
         suspend fun into(
             partial: File,
             progress: (done: Long, size: Long) -> Unit,
-            synced: (Long) -> Unit,
+            synced: suspend (Long) -> Unit,
         ) {
             // Called off as the file opened: nothing's dropped to make room for it.
             checkWanted()
@@ -642,7 +666,7 @@ class FetchedBooks(
         private suspend fun copyRest(
             out: RandomAccessFile,
             progress: (done: Long, size: Long) -> Unit,
-            synced: (Long) -> Unit,
+            synced: suspend (Long) -> Unit,
         ) {
             val buffer = ByteArray(minOf(CHUNK.toLong(), size).toInt())
             var unsynced = 0L
@@ -665,7 +689,7 @@ class FetchedBooks(
          * Syncs what's been written, for a download carried on later to start from, if it can: the
          * trouble that stopped the copy is what's said.
          */
-        private fun keepWritten(out: RandomAccessFile, synced: (Long) -> Unit) {
+        private suspend fun keepWritten(out: RandomAccessFile, synced: suspend (Long) -> Unit) {
             try {
                 out.fd.sync()
                 synced(done)

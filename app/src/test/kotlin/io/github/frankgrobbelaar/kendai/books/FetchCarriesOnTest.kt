@@ -2,11 +2,14 @@ package io.github.frankgrobbelaar.kendai.books
 
 import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -26,8 +29,15 @@ class FetchCarriesOnTest {
     private val nas = FakeServer()
     private val server =
         Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
+
+    /** The files the server's been asked about, as for their size and time. */
+    private val found = CopyOnWriteArrayList<String>()
+    private val asking =
+        object : FileSystem by nas {
+            override suspend fun find(path: String): Entry? = nas.find(path).also { found += path }
+        }
     private val locations =
-        Locations(device = DeviceFileSystem(), serverOf = { server }, connect = { nas })
+        Locations(device = DeviceFileSystem(), serverOf = { server }, connect = { asking })
 
     private fun fetched(folder: File, cap: Long = 1L shl 30) =
         FetchedBooks(folder, locations, allocate = { _, _ -> }, cap = cap)
@@ -114,6 +124,19 @@ class FetchCarriesOnTest {
             // The rest, then the whole of it again.
             assertEquals(24L * MB, nas.read - read)
             assertEquals(emptyList<String>(), leftIn(left))
+        }
+
+    @Test
+    fun `the server's asked for a file's size and time once 16 MB has come, or to carry on`() =
+        runTest {
+            put("/Books/Small.epub", MB)
+            put("/Comics/Big.cbz", 20 * MB)
+            val books = fetched(temporary.newFolder())
+
+            books.fetch("server:nas/Books/Small.epub").close()
+            assertEquals(emptyList<String>(), found)
+            books.fetch("server:nas/Comics/Big.cbz").close()
+            assertEquals(listOf("/Comics/Big.cbz"), found)
         }
 
     @Test
