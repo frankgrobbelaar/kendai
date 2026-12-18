@@ -14,6 +14,8 @@ Tablets and e-ink: e-ink.
 - In e-ink, pulling down the library shows a still ring, rather than one that spins.
 - In e-ink, icons are drawn in bolder lines, as on the design.
 - In e-ink, a PDF's page thumbnails have a black edge rather than a grey shadow.
+- In e-ink, a button that can't be used yet, as Save before anything's changed, is white inside a
+  dotted line, as on the design, rather than black with its words lost in it.
 
 ## 0.32.1 - 2026-12-18
 

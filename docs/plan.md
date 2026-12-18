@@ -485,9 +485,10 @@ Tablets and e-ink come in slices, each released on its own:
   than turning a screen at a time as on the E-ink library board, whose Home is a list of the books
   being read with Previous page and Next page under it; there's no full refresh, as the E-ink reader
   board's "full refresh every 6 pages" needs a setting, whose place and choices aren't on the
-  boards; what can't be used yet, as a button or a switch, is drawn in Material's grey, which
-  ghosts; and a swipe slides a reflowed book's page across, as it does a fixed-layout book's
-  (below), since Readium 3.4.0's pager follows the finger, though taps and the keys turn at once.
+  boards; other things that can't be used yet, as a switch or a text button, are drawn in Material's
+  grey, which ghosts; and a swipe slides a reflowed book's page across, as it does a fixed-layout
+  book's (below), since Readium 3.4.0's pager follows the finger, though taps and the keys turn at
+  once.
 - **Fixed-layout EPUBs, the rest:** zooming in, by pinching, is Readium's and isn't kept with the
   place; in e-ink a swipe slides the page across, though taps and the keys turn at once; a page a
   book marks as reflowed among fixed ones, or fixed among reflowed ones, is shown as the rest of
