@@ -13,7 +13,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -99,6 +98,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
+import io.github.frankgrobbelaar.kendai.ui.kit.windowAtLeast
 import io.github.frankgrobbelaar.kendai.ui.servers.TryAgainOrEdit
 import io.github.frankgrobbelaar.kendai.ui.servers.refusalOf
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
@@ -1041,8 +1041,8 @@ private fun Home(
     LaunchedEffect(offer) { if (offer && atTop) list.requestScrollToItem(0) }
     // Continue reading's cards scroll out to the screen's edges; the rest keep the list's margins.
     val edges = Modifier.padding(horizontal = 20.dp)
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val columns = maxWidth >= COLUMNS_FROM
+    val columns = windowAtLeast(COLUMNS_FROM)
+    Box(modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = list,

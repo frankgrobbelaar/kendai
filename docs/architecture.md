@@ -2592,9 +2592,13 @@ and neither is at hand.
 
 - **The window's width** picks the layouts, from 600 dp, where Material's medium width class
   starts: a tablet's, or a phone's on its side. There the places have a rail down the side rather
-  than the bar along the bottom (`Frame`), and Home has its pinned groups beside Recently added. A
-  window is measured as it is, so one side of a split screen gets what its width calls for. The
-  library's grids fit as many covers across as there's room for (`GridCells.Adaptive`).
+  than the bar along the bottom (`Frame`), and Home has its pinned groups beside Recently added.
+  Both go by the window's width, as the reader's panel does, not by the room a screen is given in
+  it, so a window 600 to 680 dp wide has the rail and Home's two columns, rather than the rail
+  leaving Home too narrow for them (`windowAtLeast`). Only crossing a width composes a screen
+  again, not each step of a window being resized. A window is measured as it is, so one side of a
+  split screen gets what its width calls for. The library's grids fit as many covers across as
+  there's room for (`GridCells.Adaptive`).
 - **Two pages in landscape:** PDFs, comics and fixed-layout EPUBs show two pages side by side in a
   window wider than it's tall, unless that's turned off for the book. A reflowed book's pages show
   in as many columns as fit lines of 65% of Readium's optimal 640 dp, with their margins
@@ -2602,17 +2606,18 @@ and neither is at hand.
   tablet upright. Readium's own optimal line fits two only from 1,400 dp.
 - **A side panel** holds the contents (a guide's sections), with the bookmarks and highlights, and
   the search, beside the page in a window 840 dp wide or more, where Material's expanded width class
-  starts, as on the Tablet guide board: 320 dp wide, as high as the reader, with the page and its
-  bars past it (`ReaderSheets`, `SidePanel`), and keeps clear of where Android's bars are even while
-  the reader has put them away, so it stays still as they come and go (`panelInsets`). It stays open
-  as the reader goes places from it, the bars staying as they were, until its button, now "Hide
-  contents" or "Hide search", or Back hides it. TalkBack names it, and a keyboard comes into it, at
-  the contents' tabs, which take a keyboard's focus but not a touch's, or at the search's field. The
-  page-turn buttons and volume keys turn pages with it open, and the arrows too, unless it has the
-  keyboard's focus, as the search's field or the sections' filter has once typed in
-  (`panelHasKeys`); a search over the page, in a narrower window, has all the keys. The appearance
-  and the voices still open over the page, and in a narrower window everything opens over the page
-  as before, putting itself and the bars away as the reader goes places.
+  starts, as on the Tablet guide board: a tablet on its side, and also a phone on its side when it's
+  840 dp wide, as a Pixel 8 is at 911 dp. It's 320 dp wide, as high as the reader, with the page and
+  its bars past it (`ReaderSheets`, `SidePanel`), and keeps clear of where Android's bars are even
+  while the reader has put them away, so it stays still as they come and go (`panelInsets`). It
+  stays open as the reader goes places from it, the bars staying as they were, until its button,
+  now "Hide contents" or "Hide search", or Back hides it. TalkBack names it, and a keyboard comes
+  into it, at the contents' tabs, which take a keyboard's focus but not a touch's, or at the
+  search's field. The page-turn buttons and volume keys turn pages with it open, and the arrows
+  too, unless it has the keyboard's focus, as the search's field or the sections' filter has once
+  typed in (`panelHasKeys`); a search over the page, in a narrower window, has all the keys. The
+  appearance and the voices still open over the page, and in a narrower window everything opens
+  over the page as before, putting itself and the bars away as the reader goes places.
 - **The panel keeps the place.** Opening or closing it narrows or widens the page, which is laid out
   again. A reflowed book's page is readied for that first, as for the read-aloud bar: the page
   makes room for the panel, or takes it back, only after `PlaceKeeper.resize`, so where Readium

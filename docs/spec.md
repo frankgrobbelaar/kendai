@@ -229,7 +229,8 @@ On by itself on known e-ink readers, and a switch in Settings:
 ## Tablets
 
 - A navigation rail instead of the bottom bar, and a library grid that fills the width.
-- Contents, search, bookmarks and highlights open in a side panel beside the page.
+- Contents, search, bookmarks and highlights open in a side panel beside the page, also on a phone
+  on its side when it's 840 dp wide.
 - Landscape shows two pages side by side: reflowed books in two columns, PDFs, comics and
   fixed-layout EPUBs as spreads.
 - Everything also works in split screen and in small windows.

@@ -163,7 +163,7 @@ private fun PinnedBesideRecent(
     }
 }
 
-/** How wide Home is from which its pinned groups sit beside Recently added: a tablet's. */
+/** How wide the window is from which Home's pinned groups sit beside Recently added: a tablet's. */
 internal val COLUMNS_FROM = 600.dp
 
 /** The room between Home's columns, as on the Tablet library board. */

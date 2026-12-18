@@ -16,11 +16,11 @@ Tablets.
 - With the phone on its side, or in a short window, the read-aloud bar is compact: its controls in
   one row where they fit, rather than taking almost half the screen.
 - On a tablet on its side, a book's pages show in two columns, as PDFs and comics show two pages.
-- On a tablet on its side, the contents, bookmarks, highlights and search open in a panel beside the
-  page, as a guide's sections do, and stay open as you go from chapter to chapter, until you hide
-  them with their button or Back. The page keeps your place as the panel opens and closes, and the
-  page-turn buttons, volume keys and arrows still turn pages, the arrows going to the search or the
-  sections' filter while you type in them.
+- On a tablet on its side, or a phone on its side that's wide enough, the contents, bookmarks,
+  highlights and search open in a panel beside the page, as a guide's sections do, and stay open as
+  you go from chapter to chapter, until you hide them with their button or Back. The page keeps
+  your place as the panel opens and closes, and the page-turn buttons, volume keys and arrows still
+  turn pages, the arrows going to the search or the sections' filter while you type in them.
 
 ## 0.31.1 - 2026-12-18
 

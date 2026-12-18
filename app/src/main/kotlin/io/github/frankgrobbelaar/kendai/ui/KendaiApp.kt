@@ -8,7 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -61,6 +61,7 @@ import io.github.frankgrobbelaar.kendai.ui.jobs.jobsToSeeTo
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationBar
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationRail
 import io.github.frankgrobbelaar.kendai.ui.kit.Place
+import io.github.frankgrobbelaar.kendai.ui.kit.windowAtLeast
 import io.github.frankgrobbelaar.kendai.ui.library.BookItem
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryRoute
 import io.github.frankgrobbelaar.kendai.ui.library.OneBookAction
@@ -193,7 +194,8 @@ private fun Frame(
     modifier: Modifier = Modifier,
     screens: @Composable (Modifier) -> Unit,
 ) {
-    BoxWithConstraints(
+    val wide = windowAtLeast(RAIL_FROM)
+    Box(
         modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -205,7 +207,6 @@ private fun Frame(
                     )
             )
     ) {
-        val wide = maxWidth >= RAIL_FROM
         // Without the bar along the bottom, the screens keep clear of Android's own.
         val clear =
             if (edgeToEdge) Modifier

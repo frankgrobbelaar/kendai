@@ -34,11 +34,11 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.frankgrobbelaar.kendai.ui.kit.windowAtLeast
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 
 /**
@@ -111,7 +111,7 @@ internal fun <S : Enum<S>> rememberReaderSheets(
     goBeside: (S) -> Boolean,
 ): ReaderSheets<S> {
     val shown = rememberSaveable { mutableStateOf(none) }
-    val beside = LocalWindowInfo.current.containerDpSize.width >= PANEL_FROM
+    val beside = windowAtLeast(PANEL_FROM)
     return remember(shown, beside) { ReaderSheets(shown, none, beside, goBeside) }
 }
 

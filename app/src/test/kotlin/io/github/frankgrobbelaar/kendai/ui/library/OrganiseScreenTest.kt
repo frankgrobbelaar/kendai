@@ -1,8 +1,10 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -71,10 +74,12 @@ class OrganiseScreenTest {
             onOpenCategory = { view, key -> calls += "open category $view $key" },
         )
 
-    private fun show(state: () -> LibraryUiState) {
+    /** Shows Library as [state] has it, with [rail] taken from the window's width beside it. */
+    private fun show(rail: Dp = 0.dp, state: () -> LibraryUiState) {
         compose.setContent {
             KendaiTheme {
                 LibraryScreen(
+                    modifier = Modifier.padding(start = rail),
                     state = state(),
                     onView = {},
                     onOpenFolder = {},
@@ -164,6 +169,23 @@ class OrganiseScreenTest {
         compose.onNodeWithText("Games").performClick()
         compose.onNodeWithContentDescription("See all in Recently added").performClick()
         assertEquals(listOf("open pinned games", "see all RecentlyAdded"), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h900dp")
+    fun `a window a tablet's width has Home's columns, though the rail takes some of it`() {
+        show(rail = 80.dp) {
+            LibraryUiState(
+                recent = listOf(moby, book("Kokoro")),
+                reading = listOf(moby),
+                pinned = listOf(games.copy(pinned = true), toRead.copy(pinned = true)),
+                groups = lines,
+            )
+        }
+
+        val pinned = compose.onNodeWithText("Pinned groups").getUnclippedBoundsInRoot()
+        val recent = compose.onNodeWithText("Recently added").getUnclippedBoundsInRoot()
+        assertEquals(pinned.top, recent.top)
     }
 
     @Test
