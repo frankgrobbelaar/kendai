@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import kotlinx.coroutines.flow.Flow
 
 /** A folder inside one of the library's that's left out of it, which looks don't go into. */
@@ -38,10 +39,11 @@ abstract class FoldersDao : DetailsDao() {
      * Makes the [changes] to the library's folders and those left out of them, as of [now], keeping
      * only those that make a difference ([FolderTree.tidied]). The files found where the library
      * doesn't look any more go, as they would with their folder; those in a folder of the library's
-     * that gives way to one it's in stay, found through that one, as a look would find them.
+     * that gives way to one it's in stay, found through that one, as a look would find them. The
+     * books whose files on servers all went, by their fingerprints.
      */
     @Transaction
-    open suspend fun arrange(changes: FolderChanges, now: Long) {
+    open suspend fun arrange(changes: FolderChanges, now: Long): Set<String> {
         val before = treeNow()
         val after = before.with(changes)
         val gone = before.folders - after.folders
@@ -51,22 +53,34 @@ abstract class FoldersDao : DetailsDao() {
         )
         forgetLeftOut((before.leftOut - after.leftOut).toList())
         leaveOut((after.leftOut - before.leftOut).map(::LeftOutFolderEntity))
-        val unheld = copies().filter { before.holds(it.path) && !after.holds(it.path) }
+        val (unheld, held) = copies().partition { before.holds(it.path) && !after.holds(it.path) }
         unheld.map { it.path }.chunked(BATCH).forEach { removeCopies(it) }
         gone.forEach { folder -> after.holderOf(folder)?.let { moveCopies(folder, to = it) } }
+        return offServers(unheld, left = held)
     }
 
     /**
      * Takes [folder] out of the library, with the files found in it, and the folders hidden in it
-     * and left out of it, unless they're in another of the library's folders.
+     * and left out of it, unless they're in another of the library's folders. The books whose files
+     * on servers all went, by their fingerprints.
      */
     @Transaction
-    open suspend fun removeFolder(folder: String) {
+    open suspend fun removeFolder(folder: String): Set<String> {
+        val (found, left) = copies().partition { it.folder == folder }
         removeFolders(listOf(folder))
         removeCopiesIn(folder)
         val tree = treeNow()
         forgetHidden(hiddenIn(folder).filterNot(tree::includes))
         forgetLeftOut((tree.leftOut - tree.tidied().leftOut).toList())
+        return offServers(found, left)
+    }
+
+    /** The books with files on servers among those [gone], but none among those [left]. */
+    private fun offServers(gone: List<CopyEntity>, left: List<CopyEntity>): Set<String> {
+        val onServers = { copies: List<CopyEntity> ->
+            copies.filter { serverIdOf(it.path) != null }.mapTo(mutableSetOf()) { it.fingerprint }
+        }
+        return onServers(gone) - onServers(left)
     }
 
     /** The library's folders and those left out of them, as they are. */

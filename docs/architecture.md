@@ -1323,12 +1323,15 @@ second `FetchedBooks`), until the user frees its room.
   `SavedStateHandle`, so it survives kendai being closed behind the user's back. Saving
   (`Library.arrange`) drops at once the files found where the library doesn't look any more, as
   taking out their folder would, keeping the books' reading data, and nothing on the server is
-  deleted; then the server is looked through, bringing back the books put back. A folder chosen
+  deleted; a book kept offline that's on no server the library looks through any more frees its
+  room, as it would be out of sight (`Library.freeKept`), and comes back, put back, just not kept
+  offline; then the server is looked through, bringing back the books put back. A folder chosen
   inside one left out gives way as that's put back, as one inside a folder added does. A look under
   way when the changes are made may still find books in a folder just left out, so the look that
   follows clears them out. A folder taken out of the library takes the folders left out of it with
   it, but for those another of the library's folders still needs (`FoldersDao.removeFolder`), and
-  folders are left out on each device, as the library's folders are. Settings › Library folders
+  frees the room of its books kept offline that are on no other server, as removing a server does,
+  and folders are left out on each device, as the library's folders are. Settings › Library folders
   lists the folders left out of each of the library's under it, saying which folder each is left out
   of, with Put back. It opens after a new server is saved, or one moves to a new share, from Choose
   folders on a server's edit screen, which asks to save what's typed first if it would reach the

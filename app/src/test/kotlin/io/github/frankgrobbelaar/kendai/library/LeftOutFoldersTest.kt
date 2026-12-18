@@ -33,6 +33,10 @@ class LeftOutFoldersTest {
     private val server =
         Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
 
+    /** The books kept offline, by fingerprint, and those the library freed the room of. */
+    private val kept = mutableSetOf<String>()
+    private val freed = mutableListOf<String>()
+
     private val root
         get() = folder.root.toPath().invariantSeparatorsPathString
 
@@ -64,6 +68,11 @@ class LeftOutFoldersTest {
             covers = Covers(File(folder.root, ".covers")),
             scope = backgroundScope,
             storageRoot = root,
+            keptOffline = { kept.toSet() },
+            freeOffline = {
+                kept -= it
+                freed += it
+            },
         )
 
     /** A book called [title] on the server, at [path]. */
@@ -221,6 +230,28 @@ class LeftOutFoldersTest {
             assertEquals(setOf("Little Nemo"), library.titles())
             library.lookSoon(setOf("nas")).await()
             assertEquals(setOf("Little Nemo"), library.titles())
+        }
+
+    @Test
+    fun `books kept offline free their room as their last file is left out or taken out`() =
+        runTest {
+            book("/Books/Moby-Dick.epub", "Moby-Dick")
+            book("/Books/Comics/Nemo.epub", "Little Nemo")
+            val typee = Samples.epub(File(folder.newFolder(), "book.epub"), title = "Typee")
+            nas.put("/Books/Comics/Typee.epub", typee.readBytes())
+            nas.put("/Films/Typee.epub", typee.readBytes())
+            val library = library()
+            library.addFolders(listOf("server:nas/Books", "server:nas/Films"))
+            library.lookSoon(setOf("nas")).await()
+            val books = library.shelved.first().associate { it.book.title to it.book.fingerprint }
+            kept += books.values
+
+            library.arrange(FolderChanges(leftOut = setOf("server:nas/Books/Comics")))
+            // Typee is in Films too, and Moby-Dick isn't in Comics.
+            assertEquals(listOf(books.getValue("Little Nemo")), freed)
+
+            library.removeFolder("server:nas/Films")
+            assertEquals(listOf("Little Nemo", "Typee").map(books::getValue), freed)
         }
 
     @Test

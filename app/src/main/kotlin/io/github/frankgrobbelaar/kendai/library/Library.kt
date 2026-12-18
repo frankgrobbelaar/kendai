@@ -314,31 +314,44 @@ class Library(
      * isn't added, since its books are found anyway; a folder the library holds inside a new one
      * gives way ([FolderTree.tidied]).
      */
-    suspend fun addFolders(paths: List<String>) =
+    suspend fun addFolders(paths: List<String>) {
         withContext(io) { dao.arrange(FolderChanges(added = paths.toSet()), clock()) }
+    }
 
     /**
      * Makes the [changes] a server's folder chooser asks for, then looks through the servers
      * they're on: books found only in a folder left out leave the library at once, as they would
-     * with their folder, and those in one put back come back as the look finds them. A look under
-     * way may still find books where it doesn't look any more, so the look that follows clears them
-     * out.
+     * with their folder ([freeKept]), and those in one put back come back as the look finds them. A
+     * look under way may still find books where it doesn't look any more, so the look that follows
+     * clears them out.
      */
     suspend fun arrange(changes: FolderChanges) {
-        withContext(io) { dao.arrange(changes, clock()) }
+        val leaving = withContext(io) { dao.arrange(changes, clock()) }
         forgetUnheld()
         val folders = changes.added + changes.leftOut + changes.putBack
         lookSoon(folders.mapNotNullTo(mutableSetOf(), ::serverIdOf))
+        freeKept(leaving)
     }
 
     /**
-     * Takes [path] out of the library. Its files stay where they are. A look under way may still
-     * find books there, so another follows to clear them out.
+     * Takes [path] out of the library ([freeKept]). Its files stay where they are. A look under way
+     * may still find books there, so another follows to clear them out.
      */
     suspend fun removeFolder(path: String) {
-        withContext(io) { dao.removeFolder(path) }
+        val leaving = withContext(io) { dao.removeFolder(path) }
         forgetUnheld()
         lookSoon()
+        freeKept(leaving)
+    }
+
+    /**
+     * Frees the room of the books [leaving] that are kept offline, now on no server the library
+     * looks through, as they'd be out of sight, as when their server is removed. Their places,
+     * bookmarks, highlights and edits stay, should they be found again.
+     */
+    private suspend fun freeKept(leaving: Set<String>) {
+        val kept = keptOffline()
+        leaving.filter { it in kept }.forEach { freeOffline(it) }
     }
 
     /** How many of the library's folders are on the server with [serverId]. */
