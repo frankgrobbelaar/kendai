@@ -387,10 +387,7 @@ Tablets and e-ink come in slices, each released on its own:
   - The board's done notice, the cleaned book opening in the reader on the same page with "Router
     manual is searchable now · 18 MB to 4.1 MB", isn't built; the size change is on the job's
     Saved line, in Jobs and the notification. Polish.
-  - A comic's page drawn again from a grey or palette PNG is saved as an RGBA PNG, as Android
-    writes them, and a black and white one too, so either can come out bigger than it was; a WebP
-    page drawn again becomes a JPEG at 90. A grey or one-bit PNG writer would keep them small.
-    Polish.
+  - A comic's WebP page drawn again becomes a JPEG at 90. Polish.
   - Shrink measures a PDF's picture only where the pages' drawing places it: one also drawn bigger
     by a link's or a note's own look could come out under 300 dpi there. Polish, if it's seen.
   - A picture or comic page just over half as big again as Shrink keeps it is decoded whole before

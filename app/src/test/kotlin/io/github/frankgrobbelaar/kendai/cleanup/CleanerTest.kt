@@ -529,14 +529,14 @@ class CleanerTest {
 
     @Test
     fun `a comic's page Shrink would make bigger is kept as it was`() = runTest {
-        // Specks of black and white, which a PNG keeps small; scaled down, they're greys that
-        // won't be.
+        // A few specks of black on white, which a one-bit PNG keeps small; scaled down, they're
+        // greys that won't be, even as a grey PNG.
         val random = Random(5)
         val specks =
             Plane(3000, 3000).apply {
-                for (i in levels.indices) levels[i] = if (random.nextBoolean()) 0 else -1
+                for (i in levels.indices) levels[i] = if (random.nextInt(SPECKS) == 0) 0 else -1
             }
-        val page = png(specks)
+        val page = GreyPng.of(specks, bilevel = true)
         // A second page, left out, so it's not Shrink alone, which would offer nothing here.
         val source = comic("01.png" to page, "02.png" to png(Pages.blank()))
         val to = File(folder.root, "clean.cbz")
@@ -798,3 +798,6 @@ internal class FakeRecogniser(private val holding: Boolean = false) : TextRecogn
         const val HALF = 0.5f
     }
 }
+
+/** How rare black specks are on a page of them: one pixel in this many. */
+private const val SPECKS = 16

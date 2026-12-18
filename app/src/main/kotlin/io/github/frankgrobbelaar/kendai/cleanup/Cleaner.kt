@@ -490,10 +490,13 @@ private class Work(
 
     /**
      * [page] as a picture file: a JPEG at [quality], or a PNG if there's none or it's black and
-     * white.
+     * white, of grey levels, or of one bit a pixel, if it's grey.
      */
     private fun encoded(page: Cleaned, quality: Int?): Pair<ByteArray, String> {
         val png = quality == null || page is Cleaned.Bilevel
+        if (png && page.picture.grey) {
+            return GreyPng.of(page.picture.planes[0], bilevel = page is Cleaned.Bilevel) to "png"
+        }
         val bitmap = page.picture.toBitmap()
         try {
             val bytes = ByteArrayOutputStream()
