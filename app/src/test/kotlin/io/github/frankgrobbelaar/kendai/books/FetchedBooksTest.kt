@@ -584,6 +584,22 @@ class FetchedBooksTest {
         }
 
     @Test
+    fun `a copy removed while it's open goes as kendai next starts, if it's ended first`() =
+        runTest {
+            put("/Books/Kokoro.epub", MB)
+            val fetched = fetched()
+            val kokoro = fetched.fetch("server:nas/Books/Kokoro.epub")
+
+            fetched.remove(kokoro.fingerprint)
+            // Android ends kendai before the copy's closed, and it starts again.
+            val next = fetched().apply { clearLeftovers() }
+
+            assertEquals(emptySet<String>(), next.fingerprints.value)
+            assertNull(next.kept(kokoro.fingerprint))
+            assertFalse(File(folder, kokoro.fingerprint).exists())
+        }
+
+    @Test
     fun `a copy kept again before the one being removed is closed stays`() = runTest {
         put("/Books/Kokoro.epub", MB)
         val fetched = fetched()
@@ -597,6 +613,11 @@ class FetchedBooksTest {
         val again = fetched.kept(old.fingerprint)
         assertTrue(again?.file?.isFile == true)
         again?.close()
+        // And as kendai next starts.
+        assertEquals(
+            setOf(old.fingerprint),
+            fetched().apply { clearLeftovers() }.fingerprints.value,
+        )
     }
 
     @Test

@@ -285,8 +285,9 @@ class FetchedBooks(
     }
 
     /**
-     * Deletes the partial files earlier runs of kendai left, stopped while fetching, and the folder
-     * of a copy that was dropped, if it's left without one.
+     * Deletes the partial files earlier runs of kendai left, stopped while fetching, the folder of
+     * a copy that was dropped, if it's left without one, and the copies being removed as kendai was
+     * ended, before they were closed.
      */
     suspend fun clearLeftovers() =
         withContext(io) {
@@ -294,7 +295,10 @@ class FetchedBooks(
                 folder.listFiles().orEmpty().forEach { file ->
                     when {
                         // A folder holding no copy may still hold its stamp.
-                        file.isDirectory -> if (copiesIn(file).isEmpty()) file.deleteRecursively()
+                        file.isDirectory ->
+                            if (copiesIn(file).isEmpty() || File(file, REMOVED).exists()) {
+                                file.deleteRecursively()
+                            }
                         !file.name.startsWith(run) -> file.delete()
                     }
                 }
@@ -306,17 +310,30 @@ class FetchedBooks(
     /**
      * Deletes the copy kept of the book with [fingerprint], if there is one, freeing its room: at
      * once, or, while it's open, as for a moment as it's shared or its download ends, once it's
-     * closed.
+     * closed, or as kendai next starts, if it's ended first.
      */
     suspend fun remove(fingerprint: String) {
         requireFingerprint(fingerprint)
         withContext(io) {
             synchronized(open) {
                 val kept = File(folder, fingerprint)
-                if (open.keys.any { it.parentFile == kept }) removing += fingerprint
-                else kept.deleteRecursively()
+                if (open.keys.any { it.parentFile == kept }) {
+                    removing += fingerprint
+                    markRemoved(kept)
+                } else {
+                    kept.deleteRecursively()
+                }
                 keptNow.update { it - fingerprint }
             }
+        }
+    }
+
+    /** Stamps [kept], a book's copies, as being removed, which [clearLeftovers] finishes. */
+    private fun markRemoved(kept: File) {
+        try {
+            File(kept, REMOVED).createNewFile()
+        } catch (_: IOException) {
+            // No room even for the stamp: the copies go once they're closed, while kendai runs.
         }
     }
 
@@ -334,6 +351,7 @@ class FetchedBooks(
             )
             // Kept again before an old copy that was being removed is closed: it stays.
             removing -= fingerprint
+            File(copy.parentFile, REMOVED).delete()
             keptNow.update { it + fingerprint }
             opened(copy, fingerprint)
         }
@@ -406,10 +424,11 @@ class FetchedBooks(
     }
 
     /**
-     * The copies in a fingerprint's [folder], its stamp aside: one for each name it was fetched by.
+     * The copies in a fingerprint's [folder], its stamps aside: one for each name it was fetched
+     * by.
      */
     private fun copiesIn(folder: File): List<File> =
-        folder.listFiles { file -> file.name != HANDED }.orEmpty().asList()
+        folder.listFiles { file -> file.name != HANDED && file.name != REMOVED }.orEmpty().asList()
 
     /** Whether [copy] was handed to another app after [since]. */
     private fun handedSince(copy: File, since: Long): Boolean {
@@ -577,6 +596,9 @@ class FetchedBooks(
 
         /** How long a copy handed to another app is kept for it: a day. */
         const val HANDED_MILLIS = 24L * 60 * 60 * 1000
+
+        /** The stamp in a copy's folder saying it's being removed, once it's closed. */
+        const val REMOVED = ".removed"
     }
 }
 
