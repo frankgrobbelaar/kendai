@@ -178,13 +178,20 @@ class FetchedBooks(
                 progress(done, size)
             }
             val (from, synced) = carryOn(location, partial)
-            return copy(location, partial, from, told, synced, known, record = recordOf(partial)) {
-                number in calledOff
+            val copy =
+                copy(location, partial, from, told, synced, known, record = recordOf(partial)) {
+                    number in calledOff
+                }
+            // Called off as it came, after it last looked: kept for the next time, but not handed.
+            if (number in calledOff) {
+                copy.close()
+                throw CalledOff(location)
             }
+            return copy
         } catch (e: CancellationException) {
-            if (number in calledOff && currentCoroutineContext().isActive)
-                throw CalledOff(location, e)
-            throw e
+            // Called off from its notification, while whatever asked still waits.
+            val asked = e !is CalledOff && number in calledOff && currentCoroutineContext().isActive
+            throw if (asked) CalledOff(location, e) else e
         } finally {
             synchronized(open) { fetching -= partial }
             calledOff -= number
@@ -293,9 +300,10 @@ class FetchedBooks(
 
     /**
      * The fetch of the book at [location] was called off from its notification ([cancel]), as it
-     * stopped for the [cause] given: what waits for it does as its own Cancel would.
+     * stopped for the [cause] given, if it hadn't come already: what waits for it does as its own
+     * Cancel would.
      */
-    class CalledOff(location: String, cause: Throwable) :
+    class CalledOff(location: String, cause: Throwable? = null) :
         CancellationException("Fetching $location was called off") {
         init {
             initCause(cause)
