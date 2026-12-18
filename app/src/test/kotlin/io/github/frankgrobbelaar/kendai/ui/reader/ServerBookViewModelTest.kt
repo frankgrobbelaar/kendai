@@ -236,9 +236,7 @@ class ServerBookViewModelTest {
         fetched.cancel(fetched.opening.value.single().id)
         gate.countDown()
 
-        assertTrue(
-            opening.state.first { it !is ServerBookUiState.Fetching } is ServerBookUiState.CalledOff
-        )
+        opening.state.first { it is ServerBookUiState.Fetching && it.calledOff }
         assertTrue(nas.read < 4 * MB)
         assertEquals(emptyList<String>(), leftovers())
     }

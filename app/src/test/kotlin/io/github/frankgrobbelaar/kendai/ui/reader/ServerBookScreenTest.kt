@@ -66,6 +66,24 @@ class ServerBookScreenTest {
     }
 
     @Test
+    fun `a book called off from its notification goes back, still showing how far it got`() {
+        show {
+            ServerBookUiState.Fetching(
+                "Kokoro",
+                "NAS",
+                done = 0,
+                size = 9_000_000,
+                calledOff = true,
+            )
+        }
+
+        compose.waitForIdle()
+
+        assertEquals(1, back)
+        compose.onNodeWithText("Kokoro").assertExists()
+    }
+
+    @Test
     fun `a book on its way says how far it's got after a second, with Cancel, which leaves`() {
         var fetching by
             mutableStateOf(ServerBookUiState.Fetching("Kokoro", "NAS", done = 0, size = 9_000_000))

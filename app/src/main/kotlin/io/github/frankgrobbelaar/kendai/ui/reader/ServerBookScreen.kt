@@ -64,11 +64,6 @@ internal fun ServerBookRoute(
     when (val shown = state) {
         is ServerBookUiState.Ready ->
             BookRoute(book = shown.book, onBack = onBack, modifier = modifier)
-        // Called off from its notification, it goes back, as its own Cancel does.
-        is ServerBookUiState.CalledOff -> {
-            val back by rememberUpdatedState(onBack)
-            LaunchedEffect(Unit) { back() }
-        }
         else ->
             ServerBookScreen(
                 state = shown,
@@ -106,12 +101,17 @@ internal fun ServerBookScreen(
                 is ServerBookUiState.Fetching -> {
                     KendaiTopBar(title = state.title, onBack = onBack)
                     OnItsWay(state, onCancel = onBack, modifier = Modifier.weight(1f))
+                    // Called off from its notification, it goes back, as its own Cancel does,
+                    // showing how far it got until it's gone.
+                    if (state.calledOff) {
+                        val back by rememberUpdatedState(onBack)
+                        LaunchedEffect(Unit) { back() }
+                    }
                 }
                 is ServerBookUiState.Failed -> {
                     KendaiTopBar(title = state.title, onBack = onBack)
                     NotFetched(state, onRetry, onEditServer, modifier = Modifier.weight(1f))
                 }
-                is ServerBookUiState.CalledOff,
                 is ServerBookUiState.Ready -> Unit
             }
         }

@@ -107,7 +107,8 @@ second `FetchedBooks`), until the user frees its room.
   progress in a notification that goes back to it, so switching away doesn't stall it. The
   notification's Cancel calls the fetch off (`FetchedBooks.cancel`), even as the book comes, when
   its copy is kept but isn't handed over, and the screen waiting for it does as its own Cancel
-  would: the reader goes back, and Share and Open with stop
+  would: the reader goes back, still showing how far the book got until it's gone, and Share and
+  Open with stop
   (`FetchedBooks.CalledOff`). Decided with the owner on 2026-12-18. It's in the reading look, or a
   comic's dark one, as the reader that takes over is, so the page doesn't flash. A copy whose
   fingerprint isn't the one the library knows is a file changed since the library looked: it opens
