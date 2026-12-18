@@ -24,7 +24,7 @@ lands on `main`:
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | Done: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search in 0.25.0; filters and sorting in 0.26.0 |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | Done: details and editing in 0.27.0; delete, rename, and move or copy in 0.28.0; share, open with, show in folder, clear reading data, and export in 0.29.0 |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
-| 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | In progress: syncing through a server folder, with Settings › Sync, in 0.30.0 |
+| 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | Done: syncing through a server folder, with Settings › Sync, in 0.30.0; as you read, in 0.31.0 |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
 | 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0; converting comics and guides in 0.21.0 |
 | 15 | Polish | Accessibility, performance, and the small things | In progress: smaller fixes in 0.29.1, 0.29.2, 0.30.0 and 0.30.1 |
@@ -251,24 +251,27 @@ Manage books comes in slices, each released on its own:
 
 Sync comes in slices, each released on its own:
 
-1. **Syncing through a server folder.** Built, for the next release: Settings › Sync, after
-   Servers, as on its board, lists what's kept in step and the servers; a server opens its folders
-   a level at a time, as Move or copy does, from where kendai starts on it, saying when kendai syncs
-   through the folder open already, and Sync here syncs through it from then on. Then it shows the
-   folder, to change, when it last synced or what went wrong, in words, and Sync now; More has
-   Stop syncing, which leaves what's on the device and in the folder. It syncs as kendai starts, on
-   pulling down the library and on Sync now, quietly, not as a job: places, bookmarks, highlights
-   and notes, groups and the books in them, statuses, favourites, hidden books and edited details
-   but the cover, each change with when and on which device, the newest winning thing by thing,
-   with what's taken away and Clear reading data remembered so they reach every device; changes
-   made offline wait for the next sync. A file for each book and one for the groups, in a kendai
-   folder there, named by what they hold, so a sync with nothing changed only lists the folder,
-   and two devices syncing at once lose nothing. Room's version 12, migrated to from 0.29.0's. See
+1. **Syncing through a server folder.** Done in 0.30.0: Settings › Sync, after Servers, as on its
+   board, lists what's kept in step and the servers; a server opens its folders a level at a time,
+   as Move or copy does, from where kendai starts on it, saying when kendai syncs through the folder
+   open already, and Sync here syncs through it from then on. Then it shows the folder, to change,
+   when it last synced or what went wrong, in words, and Sync now; More has Stop syncing, which
+   leaves what's on the device and in the folder. It syncs as kendai starts, on pulling down the
+   library and on Sync now, quietly, not as a job: places, bookmarks, highlights and notes, groups
+   and the books in them, statuses, favourites, hidden books and edited details but the cover, each
+   change with when and on which device, the newest winning thing by thing, with what's taken away
+   and Clear reading data remembered so they reach every device; changes made offline wait for the
+   next sync. A file for each book and one for the groups, in a kendai folder there, named by what
+   they hold, so a sync with nothing changed only lists the folder, and two devices syncing at once
+   lose nothing. Room's version 12, migrated to from 0.29.0's. See
    [architecture.md](architecture.md#sync).
-2. **As you read.** Syncing as a book opens and closes and a while after its place changes; a
-   place another device got further to offered as the book opens, "Your tablet got to page 214",
-   as on its board, nothing moving until it's chosen; each device's name, and how many sync, in
-   Settings › Sync, as on its board.
+2. **As you read.** Done in 0.31.0: syncing as a book opens and closes, two minutes after its place
+   last changed, and as kendai goes to the background, read-aloud out of sight waiting until it
+   stops; a place another device got further to offered as the book opens or kendai comes back to
+   it, "Your tablet got further", as on its board, nothing moving until it's chosen; each device's
+   name, and how many sync, in Settings › Sync, as on its board. A move within a page stays on the
+   device, so opening and closing a book never moves its place. Room's version 13. See
+   [architecture.md](architecture.md#sync).
 
 ## Left for later
 

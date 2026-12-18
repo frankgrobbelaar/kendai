@@ -41,7 +41,7 @@ encrypted. Besides your own servers, kendai only talks to GitHub.
 
 ## Status
 
-Version 0.30.1 reads EPUB, FB2, Kindle books, PDFs, comics, and Markdown and HTML documents from the
+Version 0.31.0 reads EPUB, FB2, Kindle books, PDFs, comics, and Markdown and HTML documents from the
 device and from SMB and SFTP servers, such as a NAS, at home or from anywhere through the Tailscale
 app, keeping the ones you choose offline. It converts FB2, Kindle books, PDFs and documents on the
 device to EPUB, comics to CBZ and garbled guides to UTF-8, cleans up scanned PDFs and comics,
@@ -59,12 +59,13 @@ data cleared or their highlights and notes exported. Every book has bookmarks, B
 a jump, and every book with text can be searched. EPUB, FB2 and Kindle books, PDFs and documents can
 be highlighted, with notes, and words looked up in the phone's dictionary. Places, bookmarks,
 highlights and notes, groups, statuses and edited details are kept in step between devices through a
-folder on one of your servers. Text guides, as games' walkthroughs are, open in a reader of their
-own, their maps and tables lined up as their authors drew them. The rest is being built in
-iterations, tracked in [docs/plan.md](docs/plan.md); the [spec](docs/spec.md), the
-[architecture](docs/architecture.md) and the [design](docs/design.md) are in
-[docs/](docs/README.md). Kendai is shared the way tansu is: not on any store, on purpose, with a
-[downloads page](https://frankgrobbelaar.github.io/kendai/) that explains installing it.
+folder on one of your servers, as you read, and a book you got further in on another device offers
+to go there. Text guides, as games' walkthroughs are, open in a reader of their own, their maps and
+tables lined up as their authors drew them. The rest is being built in iterations, tracked in
+[docs/plan.md](docs/plan.md); the [spec](docs/spec.md), the [architecture](docs/architecture.md) and
+the [design](docs/design.md) are in [docs/](docs/README.md). Kendai is shared the way tansu is: not
+on any store, on purpose, with a [downloads page](https://frankgrobbelaar.github.io/kendai/) that
+explains installing it.
 
 ## License
 

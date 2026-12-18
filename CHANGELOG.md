@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.31.0 - 2026-12-18
+
+Sync: as you read.
+
 - Settings › Sync says how many devices sync through the folder, and names them, as "Last synced 2
   minutes ago · 2 devices", then "Galaxy S24 (this phone) and Galaxy Tab". Each is called what
   Android calls it, which you can change in Android's settings, and those that haven't synced in 30
@@ -19,6 +23,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   180." Go to page 214 jumps there, and Back returns; Stay here, or reading on, keeps your place on
   this device. Opened again, it offers again, until you read on here: opening or closing a book
   alone never moves its place.
+- A book opens again on the screen you left it on, even where a page runs over several screens at a
+  large text size.
 
 ## 0.30.1 - 2026-12-18
 
