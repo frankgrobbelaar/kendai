@@ -36,6 +36,7 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import io.github.frankgrobbelaar.kendai.books.fitted
 import io.github.frankgrobbelaar.kendai.ui.reader.ContentsRow
+import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import kotlinx.collections.immutable.ImmutableList
 
 /**
@@ -85,6 +86,7 @@ private fun Thumbnail(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val eink = Washi.eink
     val description =
         if (here) {
             stringResource(R.string.reader_page_here, page + 1)
@@ -108,10 +110,11 @@ private fun Thumbnail(
             val picture by rememberPicture(pictures, page, box)
             val image = (picture as? Picture.Ready)?.image
             val edge =
-                if (here) {
-                    Modifier.border(2.dp, colors.primary)
-                } else {
-                    Modifier.pageShadow(PAGE_SHADOW)
+                when {
+                    here -> Modifier.border(2.dp, colors.primary)
+                    // A shadow is grey, which ghosts on e-ink: a black line edges the page there.
+                    eink -> Modifier.border(1.dp, colors.outline)
+                    else -> Modifier.pageShadow(PAGE_SHADOW)
                 }
             Box(edge.sized(box).background(Color.White)) {
                 if (image != null) {

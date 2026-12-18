@@ -13,6 +13,7 @@ Tablets and e-ink: e-ink.
   line runs round it instead, as on its design.
 - In e-ink, pulling down the library shows a still ring, rather than one that spins.
 - In e-ink, icons are drawn in bolder lines, as on the design.
+- In e-ink, a PDF's page thumbnails have a black edge rather than a grey shadow.
 
 ## 0.32.1 - 2026-12-18
 
