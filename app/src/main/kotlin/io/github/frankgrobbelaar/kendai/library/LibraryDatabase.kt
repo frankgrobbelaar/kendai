@@ -280,9 +280,14 @@ abstract class LibraryDao : FoldersDao() {
 
     @Upsert abstract suspend fun putCopy(copy: CopyEntity)
 
-    /** Puts [copy] in the place of the copy at [from], either of them if given, in one go. */
+    /**
+     * Puts the copy [copyIn] makes, from the library's folders as they are, in the place of the
+     * copy at [from], either of them if given, in one go: read apart, a folder that gives way
+     * between would leave the copy naming a folder that's gone.
+     */
     @Transaction
-    open suspend fun replaceCopy(from: String?, copy: CopyEntity?) {
+    open suspend fun replaceCopy(from: String?, copyIn: (FolderTree) -> CopyEntity?) {
+        val copy = copyIn(treeNow())
         from?.let { removeCopies(listOf(it)) }
         copy?.let { putCopy(it) }
     }

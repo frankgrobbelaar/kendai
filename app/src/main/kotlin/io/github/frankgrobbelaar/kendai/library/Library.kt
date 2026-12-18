@@ -18,12 +18,10 @@ import io.github.frankgrobbelaar.kendai.files.serverLocation
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -124,11 +122,11 @@ class Library(
     /** The look for books under way, or null when there's none. */
     val finding: Flow<Finding?> = looks.map { it.finding }.distinctUntilChanged()
 
-    // Asking while a look is under way queues one more, however often it's asked: it may have
-    // started before a folder was added. It looks at every server any of the asks named.
-    private val asked = Channel<Unit>(Channel.CONFLATED)
-    private val waiting = mutableListOf<CompletableDeferred<Unit>>()
-    private val serversAsked = mutableSetOf<String>()
+    private val asks = LookAsks()
+
+    // Guards what's shared between the loop and the callers: when each server was last looked at,
+    // and the books kept offline from a server's old share.
+    private val lock = Any()
 
     /** When a look at each server last finished. */
     private val looked = mutableMapOf<String, Long>()
@@ -145,14 +143,7 @@ class Library(
     init {
         scope.launch {
             while (true) {
-                asked.receive()
-                val (answered, servers) =
-                    synchronized(waiting) {
-                        (waiting.toList() to serversAsked.toSet()).also {
-                            waiting.clear()
-                            serversAsked.clear()
-                        }
-                    }
+                val (answered, servers) = asks.next()
                 // Under way from here, before the database is read. A look that fails says so: it
                 // still answers those waiting for it, and the next one runs. How it went is noted
                 // as it's done, in the same change, so it's never done with what went wrong before
@@ -213,12 +204,13 @@ class Library(
      * of its files.
      */
     suspend fun filesChanged(fingerprint: String, from: String?, to: Entry?) {
-        val copy = to?.let { file ->
-            dao.treeNow().holderOf(file.path)?.let {
-                CopyEntity(file.path, fingerprint, it, file.size, file.modified)
+        dao.replaceCopy(from) { tree ->
+            to?.let { file ->
+                tree.holderOf(file.path)?.let {
+                    CopyEntity(file.path, fingerprint, it, file.size, file.modified)
+                }
             }
         }
-        dao.replaceCopy(from, copy)
     }
 
     /**
@@ -393,7 +385,7 @@ class Library(
      */
     override suspend fun changeShare(serverId: String) {
         val leaving = withContext(io) { removeFoldersOn(serverId) }
-        synchronized(waiting) { keptFromOldShares.merge(serverId, leaving, Set<String>::plus) }
+        synchronized(lock) { keptFromOldShares.merge(serverId, leaving, Set<String>::plus) }
         forgetUnheld()
         lookSoon()
     }
@@ -430,13 +422,13 @@ class Library(
 
     /** The books kept offline from the old share of the server [serverId], waiting for a look. */
     private fun keptFor(serverId: String): Set<String> =
-        synchronized(waiting) { keptFromOldShares[serverId].orEmpty() }
+        synchronized(lock) { keptFromOldShares[serverId].orEmpty() }
 
     /**
      * Takes the books kept offline from the [servers]' old shares, for a look at their new ones.
      */
     private fun keptFrom(servers: Set<String>): Map<String, Set<String>> =
-        synchronized(waiting) {
+        synchronized(lock) {
             keptFromOldShares.filterKeys { it in servers }.also { keptFromOldShares -= servers }
         }
 
@@ -466,7 +458,7 @@ class Library(
 
     /** Puts the books [kept] offline from servers' old shares back, to wait for another look. */
     private fun keepWaiting(kept: Map<String, Set<String>>) {
-        synchronized(waiting) {
+        synchronized(lock) {
             kept.forEach { (serverId, books) ->
                 keptFromOldShares.merge(serverId, books, Set<String>::plus)
             }
@@ -493,22 +485,14 @@ class Library(
      * dropped. Folders on other servers keep what was found in them. Completes when a look that
      * started after this call has finished.
      */
-    fun lookSoon(servers: Set<String> = emptySet()): Deferred<Unit> {
-        val answer = CompletableDeferred<Unit>()
-        synchronized(waiting) {
-            waiting += answer
-            serversAsked += servers
-        }
-        asked.trySend(Unit)
-        return answer
-    }
+    fun lookSoon(servers: Set<String> = emptySet()): Deferred<Unit> = asks.ask(servers)
 
     /**
      * Looks through the server with [serverId] soon, as when one of its folders is opened, unless a
      * look at it finished in the last five minutes.
      */
     fun freshen(serverId: String) {
-        val last = synchronized(waiting) { looked[serverId] }
+        val last = synchronized(lock) { looked[serverId] }
         if (last == null || clock() - last >= FRESH_MILLIS) lookSoon(setOf(serverId))
     }
 
@@ -545,7 +529,7 @@ class Library(
             return
         }
         // One found out of reach is looked through again as soon as one of its folders is opened.
-        synchronized(waiting) {
+        synchronized(lock) {
             servers.forEach { if (it in look.outOfReach) looked -= it else looked[it] = clock() }
         }
         state.update { looks ->

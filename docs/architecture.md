@@ -857,7 +857,9 @@ second `FetchedBooks`), until the user frees its room.
   its books are in both places. SFTP follows a link to a folder, and leaves out one that leads
   nowhere or that kendai may not follow, rather than failing its folder (`sftpEntryOf`); a link to a
   file is the file. One look runs at a time; asking during one queues one more, so a folder added
-  meanwhile is never missed. A look reads the files found and the library's folders together
+  meanwhile is never missed. An ask and its signal are made together, and the loop takes the asks
+  with the signals they sent (`LookAsks`), so asks that come together bring one look, not a second
+  that finds nothing. A look reads the files found and the library's folders together
   (`FoldersDao.copiesAndTree`): read apart, a folder of the library's giving way between them, as
   one does when a folder it's in is put back or added, would leave its files naming a folder that's
   gone, and the look would drop them, even from a server out of reach. A file whose size and
@@ -1735,7 +1737,9 @@ moving and copying books' files run as jobs.
   the end of a day's data sync, starts its book again. As each file changes, `FileShelf` tells the
   library at once, so it shows the new path without waiting for its next look
   (`Library.filesChanged`: a file where the library doesn't look, in none of its folders or in one
-  left out of them, isn't one of its copies), and once the job's done the library looks through the
+  left out of them, isn't one of its copies; it's decided with the library's folders as they are as
+  the copy is put, in one transaction, so a folder giving way between can't leave the copy naming
+  it), and once the job's done the library looks through the
   device and the servers it changed, so a look
   that read them before they changed can't leave them as they were. A book kept offline whose last
   file on a server goes, deleted, moved to the device or moved where the library doesn't look, frees

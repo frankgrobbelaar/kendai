@@ -14,6 +14,9 @@ Performance: kendai keeps up with a big library.
   motion, and what it found isn't redrawn as a look for books goes on behind it.
 - Lists of thousands of books come up sooner: by title, by kind, an author's page and the rest sort
   their titles several times faster.
+- A look for books asked for twice in a row no longer runs a second look that finds nothing.
+- A book moved or renamed just as a folder of the library's is taken out no longer drops out of the
+  library until the next look.
 
 ## 0.36.0 - 2026-12-19
 

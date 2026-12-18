@@ -9,6 +9,9 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -111,6 +114,30 @@ class LibraryTest {
             File(folder.root, "Books/Classics").deleteRecursively()
             library.lookSoon().await()
             assertEquals(emptySet<String>(), library.shelvedPaths())
+        }
+
+    @Test
+    fun `a copy is put under the folders as they are as it's put, though one gives way`() =
+        runTest {
+            val dao = database.library()
+            val library = library()
+            library.addFolders(listOf("$root/Books"))
+            val moved = CopyEntity("$root/Books/Moby-Dick.epub", "moby", "", 1, 1)
+            val giving =
+                backgroundScope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                    dao.removeFolder("$root/Books")
+                }
+
+            dao.replaceCopy(from = null) { tree ->
+                // Asked while the copy is put, the folder gives way after it, taking it along; read
+                // before, the copy would be put under a folder that's gone.
+                giving.start()
+                moved.copy(folder = checkNotNull(tree.holderOf(moved.path)))
+            }
+            giving.await()
+
+            assertEquals(emptyList<String>(), dao.folderList())
+            assertEquals(emptyList<CopyEntity>(), dao.copies())
         }
 
     @Test
