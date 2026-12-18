@@ -21,6 +21,7 @@ import io.github.frankgrobbelaar.kendai.files.serverLocation
 import io.github.frankgrobbelaar.kendai.jobs.FileChange
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
+import io.github.frankgrobbelaar.kendai.library.FolderTree
 import io.github.frankgrobbelaar.kendai.library.meansOutOfReach
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.folders.FolderChoice
@@ -84,7 +85,7 @@ data class MoveBooksUiState(
 class MoveBooksViewModel(
     books: suspend () -> List<List<JobBook>>,
     servers: Flow<List<Server>>,
-    roots: Flow<List<String>>,
+    tree: Flow<FolderTree>,
     private val files: FileSystem,
     private val start: suspend (books: List<JobBook>, change: FileChange, servers: String) -> Unit,
     private val saved: SavedStateHandle,
@@ -99,8 +100,8 @@ class MoveBooksViewModel(
     /** Kendai's servers, by their ids. */
     private var known: Map<String, Server> = emptyMap()
 
-    /** The library's folders. */
-    private var held: List<String> = emptyList()
+    /** The library's folders, and those left out of them. */
+    private var held = FolderTree(emptySet())
 
     private var listing: Job? = null
     private var starting = false
@@ -124,7 +125,7 @@ class MoveBooksViewModel(
             }
         }
         viewModelScope.launch {
-            roots.collect { folders ->
+            tree.collect { folders ->
                 held = folders
                 mutableState.update { it.copy(inLibrary = inLibrary(it.crumbs.lastOrNull())) }
             }
@@ -270,9 +271,8 @@ class MoveBooksViewModel(
         return Place.OnServer(serverId, known[serverId]?.name.orEmpty())
     }
 
-    /** Whether the folder at [open] is one of the library's, or in one. */
-    private fun inLibrary(open: Crumb?): Boolean =
-        open == null || held.any { open.location == it || open.location.startsWith("$it/") }
+    /** Whether the library looks in the folder at [open]. */
+    private fun inLibrary(open: Crumb?): Boolean = open == null || held.includes(open.location)
 
     /** The folders from [top] down to [location], the top's name left for its place's. */
     private fun crumbsOf(location: String, top: String): List<Crumb> =
@@ -312,7 +312,7 @@ class MoveBooksViewModel(
                         }
                     },
                     servers = container.servers.all,
-                    roots = container.library.folders,
+                    tree = container.library.tree,
                     files = container.locations,
                     start = { books, change, servers ->
                         container.jobs.changeFiles(books, change, servers)

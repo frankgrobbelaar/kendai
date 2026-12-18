@@ -17,6 +17,8 @@ Folders: choose and leave out a server's folders at any depth.
 - TalkBack says when a folder is left out, or left out with the folder it's in.
 - Settings › Library folders lists the folders left out under the one they're in, each with Put
   back.
+- Move or copy says the library doesn't look in a folder left out, as it says of one outside the
+  library's folders.
 
 Polish: the first of the small things a reader would notice.
 

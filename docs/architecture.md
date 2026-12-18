@@ -1400,10 +1400,11 @@ Move or copy (`ui/move`) reads the books as the library shows them (`Library.she
 where the first is, with a tab for the device and each server, as the Folders view has them, from
 the top of the device's storage, or where kendai starts on a server: each folder in the one open
 with the books it holds, counted as Choose folders counts them, and the way back up, each step at
-least 48 dp. Its foot says what goes where, that the books' other files stay where they are, if
-some have them, and that the library doesn't look there, if it doesn't; Copy here and Move here
-start one job for them all, a file of each, or nothing if each has one there already. The folder
-open is its saved state, and the paths go with its key, as Edit details' do.
+least 48 dp. Its foot says what goes where, that the books' other files stay where they are, if some
+have them, and that the library doesn't look there, if it doesn't, as outside its folders or in one
+left out of them (`Library.tree`); Copy here and Move here start one job for them all, a file of
+each, or nothing if each has one there already. The folder open is its saved state, and the paths go
+with its key, as Edit details' do.
 Convert to UTF-8 opened from the guide reader takes the reader's place, as there's nothing to go
 back to there.
 

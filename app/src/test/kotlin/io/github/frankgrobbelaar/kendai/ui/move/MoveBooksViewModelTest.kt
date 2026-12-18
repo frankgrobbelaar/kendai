@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.jobs.FileChange
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
+import io.github.frankgrobbelaar.kendai.library.FolderTree
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.folders.Holding
 import io.github.frankgrobbelaar.kendai.ui.folders.ListingFailure
@@ -47,7 +48,7 @@ class MoveBooksViewModelTest {
         )
     private val onNas = Place.OnServer("nas", "NAS")
     private val servers = MutableStateFlow(listOf(server))
-    private val roots = MutableStateFlow(listOf<String>())
+    private val tree = MutableStateFlow(FolderTree(emptySet()))
 
     /** The jobs started: their books, what they do, and the servers they reach. */
     private val started = mutableListOf<Triple<List<JobBook>, FileChange, String>>()
@@ -74,7 +75,7 @@ class MoveBooksViewModelTest {
         return MoveBooksViewModel(
             books = { books },
             servers = servers,
-            roots = roots,
+            tree = tree,
             files =
                 Locations(
                     device = DeviceFileSystem(io),
@@ -141,14 +142,19 @@ class MoveBooksViewModelTest {
     @Test
     fun `moves or copies the books into the folder open, once, naming the servers reached`() =
         runTest {
-            roots.value = listOf("$root/Books")
-            File(root, "Books").mkdirs()
+            tree.value = FolderTree(setOf("$root/Books"), leftOut = setOf("$root/Books/Comics"))
+            File(root, "Books/Comics").mkdirs()
             nas.put("/Books/Holmes/Hound.epub", ByteArray(100))
             val kokoro = onDevice("Download/Kokoro.epub")
             val hound = JobBook("server:nas/Books/Holmes/Hound.epub", "Hound", "hound", 100)
             val screen = screen(kokoro, hound)
             advanceUntilIdle()
             // Download isn't a folder the library looks in.
+            assertFalse(screen.state.value.inLibrary)
+
+            // Nor is one left out of a library folder.
+            screen.open("$root/Books/Comics")
+            advanceUntilIdle()
             assertFalse(screen.state.value.inLibrary)
 
             screen.open("$root/Books")
