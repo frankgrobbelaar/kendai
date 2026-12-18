@@ -33,7 +33,7 @@ one of your servers.
   on two devices both stay, as two groups.
 - A device whose clock runs ahead dates its changes ahead: until that time comes round, one wins
   over a change to the same thing made on another device before that device synced it. Settings ›
-  Sync says when changes are dated more than a day ahead.
+  Sync says when a sync brings in changes dated more than a day ahead.
 - A NAS with a recycle bin, such as Synology's #recycle, keeps there each file sync replaces.
 
 Polish: more smaller fixes from the plan.
