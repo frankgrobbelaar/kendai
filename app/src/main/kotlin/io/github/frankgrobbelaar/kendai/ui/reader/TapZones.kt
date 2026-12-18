@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,11 +31,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -85,13 +88,16 @@ internal fun TapZones(rightToLeft: Boolean, onDone: () -> Unit, modifier: Modifi
             // Clear of the page's foot, which stays as it was.
             .padding(bottom = FOOTER_ROOM)
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Zone(if (rightToLeft) next else back, Modifier.weight(SIDE))
-            Zone(stringResource(R.string.tap_zones_menu), Modifier.weight(MIDDLE))
-            Zone(if (rightToLeft) back else next, Modifier.weight(SIDE))
+        // The readers take a tap by where it is on the screen, whatever language the phone is in.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                Modifier.fillMaxSize().padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Zone(if (rightToLeft) next else back, Modifier.weight(SIDE))
+                Zone(stringResource(R.string.tap_zones_menu), Modifier.weight(MIDDLE))
+                Zone(if (rightToLeft) back else next, Modifier.weight(SIDE))
+            }
         }
         Column(
             Modifier.align(Alignment.BottomCenter)

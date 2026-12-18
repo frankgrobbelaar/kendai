@@ -3,12 +3,15 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.width
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
@@ -40,6 +43,19 @@ class TapZonesTest {
         show(rightToLeft = true)
 
         assertEquals(listOf("Next", "Menu", "Back"), fromTheLeft())
+    }
+
+    @Test
+    fun `in a right-to-left language, back is still on the left`() {
+        compose.setContent {
+            KendaiTheme(darkTheme = false, eink = true) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    TapZones(rightToLeft = false, onDone = {})
+                }
+            }
+        }
+
+        assertEquals(listOf("Back", "Menu", "Next"), fromTheLeft())
     }
 
     @Test

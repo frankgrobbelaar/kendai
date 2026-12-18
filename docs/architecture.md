@@ -2673,12 +2673,12 @@ and neither is at hand.
   as the E-ink library board's Previous page is; its usual colours would both be black
   (`InkButton`). The first time a book is read in e-ink, the reader shows where to tap, as on the
   E-ink reader board: the zones for back, the menu and next, in the readers' 30%, 40% and 30% of the
-  width, swapped for a book read right to left, under a card saying so, until Got it or Back. Taps
-  go no further meanwhile, and it's kept in settings as seen (`TapZones`). E-ink mode is switched on
-  for known e-ink makers (Onyx, Bigme, Meebook and others), with a setting to override. Page-turn
-  buttons arrive as page and volume key events. The library's lists still scroll, there's no full
-  refresh yet, and a swipe still slides a book's page across, as Readium's pager follows the finger;
-  see the plan's Left for later.
+  width, swapped for a book read right to left, though not for a language written so, under a card
+  saying so, until Got it or Back. Taps go no further meanwhile, and it's kept in settings as seen
+  (`TapZones`). E-ink mode is switched on for known e-ink makers (Onyx, Bigme, Meebook and others),
+  with a setting to override. Page-turn buttons arrive as page and volume key events. The library's
+  lists still scroll, there's no full refresh yet, and a swipe still slides a book's page across, as
+  Readium's pager follows the finger; see the plan's Left for later.
 
 ## Updates
 
