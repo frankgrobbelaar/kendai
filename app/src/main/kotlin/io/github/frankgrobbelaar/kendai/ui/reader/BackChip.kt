@@ -107,12 +107,19 @@ internal sealed interface BackOffer {
 }
 
 /**
- * Back to page [back], where the latest jump started, while there's one to go back to; or else, if
- * the book is finished and the reader is still where it opened, as [startAgain] says, back to its
- * start.
+ * Back to page [back], where the latest jump started, while there's one to go back to; or else back
+ * to the start of a finished book ([startAgainOffer]).
  */
-internal fun backOfferOf(back: Int?, startAgain: Boolean): BackOffer? =
-    back?.let(BackOffer::ToPage) ?: BackOffer.ToStart.takeIf { startAgain }
+internal fun backOfferOf(back: Int?, startAgain: Boolean, further: Further<*>?): BackOffer? =
+    back?.let(BackOffer::ToPage) ?: startAgainOffer(startAgain, further)
+
+/**
+ * Back to the start of a finished book, if the reader is still where it opened, as [startAgain]
+ * says; but not while where another device got [further] is offered, which comes first, so it shows
+ * after Stay here if it still applies.
+ */
+internal fun startAgainOffer(startAgain: Boolean, further: Further<*>?): BackOffer? =
+    BackOffer.ToStart.takeIf { startAgain && further == null }
 
 @Composable
 private fun Chip(icon: ImageVector, text: String, eink: Boolean, onClick: () -> Unit) {

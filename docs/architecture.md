@@ -746,7 +746,8 @@ second `FetchedBooks`), until the user frees its room.
   or line, as takes the mark away. The mark Save leaves on a book's original, as the book saved
   from it carries the reading on (`StatusEntity.retiredFor`), doesn't: nobody marked it. Starting
   again is a jump, so Back returns to where it was, and it isn't offered again until the book is
-  opened again.
+  opened again. While where another device got further is offered (below), which comes first,
+  Start again waits, and shows after Stay here if it still applies (`startAgainOffer`).
 - **Further on another device:** while sync is on, a book that another of the user's devices got
   further in offers to go there as it opens, as on board 10.2: "Your tablet got further. On the
   Galaxy Tab you're on page 214. Here you're on page 180.", then Stay here and Go to page 214

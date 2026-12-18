@@ -414,7 +414,10 @@ private fun BoxWithConstraintsScope.FixedPage(
         )
     }
     BackTo(
-        offer = backOfferOf(state.jumps.latest?.fromPage, state.startAgain).takeIf { footShown },
+        offer =
+            backOfferOf(state.jumps.latest?.fromPage, state.startAgain, state.further).takeIf {
+                footShown
+            },
         eink = state.eink,
         foot = foot,
         kept = kept,

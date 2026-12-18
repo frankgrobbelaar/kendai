@@ -19,9 +19,22 @@ class BackChipTest {
 
     @Test
     fun `Back after a jump comes first, then starting again a book that opened at its end`() {
-        assertEquals(BackOffer.ToPage(12), backOfferOf(back = 12, startAgain = true))
-        assertEquals(BackOffer.ToStart, backOfferOf(back = null, startAgain = true))
-        assertNull(backOfferOf(back = null, startAgain = false))
+        assertEquals(
+            BackOffer.ToPage(12),
+            backOfferOf(back = 12, startAgain = true, further = null),
+        )
+        assertEquals(BackOffer.ToStart, backOfferOf(back = null, startAgain = true, further = null))
+        assertNull(backOfferOf(back = null, startAgain = false, further = null))
+    }
+
+    @Test
+    fun `starting again waits while where another device got further is offered`() {
+        val further = Further(device = null, alike = false, there = 214, here = 180, to = 214)
+
+        assertNull(backOfferOf(back = null, startAgain = true, further = further))
+        assertNull(startAgainOffer(startAgain = true, further = further))
+        // Once it's answered, Stay here, it's offered.
+        assertEquals(BackOffer.ToStart, startAgainOffer(startAgain = true, further = null))
     }
 
     @Test

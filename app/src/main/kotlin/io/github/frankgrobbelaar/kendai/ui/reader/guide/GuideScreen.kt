@@ -97,6 +97,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.pageAt
 import io.github.frankgrobbelaar.kendai.ui.reader.readerColors
 import io.github.frankgrobbelaar.kendai.ui.reader.rememberFindsScroll
 import io.github.frankgrobbelaar.kendai.ui.reader.rememberReaderSheets
+import io.github.frankgrobbelaar.kendai.ui.reader.startAgainOffer
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -481,7 +482,7 @@ private fun GuideText(
             offer =
                 from?.let {
                     BackOffer.ToLine(state.lines.index.sectionAt(it.line)?.code, it.line + 1)
-                } ?: BackOffer.ToStart.takeIf { state.startAgain },
+                } ?: startAgainOffer(state.startAgain, state.further),
             eink = state.eink,
             foot = 4.dp + bottom,
             // The guide keeps Android's bars on the screen.
