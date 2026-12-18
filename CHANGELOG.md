@@ -12,6 +12,7 @@ Tablets and e-ink: e-ink.
 - In e-ink, a sheet or a question no longer dims the page under it in grey, which ghosts; a black
   line runs round it instead, as on its design.
 - In e-ink, pulling down the library shows a still ring, rather than one that spins.
+- In e-ink, icons are drawn in bolder lines, as on the design.
 
 ## 0.32.1 - 2026-12-18
 

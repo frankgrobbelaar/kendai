@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -355,6 +356,8 @@ private fun MarkingActions(marks: ChosenMarks, marking: MarkActions) {
 /** The statuses the sheet marks books, in its order: the board's Mark finished first. */
 private val STATUSES = listOf(ReadingStatus.Finished, ReadingStatus.Reading, ReadingStatus.New)
 
+@Composable
+@ReadOnlyComposable
 private fun iconOf(status: ReadingStatus): ImageVector =
     when (status) {
         ReadingStatus.New -> KendaiIcons.StartAgain

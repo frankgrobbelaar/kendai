@@ -2667,11 +2667,12 @@ and neither is at hand.
   black rule round it, as the E-ink reader board's card has, drawn where the sheet is as it's
   dragged (`KendaiSheet`). A question's window neither dims the page nor fades, and has the rule too
   (`KendaiDialog`, `StillWindow`). Pull to refresh shows a still ring where Material's would spin,
-  once pulled far enough and while kendai looks (`PullIndicator`). E-ink mode is switched on for
-  known e-ink makers (Onyx, Bigme, Meebook and others), with a setting to override. Page-turn
-  buttons arrive as page and volume key events. The library's lists still scroll, there's no full
-  refresh yet, and a swipe still slides a book's page across, as Readium's pager follows the finger;
-  see the plan's Left for later.
+  once pulled far enough and while kendai looks (`PullIndicator`). Icons are drawn in 2 dp lines
+  rather than 1.6, each kept drawn both ways (`KendaiIcons`). E-ink mode is switched on for known
+  e-ink makers (Onyx, Bigme, Meebook and others), with a setting to override. Page-turn buttons
+  arrive as page and volume key events. The library's lists still scroll, there's no full refresh
+  yet, and a swipe still slides a book's page across, as Readium's pager follows the finger; see the
+  plan's Left for later.
 
 ## Updates
 
