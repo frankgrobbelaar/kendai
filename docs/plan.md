@@ -419,8 +419,6 @@ Sync comes in slices, each released on its own:
   - A comic's cover is a page marked FrontCover in ComicInfo.xml, which kendai and readers that
     read ComicInfo's pages show; others show the first page. Moving the page to the front would
     suit them too, but changes the comic's order. Polish, if it's seen.
-  - A JPEG or PNG cover up to 20 MB goes in as it is; one over 2,400 pixels could be made smaller,
-    mostly for FB2, which holds it in Base64. Polish.
   - A book's own cover kept on its side, before covers were turned upright as their EXIF says,
     stays so, as reading details again (`ReadDetailsAgain`) leaves covers alone. Reading kept
     covers again, those whose picture EXIF turns, would mend it. Polish.

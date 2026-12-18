@@ -559,7 +559,10 @@ private const val READING_SHRINK_SHARE = 0.1f
 /** How far through a page drawn again it is when its text starts to be read. */
 private const val READ_FROM = 0.2f
 
-private const val JPEG_QUALITY = 90
+/**
+ * The quality a page drawn again is saved at when its own isn't known, and a cover made smaller.
+ */
+internal const val JPEG_QUALITY = 90
 private const val PNG_QUALITY = 100
 
 /** Picture formats a comic's page is kept in without losing anything. */

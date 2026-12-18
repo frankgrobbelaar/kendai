@@ -27,8 +27,11 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+// Android's own pictures, as a cover is measured as it's written.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DetailsWritersTest {
     @get:Rule val folder = TemporaryFolder()
 

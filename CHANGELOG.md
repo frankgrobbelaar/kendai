@@ -7,6 +7,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 Polish: more smaller fixes from the plan.
 
+- A cover picture over 2,400 pixels long is made that long as it's written into an EPUB or an FB2,
+  as a JPEG; a smaller one goes in as it is.
 - A Clean up job's "page 15 of 42" counts the book's own pages, 42 being how many it has, whichever
   pages are cleaned up, and a page split in two counts once.
 - Clean up keeps a comic's details written in an encoding other than UTF-8, such as an accented

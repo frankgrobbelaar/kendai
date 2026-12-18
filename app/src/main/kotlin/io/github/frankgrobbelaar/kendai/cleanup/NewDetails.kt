@@ -153,9 +153,13 @@ internal class CoverPicture(val bytes: ByteArray) {
         get() = "kendai-cover-%08x".format(CRC32().apply { update(bytes) }.value)
 
     companion object {
-        /** The picture [cover] is, if it's one, read from its file. */
+        /**
+         * The picture [cover] is, if it's one, read from its file, and made smaller if it's big.
+         */
         fun of(cover: NewCover?): CoverPicture? =
-            (cover as? NewCover.Picture)?.let { CoverPicture(File(it.file).readBytes()) }
+            (cover as? NewCover.Picture)?.let {
+                CoverPicture(fittedCover(File(it.file).readBytes()))
+            }
 
         /** Whether [bytes] are a PNG's, by its signature. */
         fun isPng(bytes: ByteArray): Boolean =

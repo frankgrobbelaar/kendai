@@ -2340,7 +2340,11 @@ asks for a language, and fixing details.
   it's upright, and any other picture Android draws, such as a HEIC, or one its EXIF says to turn
   (read with AndroidX's ExifInterface, which Media3 brings already), drawn upright by `ImageDecoder`
   as a JPEG no more than 2,400 pixels long, and shown upright in the form. One that can't be read
-  says so, and one over 20 MB says it's too big. What's typed and chosen outlives Android closing
+  says so, and one over 20 MB says it's too big. Written into the book, a picture over 2,400 pixels
+  on its long side is drawn again 2,400 long, as a JPEG at quality 90, as Clean up draws a page
+  whose own isn't known, anything transparent on white; one no longer goes in as it is, so a cover
+  is never made worse for nothing (`fittedCover`). A comic's is a page, left alone. Decided with
+  the owner on 2026-12-18. What's typed and chosen outlives Android closing
   kendai, though a picture let go of with the cache meanwhile is to be picked again. The foot of the
   screen stays above the keyboard. A CBR, CB7 or CBT has no details here: converted to a CBZ, it
   has.
