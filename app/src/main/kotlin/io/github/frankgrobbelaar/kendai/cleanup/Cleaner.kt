@@ -380,8 +380,8 @@ private class Work(
 
     /**
      * The pages [planned]'s comic page is kept as, each with its picture's bytes and extension: its
-     * own picture if nothing changes it, or if Shrink alone does and that's no smaller; or drawn
-     * again.
+     * own picture if nothing changes it, or if Shrink alone does and that's no smaller in the CBZ;
+     * or drawn again.
      */
     private suspend fun comicPages(
         comic: ComicPageSource,
@@ -396,11 +396,10 @@ private class Work(
         val quality = qualityOf(comic, page)
         return cleaned(comic, planned, plans).map { piece ->
             val encoded = encoded(piece.cleaned, quality)
-            // A page Shrink alone changes stays as it was if that's no bigger.
-            val own = if (unchanged) comic.bytes(page) else null
-            val picture =
-                if (own != null && own.size <= encoded.first.size) own to comic.extension(page)
-                else encoded
+            // A page Shrink alone changes stays as it was if that's no bigger in the CBZ, where a
+            // picture that deflates well is deflated.
+            val own = if (unchanged) comic.bytes(page) to comic.extension(page) else null
+            val picture = if (own != null && sizeInCbz(own) <= sizeInCbz(encoded)) own else encoded
             piece.piece to picture
         }
     }
@@ -502,6 +501,10 @@ private class Work(
         }
     }
 }
+
+/** How many bytes a page's [picture], its bytes and extension, takes up in a CBZ. */
+private fun sizeInCbz(picture: Pair<ByteArray, String>): Long =
+    CbzWriter.sizeInCbz(picture.first, picture.second)
 
 /** A [piece] of a page, [cleaned] up, drawn at [dpi]. */
 private class CleanedPiece(val piece: Piece, val cleaned: Cleaned, val dpi: Float)

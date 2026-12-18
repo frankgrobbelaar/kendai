@@ -15,6 +15,8 @@ import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -547,6 +549,32 @@ class CleanerTest {
     }
 
     @Test
+    fun `a comic's BMP is kept if Shrink would make it bigger in its CBZ, where it's deflated`() =
+        runTest {
+            // Specks again, as a BMP: deflated, they're far smaller than a PNG of the greys
+            // they're scaled down to, though that's smaller than the BMP as it is.
+            val random = Random(5)
+            val specks =
+                Plane(2600, 2600).apply {
+                    for (i in levels.indices) levels[i] = if (random.nextBoolean()) 0 else -1
+                }
+            val page = bmp(specks)
+            // A second page, left out, so it's not Shrink alone, which would offer nothing here.
+            val source = comic("01.bmp" to page, "02.png" to png(Pages.blank()))
+            val to = File(folder.root, "clean.cbz")
+            val shrinkOnly = Fixes.forComics.copy(crop = false, dropBlank = false)
+
+            clean(source, Cleanup(shrinkOnly, listOf(PlannedPage(0))), to)
+
+            ZipFile(to).use { zip ->
+                val entry = zip.entries().toList().single()
+                assertEquals("0001.bmp", entry.name)
+                assertEquals(ZipEntry.DEFLATED, entry.method)
+                assertArrayEquals(page, zip.getInputStream(entry).readBytes())
+            }
+        }
+
+    @Test
     fun `Shrink alone that would make a book no smaller says so, and offers nothing`() = runTest {
         // Pages that run to their edges, which the crop keeps whole, and neither is blank: with a
         // comic's own fixes, Shrink is all that could change them.
@@ -658,6 +686,27 @@ class CleanerTest {
         return ByteArrayOutputStream()
             .also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             .toByteArray()
+    }
+
+    /** [page] as a BMP, 24 bits a pixel and not compressed, its rows bottom up as a BMP's are. */
+    private fun bmp(page: Plane): ByteArray {
+        val header = 14 + 40
+        val row = (page.width * 3 + 3) / 4 * 4
+        val pixels = row * page.height
+        val bytes = ByteBuffer.allocate(header + pixels).order(ByteOrder.LITTLE_ENDIAN)
+        bytes.put('B'.code.toByte()).put('M'.code.toByte())
+        bytes.putInt(header + pixels).putInt(0).putInt(header)
+        bytes.putInt(40).putInt(page.width).putInt(page.height)
+        bytes.putShort(1).putShort(24).putInt(0).putInt(pixels)
+        bytes.putInt(0).putInt(0).putInt(0).putInt(0)
+        for (y in page.height - 1 downTo 0) {
+            for (x in 0 until page.width) {
+                val grey = page.levels[y * page.width + x]
+                bytes.put(grey).put(grey).put(grey)
+            }
+            repeat(row - page.width * 3) { bytes.put(0) }
+        }
+        return bytes.array()
     }
 }
 

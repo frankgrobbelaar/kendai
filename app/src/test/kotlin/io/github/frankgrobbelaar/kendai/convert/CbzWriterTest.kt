@@ -48,6 +48,9 @@ class CbzWriterTest {
             assertEquals(listOf(ZipEntry.DEFLATED, ZipEntry.STORED), entries.map { it.method })
             assertArrayEquals(flat, zip.getInputStream(entries[0]).readBytes())
             assertArrayEquals(noisy, zip.getInputStream(entries[1]).readBytes())
+            // What Shrink weighs a page's own picture by against one drawn again.
+            assertEquals(entries[0].compressedSize, CbzWriter.sizeInCbz(flat, "jpg"))
+            assertEquals(noisy.size.toLong(), CbzWriter.sizeInCbz(noisy, "jpg"))
         }
     }
 }

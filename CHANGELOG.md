@@ -14,7 +14,8 @@ Polish: more smaller fixes from the plan.
   Japanese and Korean words, which are a character or a few.
 - Turning Recognise text off cancels the language download it asked for.
 - A comic Clean up or Convert to CBZ writes deflates each page whose picture deflates a tenth
-  smaller, so a comic whose JPEGs deflate well no longer comes out bigger.
+  smaller, so a comic whose JPEGs deflate well no longer comes out bigger, and Shrink keeps such a
+  page rather than swap it for a bigger one drawn again.
 - Fix the details writes an FB2's author with their whole last name, such as Le Guin or van Gogh,
   rather than its last word.
 - Settings › Text recognition draws each language's own name in its own shapes, so Chinese,

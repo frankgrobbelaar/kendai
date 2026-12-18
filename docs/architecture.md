@@ -2230,12 +2230,14 @@ asks for a language, and fixing details.
     over 2,400 pixels is drawn again with 2,400 (`SHRUNK_SIDE`): the largest screens kendai reads
     on, 13.3-inch e-ink readers of 2,400 by 3,200, show that many across a page, more than the
     biggest tablets, about 1,850 by 2,960, so it still looks sharp on them; a long strip keeps its
-    length. A page Shrink alone changes keeps its picture if the new one isn't smaller. A page drawn
-    again is a PNG if its picture was one or it's black and white, and otherwise a JPEG at about its
-    own quality, so a page cropped isn't saved bigger than it was: a JPEG's, read from its luminance
-    table against the standard's, as the IJG's encoder scales it by quality (`Jpeg.qualityOf`), or
-    90 for a picture that doesn't say. Its ComicInfo.xml stays, saying the new page count, without
-    its list of pages, which no longer fits.
+    length. A page Shrink alone changes keeps its picture if the new one wouldn't be smaller in the
+    CBZ, deflated or stored as each would be (`CbzWriter.sizeInCbz`): a 1.5 MB JPEG that deflates to
+    750 KB isn't swapped for a 1 MB one that doesn't. A page drawn again is a PNG if its picture was
+    one or it's black and white, and otherwise a JPEG at about its own quality, so a page cropped
+    isn't saved bigger than it was: a JPEG's, read from its luminance table against the standard's,
+    as the IJG's encoder scales it by quality (`Jpeg.qualityOf`), or 90 for a picture that doesn't
+    say. Its ComicInfo.xml stays, saying the new page count, without its list of pages, which no
+    longer fits.
   - Shrink never offers a bigger file. When it's all that changed a book, whatever else was chosen,
     because nothing else drew its pages again and every page was kept whole and in its place, a book
     that comes out no smaller isn't offered: the job stops, saying shrinking wouldn't make it any
