@@ -673,8 +673,6 @@ Sync comes in slices, each released on its own:
     no list shows until the library's loaded, which closes it (`SortAndViewSheet`).
   - The Kind and Format chips appear only once the search's index is built, so on a big library the
     chips shift along as they come.
-  - With the place filter set to a server out of reach, a book with a copy on the device too is
-    listed by its file on the server, which doesn't open; it should fall back to the device's copy.
   - A book moves in a list by last read or progress just after you come back from it, as its reader
     saves its place as it closes (`onCleared`).
 - **Reading on after a book is laid out again:** the first place a reader saves after a book opens

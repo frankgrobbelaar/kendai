@@ -123,6 +123,16 @@ class FilterTest {
     }
 
     @Test
+    fun `a book on a server out of reach is listed with its file on the device, if it has one`() {
+        val nas = Place.OnServer("nas", "NAS")
+
+        val onNas = index.find("", SearchFilters(place = nas), outOfReach = setOf("nas"))
+
+        // Little Nemo, on the NAS alone, is listed with its file there all the same.
+        assertEquals(listOf("/Books/Kokoro", "server:nas/Comics/Nemo.cbz"), onNas.map { it.path })
+    }
+
+    @Test
     fun `the filters combine, and with words typed, each word has to be found too`() {
         val books = SearchFilters(kind = BookKind.Book, status = StatusFilter.NotFinished)
 

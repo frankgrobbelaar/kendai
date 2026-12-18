@@ -40,6 +40,7 @@ import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
 import io.github.frankgrobbelaar.kendai.ui.library.LookFailed
 import io.github.frankgrobbelaar.kendai.ui.library.OfflineChoice
 import io.github.frankgrobbelaar.kendai.ui.library.Place
+import io.github.frankgrobbelaar.kendai.ui.library.SearchFilters
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.CompletableDeferred
@@ -640,6 +641,26 @@ class LibraryViewModelTest {
             nasFiles.reachable = true
             screen.retryLook()
             screen.state.first { it.unreached == null && it.outOfReach.isEmpty() }
+        }
+
+    @Test
+    fun `a book found on a server out of reach is listed by its copy on the device, which opens`() =
+        runTest {
+            servers.save(nas, Secret())
+            // Moby-Dick on the NAS too, byte for byte.
+            nasFiles.put("/Books/Moby-Dick.epub", file("Books/Moby-Dick.epub").readBytes())
+            val screen = libraryScreen()
+            library.addFolders(listOf("server:nas/Books"))
+            library.lookSoon(setOf("nas")).await()
+            nasFiles.reachable = false
+            screen.refresh()
+            screen.state.first { it.outOfReach.isNotEmpty() && !it.refreshing }
+
+            screen.search.open()
+            screen.search.filter(SearchFilters(place = Place.OnServer("nas", "NAS")))
+
+            val found = screen.state.first { it.search?.books.orEmpty().isNotEmpty() }.search
+            assertEquals(listOf("$root/Books/Moby-Dick.epub"), found?.books?.map { it.path })
         }
 
     @Test

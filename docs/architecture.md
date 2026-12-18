@@ -1137,16 +1137,17 @@ second `FetchedBooks`), until the user frees its room.
   (`SearchIndex.find`), and with no words, every book that passes is found, so a filter and Select
   all make a bulk action; with neither, none is. A book is on a place if any of its files is
   there, as the index knows every file (`LibraryDao.shelved`), and while a place is set it's listed
-  with its file there, so its line names that place and it opens from there. The kinds and formats
-  offered are those of the library's books, the places those of the folder view's tabs, and a
-  filter with only one choice has no chip until it's set. The view model's `Search` keeps them in
-  the saved state with what's typed (`savedOf`, `filtersOf`), a place by its server's id, named as
-  the server is now, or any place once the server's gone; each search starts with none set. They
-  apply at once, without the typing's pause: the chips show them as they're set, ahead of the books
-  found with them, and `SearchShelf.looked` says whether those books were looked for, with words
-  typed or a filter set, so the start shows only while neither is. With no words typed, the
-  selecting line names the list Search; it counts the books as the line under the bar does, "18
-  comics" when they're all comics.
+  with its file there, so its line names that place and it opens from there; or, while the place is
+  a server out of reach (`Looks.outOfReach`), with its file on the device, if it has one, as that
+  one opens. The kinds and formats offered are those of the library's books, the places those of the
+  folder view's tabs, and a filter with only one choice has no chip until it's set. The view model's
+  `Search` keeps them in the saved state with what's typed (`savedOf`, `filtersOf`), a place by its
+  server's id, named as the server is now, or any place once the server's gone; each search starts
+  with none set. They apply at once, without the typing's pause: the chips show them as they're set,
+  ahead of the books found with them, and `SearchShelf.looked` says whether those books were looked
+  for, with words typed or a filter set, so the start shows only while neither is. With no words
+  typed, the selecting line names the list Search; it counts the books as the line under the bar
+  does, "18 comics" when they're all comics.
 - **Sort and view** (`SortOrder.kt`, `SortSheet.kt`, `BookGrid.kt`): each list of books
   (`BookList`) keeps its own order, its covers or list, and whether its finished books show, as the
   design's Sort and view board draws its sheet: the folder view; the groups', the authors', the

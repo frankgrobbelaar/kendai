@@ -167,33 +167,48 @@ internal class SearchIndex(
     /**
      * The books with every one of [words] in their title, an author or their series, that pass
      * [filters]; with no words, every book that passes them, if any is set. A book on the place the
-     * filters ask for is listed with its file there.
+     * filters ask for is listed with its file there, or with its file on the device, if it has one,
+     * while that place is one of the servers [outOfReach].
      */
-    fun find(words: String, filters: SearchFilters = SearchFilters()): List<BookItem> {
+    fun find(
+        words: String,
+        filters: SearchFilters = SearchFilters(),
+        outOfReach: Set<String> = emptySet(),
+    ): List<BookItem> {
         val wanted = searchKeyOf(words).split(' ').filter { it.isNotEmpty() }.distinct()
         if (wanted.isEmpty() && !filters.set) return emptyList()
         return keyed
             .filter { (_, keys) -> wanted.all { word -> keys.any { word in it } } }
-            .mapNotNull { (book, _) -> passing(book, filters) }
+            .mapNotNull { (book, _) -> passing(book, filters, outOfReach) }
             .map(itemOf)
     }
 
-    /** [book] if it passes [filters], with its file on their place if one's set; or else null. */
-    private fun passing(book: LibraryBook, filters: SearchFilters): LibraryBook? {
+    /**
+     * [book] if it passes [filters], with its file on their place if one's set, or its file on the
+     * device instead while that place is one of the servers [outOfReach], which can't open it; or
+     * else null.
+     */
+    private fun passing(
+        book: LibraryBook,
+        filters: SearchFilters,
+        outOfReach: Set<String>,
+    ): LibraryBook? {
         val passes =
             (filters.kind == null || book.book.kind == filters.kind) &&
                 filters.status?.passes(book.status) != false &&
                 (filters.format == null || book.book.format == filters.format) &&
                 (!filters.favourites || book.favourite)
         val place = filters.place
-        return when {
-            !passes -> null
-            place == null || serverIdOf(book.path) == place.serverId -> book
-            else ->
-                paths[book.book.fingerprint]
-                    ?.firstOrNull { serverIdOf(it) == place.serverId }
-                    ?.let { book.copy(path = it) }
-        }
+        val files = paths[book.book.fingerprint].orEmpty()
+        val there =
+            when {
+                !passes -> null
+                place == null || serverIdOf(book.path) == place.serverId -> book.path
+                else -> files.firstOrNull { serverIdOf(it) == place.serverId }
+            }
+        val unreached = place?.serverId in outOfReach
+        val device = files.firstOrNull { serverIdOf(it) == null }?.takeIf { unreached }
+        return there?.let { book.copy(path = device ?: it) }
     }
 }
 

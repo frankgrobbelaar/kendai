@@ -763,12 +763,15 @@ class LibraryViewModel(
                         typed.filterNotNull().withIndex().debounce { (i, words) ->
                             if (i == 0 || words.isBlank()) 0L else SEARCH_PAUSE_MILLIS
                         }
-                    combine(looking, asked, filters, choiceOf(BookList.Search)) {
+                    // A book on a server out of reach, and on the device too, opens from there.
+                    val unreached = library.looks.map { it.outOfReach.keys }.distinctUntilChanged()
+                    combine(looking, asked, filters, choiceOf(BookList.Search), unreached) {
                             index,
                             (_, words),
                             filters,
-                            choice ->
-                            val books = index.find(words, filters).arranged(choice)
+                            choice,
+                            unreached ->
+                            val books = index.find(words, filters, unreached).arranged(choice)
                             SearchShelf(
                                 words = words,
                                 looked = words.isNotBlank() || filters.set,
