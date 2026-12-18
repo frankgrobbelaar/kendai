@@ -13,6 +13,7 @@ import io.github.frankgrobbelaar.kendai.files.serverPathOf
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.sync.Sync
 import io.github.frankgrobbelaar.kendai.sync.SyncProblem
+import io.github.frankgrobbelaar.kendai.sync.SyncProgress
 import io.github.frankgrobbelaar.kendai.sync.SyncState
 import io.github.frankgrobbelaar.kendai.sync.UserDevice
 import kotlinx.coroutines.flow.Flow
@@ -62,6 +63,8 @@ data class SyncUiState(
     /** When sync last finished through it, in milliseconds since the epoch, if it has. */
     val lastSynced: Long? = null,
     val syncing: Boolean = false,
+    /** How far the sync running has got through the books, once it knows how many there are. */
+    val progress: SyncProgress? = null,
     /** What went wrong the last time sync ran, if anything did. */
     val problem: SyncProblem? = null,
     /** Whether to say a sync brought in changes dated more than a day ahead. */
@@ -85,6 +88,7 @@ class SyncViewModel(private val sync: Sync, servers: Flow<List<Server>>) : ViewM
                     folder = sync.folder?.let { syncFolderOf(it, all) },
                     lastSynced = sync.lastSynced,
                     syncing = sync.syncing,
+                    progress = sync.progress,
                     problem = sync.problem,
                     ahead = sync.ahead || said,
                     devices = sync.devices,

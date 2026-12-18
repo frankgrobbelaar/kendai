@@ -518,7 +518,11 @@ private fun EntryProviderScope<NavKey>.serverScreens(
             serverId = page.serverId,
             // Saved or removed: back to Settings, which lists the servers.
             onDone = { history.backTo(SettingsHome) },
-            onChooseFolders = { history.chooseFoldersOn(it, justAdded = page.serverId == null) },
+            onChooseFolders = {
+                // A server added from Sync goes back to Sync, which it was added for.
+                if (page.serverId == null && SyncPage in history) history.backTo(SyncPage)
+                else history.chooseFoldersOn(it, justAdded = page.serverId == null)
+            },
             onFolders = { history.open(ChooseServerFolders(it), from = page) },
             onBack = { history.leave(page) },
         )

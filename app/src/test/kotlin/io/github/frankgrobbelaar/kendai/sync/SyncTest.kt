@@ -17,9 +17,12 @@ import java.nio.file.Files
 import java.security.KeyPairGenerator
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory
 import org.apache.sshd.common.keyprovider.KeyPairProvider
@@ -64,6 +67,26 @@ class SyncTest {
             listOf(OMOO, GROUPS, MOBY, TYPEE, DEVICES),
             server.opened.map { (path, _) -> path.substringAfterLast('/').substringBefore('.') },
         )
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `a sync of many books says how far it's got, and nothing once it's done`() = runTest {
+        val tablet = device("tablet")
+        repeat(450) { tablet.places.keep("%032x".format(it + 1), at(0.5)) }
+        tablet.syncs()
+        val phone = device("phone")
+        val seen = mutableListOf<SyncProgress>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            phone.sync.state.collect { it.progress?.let(seen::add) }
+        }
+
+        phone.syncs()
+
+        assertEquals(450, seen.first().total)
+        assertEquals(450, seen.last().done)
+        assertTrue(seen.map { it.done }.zipWithNext().all { (a, b) -> a <= b })
+        assertNull(phone.sync.state.first().progress)
     }
 
     @Test

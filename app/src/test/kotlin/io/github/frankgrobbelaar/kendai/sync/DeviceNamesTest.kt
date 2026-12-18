@@ -198,4 +198,21 @@ class DeviceNamesTest {
 
             assertEquals(emptyList<UserDevice>(), phone.sync.state.first().devices)
         }
+
+    @Test
+    fun `a place left by a device of the old folder offers nothing once another folder's chosen`() =
+        runTest {
+            val phone = device("phone", "Galaxy S24")
+            val tablet = device("tablet", "Galaxy Tab", DeviceKind.Tablet)
+            tablet.places.keep(MOBY, at(0.5))
+            tablet.syncs()
+            phone.syncs()
+            assertEquals("Galaxy Tab", phone.sync.elsewhere(MOBY).first()?.device?.name)
+            synced.server.folder("/Other")
+
+            phone.sync.syncThrough("/Other")
+            phone.sync.syncSoon().await()
+
+            assertNull(phone.sync.elsewhere(MOBY).first())
+        }
 }

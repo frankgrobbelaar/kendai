@@ -478,12 +478,22 @@ internal fun syncFolderLabel(folder: SyncFolder): String =
     (listOf(folder.server ?: stringResource(R.string.sync_server_removed)) + folder.path)
         .joinToString(" › ")
 
+/** A sync of more books than this says how far it's got: fewer are done before it can be read. */
+private const val SHOW_FROM = 200
+
 /** "Syncing…", "Last synced 2 minutes ago · 2 devices", or "Not synced yet", as it is [now]. */
 @Composable
 private fun howItWent(state: SyncUiState, now: Long): String {
     val last = state.lastSynced
     return when {
-        state.syncing -> stringResource(R.string.sync_syncing)
+        state.syncing -> {
+            val progress = state.progress
+            if (progress == null || progress.total <= SHOW_FROM) {
+                stringResource(R.string.sync_syncing)
+            } else {
+                stringResource(R.string.sync_syncing_books, progress.done, progress.total)
+            }
+        }
         last == null -> stringResource(R.string.sync_never)
         else -> {
             val count = state.devices.size

@@ -17,6 +17,11 @@ Polish: more of the small things a reader would notice.
   its copy on the phone.
 - A book that can't be opened because its server has gone away is listed by its copy on the phone,
   if it has one, from then on, rather than only after the library looks again.
+- Adding a server from Settings › Sync, when there are none, takes you back to Sync instead of on to
+  choosing library folders.
+- A first sync of a large library says how far it's got, as "Syncing… 400 of 1,200 books".
+- After you choose another sync folder, the places that devices of the old folder left no longer
+  offer to jump ahead.
 
 ## 0.34.0 - 2026-12-18
 

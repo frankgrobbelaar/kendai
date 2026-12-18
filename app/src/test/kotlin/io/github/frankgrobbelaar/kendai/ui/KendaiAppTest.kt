@@ -310,6 +310,27 @@ class KendaiAppTest {
 
     @Test
     @Config(qualifiers = "w360dp-h780dp")
+    fun `a server added from Sync with none goes back to Sync, not on to library folders`() {
+        compose.setContent { KendaiTheme { KendaiApp() } }
+        place("Settings").performClick()
+        compose.onNodeWithText("Sync with your other devices").performScrollTo().performClick()
+
+        compose.waitForText("Add a server")
+        compose.onNodeWithText("Add a server").performClick()
+        compose.onNodeWithText("SMB").performClick()
+        for ((label, text) in listOf("Host" to "nas", "Share" to "Media", "Username" to "sam")) {
+            compose.onNode(hasText(label) and hasSetTextAction()).performTextInput(text)
+        }
+        compose.onNode(hasText("Password") and hasSetTextAction()).performTextInput("test-1")
+        compose.onNodeWithText("Connect").performClick()
+
+        compose.waitForText("Choose the server to sync through, then a folder on it.")
+        compose.onNodeWithText("nas").assertExists()
+        compose.onNodeWithText("Choose folders on nas").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
     fun `Settings opens the languages for reading text, with none downloaded until asked`() {
         compose.setContent { KendaiTheme { KendaiApp() } }
         place("Settings").performClick()

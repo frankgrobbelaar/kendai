@@ -29,6 +29,8 @@ data class SyncState(
     /** When sync last finished through it, in milliseconds since the epoch, if it has. */
     val lastSynced: Long? = null,
     val syncing: Boolean = false,
+    /** How far the sync running has got through the books, once it knows how many there are. */
+    val progress: SyncProgress? = null,
     /** What went wrong the last time sync ran, if anything did. */
     val problem: SyncProblem? = null,
     /** Whether a sync brought in changes dated more than a day ahead, not said yet. */
@@ -39,6 +41,9 @@ data class SyncState(
      */
     val devices: List<UserDevice> = emptyList(),
 )
+
+/** A sync that has taken [done] of [total] books. */
+data class SyncProgress(val done: Int, val total: Int)
 
 /** What went wrong syncing, in terms the user can act on. */
 sealed interface SyncProblem {
@@ -121,6 +126,7 @@ class Sync(
     private val waiting = mutableListOf<CompletableDeferred<Unit>>()
     private val syncing = MutableStateFlow(false)
     private val problem = MutableStateFlow<SyncProblem?>(null)
+    private val progress = MutableStateFlow<SyncProgress?>(null)
 
     /** The sync running, to stop if sync is turned off or moves on. */
     @Volatile private var running: Job? = null
@@ -132,10 +138,18 @@ class Sync(
 
     /** How sync is going, as it changes. */
     val state: Flow<SyncState> =
-        combine(settings.folder, settings.lastSynced, syncing, problem, settings.ahead, ::SyncState)
+        combine(settings.folder, settings.lastSynced, syncing, problem, settings.ahead) {
+                folder,
+                lastSynced,
+                syncing,
+                problem,
+                ahead ->
+                SyncState(folder, lastSynced, syncing, problem = problem, ahead = ahead)
+            }
             .combine(settings.others) { state, others ->
                 state.copy(devices = if (state.folder == null) emptyList() else devicesOf(others))
             }
+            .combine(progress) { state, shown -> state.copy(progress = shown) }
 
     init {
         scope.launch {
@@ -183,21 +197,24 @@ class Sync(
     /**
      * The newest place another of the user's devices left the book with [fingerprint] at, with the
      * device as it last said it is, whenever it was, as sync brings them in; none while sync is
-     * off, as what's here of the others then is only what was.
+     * off, as what's here of the others then is only what was. Only the devices that sync through
+     * the folder count, so a place left by one that synced through another, before the folder
+     * moved, offers nothing.
      */
     fun elsewhere(fingerprint: String): Flow<Elsewhere?> =
         combine(
             settings.folder,
-            database.places().newestPlaceElsewhere(fingerprint),
+            database.places().placesElsewhere(fingerprint),
             settings.others,
-        ) { folder, place, others ->
-            if (folder == null || place == null) return@combine null
-            val device =
-                others
-                    .find { it.device == place.device }
-                    ?.let { UserDevice(it.name, DeviceKind.of(it.kind)) }
-            val alike = device?.kind != null && device.kind == thisDevice().kind
-            Elsewhere(place.locator, place.savedAt, device, alike)
+        ) { folder, places, others ->
+            if (folder == null) return@combine null
+            places.firstNotNullOfOrNull { place ->
+                val device =
+                    others.find { it.device == place.device } ?: return@firstNotNullOfOrNull null
+                val kind = DeviceKind.of(device.kind)
+                val alike = kind != null && kind == thisDevice().kind
+                Elsewhere(place.locator, place.savedAt, UserDevice(device.name, kind), alike)
+            }
         }
 
     /**
@@ -245,6 +262,7 @@ class Sync(
             problem.value = SyncProblem.Unexpected
         } finally {
             syncing.value = false
+            progress.value = null
         }
     }
 
@@ -265,6 +283,7 @@ class Sync(
                     now = clock(),
                     broughtAhead = settings::broughtAhead,
                     open = openBooks(),
+                    onProgress = { progress.value = it },
                 )
             withContext(io) { run.run() }
         } catch (e: FileSystemException) {

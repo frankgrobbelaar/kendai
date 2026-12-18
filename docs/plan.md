@@ -305,14 +305,13 @@ Tablets and e-ink come in slices, each released on its own:
   good, on each device and in the sync files; tidying away the old once every device has it can come
   if they grow. Edited details sync as one, the newest edit of a book winning whole rather than
   field by field, and an edited cover stays on its device. A sync that fails waits for the next one
-  to be asked for, as kendai starts, on a pull or Sync now, rather than trying again by itself. Add
-  a server, from Sync with no servers, goes on to choosing the server's library folders, as it does
-  from Settings, rather than back to Sync; and the sync folder's chooser doesn't make folders, as a
-  kendai folder is made inside the one chosen. Details edited on two devices before they first
+  to be asked for, as kendai starts, on a pull or Sync now, rather than trying again by itself. The
+  sync folder's chooser doesn't make folders, as a kendai folder is made inside the one chosen.
+  Details edited on two devices before they first
   synced, all stamped as never changed, sync as one edit, the device whose id comes later winning
   whole; a field-by-field union could keep both. A device reinstalled syncs under a new id, the
   places of its old one staying in the files for good. The same page bookmarked on two devices is
-  two bookmarks. A long first sync says it's syncing, but not how far it's got. Files left alone,
+  two bookmarks. Files left alone,
   unreadable or from a newer kendai, are read again at every sync, with the rest of their book's,
   and one that isn't JSON kendai can read is read twice, the second time for its version; a note
   kept of them could spare that. A book too big to sync, or dated past 2100, is noted with its file
@@ -333,8 +332,7 @@ Tablets and e-ink come in slices, each released on its own:
   with it, and then maybe losing to it.
 - **Syncing as you read, the small things**, from the review of Sync's second slice. Android 14
   freezes an app soon after it goes into the background, which can cut short the sync that starts
-  then; kendai has no WorkManager, so that waits till something else needs one. After another
-  folder's chosen, the old folder's other devices' places still offer to go further. A device
+  then; kendai has no WorkManager, so that waits till something else needs one. A device
   reinstalled syncs under a new id, so it's listed twice, by the same name, for 30 days; and a
   foldable flips between phone and tablet, writing its entry in the devices' file again each time. A
   device with no place of its own stamps its first opening after the newest place elsewhere, so

@@ -51,6 +51,8 @@ internal class SyncRun(
     private val now: Long,
     private val broughtAhead: suspend () -> Unit,
     private val open: Set<String> = emptySet(),
+    /** Told how far the books have got, as each 200 are taken. */
+    private val onProgress: (SyncProgress) -> Unit = {},
 ) {
     private val kendai = "$folder/$KENDAI_FOLDER"
     private val dayFromNow = now + DAY
@@ -58,6 +60,8 @@ internal class SyncRun(
     private var newer = 0
     private var tooBig = 0
     private var tooLate = false
+    private var booksDone = 0
+    private var booksTotal = 0
     /** Whether this sync has noted changes dated far ahead already. */
     private var ahead = false
 
@@ -80,6 +84,8 @@ internal class SyncRun(
         val known = records.all().associateBy { it.key }
         val books =
             there.keys + known.keys + local.books().filter(::isFingerprint) - GROUPS - DEVICES
+        booksTotal = books.size
+        onProgress(SyncProgress(0, booksTotal))
         val reading = books.filter { it in open }.toSet()
         syncBooks(reading, there, known)
         sync(GROUPS, local.groups(), there[GROUPS].orEmpty(), known[GROUPS], Groups)
@@ -103,6 +109,8 @@ internal class SyncRun(
             for (book in some) {
                 sync(book, here[book], there[book].orEmpty(), known[book], Books)
             }
+            booksDone += some.size
+            onProgress(SyncProgress(booksDone, booksTotal))
         }
     }
 
