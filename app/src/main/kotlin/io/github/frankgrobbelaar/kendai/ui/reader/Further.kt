@@ -36,26 +36,31 @@ data class Further<T>(
 /**
  * Offers a reader where another of the user's devices got further in a book, as the book opens:
  * while this device has a place of its own in it, and another device's is newer and on a later
- * page, or line. What's synced already is offered once the reader says where the book opened
- * ([movedTo]), as it's on the page then, and what the sync opening it starts brings in, as it
- * comes. Each change is said by [onOffer], till the reader answers ([answered]) or reads on here,
- * and not again till the book opens again, so an offer that comes late doesn't stop the reader
- * mid-page.
+ * page, or line. What's synced already is offered once the book is on the page ([laidOut]), and
+ * what the sync opening it starts brings in, as it comes. Each change is said by [onOffer], till
+ * the reader answers ([answered]) or reads on here ([readOn]), so an offer that comes late doesn't
+ * stop the reader mid-page. Watched again as kendai comes back into the front with the book open,
+ * it offers anew, from this device's place then, but never a place the reader has answered.
  */
 class FurtherOffer<T : Any>(private val onOffer: (Further<T>?) -> Unit) {
     private var watching: Job? = null
     private var done = false
 
-    /** The page, or line, the book opened on, once the reader has said. */
-    private var openedOn: Int? = null
+    /** Whether the book is on the page, as the reader has said. */
+    private var shown = false
 
-    /** What's offered, once the book's on the page. */
+    /** What's offered, once the book's on the page, and when that place was kept. */
     private var further: Further<T>? = null
+    private var furtherAt = Long.MIN_VALUE
+
+    /** When the newest place the reader answered was kept: no place kept by then is offered. */
+    private var answeredAt = Long.MIN_VALUE
 
     /**
      * Watches, in [scope], for a place [elsewhere] newer than [here], this device's as the book
-     * opened, and further on: [placeOf] reads a place, as JSON, as the reader goes to it, and
-     * [pageOf] says what page, or line, that is, if that can be told; nothing's offered if not.
+     * opened, or as kendai came back, and further on: [placeOf] reads a place, as JSON, as the
+     * reader goes to it, and [pageOf] says what page, or line, that is, if that can be told;
+     * nothing's offered if not. What was watched before stops.
      */
     fun watch(
         scope: CoroutineScope,
@@ -64,43 +69,48 @@ class FurtherOffer<T : Any>(private val onOffer: (Further<T>?) -> Unit) {
         placeOf: (String) -> T?,
         pageOf: (T) -> Int?,
     ) {
-        if (here == null) return
-        val herePage = placeOf(here.locator)?.let(pageOf) ?: return
+        watching?.cancel()
+        done = false
+        val herePage = here?.let { placeOf(it.locator) }?.let(pageOf)
+        if (here == null || herePage == null) return offer(null, Long.MIN_VALUE)
         watching = scope.launch {
             elsewhere.collect { other ->
-                further =
-                    other
-                        ?.takeIf { it.savedAt > here.savedAt }
-                        ?.let { newer ->
-                            val to = placeOf(newer.locator)
-                            val there = to?.let(pageOf)
-                            if (to == null || there == null || there <= herePage) null
-                            else Further(newer.device, newer.alike, there, herePage, to)
-                        }
-                if (openedOn != null && !done) onOffer(further)
+                val newer = other?.takeIf { it.savedAt > here.savedAt && it.savedAt > answeredAt }
+                val to = newer?.let { placeOf(it.locator) }
+                val there = to?.let(pageOf)?.takeIf { it > herePage }
+                if (newer == null || to == null || there == null) offer(null, Long.MIN_VALUE)
+                else offer(Further(newer.device, newer.alike, there, herePage, to), newer.savedAt)
             }
         }
     }
 
-    /**
-     * The reader is on [page], or line: the first says where the book opened, and any other that
-     * they read on.
-     */
-    fun movedTo(page: Int) {
-        val opened = openedOn
-        if (opened == null) {
-            openedOn = page
-            if (!done) onOffer(further)
-        } else if (page != opened && !done) {
-            answered()
-        }
+    /** The book is laid out on the page, as it opens: what's offered shows from now on. */
+    fun laidOut() {
+        if (shown) return
+        shown = true
+        if (!done) onOffer(further)
     }
 
-    /** The reader went there, or stayed: it isn't offered again till the book opens again. */
+    /** The reader read on here, or went elsewhere: the offer ends, as if answered. */
+    fun readOn() {
+        if (!done) answered()
+    }
+
+    /**
+     * The reader went there, or stayed: it isn't offered again till the book opens again, nor that
+     * place ever while the book's open.
+     */
     fun answered() {
         done = true
+        if (further != null) answeredAt = maxOf(answeredAt, furtherAt)
         watching?.cancel()
         onOffer(null)
+    }
+
+    private fun offer(further: Further<T>?, keptAt: Long) {
+        this.further = further
+        furtherAt = keptAt
+        if (shown && !done) onOffer(further)
     }
 }
 

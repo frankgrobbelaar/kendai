@@ -35,6 +35,7 @@ import io.github.frankgrobbelaar.kendai.places.Bookmark
 import io.github.frankgrobbelaar.kendai.places.Highlight
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
+import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.speech.PageInView
@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -225,6 +227,10 @@ class ReaderViewModel(
     private val openBooks: OpenBooks = OpenBooks(),
     /** Where the user's other devices left a book, newest first, as sync brings it in. */
     private val elsewhere: (fingerprint: String) -> Flow<Elsewhere?> = { flowOf(null) },
+    /** How many times kendai's screen has been made anew, as when the phone turns. */
+    turns: () -> Int = { 0 },
+    /** Each time kendai comes back into the front, which opens the book again. */
+    private val cameBack: Flow<Unit> = emptyFlow(),
 ) : ViewModel() {
     /**
      * The book's title, as the library has it, shown as it opens and once it's open, so it doesn't
@@ -290,11 +296,8 @@ class ReaderViewModel(
      */
     @Volatile private var standIn: Locator? = null
 
-    /**
-     * Where the book opened, as the rendition first said, laid out as it is now: it only says where
-     * it opened, so it never counts as reading on.
-     */
-    @Volatile private var openedAt: Locator? = null
+    /** The reader's moves, told from where the book is laid out, which isn't reading on. */
+    private val moves = Moves<Locator>(turns)
 
     /** Whether the reader is on the screen, the only time the wait for Readium's page counts. */
     private val started = MutableStateFlow(false)
@@ -406,13 +409,7 @@ class ReaderViewModel(
                     openedAt = place,
                 )
                 .following(choices.defaults)
-        furtherOffer.watch(
-            viewModelScope,
-            here,
-            elsewhere(book.fingerprint),
-            placeOf = { locatorOf(it)?.let { locator -> bookPages.placeOf(locator, resources) } },
-            pageOf = { bookPages.pageOf(it, resources) },
-        )
+        offerFurther(here, bookPages, resources)
         if (start != null) viewModelScope.launch { failOnceUnreadable(start) }
         // The wait is kept here, where turning the phone doesn't start it again.
         viewModelScope.launch {
@@ -420,6 +417,26 @@ class ReaderViewModel(
                 reading { it.copy(late = true) }
         }
         listMarks(opened, resources, bookPages)
+    }
+
+    /**
+     * Offers where another device got further in the book than [here], this device's place as it
+     * opened, in [bookPages], whose resources are [resources]; and again, from this device's place
+     * then, each time kendai comes back into the front, which opens the book again.
+     */
+    private fun offerFurther(here: PlaceEntity?, bookPages: Pages, resources: List<Url>) {
+        val placeOf = { json: String -> locatorOf(json)?.let { bookPages.placeOf(it, resources) } }
+        val pageOf = { place: Locator -> bookPages.pageOf(place, resources) }
+        val watch = { from: PlaceEntity? ->
+            furtherOffer.watch(viewModelScope, from, elsewhere(book.fingerprint), placeOf, pageOf)
+        }
+        watch(here)
+        viewModelScope.launch {
+            cameBack.collect {
+                moves.cameBack()
+                watch(places.here(book.fingerprint))
+            }
+        }
     }
 
     /** Keeps [url] as a file of the book that Readium couldn't find or read. */
@@ -598,10 +615,10 @@ class ReaderViewModel(
         val publication = publication ?: return
         val opening = !located
         located = true
-        if (opening) openedAt = location
         keep(location)
         val page = bookPages.pageOf(location, resources) ?: 1
-        furtherOffer.movedTo(page)
+        if (moves.on(page, location) == Move.Moved) furtherOffer.readOn()
+        else furtherOffer.laidOut()
         reading { reading ->
             reading.copy(
                 whereabouts =
@@ -798,7 +815,7 @@ class ReaderViewModel(
 
     private suspend fun save(place: Locator) {
         if (standIn != null) return
-        places.keep(book.fingerprint, place, opening = place == openedAt)
+        places.keep(book.fingerprint, place, opening = moves.laidOut(place))
     }
 
     /**
@@ -882,6 +899,8 @@ class ReaderViewModel(
                     savedState = createSavedStateHandle(),
                     openBooks = container.openBooks,
                     elsewhere = container.sync::elsewhere,
+                    turns = { container.front.turns },
+                    cameBack = container.front.cameBack,
                 )
             }
         }

@@ -736,12 +736,17 @@ second `FetchedBooks`), until the user frees its room.
   which Readium doesn't give a page, is kept on the page as far through its chapter
   (`Pages.pageOf`), and a place whose page can't be told isn't offered. What's synced already is
   offered once the book is on the page, and what the sync its opening starts brings in, as it comes.
-  The device is named as it last said in the devices' file: "your other tablet" if it's the same
-  kind as this one, and "another device" if it hasn't said. Going there is a jump, so Back returns
-  to where this device left off; Stay here, Back or a tap outside keeps it. Either, or reading on
-  here before answering, ends the offer till the book opens again, so one that comes late never
-  stops the reader mid-page; opened again, it's offered again till this device reads on, which keeps
-  a place newer than theirs.
+  Kendai coming back into the front with a book open opens it again (`Front.cameBack`), not as the
+  phone turns: it syncs, reads this device's place again and offers anew, but never a place the
+  reader has answered while the book's been open. Where the book is laid out, as it opens or the
+  phone turns, isn't reading on (`Moves`): Readium can say where the reader was and lay the page out
+  after, so a page either side, said within three seconds, is the layout's too, once. The device is
+  named as it last said in the devices' file: "your other tablet" if it's the same kind as this one,
+  and "another device" if it hasn't said. Going there is a jump, so Back returns to where this
+  device left off; Stay here, Back or a tap outside keeps it. Either, or reading on here before
+  answering, ends the offer till the book opens again, or kendai comes back, so one that comes late
+  never stops the reader mid-page; opened again, it's offered again till this device reads on, which
+  keeps a place newer than theirs.
 - **After converting:** a converted book that's saved takes its original's place, bookmarks,
   highlights, groups, status marked by hand and star with it, so the new file opens where the old
   one was left, on the same shelves (`Places.carryOver`, `Marks.carryOver`, `Groups.carryOver`,
@@ -1038,10 +1043,11 @@ second `FetchedBooks`), until the user frees its room.
   sentences read aloud were kept by earlier versions, are the same only at the same place; and a
   page against a sentence, or a PDF's page against its EPUB's, can't be told apart, so it never
   counts. A place on the page this device's place is on isn't kept again at all, so it keeps when it
-  was kept; nor is where the book opens, as the reader first says (`PlacesDao.keep`'s `opening`), as
-  the book, laid out anew, can open a page either side of where it was left. Only the first place a
-  book ever has here is kept as it opens. A place carried over to a saved book is put as it is
-  (`PlacesDao.put`), as nothing's been read.
+  was kept; nor is where the book is laid out, as it opens or the phone turns, while the reader is
+  still there (`Moves`, `PlacesDao.keep`'s `opening`), as the book, laid out anew, can come out a
+  page either side of where it was left. Only the first place a book ever has here is kept as it
+  opens. A place carried over to a saved book is put as it is (`PlacesDao.put`), as nothing's been
+  read.
 - **Marking:** the books chosen are marked a status, starred or unstarred, or hidden from the
   actions sheet, many at once, and marked finished from the selecting bar; each is offered only
   when it would change one of them (`ChosenMarks`), a status is marked only on the books it
@@ -1496,18 +1502,18 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   no such file, so it leaves it alone.
 - **When:** as kendai starts, on pulling down the library, on Sync now, and once a folder's chosen;
   as a book opens, so what's been read elsewhere comes in, and as it closes, once its last place is
-  saved (`OpenBooks`); and two minutes after a reader last kept a place, so turning pages syncs once
-  they stop, or at once as kendai goes into the background, as the screen goes off or another app
-  comes up, so a device put down mid-chapter has sent its place (`SyncMoments`). Out of sight, a
-  book read aloud keeps a place each sentence or so, which waits as in front, all going as reading
-  stops or pauses; any other place kept there, as a reader saves as kendai goes, goes at once. A
-  sync that starts after a place was kept takes it, whatever asked for it, so a place waiting syncs
-  no more once one has; one sync at a time, one asked for meanwhile following it, once
-  (`Sync.syncSoon`, as `Library.lookSoon`). Changes made offline keep when they were made, so they
-  wait for the next sync. Choosing another folder, or Stop syncing, cancels the sync running;
-  stopping leaves what's on the device, and the folder's files, as they are. Whatever a sync trips
-  over, its settings unreadable or memory run out too, ends that sync alone: the next one asked for
-  still runs.
+  saved (`OpenBooks`), and as kendai comes back into the front with a book open, which opens it
+  again; and two minutes after a reader last kept a place, so turning pages syncs once they stop, or
+  at once as kendai goes into the background, as the screen goes off or another app comes up, so a
+  device put down mid-chapter has sent its place (`SyncMoments`). Out of sight, a book read aloud
+  keeps a place each sentence or so, which waits as in front, all going as reading stops or pauses;
+  any other place kept there, as a reader saves as kendai goes, goes at once. A sync that starts
+  after a place was kept takes it, whatever asked for it, so a place waiting syncs no more once one
+  has; one sync at a time, one asked for meanwhile following it, once (`Sync.syncSoon`, as
+  `Library.lookSoon`). Changes made offline keep when they were made, so they wait for the next
+  sync. Choosing another folder, or Stop syncing, cancels the sync running; stopping leaves what's
+  on the device, and the folder's files, as they are. Whatever a sync trips over, its settings
+  unreadable or memory run out too, ends that sync alone: the next one asked for still runs.
 - **Not a job:** a sync is small and quick, and never something to wait on, so it runs quietly in
   the app's scope rather than queueing behind a long Clean up, or showing a notification for every
   pull of the library. Settings › Sync says how the last one went: when it finished, and through how

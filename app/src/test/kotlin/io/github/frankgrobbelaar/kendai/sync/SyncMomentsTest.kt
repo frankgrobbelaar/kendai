@@ -20,6 +20,7 @@ class SyncMomentsTest {
     private var syncs = 0
     private val places = MutableSharedFlow<Unit>()
     private val aloud = MutableStateFlow(false)
+    private val cameBack = MutableSharedFlow<Unit>()
     private var front = true
 
     private fun TestScope.moments(books: OpenBooks = OpenBooks()) =
@@ -31,6 +32,7 @@ class SyncMomentsTest {
                 inFront = { front },
                 scope = backgroundScope,
                 readingAloud = aloud,
+                cameBack = cameBack,
             )
             .also { runCurrent() }
 
@@ -56,6 +58,24 @@ class SyncMomentsTest {
 
             assertEquals(2, syncs)
         }
+
+    @Test
+    fun `coming back into the front with a book open syncs, as opening it does`() = runTest {
+        val books = OpenBooks()
+        moments(books)
+
+        cameBack.emit(Unit)
+        runCurrent()
+
+        assertEquals(0, syncs)
+
+        books.opened(MOBY)
+        runCurrent()
+        cameBack.emit(Unit)
+        runCurrent()
+
+        assertEquals(2, syncs)
+    }
 
     @Test
     fun `a place syncs once no other has been kept for two minutes`() = runTest {

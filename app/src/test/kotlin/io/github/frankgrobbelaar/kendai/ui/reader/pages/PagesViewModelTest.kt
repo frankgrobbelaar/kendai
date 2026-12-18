@@ -35,6 +35,9 @@ import io.github.frankgrobbelaar.kendai.ui.reader.SearchProgress
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapNotNull
@@ -107,7 +110,7 @@ class PagesViewModelTest {
     /**
      * A reader of [file], which the library calls [title], opened by [openPages], saving in the
      * test's own scope, which the test waits for, and keeping what it keeps while Android stops
-     * kendai in [savedState].
+     * kendai in [savedState]; kendai comes back into the front each time [cameBack] says.
      */
     private fun TestScope.reader(
         file: File,
@@ -116,6 +119,7 @@ class PagesViewModelTest {
         openPages: suspend (String, () -> Boolean, String?) -> Opening<PagedBook> =
             opener::openPages,
         elsewhere: Flow<Elsewhere?> = flowOf(null),
+        cameBack: Flow<Unit> = emptyFlow(),
     ): PagesViewModel {
         val factory = viewModelFactory {
             initializer {
@@ -137,6 +141,7 @@ class PagesViewModelTest {
                         ReadAloud(RuntimeEnvironment.getApplication(), settings, this@reader),
                     savedState = savedState,
                     elsewhere = { elsewhere },
+                    cameBack = cameBack,
                 )
             }
         }
@@ -418,6 +423,36 @@ class PagesViewModelTest {
 
         assertEquals(zoomed, again.back())
     }
+
+    @Test
+    fun `a comic left open offers anew as kendai comes back, from where it's left here then`() =
+        readingTest {
+            val book = Samples.cbz(File(folder.root, "Nemo.cbz"))
+            val left = reader(book)
+            left.reading()
+            left.onMove(PagePlace(page = 0), showing = 0..0)
+            readers.leave()
+            savedSoon { places.of("fingerprint") != null }
+            val elsewhere = MutableStateFlow<Elsewhere?>(null)
+            val cameBack = MutableSharedFlow<Unit>()
+            val reader = reader(book, elsewhere = elsewhere, cameBack = cameBack)
+            reader.reading()
+            reader.onMove(PagePlace(page = 0), showing = 0..0)
+            reader.furtherOffer.answered()
+            // Read on the tablet while this one's in the background, as the screen went off.
+            val second = PagePlace(page = 1).toLocator(pages = 2, MediaType.CBZ)
+            val tablet = UserDevice("Galaxy Tab", DeviceKind.Tablet)
+            val later = System.currentTimeMillis() + 60_000
+            elsewhere.value = Elsewhere(second.toJSON().toString(), later, tablet, alike = false)
+            runCurrent()
+
+            assertNull(reader.now.further)
+
+            cameBack.emit(Unit)
+            val further = reader.state.mapNotNull { (it as? PagesUiState.Reading)?.further }.first()
+
+            assertEquals(2 to 1, further.there to further.here)
+        }
 
     @Test
     fun `a comic that opens at its last page offers to start again, until another page shows`() =

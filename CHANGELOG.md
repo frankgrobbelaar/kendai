@@ -14,10 +14,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Kendai also syncs as a book opens and closes, and two minutes after you stop turning pages, or
   as soon as the screen goes off or you switch apps, so a device you put down mid-chapter has sent
   where you got to. A book read aloud in the background syncs as reading stops.
-- Opening a book you got further in on another device offers to go there: "Your tablet got
-  further. On the Galaxy Tab you're on page 214. Here you're on page 180." Go to page 214 jumps
-  there, and Back returns; Stay here, or reading on, keeps your place on this device. Opened again,
-  it offers again, until you read on here: opening or closing a book alone never moves its place.
+- Opening a book you got further in on another device, or coming back to kendai with it open, offers
+  to go there: "Your tablet got further. On the Galaxy Tab you're on page 214. Here you're on page
+  180." Go to page 214 jumps there, and Back returns; Stay here, or reading on, keeps your place on
+  this device. Opened again, it offers again, until you read on here: opening or closing a book
+  alone never moves its place.
 
 ## 0.30.1 - 2026-12-18
 

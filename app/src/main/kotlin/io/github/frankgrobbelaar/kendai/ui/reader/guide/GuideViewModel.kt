@@ -50,6 +50,8 @@ import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Further
 import io.github.frankgrobbelaar.kendai.ui.reader.FurtherOffer
 import io.github.frankgrobbelaar.kendai.ui.reader.Jumps
+import io.github.frankgrobbelaar.kendai.ui.reader.Move
+import io.github.frankgrobbelaar.kendai.ui.reader.Moves
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudActions
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
@@ -77,6 +79,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -266,6 +269,10 @@ class GuideViewModel(
     private val openBooks: OpenBooks = OpenBooks(),
     /** Where the user's other devices left a book, newest first, as sync brings it in. */
     private val elsewhere: (fingerprint: String) -> Flow<Elsewhere?> = { flowOf(null) },
+    /** How many times kendai's screen has been made anew, as when the phone turns. */
+    turns: () -> Int = { 0 },
+    /** Each time kendai comes back into the front, which opens the guide again. */
+    private val cameBack: Flow<Unit> = emptyFlow(),
 ) : ViewModel() {
     private val mutableState =
         MutableStateFlow<GuideUiState>(
@@ -292,11 +299,8 @@ class GuideViewModel(
     /** Where the screen is now, and how far through the guide that's read. */
     private val latest = MutableStateFlow<Moved?>(null)
 
-    /**
-     * Where the guide opened, as the screen first said, laid out as it is now: it only says where
-     * it opened, so it never counts as reading on.
-     */
-    @Volatile private var openedAt: Moved? = null
+    /** The reader's moves, told from where the guide is laid out, which isn't reading on. */
+    private val moves = Moves<Moved>(turns)
 
     /** The guide as read-aloud reads it, once it's open. */
     private var spoken: SpokenGuide? = null
@@ -508,9 +512,9 @@ class GuideViewModel(
     fun onMove(place: GuidePlace, shown: IntRange) {
         if (opened == null) return
         val moved = Moved(place, shown.last)
-        if (openedAt == null) openedAt = moved
         latest.value = moved
-        furtherOffer.movedTo(shown.first + 1)
+        val move = moves.on(shown.first + 1, moved)
+        if (move == Move.Moved) furtherOffer.readOn() else furtherOffer.laidOut()
         // Only the lines: the place changes with every frame of a scroll, and the screen has it.
         reading {
             if (shown == it.shown) {
@@ -729,12 +733,22 @@ class GuideViewModel(
     /**
      * Offers where another device got further in the guide than [here], this device's place as it
      * opened, which [placeOf] reads: at its line's start, as a bookmark is, as the other device's
-     * rows and pan are its own.
+     * rows and pan are its own. Offered again, from this device's place then, each time kendai
+     * comes back into the front, which opens the guide again.
      */
     private fun offerFurther(here: PlaceEntity?, placeOf: (Locator) -> GuidePlace?) {
         val lineIn = { json: String -> locatorOf(json)?.let(placeOf)?.let { GuidePlace(it.line) } }
-        furtherOffer.watch(viewModelScope, here, elsewhere(book.fingerprint), lineIn) {
-            it.line + 1
+        val watch = { from: PlaceEntity? ->
+            furtherOffer.watch(viewModelScope, from, elsewhere(book.fingerprint), lineIn) {
+                it.line + 1
+            }
+        }
+        watch(here)
+        viewModelScope.launch {
+            cameBack.collect {
+                moves.cameBack()
+                watch(places.here(book.fingerprint))
+            }
         }
     }
 
@@ -744,7 +758,7 @@ class GuideViewModel(
         places.keep(
             book.fingerprint,
             moved.place.toLocator(total, through = readOf(moved.place.line..moved.last, total)),
-            opening = moved === openedAt,
+            opening = moves.laidOut(moved),
         )
     }
 
@@ -813,6 +827,8 @@ class GuideViewModel(
                     savedState = createSavedStateHandle(),
                     openBooks = container.openBooks,
                     elsewhere = container.sync::elsewhere,
+                    turns = { container.front.turns },
+                    cameBack = container.front.cameBack,
                 )
             }
         }

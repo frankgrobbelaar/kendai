@@ -10,8 +10,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
@@ -78,23 +76,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Whether a kendai screen is in front, where a job's ending shows without a notification. */
-class Front : DefaultLifecycleObserver {
-    // Counted on the main thread, but asked anywhere.
-    @Volatile private var started = 0
-
-    val shown: Boolean
-        get() = started > 0
-
-    override fun onStart(owner: LifecycleOwner) {
-        started++
-    }
-
-    override fun onStop(owner: LifecycleOwner) {
-        started--
-    }
-}
-
 /** Kendai's long-lived parts, made once for the process and handed to what needs them. */
 class AppContainer(
     /** Work that outlives any one screen, such as looking for books or saving a place. */
@@ -150,7 +131,10 @@ class AppContainer(
 ) {
     val front = Front()
 
-    /** When kendai syncs of its own accord: as books open and close, and as places settle. */
+    /**
+     * When kendai syncs of its own accord: as books open and close, as places settle, and as kendai
+     * comes back with a book open.
+     */
     val syncMoments =
         SyncMoments(
             syncSoon = { sync.syncSoon() },
@@ -160,6 +144,7 @@ class AppContainer(
             inFront = front::shown,
             scope = scope,
             readingAloud = readAloud.playing,
+            cameBack = front.cameBack,
         )
 
     /** Jobs asked for from a job's notification, until Jobs has opened and let it go. */

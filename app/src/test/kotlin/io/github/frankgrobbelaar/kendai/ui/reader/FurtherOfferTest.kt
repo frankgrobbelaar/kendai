@@ -35,20 +35,16 @@ class FurtherOfferTest {
         here: PlaceEntity?,
         offer: FurtherOffer<Int> = this@FurtherOfferTest.offer,
     ) {
-        offer.watch(
-            backgroundScope,
-            here,
-            elsewhere,
-            { it.toIntOrNull() },
-            { it.takeIf { page -> page > 0 } },
-        )
+        offer.watch(backgroundScope, here, elsewhere, { it.toIntOrNull() }) {
+            it.takeIf { page -> page > 0 }
+        }
         runCurrent()
     }
 
     @Test
     fun `a place newer and further on is offered, as soon as it comes`() = runTest {
         watch(here(180, at = 1_000L))
-        offer.movedTo(180)
+        offer.laidOut()
 
         assertNull(offered)
 
@@ -62,7 +58,7 @@ class FurtherOfferTest {
     fun `a place behind this device's, or older, isn't offered, nor any to a device with none`() =
         runTest {
             watch(here(180, at = 1_000L))
-            offer.movedTo(180)
+            offer.laidOut()
 
             elsewhere.value = tablet(150, at = 2_000L)
             runCurrent()
@@ -83,7 +79,7 @@ class FurtherOfferTest {
             var offeredNone: Further<Int>? = null
             val none = FurtherOffer<Int> { offeredNone = it }
             watch(null, none)
-            none.movedTo(214)
+            none.laidOut()
             elsewhere.value = tablet(250, at = 3_000L)
             runCurrent()
 
@@ -94,7 +90,7 @@ class FurtherOfferTest {
     fun `a place whose page can't be told isn't offered, nor any if this device's can't be`() =
         runTest {
             watch(here(180, at = 1_000L))
-            offer.movedTo(180)
+            offer.laidOut()
             elsewhere.value = tablet(0, at = 2_000L)
             runCurrent()
 
@@ -108,20 +104,20 @@ class FurtherOfferTest {
             var offeredUntold: Further<Int>? = null
             val untold = FurtherOffer<Int> { offeredUntold = it }
             watch(here(0, at = 1_000L), untold)
-            untold.movedTo(1)
+            untold.laidOut()
             runCurrent()
 
             assertNull(offeredUntold)
         }
 
     @Test
-    fun `what's synced already is offered once the reader says where the book opened`() = runTest {
+    fun `what's synced already is offered once the book is on the page`() = runTest {
         elsewhere.value = tablet(214, at = 2_000L)
         watch(here(180, at = 1_000L))
 
         assertNull(offered)
 
-        offer.movedTo(180)
+        offer.laidOut()
 
         assertEquals(214, offered?.there)
     }
@@ -129,8 +125,8 @@ class FurtherOfferTest {
     @Test
     fun `an offer that comes once the reader has read on here isn't made`() = runTest {
         watch(here(180, at = 1_000L))
-        offer.movedTo(180)
-        offer.movedTo(181)
+        offer.laidOut()
+        offer.readOn()
 
         elsewhere.value = tablet(214, at = 2_000L)
         runCurrent()
@@ -143,28 +139,40 @@ class FurtherOfferTest {
         runTest {
             elsewhere.value = tablet(214, at = 2_000L)
             watch(here(180, at = 1_000L))
-            offer.movedTo(180)
+            offer.laidOut()
             offer.answered()
 
             assertNull(offered)
 
             elsewhere.value = tablet(250, at = 3_000L)
             runCurrent()
-            offer.movedTo(180)
+            offer.laidOut()
 
             assertNull(offered)
         }
 
     @Test
-    fun `the book laid out again on the page it opened on isn't reading on`() = runTest {
-        elsewhere.value = tablet(214, at = 2_000L)
-        watch(here(180, at = 1_000L))
+    fun `watched again as kendai comes back, it offers anew, but never a place answered`() =
+        runTest {
+            elsewhere.value = tablet(214, at = 2_000L)
+            watch(here(180, at = 1_000L))
+            offer.laidOut()
+            offer.answered()
 
-        offer.movedTo(180)
-        offer.movedTo(180)
+            watch(here(180, at = 1_000L))
 
-        assertEquals(214, offered?.there)
-    }
+            assertNull(offered)
+
+            elsewhere.value = tablet(250, at = 3_000L)
+            runCurrent()
+
+            assertEquals(250, offered?.there)
+
+            // Read on here meanwhile, this device's place is the newer.
+            watch(here(260, at = 4_000L))
+
+            assertNull(offered)
+        }
 
     private companion object {
         const val BOOK = "0000000000000000000000000000000a"

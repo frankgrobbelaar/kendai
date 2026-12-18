@@ -58,7 +58,7 @@ class FurtherSyncTest {
         offer.watch(backgroundScope, phone.places.here(MOBY), elsewhere, ::locatorOf, ::pageOf)
         phone.now = 3_000L
         phone.places.keep(MOBY, at(0.180), opening = true)
-        offer.movedTo(180)
+        offer.laidOut()
         runCurrent()
         return phone
     }
@@ -80,13 +80,40 @@ class FurtherSyncTest {
         }
 
     @Test
+    fun `stayed here and closed, the book offers the tablet's place again as it opens again`() =
+        runTest {
+            val phone = openedOnThePhone()
+            phone.syncs()
+            elsewhere.value = phone.sync.elsewhere(MOBY).first()
+            runCurrent()
+            offer.answered()
+
+            // Saved as it closes, on the page it opened on.
+            phone.now = 4_000L
+            phone.places.keep(MOBY, at(0.180))
+            var again: Further<Locator>? = null
+            val reopened = FurtherOffer<Locator> { again = it }
+            reopened.watch(
+                backgroundScope,
+                phone.places.here(MOBY),
+                elsewhere,
+                ::locatorOf,
+                ::pageOf,
+            )
+            reopened.laidOut()
+            runCurrent()
+
+            assertEquals(214 to 180, again?.let { it.there to it.here })
+        }
+
+    @Test
     fun `reading on before the sync brings the tablet's place in makes this one the newer`() =
         runTest {
             val phone = openedOnThePhone()
 
             phone.now = 3_500L
             phone.places.keep(MOBY, at(0.181))
-            offer.movedTo(181)
+            offer.readOn()
             phone.syncs()
             elsewhere.value = phone.sync.elsewhere(MOBY).first()
             runCurrent()

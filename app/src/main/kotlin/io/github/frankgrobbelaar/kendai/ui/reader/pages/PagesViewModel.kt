@@ -59,6 +59,8 @@ import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Highlighting
 import io.github.frankgrobbelaar.kendai.ui.reader.Jumps
 import io.github.frankgrobbelaar.kendai.ui.reader.LatestSave
+import io.github.frankgrobbelaar.kendai.ui.reader.Move
+import io.github.frankgrobbelaar.kendai.ui.reader.Moves
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudActions
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
@@ -96,6 +98,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -322,6 +325,10 @@ class PagesViewModel(
     private val openBooks: OpenBooks = OpenBooks(),
     /** Where the user's other devices left a book, newest first, as sync brings it in. */
     private val elsewhere: (fingerprint: String) -> Flow<Elsewhere?> = { flowOf(null) },
+    /** How many times kendai's screen has been made anew, as when the phone turns. */
+    turns: () -> Int = { 0 },
+    /** Each time kendai comes back into the front, which opens the book again. */
+    private val cameBack: Flow<Unit> = emptyFlow(),
 ) : ViewModel() {
     private val format = BookFormat.of(book.name)
     private val kind = if (format == BookFormat.Pdf) PagesKind.Pdf else PagesKind.Comic
@@ -374,11 +381,8 @@ class PagesViewModel(
         )
     private val latest = MutableStateFlow<PagePlace?>(null)
 
-    /**
-     * Where the book opened, as the pages first said, laid out as they are now: it only says where
-     * it opened, so it never counts as reading on.
-     */
-    @Volatile private var openedAt: PagePlace? = null
+    /** The reader's moves, told from where the book is laid out, which isn't reading on. */
+    private val moves = Moves<PagePlace>(turns)
     private val saveLayout =
         LatestSave<PageLayout>(appScope) { places.setPageLayout(book.fingerprint, it) }
 
@@ -686,8 +690,8 @@ class PagesViewModel(
         latest.value = place
         val opening = !located
         located = true
-        if (opening) openedAt = place
-        furtherOffer.movedTo(showing.first + 1)
+        val move = moves.on(showing.first + 1, place)
+        if (move == Move.Moved) furtherOffer.readOn() else furtherOffer.laidOut()
         // Only the pages: the zoom changes every frame of a pinch, and the screen has it already.
         reading {
             it.copy(
@@ -899,12 +903,22 @@ class PagesViewModel(
 
     /**
      * Offers where another device got further in the book than [here], this device's place as it
-     * opened, which [placeOf] reads.
+     * opened, which [placeOf] reads; and again, from this device's place then, each time kendai
+     * comes back into the front, which opens the book again.
      */
     private fun offerFurther(here: PlaceEntity?, placeOf: (Locator) -> PagePlace?) {
         val placeIn = { json: String -> locatorOf(json)?.let(placeOf) }
-        furtherOffer.watch(viewModelScope, here, elsewhere(book.fingerprint), placeIn) {
-            it.page + 1
+        val watch = { from: PlaceEntity? ->
+            furtherOffer.watch(viewModelScope, from, elsewhere(book.fingerprint), placeIn) {
+                it.page + 1
+            }
+        }
+        watch(here)
+        viewModelScope.launch {
+            cameBack.collect {
+                moves.cameBack()
+                watch(places.here(book.fingerprint))
+            }
         }
     }
 
@@ -927,7 +941,7 @@ class PagesViewModel(
         // though the book opens again at the place kept: the top row's page, or a spread's first.
         val last = reading.pages - 1 in reading.shown
         val locator = place.toLocator(reading.pages, mediaType).readThrough(reading.pages, last)
-        places.keep(book.fingerprint, locator, opening = place == openedAt)
+        places.keep(book.fingerprint, locator, opening = moves.laidOut(place))
     }
 
     /** What Readium would call the book's type, for its locators. */
@@ -1007,6 +1021,8 @@ class PagesViewModel(
                     openPdfs = container.openPdfs,
                     openBooks = container.openBooks,
                     elsewhere = container.sync::elsewhere,
+                    turns = { container.front.turns },
+                    cameBack = container.front.cameBack,
                 )
             }
         }
