@@ -25,7 +25,7 @@ lands on `main`:
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | Done: details and editing in 0.27.0; delete, rename, and move or copy in 0.28.0; share, open with, show in folder, clear reading data, and export in 0.29.0 |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | Done: syncing through a server folder, with Settings › Sync, in 0.30.0; as you read, in 0.31.0 |
-| 13 | Tablets and e-ink | Checking and polishing both on real devices | In progress: tablets, in 0.32.0 |
+| 13 | Tablets and e-ink | Checking and polishing both on real devices | Done: tablets, in 0.32.0; e-ink, in 0.33.0 |
 | 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0; converting comics and guides in 0.21.0 |
 | 15 | Polish | Accessibility, performance, and the small things | In progress: smaller fixes in 0.29.1, 0.29.2, 0.30.0, 0.30.1, 0.31.1 and 0.32.1 |
 
@@ -284,12 +284,12 @@ Tablets and e-ink come in slices, each released on its own:
    sections, bookmarks, highlights and search in a panel beside the page in a window 840 dp wide or
    more, as on the Tablet guide board, staying open until hidden and keeping the reader's place as
    it opens and closes. See [architecture.md](architecture.md#tablets-and-e-ink).
-2. **E-ink.** Built, for the next release, as on the E-ink library and reader boards: sheets, menus
-   and switches at once, as kendai's theme snaps Material's motion, and pull to refresh's indicator
-   a still ring of kendai's own; sheets and questions edged in a black rule rather than dimming the
-   page in grey; icons in 2 dp lines; a PDF's page thumbnails edged in black; a button that can't be
-   used yet ink on paper inside a dotted rule; and where to tap to turn pages shown the first time a
-   book is read in e-ink. What's left is under Left for later. See
+2. **E-ink.** Done in 0.33.0, as on the E-ink library and reader boards: sheets, menus and switches
+   at once, as kendai's theme snaps Material's motion, and pull to refresh's indicator a still ring
+   of kendai's own; sheets and questions edged in a black rule rather than dimming the page in grey;
+   icons in 2 dp lines; a PDF's page thumbnails edged in black; a button that can't be used yet ink
+   on paper inside a dotted rule; and where to tap to turn pages shown the first time a book is read
+   in e-ink. What's left is under Left for later. See
    [architecture.md](architecture.md#tablets-and-e-ink).
 
 ## Left for later

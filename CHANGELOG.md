@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.33.0 - 2026-12-18
+
 Tablets and e-ink: e-ink.
 
 - In e-ink, sheets, menus and switches appear and go at once, rather than sliding or fading, which
