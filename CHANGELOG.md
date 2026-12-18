@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.32.1 - 2026-12-18
+
 Polish: more smaller fixes from the plan.
 
 - A find in a guide that's about a third of the way down the screen already, where a find comes to,
