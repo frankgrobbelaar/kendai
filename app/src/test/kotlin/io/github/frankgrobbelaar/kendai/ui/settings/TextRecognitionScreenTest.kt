@@ -120,8 +120,18 @@ class TextRecognitionScreenTest {
             )
         compose.onNodeWithText("Remove English?").assertDoesNotExist()
 
-        // Nor does it come back unasked when the language is installed and needed again.
+        // Asked again, the language is removed meanwhile; it isn't asked again once it's back.
+        state =
+            textRecognitionStateOf(
+                OFFERED,
+                all + ("eng" to LanguageState.Installed),
+                "eng",
+                setOf("eng"),
+            )
+        compose.onNodeWithContentDescription("Remove English").performClick()
+        compose.onNodeWithText("Remove English?").assertExists()
         state = textRecognitionStateOf(OFFERED, all, "eng", setOf("eng"))
+        compose.onNodeWithText("Remove English?").assertDoesNotExist()
         state =
             textRecognitionStateOf(
                 OFFERED,

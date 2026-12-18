@@ -865,10 +865,12 @@ second `FetchedBooks`), until the user frees its room.
   read, such as an SD card taken out, keeps what was found in it. Folders on a server are looked
   through when the list is pulled down, when one is opened in the folder view (at most every five
   minutes, but at once after a look found the server out of reach) and once a new server's folders
-  are chosen; the look when kendai opens walks only the device, and leaves every server's books as
-  they were. A server that can't be reached keeps its books, and so does one that stops answering
-  part-way, when a book won't open or the connection's lost reading one twice: the first time, the
-  book is read again from its start, on a new connection, as a read that fails keeps nothing of it
+  are chosen, and when a book fails to open because its server is out of reach
+  (`ServerBookViewModel.failFetching`), so the library finds it so too; the look when kendai opens
+  walks only the device, and leaves every server's books as they were. A server that can't be
+  reached keeps its books, and so does one that stops answering part-way, when a book won't open or
+  the connection's lost reading one twice: the first time, the book is read again from its start, on
+  a new connection, as a read that fails keeps nothing of it
   (`Library.read`; `ConnectionLost`, which a server's file
   throws only for the connection dropping, being reset or timing out, as `smbIo` and `sftpIo` sort
   them; once it's lost, `ReadAhead` asks nothing more of the server, each later read failing the
@@ -1245,7 +1247,8 @@ second `FetchedBooks`), until the user frees its room.
   first author is sorted by, "Doyle, Arthur Conan", as the view by author orders them, so an
   author's books keep together (`authorKeysOf`), those naming no one last. Last read is when a book
   was last read, the latest first, those never read after them: when it was marked doesn't count,
-  though Home's Continue reading row, which a book marked being read joins, goes by either. Progress
+  except that Home's Continue reading row and its page, which a book marked being read joins, go by
+  either (`lastReadOf`), so every other list orders by read time only. Progress
   is how far through, the furthest first, a finished book counting whole and a new one, however far
   it was read before it was marked new, nothing; and every order then goes by title, then by file
   (`orderOf`). A list is arranged as it's worked out, off the main thread, never during composition
@@ -1272,8 +1275,9 @@ second `FetchedBooks`), until the user frees its room.
   the measure that brings them in (`requestScrollToItem`). A folder or book that comes in before
   the first in view, as a look finds one that sorts first, goes in above it, out of sight, so a
   list at its top moves up to show it, as soon as it's laid out, and one scrolled down stays put
-  (`keepAtTop`), as does the list of authors, series or kinds. The search has no Show finished books, as its status filter does that, nor has
-  Continue reading's page, which never lists a finished book.
+  (`keepAtTop`), as does the list of authors, series or kinds. The search has no Show finished
+  books, as its status filter does that, nor has Continue reading's page, which never lists a
+  finished book.
 - **Hiding:** a book hidden is hidden wherever its files are; a folder hidden, by its location as
   the library knows its folders and files (a device path, or `server:<id>/path`), hides every file
   in it at any depth, matched on the path and a slash, so `Comics 2` isn't in `Comics`. The
