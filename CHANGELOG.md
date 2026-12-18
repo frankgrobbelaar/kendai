@@ -11,6 +11,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   days drop off the list.
 - Sync files hold reading data and each device's name and kind, never anything about your servers
   or their logins.
+- Kendai also syncs as a book opens and closes, and 30 seconds after you stop turning pages, or as
+  soon as the screen goes off or you switch apps, so a device you put down mid-chapter has sent
+  where you got to.
 
 ## 0.30.1 - 2026-12-18
 

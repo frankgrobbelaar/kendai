@@ -13,6 +13,10 @@ import io.github.frankgrobbelaar.kendai.library.StampsDao
 import io.github.frankgrobbelaar.kendai.library.stampAfter
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
@@ -177,6 +181,15 @@ class Places(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private val keeping =
+        MutableSharedFlow<Unit>(
+            extraBufferCapacity = 1,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+
+    /** Each time a reader keeps a place, from now on, as sync sends it soon after. */
+    val kept: Flow<Unit> = keeping.asSharedFlow()
+
     /**
      * Where the book was left: here, or while it has no place here, where another of the user's
      * devices left it last, as sync brought it; null if it's never been opened.
@@ -191,7 +204,7 @@ class Places(
      * Keeps [locator] as where the book was left; [opening] for the first place its reader keeps
      * after the book opens, which only says where it opened ([PlacesDao.keep]).
      */
-    suspend fun keep(fingerprint: String, locator: Locator, opening: Boolean = false) =
+    suspend fun keep(fingerprint: String, locator: Locator, opening: Boolean = false) {
         withContext(io) {
             dao.keep(
                 PlaceEntity(
@@ -203,6 +216,8 @@ class Places(
                 opening,
             )
         }
+        keeping.tryEmit(Unit)
+    }
 
     /** Whether the book scrolls, if that's been chosen for it. */
     suspend fun scrollOf(fingerprint: String): Boolean? =

@@ -2,6 +2,9 @@ package io.github.frankgrobbelaar.kendai.places
 
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -53,6 +56,19 @@ class PlacesTest {
 
         assertEquals(chapter41, places.of("fingerprint"))
         assertEquals(0.35, database.places().place("fingerprint")?.progression)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `each place kept from now on is said, for sync to send soon after`() = runTest {
+        var said = 0
+        backgroundScope.launch { places.kept.collect { said++ } }
+        runCurrent()
+
+        places.keep("fingerprint", chapter41)
+        runCurrent()
+
+        assertEquals(1, said)
     }
 
     @Test

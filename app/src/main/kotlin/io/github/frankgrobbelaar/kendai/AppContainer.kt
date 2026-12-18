@@ -63,6 +63,7 @@ import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.sync.Sync
+import io.github.frankgrobbelaar.kendai.sync.SyncMoments
 import io.github.frankgrobbelaar.kendai.sync.SyncSettings
 import io.github.frankgrobbelaar.kendai.sync.thisDevice
 import io.github.frankgrobbelaar.kendai.updates.Updates
@@ -73,12 +74,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Whether a kendai screen is in front, where a job's ending shows without a notification. */
 class Front : DefaultLifecycleObserver {
-    private var started = 0
+    // Counted on the main thread, but asked anywhere.
+    @Volatile private var started = 0
 
     val shown: Boolean
         get() = started > 0
@@ -146,6 +149,16 @@ class AppContainer(
     val sync: Sync,
 ) {
     val front = Front()
+
+    /** When kendai syncs of its own accord: as books open and close, and as places settle. */
+    val syncMoments =
+        SyncMoments(
+            syncSoon = { sync.syncSoon() },
+            open = openBooks.open.map { it.keys },
+            placesKept = places.kept,
+            inFront = front::shown,
+            scope = scope,
+        )
 
     /** Jobs asked for from a job's notification, until Jobs has opened and let it go. */
     val jobRequests = MutableStateFlow<JobRequest?>(null)

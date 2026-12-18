@@ -46,6 +46,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // A place waiting to sync goes as the device may be put down, not as the phone turns.
+        if (!isChangingConfigurations) {
+            (application as KendaiApplication).container.syncMoments.backgrounded()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         showAsked(intent)

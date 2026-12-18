@@ -1472,8 +1472,12 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   stops, as the devices that sync through one folder needn't through another. Kendai 0.30.0 knew
   no such file, so it leaves it alone.
 - **When:** as kendai starts, on pulling down the library, on Sync now, and once a folder's chosen;
-  one sync at a time, one asked for meanwhile following it, once (`Sync.syncSoon`, as
-  `Library.lookSoon`). Changes made offline keep when they were made, so they wait for the next
+  as a book opens, so what's been read elsewhere comes in, and as it closes, once its last place is
+  saved (`OpenBooks`); and 30 seconds after a reader last kept a place, so turning pages syncs once
+  they stop, or at once as kendai goes into the background, as the screen goes off or another app
+  comes up, or for a place kept there, so a device put down mid-chapter has sent its place
+  (`SyncMoments`); one sync at a time, one asked for meanwhile following it, once (`Sync.syncSoon`,
+  as `Library.lookSoon`). Changes made offline keep when they were made, so they wait for the next
   sync. Choosing another folder, or Stop syncing, cancels the sync running; stopping leaves what's
   on the device, and the folder's files, as they are. Whatever a sync trips over, its settings
   unreadable or memory run out too, ends that sync alone: the next one asked for still runs.
