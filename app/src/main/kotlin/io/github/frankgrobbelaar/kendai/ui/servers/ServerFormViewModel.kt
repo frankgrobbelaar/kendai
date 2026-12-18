@@ -23,12 +23,14 @@ import java.net.URISyntaxException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
@@ -352,13 +354,15 @@ class ServerFormViewModel(
     /**
      * Saves [server] with its [secret]. On a [newShare], its folders leave the library first; else,
      * [edited], it's looked through again, so what was wrong with it, such as a refused login,
-     * isn't said once it's put right.
+     * isn't said once it's put right. It's done whole, even if the form's left meanwhile, so the
+     * folders never leave for a share that isn't saved.
      */
-    private suspend fun save(server: Server, secret: Secret, edited: Boolean, newShare: Boolean) {
-        if (newShare) library.changeShare(server.id)
-        servers.save(server, secret)
-        if (edited && !newShare) library.lookThrough(server.id)
-    }
+    private suspend fun save(server: Server, secret: Secret, edited: Boolean, newShare: Boolean) =
+        withContext(NonCancellable) {
+            if (newShare) library.changeShare(server.id)
+            servers.save(server, secret)
+            if (edited && !newShare) library.lookThrough(server.id)
+        }
 
     /** Stops connecting, or turns down the key or the new share, and goes back to the fields. */
     fun cancel() {
@@ -369,14 +373,18 @@ class ServerFormViewModel(
 
     /**
      * Forgets the server being edited, and its secret, and takes its folders out of the library,
-     * freeing the room its books kept offline took. Nothing on the server changes.
+     * freeing the room its books kept offline took. Nothing on the server changes. It's done whole,
+     * even if the form's left meanwhile: a server left with no folders would keep its books kept
+     * offline out of sight for good.
      */
     fun remove() {
         val serverId = serverId ?: return
         connecting?.cancel()
         viewModelScope.launch {
-            library.removeServer(serverId)
-            servers.remove(serverId)
+            withContext(NonCancellable) {
+                library.removeServer(serverId)
+                servers.remove(serverId)
+            }
             _state.update { it.copy(done = true) }
         }
     }

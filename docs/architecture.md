@@ -2563,7 +2563,9 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
   the device, as they'd be out of sight, as Delete frees a book's room, and the dialog says how many
   (`ServerLibrary.Held.kept`). The library frees them itself (`Library.removeServer`), as it knows
   which those are: it asks before the folders go, leaving the server's own files out, as a look
-  walking them meanwhile may put some back. Nothing on the server changes.
+  walking them meanwhile may put some back. Leaving the screen part-way doesn't cut it short, nor a
+  new share's save: a server left with no folders would keep its books kept offline out of sight for
+  good. Nothing on the server changes.
 - **Changing one:** a new host, port or sign-in keeps its folders. A new share takes them out of the
   library, as they're in the old one, so Connect asks first, saying how many of its books kept
   offline leave the device, then goes on to choosing folders on the new share. Those books wait

@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.servers
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
@@ -21,6 +22,7 @@ import java.net.UnknownHostException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -466,6 +468,45 @@ class ServerFormViewModelTest {
         assertEquals(listOf("seedbox"), library.removed)
         assertTrue(servers.all.first().isEmpty())
         assertEquals(Secret(), servers.secret("seedbox"))
+    }
+
+    @Test
+    fun `removing a server is done whole, even if the form is left part-way`() = runTest {
+        servers.save(sftpServer(), Secret(password = "test-password"))
+        val form = form(Server.Kind.Sftp, serverId = "seedbox")
+        val gate = CompletableDeferred<Unit>()
+        library.gate = gate
+
+        form.remove()
+        // Back, as the library takes the server's folders out.
+        form.viewModelScope.cancel()
+        gate.complete(Unit)
+
+        assertEquals(listOf("seedbox"), library.removed)
+        assertTrue(servers.all.first().isEmpty())
+    }
+
+    @Test
+    fun `a new share is saved whole, even if the form is left part-way`() = runTest {
+        val nas = Server(id = "nas", name = "NAS", kind = Server.Kind.Smb, host = "nas", port = 445)
+        servers.save(
+            nas.copy(share = "Media", username = "sam"),
+            Secret(password = "test-password"),
+        )
+        library.held = ServerLibrary.Held(folders = 2, books = 186, leaving = 186)
+        val form = form(Server.Kind.Smb, serverId = "nas")
+        form.edit { it.copy(share = "Books") }
+        form.connect()
+        val gate = CompletableDeferred<Unit>()
+        library.gate = gate
+
+        form.changeShare()
+        // Back, as the library takes the server's folders out.
+        form.viewModelScope.cancel()
+        gate.complete(Unit)
+
+        assertEquals(listOf("nas"), library.sharesChanged)
+        assertEquals("Books", servers.find("nas")?.share)
     }
 
     @Test
