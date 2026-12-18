@@ -34,7 +34,10 @@ import io.github.frankgrobbelaar.kendai.ui.library.StatusFilter
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -96,8 +99,13 @@ class SearchViewModelTest {
 
     private fun file(path: String) = File(folder.root, path).apply { parentFile?.mkdirs() }
 
+    /**
+     * The library screen's view model, with what's [saved] of it, as it reads the library's folders
+     * ([folders] of them as they're read).
+     */
     private suspend fun TestScope.libraryScreen(
-        saved: SavedStateHandle = SavedStateHandle()
+        saved: SavedStateHandle = SavedStateHandle(),
+        folders: (Flow<List<String>>) -> Flow<List<String>> = { it },
     ): LibraryViewModel {
         val servers =
             Servers(ServerStore(MemoryStore()), StoredSecrets(MemoryStore(), ReversingCipher()))
@@ -143,6 +151,7 @@ class SearchViewModelTest {
                         io = StandardTestDispatcher(testScheduler),
                     ),
                 compute = StandardTestDispatcher(testScheduler),
+                folders = folders(library.folders),
             )
         backgroundScope.launch { screen.state.collect {} }
         return screen
@@ -350,6 +359,29 @@ class SearchViewModelTest {
             val back = again.until { it.titles() == listOf("Botchan", "Kokoro", "Sanshirō") }
 
             assertEquals(asked.books.map { it.path }.toSet(), back.selected)
+        }
+
+    @Test
+    fun `kendai comes back to the search once the library's folders are read, even if last`() =
+        runTest {
+            val saved = SavedStateHandle()
+            val screen = libraryScreen(saved)
+            screen.books()
+            screen.search.open()
+            screen.search.type("botchan")
+            screen.until { it.search?.words == "botchan" }
+
+            // The library's folders are read a moment after the rest.
+            val again =
+                libraryScreen(
+                    SavedStateHandle(saved.keys().associateWith { saved[it] }),
+                    folders = { it.onStart { delay(1_000) } },
+                )
+            val back = again.until { it.loaded }
+
+            assertTrue(back.hasFolders)
+            assertEquals("botchan", back.search?.typed)
+            assertEquals(listOf("Botchan"), back.titles())
         }
 
     @Test

@@ -601,6 +601,8 @@ class LibraryViewModel(
     /** Syncs with the user's other devices soon, as a pull asks too. */
     private val syncSoon: () -> Unit = {},
     compute: CoroutineDispatcher = Dispatchers.Default,
+    /** The library's folders, as they change. */
+    folders: Flow<List<String>> = library.folders,
 ) : ViewModel() {
     // No list until the servers are read, so Home doesn't offer to add one while they are.
     private val serverList = servers.all.shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
@@ -620,7 +622,11 @@ class LibraryViewModel(
     private val chosenTallies = whileChosen(choice.books, readingData.tallies, none = emptyMap())
 
     private val lists = settings.choices.map { it.lists }.distinctUntilChanged()
-    private val roots = library.folders.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    // The library's folders as they're read: null until they are, not an empty list, so the
+    // library isn't loaded before them as though it held none, which would drop its search, show
+    // Folders empty and let its books chosen go.
+    private val rootsRead = folders.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val roots = rootsRead.filterNotNull()
 
     // The library's folders the folder view shows: not those hidden, nor those in a hidden folder.
     private val shownRoots = combine(roots, states.hiddenFolderPaths, ::shownOf)
@@ -1442,7 +1448,8 @@ class LibraryViewModel(
         // once.
         if (state.value.unreached != null) return open(null)
         val root =
-            roots.value
+            rootsRead.value
+                .orEmpty()
                 .filter { current == it || current.startsWith("$it/") }
                 .maxByOrNull { it.length }
         open(if (root == null || current == root) null else parentOf(current))
@@ -1479,7 +1486,7 @@ class LibraryViewModel(
      */
     fun refresh() {
         // A pull looks through the servers too, unlike a look when kendai opens.
-        askShowing(roots.value.mapNotNull(::serverIdOf).toSet())
+        askShowing(rootsRead.value.orEmpty().mapNotNull(::serverIdOf).toSet())
         syncSoon()
     }
 
