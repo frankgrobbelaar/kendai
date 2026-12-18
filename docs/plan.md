@@ -466,7 +466,6 @@ Tablets and e-ink come in slices, each released on its own:
   - Code page 437's pictures for control codes (☺♥►◄↑↓, 0x01 to 0x1F) stay control characters, as
     Unicode's mapping has them. Mapping them is a choice, minding 0x1A at a DOS file's end. Polish.
   - The preview leaves nul bytes out, as the reader does. Polish.
-  - The save sheet says "TXT" for a converted guide, where "UTF-8" would say what changed. Polish.
   - A comic's page over 64 MB fails Convert to CBZ as damaged. Polish.
   - A solid RAR or 7z whose stored order isn't its pages' order starts again from its start each
     time the order goes back, with no progress shown while it's listed. Polish.

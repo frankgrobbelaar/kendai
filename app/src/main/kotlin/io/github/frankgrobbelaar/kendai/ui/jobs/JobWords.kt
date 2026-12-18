@@ -42,12 +42,15 @@ object JobWords {
                 resources.getString(
                     if (done) R.string.job_converted else R.string.job_converting,
                     what,
-                    if (job.encoding != null) UTF_8 else into.label,
+                    formatOf(job).orEmpty(),
                 )
             done -> resources.getString(R.string.job_kept, what)
             else -> resources.getString(R.string.job_keeping, what)
         }
     }
+
+    /** What [job] makes: "UTF-8" for a guide whose encoding changes, else its format's name. */
+    fun formatOf(job: Job): String? = if (job.encoding != null) UTF_8 else job.into?.label
 
     /**
      * The book [job] is about, by its title, or how many: once it's [done], only those it

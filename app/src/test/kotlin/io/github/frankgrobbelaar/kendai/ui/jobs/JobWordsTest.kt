@@ -48,6 +48,9 @@ class JobWordsTest {
             Job(id = 1, into = BookFormat.Txt, books = listOf(guide), encoding = TextEncoding.EucJp)
 
         assertEquals("Converting Walkthrough to UTF-8", JobWords.title(job, resources))
+        // The save sheet names it so too, rather than "TXT".
+        assertEquals("UTF-8", JobWords.formatOf(job))
+        assertEquals("TXT", JobWords.formatOf(job.copy(encoding = null)))
     }
 
     @Test

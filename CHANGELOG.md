@@ -15,6 +15,7 @@ Polish: the first of the small things a reader would notice.
   folders, "Books › Holmes", rather than "storage › 1234-5678 › Books › Holmes".
 - Fix the details is headed "Fix the details" on its own, rather than "Clean up" with it written
   under it.
+- The sheet for saving a converted guide says "UTF-8", what changed, rather than "TXT".
 
 ## 0.33.1 - 2026-12-18
 

@@ -141,7 +141,7 @@ private fun Heading(state: SaveSheetState) {
                     books.singleOrNull()?.title
                         ?: pluralStringResource(R.plurals.job_books, books.size, books.size),
                     if (pages != null) pluralStringResource(R.plurals.save_pages, pages, pages)
-                    else state.job.into?.label.orEmpty(),
+                    else JobWords.formatOf(state.job).orEmpty(),
                     sizeLabel(state.bytes),
                 ),
             style = MaterialTheme.typography.bodySmall,
