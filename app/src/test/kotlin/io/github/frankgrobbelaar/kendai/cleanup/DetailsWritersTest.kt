@@ -362,6 +362,35 @@ class DetailsWritersTest {
     }
 
     @Test
+    fun `a comic's ComicInfo gives its new page count and leaves out its old list of pages`() {
+        val info =
+            """
+            <ComicInfo>
+              <Series>Little Nemo</Series>
+              <PageCount>24</PageCount>
+              <Manga>YesAndRightToLeft</Manga>
+              <Pages>
+                <Page Image="0" Type="FrontCover"/>
+              </Pages>
+            </ComicInfo>
+            """
+                .trimIndent()
+
+        assertEquals(
+            """
+            <ComicInfo>
+              <Series>Little Nemo</Series>
+              <PageCount>22</PageCount>
+              <Manga>YesAndRightToLeft</Manga>
+            </ComicInfo>
+            """
+                .trimIndent(),
+            comicInfoFor(info, pages = 22),
+        )
+        assertEquals("<ComicInfo></ComicInfo>", comicInfoFor("<ComicInfo><Pages /></ComicInfo>", 3))
+    }
+
+    @Test
     fun `a PDF's title and author are added to its end, keeping every byte it had`() {
         val pdf = pdf(file("old.pdf"))
         val out = file("new.pdf")

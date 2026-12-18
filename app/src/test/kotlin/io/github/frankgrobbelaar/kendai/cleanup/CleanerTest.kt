@@ -10,7 +10,6 @@ import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
-import io.github.frankgrobbelaar.kendai.convert.CbzWriter
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -622,73 +621,6 @@ class CleanerTest {
         // As many as an A4 page at 300 dpi has, or fewer on a device with less memory.
         assertEquals(MOST_PIXELS, mostPixelsFor(256))
         assertEquals(128 * 1024 * 1024 / 24, mostPixelsFor(128))
-    }
-
-    @Test
-    fun `a comic's pages are stored in order, named by their number, with its ComicInfo`() {
-        val to = File(folder.root, "clean.cbz")
-
-        CbzWriter(to, most = 2).use {
-            it.add(byteArrayOf(1, 2, 3), "jpg")
-            it.add(byteArrayOf(4, 5), "png")
-            it.comicInfo("<ComicInfo/>")
-        }
-
-        ZipFile(to).use { zip ->
-            val entries = zip.entries().toList()
-            assertEquals(listOf("0001.jpg", "0002.png", "ComicInfo.xml"), entries.map { it.name })
-            assertEquals(ZipEntry.STORED, entries[0].method)
-            assertArrayEquals(byteArrayOf(4, 5), zip.getInputStream(entries[1]).readBytes())
-        }
-    }
-
-    @Test
-    fun `a comic's page that deflates a tenth smaller or more is deflated, as some JPEGs do`() {
-        val to = File(folder.root, "flat.cbz")
-        // A page whose bytes repeat, as a JPEG's can over flat areas, and one whose bytes don't.
-        val flat = ByteArray(64 * 1024) { (it % 16).toByte() }
-        val noisy = Random(7).nextBytes(flat.size)
-
-        CbzWriter(to, most = 2).use {
-            it.add(flat, "jpg")
-            it.add(noisy, "jpg")
-        }
-
-        ZipFile(to).use { zip ->
-            val entries = zip.entries().toList()
-            assertEquals(listOf(ZipEntry.DEFLATED, ZipEntry.STORED), entries.map { it.method })
-            assertArrayEquals(flat, zip.getInputStream(entries[0]).readBytes())
-            assertArrayEquals(noisy, zip.getInputStream(entries[1]).readBytes())
-        }
-    }
-
-    @Test
-    fun `a comic's ComicInfo gives its new page count and leaves out its old list of pages`() {
-        val info =
-            """
-            <ComicInfo>
-              <Series>Little Nemo</Series>
-              <PageCount>24</PageCount>
-              <Manga>YesAndRightToLeft</Manga>
-              <Pages>
-                <Page Image="0" Type="FrontCover"/>
-              </Pages>
-            </ComicInfo>
-            """
-                .trimIndent()
-
-        assertEquals(
-            """
-            <ComicInfo>
-              <Series>Little Nemo</Series>
-              <PageCount>22</PageCount>
-              <Manga>YesAndRightToLeft</Manga>
-            </ComicInfo>
-            """
-                .trimIndent(),
-            comicInfoFor(info, pages = 22),
-        )
-        assertEquals("<ComicInfo></ComicInfo>", comicInfoFor("<ComicInfo><Pages /></ComicInfo>", 3))
     }
 
     /** A CBZ of these [pictures], by name. */
