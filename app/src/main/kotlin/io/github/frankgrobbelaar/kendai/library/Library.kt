@@ -180,6 +180,9 @@ class Library(
     /** Where each of the book [fingerprint]'s files in the library's folders is, as they change. */
     fun copiesOf(fingerprint: String): Flow<List<String>> = dao.copiesOf(fingerprint)
 
+    /** The book's file at [path], as the library last found it, if it holds one there. */
+    suspend fun fileAt(path: String): CopyEntity? = dao.copyAt(path).first()
+
     /**
      * Takes note at once that the book [fingerprint] has lost its file at [from], deleted or moved
      * away, and has one at [to], moved, renamed or copied there, as the next look would find: one
@@ -198,7 +201,8 @@ class Library(
     /**
      * The fingerprint of the book whose file is at [path], as it changes; null while there's none.
      */
-    fun fingerprintAt(path: String): Flow<String?> = dao.fingerprintAt(path).distinctUntilChanged()
+    fun fingerprintAt(path: String): Flow<String?> =
+        dao.copyAt(path).map { it?.fingerprint }.distinctUntilChanged()
 
     /**
      * The books with files at [paths], each once, in the order of the first of its files there,

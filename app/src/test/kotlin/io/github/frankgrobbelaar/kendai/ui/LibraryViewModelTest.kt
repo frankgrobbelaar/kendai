@@ -595,8 +595,9 @@ class LibraryViewModelTest {
 
             assertEquals(OfflineChoice(), screen.state.first { it.selected.isEmpty() }.offline)
             val job = jobs.all.first { all -> all.any { it.status == Job.Status.Saved } }.single()
+            // As the library last found its file, for a copy in the cache to be checked against.
             assertEquals(
-                listOf(JobBook(nemo.path, nemo.title, nemo.fingerprint, nemo.size)),
+                listOf(JobBook(nemo.path, nemo.title, nemo.fingerprint, nemo.size, modified = 1)),
                 job.books,
             )
             assertEquals("NAS", job.from)

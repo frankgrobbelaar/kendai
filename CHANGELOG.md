@@ -14,7 +14,7 @@ Polish: more smaller fixes from the plan.
 - The search's place filter, set to a server out of reach, lists a book that's on the device too by
   its copy there, which opens, rather than by its file on the server, which doesn't.
 - Keep offline copies a book you've opened lately from the copy kendai fetched to read it, rather
-  than downloading it from its server again.
+  than downloading it from its server again, unless it's changed there since.
 - Keep offline stops, saying there's no room on the device, when the phone can't store a book,
   rather than passing it over as one its server couldn't read and failing the same way with the
   rest.

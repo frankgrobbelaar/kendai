@@ -66,8 +66,11 @@ second `FetchedBooks`), until the user frees its room.
   if the reader's left just then. A book fetched to be read already, whose copy the cache still has
   for the fingerprint the library knows, is copied from the cache instead, rather than downloaded
   again, its copy there held open meanwhile, so it isn't dropped to make room (`cached`). The
-  server's asked for the file first, so one that's gone fails the download as it would without the
-  cache's copy, and nothing is kept from it.
+  server's asked for the file first: the cache's copy is used while the file's still the one the
+  library last found, of the same size and changed at the same time (`JobBook.modified`), and while
+  the server's out of reach, as it's as good as it gets; one changed since is downloaded as it is
+  now. A server that's gone, or any other trouble asking, fails the download as it would without the
+  cache's copy, so nothing is kept from it.
 - **A dropped connection** is made again, and the fetch carries on from the byte it got to, for as
   long as each new connection gets somewhere: two in a row that get nowhere fail it. Every call
   has the backends' timeouts (see Files).
@@ -1505,13 +1508,14 @@ moving and copying books' files run as jobs.
   the server). Each book downloads into a partial file in the job's folder and is kept as soon as
   it's whole, so cancelling stops what's left and keeps what's kept. How much of the book on its way
   is safely on the phone (`Job.downloaded`) goes in the journal every 16 MB and as it stops, so a
-  pause, Try again or a job brought back after a restart carries on from there, and the time left
-  is guessed from this run's pace. A book that's gone from the server, or that it can't read or
-  won't let kendai read, is passed over; anything else, such as the server out of reach or removed,
-  or the phone out of room or its storage failing, stops the job, saying why, as the rest would fail
-  the same way. A job that kept some books ends as Saved, saying how many couldn't be kept. A book
-  changed on the server since the library looked is kept as it is now, and the library looks through
-  the server again, as opening one does, so it knows the book by its new fingerprint.
+  pause, Try again or a job brought back after a restart carries on from there, and the time left is
+  guessed from this run's pace. A book that's gone from the server, or that it can't read or won't
+  let kendai read, is passed over; anything else, such as the server out of reach or removed, or the
+  phone out of room or its storage failing, stops the job, saying why, as the rest would fail the
+  same way. A job that kept some books ends as Saved, saying how many couldn't be kept. A book
+  changed on the server since the library looked is kept as it is now, even with its old copy in the
+  cache, and the library looks through the server again, as opening one does, so it knows the book
+  by its new fingerprint.
 - **Changing files** is a job for any books' files, on the device and servers alike (`Job.change`:
   delete, rename with each file's new name, or move or copy into a folder; `Job.from` names the
   servers it reaches). Which files a chosen book means is the library's choice

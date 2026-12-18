@@ -671,6 +671,8 @@ class Jobs(
                 partial,
                 from = job.downloaded,
                 fingerprint = job.books[index].fingerprint,
+                size = job.books[index].size,
+                modified = job.books[index].modified,
                 progress = { done, size ->
                     val fraction = if (size == 0L) 1f else done.toFloat() / size
                     progress.at(index, fraction)?.let { now ->

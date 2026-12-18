@@ -114,7 +114,9 @@ data class Job(
 
 /**
  * A book a job converts or keeps offline: its file, its title and its fingerprint, which keeps its
- * place, and its [size] in bytes, as the library knew it, which a download says it fetches.
+ * place, and its [size] in bytes, as the library knew it, which a download says it fetches. When
+ * its file last changed, as the library found it, is [modified]: a download checks a copy of the
+ * book in the cache against it, 0 if it's not known.
  */
 @Serializable
 data class JobBook(
@@ -122,6 +124,7 @@ data class JobBook(
     val title: String,
     val fingerprint: String,
     val size: Long = 0,
+    val modified: Long = 0,
 )
 
 /** A converted or kept [file] in kendai's own storage, and its [size]. */

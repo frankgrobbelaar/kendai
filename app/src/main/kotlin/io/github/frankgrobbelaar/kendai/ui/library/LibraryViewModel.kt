@@ -1281,7 +1281,13 @@ class LibraryViewModel(
             clearSelection()
             viewModelScope.launch {
                 byServer.forEach { (serverId, books) ->
-                    val asked = books.map { JobBook(it.path, it.title, it.fingerprint, it.size) }
+                    val asked = books.map { book ->
+                        // As the library last found its file, which a copy of it in the cache
+                        // is checked against.
+                        val file = library.fileAt(book.path)
+                        val size = file?.size ?: book.size
+                        JobBook(book.path, book.title, book.fingerprint, size, file?.modified ?: 0)
+                    }
                     jobs.keepOffline(asked, from = names[serverId].orEmpty())
                 }
             }

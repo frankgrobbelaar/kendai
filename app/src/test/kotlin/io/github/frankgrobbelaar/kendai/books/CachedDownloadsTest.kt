@@ -51,22 +51,52 @@ class CachedDownloadsTest {
     /** The fingerprint of a file of these [bytes]. */
     private fun fingerprintOf(bytes: ByteArray): String = Fingerprint.of(CountingSource(bytes))
 
+    /**
+     * Downloads Little Nemo to keep, as the book with [fingerprint], from [from] on, into
+     * [partial]: as the library last found it, 3 MB and changed at 1.
+     */
+    private suspend fun keep(
+        fingerprint: String,
+        from: Long = 0,
+        partial: File = File(temporary.newFolder(), "1.partial"),
+    ) = offline.download(NEMO, partial, from, fingerprint, size = 3L * MB, modified = 1)
+
     @Test
     fun `a download of a book fetched to be read already is copied from the cache`() = runTest {
         val bytes = put("/Books/Little Nemo.cbz", 3 * MB)
         cache.fetch("server:nas/Books/Little Nemo.cbz").close()
 
-        val copy =
-            offline.download(
-                "server:nas/Books/Little Nemo.cbz",
-                File(temporary.newFolder("job"), "1.partial"),
-                from = 0,
-                fingerprint = fingerprintOf(bytes),
-            )
+        val copy = keep(fingerprintOf(bytes))
 
         copy.use { assertArrayEquals(bytes, it.file.readBytes()) }
         // Read from the NAS once, as it was fetched to be read.
         assertEquals(bytes.size.toLong(), nas.read)
+    }
+
+    @Test
+    fun `a book changed on its server since the library looked is kept as it is now`() = runTest {
+        val before = put("/Books/Little Nemo.cbz", 3 * MB)
+        cache.fetch(NEMO).close()
+        // Rewritten at the same size, as only its time says.
+        val now = Random(1).nextBytes(3 * MB).also { nas.put("/Books/Little Nemo.cbz", it, 2) }
+
+        val copy = keep(fingerprintOf(before))
+
+        copy.use {
+            assertArrayEquals(now, it.file.readBytes())
+            assertEquals(fingerprintOf(now), it.fingerprint)
+        }
+    }
+
+    @Test
+    fun `a book in the cache is kept as it is while its server's out of reach`() = runTest {
+        val bytes = put("/Books/Little Nemo.cbz", 3 * MB)
+        cache.fetch(NEMO).close()
+        nas.reachable = false
+
+        val copy = keep(fingerprintOf(bytes))
+
+        copy.use { assertArrayEquals(bytes, it.file.readBytes()) }
     }
 
     @Test
@@ -94,5 +124,8 @@ class CachedDownloadsTest {
 
     private companion object {
         const val MB = 1024 * 1024
+
+        /** Little Nemo, on the NAS. */
+        const val NEMO = "server:nas/Books/Little Nemo.cbz"
     }
 }

@@ -356,11 +356,9 @@ abstract class LibraryDao : DetailsDao() {
     )
     abstract fun copiesOf(fingerprint: String): Flow<List<String>>
 
-    /**
-     * The fingerprint of the book whose file is at [path], as it changes; null while there's none.
-     */
-    @Query("SELECT fingerprint FROM copies WHERE path = :path")
-    abstract fun fingerprintAt(path: String): Flow<String?>
+    /** The book's file at [path], as the library last found it, as it changes; null while none. */
+    @Query("SELECT * FROM copies WHERE path = :path")
+    abstract fun copyAt(path: String): Flow<CopyEntity?>
 
     /** The books with files at [paths], with those files, as the files have them, unedited. */
     @Query(

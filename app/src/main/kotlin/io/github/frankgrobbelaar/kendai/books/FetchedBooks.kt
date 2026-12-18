@@ -174,37 +174,48 @@ class FetchedBooks(
      * starts once more from the start. [synced] is told how many bytes are safely on the disk,
      * every few megabytes and as it stops, for a download carried on later to start from. A
      * download that stops part-way leaves [partial] as it is. A book fetched to be read already is
-     * copied from the cache's copy ([cached]) instead, while its server is still kendai's.
+     * copied from the cache's copy ([cached]) instead, while the server's file is still the one the
+     * library last found, of [size] bytes changed at [modified], or while it's out of reach.
      */
     suspend fun download(
         location: String,
         partial: File,
         from: Long,
         fingerprint: String,
+        size: Long = 0,
+        modified: Long = 0,
         progress: (done: Long, size: Long) -> Unit = { _, _ -> },
         synced: (Long) -> Unit = {},
     ): FetchedCopy =
         // Open while it's copied, so the cache doesn't drop it to make room meanwhile.
-        cachedFor(location, fingerprint).use { there ->
+        cachedFor(location, fingerprint, size, modified).use { there ->
             copy(location, partial, from, progress, synced, fingerprint, there?.file)
         }
 
     /**
-     * The cache's copy of the book with [fingerprint], opened, if it has one. A server that's gone
-     * fails the download as it would without the cache's copy, so nothing is kept from it.
+     * The cache's copy of the book with [fingerprint], opened, if it has one and the server's file
+     * at [location] is still the one the library last found, of [size] bytes changed at [modified]:
+     * one changed since is copied from the server as it is now. While the server's out of reach,
+     * the cache's copy is as good as it gets. One that's gone, or any other trouble asking for the
+     * file, fails the download as it would without the cache's copy, so nothing is kept from it.
      */
-    private suspend fun cachedFor(location: String, fingerprint: String): FetchedCopy? {
+    private suspend fun cachedFor(
+        location: String,
+        fingerprint: String,
+        size: Long,
+        modified: Long,
+    ): FetchedCopy? {
         val there = cached(fingerprint) ?: return null
-        try {
-            files.find(location)
-        } catch (e: FileSystemException) {
-            if (failureOf(e) == FetchFailure.ServerGone) {
-                there.close()
-                throw e
+        val current =
+            try {
+                files.find(location).let {
+                    it != null && it.size == size && it.modified == modified
+                }
+            } catch (e: FileSystemException) {
+                failureOf(e) == FetchFailure.OutOfReach
             }
-            // Any other trouble leaves the cache's copy to be kept, as it's the book all the same.
-        }
-        return there
+        if (!current) there.close()
+        return there.takeIf { current }
     }
 
     /**
