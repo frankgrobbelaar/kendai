@@ -2724,10 +2724,11 @@ and neither is at hand.
   rather than 1.6, each kept drawn both ways (`KendaiIcons`). A PDF's page thumbnails are edged in
   black rather than shadowed. A button that can't be used yet is ink on paper inside a dotted rule,
   as the E-ink library board's Previous page is; its usual colours would both be black
-  (`InkButton`). The first time a book is read in e-ink, the reader shows where to tap, as on the
+  (`InkButton`); `LinkButton` and `RuleButton` get one too, menus have a rule in place of a shadow
+  (`Menu`), and `SelectionMark`'s empty circle is paper in an ink rule. The first time a book is read in e-ink, the reader shows where to tap, as on the
   E-ink reader board: the zones for back, the menu and next, in the 30%, 40% and 30% of the width
   every reader's taps go by (`SIDE_SHARE`) and clear of its bars, swapped for a book read right to
-  left, though not for a language written so, under a card saying so, until Got it or Back. Taps go
+  left, though not for a language written so, under a card saying so, until Got it or Back. The card waits for the first page to be drawn (`PagePictures.drawnOne`), in a PDF or comic. Taps go
   no further meanwhile, and TalkBack reads only the card and the zones, each saying what a tap there
   does. It's kept in settings as seen (`TapZones`), and each reader's route holds two state holders:
   its reader's view model, and `TapZonesViewModel`, which says only whether the zones show. E-ink

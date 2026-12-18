@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -336,6 +337,9 @@ internal fun Footer(page: Int, pages: Int, percent: Int, modifier: Modifier = Mo
                 lineHeight = FOOTER_LINE,
             ),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // One line, which [FOOTER_ROOM] keeps room for: at the largest font it's cut, not wrapped.
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier.padding(bottom = 14.dp),
     )
 }

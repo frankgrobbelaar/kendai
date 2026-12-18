@@ -83,6 +83,24 @@ class PagesSplitScreenTest : PagesScreenHarness() {
     }
 
     @Test
+    @Config(fontScale = 2f)
+    fun `at a large font the footer's room grows, and the page stays above the footer`() {
+        show(comic())
+
+        val above = compose.onRoot().getBoundsInRoot().bottom - NAVIGATION_BAR
+        val footer = compose.onNodeWithText("Page 1 of 3", substring = true).getBoundsInRoot()
+        val page = compose.onNodeWithContentDescription("Page 1").getBoundsInRoot()
+        assertTrue(
+            "The footer takes ${above - footer.top} above the bar",
+            above - footer.top > FOOTER_ROOM_AT_FULL_SIZE,
+        )
+        assertTrue(
+            "The page ends at ${page.bottom}, the footer starts at ${footer.top}",
+            page.bottom <= footer.top,
+        )
+    }
+
+    @Test
     fun `with the whole screen, the footer keeps no room for Android's bars, which come and go`() {
         show(comic(), wholeScreen = true)
 
