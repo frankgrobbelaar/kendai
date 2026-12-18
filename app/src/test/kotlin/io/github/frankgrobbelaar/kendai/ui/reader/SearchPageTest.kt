@@ -1,6 +1,8 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -109,7 +111,8 @@ class SearchPageTest {
     fun `a guide's search is said to be of the guide, not the book, to a screen reader`() {
         show(SearchUi(words = "boss", progress = SearchProgress.Searching(0.3f)), guide = true)
 
-        compose.onNodeWithContentDescription("Searching the guide").assertExists()
+        // Said by the count's live region and by the progress line under it.
+        compose.onAllNodesWithContentDescription("Searching the guide").assertCountEquals(2)
         compose.onNodeWithContentDescription("Searching the book").assertDoesNotExist()
     }
 

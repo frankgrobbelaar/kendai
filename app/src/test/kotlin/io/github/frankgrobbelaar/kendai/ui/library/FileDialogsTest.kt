@@ -77,7 +77,10 @@ class FileDialogsTest {
             listOf("Books", "Holmes"),
             foldersIn("/storage/1234-5678/Books/Holmes/Hound.epub", "/storage/emulated/0"),
         )
-        assertEquals(emptyList<String>(), foldersIn("/storage/1234-5678/Hound.epub", "/"))
+        assertEquals(
+            emptyList<String>(),
+            foldersIn("/storage/1234-5678/Hound.epub", "/storage/emulated/0"),
+        )
     }
 
     @Test
