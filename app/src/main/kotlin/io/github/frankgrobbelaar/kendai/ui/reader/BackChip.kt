@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -132,6 +133,9 @@ private fun Chip(icon: ImageVector, text: String, eink: Boolean, onClick: () -> 
                 .clip(WashiCorners.Chip)
                 .background(colors.background)
                 .border(1.dp, colors.primary, WashiCorners.Chip)
+                // A page key, as from an e-ink reader's buttons, turns the page while it shows:
+                // pressed after a touch, the first would give the chip focus and go no further.
+                .focusProperties { canFocus = false }
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

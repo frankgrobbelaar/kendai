@@ -23,6 +23,8 @@ Polish: more smaller fixes from the plan.
   you choose.
 - A question about every book you'd chosen, left open as Android closed kendai behind its back,
   is still about just those books when kendai comes back, not ones a look has found since.
+- A page-turn button, page key or arrow turns the page while Back to page or Start again shows at
+  the foot of it, rather than the first one pressed after a touch doing nothing.
 
 ## 0.32.0 - 2026-12-18
 

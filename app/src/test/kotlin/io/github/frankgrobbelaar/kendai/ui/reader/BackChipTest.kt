@@ -1,5 +1,11 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
+import android.view.View
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -54,5 +60,28 @@ class BackChipTest {
         compose.onNodeWithText("Start again").performClick()
 
         assertEquals(listOf("start again"), asked)
+    }
+
+    @Test
+    fun `a page key leaving touch mode leaves the chip unfocused, so it turns the page`() {
+        lateinit var view: View
+        lateinit var inputMode: InputModeManager
+        compose.setContent {
+            view = LocalView.current
+            inputMode = LocalInputModeManager.current
+            KendaiTheme {
+                BackChip(offer = BackOffer.ToStart, eink = false, onBack = {}, onStartAgain = {})
+            }
+        }
+
+        // As Android does with a page key, as from an e-ink reader's buttons, pressed in touch
+        // mode: it leaves touch mode and gives focus to the first thing that takes it, and if one
+        // does, that's all the key does.
+        compose.runOnIdle {
+            inputMode.requestInputMode(InputMode.Keyboard)
+            view.rootView.restoreDefaultFocus()
+        }
+
+        compose.onNodeWithText("Start again").assertIsNotFocused()
     }
 }

@@ -1397,8 +1397,11 @@ Readium doesn't keep the place when it does. So the reader takes the page back t
 last moved to each time it's laid out, until it settles or the reader moves on: a touch on the page,
 a page key or a jump. The volume keys and an e-ink reader's page-turn buttons reach the open book
 first, through the activity's key dispatch; the volume keys only turn pages while Settings ›
-Reading defaults lets them. While a book of a kind Settings keeps the screen on for is open, the
-reader's view keeps the screen on (`KeepScreenOn`), and the page bar says so.
+Reading defaults lets them. Android spends the first page key or arrow pressed after a touch on
+giving focus to the first thing on the screen that takes it, if anything does, so the way back at
+the foot of the page, as Start again, takes none, and the key turns the page (`BackChip`). While a
+book of a kind Settings keeps the screen on for is open, the reader's view keeps the screen on
+(`KeepScreenOn`), and the page bar says so.
 
 The guide reader is read beside a game, so it keeps its bar over the guide and Android's bars, as
 the design's guide boards show, with a strip at the foot saying how far through it is and that the
