@@ -4,6 +4,7 @@ import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.sync.SyncMoments.Companion.SETTLE
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -15,12 +16,22 @@ import org.junit.Test
 /** Kendai syncs of its own accord as books open and close, and once places settle. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SyncMomentsTest {
+    /** The syncs asked for, each of which starts at once here. */
     private var syncs = 0
     private val places = MutableSharedFlow<Unit>()
+    private val aloud = MutableStateFlow(false)
     private var front = true
 
     private fun TestScope.moments(books: OpenBooks = OpenBooks()) =
-        SyncMoments({ syncs++ }, books.open.map { it.keys }, places, { front }, backgroundScope)
+        SyncMoments(
+                syncSoon = { syncs++ },
+                syncsStarted = { syncs },
+                open = books.open.map { it.keys },
+                placesKept = places,
+                inFront = { front },
+                scope = backgroundScope,
+                readingAloud = aloud,
+            )
             .also { runCurrent() }
 
     @Test
@@ -47,7 +58,7 @@ class SyncMomentsTest {
         }
 
     @Test
-    fun `a place syncs once no other has changed for 30 seconds`() = runTest {
+    fun `a place syncs once no other has been kept for two minutes`() = runTest {
         moments()
 
         places.emit(Unit)
@@ -65,7 +76,7 @@ class SyncMomentsTest {
     }
 
     @Test
-    fun `going into the background syncs a place waiting, and one that changes there, at once`() =
+    fun `going into the background syncs a place waiting, and one kept as it goes, at once`() =
         runTest {
             val moments = moments()
             moments.backgrounded()
@@ -88,4 +99,68 @@ class SyncMomentsTest {
 
             assertEquals(2, syncs)
         }
+
+    @Test
+    fun `read aloud out of sight, places wait as they do in front, and go as reading stops`() =
+        runTest {
+            moments()
+            front = false
+            aloud.value = true
+            runCurrent()
+
+            places.emit(Unit)
+            advanceTimeBy(SETTLE - 1)
+            places.emit(Unit)
+            advanceTimeBy(SETTLE - 1)
+            runCurrent()
+
+            assertEquals(0, syncs)
+
+            aloud.value = false
+            runCurrent()
+
+            assertEquals(1, syncs)
+
+            advanceTimeBy(SETTLE)
+            runCurrent()
+
+            assertEquals(1, syncs)
+
+            // Stopped in front, it waits as ever.
+            front = true
+            aloud.value = true
+            runCurrent()
+            places.emit(Unit)
+            aloud.value = false
+            runCurrent()
+
+            assertEquals(1, syncs)
+
+            advanceTimeBy(SETTLE)
+            runCurrent()
+
+            assertEquals(2, syncs)
+        }
+
+    @Test
+    fun `a sync that starts after a place is kept takes it, so it doesn't sync again`() = runTest {
+        val books = OpenBooks()
+        val moments = moments(books)
+        books.opened(MOBY)
+        runCurrent()
+
+        // The book closes, its last place kept first.
+        places.emit(Unit)
+        runCurrent()
+        books.closed(MOBY)
+        runCurrent()
+
+        assertEquals(2, syncs)
+
+        moments.backgrounded()
+        advanceTimeBy(SETTLE)
+        runCurrent()
+
+        assertEquals(2, syncs)
+    }
 }

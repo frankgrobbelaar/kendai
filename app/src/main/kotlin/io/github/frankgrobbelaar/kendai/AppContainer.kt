@@ -154,10 +154,12 @@ class AppContainer(
     val syncMoments =
         SyncMoments(
             syncSoon = { sync.syncSoon() },
+            syncsStarted = { sync.started },
             open = openBooks.open.map { it.keys },
             placesKept = places.kept,
             inFront = front::shown,
             scope = scope,
+            readingAloud = readAloud.playing,
         )
 
     /** Jobs asked for from a job's notification, until Jobs has opened and let it go. */

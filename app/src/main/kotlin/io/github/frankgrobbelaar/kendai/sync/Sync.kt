@@ -123,6 +123,11 @@ class Sync(
     /** The sync running, to stop if sync is turned off or moves on. */
     @Volatile private var running: Job? = null
 
+    /** How many syncs have started since kendai started: each takes what was changed before it. */
+    @Volatile
+    var started = 0
+        private set
+
     /** How sync is going, as it changes. */
     val state: Flow<SyncState> =
         combine(settings.folder, settings.lastSynced, syncing, problem, settings.ahead, ::SyncState)
@@ -140,6 +145,7 @@ class Sync(
                         asked.tryReceive()
                         waiting.toList().also { waiting.clear() }
                     }
+                started++
                 launch { syncNow() }.also { running = it }.join()
                 answered.forEach { it.complete(Unit) }
             }
