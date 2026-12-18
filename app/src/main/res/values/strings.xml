@@ -700,7 +700,10 @@
     <string name="sync_folder_note">Kendai keeps its notes in a kendai folder there.</string>
     <string name="sync_server_removed">A removed server</string>
     <string name="sync_syncing">Syncing…</string>
-    <string name="sync_syncing_books">Syncing… %1$d of %2$d books</string>
+    <plurals name="sync_syncing_books">
+        <item quantity="one">Syncing… %1$d of %2$d book</item>
+        <item quantity="other">Syncing… %1$d of %2$d books</item>
+    </plurals>
     <string name="sync_never">Not synced yet</string>
     <string name="sync_last_just_now">Last synced just now</string>
     <string name="sync_last">Last synced %1$s</string>

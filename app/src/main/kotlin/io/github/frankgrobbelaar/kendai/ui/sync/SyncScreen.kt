@@ -491,7 +491,12 @@ private fun howItWent(state: SyncUiState, now: Long): String {
             if (progress == null || progress.total <= SHOW_FROM) {
                 stringResource(R.string.sync_syncing)
             } else {
-                stringResource(R.string.sync_syncing_books, progress.done, progress.total)
+                pluralStringResource(
+                    R.plurals.sync_syncing_books,
+                    progress.total,
+                    progress.done,
+                    progress.total,
+                )
             }
         }
         last == null -> stringResource(R.string.sync_never)
