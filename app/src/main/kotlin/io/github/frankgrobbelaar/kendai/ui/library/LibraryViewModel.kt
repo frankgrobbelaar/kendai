@@ -1083,6 +1083,17 @@ class LibraryViewModel(
     }
 
     /**
+     * Holds the books chosen as they are, as a question about them is asked, so it's about those
+     * books: if kendai comes back to it after Android closed it behind its back, it's about those
+     * of them still listed, not every book listed by then ([Choosing.hold]). A choice too big to
+     * keep is lost then, and the question goes with it.
+     */
+    fun holdChosen() {
+        val now = state.value
+        if (now.chosen.isNotEmpty()) choice.hold(now.chosen.map(now::keyOf))
+    }
+
+    /**
      * Makes a group called [name] inside the group [parent], or at the top; for the books chosen,
      * it holds them as [forChosen] says, and moving them stops choosing.
      */

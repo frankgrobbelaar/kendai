@@ -1321,7 +1321,10 @@ its path. The choice is in the view model's saved state as far as Android takes 
 only a megabyte or so, which the paths of a few thousand books pass: every book listed as a mark,
 which chooses what's listed again however many there are, so Select all always outlives kendai
 being closed behind its back; another choice of up to 500 by their keys; a bigger one not at all.
-While choosing, Back stops choosing first. The sheets and dialogs about groups are the
+A question about the books chosen holds them as they are as it's asked (`holdChosen`), kept by
+their keys, never as a mark, so it's about those books, those of them still listed, if kendai
+comes back to it, not every book listed by then; more than 500 aren't kept, and the question goes
+with them. While choosing, Back stops choosing first. The sheets and dialogs about groups are the
 library screen's saved state (`Asking`), as are the actions sheet, Sort and view and the questions
 their actions ask, so they stay as the screen turns, and as kendai's closed behind its back: it
 comes back before the library's loaded (`LibraryUiState.loaded`), with no books chosen and no list

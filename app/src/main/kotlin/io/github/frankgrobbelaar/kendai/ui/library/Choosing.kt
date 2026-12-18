@@ -47,6 +47,13 @@ internal class Choosing(private val saved: SavedStateHandle) {
         pointing.value = null
     }
 
+    /**
+     * Holds the books with these [keys] chosen as they are, as a question about them is asked: kept
+     * by their keys, as far as the saved state takes them, never as every book listed, which may be
+     * more books by the time kendai comes back to the question.
+     */
+    fun hold(keys: Collection<String>) = choose(keys, listed = emptyList())
+
     /** Chooses the books with these [keys], of those [listed], by theirs. */
     fun choose(keys: Collection<String>, listed: Collection<String>) {
         pointing.value = null

@@ -21,6 +21,8 @@ Polish: more smaller fixes from the plan.
 - A question about the books you'd chosen, as Delete asks, left open as Android closed kendai
   behind its back, goes if they don't come back chosen, rather than being asked of the next book
   you choose.
+- A question about every book you'd chosen, left open as Android closed kendai behind its back,
+  is still about just those books when kendai comes back, not ones a look has found since.
 
 ## 0.32.0 - 2026-12-18
 

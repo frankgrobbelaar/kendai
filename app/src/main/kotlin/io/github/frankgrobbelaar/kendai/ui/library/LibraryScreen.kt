@@ -180,6 +180,7 @@ fun LibraryRoute(
                 changes = fileChangesOf(viewModel, notifying),
                 outside = outsideOf(viewModel, otherApps, eink = Washi.eink),
                 reading = readingChangesOf(viewModel),
+                onAsking = viewModel::holdChosen,
             ),
         onPointedOut = viewModel.inFolder::pointedOut,
     )
@@ -373,10 +374,9 @@ fun LibraryScreen(
     var sortOpen by rememberSaveable { mutableStateOf(false) }
     var acting by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable(stateSaver = AskingSaver) { mutableStateOf<Asking?>(null) }
-    val choosing = state.selected.isNotEmpty()
     // The actions are for the books chosen: once none are, they're closed for good. None are
     // until the library's loaded, as kendai comes back after Android closed it behind its back.
-    val noneChosen = state.loaded && !choosing
+    val noneChosen = state.loaded && state.selected.isEmpty()
     LaunchedEffect(noneChosen) {
         if (noneChosen) acting = false
         if (noneChosen && asking?.aboutChosen == true) asking = null
@@ -388,8 +388,9 @@ fun LibraryScreen(
                 onView = onView,
                 onSelectAll = onSelectAll,
                 onClearSelection = onClearSelection,
-                onMore = { if (choosing) acting = true else sortOpen = true },
+                onMore = { if (state.selected.isNotEmpty()) acting = true else sortOpen = true },
                 onAsk = { asking = it },
+                onAsking = sheet.onAsking,
                 organise = organise,
             )
             Shelves(
@@ -463,15 +464,23 @@ private fun ChosenActions(
     }
     if (noneChosen) return
     if (acting) {
+        // Each question holds the books chosen as they are, so it's about those books.
         ChosenSheet(
             state = state,
             onClose = onClose,
-            onAsk = onAsk,
+            onAsk = {
+                sheet.onAsking()
+                onAsk(it)
+            },
             onConvert = onConvert,
             sheet = sheet,
             organise = organise,
-            onReadingQuestion = { readingQuestion = it },
+            onReadingQuestion = {
+                sheet.onAsking()
+                readingQuestion = it
+            },
         ) {
+            sheet.onAsking()
             question = it
         }
     }
@@ -568,13 +577,15 @@ private fun ChosenSheet(
  * What the actions sheet does with the books chosen, but for organising and converting them:
  * [screens] opens a screen for them, [changes] changes their files, [outside] hands them to other
  * apps or shows the one in its folder, and [reading] exports or forgets what reading has left of
- * them.
+ * them. [onAsking] is told as a question about them is asked, from the sheet or the selecting bar,
+ * to hold them as they are, so it's about those books.
  */
 class SheetActions(
     val screens: BookScreens = BookScreens(),
     val changes: FileChanges = FileChanges(),
     val outside: OutsideActions = OutsideActions(),
     val reading: ReadingChanges = ReadingChanges(),
+    val onAsking: () -> Unit = {},
 )
 
 /**
@@ -628,6 +639,7 @@ private fun Top(
     onClearSelection: () -> Unit,
     onMore: () -> Unit,
     onAsk: (Asking) -> Unit,
+    onAsking: () -> Unit,
     organise: OrganiseActions,
 ) {
     val seeing = state.seeing.takeIf { state.view == LibraryView.Home }
@@ -643,6 +655,7 @@ private fun Top(
                     onClearSelection = onClearSelection,
                     onMore = onMore,
                     onAsk = onAsk,
+                    onAsking = onAsking,
                     onMark = organise.marking.onMark,
                 )
             searching != null ->
@@ -714,8 +727,8 @@ private fun LibraryBar(
 
 /**
  * The bar while books are being chosen, as on the design's Selecting board: how many, Add to group,
- * which asks which groups ([onAsk]), Mark finished while one of them isn't ([onMark]), and More,
- * over the line naming the list Select all chooses.
+ * which asks which groups ([onAsk]), telling [onAsking] first, Mark finished while one of them
+ * isn't ([onMark]), and More, over the line naming the list Select all chooses.
  */
 @Composable
 private fun ChoosingBar(
@@ -724,6 +737,7 @@ private fun ChoosingBar(
     onClearSelection: () -> Unit,
     onMore: () -> Unit,
     onAsk: (Asking) -> Unit,
+    onAsking: () -> Unit,
     onMark: (ReadingStatus) -> Unit,
 ) {
     val count = state.selected.size
@@ -734,7 +748,12 @@ private fun ChoosingBar(
             backIcon = KendaiIcons.Close,
             backDescription = stringResource(R.string.selection_close),
         ) {
-            IconButton(onClick = { onAsk(Asking.AddChosen) }) {
+            IconButton(
+                onClick = {
+                    onAsking()
+                    onAsk(Asking.AddChosen)
+                }
+            ) {
                 Icon(
                     KendaiIcons.AddToGroup,
                     contentDescription = stringResource(R.string.action_add_to_group),

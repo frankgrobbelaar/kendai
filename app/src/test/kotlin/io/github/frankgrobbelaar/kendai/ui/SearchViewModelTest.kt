@@ -331,6 +331,28 @@ class SearchViewModelTest {
         }
 
     @Test
+    fun `a question about every book found is about those, though a look finds more by then`() =
+        runTest {
+            val saved = SavedStateHandle()
+            val screen = libraryScreen(saved)
+            screen.books()
+            screen.search.open()
+            screen.search.type("natsume")
+            val asked = screen.until { it.titles() == listOf("Botchan", "Kokoro") }
+            screen.selectAll()
+            screen.until { it.selected.size == 2 }
+
+            // Delete asks about the two, then kendai's closed behind its back, and as it comes back
+            // a look finds another of the author's books.
+            screen.holdChosen()
+            Samples.epub(file("Books/Sanshiro.epub"), title = "Sanshirō", author = "Natsume Sōseki")
+            val again = libraryScreen(SavedStateHandle(saved.keys().associateWith { saved[it] }))
+            val back = again.until { it.titles() == listOf("Botchan", "Kokoro", "Sanshirō") }
+
+            assertEquals(asked.books.map { it.path }.toSet(), back.selected)
+        }
+
+    @Test
     fun `what's typed, what's found and what's chosen outlive kendai being closed behind its back`() =
         runTest {
             val saved = SavedStateHandle()

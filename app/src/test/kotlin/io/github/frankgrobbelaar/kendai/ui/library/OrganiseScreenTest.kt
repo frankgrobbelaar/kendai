@@ -52,6 +52,7 @@ class OrganiseScreenTest {
 
     private val calls = mutableListOf<String>()
     private var stoppedChoosing = false
+    private var asked = 0
 
     private val organise =
         OrganiseActions(
@@ -100,6 +101,7 @@ class OrganiseScreenTest {
                 onClearSelection = { stoppedChoosing = true },
                 onConvert = {},
                 organise = organise,
+                sheet = SheetActions(onAsking = { asked++ }),
             )
         }
     }
@@ -448,6 +450,27 @@ class OrganiseScreenTest {
         compose.onNodeWithContentDescription("Add to group").performClick()
         closeAndComeBack()
         compose.onNodeWithText("Add 1 book to groups").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a question about the books chosen holds them as they are, as it's asked`() {
+        val kokoro = book("Kokoro")
+        show {
+            LibraryUiState(
+                recent = listOf(kokoro),
+                groups = lines,
+                selected = setOf(kokoro.path),
+                chosen = listOf(kokoro),
+                chosenFiles = listOf(listOf(kokoro)),
+            )
+        }
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Delete").performScrollTo().performClick()
+        assertEquals(1, asked)
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("Add to group").performClick()
+        assertEquals(2, asked)
     }
 
     @Test
