@@ -221,7 +221,8 @@ data class EditForm(
     /**
      * Each book's edits once the form's saved, with [cover], the name of a new cover kept for one
      * book, if one was picked. A field changed changes every book: to what's typed, or, emptied,
-     * back to its file's own; one typed as its file has it needs no edit.
+     * back to its file's own, but a series, which is taken away; one typed as its file has it needs
+     * no edit.
      */
     fun editsAfter(cover: String? = null): List<EditEntity> {
         val numbers = numbersOf()
@@ -231,7 +232,7 @@ data class EditForm(
             edit.copy(
                 title = edit.title.after(title, own.title),
                 author = edit.author.after(author, book.ownAuthors),
-                series = edit.series.after(series, own.series),
+                series = edit.series.after(series, own.series, removes = true),
                 seriesNumber =
                     edit.seriesNumber.after(
                         numbers[book.fingerprint]?.let { Change.To(it) } ?: number,
@@ -294,7 +295,8 @@ data class EditForm(
      * file's [own]: its name, and its number, if the format takes it.
      */
     private fun seriesOf(offer: DetailsOffer, edit: EditEntity, own: BookEntity): NewSeries? {
-        val name = edit.series?.takeIf { it != own.series }
+        // A series taken away stays in kendai: a file's can't be emptied.
+        val name = edit.series?.takeIf { it.isNotEmpty() && it != own.series }
         val number =
             edit.seriesNumber
                 ?.takeIf { it != own.seriesNumber && offer.numbers.allow(it) }
@@ -348,9 +350,11 @@ private val SPACES = Regex("\\s+")
  * An edited field's value after [change]: as it was, if it isn't changed; the file's own, null, if
  * it goes back to it; or what's typed, unless that's the file's [own] anyway.
  */
-private fun String?.after(change: Change?, own: String): String? =
+private fun String?.after(change: Change?, own: String, removes: Boolean = false): String? =
     when (change) {
         null -> this
-        Change.Own -> null
+        // A field that [removes] what the file has, as a series, is kept empty, as an edit, in its
+        // place.
+        Change.Own -> "".takeIf { removes && own.isNotEmpty() }
         is Change.To -> change.value.takeIf { it != own }
     }

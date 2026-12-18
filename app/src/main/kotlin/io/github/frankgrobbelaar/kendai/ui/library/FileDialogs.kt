@@ -232,7 +232,9 @@ private fun RenameOne(
                 enabled = takes,
             )
         },
-        scrolls = true,
+        // Only a list of files needs the dialog to leave room for it; without one the dialog
+        // scrolls whole, so the field can come into sight with the keyboard up.
+        scrolls = files.size > 1,
     ) {
         Text(
             text = stringResource(R.string.rename_one_body, sizeAndPlaces(files, places)),

@@ -22,6 +22,8 @@ Polish: more of the small things a reader would notice.
 - A first sync of a large library says how far it's got, as "Syncing… 400 of 1,200 books".
 - After you choose another sync folder, the places that devices of the old folder left no longer
   offer to jump ahead.
+- Rename's box stays in sight with the keyboard up, even on a small screen.
+- Edit details can take a series away: empty the Series field and the book leaves it.
 
 ## 0.34.0 - 2026-12-18
 

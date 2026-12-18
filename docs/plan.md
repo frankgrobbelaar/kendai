@@ -585,8 +585,6 @@ Tablets and e-ink come in slices, each released on its own:
     says; their reading data stays, should the folder be added.
   - A copy is checked by its size and fingerprint, which samples five places in it; comparing every
     byte could come with polish.
-  - On a small screen with the keyboard up, Rename's dialog may not keep its field in sight.
-    Polish, if it's seen.
   - A name freed later in the same job, as when two books swap names, still gets a number, "(1)",
     though it wouldn't need one by then. Polish.
   - A copy made just as kendai is killed, before the journal says it was, is made again when the
@@ -608,8 +606,8 @@ Tablets and e-ink come in slices, each released on its own:
     language and kind. The board's three books have no Kind, which the spec asks for.
   - The numbered list moves each book with up and down buttons, as the board shows none, and they
     suit TalkBack.
-  - Emptying a field takes it back to what the file says, so a series can be written over in
-    kendai but not taken away. Polish.
+  - Emptying a field takes it back to what the file says, but a series, which is taken away in
+    kendai; a file's own series isn't emptied, so writing into the files leaves it.
   - The languages offered are the device's first, then every language Android names, without
     regions.
   - Also write into the files writes into EPUB, PDF, FB2 and CBZ files on the device, as Fix the

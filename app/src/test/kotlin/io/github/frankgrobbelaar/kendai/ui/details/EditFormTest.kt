@@ -107,6 +107,27 @@ class EditFormTest {
     }
 
     @Test
+    fun `a series emptied is taken away in kendai, and not written into the file`() {
+        val form = formOf(book("study", "A Study in Scarlet", series = "Holmes", number = "1"))
+
+        val emptied = form.copy(typed = form.typed.copy(series = ""))
+        val edit = emptied.editsAfter().single()
+
+        assertEquals("", edit.series)
+        assertTrue(emptied.changed)
+        // Typing the file's series again takes the edit away.
+        val retyped = formOf(book("study", "A Study in Scarlet", series = "Holmes", edit = edit))
+        assertEquals(
+            null,
+            retyped
+                .copy(typed = retyped.typed.copy(series = "Holmes"))
+                .editsAfter()
+                .single()
+                .series,
+        )
+    }
+
+    @Test
     fun `several books keep what they differ in, unless something's typed`() {
         val form = formOf(study, sign)
 
