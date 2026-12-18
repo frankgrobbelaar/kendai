@@ -15,13 +15,14 @@ internal const val KENDAI_FOLDER = "kendai"
 
 /**
  * What a sync found that it couldn't take as it is: files it couldn't read or replace, ones a newer
- * kendai wrote, and books [tooBig] to write; and whether changes came dated more than a day [ahead]
- * of this device's clock.
+ * kendai wrote, books [tooBig] to write, and whether changes here are dated [tooLate] to; and
+ * whether changes came dated more than a day [ahead] of this device's clock.
  */
 data class SyncReport(
     val unreadable: Int = 0,
     val newer: Int = 0,
     val tooBig: Int = 0,
+    val tooLate: Boolean = false,
     val ahead: Boolean = false,
 )
 
@@ -51,6 +52,7 @@ internal class SyncRun(
     private var unreadable = 0
     private var newer = 0
     private var tooBig = 0
+    private var tooLate = false
     private var ahead = false
 
     /**
@@ -78,7 +80,7 @@ internal class SyncRun(
                 sync(book, here[book], there[book].orEmpty(), known[book], Books)
             }
         }
-        return SyncReport(unreadable, newer, tooBig, ahead)
+        return SyncReport(unreadable, newer, tooBig, tooLate, ahead)
     }
 
     /** The files in the kendai folder, which is made if it isn't there. */
@@ -108,8 +110,9 @@ internal class SyncRun(
     ) {
         val measured = here?.let { measureOf(kind.serializer, it) }
         if (measured?.hash == known?.hash && there.toSet() == setOfNotNull(known?.file)) {
-            // Here and there as the last sync left them: there's nothing to do.
-            if ((measured?.size ?: 0) > LARGEST) tooBig++
+            // Here and there as the last sync left them: there's nothing to do but say again what
+            // can't be written.
+            if (here != null && measured != null) writable(here, measured)
             return
         }
         val fine = fineThere(there, kind.serializer)
@@ -148,10 +151,9 @@ internal class SyncRun(
     ) {
         kind.keep(local, merged)
         val measure = measureOf(kind.serializer, merged)
-        if (measure.size > LARGEST) {
+        if (!writable(merged, measure)) {
             // No other device could read it: what's there stays for them, and while neither it nor
             // what's here changes, the next sync has nothing to do but say so again.
-            tooBig++
             fine.keys.singleOrNull()?.let { records.keep(SyncFileEntity(key, it, measure.hash)) }
             return
         }
@@ -160,6 +162,19 @@ internal class SyncRun(
                 ?: write(key, measure, kind.serializer, merged)
         (fine.keys - kept).forEach { deleteThere(it) }
         records.keep(SyncFileEntity(key, kept, measure.hash))
+    }
+
+    /**
+     * Whether [file], [measure] as it would be written, is one every device could read, counting
+     * why if it isn't: it's bigger than [LARGEST], or has a change dated past [LATEST_STAMP], which
+     * only this device's clock can have made, as a file dated so is never taken.
+     */
+    private fun writable(file: SyncFile, measure: Measure): Boolean {
+        val big = measure.size > LARGEST
+        val late = (file.latest ?: 0) > LATEST_STAMP
+        if (big) tooBig++
+        if (late) tooLate = true
+        return !big && !late
     }
 
     /**

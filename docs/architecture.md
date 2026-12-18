@@ -1399,22 +1399,25 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   before it, on every device; deleting a group takes away its books changed before. A group moved
   into one inside it, on two devices before either synced, makes a loop: the group of it moved
   last goes to the top, as if moved just after.
-- **Clocks:** each change is stamped after the one it replaces, and anything new in a book after
-  its reading data was cleared, a millisecond after if this device's clock is behind them
-  (`stampAfter`, in `Stamps.kt`), so a change made to what a device has from another wins,
-  whatever either clock says. Clearing reading data is stamped after all it clears, and deleting a
-  group after it and its books last changed. Changes are taken as they're dated, however far
-  ahead, as dating one again would let it beat what's changed after it. One that comes dated more
-  than a day ahead of this device's clock, to a book or the groups that had none, only has
-  Settings › Sync say a clock is wrong, on that sync (`SyncProblem.Ahead`), as what's changed after
-  it is dated after it, whatever the clocks say now. What that leaves: a change made on a device before it has synced one to the same thing from a
-  device whose clock was far ahead loses to it, until real time passes the time that clock gave
-  it; and Continue reading, which orders books by when their places and marks are stamped, keeps
-  one a clock far ahead stamped first till then, as nothing says when it was really read. A file
-  with a change dated past 2100 (`LATEST_STAMP`), which no clock anywhere near right makes, but a
-  file made to win forever would, is left alone and said, so there's always a moment after a
-  stamp. Where this device left a book is its own: what a file says of it never counts. Clocks a
-  little apart only change which of two changes made moments apart wins.
+- **Clocks:** each change is stamped after the one it replaces, and anything new in a book after its
+  reading data was cleared, a millisecond after if this device's clock is behind them (`stampAfter`,
+  in `Stamps.kt`), so a change made to what a device has from another wins, whatever either clock
+  says. Clearing reading data is stamped after all it clears, and deleting a group after it and its
+  books last changed. Changes are taken as they're dated, however far ahead, as dating one again
+  would let it beat what's changed after it. One that comes dated more than a day ahead of this
+  device's clock, to a book or the groups that had none, only has Settings › Sync say a clock is
+  wrong, on that sync (`SyncProblem.Ahead`), as what's changed after it is dated after it, whatever
+  the clocks say now. What that leaves: a change made on a device before it has synced one to the
+  same thing from a device whose clock was far ahead loses to it, until real time passes the time
+  that clock gave it; and Continue reading, which orders books by when their places and marks are
+  stamped, keeps one a clock far ahead stamped first till then, as nothing says when it was really
+  read. A file with a change dated past 2100 (`LATEST_STAMP`), which no clock anywhere near right
+  makes, but a file made to win forever would, is left alone and said, so there's always a moment
+  after a stamp; and none is written: a book, or the groups, with a change here dated so, as only a
+  clock set past 2100 makes, keeps what changes here, here, and its file there as it was, while what
+  changes elsewhere still comes, and Settings › Sync says so (`SyncProblem.TooLate`). Where this
+  device left a book is its own: what a file says of it never counts. Clocks a little apart only
+  change which of two changes made moments apart wins.
 - **A sync** (`SyncRun`) lists the kendai folder, then takes the groups, and the books 200 at a
   time. When a book's only file there is the one the last sync kept, and the book's data here is as
   it was then, there's nothing to do (`sync_files` keeps, for each, that file and a hash of what it

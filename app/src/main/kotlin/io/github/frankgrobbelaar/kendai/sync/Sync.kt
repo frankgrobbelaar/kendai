@@ -35,52 +35,64 @@ data class SyncState(
 
 /** What went wrong syncing, in terms the user can act on. */
 sealed interface SyncProblem {
+    /** What stopped a sync before it finished. */
+    sealed interface Stopped : SyncProblem
+
+    /** What a sync that finished found: what it left as it is, or a clock wrong somewhere. */
+    sealed interface Found : SyncProblem
+
     /** The server didn't answer, or stopped answering part-way through. */
-    data object NoAnswer : SyncProblem
+    data object NoAnswer : Stopped
 
     /** The folder isn't there any more, or its server isn't in kendai. */
-    data object FolderGone : SyncProblem
+    data object FolderGone : Stopped
 
     /** The server keeps kendai out of the folder. */
-    data object Locked : SyncProblem
+    data object Locked : Stopped
 
     /** The server lets kendai read the folder, but not write in it. */
-    data object ReadOnly : SyncProblem
+    data object ReadOnly : Stopped
 
-    data object Full : SyncProblem
+    data object Full : Stopped
 
     /** The server wouldn't let kendai write in the folder, saying no more: read-only, or full. */
-    data object FullOrReadOnly : SyncProblem
+    data object FullOrReadOnly : Stopped
 
     /** The server didn't let kendai in as it's set up: the login, its key, or its share. */
-    data object SetUp : SyncProblem
-
-    /** Files a newer kendai wrote, which this one leaves alone. */
-    data class Newer(val files: Int) : SyncProblem
-
-    /**
-     * Books with more highlights and bookmarks than a sync file holds ([LARGEST]): what changes in
-     * them here stays here, though what changes elsewhere still comes.
-     */
-    data class TooBig(val books: Int) : SyncProblem
-
-    /**
-     * Files in the kendai folder left alone: not sync files kendai can read, or ones the server
-     * wouldn't let kendai read, or replace once what they held was in another.
-     */
-    data class Unreadable(val files: Int) : SyncProblem
-
-    /**
-     * Changes that came dated more than a day ahead of this device's clock: a clock on one of the
-     * user's devices is wrong, this one's or another's.
-     */
-    data object Ahead : SyncProblem
+    data object SetUp : Stopped
 
     /**
      * Something kendai didn't expect, as a bug would make, or the server saying no to a change
      * without saying why, as to a file in use.
      */
-    data object Unexpected : SyncProblem
+    data object Unexpected : Stopped
+
+    /** Files a newer kendai wrote, which this one leaves alone. */
+    data class Newer(val files: Int) : Found
+
+    /**
+     * Books with more highlights and bookmarks than a sync file holds ([LARGEST]): what changes in
+     * them here stays here, though what changes elsewhere still comes.
+     */
+    data class TooBig(val books: Int) : Found
+
+    /**
+     * Changes here dated past 2100 ([LATEST_STAMP]), as only a clock set past it makes: no device
+     * could read them, so they stay here.
+     */
+    data object TooLate : Found
+
+    /**
+     * Files in the kendai folder left alone: not sync files kendai can read, or ones the server
+     * wouldn't let kendai read, or replace once what they held was in another.
+     */
+    data class Unreadable(val files: Int) : Found
+
+    /**
+     * Changes that came dated more than a day ahead of this device's clock: a clock on one of the
+     * user's devices is wrong, this one's or another's.
+     */
+    data object Ahead : Found
 }
 
 /**
@@ -207,10 +219,11 @@ class Sync(
 }
 
 /** What a sync that found [SyncReport] says went wrong, if anything did. */
-private val SyncReport.problem: SyncProblem?
+private val SyncReport.problem: SyncProblem.Found?
     get() =
         when {
             newer > 0 -> SyncProblem.Newer(newer)
+            tooLate -> SyncProblem.TooLate
             tooBig > 0 -> SyncProblem.TooBig(tooBig)
             unreadable > 0 -> SyncProblem.Unreadable(unreadable)
             ahead -> SyncProblem.Ahead
@@ -218,7 +231,7 @@ private val SyncReport.problem: SyncProblem?
         }
 
 /** What a sync that failed with [e] says went wrong. */
-private fun problemOf(e: FileSystemException): SyncProblem =
+private fun problemOf(e: FileSystemException): SyncProblem.Stopped =
     when (e) {
         is FileSystemException.Unreachable,
         is FileSystemException.Unreadable -> SyncProblem.NoAnswer

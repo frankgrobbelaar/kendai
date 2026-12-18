@@ -480,9 +480,17 @@ private fun agoOf(millis: Long, now: Long): String {
 
 /** What went wrong syncing through [folder], and what to do about it. */
 @Composable
-private fun problemText(problem: SyncProblem, folder: SyncFolder): String {
-    val server = folder.server ?: stringResource(R.string.sync_server_removed)
-    return when (problem) {
+private fun problemText(problem: SyncProblem, folder: SyncFolder): String =
+    when (problem) {
+        is SyncProblem.Stopped ->
+            stoppedText(problem, folder.server ?: stringResource(R.string.sync_server_removed))
+        is SyncProblem.Found -> foundText(problem)
+    }
+
+/** What stopped a sync through a folder on [server]. */
+@Composable
+private fun stoppedText(problem: SyncProblem.Stopped, server: String): String =
+    when (problem) {
         SyncProblem.NoAnswer -> stringResource(R.string.sync_no_answer, server)
         SyncProblem.FolderGone -> stringResource(R.string.sync_folder_gone)
         SyncProblem.Locked -> stringResource(R.string.sync_locked, server)
@@ -490,13 +498,19 @@ private fun problemText(problem: SyncProblem, folder: SyncFolder): String {
         SyncProblem.Full -> stringResource(R.string.sync_full, server)
         SyncProblem.FullOrReadOnly -> stringResource(R.string.sync_full_or_read_only, server)
         SyncProblem.SetUp -> stringResource(R.string.sync_set_up, server)
+        SyncProblem.Unexpected -> stringResource(R.string.sync_unexpected)
+    }
+
+/** What a sync that finished found. */
+@Composable
+private fun foundText(problem: SyncProblem.Found): String =
+    when (problem) {
         is SyncProblem.Newer ->
             pluralStringResource(R.plurals.sync_newer, problem.files, problem.files)
         is SyncProblem.TooBig ->
             pluralStringResource(R.plurals.sync_too_big, problem.books, problem.books)
         is SyncProblem.Unreadable ->
             pluralStringResource(R.plurals.sync_unreadable, problem.files, problem.files)
+        SyncProblem.TooLate -> stringResource(R.string.sync_too_late)
         SyncProblem.Ahead -> stringResource(R.string.sync_ahead)
-        SyncProblem.Unexpected -> stringResource(R.string.sync_unexpected)
     }
-}

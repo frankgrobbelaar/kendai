@@ -197,6 +197,28 @@ class SyncClocksTest {
         }
 
     @Test
+    fun `changes here dated past 2100 aren't written, nor what they'd replace taken away`() =
+        runTest {
+            val phone = device("phone")
+            val bookmark = SyncedBookmark("b", 1_000L, "laptop", excerpt = "Call me Ishmael.")
+            val there = synced.put(MOBY, BookFile.serializer(), bookFile(bookmark))
+            // The phone's clock is set past 2100.
+            phone.now = LATEST_STAMP + DAY
+            phone.states.mark(listOf(MOBY), ReadingStatus.Finished)
+
+            phone.syncs()
+
+            assertEquals(SyncProblem.TooLate, phone.sync.state.first().problem)
+            assertEquals(listOf("Call me Ishmael."), phone.bookmarks())
+            assertEquals(setOf(there.substringAfterLast('/')), synced.filesThere())
+
+            phone.syncs()
+
+            assertEquals(SyncProblem.TooLate, phone.sync.state.first().problem)
+            assertEquals(setOf(there.substringAfterLast('/')), synced.filesThere())
+        }
+
+    @Test
     fun `where this device left a book stays its own, whatever a file says of it`() = runTest {
         val phone = device("phone")
         phone.places.keep(MOBY, at(0.2))
