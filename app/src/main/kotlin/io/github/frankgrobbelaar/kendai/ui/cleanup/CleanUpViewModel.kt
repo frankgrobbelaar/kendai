@@ -137,10 +137,10 @@ data class PreviewPage(
 )
 
 /**
- * Recognise text's languages: those [installed], which it reads text in, every one; or, with none,
- * the one it [offers] to download, where that [stands], whether Clean up is [asking] to download
- * it, and whether Recognise text was turned off as it [lost] the language it was waiting for: a
- * download failed or cancelled, or one lost with kendai as Android closed it.
+ * Recognise text's languages: those [installed], which it reads text in, every one, in this order;
+ * or, with none, the one it [offers] to download, where that [stands], whether Clean up is [asking]
+ * to download it, and whether Recognise text was turned off as it [lost] the language it was
+ * waiting for: a download failed or cancelled, or one lost with kendai as Android closed it.
  */
 @Immutable
 data class Recognition(
@@ -459,15 +459,20 @@ internal class CleanUpViewModel(
     }
 
     /**
-     * Recognition as the languages stand now, still asking if it was [now]: those installed, or,
-     * with none, the one downloading, if one is, or else the one suggested.
+     * Recognition as the languages stand now, still asking if it was [now]: those installed, the
+     * device's first, or, with none, the one downloading, if one is, or else the one suggested.
      */
     private fun recognitionNow(now: Recognition): Recognition {
         val states = languages.states.value ?: return now
         val offered = languages.offered
         val offers =
             offered.firstOrNull { states[it.code] is LanguageState.Downloading } ?: suggested
-        val installed = installedOf(offered, states).toImmutableList()
+        // The job reads them in this order, and Tesseract lays a page out in the first: with
+        // English first, a Japanese page's title was once read as Latin.
+        val installed =
+            installedOf(offered, states)
+                .sortedByDescending { it.code == suggested.code }
+                .toImmutableList()
         return now.copy(
             installed = installed,
             offers = offers,
@@ -911,21 +916,14 @@ internal class CleanUpViewModel(
                 now.fixes.copy(recognise = recognises),
                 planned,
                 now.rightToLeft,
-                languages = if (recognises) readIn(now.recognition.installed) else emptyList(),
+                languages =
+                    if (recognises) now.recognition.installed.map { it.code } else emptyList(),
                 details = now.details?.changes,
             )
         // Comics come out as CBZs, whatever their archive was.
         val into = if (format == BookFormat.Pdf) BookFormat.Pdf else BookFormat.Cbz
         add(cleanup, into, now)
     }
-
-    /**
-     * The codes of the [installed] languages a scan's text is read in, the device's first, as
-     * Tesseract lays a page out in the first it's given: with English first, a Japanese page's
-     * title was once read as Latin.
-     */
-    private fun readIn(installed: List<Language>): List<String> =
-        installed.sortedByDescending { it.code == suggested.code }.map { it.code }
 
     /**
      * Adds the job that cleans the book up as [cleanup] says into a book in [into], as it is [now],

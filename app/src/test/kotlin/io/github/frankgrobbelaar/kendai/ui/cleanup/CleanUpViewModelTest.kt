@@ -229,8 +229,10 @@ class CleanUpViewModelTest {
         runTest {
             val both = languages(installed = true, offered = listOf(english, japanese))
             val screen = viewModel(languages = both, suggested = japanese)
-            screen.state.first { it.open && it.recognition.ready }
+            val opened = screen.state.first { it.open && it.recognition.ready }
 
+            // Listed by Recognise text in the order it reads in them.
+            assertEquals(listOf(japanese, english), opened.recognition.installed)
             screen.start()
             screen.state.first { it.started }
 
