@@ -113,10 +113,11 @@ class FetchedBooks(
         withContext(io) {
             requireFingerprint(fingerprint)
             synchronized(open) {
-                if (fingerprint in removing) return@synchronized null
-                copiesIn(File(folder, fingerprint))
-                    .maxByOrNull { it.lastModified() }
-                    ?.let { opened(it, fingerprint) }
+                val kept = File(folder, fingerprint)
+                // Being removed, in this run or one Android ended first.
+                if (fingerprint in removing || File(kept, REMOVED).exists())
+                    return@synchronized null
+                copiesIn(kept).maxByOrNull { it.lastModified() }?.let { opened(it, fingerprint) }
             }
         }
 
@@ -400,15 +401,24 @@ class FetchedBooks(
             synchronized(open) {
                 folder.listFiles().orEmpty().forEach { file ->
                     when {
-                        // A folder holding no copy may still hold its stamp.
+                        // A folder holding no copy may still hold its stamp. One whose copy is
+                        // open, as a reader opened as kendai started, goes once it's closed.
                         file.isDirectory ->
-                            if (copiesIn(file).isEmpty() || File(file, REMOVED).exists()) {
+                            if (
+                                open.keys.none { it.parentFile == file } &&
+                                    (copiesIn(file).isEmpty() || File(file, REMOVED).exists())
+                            ) {
                                 file.deleteRecursively()
                             }
                         !underWay(file) && !carriesOn(file) -> file.delete()
                     }
                 }
-                val kept = folder.listFiles().orEmpty().filter { it.isDirectory }.map { it.name }
+                val kept =
+                    folder
+                        .listFiles()
+                        .orEmpty()
+                        .filter { it.isDirectory && !File(it, REMOVED).exists() }
+                        .map { it.name }
                 keptNow.update { it + kept }
             }
         }

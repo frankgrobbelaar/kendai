@@ -1312,7 +1312,9 @@ Keep offline for those on servers that aren't kept or on their way yet, a job fo
 Remove the offline copy for those kept, at once, as the server keeps the book, though a copy open,
 as for a moment as it's shared or its download ends, is deleted only once it's closed, in the
 background, as it may be closed on the main thread, or as kendai next starts, if Android ends it
-first (a `.removed` stamp in the copy's folder); Share, for up to 500, and for one book Open
+first (a `.removed` stamp in the copy's folder), which a copy stamped so doesn't open meanwhile, and
+which leaves a copy that's open, as a reader opened as kendai started may have; Share, for up to
+500, and for one book Open
 with… and Show in folder, which the folder view doesn't offer, but in its search, as it shows the
 book's folder already (`OutsideActions`, see The library); converting;
 and for one book on the device, Clean up, for a PDF or a comic, Fix the details, for an EPUB, FB2,

@@ -619,6 +619,23 @@ class FetchedBooksTest {
         }
 
     @Test
+    fun `a copy being removed opens no more, even in the next run, and stays while it's open`() =
+        runTest {
+            put("/Books/Kokoro.epub", MB)
+            val fetched = fetched()
+            val kokoro = fetched.fetch("server:nas/Books/Kokoro.epub")
+            fetched.remove(kokoro.fingerprint)
+
+            // Clearing what's left meanwhile, as kendai starts, leaves the copy that's open.
+            fetched.clearLeftovers()
+            assertTrue(kokoro.file.exists())
+            assertEquals(emptySet<String>(), fetched.fingerprints.value)
+            // A run Android starts before it's closed, and before it's cleared, doesn't open it.
+            assertNull(fetched().kept(kokoro.fingerprint))
+            kokoro.close()
+        }
+
+    @Test
     fun `a copy kept again before the one being removed is closed stays`() = runTest {
         put("/Books/Kokoro.epub", MB)
         val fetched = fetched()
