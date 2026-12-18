@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -320,7 +321,7 @@ internal fun spreadsOf(sides: List<PageSide?>, rightToLeft: Boolean): List<IntRa
  * [taps]; a link goes to the [jumps].
  */
 @Composable
-private fun BoxScope.FixedPage(
+private fun BoxWithConstraintsScope.FixedPage(
     state: ReaderUiState.Reading,
     rendition: Rendition.Fixed,
     twoPages: Boolean,

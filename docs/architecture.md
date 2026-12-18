@@ -1724,7 +1724,11 @@ previous and next go a sentence back or on (`SentencePlayer`).
   makes everything see-through, with `!important`, where the book's colours give way to the look's,
   so the mark's own styles are `!important` too.
 - **Room for the bar.** While a book is read aloud, the page sits above the read-aloud bar, whose
-  height is known at once, measured without the system bars. Making room lays the chapter's pages
+  height is known at once, measured without the system bars. In a window on its side, or one less
+  than 480 dp high, as half a phone's screen, the bar is compact (`compactBarIn`), for books, PDFs,
+  comics and guides alike: one row, the timer and speed to one side of the buttons and the voice
+  to the other, where it's 700 dp wide inside its margins, as a phone on its side is; otherwise the
+  timer, speed and voice over the buttons. Making room lays the chapter's pages
   out again, and Readium passes through other pages on the way back, so a picture of the page
   (`drawToBitmap`) stands in until the reader is back and the web view has drawn, for 2 seconds at
   most, and the same as the bar goes. Scrolling text needs neither: it shows a little less of

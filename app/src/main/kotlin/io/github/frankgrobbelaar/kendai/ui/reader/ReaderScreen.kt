@@ -16,6 +16,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -424,7 +426,7 @@ private fun ReflowedReading(
         }
         return going
     }
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
         Page(
             state = state,
             rendition = rendition.state,
@@ -662,7 +664,7 @@ private fun BoxScope.ReflowedBars(
  * is, showing a little less of itself or more.
  */
 @Composable
-private fun BoxScope.Page(
+private fun BoxWithConstraintsScope.Page(
     state: ReaderUiState.Reading,
     rendition: ReflowableWebRenditionState,
     keeper: PlaceKeeper?,
@@ -817,11 +819,11 @@ internal class BarsToggle(private val toggle: () -> Unit) : InputListener {
 
 /**
  * What's at the foot of the page while the bars are away: the read-aloud bar while the book is read
- * aloud, saying the room it takes, otherwise the rail beside scrolling text or the footer under
- * pages; over the bars Android keeps, if any.
+ * aloud, compact if the window is, saying the room it takes, otherwise the rail beside scrolling
+ * text or the footer under pages; over the bars Android keeps, if any.
  */
 @Composable
-internal fun BoxScope.PageFoot(
+internal fun BoxWithConstraintsScope.PageFoot(
     state: ReaderUiState.Reading,
     speech: SpeechState?,
     actions: ReadAloudActions,
@@ -836,6 +838,7 @@ internal fun BoxScope.PageFoot(
                 actions = actions,
                 onVoices = onVoices,
                 onHeight = onReadAloudRoom,
+                compact = compactBarIn(maxWidth, maxHeight),
                 modifier = Modifier.align(Alignment.BottomCenter),
                 kept = kept,
             )

@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -94,6 +95,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchPage
 import io.github.frankgrobbelaar.kendai.ui.reader.VoiceSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.backOfferOf
+import io.github.frankgrobbelaar.kendai.ui.reader.compactBarIn
 import io.github.frankgrobbelaar.kendai.ui.reader.desk
 import io.github.frankgrobbelaar.kendai.ui.reader.directionAndPages
 import io.github.frankgrobbelaar.kendai.ui.reader.isDark
@@ -353,12 +355,13 @@ private fun PagesEffects(
 
 /**
  * What's at the foot of the pages, in the [foot] of room they keep there: while the bars are away,
- * the footer, or while the PDF is read aloud, the read-aloud bar, saying the room it takes with
- * [onReadAloudRoom]; and floating over the pages, the way back after a jump, or to the start of a
- * book that opened at its end. All of them keep clear of the bars Android keeps, if any.
+ * the footer, or while the PDF is read aloud, the read-aloud bar, compact if the window is, saying
+ * the room it takes with [onReadAloudRoom]; and floating over the pages, the way back after a jump,
+ * or to the start of a book that opened at its end. All of them keep clear of the bars Android
+ * keeps, if any.
  */
 @Composable
-private fun BoxScope.PagesFoot(
+private fun BoxWithConstraintsScope.PagesFoot(
     state: PagesUiState.Reading,
     barsShown: Boolean,
     foot: Dp,
@@ -377,6 +380,7 @@ private fun BoxScope.PagesFoot(
                 actions = actions,
                 onVoices = onVoices,
                 onHeight = onReadAloudRoom,
+                compact = compactBarIn(maxWidth, maxHeight),
                 modifier = Modifier.align(Alignment.BottomCenter),
                 kept = kept,
             )

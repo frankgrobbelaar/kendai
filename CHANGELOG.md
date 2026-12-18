@@ -13,6 +13,8 @@ Tablets.
   phone", as in "No app on this tablet opens CBZ files."
 - In split screen, where Android keeps its bars on the screen, a book's, a PDF's or a comic's page
   no longer runs under the navigation bar, and the read-aloud bar no longer covers its last lines.
+- With the phone on its side, or in a short window, the read-aloud bar is compact: its controls in
+  one row where they fit, rather than taking almost half the screen.
 
 ## 0.31.1 - 2026-12-18
 

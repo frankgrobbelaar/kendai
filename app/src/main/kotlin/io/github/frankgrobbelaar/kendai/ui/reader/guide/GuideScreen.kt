@@ -84,9 +84,11 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudTroubleSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderTheme
+import io.github.frankgrobbelaar.kendai.ui.reader.SHORT_WINDOW
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchPage
 import io.github.frankgrobbelaar.kendai.ui.reader.VoiceSheet
+import io.github.frankgrobbelaar.kendai.ui.reader.compactBarIn
 import io.github.frankgrobbelaar.kendai.ui.reader.isDark
 import io.github.frankgrobbelaar.kendai.ui.reader.pageAt
 import io.github.frankgrobbelaar.kendai.ui.reader.readerColors
@@ -223,11 +225,10 @@ private fun Reading(
         }
     val onLink =
         remember(jumps) { { section: GuideSection -> jumps.jumpTo(GuidePlace(section.line)) } }
-    val barActions = rememberBarActions(barShown, onTap)
-    val readingAloud = state.readAloud is ReadAloudUi.On
     BoxWithConstraints(modifier) {
         // In half of a phone's screen, beside a game, the guide keeps all the height it can.
         val short = maxHeight < SHORT_WINDOW
+        val compactBar = compactBarIn(maxWidth, maxHeight)
         Column(Modifier.fillMaxSize()) {
             GuideTopBar(state, actions, onBack, onSheet = { sheet = it })
             GuideText(
@@ -238,11 +239,11 @@ private fun Reading(
                 found = found,
                 landing = jumps.landing,
                 short = short,
-                footShown = barShown || readingAloud || !short,
+                footShown = barShown || state.readAloud is ReadAloudUi.On || !short,
                 onLink = onLink,
                 onLanding = jumps::landed,
                 onTap = onTap,
-                barActions = barActions,
+                barActions = rememberBarActions(barShown, onTap),
                 onBackTo = jumps::back,
                 modifier = Modifier.weight(1f),
             )
@@ -250,6 +251,7 @@ private fun Reading(
                 state = state,
                 barShown = barShown,
                 short = short,
+                compactBar = compactBar,
                 zoom = zoom,
                 jumps = jumps,
                 actions = actions,
@@ -272,15 +274,16 @@ private fun Reading(
 /**
  * What's under the guide: the page bar while it's [barShown], whose slider [jumps] elsewhere, as
  * far across as [zoom] has the guide; or while the guide is read aloud, the read-aloud bar, whose
- * voice opens the voices with [onVoices]; otherwise the strip, unless the window is [short].
- * Starting to read aloud from the page bar puts it away ([onHideBar]), so the guide shows with the
- * read-aloud bar under it.
+ * voice opens the voices with [onVoices], [compactBar] if it should be; otherwise the strip, unless
+ * the window is [short]. Starting to read aloud from the page bar puts it away ([onHideBar]), so
+ * the guide shows with the read-aloud bar under it.
  */
 @Composable
 private fun GuideFoot(
     state: GuideUiState.Reading,
     barShown: Boolean,
     short: Boolean,
+    compactBar: Boolean,
     zoom: GuideZoom,
     jumps: GuideJumps,
     actions: GuideActions,
@@ -314,6 +317,7 @@ private fun GuideFoot(
                 onVoices = onVoices,
                 // The guide is over it, not under it, so it needn't make room for it.
                 onHeight = {},
+                compact = compactBar,
             )
         !short -> FootStrip(percent = state.percent, screenOn = state.screenOn)
     }
@@ -958,9 +962,6 @@ private fun rememberGuideJumps(
     }
     return jumps
 }
-
-/** A window shorter than this, as half a phone's screen beside a game, has no strip at its foot. */
-private val SHORT_WINDOW = 480.dp
 
 /** Found words come this share of the way down the screen, and across it, zoomed in. */
 private const val FIND_AT = 3

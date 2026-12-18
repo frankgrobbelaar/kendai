@@ -279,7 +279,9 @@ Tablets and e-ink come in slices, each released on its own:
    Tablet library board, in a window 600 dp wide or more; "this tablet" or "this e-reader" where
    kendai said "this phone", by the kind of device Sync names; and in a split screen, where Android
    keeps its bars, books, PDFs and comics kept clear of them, the read-aloud bar's room counting
-   the navigation bar under it. See [architecture.md](architecture.md#tablets-and-e-ink).
+   the navigation bar under it; and the read-aloud bar compact in a window on its side or one less
+   than 480 dp high, in one row where it fits. See
+   [architecture.md](architecture.md#tablets-and-e-ink).
 2. **E-ink**, as on the E-ink library and reader boards, with E-ink, the rest of the way, under Left
    for later.
 
@@ -736,9 +738,8 @@ Tablets and e-ink come in slices, each released on its own:
   row of dots or arrows beside a table's words, and joins a guide's lines into paragraphs by how
   full they are and breaks them at gaps of three spaces, which a guide laid out in its own way can
   fool, as one justified with runs of spaces between its words is. Polish, with real guides. In a
-  window half the screen's height, the read-aloud bar leaves about six of the guide's lines, and
-  Back's chip can cover the sentence being read: a smaller bar for a short window, and the chip kept
-  off the sentence, are for the design.
+  window half the screen's height, Back's chip can cover the sentence being read: keeping it off
+  the sentence is for the design.
 - **Guides, the rest:** guides in UTF-16 say kendai can't read them yet, and offer Convert to
   UTF-8. Chinese, Japanese and Korean letters are twice as wide as others but count as one column,
   so such guides' tables don't line up; Japanese guides in Shift-JIS read as Windows-1252, garbled,
@@ -768,8 +769,6 @@ Tablets and e-ink come in slices, each released on its own:
   treats scrolling as up and down. Readium scrolls such a book sideways; following its axis rather
   than whether it scrolls would mend both. Polish, with a vertical Japanese book and a voice for it
   to try.
-- **The read-aloud bar in landscape** takes almost half a phone's screen, a PDF's as a book's, as
-  they share it. Iteration 13.
 - **A book read aloud, after a jump while paused,** keeps marking the sentence it was on until it
   plays again, as Readium's speech reader says where it is only once it speaks. A PDF's mark moves
   at once, as kendai knows the sentence it reads first there; a book's could too. Polish.

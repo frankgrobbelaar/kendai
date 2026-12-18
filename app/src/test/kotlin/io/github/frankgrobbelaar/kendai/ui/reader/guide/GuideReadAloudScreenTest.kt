@@ -9,12 +9,14 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.books.GuideFound
 import io.github.frankgrobbelaar.kendai.places.GuidePlace
 import io.github.frankgrobbelaar.kendai.speech.GuideSentence
@@ -111,6 +113,22 @@ class GuideReadAloudScreenTest : GuideScreenTesting() {
         compose.onNodeWithContentDescription("Pause").assertIsDisplayed()
         val percent = (reader.state.value as GuideUiState.Reading).percent
         compose.onNodeWithText("$percent%").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w780dp-h360dp")
+    fun `on a phone on its side, the read-aloud bar is one row, keeping most of the guide in sight`() {
+        openAloud()
+
+        val sleep = compose.onNodeWithContentDescription("Sleep timer").getBoundsInRoot()
+        val pause = compose.onNodeWithContentDescription("Pause").getBoundsInRoot()
+        assertEquals((sleep.top + sleep.bottom).value / 2, (pause.top + pause.bottom).value / 2, 1f)
+        val height = compose.onRoot().getBoundsInRoot().bottom
+        // The bar starts 8 dp above its buttons.
+        assertTrue(
+            "The buttons start at ${pause.top} of $height",
+            height - (pause.top - 8.dp) <= height / 4,
+        )
     }
 
     @Test
