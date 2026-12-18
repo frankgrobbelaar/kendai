@@ -1697,12 +1697,17 @@ previous and next go a sentence back or on (`SentencePlayer`).
   most, and the same as the bar goes. Scrolling text needs neither: it shows a little less of
   itself, or more.
 - **Keeping the place.** `PlaceKeeper` takes the reader back after anything that lays the pages out
-  again, a new look or the bar: it watches what Readium's reader shows, waits for it to stay put
-  and goes back to the sentence being read, or the reader's place, as many times as the layout
-  moves. The page isn't turned to each sentence meanwhile, as that would look like the page moving.
-  Touching or turning the page lets go of it: laid out again, it keeps to where the reader went,
-  and it goes back to the voice at the next sentence. So a link followed while listening, as to a
-  note, is a look: the voice reads on where it was.
+  again, a new look or the bar: it watches what Readium's reader shows, waits for it to stay put and
+  goes back to the sentence being read, or the reader's place, as many times as the layout moves.
+  The page isn't turned to each sentence meanwhile, as that would look like the page moving.
+  Touching or turning the page lets go of it: laid out again, it keeps to where the reader went, and
+  it goes back to the voice at the next sentence. So a link followed while listening, as to a note,
+  is a look: the voice reads on where it was. It's the same as the book opens: Readium goes to the
+  reader's place as the page is first laid out, in a font standing in for the reading font, and
+  keeps that offset as the font comes and lays the page out again, which can be a screen before, and
+  the first screen of the chapter for a place on its second. So the page goes where the book opened
+  at once, and again as it moves, till the reader moves from there
+  (`ReaderUiState.Reading.openedAt`), as turning the phone after shouldn't take them back.
 - **Fixed-layout books** show each page whole, so reading starts at the top of the page on the
   screen, or of the first of two, and the book turns to each sentence's page with Readium's
   `goTo`, which leaves a page that's shown already be. Making room for the bar only fits the pages

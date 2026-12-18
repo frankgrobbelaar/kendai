@@ -403,7 +403,7 @@ class ReaderViewModelTest {
     }
 
     @Test
-    fun `two screens within one of Readium's pages, the book opens again at the second`() =
+    fun `two screens within one of Readium's pages, the book opens again at the second, and stays`() =
         readingTest {
             val book = Samples.epub(File(folder.root, "Moby-Dick.epub"))
             val reader = reader(book)
@@ -418,9 +418,17 @@ class ReaderViewModelTest {
             readers.leave()
 
             savedSoon { places.of("fingerprint") == second }
-            assertEquals(second, reader(book).reading().openedAt)
+            val again = reader(book)
+            assertEquals(second, again.reading().openedAt)
             // What sync sends is the place as it was kept, at the page's first screen.
             assertEquals(first, places.here("fingerprint")?.locator?.let(::locatorOf))
+            // The page is kept there as it's laid out, and again as the reading font comes, till
+            // the reader moves, if only back a screen.
+            again.onLocation(second)
+            again.onLocation(second)
+            assertEquals(second, again.reading().openedAt)
+            again.onLocation(first)
+            assertNull(again.reading().openedAt)
         }
 
     @Test

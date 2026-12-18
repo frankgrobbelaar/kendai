@@ -396,7 +396,7 @@ private fun ReflowedReading(
     val controller = rendition.state.controller
     // Once Readium has the book on the page.
     val keeper = controller?.let {
-        rememberPlaceKeeper(it, rendition.preferences, leaving, actions.onLocation)
+        rememberPlaceKeeper(it, rendition.preferences, leaving, state.openedAt, actions.onLocation)
     }
     val speech = (state.readAloud as? ReadAloudUi.On)?.speech
     val screen = LocalView.current

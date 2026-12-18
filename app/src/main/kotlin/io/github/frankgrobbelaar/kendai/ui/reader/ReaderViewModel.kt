@@ -157,8 +157,9 @@ sealed interface ReaderUiState {
          */
         val late: Boolean = false,
         /**
-         * Where the book opened: its saved place, or the start of the page standing in for it, if
-         * that can't be read; null for its start.
+         * Where the book opened, while the reader is still there: its saved place, or the start of
+         * the page standing in for it, if that can't be read; null for its start, or once they've
+         * moved. The page is kept there as it's laid out again, as the reading font comes.
          */
         val openedAt: Locator? = null,
     ) : ReaderUiState {
@@ -631,6 +632,7 @@ class ReaderViewModel(
                     ),
                 jumps = reading.jumps.movedTo(page),
                 startAgain = (opening || reading.startAgain) && location.atTheEnd,
+                openedAt = reading.openedAt?.takeIf { moves.laidOut(location) },
             )
         }
     }

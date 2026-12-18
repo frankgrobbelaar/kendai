@@ -14,6 +14,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalView
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -30,18 +31,20 @@ import org.readium.r2.shared.publication.Locator
 
 /**
  * The reader's place in the book [controller] shows: reported as they move, except while the book
- * is [leaving] and its page is resized, and kept as the book takes on new [preferences].
+ * is [leaving] and its page is resized, and kept as the book takes on new [preferences], and where
+ * it [openedAt], while the reader is still there, as its page is laid out again.
  */
 @Composable
 internal fun rememberPlaceKeeper(
     controller: ReflowableWebRenditionController,
     preferences: ReflowableWebPreferences,
     leaving: Boolean,
+    openedAt: Locator?,
     onLocation: (Locator) -> Unit,
 ): PlaceKeeper {
     val scope = rememberCoroutineScope()
     val screen = LocalView.current
-    val keeper = remember(controller) { PlaceKeeper(controller, screen, scope) }
+    val keeper = remember(controller) { PlaceKeeper(controller, screen, scope, openedAt) }
     val report by rememberUpdatedState(onLocation)
     val isLeaving by rememberUpdatedState(leaving)
     LaunchedEffect(keeper) { keeper.reportMoves(leaving = { isLeaving }, report = { report(it) }) }
@@ -54,7 +57,9 @@ internal fun rememberPlaceKeeper(
  * margins or layout, and as the page makes room for the read-aloud bar, but keeps its offset, which
  * is elsewhere in the text then. So after such a change the reader is taken back to their place, or
  * to the sentence being read aloud, each time the page is laid out, until it settles or they move
- * on: their moves go through here, and touching the page counts as one.
+ * on: their moves go through here, and touching the page counts as one. So it is as the book opens:
+ * Readium goes to the reader's place as the page is first laid out, in a font standing in for the
+ * reading font, and keeps that offset as the font comes and lays the page out again.
  */
 @Stable
 internal class PlaceKeeper(
@@ -62,12 +67,15 @@ internal class PlaceKeeper(
     /** The screen the page is on, which shows the sentence being read aloud. */
     private val screen: View,
     private val scope: CoroutineScope,
+    /** Where the book opened, if the reader is still there, which the page is taken back to. */
+    private val openedAt: Locator? = null,
 ) {
     /**
-     * Where the reader last moved to. Each new look's page starts a little before it, so going by
-     * where the page starts instead would drift back through the book, look after look.
+     * Where the reader last moved to, or where the book opened. Each new look's page starts a
+     * little before it, so going by where the page starts instead would drift back through the
+     * book, look after look.
      */
-    private var place = controller.location
+    private var place = openedAt ?: controller.location.toLocator()
 
     /**
      * Taking the reader back after a new look or size; while it's active, the page's moves aren't
@@ -98,13 +106,13 @@ internal class PlaceKeeper(
      * page has settled back at it after a new look.
      */
     suspend fun reportMoves(leaving: () -> Boolean, report: (Locator) -> Unit) = coroutineScope {
-        launch {
+        launch(start = CoroutineStart.UNDISPATCHED) {
             settled.collect {
-                if (!leaving()) {
-                    report(place.toLocator().readToTheEnd(last = !controller.canMoveForward))
-                }
+                if (!leaving()) report(place.readToTheEnd(last = !controller.canMoveForward))
             }
         }
+        // Where the book opened is where the reader is, till they move.
+        if (openedAt != null) settle(from = null)
         // Readium doesn't say when there comes to be a screen to move on to, or stops being one,
         // so it's asked again each time the page is laid out.
         snapshotFlow {
@@ -113,8 +121,8 @@ internal class PlaceKeeper(
         }
             .collect { (location, more) ->
                 if (settling?.isActive != true && !leaving()) {
-                    place = location
-                    report(location.toLocator().readToTheEnd(last = !more))
+                    place = location.toLocator()
+                    report(place.readToTheEnd(last = !more))
                 }
             }
     }
@@ -169,19 +177,29 @@ internal class PlaceKeeper(
 
     /**
      * Takes the reader back to the sentence being read aloud, or to their place, as the page moves
-     * [from] what it showed while it's laid out again. Done once it's first back, or doesn't move.
+     * [from] what it showed while it's laid out again; or, with no [from], as the book opens, at
+     * once, saying so, and then as the page moves. Done once it's first back, or doesn't move.
      */
-    private fun settle(from: ReflowableWebViewport): Deferred<Unit> {
+    private fun settle(from: ReflowableWebViewport?): Deferred<Unit> {
         val back = CompletableDeferred<Unit>()
         this.back = back
         settling?.cancel()
         settling = scope.launch {
             try {
-                controller.keepPlace(from) {
+                val goBack: suspend ReflowableWebRenditionController.() -> Unit = {
                     val reading = sentence
-                    if (reading != null) show(reading, screen) else goTo(place)
+                    if (reading != null) show(reading, screen)
+                    else goTo(ReflowableWebGoLocation(place))
                     back.complete(Unit)
                 }
+                val shown =
+                    from
+                        ?: controller.run {
+                            goBack()
+                            settled.tryEmit(Unit)
+                            viewport
+                        }
+                controller.keepPlace(shown, goBack)
                 // A last step of the layout may have come as the page went back; one more look
                 // costs nothing if the sentence is on the page, while going to the place would
                 // hide it.
