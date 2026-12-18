@@ -307,9 +307,12 @@ Sync comes in slices, each released on its own:
 - **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,
   O and 8, as most are, are known for banners, so a code or a move that looks like one isn't lost.
   Polish, if real guides need it.
-- **Choosing folders inside kendai.** "Add another folder" uses Android's folder picker, which
-  won't pick the Download folder itself or the top of the storage. Iteration 8 builds a folder
-  chooser for servers; the device can use it too.
+- **Choosing folders inside kendai.** "Add another folder" uses Android's folder picker, which won't
+  pick the Download folder itself or the top of the storage. Iteration 8 built a folder chooser for
+  servers, but it's a server's throughout: it takes a server's id, name and top folder, says a
+  server's failures, builds its crumbs from a server's path, and looks through that server alone
+  once folders are added. The device would need words of its own on a screen the boards drew for
+  servers, and the first run's Add another folder feeds its suggestions, so it's more than polish.
 - **Fetching a server's book, the small things**, from the review of 0.15.0. The fetch runs with
   the reader's screen rather than as a job, as CLAUDE.md asks of downloads, for the owner to
   decide: the job service keeps kendai going meanwhile, but if Android ends kendai mid-fetch anyway,
@@ -317,6 +320,11 @@ Sync comes in slices, each released on its own:
   CBT comics reopen their copy by name, which Android may have cleared; a file rewritten on the
   server with the same size and date keeps opening as it was; and twins byte for byte with
   different extensions open in the reader the newest name points to.
+- **A server that's just gone away** isn't known to be out of reach until the library looks again.
+  Until then, the place filter still lists a book by its file on the server, and opening it says the
+  server can't be reached, though the book may have a copy on the device. That screen could open the
+  device's copy when the book has one, or a failed open could mark the server out of reach. From an
+  emulator run of the polish.
 - **Keeping books offline, the small things**, from the review of slice 4: Pause and Cancel wait for
   a file to open on a link that's gone bad; a job keeps one `Job.downloaded`, for the book on its
   way; its progress goes by books, not bytes; an offline copy removed while it's open, as for a
@@ -676,6 +684,10 @@ Sync comes in slices, each released on its own:
     chips shift along as they come.
   - A book moves in a list by last read or progress just after you come back from it, as its reader
     saves its place as it closes (`onCleared`).
+  - Books are chosen by their paths (`choosing`), so one chosen in the search drops out of the
+    choice when a server's reach changes, as the place filter lists it by another file then. And
+    Keep offline's choice (`withOffline`) leaves out the books listed by their copy on the device,
+    so Free room on a NAS that's away misses them.
 - **Reading on after a book is laid out again:** the first place a reader saves after a book opens
   never counts as reading on, but a book laid out again while it's open can land a page away and
   count, ending a status marked by hand: a reflowed book turned the other way up or given another
@@ -683,7 +695,6 @@ Sync comes in slices, each released on its own:
   rule: a status marked by hand holds while the place saved before is still on the screen, each
   place saved with where its screen ends too (Readium's `viewport.progressions`, the pages
   reader's `shown`, the guide's `Moved.last`). Polish.
-- **A hidden book in a hidden folder** shows no detail line in Settings' Hidden list. Polish.
 - **Start again for a book marked finished:** the readers offer to start again only at a book's
   end, so one marked finished by hand, left anywhere, isn't offered it, as the spec asks. Polish.
 - **Home on a tablet** keeps the phone's single column; the board's two columns, the pinned groups
