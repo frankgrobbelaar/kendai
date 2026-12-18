@@ -15,6 +15,7 @@ Tablets.
   no longer runs under the navigation bar, and the read-aloud bar no longer covers its last lines.
 - With the phone on its side, or in a short window, the read-aloud bar is compact: its controls in
   one row where they fit, rather than taking almost half the screen.
+- On a tablet on its side, a book's pages show in two columns, as PDFs and comics show two pages.
 
 ## 0.31.1 - 2026-12-18
 

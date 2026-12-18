@@ -2596,7 +2596,10 @@ and neither is at hand.
   window is measured as it is, so one side of a split screen gets what its width calls for. The
   library's grids fit as many covers across as there's room for (`GridCells.Adaptive`).
 - **Two pages in landscape:** PDFs, comics and fixed-layout EPUBs show two pages side by side in a
-  window wider than it's tall, unless that's turned off for the book.
+  window wider than it's tall, unless that's turned off for the book. A reflowed book's pages show
+  in as many columns as fit lines of 65% of Readium's optimal 640 dp, with their margins
+  (`preferencesOf`): two on a tablet on its side, from about 950 dp wide, one on a phone or a
+  tablet upright. Readium's own optimal line fits two only from 1,400 dp.
 - **E-ink mode** is a theme of its own (black and white, no shadows), motion set to nothing through
   a composition local, and paged lists. It's switched on for known e-ink makers (Onyx, Bigme,
   Meebook and others), with a setting to override. Page-turn buttons arrive as page and volume key

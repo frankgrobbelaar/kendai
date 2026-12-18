@@ -79,7 +79,8 @@ internal fun readerColors(theme: ReadingTheme, eink: Boolean): ColorScheme =
 
 /**
  * What Readium shows a reflowed book with, for [look], in pages or [scroll]ing; e-ink is black on
- * white and always turns pages.
+ * white and always turns pages. Its pages show in as many columns as lines of [OPTIMAL_LINE] fit,
+ * with their margins, so in two on a tablet on its side.
  */
 internal fun preferencesOf(
     look: ReadingLook,
@@ -105,6 +106,7 @@ internal fun preferencesOf(
         fontSize = look.size / BASE_SIZE,
         lineHeight = look.spacing.lineHeight,
         minMargins = look.margins.factor,
+        optimalLineLength = OPTIMAL_LINE,
         textAlign = if (look.justify) TextAlign.JUSTIFY else TextAlign.START,
         hyphens = look.justify,
         scroll = scroll && !eink,
@@ -232,6 +234,13 @@ private fun staticFaces(name: String) =
 
 /** Readium's 100% text size, in CSS pixels, which the reader's sizes are counted against. */
 private const val BASE_SIZE = 16.0
+
+/**
+ * The share of Readium's optimal line, 640 dp, that a column needs: with its margins, two fit from
+ * about 950 dp, as a tablet on its side is wide and a phone on its side isn't. Readium's own, a
+ * whole line, fits two only from 1,400 dp.
+ */
+private const val OPTIMAL_LINE = 0.65
 
 private val SEAL = Color(0xFFA9402B)
 private val DARK_SEAL = Color(0xFFE58A6E)

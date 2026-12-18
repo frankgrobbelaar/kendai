@@ -279,8 +279,9 @@ Tablets and e-ink come in slices, each released on its own:
    Tablet library board, in a window 600 dp wide or more; "this tablet" or "this e-reader" where
    kendai said "this phone", by the kind of device Sync names; and in a split screen, where Android
    keeps its bars, books, PDFs and comics kept clear of them, the read-aloud bar's room counting
-   the navigation bar under it; and the read-aloud bar compact in a window on its side or one less
-   than 480 dp high, in one row where it fits. See
+   the navigation bar under it; the read-aloud bar compact in a window on its side or one less
+   than 480 dp high, in one row where it fits; and a book's pages in two columns on a tablet on its
+   side. See
    [architecture.md](architecture.md#tablets-and-e-ink).
 2. **E-ink**, as on the E-ink library and reader boards, with E-ink, the rest of the way, under Left
    for later.

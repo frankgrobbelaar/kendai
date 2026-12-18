@@ -49,6 +49,24 @@ class ReadingLooksTest {
     }
 
     @Test
+    fun `a book's pages show in two columns on a tablet on its side, and one on a phone`() {
+        for (margins in Margins.entries) {
+            val preferences =
+                preferencesOf(ReadingLook(margins = margins), scroll = false, eink = false)
+            // As Readium counts them: as many columns as fit lines of the optimal length, a share
+            // of 640 dp, each with a margin at both sides of 30 dp times those chosen.
+            val column =
+                640 * (preferences.optimalLineLength ?: 1.0) +
+                    2 * 30 * (preferences.minMargins ?: 1.0)
+            fun columnsIn(width: Int) = maxOf(1, (width / column).toInt())
+
+            assertEquals("A Pixel Tablet on its side, $margins", 2, columnsIn(1280))
+            assertEquals("A Pixel Tablet upright, $margins", 1, columnsIn(800))
+            assertEquals("A big phone on its side, $margins", 1, columnsIn(880))
+        }
+    }
+
+    @Test
     fun `a dark page overrides the book's colours, and text can be left ragged and scrolled`() {
         val preferences =
             preferencesOf(
