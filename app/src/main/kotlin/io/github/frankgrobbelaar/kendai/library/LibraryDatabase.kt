@@ -292,8 +292,9 @@ abstract class LibraryDao : DetailsDao() {
         return new
     }
 
+    /** Whether the book [fingerprint] is known only in part. */
     @Query("SELECT EXISTS (SELECT 1 FROM books WHERE fingerprint = :fingerprint AND partial)")
-    protected abstract suspend fun isPartial(fingerprint: String): Boolean
+    abstract suspend fun isPartial(fingerprint: String): Boolean
 
     /**
      * Starts the book [to], a file the book [from] was written again as, as [from], known only in

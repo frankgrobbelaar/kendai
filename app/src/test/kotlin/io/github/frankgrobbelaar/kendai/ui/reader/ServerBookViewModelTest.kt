@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.books.FetchedCopy
 import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.Entry
@@ -85,7 +86,10 @@ class ServerBookViewModelTest {
 
     private fun fingerprintOf(bytes: ByteArray) = Fingerprint.of(CountingSource(bytes))
 
-    private fun opening(book: ReadBook): ServerBookViewModel {
+    private fun opening(
+        book: ReadBook,
+        complete: suspend (FetchedCopy) -> Unit = {},
+    ): ServerBookViewModel {
         val factory = viewModelFactory {
             initializer {
                 ServerBookViewModel(
@@ -96,6 +100,7 @@ class ServerBookViewModelTest {
                     settings = settings,
                     einkScreen = false,
                     onChanged = { changed += it },
+                    complete = complete,
                 )
             }
         }
@@ -137,6 +142,25 @@ class ServerBookViewModelTest {
             assertArrayEquals(bytes, File(ready.book.path).readBytes())
             assertEquals(emptyList<String>(), changed)
         }
+
+    @Test
+    fun `a copy completes its book first, as the library may know it only in part`() = bookTest {
+        val bytes = put("/Books/Kokoro.epub")
+        val book = ReadBook(fingerprintOf(bytes), "server:nas/Books/Kokoro.epub", "Kokoro")
+        val completed = mutableListOf<ByteArray>()
+        val states = mutableListOf<ServerBookUiState>()
+        lateinit var opening: ServerBookViewModel
+        opening =
+            opening(book) { copy ->
+                states += opening.state.value
+                completed += copy.file.readBytes()
+            }
+
+        opening.ready()
+
+        assertArrayEquals(bytes, completed.single())
+        assertTrue(states.single() is ServerBookUiState.Fetching)
+    }
 
     @Test
     fun `a copy kept from before opens at once, without asking its server, reached or not`() =

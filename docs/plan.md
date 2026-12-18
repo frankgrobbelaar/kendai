@@ -357,6 +357,9 @@ Tablets and e-ink come in slices, each released on its own:
   comics reopen their copy by name, which Android may have cleared; a file rewritten on the server
   with the same size and date keeps opening as it was; and twins byte for byte with different
   extensions open in the reader the newest name points to.
+- **Covers for server PDFs over 16 MB** come once they're opened, with their titles and authors,
+  which until then are their files' names; FPDFAvail-style progressive loading could give them
+  sooner, reading only what PDFium says it needs.
 - **A server that's just gone away** isn't known to be out of reach until the library looks again.
   Until then, the place filter still lists a book by its file on the server, and opening it says the
   server can't be reached, though the book may have a copy on the device. That screen could open the

@@ -5,6 +5,12 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Fixes: kendai no longer closes while adding a server folder with big PDFs.
+
+- Kendai no longer closes while it adds a server folder with big PDFs in it. A PDF on a server is
+  now read whole before its title, author and cover are, up to 16 MB; a bigger one shows its file's
+  name, without a cover, until you first open it.
+
 ## 0.33.0 - 2026-12-18
 
 Tablets and e-ink: e-ink.

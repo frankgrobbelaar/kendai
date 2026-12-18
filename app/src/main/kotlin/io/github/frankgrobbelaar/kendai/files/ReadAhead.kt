@@ -35,17 +35,11 @@ class ReadAhead(
 
     private var closed = false
 
-    /**
-     * Whether [fromHeld] is reading, which keeps every page: one let go would be missed again on
-     * the next try. What's asked of the server stays within [limitBytes] all the same.
-     */
-    @Volatile private var holding = false
-
     private val keptPages = keptBytes / PAGE
     private val pages =
         object : LinkedHashMap<Long, ByteArray>(INITIAL_PAGES, LOAD, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>) =
-                !holding && size > keptPages
+                size > keptPages
         }
     private var ahead = FIRST_PAGES
     private var lastEnd = -1L
@@ -69,39 +63,14 @@ class ReadAhead(
         return count
     }
 
-    /** Reads the [length] bytes at [position] from the server now, unless they're held already. */
-    @Synchronized
-    fun fetch(position: Long, length: Int) {
-        val end = minOf(position + length, size)
-        var page = position / PAGE
-        while (page * PAGE < end) {
-            if (page !in pages) fetchFrom(page, end)
-            page++
-        }
-    }
-
     /**
-     * [read] from what's held only: a read of anything else fails at once, without waiting on the
-     * network. What it missed is read from the server, and [read] tries again, until it misses
-     * nothing. PDFium reads this way, as it holds a lock the reader needs for as long as it reads.
+     * The whole file, read into memory, within [limitBytes] asked of the server in all, as any read
+     * is: a file that would take more fails with [TooMuch] at once, before anything more is asked.
      */
-    fun <T> fromHeld(read: (Source) -> T): T {
-        holding = true
-        try {
-            repeat(ROUNDS) {
-                val held = Held(this)
-                try {
-                    val value = read(held)
-                    if (held.missed.isEmpty()) return value
-                } catch (e: IOException) {
-                    if (held.missed.isEmpty()) throw e
-                }
-                held.missed.forEach { (position, length) -> fetch(position, length) }
-            }
-            throw tooMuch("Read in too many places to read without downloading it")
-        } finally {
-            holding = false
-        }
+    @Synchronized
+    fun whole(): ByteArray {
+        if (size > limitBytes - asked) throw tooMuch()
+        return ByteArray(size.toInt()).also { readFully(0, it) }
     }
 
     /**
@@ -113,20 +82,6 @@ class ReadAhead(
         if (closed) return
         closed = true
         note { source.close() }
-    }
-
-    /** Whether the [length] bytes at [position] are all held; if so, they're copied to [into]. */
-    @Synchronized
-    private fun readHeld(position: Long, into: ByteArray, at: Int, length: Int): Boolean {
-        val first = position / PAGE
-        val last = (position + length - 1) / PAGE
-        if ((first..last).any { it !in pages }) return false
-        var done = 0
-        while (done < length) {
-            val here = position + done
-            done += copy(pages.getValue(here / PAGE), here, into, at + done, length - done)
-        }
-        return true
     }
 
     /** Copies [page]'s bytes from [here] on to [into], at most [most]; returns how many. */
@@ -167,9 +122,7 @@ class ReadAhead(
 
     /** Asks the server for [length] bytes with [read], within the limit, noting a failure. */
     private inline fun ask(length: Int, read: () -> Unit) {
-        if (asked + length > limitBytes) {
-            throw tooMuch("More than $limitBytes bytes to read without downloading it")
-        }
+        if (asked + length > limitBytes) throw tooMuch()
         noting(read)
         asked += length
     }
@@ -198,28 +151,13 @@ class ReadAhead(
     }
 
     /** [TooMuch], noted as the failure unless the server failed to answer first. */
-    private fun tooMuch(message: String) =
-        TooMuch(message).also { if (failure == null) failure = it }
+    private fun tooMuch() =
+        TooMuch("More than $limitBytes bytes to read without downloading it").also {
+            if (failure == null) failure = it
+        }
 
     /** More to read than a book's details are worth without downloading the book. */
     class TooMuch(message: String) : IOException(message)
-
-    /** The source over what's held, noting each read it couldn't make. */
-    private class Held(private val ahead: ReadAhead) : Source {
-        val missed = mutableListOf<Pair<Long, Int>>()
-
-        override val size: Long = ahead.size
-
-        override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
-            if (position >= size) return -1
-            val count = minOf(length.toLong(), size - position).toInt()
-            if (ahead.readHeld(position, into, at, count)) return count
-            missed += position to count
-            throw IOException("Not read from the server yet")
-        }
-
-        override fun close() = Unit
-    }
 
     private companion object {
         const val PAGE = 16 * 1024
@@ -227,7 +165,6 @@ class ReadAhead(
         const val MOST_PAGES = 64
         const val KEPT_BYTES = 4 * 1024 * 1024
         const val LIMIT_BYTES = 16L * 1024 * 1024
-        const val ROUNDS = 12
         const val INITIAL_PAGES = 64
         const val LOAD = 0.75f
     }

@@ -25,7 +25,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -340,29 +339,6 @@ class ServerLibraryTest {
         assertEquals(2, library.shelvedPaths().size)
         assertTrue("Small" in library.titles())
     }
-
-    @Test
-    fun `a book too big to read in place is kept in part, then completed by a copy on the device`() =
-        runTest {
-            val big = bigBook()
-            nas.put("/Books/Big.epub", big)
-            val library = library()
-            library.addFolders(listOf("server:nas/Books"))
-            library.lookSoon(setOf("nas")).await()
-            val partial = library.shelved.first().single().book
-            assertEquals("The Big One", partial.title)
-            assertTrue(partial.partial)
-
-            now = 2L
-            File(folder.newFolder("Books"), "Big.epub").writeBytes(big)
-            library.addFolders(listOf("${folder.root.path}/Books"))
-            library.lookSoon().await()
-
-            // Read again from the device, though its fingerprint is known, and read whole there.
-            val whole = library.shelved.first().map { it.book }.distinct().single()
-            assertFalse(whole.partial)
-            assertEquals(partial.addedAt, whole.addedAt)
-        }
 
     @Test
     fun `folders are looked through 32 deep, so a walk round and round still ends`() = runTest {

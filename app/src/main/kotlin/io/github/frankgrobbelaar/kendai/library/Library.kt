@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
 import io.github.frankgrobbelaar.kendai.books.failureOf
 import io.github.frankgrobbelaar.kendai.files.Entry
+import io.github.frankgrobbelaar.kendai.files.FileSource
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.ReadAhead
@@ -276,6 +277,25 @@ class Library(
             } catch (e: FileSystemException) {
                 Log.w(TAG, "Couldn't read a book's description again", e)
                 About()
+            }
+        }
+
+    /**
+     * Completes the book [fingerprint] from [copy], a copy of it fetched whole from its server, if
+     * it's known only in part, as there was too much of it to read there: its details are read from
+     * the copy, cover and all, as from a copy on the device, and it keeps when it was found.
+     */
+    suspend fun complete(fingerprint: String, copy: File): Unit =
+        withContext(io) {
+            val format = BookFormat.of(copy.name)
+            if (format == null || !dao.isPartial(fingerprint)) return@withContext
+            try {
+                val found = FileSource(copy).use { BookDetails.read(it, copy.name, format) }
+                val book = bookOf(fingerprint, found, format, copy.length(), partial = false)
+                dao.putBook(book, found.details.authors)
+            } catch (e: IOException) {
+                // Gone since, as to make room: the next copy read whole completes it.
+                Log.w(TAG, "Couldn't complete a book from its copy", e)
             }
         }
 

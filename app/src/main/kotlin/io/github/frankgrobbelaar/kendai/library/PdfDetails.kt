@@ -9,14 +9,11 @@ import io.github.frankgrobbelaar.kendai.books.pdfTitleOf
 import io.github.frankgrobbelaar.kendai.files.FileSource
 import io.github.frankgrobbelaar.kendai.files.ReadAhead
 import io.github.frankgrobbelaar.kendai.files.Source
-import io.github.frankgrobbelaar.kendai.files.readFully
 import io.legere.pdfiumandroid.PdfDocument
 import io.legere.pdfiumandroid.PdfPage
 import io.legere.pdfiumandroid.PdfiumCore
-import io.legere.pdfiumandroid.api.PdfiumSource
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.IOException
 import kotlin.math.roundToInt
 
 /**
@@ -24,39 +21,36 @@ import kotlin.math.roundToInt
  * only name the file it was made from, and its first page as the cover.
  */
 internal object PdfDetails {
-    /** The details of the PDF [source] reads, with its [cover] if it's wanted. */
-    fun read(source: Source, fallback: Details, cover: Boolean = true): Found {
+    /**
+     * The details of the PDF [source] reads, with its [cover] if it's wanted, as [pdfium] reads
+     * them: PDFium itself but in tests, as it only runs on a phone.
+     */
+    fun read(
+        source: Source,
+        fallback: Details,
+        cover: Boolean = true,
+        pdfium: (PdfInput) -> Found = { found(it, fallback, cover) },
+    ): Found {
         // PDFium is only asked about what really is a PDF.
         if (Container.of(source) != Container.Pdf) return Found(fallback)
-        return when (source) {
-            is FileSource -> open(source.file).use { found(it, fallback, cover) }
-            is ReadAhead -> fromServer(source, fallback, cover)
-            else -> open(source).use { found(it, fallback, cover) }
-        }
+        return pdfium(inputOf(source))
     }
-
-    private fun found(pdf: PdfDocument, fallback: Details, cover: Boolean) =
-        Found(detailsOf(pdf, fallback), if (cover) coverOf(pdf) else null)
 
     /**
-     * PDFium holds a lock the reader needs while it reads, so a PDF on a server is read from memory
-     * only, never waiting on the network: its start and end, where most of what PDFium wants is,
-     * first, then whatever else it turns out to need. The cover can take far more than the title
-     * and author, which are kept if it's too much.
+     * The PDF [source] reads, as PDFium's handed it, never as reads that can fail part-way: PDFium
+     * isn't made for those, and on some PDFs stops kendai over one, which can't be caught. A file
+     * on the device is read where it is; any other is read whole into memory first, a server's
+     * within what a book's details may ask of it ([ReadAhead.whole]), so PDFium, which serves one
+     * call at a time across kendai, never waits on the network either.
      */
-    private fun fromServer(source: ReadAhead, fallback: Details, cover: Boolean): Found {
-        source.fetch(0, ENDS)
-        source.fetch((source.size - ENDS).coerceAtLeast(0), ENDS)
-        val details = source.fromHeld { held -> open(held).use { detailsOf(it, fallback) } }
-        if (!cover) return Found(details)
-        val picture =
-            try {
-                source.fromHeld { held -> open(held).use { coverOf(it) } }
-            } catch (_: ReadAhead.TooMuch) {
-                null
-            }
-        return Found(details, picture)
-    }
+    private fun inputOf(source: Source): PdfInput =
+        if (source is FileSource) PdfInput.OnDevice(source.file)
+        else PdfInput.InMemory((source as? ReadAhead ?: ReadAhead(source)).whole())
+
+    private fun found(input: PdfInput, fallback: Details, cover: Boolean): Found =
+        open(input).use { pdf ->
+            Found(detailsOf(pdf, fallback), if (cover) coverOf(pdf) else null)
+        }
 
     /** The PDF's title and author, and the authors that names, parted by semicolons. */
     private fun detailsOf(pdf: PdfDocument, fallback: Details): Details {
@@ -69,8 +63,11 @@ internal object PdfDetails {
         )
     }
 
-    /** Opens the PDF [source] reads. */
-    private fun open(source: Source): PdfDocument = PdfiumCore().newDocument(PdfFeed(source))
+    private fun open(input: PdfInput): PdfDocument =
+        when (input) {
+            is PdfInput.OnDevice -> open(input.file)
+            is PdfInput.InMemory -> PdfiumCore().newDocument(input.bytes)
+        }
 
     /** Opens [file]; the document then owns the descriptor, and closes it. */
     private fun open(file: File): PdfDocument {
@@ -89,9 +86,15 @@ internal object PdfDetails {
         pdf.openPage(0)?.use { page -> pdfPageJpeg(page, WIDTH) }
 
     private const val WIDTH = 480
+}
 
-    /** How much of a server PDF's start and end is read before PDFium opens it. */
-    private const val ENDS = 1024 * 1024
+/** A PDF as PDFium's handed it, whose reads never fail part-way. */
+internal sealed interface PdfInput {
+    /** A file on the device, read where it is. */
+    class OnDevice(val file: File) : PdfInput
+
+    /** A PDF read whole into memory. */
+    class InMemory(val bytes: ByteArray) : PdfInput
 }
 
 /** [page] drawn [width] wide, as a JPEG. */
@@ -134,24 +137,3 @@ private const val MOST_TALL = 3
 /** An A4 page's shape, for a page that doesn't say what size it is. */
 private const val A4_WIDTH = 210
 private const val A4_HEIGHT = 297
-
-/**
- * [source] as PDFium reads it: a read that fails is no bytes, as PDFium has it, however it fails,
- * as PDFium's native code can't be handed an exception.
- */
-internal class PdfFeed(private val source: Source) : PdfiumSource {
-    override val length: Long = source.size
-
-    override fun read(position: Long, buffer: ByteArray, size: Int): Int =
-        try {
-            source.readFully(position, buffer, 0, size)
-            size
-        } catch (_: IOException) {
-            0
-        } catch (_: RuntimeException) {
-            0
-        }
-
-    // The source belongs to whoever opened it.
-    override fun close() = Unit
-}

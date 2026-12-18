@@ -87,48 +87,26 @@ class ReadAheadTest {
     }
 
     @Test
-    fun `what's read for reading from what's held stays held until the tries end`() {
-        val ahead = ReadAhead(CountingSource(bytes), keptBytes = 4 * 16 * KB)
-        val places = (0 until 8).map { it * 256L * KB }
-        var tries = 0
+    fun `a whole file is read into memory, within what's left of the limit`() {
+        val server = CountingSource(bytes)
+        val ahead = ReadAhead(server, limitBytes = 4L * MB)
+        ahead.bytesAt(0, 100)
 
-        val read = ahead.fromHeld { held ->
-            tries++
-            places.map { held.bytesAt(it, 10).toList() }
-        }
-
-        assertEquals(places.map { bytes.copyOfRange(it.toInt(), it.toInt() + 10).toList() }, read)
-        // Eight places, more than the four pages kept, each missed once, then none.
-        assertEquals(9, tries)
+        assertArrayEquals(bytes, ahead.whole())
+        assertEquals(server.read, ahead.asked)
+        assertNull(ahead.failure)
     }
 
     @Test
-    fun `a read of what's held too big to keep is copied, never asked of the server`() {
-        var inside = false
-        val server = CountingSource(bytes, refusing = { inside })
-        val ahead = ReadAhead(server, keptBytes = 4 * 16 * KB)
+    fun `a whole file past what's left of the limit fails as too much at once, which is noted`() {
+        val server = CountingSource(bytes)
+        val ahead = ReadAhead(server, limitBytes = bytes.size.toLong())
+        ahead.bytesAt(0, 100)
+        val asked = server.read
 
-        val read = ahead.fromHeld { held ->
-            inside = true
-            try {
-                held.bytesAt(1000, 48 * KB)
-            } finally {
-                inside = false
-            }
-        }
+        val failure = assertThrows(ReadAhead.TooMuch::class.java) { ahead.whole() }
 
-        assertArrayEquals(bytes.copyOfRange(1000, 1000 + 48 * KB), read)
-    }
-
-    @Test
-    fun `reading from what's held in too many places fails as too much, which is noted`() {
-        val ahead = ReadAhead(CountingSource(bytes))
-        var tries = 0
-
-        val failure =
-            assertThrows(ReadAhead.TooMuch::class.java) {
-                ahead.fromHeld { held -> held.bytesAt(tries++ * 256L * KB, 10) }
-            }
+        assertEquals(asked, server.read)
         assertSame(failure, ahead.failure)
     }
 
@@ -184,29 +162,6 @@ class ReadAheadTest {
         assertSame(lost, ahead.dropped)
     }
 
-    @Test
-    fun `reading from what's held never waits on the server, which is asked between tries`() {
-        var inside = false
-        val server = CountingSource(bytes, refusing = { inside })
-        val ahead = ReadAhead(server)
-        val places = listOf(0L, MB.toLong(), 2L * MB, 100L)
-        var tries = 0
-
-        val read = ahead.fromHeld { held ->
-            tries++
-            inside = true
-            try {
-                places.map { held.bytesAt(it, 10).toList() }
-            } finally {
-                inside = false
-            }
-        }
-
-        assertEquals(places.map { bytes.copyOfRange(it.toInt(), it.toInt() + 10).toList() }, read)
-        // Each try misses the next place it hadn't read, until it misses none.
-        assertEquals(4, tries)
-    }
-
     @Test(timeout = HANG_MILLIS)
     fun `a file read in samples, as a fingerprint reads it, still reads whole afterwards`() {
         val file = Random(9).nextBytes(2_000_000)
@@ -228,17 +183,13 @@ class ReadAheadTest {
     }
 
     @Test(timeout = HANG_MILLIS)
-    fun `fetching a whole file read in samples holds every byte of it`() {
+    fun `a file read in samples, as a fingerprint reads it, reads whole into memory afterwards`() {
         val file = Random(9).nextBytes(2_000_000)
-        var inside = false
-        val ahead = ReadAhead(CountingSource(file, refusing = { inside }))
+        val ahead = ReadAhead(CountingSource(file))
+
         Fingerprint.of(ahead)
 
-        ahead.fetch(0, file.size)
-
-        // All 2,000,000 bytes are held: reading them asks nothing more of the server.
-        inside = true
-        assertArrayEquals(file, ahead.fromHeld { held -> held.bytesAt(0, file.size) })
+        assertArrayEquals(file, ahead.whole())
     }
 
     @Test

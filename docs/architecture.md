@@ -95,29 +95,30 @@ second `FetchedBooks`), until the user frees its room.
   book's room aside first with Android's `StorageManager.allocateBytes`, which clears other apps'
   caches if it must, or says there's no room.
 - **Opening one:** the reader's route sends a book on a server through `ServerBookViewModel` first.
-  The copy kept offline, or kept from before, for the fingerprint the library knows opens at once, without asking the server, so a
-  book opened lately opens even when its server is out of reach: the library reads a file's
-  fingerprint again whenever its size or date changes, so that copy is the file as it was when the
-  library last looked, and a file changed since then opens as it was until the next look. Otherwise
-  the book's fetched. Its screen shows only the book's title and Back for a second, so a book that
-  comes quickly shows nothing more, then that it's getting the book from the server, said by a
-  screen reader, how far it's got in bytes and as a share, and Cancel, which leaves as Back does and
-  stops the fetch. The fetch is the reader's, as the book's only wanted while it waits for it, and
-  it doesn't wait behind jobs; but while it runs, `JobService` keeps kendai going, with the book's
-  progress in a notification that goes back to it, so switching away doesn't stall it. The
-  notification's Cancel calls the fetch off (`FetchedBooks.cancel`), even as the book comes, when
-  its copy is kept but isn't handed over, and the screen waiting for it does as its own Cancel
-  would: the reader goes back, still showing how far the book got until it's gone, and Share and
-  Open with stop
-  (`FetchedBooks.CalledOff`). Decided with the owner on 2026-12-18. It's in the reading look, or a
-  comic's dark one, as the reader that takes over is, so the page doesn't flash. A copy whose
-  fingerprint isn't the one the library knows is a file changed since the library looked: it opens
-  as the new book it is, as a changed file on the device would, and the library looks through the
-  server soon. A fetch that fails on a server removed meanwhile says the server's gone. The copy is
-  read as a book on the device is, under the same name, by its fingerprint, so a book's place,
-  bookmarks, highlights, read-aloud and search are the same wherever its copy is, and a book
-  converted to read is converted from the copy. It stays open until the reader is left, so it isn't
-  dropped to make room.
+  The copy kept offline, or kept from before, for the fingerprint the library knows opens at once,
+  without asking the server, so a book opened lately opens even when its server is out of reach: the
+  library reads a file's fingerprint again whenever its size or date changes, so that copy is the
+  file as it was when the library last looked, and a file changed since then opens as it was until
+  the next look. Otherwise the book's fetched. Its screen shows only the book's title and Back for a
+  second, so a book that comes quickly shows nothing more, then that it's getting the book from the
+  server, said by a screen reader, how far it's got in bytes and as a share, and Cancel, which
+  leaves as Back does and stops the fetch. The fetch is the reader's, as the book's only wanted
+  while it waits for it, and it doesn't wait behind jobs; but while it runs, `JobService` keeps
+  kendai going, with the book's progress in a notification that goes back to it, so switching away
+  doesn't stall it. The notification's Cancel calls the fetch off (`FetchedBooks.cancel`), even as
+  the book comes, when its copy is kept but isn't handed over, and the screen waiting for it does as
+  its own Cancel would: the reader goes back, still showing how far the book got until it's gone,
+  and Share and Open with stop (`FetchedBooks.CalledOff`). Decided with the owner on 2026-12-18.
+  It's in the reading look, or a comic's dark one, as the reader that takes over is, so the page
+  doesn't flash. A copy whose fingerprint isn't the one the library knows is a file changed since
+  the library looked: it opens as the new book it is, as a changed file on the device would, and the
+  library looks through the server soon. A fetch that fails on a server removed meanwhile says the
+  server's gone. The copy is read as a book on the device is, under the same name, by its
+  fingerprint, so a book's place, bookmarks, highlights, read-aloud and search are the same wherever
+  its copy is, and a book converted to read is converted from the copy. It stays open until the
+  reader is left, so it isn't dropped to make room. A book the library knows only in part, as there
+  was too much of it to read on its server, is completed from the copy before the reader has it
+  (`Library.complete`): a PDF over 16 MB gets its title, author and cover then.
 - **When it can't come:** a server out of reach, or a connection that kept dropping, says so in the
   words of the design's board 10.3, with Try again and Edit server, which opens the server's form in
   Settings; a server that turns kendai away says why in Settings' words, with Edit server; a file
@@ -477,11 +478,12 @@ second `FetchedBooks`), until the user frees its room.
   stopped left goes when kendai next starts. Commons Compress was the first plan; it can't read
   RAR, and libarchive reads every format with one reader.
 - **Native code** (PDFium and libarchive) is only reached for a file whose first bytes say it's a
-  PDF or an archive, which also keeps it away from the unit tests' stand-in files. Neither can be
-  handed an exception through its callbacks, so a read that fails any way, not only as I/O, is
-  libarchive's own failure (`Libarchive.Feed`) and no bytes to PDFium (`PdfFeed`). libarchive's
-  latest release compiles against Android 17's second minor release (37.2); the app still targets
-  37 and runs from 30.
+  PDF or an archive, which also keeps it away from the unit tests' stand-in files. libarchive can't
+  be handed an exception through its callbacks, so a read that fails any way, not only as I/O, is
+  its own failure (`Libarchive.Feed`); PDFium is handed no callbacks at all, only a file on the
+  device or a PDF read whole (`PdfInput`), as it isn't made for a read that fails. libarchive's
+  latest release compiles against Android 17's second minor release (37.2); the app still targets 37
+  and runs from 30.
 - **Text guides** (`Guides`) are read through once, 64 KB at a time, into where each line starts
   (`scanLines`): lines end at LF, CR or CR LF, and one longer than 4 KB is split: after its last
   space or tab, if that's in its last 256 bytes, so its words stay whole, and otherwise between
@@ -897,16 +899,18 @@ second `FetchedBooks`), until the user frees its room.
   are small and far apart, up to 64 KB as reads run on), and a Kindle book its headers. Past 16 MB
   asked of the server (`ReadAhead.TooMuch`), reading stops: the details read so far are kept, often
   all but the cover, and the book is marked partial (`BookEntity.partial`). The first copy of it
-  read whole, such as one on the device, completes it, keeping when it was found. A server that
-  stopped answering part-way leaves the book to be read next time.
-- **PDFs on a server:** PDFium serves one call at a time across kendai, so a server PDF's details
-  never wait on the network inside it: its first and last megabyte are read first, then PDFium
-  reads only from memory, and what it missed is read before it tries again (`ReadAhead.fromHeld`),
-  with every page kept until it's done, so none is missed twice. The title and author are read
-  before the cover, each this way, so a cover that takes too much leaves the book partial with
-  them. While the page reader has a PDF open (`OpenPdfs`), the look leaves server PDFs alone, and
-  one waiter looks at their servers again once it's closed, however many looks they waited
-  through.
+  read whole completes it, keeping when it was found: one on the device, or the copy a book on a
+  server opens from (`Library.complete`). A server that stopped answering part-way leaves the book
+  to be read next time.
+- **PDFs on a server:** PDFium is never handed reads that can fail part-way (`PdfInput`): it isn't
+  made for them, and on some PDFs it stops kendai over one, trapping on purpose in `FPDF_LoadPage`,
+  which can't be caught. A PDF on the device is read where it is, and one on a server is read whole
+  into memory first (`ReadAhead.whole`), within the 16 MB its details may ask of the server, so
+  PDFium, which serves one call at a time across kendai, never waits on the network either. A bigger
+  one isn't handed to PDFium at all: it's known by its file's name, without a cover, cut short
+  (`ReadAhead.TooMuch`), until a copy of it is read whole, as the one it first opens from is. While
+  the page reader has a PDF open (`OpenPdfs`), the look leaves server PDFs alone, and one waiter
+  looks at their servers again once it's closed, however many looks they waited through.
 - **Details and covers** are read once per fingerprint: the EPUB package, FB2's description and
   binary cover, a comic's `ComicInfo.xml`, in the encoding it declares, or else, if it isn't text in
   that or Android doesn't know it, in UTF-8 if it's text in that, or else as Windows writes Western

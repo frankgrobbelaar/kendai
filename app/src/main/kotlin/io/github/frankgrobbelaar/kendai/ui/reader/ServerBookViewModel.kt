@@ -96,6 +96,11 @@ class ServerBookViewModel(
     private val einkScreen: Boolean,
     /** Told the server whose file changed since the library last looked through it. */
     private val onChanged: (serverId: String) -> Unit,
+    /**
+     * Completes the book a copy is of from the copy, before the reader opens it, if the library
+     * knows it only in part, as there was too much of it to read on its server.
+     */
+    private val complete: suspend (FetchedCopy) -> Unit = {},
 ) : ViewModel() {
     private val serverId = checkNotNull(serverIdOf(book.path)) { "${book.path} isn't on a server" }
 
@@ -169,6 +174,7 @@ class ServerBookViewModel(
             return
         }
         this.copy = copy
+        complete(copy)
         val read = ReadBook(copy.fingerprint, copy.file.invariantSeparatorsPath, book.title)
         mutableState.update { ServerBookUiState.Ready(read, it.look, it.eink) }
     }
@@ -211,6 +217,7 @@ class ServerBookViewModel(
                     settings = container.settings,
                     einkScreen = container.einkScreen,
                     onChanged = { container.library.lookSoon(setOf(it)) },
+                    complete = { container.library.complete(it.fingerprint, it.file) },
                 )
             }
         }
