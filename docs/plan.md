@@ -307,11 +307,13 @@ Sync comes in slices, each released on its own:
   then; kendai has no WorkManager, so that waits till something else needs one. After another
   folder's chosen, the old folder's other devices' places still offer to go further. A device
   reinstalled syncs under a new id, so it's listed twice, by the same name, for 30 days; and a
-  foldable flips between phone and tablet, writing its entry in the devices' file again each time.
-  Board 10.2's "On the %s" reads oddly with a possessive name, as "On the Alex's Pixel". A page
-  turned within three seconds of the book opening, or the phone turning, counts as where it's laid
-  out, so if it's the only one, it isn't kept, and an offer can still come after it; a layout slower
-  than that, as a long chapter's in e-ink, counts as reading on.
+  foldable flips between phone and tablet, writing its entry in the devices' file again each time. A
+  device with no place of its own stamps its first opening after the newest place elsewhere, so
+  opening a book there makes its place the newest everywhere, on the same page as the others' or one
+  before. Board 10.2's "On the %s" reads oddly with a possessive name, as "On the Alex's Pixel". A
+  page turned within three seconds of the book opening, or the phone turning, counts as where it's
+  laid out, so if it's the only one, it isn't kept, and an offer can still come after it; a layout
+  slower than that, as a long chapter's in e-ink, counts as reading on.
 - **A find already on the screen** in a guide still offers Back, to the line you're on, though
   the guide didn't move. Polish.
 - **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,
