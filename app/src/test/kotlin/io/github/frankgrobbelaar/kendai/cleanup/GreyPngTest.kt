@@ -19,12 +19,16 @@ class GreyPngTest {
 
     @Test
     fun `grey levels are written as they are, a byte a pixel`() {
-        val png = GreyPng.of(plane(5, 3) { x, y -> x * 40 + y }, bilevel = false)
+        // Levels that rise and fall from row to row, as each row is written less the one above.
+        val level = { x: Int, y: Int -> (x * 53 + y * 151) % 256 }
+        val png = GreyPng.of(plane(7, 5, level), bilevel = false)
 
         val image = ImageIO.read(ByteArrayInputStream(png))
-        assertEquals(5 to 3, image.width to image.height)
+        assertEquals(7 to 5, image.width to image.height)
         assertEquals(8, image.colorModel.pixelSize)
-        assertEquals(4 * 40 + 2, grey(png, 4, 2))
+        for (y in 0 until 5) for (x in 0 until 7) {
+            assertEquals(level(x, y), image.raster.getSample(x, y, 0))
+        }
     }
 
     @Test
