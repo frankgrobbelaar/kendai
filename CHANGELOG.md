@@ -11,6 +11,8 @@ Polish: more smaller fixes from the plan.
   be out of sight, unless they're on another server too.
 - The search's place filter, set to a server out of reach, lists a book that's on the device too by
   its copy there, which opens, rather than by its file on the server, which doesn't.
+- Keep offline copies a book you've opened lately from the copy kendai fetched to read it, rather
+  than downloading it from its server again.
 
 ## 0.30.0 - 2026-12-18
 

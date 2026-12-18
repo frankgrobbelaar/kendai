@@ -178,7 +178,8 @@ fun deviceContainer(application: Application): AppContainer {
     val openPdfs = OpenPdfs()
     val openBooks = OpenBooks()
     val library = libraryFor(database, locations, covers, lasting, root, openPdfs)
-    val offline = offlineBooks(application, locations, scope)
+    val fetched = fetchedBooks(application, locations, scope)
+    val offline = offlineBooks(application, locations, fetched, scope)
     // Kept in kendai's own files.
     val languages = Languages(File(application.filesDir, "tesseract"), scope)
     return AppContainer(
@@ -206,7 +207,7 @@ fun deviceContainer(application: Application): AppContainer {
         openPdfs = openPdfs,
         openBooks = openBooks,
         locations = locations,
-        fetched = fetchedBooks(application, locations, scope),
+        fetched = fetched,
         offline = offline,
         servers = servers,
         serverCheck = LiveServerCheck(::fileSystemFor),
@@ -279,18 +280,24 @@ private fun fetchedBooks(
 
 /**
  * The books on servers kept offline, for good, in kendai's own files, which Android leaves alone,
- * found again in [scope].
+ * found again in [scope]; one [fetched] to be read already is copied from there.
  */
 private fun offlineBooks(
     application: Application,
     files: FileSystem,
+    fetched: FetchedBooks,
     scope: CoroutineScope,
 ): FetchedBooks {
     val storage = application.getSystemService(StorageManager::class.java)
     val folder = File(application.filesDir, "offline")
-    return FetchedBooks(folder, files, storage::allocateBytes, cap = Long.MAX_VALUE).also {
-        scope.launch { it.clearLeftovers() }
-    }
+    return FetchedBooks(
+            folder,
+            files,
+            storage::allocateBytes,
+            cap = Long.MAX_VALUE,
+            cached = fetched::kept,
+        )
+        .also { scope.launch { it.clearLeftovers() } }
 }
 
 /**

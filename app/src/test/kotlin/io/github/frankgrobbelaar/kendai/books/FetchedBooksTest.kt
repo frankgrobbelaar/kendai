@@ -409,6 +409,26 @@ class FetchedBooksTest {
     }
 
     @Test
+    fun `a download of a book fetched to be read already is copied from the cache`() = runTest {
+        val bytes = put("/Books/Little Nemo.cbz", 3 * MB)
+        val cache = FetchedBooks(temporary.newFolder("cache"), locations, allocate = { _, _ -> })
+        cache.fetch("server:nas/Books/Little Nemo.cbz").close()
+        val offline = FetchedBooks(folder, locations, allocate = { _, _ -> }, cached = cache::kept)
+
+        val copy =
+            offline.download(
+                "server:nas/Books/Little Nemo.cbz",
+                File(temporary.newFolder("job"), "1.partial"),
+                from = 0,
+                fingerprint = fingerprintOf(bytes),
+            )
+
+        copy.use { assertArrayEquals(bytes, it.file.readBytes()) }
+        // Read from the NAS once, as it was fetched to be read.
+        assertEquals(bytes.size.toLong(), nas.read)
+    }
+
+    @Test
     fun `a download of a file that's changed size since starts again`() = runTest {
         val before = put("/Books/Little Nemo.cbz", 3 * MB)
         val partial = File(temporary.newFolder("job"), "1.partial")

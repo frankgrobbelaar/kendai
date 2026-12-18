@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.books
 
 import io.github.frankgrobbelaar.kendai.files.ConnectionLost
+import io.github.frankgrobbelaar.kendai.files.FileSource
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.files.cutToBytes
@@ -56,6 +57,11 @@ class FetchedBooks(
     private val clock: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val onBusy: () -> Unit = {},
+    /**
+     * The copy of the book with a fingerprint fetched to be read, opened, if the cache has one: a
+     * book downloaded to keep is copied from it, rather than from its server once more.
+     */
+    private val cached: suspend (fingerprint: String) -> FetchedCopy? = { null },
 ) {
     /** This run of kendai's partial files start with it, so those of earlier runs can go. */
     private val run = UUID.randomUUID().toString()
@@ -166,7 +172,8 @@ class FetchedBooks(
      * as the book with [fingerprint] began as another file, changed since at the same size, so it
      * starts once more from the start. [synced] is told how many bytes are safely on the disk,
      * every few megabytes and as it stops, for a download carried on later to start from. A
-     * download that stops part-way leaves [partial] as it is.
+     * download that stops part-way leaves [partial] as it is. A book fetched to be read already is
+     * copied from the cache's copy ([cached]) instead.
      */
     suspend fun download(
         location: String,
@@ -175,14 +182,18 @@ class FetchedBooks(
         fingerprint: String,
         progress: (done: Long, size: Long) -> Unit = { _, _ -> },
         synced: (Long) -> Unit = {},
-    ): FetchedCopy = copy(location, partial, from, progress, synced, fingerprint)
+    ): FetchedCopy =
+        // Open while it's copied, so the cache doesn't drop it to make room meanwhile.
+        cached(fingerprint).use { there ->
+            copy(location, partial, from, progress, synced, fingerprint, there?.file)
+        }
 
     /**
      * Copies the book at [location] into [partial], from [from] on if that's still the file's, and
      * keeps it, while whatever asked waits; once more from the start if it carried on and didn't
      * end as the book with [fingerprint]. Without one, it's a fetch, whose partial goes whatever
-     * happens. It's all done before whatever asked hears of it, so a copy kept is always handed
-     * over, to be closed.
+     * happens. It's read from [cachedCopy], the book's copy in the cache, if there's one. It's all
+     * done before whatever asked hears of it, so a copy kept is always handed over, to be closed.
      */
     private suspend fun copy(
         location: String,
@@ -191,20 +202,22 @@ class FetchedBooks(
         progress: (done: Long, size: Long) -> Unit,
         synced: (Long) -> Unit,
         fingerprint: String? = null,
+        cachedCopy: File? = null,
     ): FetchedCopy {
         val asking = currentCoroutineContext().job
         val wanted = { asking.isActive }
         return withContext(NonCancellable) {
             withContext(io) {
                 try {
-                    val (copy, start) = copyOnce(location, partial, from, wanted, progress, synced)
+                    val (copy, start) =
+                        copyOnce(location, partial, from, wanted, progress, synced, cachedCopy)
                     if (start == 0L || fingerprint == null || copy.fingerprint == fingerprint) {
                         copy
                     } else {
                         // What it carried on from was the file before it changed.
                         copy.close()
                         remove(copy.fingerprint)
-                        copyOnce(location, partial, 0, wanted, progress, synced).first
+                        copyOnce(location, partial, 0, wanted, progress, synced, cachedCopy).first
                     }
                 } finally {
                     // A fetch's is gone already once it's kept; a download's waits to carry on.
@@ -216,7 +229,8 @@ class FetchedBooks(
 
     /**
      * Copies the book at [location] into [partial] once, from [from] on if that's still the file's,
-     * and keeps it: the copy, and where it started.
+     * and keeps it: the copy, and where it started. It's read from [cachedCopy], if there's one
+     * that still opens, rather than from its server.
      */
     private suspend fun copyOnce(
         location: String,
@@ -225,8 +239,9 @@ class FetchedBooks(
         wanted: () -> Boolean,
         progress: (done: Long, size: Long) -> Unit,
         synced: (Long) -> Unit,
+        cachedCopy: File?,
     ): Pair<FetchedCopy, Long> {
-        val source = files.open(location)
+        val source = cachedCopy?.let(::sourceOrNull) ?: files.open(location)
         val size = source.size
         val start = if (from in 1..size && partial.length() == size) from else 0
         Fetch(location, source, start, wanted).use { it.into(partial, progress, synced) }
@@ -560,6 +575,17 @@ internal constructor(
 /** There's no room on the phone for a book of [size] bytes, even with older copies dropped. */
 class NoRoom(val size: Long, cause: Throwable? = null) :
     IOException("No room for $size bytes", cause)
+
+/**
+ * [file] opened to be read, or null if it can't be, as when Android has cleared it from the cache
+ * meanwhile.
+ */
+private fun sourceOrNull(file: File): Source? =
+    try {
+        FileSource(file)
+    } catch (_: IOException) {
+        null
+    }
 
 /** The most bytes a file's name can take on Android's file systems. */
 private const val NAME_BYTES = 255
