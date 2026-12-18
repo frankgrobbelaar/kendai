@@ -67,6 +67,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.RuleButton
 import io.github.frankgrobbelaar.kendai.ui.kit.TickBox
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
+import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
 import io.github.frankgrobbelaar.kendai.ui.theme.Literata
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
@@ -246,7 +247,7 @@ private fun Reasons(modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            text = stringResource(R.string.access_body),
+            text = stringResource(R.string.access_body, deviceWord()),
             style = MaterialTheme.typography.bodyLarge,
             color = colors.onSurfaceVariant,
         )
@@ -259,12 +260,12 @@ private fun Reasons(modifier: Modifier = Modifier) {
         Point(
             KendaiIcons.FolderChosen,
             stringResource(R.string.access_chosen_title),
-            stringResource(R.string.access_chosen_body),
+            stringResource(R.string.access_chosen_body, deviceWord()),
         )
         Point(
             KendaiIcons.Private,
             stringResource(R.string.access_private_title),
-            stringResource(R.string.access_private_body),
+            stringResource(R.string.access_private_body, deviceWord()),
             last = true,
         )
     }
@@ -357,13 +358,11 @@ private fun Choose(
         ) {
             Text(
                 text =
-                    stringResource(
-                        when {
-                            choices == null -> R.string.choose_looking
-                            choices.isEmpty() -> R.string.choose_none
-                            else -> R.string.choose_found
-                        }
-                    ),
+                    when {
+                        choices == null -> stringResource(R.string.choose_looking, deviceWord())
+                        choices.isEmpty() -> stringResource(R.string.choose_none)
+                        else -> stringResource(R.string.choose_found)
+                    },
                 style = MaterialTheme.typography.bodyLarge,
             )
             if (choices != null) {
@@ -425,7 +424,7 @@ private fun Another(notOnDevice: Boolean, onAnother: () -> Unit, modifier: Modif
         )
         if (notOnDevice) {
             Text(
-                text = stringResource(R.string.choose_not_on_device),
+                text = stringResource(R.string.choose_not_on_device, deviceWord()),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.primary,
             )

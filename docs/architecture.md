@@ -1524,8 +1524,9 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
 - **Devices:** each says in the devices' file what it's called and what kind it is
   (`UserDevices.kt`): what Android calls it (`Settings.Global.DEVICE_NAME`), which the user can
   change, or else its maker and model; an e-reader if kendai knows its screen is e-ink
-  (`EinkScreen`), a tablet if it's 600 dp across or more at its narrowest, and otherwise a phone. It
-  says so again as it syncs once a day has gone by on its clock, so the others see it still syncs,
+  (`EinkScreen`), a tablet if it's 600 dp across or more at its narrowest, and otherwise a phone
+  (`deviceKind`). What kendai says of the device it's on goes by the same kind: "No app on this
+  tablet opens CBZ files." (`deviceWord`). It says so again as it syncs once a day has gone by on its clock, so the others see it still syncs,
   or as soon as either changes, and only it does: what a file says of it never counts. A clock put
   back leaves what it said till the clock catches up. No device is ever taken out of the file, as
   one whose clock is far ahead would take out the rest; Settings › Sync lists this device, then by

@@ -40,6 +40,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.RuleButton
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
+import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
 import io.github.frankgrobbelaar.kendai.ui.library.FolderItem
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import io.github.frankgrobbelaar.kendai.ui.library.placeName
@@ -119,7 +120,7 @@ fun LibraryFoldersScreen(
             }
             if (state.notOnDevice) {
                 Text(
-                    text = stringResource(R.string.choose_not_on_device),
+                    text = stringResource(R.string.choose_not_on_device, deviceWord()),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.primary,
                 )

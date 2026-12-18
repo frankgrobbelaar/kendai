@@ -42,6 +42,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
+import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
 import io.github.frankgrobbelaar.kendai.ui.reader.EDITED
 import io.github.frankgrobbelaar.kendai.ui.reader.RETRIED
 import io.github.frankgrobbelaar.kendai.ui.reader.stepOf
@@ -382,18 +383,19 @@ private fun HandOverOnce(state: Handing, said: String?, onDone: () -> Unit) {
 }
 
 /**
- * That the books with these [titles] aren't on the phone any more, and if others are handed over,
+ * That the books with these [titles] aren't on the device any more, and if others are handed over,
  * that these are [leftOut].
  */
 @Composable
 private fun goneOf(titles: List<String>, leftOut: Boolean): String {
     val names = namesOf(titles)
     val one = titles.size == 1
+    val device = deviceWord()
     return when {
-        leftOut && one -> stringResource(R.string.hand_gone_one, names)
-        leftOut -> stringResource(R.string.hand_gone, names)
-        one -> stringResource(R.string.hand_gone_all_one, names)
-        else -> stringResource(R.string.hand_gone_all, names)
+        leftOut && one -> stringResource(R.string.hand_gone_one, names, device)
+        leftOut -> stringResource(R.string.hand_gone, names, device)
+        one -> stringResource(R.string.hand_gone_all_one, names, device)
+        else -> stringResource(R.string.hand_gone_all, names, device)
     }
 }
 
@@ -554,7 +556,8 @@ internal fun openWith(context: Context, uri: Uri, file: Handed) {
     try {
         if (types.none { opens(context, uri, it) }) {
             val kind = file.format?.label ?: file.file.extension.uppercase()
-            Toast.makeText(context, context.getString(R.string.open_with_none, kind), LENGTH).show()
+            val said = context.getString(R.string.open_with_none, kind, deviceWord(context))
+            Toast.makeText(context, said, LENGTH).show()
         }
     } catch (_: RuntimeException) {
         val said = context.getString(R.string.hand_failed, file.file.name)

@@ -40,6 +40,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
 
 /**
  * The voices to read aloud in: the device's own for the book's language, each with a sample of the
@@ -78,6 +79,7 @@ internal fun VoiceSheet(
                     stringResource(
                         R.string.read_aloud_voices_body,
                         speech.language.displayLanguage,
+                        deviceWord(),
                     ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -167,10 +169,14 @@ internal fun ReadAloudTroubleSheet(
         when (why) {
             is ReadAloudTrouble.NoVoice ->
                 stringResource(R.string.read_aloud_no_voice_title, why.language.displayLanguage) to
-                    stringResource(R.string.read_aloud_no_voice_body, why.language.displayLanguage)
+                    stringResource(
+                        R.string.read_aloud_no_voice_body,
+                        why.language.displayLanguage,
+                        deviceWord(),
+                    )
             ReadAloudTrouble.NoEngine ->
                 stringResource(R.string.read_aloud_no_engine_title) to
-                    stringResource(R.string.read_aloud_no_engine_body)
+                    stringResource(R.string.read_aloud_no_engine_body, deviceWord())
             ReadAloudTrouble.NothingToRead ->
                 stringResource(R.string.read_aloud_nothing_title) to nothingToRead
             is ReadAloudTrouble.NoTextOn ->

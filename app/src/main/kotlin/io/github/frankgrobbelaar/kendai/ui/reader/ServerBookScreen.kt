@@ -42,6 +42,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
 import io.github.frankgrobbelaar.kendai.ui.kit.RuleButton
+import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
 import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
 import io.github.frankgrobbelaar.kendai.ui.servers.TryAgainOrEdit
 import io.github.frankgrobbelaar.kendai.ui.servers.refusalOf
@@ -252,7 +253,7 @@ internal fun wordsFor(why: FetchFailure, server: Server?, name: String): Pair<St
                 stringResource(R.string.key_changed_body)
         FetchFailure.NoRoom ->
             stringResource(R.string.reader_no_space_title) to
-                stringResource(R.string.fetch_no_room_body, name, on)
+                stringResource(R.string.fetch_no_room_body, name, on, deviceWord())
         else -> stringResource(R.string.fetch_refused_title, on) to refusalOf(why, server, name)
     }
 }

@@ -31,6 +31,7 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
 import io.github.frankgrobbelaar.kendai.ui.kit.ruleAbove
 import io.github.frankgrobbelaar.kendai.ui.theme.PlexMono
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
@@ -86,7 +87,7 @@ fun AddServerScreen(
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                text = stringResource(R.string.add_server_secrets),
+                text = stringResource(R.string.add_server_secrets, deviceWord()),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )

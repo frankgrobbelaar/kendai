@@ -9,6 +9,8 @@ Tablets.
 
 - On a tablet, Home has the pinned groups beside Recently added, as on its design, rather than one
   long column.
+- On a tablet or an e-ink reader, kendai says "this tablet" or "this e-reader" where it said "this
+  phone", as in "No app on this tablet opens CBZ files."
 
 ## 0.31.1 - 2026-12-18
 

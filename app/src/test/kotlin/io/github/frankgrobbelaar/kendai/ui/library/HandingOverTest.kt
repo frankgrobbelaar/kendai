@@ -24,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 import org.robolectric.shadows.ShadowToast
 
 /** What the library says of books on their way to another app, and as they're handed over. */
@@ -172,6 +173,36 @@ class HandingOverTest {
             "Kendai can't hand Kokoro.epub to another app.",
             ShadowToast.getTextOfLatestToast(),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp")
+    fun `a tablet says what's on it, or not, as this tablet rather than this phone`() {
+        show(Handing.Gone(listOf("Emma")))
+        compose.waitUntil(WAIT_MILLIS) { done.isNotEmpty() }
+
+        assertEquals("Emma isn't on the tablet any more.", ShadowToast.getTextOfLatestToast())
+        openKokoro()
+        assertEquals("No app on this tablet opens EPUB files.", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun `an e-ink reader says what's on it as this e-reader`() {
+        ShadowBuild.setManufacturer("Onyx")
+
+        openKokoro()
+
+        assertEquals(
+            "No app on this e-reader opens EPUB files.",
+            ShadowToast.getTextOfLatestToast(),
+        )
+    }
+
+    /** Opens Kokoro, an EPUB, on a device whose one app opens only comics. */
+    private fun openKokoro() {
+        val phone = OneAppPhone(application, opens = "application/x-cbz")
+        val kokoro = Handed(File("Kokoro.epub"), BookFormat.Epub)
+        openWith(phone, Uri.parse("content://kendai/Kokoro.epub"), kokoro)
     }
 
     /** A phone with one app, which opens files of the type it [opens], and the types [asked]. */

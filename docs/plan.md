@@ -276,7 +276,8 @@ Sync comes in slices, each released on its own:
 Tablets and e-ink come in slices, each released on its own:
 
 1. **Tablets.** Built, for the next release: Home's pinned groups beside Recently added, as on the
-   Tablet library board, in a window 600 dp wide or more. See
+   Tablet library board, in a window 600 dp wide or more; and "this tablet" or "this e-reader"
+   where kendai said "this phone", by the kind of device Sync names. See
    [architecture.md](architecture.md#tablets-and-e-ink).
 2. **E-ink**, as on the E-ink library and reader boards, with E-ink, the rest of the way, under Left
    for later.
@@ -709,8 +710,6 @@ Tablets and e-ink come in slices, each released on its own:
   reader's `shown`, the guide's `Moved.last`). Polish.
 - **Start again for a book marked finished:** the readers offer to start again only at a book's
   end, so one marked finished by hand, left anywhere, isn't offered it, as the spec asks. Polish.
-- **"Phone" on a tablet:** 17 of kendai's strings say "phone", as "No app on this phone opens CBZ
-  files.", which reads oddly on a tablet or an e-ink reader. Tablets and e-ink, iteration 13.
 - **A book row's More button**, on the design's boards, isn't there yet: a long press chooses a
   book, and More in the selecting bar acts on it. Manage books, iteration 10.
 - **Kendai closed behind the library's back closes its sheets:** the actions sheet and the sheets

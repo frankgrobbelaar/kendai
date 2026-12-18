@@ -60,6 +60,7 @@ import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
 import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
 import io.github.frankgrobbelaar.kendai.ui.theme.Literata
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
@@ -589,7 +590,8 @@ internal suspend fun shareText(context: Context, text: String, subject: String? 
                     FileProvider.getUriForFile(context, "${context.packageName}.files", file)
                 }
             } catch (_: IOException) {
-                Toast.makeText(context, R.string.reader_share_failed, Toast.LENGTH_LONG).show()
+                val said = context.getString(R.string.reader_share_failed, deviceWord(context))
+                Toast.makeText(context, said, Toast.LENGTH_LONG).show()
                 return
             }
         send.putExtra(Intent.EXTRA_STREAM, shared).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

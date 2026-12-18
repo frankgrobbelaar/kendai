@@ -41,6 +41,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.RuleButton
 import io.github.frankgrobbelaar.kendai.ui.kit.SealButton
+import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
 import io.github.frankgrobbelaar.kendai.ui.theme.PlexMono
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
@@ -72,7 +73,7 @@ internal fun KeyFileCard(keyName: String?, onPick: () -> Unit, modifier: Modifie
         Column(Modifier.weight(1f)) {
             Text(text = keyName, style = MaterialTheme.typography.bodyLarge)
             Text(
-                text = stringResource(R.string.key_from_phone),
+                text = stringResource(R.string.key_from_device, deviceWord()),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
