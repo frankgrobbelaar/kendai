@@ -451,6 +451,34 @@ class OrganiseScreenTest {
     }
 
     @Test
+    fun `a question left open goes, if kendai comes back without the books it was about`() {
+        val kokoro = book("Kokoro")
+        val botchan = book("Botchan")
+        // As when too many were chosen to keep, or they were on a server that's out of reach.
+        var chosenThen by mutableStateOf(emptyList<BookItem>())
+        val closeAndComeBack = showClosing { cameBack ->
+            val chosen = if (cameBack) chosenThen else listOf(kokoro)
+            LibraryUiState(
+                recent = listOf(kokoro, botchan),
+                selected = chosen.mapTo(mutableSetOf()) { it.path },
+                chosen = chosen,
+                chosenFiles = chosen.map { listOf(it) },
+            )
+        }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Delete").performScrollTo().performClick()
+        compose.onNodeWithText("Delete Kokoro for good?").assertIsDisplayed()
+
+        closeAndComeBack()
+        compose.onNodeWithText("Delete Kokoro for good?").assertDoesNotExist()
+
+        // Nor is it asked of the next book chosen.
+        chosenThen = listOf(botchan)
+        compose.onNodeWithContentDescription("More options").assertIsDisplayed()
+        compose.onNodeWithText("Delete Botchan for good?").assertDoesNotExist()
+    }
+
+    @Test
     fun `the Sort and view sheet comes back too, after kendai's closed behind its back`() {
         val closeAndComeBack = showClosing {
             LibraryUiState(recent = listOf(moby), seeing = HomeList.RecentlyAdded)
@@ -464,18 +492,21 @@ class OrganiseScreenTest {
     /**
      * Shows the library as [state] has it, to be closed behind its back and come back by what this
      * returns: Android closes kendai once it's saved what's open, and kendai comes back before the
-     * library's loaded, with no books chosen and no list showing, until it has.
+     * library's loaded, with no books chosen and no list showing, until it has, as [state] has it
+     * once it's come back.
      */
-    private fun showClosing(state: () -> LibraryUiState): () -> Unit {
+    private fun showClosing(state: (cameBack: Boolean) -> LibraryUiState): () -> Unit {
         var loaded by mutableStateOf(true)
+        var cameBack by mutableStateOf(false)
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             DisposableEffect(Unit) { onDispose { loaded = false } }
-            Library(if (loaded) state() else LibraryUiState(loaded = false))
+            Library(if (loaded) state(cameBack) else LibraryUiState(loaded = false))
         }
         return {
             restoration.emulateSavedInstanceStateRestore()
             compose.onNodeWithContentDescription("More options").assertDoesNotExist()
+            cameBack = true
             loaded = true
         }
     }

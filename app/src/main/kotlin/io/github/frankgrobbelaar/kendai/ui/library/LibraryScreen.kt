@@ -409,7 +409,8 @@ fun LibraryScreen(
         }
         LookSnackbar(state, servers, Modifier.align(Alignment.BottomCenter))
     }
-    // The sheets wait for the library, which brings back the books chosen and the list sorted.
+    // The sheets wait for the library, which brings back the books chosen and the list sorted, as
+    // do the questions about the books chosen, which go if none are.
     if (!state.loaded) return
     SortAndViewSheet(state, sortOpen, organise.sorting, onClose = { sortOpen = false })
     ChosenActions(
@@ -437,7 +438,9 @@ fun LibraryScreen(
  * The actions sheet for the books chosen in [state], while [acting], doing what [sheet] does with
  * them; the question its Rename or Delete asks once before their files change; and the one Export
  * or Clear reading data asks before what reading has left of them is written out or forgotten. The
- * questions are about the books chosen, so they go with them: with none chosen, this is nothing.
+ * questions are about the books chosen, so they go with them: once none are, they're closed for
+ * good, as when kendai comes back to one without them after Android closed it behind its back, so
+ * it isn't asked of the next books chosen.
  */
 @Composable
 private fun ChosenActions(
@@ -449,9 +452,16 @@ private fun ChosenActions(
     sheet: SheetActions,
     organise: OrganiseActions,
 ) {
-    if (state.selected.isEmpty()) return
     var question by rememberSaveable { mutableStateOf<FileQuestion?>(null) }
     var readingQuestion by rememberSaveable { mutableStateOf<ReadingQuestion?>(null) }
+    val noneChosen = state.selected.isEmpty()
+    LaunchedEffect(noneChosen) {
+        if (noneChosen) {
+            question = null
+            readingQuestion = null
+        }
+    }
+    if (noneChosen) return
     if (acting) {
         ChosenSheet(
             state = state,
