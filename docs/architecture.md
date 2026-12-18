@@ -1500,7 +1500,7 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   on another device names it however long ago that last synced. The file is kept with sync's
   settings (`SyncSettings`), and forgotten when sync moves to another folder or stops, as the
   devices that sync through one folder needn't through another; kept so it can't be read, it's none,
-  as every reader asks, till the next sync keeps it again. Kendai 0.30.0 knew no such file, so it
+  as every reader asks, till the next sync keeps it again. Kendai 0.30 knew no such file, so it
   leaves it alone.
 - **When:** as kendai starts, on pulling down the library, on Sync now, and once a folder's chosen;
   as a book opens, so what's been read elsewhere comes in, and as it closes, once its last place is

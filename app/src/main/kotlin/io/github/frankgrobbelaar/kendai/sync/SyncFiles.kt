@@ -337,7 +337,7 @@ internal fun syncNameOf(key: String, hash: String): String = "$key.$hash.json"
 
 /**
  * What the file called [name] is, if it's a sync file: a book's, by its fingerprint, the groups' or
- * the devices'. Kendai 0.30.0 knew no devices' file, so it leaves one alone.
+ * the devices'. Kendai 0.30 knew no devices' file, so it leaves one alone.
  */
 internal fun syncNameIn(name: String): SyncName? =
     SYNC_NAME.matchEntire(name)?.let { SyncName(it.groupValues[1], it.groupValues[2]) }
