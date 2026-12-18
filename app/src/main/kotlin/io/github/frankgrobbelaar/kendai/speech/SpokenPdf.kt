@@ -43,8 +43,6 @@ import org.readium.r2.shared.util.data.Container
 import org.readium.r2.shared.util.mediatype.MediaType
 import org.readium.r2.shared.util.resource.Resource
 import org.readium.r2.shared.util.resource.StringResource
-import org.readium.r2.shared.util.tokenizer.DefaultTextContentTokenizer
-import org.readium.r2.shared.util.tokenizer.TextUnit
 
 /**
  * The sentence of a PDF being read aloud: its [page], counting from 0, its [index] among the page's
@@ -516,7 +514,7 @@ internal class SpokenPages(
         val around = pagesAround(index, pdf.pageCount)
         val pages = around.map { linesOf(it) }
         return withContext(compute) {
-            val sentences = DefaultTextContentTokenizer(TextUnit.Sentence, language = null)
+            val sentences = sentencesIn(language = null)
             val paragraphs =
                 PdfParagraphs(pages, acrossPages = false, shows = { false })
                     .parts

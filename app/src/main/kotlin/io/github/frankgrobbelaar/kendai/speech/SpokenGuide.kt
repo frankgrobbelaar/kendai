@@ -36,9 +36,7 @@ import org.readium.r2.shared.util.data.Container
 import org.readium.r2.shared.util.mediatype.MediaType
 import org.readium.r2.shared.util.resource.Resource
 import org.readium.r2.shared.util.resource.StringResource
-import org.readium.r2.shared.util.tokenizer.DefaultTextContentTokenizer
 import org.readium.r2.shared.util.tokenizer.TextTokenizer
-import org.readium.r2.shared.util.tokenizer.TextUnit
 
 /**
  * A sentence of a guide being read aloud: from [column] of [line] until [endColumn] of [endLine],
@@ -658,7 +656,7 @@ internal class SpokenGuide(
             index: GuideIndex,
             startsPart: (Int) -> Boolean,
         ): List<Said> {
-            val sentences = DefaultTextContentTokenizer(TextUnit.Sentence, language = null)
+            val sentences = sentencesIn(language = null)
             val drawn = drawnLines(lines)
             val lengths = lines.map { it.trim().length }
             fun isText(line: Int) = hasWords(lines[line]) && !drawn[line]

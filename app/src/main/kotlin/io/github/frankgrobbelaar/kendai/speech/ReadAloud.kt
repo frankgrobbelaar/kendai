@@ -222,8 +222,13 @@ class ReadAloud(
                 lastSentence,
             )
         val factory =
-            TtsNavigatorFactory(application, publication, engines, metadataProvider = shown)
-                ?: return Try.failure(ReadAloudTrouble.NothingToRead)
+            TtsNavigatorFactory(
+                application,
+                publication,
+                engines,
+                tokenizerFactory = ::sentencesIn,
+                metadataProvider = shown,
+            ) ?: return Try.failure(ReadAloudTrouble.NothingToRead)
         val listener =
             object : TtsNavigator.Listener {
                 // As when a controller outside kendai, such as Android's media controls, stops it.
