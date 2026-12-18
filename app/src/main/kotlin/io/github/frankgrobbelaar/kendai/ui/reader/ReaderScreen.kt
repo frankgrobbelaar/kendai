@@ -417,8 +417,10 @@ private fun ReflowedReading(
     val jumps =
         rememberJumps(keeper, speech != null, state.jumps.latest != null, actions, pageOnScreen)
     val here by rememberBookmarksOnScreen(controller, state.bookmarks)
+    // The panel narrows the page, which Readium lays out again elsewhere in the text.
+    val panel = rememberPanelRoom(sheets.panelOpen) { keeper?.resize() }
     Box(modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize().besidePanel(sheets.panelOpen)) {
+        BoxWithConstraints(Modifier.fillMaxSize().besidePanel(panel)) {
             Page(
                 state = state,
                 rendition = rendition.state,

@@ -282,7 +282,8 @@ Tablets and e-ink come in slices, each released on its own:
    the navigation bar under it; the read-aloud bar compact in a window on its side or one less
    than 480 dp high, in one row where it fits; a book's pages in two columns on a tablet on its
    side; and the contents, sections, bookmarks, highlights and search in a panel beside the page in a
-   window 840 dp wide or more, as on the Tablet guide board, staying open until hidden. See
+   window 840 dp wide or more, as on the Tablet guide board, staying open until hidden and keeping
+   the reader's place as it opens and closes. See
    [architecture.md](architecture.md#tablets-and-e-ink).
 2. **E-ink**, as on the E-ink library and reader boards, with E-ink, the rest of the way, under Left
    for later.
@@ -331,6 +332,11 @@ Tablets and e-ink come in slices, each released on its own:
   page turned within three seconds of the book opening, or the phone turning, counts as where it's
   laid out, so if it's the only one, it isn't kept, and an offer can still come after it; a layout
   slower than that, as a long chapter's in e-ink, counts as reading on.
+- **The panel beside the page, the small things**, from the review of the Tablets slice. Back hides
+  it at once, with no predictive back gesture showing it going, as the sheets over the page have; it
+  would want the panel's look as it goes, which no board has. A PDF scrolled in rows of two pages
+  says the row's first page as where the reader is, so the panel opening or closing, which can turn
+  rows of two into one page each, can move the place a page; turned pages keep it.
 - **A find already on the screen** in a guide still offers Back, to the line you're on, though
   the guide didn't move. Polish.
 - **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,

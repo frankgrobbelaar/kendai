@@ -75,7 +75,8 @@ internal fun FixedReading(
     val speech = (state.readAloud as? ReadAloudUi.On)?.speech
     val found = rememberFoundMark<Locator> { controller?.location }
     val searching = sheets.open == Sheet.Search
-    FixedEffects(state, controller, found.words, barsShown, leaving, searching, actions.onLocation)
+    val place = rememberFixedPlace(controller, rendition)
+    FixedEffects(state, controller, place, found.words, barsShown, leaving, searching, actions)
     // Once the book is read aloud, the page shows with the read-aloud bar under it.
     LaunchedEffect(speech != null) { if (speech != null) barsShown = false }
     val jumps =
@@ -91,7 +92,7 @@ internal fun FixedReading(
         BoxWithConstraints(Modifier.fillMaxSize().besidePanel(sheets.panelOpen)) {
             // Two pages side by side on a wide screen, unless the reader chose.
             val twoPages = rendition.layout.twoPages ?: (maxWidth > maxHeight)
-            LayOutPages(controller, twoPages, rendition.layout.rightToLeft)
+            LayOutPages(controller, twoPages, rendition.layout.rightToLeft, place)
             FixedPage(
                 state = state,
                 rendition = rendition,
@@ -287,8 +288,7 @@ private fun rememberBookmarksShown(
     rendition: Rendition.Fixed,
     bookmarks: List<BookmarkRow>,
 ): State<List<BookmarkRow>> {
-    val rightToLeft = controller?.settings?.readingProgression == ReadingProgression.RTL
-    val spreads = remember(rendition.sides, rightToLeft) { spreadsOf(rendition.sides, rightToLeft) }
+    val spreads = rememberSpreads(controller, rendition)
     return remember(controller, rendition.pages, spreads, bookmarks) {
         derivedStateOf {
             val at = controller?.location?.href ?: return@derivedStateOf emptyList()
@@ -300,6 +300,26 @@ private fun rememberBookmarksShown(
             bookmarks.filter { bookmark -> hrefs.any { it.isEquivalent(bookmark.locator.href) } }
         }
     }
+}
+
+/** How [rendition]'s pages are paired when two are side by side, as [controller] turns them. */
+@Composable
+private fun rememberSpreads(
+    controller: FixedWebRenditionController?,
+    rendition: Rendition.Fixed,
+): List<IntRange> {
+    val rightToLeft = controller?.settings?.readingProgression == ReadingProgression.RTL
+    return remember(rendition.sides, rightToLeft) { spreadsOf(rendition.sides, rightToLeft) }
+}
+
+/** The reader's place among [rendition]'s pages, as [controller] shows them. */
+@Composable
+private fun rememberFixedPlace(
+    controller: FixedWebRenditionController?,
+    rendition: Rendition.Fixed,
+): FixedPlace {
+    val spreads = rememberSpreads(controller, rendition)
+    return remember(rendition.pages, spreads) { FixedPlace(rendition.pages, spreads) }
 }
 
 /**
@@ -463,20 +483,21 @@ private fun BoxScope.FixedBars(
 /**
  * What the reader does around the pages: turns them with the page-turn buttons, and the volume keys
  * unless Settings says not to, except that they set the volume while the book is read aloud, and
- * the keys are the search's while it's [searching]; says where the reader is as they move, unless
- * the book is [leaving]; marks the highlights, the sentence being read aloud and the words [found]
- * that the reader went to; follows the voice; and hides Android's bars with its own, bringing them
- * back as the book is left.
+ * the keys are the search's while it's [searching]; says where the reader is as they move, by their
+ * [place], unless the book is [leaving]; marks the highlights, the sentence being read aloud and
+ * the words [found] that the reader went to; follows the voice; and hides Android's bars with its
+ * own, bringing them back as the book is left.
  */
 @Composable
 private fun FixedEffects(
     state: ReaderUiState.Reading,
     controller: FixedWebRenditionController?,
+    place: FixedPlace,
     found: Locator?,
     barsShown: Boolean,
     leaving: Boolean,
     searching: Boolean,
-    onLocation: (Locator) -> Unit,
+    actions: ReaderActions,
 ) {
     val sentence = (state.readAloud as? ReadAloudUi.On)?.speech?.sentence
     val scope = rememberCoroutineScope()
@@ -491,28 +512,31 @@ private fun FixedEffects(
     ImmersiveBars(shown = barsShown || leaving)
     // Once Readium has the book on the page.
     controller?.let {
-        ReportMoves(it, state.whereabouts.pages, leaving, onLocation)
+        ReportMoves(it, place, state.whereabouts.pages, leaving, actions.onLocation)
         FollowTheVoiceOnPages(it, state.highlights.orEmpty(), sentence, found, state.eink)
     }
 }
 
 /**
- * Reports where the reader is in the book of [pages] pages [controller] shows, as they move, except
- * while the book is [leaving].
+ * Reports where the reader is in the book of [pages] pages [controller] shows, their [place], as
+ * they move, except while the book is [leaving] or the pages are laid out anew.
  */
 @Composable
 private fun ReportMoves(
     controller: FixedWebRenditionController,
+    place: FixedPlace,
     pages: Int,
     leaving: Boolean,
     onLocation: (Locator) -> Unit,
 ) {
     val report by rememberUpdatedState(onLocation)
     val isLeaving by rememberUpdatedState(leaving)
-    LaunchedEffect(controller, pages) {
-        snapshotFlow { controller.location to controller.canMoveForward }
-            .collect { (location, more) ->
-                if (!isLeaving) report(location.toLocator().readThrough(pages, last = !more))
+    LaunchedEffect(controller, place, pages) {
+        snapshotFlow { Triple(controller.location, controller.canMoveForward, place.layingOut) }
+            .collect { (location, more, layingOut) ->
+                if (layingOut || isLeaving) return@collect
+                val at = place.moveTo(location.toLocator(), two = controller.settings.spreads)
+                report(at.readThrough(pages, last = !more))
             }
     }
 }
@@ -545,7 +569,7 @@ private fun FollowTheVoiceOnPages(
 
 /**
  * Shows the pages [twoPages] side by side or one at a time, turning right to left if [rightToLeft]
- * says so, or as the book says for null, staying at the page shown; the same layout as before
+ * says so, or as the book says for null, staying at the reader's [place]; the same layout as before
  * leaves them be.
  */
 @Composable
@@ -553,16 +577,23 @@ private fun LayOutPages(
     controller: FixedWebRenditionController?,
     twoPages: Boolean,
     rightToLeft: Boolean?,
+    place: FixedPlace,
 ) {
-    LaunchedEffect(controller, twoPages, rightToLeft) {
+    LaunchedEffect(controller, twoPages, rightToLeft, place) {
         val pages = controller ?: return@LaunchedEffect
         val wanted = fixedPreferencesOf(twoPages, rightToLeft)
         if (pages.preferences == wanted) return@LaunchedEffect
         // Readium keeps to the left of two pages shown, the later one when they turn right to
-        // left, so it's taken back to the page that was shown, the earlier one.
-        val shown = pages.location.href
-        pages.preferences = wanted
-        pages.goTo(FixedWebGoLocation(shown))
+        // left, so it's taken back to the reader's page: the one shown, or the one of two side by
+        // side that they're on. Where it is meanwhile is the layout's.
+        val shown = place.at?.href ?: pages.location.href
+        place.layingOut = true
+        try {
+            pages.preferences = wanted
+            pages.goTo(FixedWebGoLocation(shown))
+        } finally {
+            place.layingOut = false
+        }
     }
 }
 

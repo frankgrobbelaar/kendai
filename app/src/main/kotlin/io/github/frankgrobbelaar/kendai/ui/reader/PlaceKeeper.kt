@@ -54,12 +54,13 @@ internal fun rememberPlaceKeeper(
 
 /**
  * Keeps the reader at their place. Readium lays the page out again for a new font, size, spacing,
- * margins or layout, and as the page makes room for the read-aloud bar, but keeps its offset, which
- * is elsewhere in the text then. So after such a change the reader is taken back to their place, or
- * to the sentence being read aloud, each time the page is laid out, until it settles or they move
- * on: their moves go through here, and touching the page counts as one. So it is as the book opens:
- * Readium goes to the reader's place as the page is first laid out, in a font standing in for the
- * reading font, and keeps that offset as the font comes and lays the page out again.
+ * margins or layout, and as the page makes room for the read-aloud bar or a panel beside it, but
+ * keeps its offset, which is elsewhere in the text then. So after such a change the reader is taken
+ * back to their place, or to the sentence being read aloud, each time the page is laid out, until
+ * it settles or they move on: their moves go through here, and touching the page counts as one. So
+ * it is as the book opens: Readium goes to the reader's place as the page is first laid out, in a
+ * font standing in for the reading font, and keeps that offset as the font comes and lays the page
+ * out again.
  */
 @Stable
 internal class PlaceKeeper(
@@ -139,8 +140,9 @@ internal class PlaceKeeper(
 
     /**
      * The page is about to be laid out again at another size, to make room for the read-aloud bar
-     * or give it back: the reader stays at their place, or at the sentence being read aloud. Done
-     * once the page is back there, or stays put.
+     * or a panel beside it, or give it back: the reader stays at their place, or at the sentence
+     * being read aloud, and where the page passes through meanwhile isn't said. Done once the page
+     * is back there, or stays put.
      */
     fun resize(): Deferred<Unit> {
         following?.cancel()

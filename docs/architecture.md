@@ -2607,6 +2607,17 @@ and neither is at hand.
   bars staying as they were, until the contents' button, now "Hide contents", or Back hides it. The
   appearance and the voices still open over the page, and in a narrower window everything opens over
   the page as before, putting itself and the bars away as the reader goes places.
+- **The panel keeps the place.** Opening or closing it narrows or widens the page, which is laid out
+  again. A reflowed book's page is readied for that first, as for the read-aloud bar: the page
+  makes room for the panel, or takes it back, only after `PlaceKeeper.resize`, so where Readium
+  passes through on the way isn't taken for the reader moving, and they're taken back to their
+  place (`rememberPanelRoom`). The two pages, the compact read-aloud bar and Readium's columns go by
+  the room left beside the panel, not by the window, so opening it can show one page where there
+  were two, or one column for two, and the place is kept through that too. Readium says a spread of
+  a fixed-layout book is at its first page, so the book keeps to the page the reader was on while
+  it's still shown, going one page to two and back without moving them to the other, and says
+  nothing while it lays the pages out again (`FixedPlace`). PDFs and comics keep it the same way
+  (`TurningPagesState.placeAmong`).
 - **E-ink mode** is a theme of its own (black and white, no shadows), motion set to nothing through
   a composition local, and paged lists. It's switched on for known e-ink makers (Onyx, Bigme,
   Meebook and others), with a setting to override. Page-turn buttons arrive as page and volume key

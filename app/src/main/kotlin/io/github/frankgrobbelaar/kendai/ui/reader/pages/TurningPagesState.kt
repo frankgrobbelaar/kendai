@@ -63,15 +63,38 @@ internal class TurningPagesState(
     /** The page to show once the spreads are known; after that, the pager's. */
     private var pending: Int? = start
 
-    /** The first page of the spread shown, counting from 0. */
-    fun page(): Int? = pending ?: spreads?.pagesOf(pager.currentPage)?.first
+    /**
+     * The page being read as the spreads were laid out anew, while the spread it's in is shown: a
+     * page shown alone that came to be shown with the one beside it is still the reader's.
+     */
+    private var reading: Int? = null
+
+    /**
+     * The page being read, counting from 0: the first of the spread shown, or the other of its two,
+     * if that's the one the reader was on as the spreads were laid out anew.
+     */
+    fun page(): Int? =
+        pending
+            ?: spreads?.pagesOf(pager.currentPage)?.let { shown ->
+                reading?.takeIf { it in shown } ?: shown.first
+            }
 
     /** Shows the pages in [next] spreads, at the same page, as they become part of the screen. */
     fun layOut(next: Spreads) {
         val page = Snapshot.withoutReadObservation { page() } ?: return
         spreads = next
         pending = null
+        reading = page
         pager.requestScrollToPage(next.indexOf(page))
+    }
+
+    /**
+     * Where the reader is as the pages [shown] are turned to: on the one of them they were on as
+     * the spreads were laid out anew, or else on the first.
+     */
+    fun placeAmong(shown: IntRange): PagePlace {
+        reading = reading?.takeIf { it in shown }
+        return PagePlace(page = reading ?: shown.first)
     }
 
     override fun turn(turn: PageTurn) {

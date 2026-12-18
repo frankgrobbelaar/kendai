@@ -18,7 +18,7 @@ Tablets.
 - On a tablet on its side, a book's pages show in two columns, as PDFs and comics show two pages.
 - On a tablet on its side, the contents, bookmarks, highlights and search open in a panel beside the
   page, as a guide's sections do, and stay open as you go from chapter to chapter, until you hide
-  them with their button or Back.
+  them with their button or Back. The page keeps your place as the panel opens and closes.
 
 ## 0.31.1 - 2026-12-18
 

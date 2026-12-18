@@ -690,7 +690,9 @@ class PagesViewModel(
         latest.value = place
         val opening = !located
         located = true
-        val move = moves.on(showing.first + 1, place)
+        // The page being read: the place's, if it's one of two shown, as a spread laid out anew
+        // keeps the one the reader was on.
+        val move = moves.on((place.page.takeIf { it in showing } ?: showing.first) + 1, place)
         if (move == Move.Moved) furtherOffer.readOn() else furtherOffer.laidOut()
         // Only the pages: the zoom changes every frame of a pinch, and the screen has it already.
         reading {

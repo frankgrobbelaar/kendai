@@ -73,7 +73,7 @@ internal fun TurningPages(
                 state.resetZoom()
                 selected?.putAway()
                 val pages = spreads.pagesOf(spread)
-                move(PagePlace(page = pages.first), pages)
+                move(state.placeAmong(pages), pages)
             }
     }
     val swipe = if (eink) state::turn else null

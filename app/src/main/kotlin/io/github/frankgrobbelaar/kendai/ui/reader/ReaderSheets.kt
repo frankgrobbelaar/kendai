@@ -16,11 +16,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -85,6 +89,24 @@ internal fun <S : Enum<S>> rememberReaderSheets(
     val shown = rememberSaveable { mutableStateOf(none) }
     val beside = LocalWindowInfo.current.containerDpSize.width >= PANEL_FROM
     return remember(shown, beside) { ReaderSheets(shown, none, beside, goBeside) }
+}
+
+/**
+ * Whether the page keeps clear of the panel beside it: once the panel opens, or closes, and only
+ * after [resize] has readied the page for being laid out again at its new width, as a reflowed
+ * book's is, which takes the reader back to their place as it is.
+ */
+@Composable
+internal fun rememberPanelRoom(open: Boolean, resize: () -> Unit): Boolean {
+    var room by remember { mutableStateOf(open) }
+    val resizing by rememberUpdatedState(resize)
+    LaunchedEffect(open) {
+        if (open != room) {
+            resizing()
+            room = open
+        }
+    }
+    return room
 }
 
 /**
