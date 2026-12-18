@@ -50,6 +50,36 @@ class ContentsTest {
     }
 
     @Test
+    fun `a sentence read aloud, which doesn't say its page, is on the page that far through`() {
+        val resources = readingOrder.map { it.url() }
+        fun at(href: String, progression: Double?, position: Int? = null, through: Double? = null) =
+            Locator(
+                href = url(href),
+                mediaType = MediaType.XHTML,
+                locations =
+                    Locator.Locations(
+                        progression = progression,
+                        position = position,
+                        totalProgression = through,
+                    ),
+            )
+
+        val sentence = at("ch1.xhtml#s12", progression = 0.5)
+        assertEquals(3, pages.pageOf(sentence, resources))
+        assertEquals(3, pages.paged(sentence, resources).locations.position)
+        assertEquals("ch1.xhtml#s12", pages.paged(sentence, resources).href.toString())
+        // The page a place says, and the last screen, are as the reader shows them.
+        assertEquals(6, pages.pageOf(at("ch2.xhtml", 0.5, position = 6), resources))
+        assertEquals(8, pages.pageOf(at("ch2.xhtml", 0.5, position = 6, through = 1.0), resources))
+        // A fixed-layout page is a resource of one page.
+        assertEquals(1, pages.pageOf(at("cover.xhtml", 0.7), resources))
+        // Nor in the book, nor anywhere in a resource, no page can be told.
+        assertNull(pages.pageOf(at("notes.xhtml", 0.5), resources))
+        assertNull(pages.pageOf(at("ch1.xhtml", null), resources))
+        assertNull(pages.paged(at("ch1.xhtml", null), resources).locations.position)
+    }
+
+    @Test
     fun `a place in a resource is as far through the book as it is through the resource's pages`() {
         // Halfway through the first chapter's 3 pages is 1.5 pages after the cover's 1: 2.5 of 8.
         assertEquals(2.5 / 8, pages.progressionOf(1, 0.5), 0.0)

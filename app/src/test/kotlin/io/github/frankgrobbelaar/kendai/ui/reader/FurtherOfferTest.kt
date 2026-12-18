@@ -30,9 +30,18 @@ class FurtherOfferTest {
     /** Where the tablet left the book: on [page], kept [at] then. */
     private fun tablet(page: Int, at: Long) = Elsewhere("$page", at, tablet, alike = false)
 
-    /** Places, here pages, are their numbers. */
-    private fun TestScope.watch(here: PlaceEntity?) {
-        offer.watch(backgroundScope, here, elsewhere, { it.toIntOrNull() }, { it })
+    /** Places, here pages, are their numbers; 0 is a place whose page can't be told. */
+    private fun TestScope.watch(
+        here: PlaceEntity?,
+        offer: FurtherOffer<Int> = this@FurtherOfferTest.offer,
+    ) {
+        offer.watch(
+            backgroundScope,
+            here,
+            elsewhere,
+            { it.toIntOrNull() },
+            { it.takeIf { page -> page > 0 } },
+        )
         runCurrent()
     }
 
@@ -73,12 +82,36 @@ class FurtherOfferTest {
             // A book with no place here opens at the newest of the others' already.
             var offeredNone: Further<Int>? = null
             val none = FurtherOffer<Int> { offeredNone = it }
-            none.watch(backgroundScope, null, elsewhere, { it.toIntOrNull() }, { it })
+            watch(null, none)
             none.movedTo(214)
             elsewhere.value = tablet(250, at = 3_000L)
             runCurrent()
 
             assertNull(offeredNone)
+        }
+
+    @Test
+    fun `a place whose page can't be told isn't offered, nor any if this device's can't be`() =
+        runTest {
+            watch(here(180, at = 1_000L))
+            offer.movedTo(180)
+            elsewhere.value = tablet(0, at = 2_000L)
+            runCurrent()
+
+            assertNull(offered)
+
+            elsewhere.value = tablet(214, at = 3_000L)
+            runCurrent()
+
+            assertEquals(214, offered?.there)
+
+            var offeredUntold: Further<Int>? = null
+            val untold = FurtherOffer<Int> { offeredUntold = it }
+            watch(here(0, at = 1_000L), untold)
+            untold.movedTo(1)
+            runCurrent()
+
+            assertNull(offeredUntold)
         }
 
     @Test

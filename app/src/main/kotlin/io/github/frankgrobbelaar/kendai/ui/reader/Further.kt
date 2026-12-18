@@ -55,14 +55,14 @@ class FurtherOffer<T : Any>(private val onOffer: (Further<T>?) -> Unit) {
     /**
      * Watches, in [scope], for a place [elsewhere] newer than [here], this device's as the book
      * opened, and further on: [placeOf] reads a place, as JSON, as the reader goes to it, and
-     * [pageOf] says what page, or line, that is.
+     * [pageOf] says what page, or line, that is, if that can be told; nothing's offered if not.
      */
     fun watch(
         scope: CoroutineScope,
         here: PlaceEntity?,
         elsewhere: Flow<Elsewhere?>,
         placeOf: (String) -> T?,
-        pageOf: (T) -> Int,
+        pageOf: (T) -> Int?,
     ) {
         if (here == null) return
         val herePage = placeOf(here.locator)?.let(pageOf) ?: return
@@ -72,11 +72,11 @@ class FurtherOffer<T : Any>(private val onOffer: (Further<T>?) -> Unit) {
                     other
                         ?.takeIf { it.savedAt > here.savedAt }
                         ?.let { newer ->
-                            placeOf(newer.locator)?.let { to ->
-                                Further(newer.device, newer.alike, pageOf(to), herePage, to)
-                            }
+                            val to = placeOf(newer.locator)
+                            val there = to?.let(pageOf)
+                            if (to == null || there == null || there <= herePage) null
+                            else Further(newer.device, newer.alike, there, herePage, to)
                         }
-                        ?.takeIf { it.there > herePage }
                 if (openedOn != null && !done) onOffer(further)
             }
         }

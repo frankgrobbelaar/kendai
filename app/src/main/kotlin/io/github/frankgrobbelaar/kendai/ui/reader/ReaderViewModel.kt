@@ -275,6 +275,9 @@ class ReaderViewModel(
     private val savePageLayout =
         LatestSave<PageLayout>(appScope) { places.setPageLayout(book.fingerprint, it) }
     private var pages: Pages? = null
+
+    /** The book's resources, in reading order, once it's open. */
+    private var resources = emptyList<Url>()
     private val latest = MutableStateFlow<Locator?>(null)
 
     /** Whether the reader has said where the book is yet: the first place says if it's the end. */
@@ -350,7 +353,7 @@ class ReaderViewModel(
                 .collect { sentence ->
                     // The voice reading on moves the reader on.
                     standIn = null
-                    latest.value = sentence
+                    latest.value = pages?.paged(sentence, resources) ?: sentence
                 }
         }
     }
@@ -387,6 +390,7 @@ class ReaderViewModel(
                 else -> return fail(OpenFailure.NotYet)
             } ?: return fail(OpenFailure.Damaged)
         pages = bookPages
+        this.resources = resources
         // No page is shown until nothing on it can reach the internet.
         webViews.ready()
         mutableState.value =
@@ -407,7 +411,7 @@ class ReaderViewModel(
             here,
             elsewhere(book.fingerprint),
             placeOf = { locatorOf(it)?.let { locator -> bookPages.placeOf(locator, resources) } },
-            pageOf = bookPages::pageOf,
+            pageOf = { bookPages.pageOf(it, resources) },
         )
         if (start != null) viewModelScope.launch { failOnceUnreadable(start) }
         // The wait is kept here, where turning the phone doesn't start it again.
@@ -596,7 +600,7 @@ class ReaderViewModel(
         located = true
         if (opening) openedAt = location
         keep(location)
-        val page = bookPages.pageOf(location)
+        val page = bookPages.pageOf(location, resources) ?: 1
         furtherOffer.movedTo(page)
         reading { reading ->
             reading.copy(
@@ -883,11 +887,6 @@ class ReaderViewModel(
         }
     }
 }
-
-/** The page [location] is on: the last screen is read to the end, so it's the book's last page. */
-private fun Pages.pageOf(location: Locator): Int =
-    if ((location.locations.totalProgression ?: 0.0) >= 1.0) total
-    else location.locations.position ?: 1
 
 /** Which of the book's resources, in reading order, [locator] is in; the first if none. */
 private fun Publication.resourceOf(locator: Locator): Int =

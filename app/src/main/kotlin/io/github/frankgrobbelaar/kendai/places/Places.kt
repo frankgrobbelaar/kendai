@@ -173,10 +173,10 @@ abstract class PlacesDao : StampsDao() {
  * Whether this place is on the same page of its book as [other], as the readers count pages: the
  * same of Readium's pages in an EPUB, the same page of a PDF or comic, or the same line at the top
  * of a guide; and both at the end of the book or neither, as a reflowed book's last screen can
- * start on the page before it. Places that don't say their page, as the sentences read aloud don't,
- * are on the same page only when they're at the same place. A page and a place that doesn't say its
- * page, pages of two kinds, as a PDF's place is in the EPUB it became, or a place that can't be
- * read, can't be told apart: null.
+ * start on the page before it. Places that don't say their page, as an EPUB's sentences read aloud
+ * once didn't, are on the same page only when they're at the same place. A page and a place that
+ * doesn't say its page, pages of two kinds, as a PDF's place is in the EPUB it became, or a place
+ * that can't be read, can't be told apart: null.
  */
 internal fun PlaceEntity.samePageAs(other: PlaceEntity): Boolean? {
     val here = locatorOf(locator) ?: return null

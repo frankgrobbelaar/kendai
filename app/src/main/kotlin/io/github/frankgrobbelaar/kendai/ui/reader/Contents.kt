@@ -89,6 +89,31 @@ class Pages(private val positions: List<List<Locator>>) {
         if (all.isEmpty()) null else all[pageAt(progression, all.size) - 1]
 
     /**
+     * The page [place] is on in this book, whose resources are [resources]: the last if it's read
+     * to the end, as the last screen is; else the page it says, or, if it doesn't, as a sentence
+     * read aloud doesn't, the page that far through its resource. Null if that can't be told.
+     */
+    fun pageOf(place: Locator, resources: List<Url>): Int? {
+        val locations = place.locations
+        if ((locations.totalProgression ?: 0.0) >= 1.0) return total
+        locations.position?.let {
+            return it
+        }
+        val resource = resources.indexOf(place.href.removeFragment())
+        val progression = locations.progression
+        return if (resource < 0 || progression == null) null else pageIn(resource, progression)
+    }
+
+    /**
+     * [place], saying the page it's on ([pageOf]) if it doesn't, as a sentence read aloud doesn't.
+     */
+    fun paged(place: Locator, resources: List<Url>): Locator {
+        if (place.locations.position != null) return place
+        val page = pageOf(place, resources) ?: return place
+        return place.copy(locations = place.locations.copy(position = page))
+    }
+
+    /**
      * Where [saved] is in this book, whose resources are [resources]: there, if it's in one of
      * them, or as far through this book if it was kept in another, as a book converted from a PDF
      * is given the PDF's place.
