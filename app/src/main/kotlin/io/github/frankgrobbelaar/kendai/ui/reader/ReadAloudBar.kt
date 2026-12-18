@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -60,7 +61,7 @@ import java.text.NumberFormat
  * sleep timer and the speed, the previous sentence, play or pause and the next, and the voice,
  * which opens the others to choose from. [onHeight] hears how tall it is with the system bars away,
  * as they are while it shows, so the page can make room for it at once rather than in steps as they
- * go.
+ * go; or with those Android [kept] on the screen under it, as in a split screen.
  */
 @Composable
 internal fun ReadAloudBar(
@@ -69,13 +70,15 @@ internal fun ReadAloudBar(
     onVoices: () -> Unit,
     onHeight: (Dp) -> Unit,
     modifier: Modifier = Modifier,
+    kept: WindowInsets = NO_BARS,
 ) {
     val colors = MaterialTheme.colorScheme
     val rule = colors.outlineVariant
     val width = Washi.ruleWidth
     val density = LocalDensity.current
-    // All the bar keeps clear at its foot once the system bars are away: a cut-out there, if any.
-    val cutout = WindowInsets.displayCutout.getBottom(density)
+    // All the bar keeps clear at its foot once the system bars are away: a cut-out there, if any,
+    // or the bars Android keeps.
+    val cutout = WindowInsets.displayCutout.union(kept).getBottom(density)
     Column(
         modifier =
             modifier

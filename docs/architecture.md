@@ -1364,7 +1364,11 @@ A job's notification opens the Jobs place, through an activity alias that isn't 
 (`ShowJob`), so no other app can ask for it; a converted job's opens its save sheet.
 
 A book opens on top of the library's history and has the whole screen: Android's bars hide with
-the reader's own and come back with them, and as the book is left. While it fades out, the page is
+the reader's own and come back with them, and as the book is left. They come and go over the page,
+which keeps no room for them, so it isn't laid out again as they do. In a split screen or a window
+of its own, Android keeps its bars on the screen whatever kendai asks (`isInMultiWindowMode`), so
+there the page, its footer, the read-aloud bar and the way back keep clear of them (`keptBars`):
+the read-aloud bar's room counts the navigation bar under it. While it fades out, the page is
 resized under it, so the reader stops reporting where it is then; the place it saves is the last
 one the reader chose. A new font, size, spacing, margins or layout lays the page out again, and
 Readium doesn't keep the place when it does. So the reader takes the page back to where the reader

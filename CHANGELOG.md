@@ -11,6 +11,8 @@ Tablets.
   long column.
 - On a tablet or an e-ink reader, kendai says "this tablet" or "this e-reader" where it said "this
   phone", as in "No app on this tablet opens CBZ files."
+- In split screen, where Android keeps its bars on the screen, a book's, a PDF's or a comic's page
+  no longer runs under the navigation bar, and the read-aloud bar no longer covers its last lines.
 
 ## 0.31.1 - 2026-12-18
 

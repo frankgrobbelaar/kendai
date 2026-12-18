@@ -276,9 +276,10 @@ Sync comes in slices, each released on its own:
 Tablets and e-ink come in slices, each released on its own:
 
 1. **Tablets.** Built, for the next release: Home's pinned groups beside Recently added, as on the
-   Tablet library board, in a window 600 dp wide or more; and "this tablet" or "this e-reader"
-   where kendai said "this phone", by the kind of device Sync names. See
-   [architecture.md](architecture.md#tablets-and-e-ink).
+   Tablet library board, in a window 600 dp wide or more; "this tablet" or "this e-reader" where
+   kendai said "this phone", by the kind of device Sync names; and in a split screen, where Android
+   keeps its bars, books, PDFs and comics kept clear of them, the read-aloud bar's room counting
+   the navigation bar under it. See [architecture.md](architecture.md#tablets-and-e-ink).
 2. **E-ink**, as on the E-ink library and reader boards, with E-ink, the rest of the way, under Left
    for later.
 
@@ -767,8 +768,6 @@ Tablets and e-ink come in slices, each released on its own:
   treats scrolling as up and down. Readium scrolls such a book sideways; following its axis rather
   than whether it scrolls would mend both. Polish, with a vertical Japanese book and a voice for it
   to try.
-- **Split screen:** where Android keeps its bars on the screen, the page runs under the navigation
-  bar, and the read-aloud bar covers the page's last lines. Iteration 13.
 - **The read-aloud bar in landscape** takes almost half a phone's screen, a PDF's as a book's, as
   they share it. Iteration 13.
 - **A book read aloud, after a jump while paused,** keeps marking the sentence it was on until it

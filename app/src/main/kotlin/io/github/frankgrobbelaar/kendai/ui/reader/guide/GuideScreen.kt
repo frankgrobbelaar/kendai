@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -485,6 +486,8 @@ private fun GuideText(
                 },
             eink = state.eink,
             foot = 4.dp + bottom,
+            // The guide keeps Android's bars on the screen.
+            kept = WindowInsets.systemBars,
             onBack = onBackTo,
             onStartAgain = {},
         )

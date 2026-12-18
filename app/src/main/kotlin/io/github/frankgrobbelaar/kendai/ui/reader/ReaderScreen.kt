@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -678,6 +680,7 @@ private fun BoxScope.Page(
     var room by remember { mutableStateOf(0.dp) }
     var picture by remember { mutableStateOf<PagePicture?>(null) }
     val screen = LocalView.current
+    val kept = keptBars()
     val highlighter = rememberHighlighter(rendition.controller, taps, links)
     LaunchedEffect(keeper, wanted, state.scrolling) {
         if (wanted == room) return@LaunchedEffect
@@ -702,7 +705,7 @@ private fun BoxScope.Page(
             Modifier.padding(bottom = room)
                 .onTouchDown(keeper) { keeper?.letGo() }
                 .then(highlighter.taps.placing),
-        windowInsets = pageInsets(readingAloud = room > 0.dp, scrolling = state.scrolling),
+        windowInsets = pageInsets(readingAloud = room > 0.dp, scrolling = state.scrolling, kept),
         inputListener = highlighter.taps,
         hyperlinkListener = highlighter.taps,
         decorationListener = highlighter.taps,
@@ -721,7 +724,8 @@ private fun BoxScope.Page(
     BackTo(
         offer = backOfferOf(state.jumps.latest?.fromPage, state.startAgain).takeIf { footShown },
         eink = state.eink,
-        foot = footRoom(readAloud = room, scrolling = state.scrolling),
+        foot = footRoom(readAloud = room, scrolling = state.scrolling, kept),
+        kept = kept,
         onBack = onBackTo,
         onStartAgain = onStartAgain,
     )
@@ -732,24 +736,28 @@ private fun BoxScope.Page(
 
 /**
  * How much of the screen's foot is taken: the read-aloud bar's [readAloud] room while the book is
- * read aloud, or the footer's while pages turn; scrolling text runs under the footer.
+ * read aloud, or the footer's while pages turn; scrolling text runs under the footer. The bars
+ * Android [kept] under them, if any, are the rest.
  */
-private fun footRoom(readAloud: Dp, scrolling: Boolean): Dp =
+@Composable
+private fun footRoom(readAloud: Dp, scrolling: Boolean, kept: WindowInsets): Dp =
     when {
         readAloud > 0.dp -> readAloud
-        scrolling -> 0.dp
-        else -> FOOTER_ROOM
+        scrolling -> kept.asPaddingValues().calculateBottomPadding()
+        else -> footerRoom(kept)
     }
 
 /**
  * The way back the [offer] gives, if any: to page N, where the latest jump started, or to the start
- * of a book that opened at its end; floating over the page above what's at its [foot].
+ * of a book that opened at its end; floating over the page above what's at its [foot], clear of the
+ * bars Android [kept] beside it.
  */
 @Composable
 internal fun BoxScope.BackTo(
     offer: BackOffer?,
     eink: Boolean,
     foot: Dp,
+    kept: WindowInsets,
     onBack: () -> Unit,
     onStartAgain: () -> Unit,
 ) {
@@ -760,7 +768,9 @@ internal fun BoxScope.BackTo(
         onStartAgain = onStartAgain,
         modifier =
             Modifier.align(Alignment.BottomStart)
-                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .windowInsetsPadding(
+                    WindowInsets.displayCutout.union(kept).only(WindowInsetsSides.Horizontal)
+                )
                 .padding(start = 16.dp, bottom = foot + 12.dp),
     )
 }
@@ -777,14 +787,28 @@ private fun BoxScope.PageAsItWas(picture: PagePicture) {
 }
 
 /**
- * The room the page keeps clear for what's on it: the footer under pages. Scrolling runs under the
- * rail; and while the book is read aloud, the page is above the read-aloud bar, rather than kept
- * clear of it, as Readium keeps as much room at the top of a page as at its foot.
+ * The room the page keeps clear for what's on it: the footer under pages, and the bars Android
+ * [kept] around it. Scrolling runs under the rail; and while the book is read aloud, the page is
+ * above the read-aloud bar, rather than kept clear of it, as Readium keeps as much room at the top
+ * of a page as at its foot.
  */
 @Composable
-private fun pageInsets(readingAloud: Boolean, scrolling: Boolean): WindowInsets =
-    if (readingAloud || scrolling) WindowInsets.displayCutout
-    else WindowInsets.displayCutout.union(WindowInsets(bottom = FOOTER_ROOM))
+private fun pageInsets(
+    readingAloud: Boolean,
+    scrolling: Boolean,
+    kept: WindowInsets,
+): WindowInsets {
+    val around =
+        WindowInsets.displayCutout.union(
+            kept.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        )
+    val under = kept.only(WindowInsetsSides.Bottom)
+    return when {
+        readingAloud -> around
+        scrolling -> around.union(under)
+        else -> around.union(WindowInsets(bottom = FOOTER_ROOM).add(under))
+    }
+}
 
 /** Brings the bars or puts them away, for a tap on the page that isn't a page turn or a link. */
 internal class BarsToggle(private val toggle: () -> Unit) : InputListener {
@@ -794,7 +818,7 @@ internal class BarsToggle(private val toggle: () -> Unit) : InputListener {
 /**
  * What's at the foot of the page while the bars are away: the read-aloud bar while the book is read
  * aloud, saying the room it takes, otherwise the rail beside scrolling text or the footer under
- * pages.
+ * pages; over the bars Android keeps, if any.
  */
 @Composable
 internal fun BoxScope.PageFoot(
@@ -804,6 +828,7 @@ internal fun BoxScope.PageFoot(
     onVoices: () -> Unit,
     onReadAloudRoom: (Dp) -> Unit,
 ) {
+    val kept = keptBars()
     when {
         speech != null ->
             ReadAloudBar(
@@ -812,6 +837,7 @@ internal fun BoxScope.PageFoot(
                 onVoices = onVoices,
                 onHeight = onReadAloudRoom,
                 modifier = Modifier.align(Alignment.BottomCenter),
+                kept = kept,
             )
         state.scrolling ->
             ScrollRail(state.whereabouts.progression, Modifier.align(Alignment.CenterEnd))
@@ -820,7 +846,9 @@ internal fun BoxScope.PageFoot(
                 page = state.whereabouts.page,
                 pages = state.whereabouts.pages,
                 percent = state.whereabouts.percent,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier =
+                    Modifier.align(Alignment.BottomCenter)
+                        .windowInsetsPadding(kept.only(WindowInsetsSides.Bottom)),
             )
     }
 }

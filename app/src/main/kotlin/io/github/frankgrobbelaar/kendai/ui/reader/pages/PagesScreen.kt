@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -71,7 +72,6 @@ import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkButton
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarksList
 import io.github.frankgrobbelaar.kendai.ui.reader.ContentsSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.ExportHighlights
-import io.github.frankgrobbelaar.kendai.ui.reader.FOOTER_ROOM
 import io.github.frankgrobbelaar.kendai.ui.reader.Failed
 import io.github.frankgrobbelaar.kendai.ui.reader.Footer
 import io.github.frankgrobbelaar.kendai.ui.reader.FurtherDialog
@@ -97,7 +97,9 @@ import io.github.frankgrobbelaar.kendai.ui.reader.backOfferOf
 import io.github.frankgrobbelaar.kendai.ui.reader.desk
 import io.github.frankgrobbelaar.kendai.ui.reader.directionAndPages
 import io.github.frankgrobbelaar.kendai.ui.reader.isDark
+import io.github.frankgrobbelaar.kendai.ui.reader.keptBars
 import io.github.frankgrobbelaar.kendai.ui.reader.pageAt
+import io.github.frankgrobbelaar.kendai.ui.reader.pagesFootRoom
 import io.github.frankgrobbelaar.kendai.ui.reader.readerColors
 import io.github.frankgrobbelaar.kendai.ui.reader.rememberFindsScroll
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiDark
@@ -227,8 +229,7 @@ private fun Reading(
     var sheet by rememberSaveable { mutableStateOf(PagesSheet.None) }
     val mover = rememberPageMover(state)
     var barHeight by remember { mutableStateOf(0.dp) }
-    // The footer's room stays until the read-aloud bar has said its own, so the pages move once.
-    val foot = if (state.readAloud is ReadAloudUi.On) maxOf(barHeight, FOOTER_ROOM) else FOOTER_ROOM
+    val foot = pagesFootRoom(readAloud = state.readAloud is ReadAloudUi.On, barHeight, keptBars())
     PagesEffects(state, mover, barsShown, leaving, searching = sheet == PagesSheet.Search)
     val jumps = rememberPageJumps(mover, actions, canGoBack = state.jumps.latest != null)
     val found = rememberFoundOnPage(mover, state.texts, jumps)
@@ -354,7 +355,7 @@ private fun PagesEffects(
  * What's at the foot of the pages, in the [foot] of room they keep there: while the bars are away,
  * the footer, or while the PDF is read aloud, the read-aloud bar, saying the room it takes with
  * [onReadAloudRoom]; and floating over the pages, the way back after a jump, or to the start of a
- * book that opened at its end.
+ * book that opened at its end. All of them keep clear of the bars Android keeps, if any.
  */
 @Composable
 private fun BoxScope.PagesFoot(
@@ -367,6 +368,7 @@ private fun BoxScope.PagesFoot(
     onReadAloudRoom: (Dp) -> Unit,
 ) {
     val speech = (state.readAloud as? ReadAloudUi.On)?.speech
+    val kept = keptBars()
     when {
         barsShown -> Unit
         speech != null ->
@@ -376,19 +378,23 @@ private fun BoxScope.PagesFoot(
                 onVoices = onVoices,
                 onHeight = onReadAloudRoom,
                 modifier = Modifier.align(Alignment.BottomCenter),
+                kept = kept,
             )
         else ->
             Footer(
                 page = state.page + 1,
                 pages = state.pages,
                 percent = state.percent,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier =
+                    Modifier.align(Alignment.BottomCenter)
+                        .windowInsetsPadding(kept.only(WindowInsetsSides.Bottom)),
             )
     }
     BackTo(
         offer = backOfferOf(state.jumps.latest?.fromPage, state.startAgain).takeIf { !barsShown },
         eink = state.eink,
         foot = foot,
+        kept = kept,
         onBack = jumps::back,
         onStartAgain = { jumps.jumpTo(0) },
     )
@@ -592,9 +598,12 @@ private fun Pages(
             onLink = onLink,
             onHighlight = onHighlight,
         )
-    Box(
-        modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-    ) {
+    // Clear of the camera at the side, as of the bars Android keeps.
+    val around =
+        WindowInsets.displayCutout
+            .only(WindowInsetsSides.Horizontal)
+            .union(keptBars().only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+    Box(modifier.windowInsetsPadding(around)) {
         // The pages lie left to right whatever language the phone is in; a book read right to
         // left lays them out the other way itself.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

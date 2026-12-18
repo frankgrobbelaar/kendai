@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -333,8 +334,8 @@ private fun BoxScope.FixedPage(
     var barHeight by remember { mutableStateOf(0.dp) }
     val controller = rendition.state.controller
     val highlighter = rememberHighlighter(controller, taps, jumps.links)
-    // The footer's room stays until the read-aloud bar has said its own, so the pages move once.
-    val foot = if (speech != null) maxOf(barHeight, FOOTER_ROOM) else FOOTER_ROOM
+    val kept = keptBars()
+    val foot = pagesFootRoom(readAloud = speech != null, barHeight, kept)
     // Laid out again, Readium leaves the pages it has shown where they were, so after one page or
     // two side by side, or a new direction, those pages would show at the places of others: the
     // pages are shown afresh as Readium lays them out. Until it has the book on the page, it lays
@@ -347,11 +348,13 @@ private fun BoxScope.FixedPage(
         FixedWebRendition(
             state = rendition.state,
             // Readium centres the pages in all the room it has, whatever it's asked to keep clear,
-            // so the room kept for the camera at the side, as for a comic, and for the foot is
-            // left out of it.
+            // so the room kept for the camera at the side, as for a comic, for the bars Android
+            // keeps and for the foot is left out of it.
             modifier =
                 Modifier.windowInsetsPadding(
-                        WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                        WindowInsets.displayCutout
+                            .only(WindowInsetsSides.Horizontal)
+                            .union(kept.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     )
                     .padding(bottom = foot)
                     .then(highlighter.taps.placing),
@@ -376,6 +379,7 @@ private fun BoxScope.FixedPage(
         offer = backOfferOf(state.jumps.latest?.fromPage, state.startAgain).takeIf { footShown },
         eink = state.eink,
         foot = foot,
+        kept = kept,
         onBack = jumps::back,
         onStartAgain = jumps::startAgain,
     )
