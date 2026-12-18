@@ -293,10 +293,10 @@ class GuideViewModel(
     private val latest = MutableStateFlow<Moved?>(null)
 
     /**
-     * Whether the next place kept is the first since the book opened, which only says where it
-     * opened, as it's laid out now, so it never counts as reading on.
+     * Where the guide opened, as the screen first said, laid out as it is now: it only says where
+     * it opened, so it never counts as reading on.
      */
-    @Volatile private var firstPlace = true
+    @Volatile private var openedAt: Moved? = null
 
     /** The guide as read-aloud reads it, once it's open. */
     private var spoken: SpokenGuide? = null
@@ -507,7 +507,9 @@ class GuideViewModel(
     /** Where the reader is now: [place] to keep, and the lines [shown] on the screen. */
     fun onMove(place: GuidePlace, shown: IntRange) {
         if (opened == null) return
-        latest.value = Moved(place, shown.last)
+        val moved = Moved(place, shown.last)
+        if (openedAt == null) openedAt = moved
+        latest.value = moved
         furtherOffer.movedTo(shown.first + 1)
         // Only the lines: the place changes with every frame of a scroll, and the screen has it.
         reading {
@@ -742,9 +744,8 @@ class GuideViewModel(
         places.keep(
             book.fingerprint,
             moved.place.toLocator(total, through = readOf(moved.place.line..moved.last, total)),
-            opening = firstPlace,
+            opening = moved === openedAt,
         )
-        firstPlace = false
     }
 
     private inline fun reading(transform: (GuideUiState.Reading) -> GuideUiState.Reading) {

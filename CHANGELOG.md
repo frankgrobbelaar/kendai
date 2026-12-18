@@ -16,7 +16,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   where you got to.
 - Opening a book you got further in on another device offers to go there: "Your tablet got
   further. On the Galaxy Tab you're on page 214. Here you're on page 180." Go to page 214 jumps
-  there, and Back returns; Stay here, or reading on, keeps your place on this device.
+  there, and Back returns; Stay here, or reading on, keeps your place on this device. Opened again,
+  it offers again, until you read on here: opening or closing a book alone never moves its place.
 
 ## 0.30.1 - 2026-12-18
 

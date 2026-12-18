@@ -91,18 +91,23 @@ abstract class PlacesDao : StampsDao() {
     abstract suspend fun placeAnywhere(fingerprint: String): PlaceEntity?
 
     /**
-     * Keeps [place] as where its reader left the book, after the place it replaces, after the
-     * newest place another device left it at, and after the book's reading data was cleared
-     * ([stampAfter]). A device with no place of its own opens the book at the latest of the others'
-     * ([PLACES]), so this one, read on from theirs, has to come after them whatever the clocks say.
-     * On another page than the place kept before it, the reader has moved on, so a status marked by
-     * hand gives way to reading's. The place a reader keeps first after the book opens ([opening])
-     * never counts, as the book, laid out anew, can open on another page than it was left on; nor
-     * does the first place a book ever has.
+     * Keeps [place] as where its reader left the book, if they've read on: true if it did. A place
+     * on the page this device left the book on, or where the book is laid out as it opens
+     * ([opening]), which can be a page either side of it, isn't reading on, so this device's place
+     * stays as it was, and when: the newest place, which another device offers to go to, is only
+     * ever where a book was read last. The first place a book has here is kept, opening or not.
+     *
+     * A place kept comes after the place it replaces, after the newest place another device left
+     * the book at, and after the book's reading data was cleared ([stampAfter]). A device with no
+     * place of its own opens the book at the latest of the others' ([PLACES]), so this one, read on
+     * from theirs, has to come after them whatever the clocks say. On another page than the place
+     * kept before it, the reader has moved on, so a status marked by hand gives way to reading's.
      */
     @Transaction
-    open suspend fun keep(place: PlaceEntity, opening: Boolean = false) {
+    open suspend fun keep(place: PlaceEntity, opening: Boolean = false): Boolean {
         val before = place(place.fingerprint)
+        val samePage = before?.let(place::samePageAs)
+        if (before != null && (opening || samePage == true)) return false
         val savedAt =
             stampAfter(
                 place.savedAt,
@@ -111,8 +116,8 @@ abstract class PlacesDao : StampsDao() {
                 clearedAt(place.fingerprint),
             )
         upsert(place.copy(savedAt = savedAt))
-        if (!opening && before != null && place.isOnAnotherPageThan(before)) {
-            val marked = markedAt(place.fingerprint) ?: return
+        if (samePage == false) {
+            val marked = markedAt(place.fingerprint) ?: return true
             unmark(place.fingerprint)
             // Remembered as it goes, so sync takes the mark away on the other devices too.
             putRemoval(
@@ -124,6 +129,7 @@ abstract class PlacesDao : StampsDao() {
                 )
             )
         }
+        return true
     }
 
     /**
@@ -164,23 +170,34 @@ abstract class PlacesDao : StampsDao() {
 }
 
 /**
- * Whether this place is on another page of its book than [other]: another of Readium's pages in a
- * reflowed book, another page of a PDF, comic or fixed-layout book, or another line at the top of a
- * guide. Places that don't say their page, as the sentences read aloud don't, are on another page
- * when they're anywhere else. A page and a sentence, or pages of two kinds, as a PDF's place is in
- * the EPUB it became, can't be told apart, so they never are.
+ * Whether this place is on the same page of its book as [other], as the readers count pages: the
+ * same of Readium's pages in an EPUB, the same page of a PDF or comic, or the same line at the top
+ * of a guide; and both at the end of the book or neither, as a reflowed book's last screen can
+ * start on the page before it. Places that don't say their page, as the sentences read aloud don't,
+ * are on the same page only when they're at the same place. A page and a place that doesn't say its
+ * page, pages of two kinds, as a PDF's place is in the EPUB it became, or a place that can't be
+ * read, can't be told apart: null.
  */
-internal fun PlaceEntity.isOnAnotherPageThan(other: PlaceEntity): Boolean {
-    val here = locatorOf(locator)
-    val there = locatorOf(other.locator)
-    val page = here?.locations?.position
-    val before = there?.locations?.position
+internal fun PlaceEntity.samePageAs(other: PlaceEntity): Boolean? {
+    val here = locatorOf(locator) ?: return null
+    val there = locatorOf(other.locator) ?: return null
+    val page = here.locations.position
+    val before = there.locations.position
     return when {
-        page != null && before != null -> here.mediaType == there.mediaType && page != before
-        page == null && before == null -> progression != other.progression
-        else -> false
+        page != null && before != null ->
+            if (here.mediaType != there.mediaType) null
+            else page == before && (progression >= 1.0) == (other.progression >= 1.0)
+        page == null && before == null ->
+            here.href == there.href &&
+                here.locations.progression == there.locations.progression &&
+                progression == other.progression
+        else -> null
     }
 }
+
+/** Whether this place is on another page of its book than [other], as far as can be told. */
+internal fun PlaceEntity.isOnAnotherPageThan(other: PlaceEntity): Boolean =
+    samePageAs(other) == false
 
 /**
  * Where each book was left, by its fingerprint, so it opens there again wherever its file is; and
@@ -197,7 +214,9 @@ class Places(
             onBufferOverflow = BufferOverflow.DROP_OLDEST,
         )
 
-    /** Each time a reader keeps a place, from now on, as sync sends it soon after. */
+    /**
+     * Each time a reader keeps a place, having read on, from now on, as sync sends it soon after.
+     */
     val kept: Flow<Unit> = keeping.asSharedFlow()
 
     /**
@@ -214,22 +233,24 @@ class Places(
     suspend fun here(fingerprint: String): PlaceEntity? = withContext(io) { dao.place(fingerprint) }
 
     /**
-     * Keeps [locator] as where the book was left; [opening] for the first place its reader keeps
-     * after the book opens, which only says where it opened ([PlacesDao.keep]).
+     * Keeps [locator] as where the book was left, if the reader has read on ([PlacesDao.keep]);
+     * [opening] for where the book is laid out as it opens, or again as the phone turns, which only
+     * says where it is.
      */
     suspend fun keep(fingerprint: String, locator: Locator, opening: Boolean = false) {
-        withContext(io) {
-            dao.keep(
-                PlaceEntity(
-                    fingerprint = fingerprint,
-                    locator = locator.toJSON().toString(),
-                    progression = locator.locations.totalProgression ?: 0.0,
-                    savedAt = clock(),
-                ),
-                opening,
-            )
-        }
-        keeping.tryEmit(Unit)
+        val kept =
+            withContext(io) {
+                dao.keep(
+                    PlaceEntity(
+                        fingerprint = fingerprint,
+                        locator = locator.toJSON().toString(),
+                        progression = locator.locations.totalProgression ?: 0.0,
+                        savedAt = clock(),
+                    ),
+                    opening,
+                )
+            }
+        if (kept) keeping.tryEmit(Unit)
     }
 
     /** Whether the book scrolls, if that's been chosen for it. */

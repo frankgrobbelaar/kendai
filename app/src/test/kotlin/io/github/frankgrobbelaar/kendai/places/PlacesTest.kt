@@ -24,6 +24,7 @@ import org.robolectric.RuntimeEnvironment
 class PlacesTest {
     private lateinit var database: LibraryDatabase
     private lateinit var places: Places
+    private var now = 1_000L
 
     @Before
     fun openDatabase() {
@@ -34,7 +35,7 @@ class PlacesTest {
                 )
                 .allowMainThreadQueries()
                 .build()
-        places = Places(database.places(), clock = { 1_000L })
+        places = Places(database.places(), clock = { now })
     }
 
     @After
@@ -71,6 +72,56 @@ class PlacesTest {
         assertEquals(1, said)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a place on the page this device left the book on isn't kept again, nor said`() = runTest {
+        var said = 0
+        backgroundScope.launch { places.kept.collect { said++ } }
+        places.keep("fingerprint", chapter41)
+        runCurrent()
+
+        now = 2_000L
+        // Laid out again, the page starts a little earlier in its chapter.
+        val laidOut = chapter41.copy(locations = chapter41.locations.copy(progression = 0.39))
+        places.keep("fingerprint", laidOut)
+        runCurrent()
+
+        assertEquals(1, said)
+        assertEquals(1_000L, places.here("fingerprint")?.savedAt)
+        assertEquals(chapter41, places.of("fingerprint"))
+
+        val next = chapter41.copy(locations = chapter41.locations.copy(position = 215))
+        places.keep("fingerprint", next)
+        runCurrent()
+
+        assertEquals(2, said)
+        assertEquals(2_000L, places.here("fingerprint")?.savedAt)
+        assertEquals(next, places.of("fingerprint"))
+    }
+
+    @Test
+    fun `where a book is laid out as it opens isn't kept, unless it's the book's first place here`() =
+        runTest {
+            val dao = database.places()
+            fun place(position: Int, at: Long) =
+                PlaceEntity(
+                    "fingerprint",
+                    chapter41
+                        .copy(locations = chapter41.locations.copy(position = position))
+                        .toJSON()
+                        .toString(),
+                    0.35,
+                    at,
+                )
+
+            assertTrue(dao.keep(place(214, at = 1_000L), opening = true))
+            assertFalse(dao.keep(place(213, at = 2_000L), opening = true))
+            assertEquals(place(214, at = 1_000L), dao.place("fingerprint"))
+
+            assertTrue(dao.keep(place(213, at = 3_000L)))
+            assertEquals(3_000L, dao.place("fingerprint")?.savedAt)
+        }
+
     @Test
     fun `a book never opened has no place`() = runTest {
         assertNull(places.of("never-opened"))
@@ -102,11 +153,14 @@ class PlacesTest {
         assertTrue(place(at(215, 0.35), 0.35).isOnAnotherPageThan(place(at(214, 0.35), 0.35)))
         assertFalse(place(sentence(0.5), 0.5).isOnAnotherPageThan(place(sentence(0.5), 0.5)))
         assertTrue(place(sentence(0.6), 0.6).isOnAnotherPageThan(place(sentence(0.5), 0.5)))
+        // The book's last screen can start on the page the screen before it starts on.
+        assertEquals(false, place(at(400, 1.0), 1.0).samePageAs(place(at(400, 0.99), 0.99)))
         // A page against a sentence, or against a page of another kind, as a PDF's place is in
-        // the EPUB it became, can't be told apart, so it isn't another page.
-        assertFalse(place(at(214, 0.4), 0.4).isOnAnotherPageThan(place(sentence(0.35), 0.35)))
-        assertFalse(place(sentence(0.4), 0.4).isOnAnotherPageThan(place(at(214, 0.35), 0.35)))
+        // the EPUB it became, can't be told apart, so it isn't another page, nor the same.
+        assertNull(place(at(214, 0.4), 0.4).samePageAs(place(sentence(0.35), 0.35)))
+        assertNull(place(sentence(0.4), 0.4).samePageAs(place(at(214, 0.35), 0.35)))
         val pdfPage = PagePlace(page = 49).toLocator(pages = 140, MediaType.PDF)
+        assertNull(place(at(214, 0.35), 0.35).samePageAs(place(pdfPage, 0.35)))
         assertFalse(place(at(214, 0.35), 0.35).isOnAnotherPageThan(place(pdfPage, 0.35)))
     }
 

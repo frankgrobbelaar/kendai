@@ -728,16 +728,18 @@ second `FetchedBooks`), until the user frees its room.
   further in offers to go there as it opens, as on board 10.2: "Your tablet got further. On the
   Galaxy Tab you're on page 214. Here you're on page 180.", then Stay here and Go to page 214
   (`FurtherOffer`, `FurtherDialog`). It's the newest of the other devices' places
-  (`Sync.elsewhere`), offered if it's newer than this device's own place as the book opened, before
-  opening keeps that again, and on a later page, or line of a guide; a book with no place of its
-  own here opens at theirs anyway. Pages are Readium's, which every device counts alike, or a PDF's
-  or comic's own. What's synced already is offered once the book is on the page, and what the sync
-  its opening starts brings in, as it comes. The device is named as it last said in the devices'
-  file: "your other tablet" if it's the same kind as this one, and "another device" if it hasn't
-  said. Going there is a jump, so Back returns to where this device left off; Stay here, Back or a
-  tap outside keeps it. Either, or reading on here before answering, ends the offer till the book
-  opens again, so one that comes late never stops the reader mid-page, and reading on keeps a place
-  newer than theirs anyway.
+  (`Sync.elsewhere`), offered if it's newer than this device's own place and on a later page, or
+  line of a guide; a book with no place of its own here opens at theirs anyway. Only reading on here
+  makes this device's place newer: opening, closing or staying keeps it as it was
+  (`PlacesDao.keep`), so the newest place is always where the book was read last. Pages are
+  Readium's, which every device counts alike, or a PDF's or comic's own. What's synced already is
+  offered once the book is on the page, and what the sync its opening starts brings in, as it comes.
+  The device is named as it last said in the devices' file: "your other tablet" if it's the same
+  kind as this one, and "another device" if it hasn't said. Going there is a jump, so Back returns
+  to where this device left off; Stay here, Back or a tap outside keeps it. Either, or reading on
+  here before answering, ends the offer till the book opens again, so one that comes late never
+  stops the reader mid-page; opened again, it's offered again till this device reads on, which keeps
+  a place newer than theirs.
 - **After converting:** a converted book that's saved takes its original's place, bookmarks,
   highlights, groups, status marked by hand and star with it, so the new file opens where the old
   one was left, on the same shelves (`Places.carryOver`, `Marks.carryOver`, `Groups.carryOver`,
@@ -1029,13 +1031,15 @@ second `FetchedBooks`), until the user frees its room.
   being read (`readingStatusOf`). A status marked by hand comes first, kept with when it was marked,
   until the reader moves on in the book: `PlacesDao.keep`, in the transaction that saves a place,
   drops it when the place is on another page than the one saved before it. Pages are Readium's, a
-  PDF's or comic's, or a guide's top line, compared only between places of one kind; places with
-  no page, as read-aloud's sentences are, compare how far through they are; and a page against a
-  sentence, or a PDF's page against its EPUB's, never counts. Opening a book saves its place a
-  second in, and the first place a reader saves after the book opens never counts
-  (`PlacesDao.keep`'s `opening`), as the book, laid out anew, can open on another page than it was
-  left on, so opening alone never counts; nor does the first place a book ever has. A place
-  carried over to a saved book is put as it is (`PlacesDao.put`), as nothing's been read.
+  PDF's or comic's, or a guide's top line, compared only between places of one kind, the end of
+  the book counting apart from the page it starts on (`samePageAs`); places with no page, as
+  read-aloud's sentences are, are the same only at the same place; and a page against a sentence,
+  or a PDF's page against its EPUB's, can't be told apart, so it never counts. A place on the page
+  this device's place is on isn't kept again at all, so it keeps when it was kept; nor is where
+  the book opens, as the reader first says (`PlacesDao.keep`'s `opening`), as the book, laid out
+  anew, can open a page either side of where it was left. Only the first place a book ever has
+  here is kept as it opens. A place carried over to a saved book is put as it is
+  (`PlacesDao.put`), as nothing's been read.
 - **Marking:** the books chosen are marked a status, starred or unstarred, or hidden from the
   actions sheet, many at once, and marked finished from the selecting bar; each is offered only
   when it would change one of them (`ChosenMarks`), a status is marked only on the books it
@@ -1467,7 +1471,9 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   stays in its table marked removed; Clear reading data is remembered there too, and counts and
   clears every device's places, bookmarks and highlights of a book. Other devices' places are kept
   apart (`device_places`): while a book has no place here, it opens at the latest of theirs, and the
-  library shows how far that is (`PLACES`); once it's read here, its own counts alone. A place kept
+  library shows how far that is (`PLACES`); once it's read here, its own counts alone. A place is
+  only kept here, and synced, once the reader reads on to another page, so opening a book, closing
+  it or going into the background leaves its place, and when it was kept, as they were. A place kept
   here is stamped after the newest of theirs too, as it's read on from theirs, so a device that has
   no place of its own opens the book where it was read last, whatever the clocks say, as long as the
   device that read it last had synced before it read: one that hadn't stamps its place only after

@@ -288,10 +288,10 @@ class ReaderViewModel(
     @Volatile private var standIn: Locator? = null
 
     /**
-     * Whether the next place kept is the first since the book opened, which only says where it
-     * opened, as it's laid out now, so it never counts as reading on.
+     * Where the book opened, as the rendition first said, laid out as it is now: it only says where
+     * it opened, so it never counts as reading on.
      */
-    @Volatile private var firstPlace = true
+    @Volatile private var openedAt: Locator? = null
 
     /** Whether the reader is on the screen, the only time the wait for Readium's page counts. */
     private val started = MutableStateFlow(false)
@@ -592,10 +592,11 @@ class ReaderViewModel(
     fun onLocation(location: Locator) {
         val bookPages = pages ?: return
         val publication = publication ?: return
-        keep(location)
-        val page = bookPages.pageOf(location)
         val opening = !located
         located = true
+        if (opening) openedAt = location
+        keep(location)
+        val page = bookPages.pageOf(location)
         furtherOffer.movedTo(page)
         reading { reading ->
             reading.copy(
@@ -793,8 +794,7 @@ class ReaderViewModel(
 
     private suspend fun save(place: Locator) {
         if (standIn != null) return
-        places.keep(book.fingerprint, place, opening = firstPlace)
-        firstPlace = false
+        places.keep(book.fingerprint, place, opening = place == openedAt)
     }
 
     /**

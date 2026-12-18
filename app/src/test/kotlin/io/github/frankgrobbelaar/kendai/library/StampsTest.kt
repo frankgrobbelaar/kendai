@@ -61,14 +61,16 @@ class StampsTest {
         groups.add(sea, listOf(MOBY))
 
         now = 500L
-        places.keep(MOBY, at(0.1))
+        // On another page, as one on the same page isn't kept again at all; read on to, it takes
+        // the status marked by hand away, then.
+        places.keep(MOBY, at(0.2))
         marks.name(synced.bookmarks(listOf(MOBY)).single().id, "Ishmael")
         marks.changeHighlight(
             synced.highlights(listOf(MOBY)).single().id,
             HighlightColour.Seal,
             note = "",
         )
-        states.mark(listOf(MOBY), ReadingStatus.Reading)
+        states.mark(listOf(MOBY), ReadingStatus.Finished)
         edits.save(listOf(EditEntity(MOBY, title = "Moby-Dick")))
         groups.rename(sea, "The sea")
         groups.remove(sea, listOf(MOBY))
@@ -76,7 +78,8 @@ class StampsTest {
         assertEquals(1_001L, synced.places(listOf(MOBY)).single().savedAt)
         assertEquals(1_001L, synced.bookmarks(listOf(MOBY)).single().changedAt)
         assertEquals(1_001L, synced.highlights(listOf(MOBY)).single().changedAt)
-        assertEquals(1_001L, synced.statuses(listOf(MOBY)).single().setAt)
+        // After the mark taken away as the place moved on, at 1_001.
+        assertEquals(1_002L, synced.statuses(listOf(MOBY)).single().setAt)
         assertEquals(1_001L, synced.edits(listOf(MOBY)).single().changedAt)
         assertEquals(1_001L, database.groups().groups().first().single().changedAt)
         assertEquals(1_001L, database.syncedGroups().removals().single().at)
