@@ -1,8 +1,10 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import androidx.compose.ui.unit.IntSize
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Pages turned a spread at a time, laid out anew as a panel beside them opens and closes. */
@@ -29,5 +31,26 @@ class TurningPagesStateTest {
 
         assertEquals(PagePlace(page = 11), state.placeAmong(11..12))
         assertEquals(PagePlace(page = 9), state.placeAmong(9..10))
+    }
+
+    @Test
+    fun `zooming in the middle, as TalkBack asks, zooms in and a second time back out`() {
+        state.eink = true
+        state.box = IntSize(400, 800)
+
+        state.zoomAtMiddle()
+        assertTrue(state.zoom > 1f)
+
+        state.zoomAtMiddle()
+        assertEquals(1f, state.zoom, 0f)
+    }
+
+    @Test
+    fun `zooming in the middle before the pages are laid out is safe`() {
+        state.eink = true
+
+        state.zoomAtMiddle()
+
+        assertTrue(state.zoom >= 1f)
     }
 }

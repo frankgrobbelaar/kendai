@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -222,7 +224,7 @@ private fun JobCard(
             }
             Progress(job)
         }
-        if (status == Job.Status.Stopped) Stopped(job, onDismiss = onCancel)
+        if (status == Job.Status.Stopped) Stopped(job, title, onDismiss = onCancel)
     }
 }
 
@@ -316,16 +318,23 @@ private fun CardButton(icon: ImageVector, description: String, onClick: () -> Un
  * it stopped, and a way to clear the job away.
  */
 @Composable
-private fun Stopped(job: Job, onDismiss: () -> Unit) {
-    Text(
-        text =
-            if (job.keepsOffline || job.change != null) {
-                stringResource(R.string.job_keep_stopped_body)
-            } else pluralStringResource(R.plurals.job_stopped_body, job.books.size),
-        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    RuleButton(text = stringResource(R.string.job_dismiss), onClick = onDismiss)
+private fun Stopped(job: Job, title: String, onDismiss: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text =
+                if (job.keepsOffline || job.change != null) {
+                    stringResource(R.string.job_keep_stopped_body)
+                } else pluralStringResource(R.plurals.job_stopped_body, job.books.size),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val dismiss = named(R.string.job_dismiss, title)
+        RuleButton(
+            text = stringResource(R.string.job_dismiss),
+            onClick = onDismiss,
+            modifier = Modifier.semantics { contentDescription = dismiss },
+        )
+    }
 }
 
 private val JobSection.label: Int

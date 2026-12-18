@@ -42,7 +42,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import org.readium.navigator.common.InputListener
+import org.readium.navigator.common.OverflowController
 import org.readium.navigator.web.fixedlayout.FixedWebDecorationLocation
 import org.readium.navigator.web.fixedlayout.FixedWebGoLocation
 import org.readium.navigator.web.fixedlayout.FixedWebRendition
@@ -364,12 +364,13 @@ private fun BoxWithConstraintsScope.FixedPage(
     twoPages: Boolean,
     speech: SpeechState?,
     footShown: Boolean,
-    taps: InputListener,
+    taps: BarsToggle,
     jumps: FixedJumps,
     actions: ReaderActions,
     onVoices: () -> Unit,
 ) {
     var barHeight by remember { mutableStateOf(0.dp) }
+    val scope = rememberCoroutineScope()
     val controller = rendition.state.controller
     val highlighter = rememberHighlighter(controller, taps, jumps.links)
     val kept = keptBars()
@@ -395,6 +396,7 @@ private fun BoxWithConstraintsScope.FixedPage(
                             .union(kept.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     )
                     .padding(bottom = foot)
+                    .pageActions(pageActionLabels(), { controller?.turnIn(scope, it) }, taps.toggle)
                     .then(highlighter.taps.placing),
             backgroundColor = state.desk,
             windowInsets = WindowInsets(),
@@ -623,3 +625,8 @@ private fun wholePage(href: Url) = PageInView(href, start = 0.0, end = 1.0, scro
 /** Where Readium serves the book's own files to its pages. */
 private const val BOOK_HOST = "readium_package"
 private val BOOK_ROOT = checkNotNull(AbsoluteUrl("https://$BOOK_HOST/"))
+
+/** Turns the pages as TalkBack asks, which has no coroutine of its own to turn them in. */
+private fun OverflowController.turnIn(scope: CoroutineScope, move: PageTurn) {
+    scope.launch { turn(move) }
+}
