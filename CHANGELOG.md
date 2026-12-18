@@ -20,6 +20,8 @@ Folders: choose and leave out a server's folders at any depth.
 - Move or copy says the library doesn't look in a folder left out, as it says of one outside the
   library's folders, and a book moved there leaves the library at once, as one moved out of its
   folders does.
+- Adding a folder around one already in the library keeps that one's books on the shelves, rather
+  than dropping them until a look finds them through the new one.
 
 Polish: the first of the small things a reader would notice.
 

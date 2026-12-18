@@ -297,12 +297,9 @@ Tablets and e-ink come in slices, each released on its own:
 
 ## Left for later
 
-- **Folders left out, the small things:** a folder chosen inside one left out is one of the
-  library's folders of its own, so the Folders view and Settings › Library folders show its books
-  under it, and under the folder it's in too, inside the one left out between them. Put back, the
-  folder it's in holds it, and its books leave the shelves until the look that follows, a few
-  seconds on a server, finds them through that folder; the same happens to a folder the library
-  holds when one it's in is added.
+- **A folder chosen inside one left out** is one of the library's folders of its own, so the Folders
+  view and Settings › Library folders show its books under it, and under the folder it's in too,
+  inside the one left out between them.
 
 - **Sync's leftovers:** what's been taken away, and when reading data was cleared, is remembered for
   good, on each device and in the sync files; tidying away the old once every device has it can come

@@ -184,6 +184,46 @@ class LeftOutFoldersTest {
         }
 
     @Test
+    fun `put back with the server out of reach, a folder chosen inside keeps its books`() =
+        runTest {
+            book("/Books/Moby-Dick.epub", "Moby-Dick")
+            book("/Books/Comics/Older/Krazy Kat.epub", "Krazy Kat")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            library.arrange(
+                FolderChanges(
+                    leftOut = setOf("server:nas/Books/Comics"),
+                    added = setOf("server:nas/Books/Comics/Older"),
+                )
+            )
+            library.lookSoon(setOf("nas")).await()
+            nas.reachable = false
+
+            library.arrange(FolderChanges(putBack = setOf("server:nas/Books/Comics")))
+
+            assertEquals(setOf("Moby-Dick", "Krazy Kat"), library.titles())
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(setOf("Moby-Dick", "Krazy Kat"), library.titles())
+            assertEquals(listOf("server:nas/Books"), library.folders.first())
+        }
+
+    @Test
+    fun `a folder added around one of the library's keeps that one's books, out of reach too`() =
+        runTest {
+            book("/Books/Comics/Nemo.epub", "Little Nemo")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books/Comics"))
+            library.lookSoon(setOf("nas")).await()
+            nas.reachable = false
+
+            library.addFolders(listOf("server:nas/Books"))
+
+            assertEquals(setOf("Little Nemo"), library.titles())
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(setOf("Little Nemo"), library.titles())
+        }
+
+    @Test
     fun `a folder taken out of the library takes what's left out of it with it`() = runTest {
         val library = library()
         library.addFolders(listOf("server:nas/Books", "server:nas/Films"))

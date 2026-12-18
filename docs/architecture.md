@@ -1287,7 +1287,9 @@ second `FetchedBooks`), until the user frees its room.
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to
-  it. A server's folders are chosen in kendai's own chooser (`ChooseFoldersScreen`): the folders
+  it, its books found through the new one at once, so they stay, even with the server out of reach
+  (`FoldersDao.arrange`). A server's folders are chosen in kendai's own chooser
+  (`ChooseFoldersScreen`): the folders
   where you are, each counted as it's listed, and, when the folder holds books itself, a first row
   to choose it with everything in it. Counting goes as deep as the library looks, so a folder shows
   the book files the library would find, each once however it's reached and never round a loop, as a
@@ -1321,17 +1323,18 @@ second `FetchedBooks`), until the user frees its room.
   `SavedStateHandle`, so it survives kendai being closed behind the user's back. Saving
   (`Library.arrange`) drops at once the files found where the library doesn't look any more, as
   taking out their folder would, keeping the books' reading data, and nothing on the server is
-  deleted; then the server is looked through, bringing back the books put back. A look under way
-  when the changes are made may still find books in a folder just left out, so the look that follows
-  clears them out. A folder taken out of the library takes the folders left out of it with it, but
-  for those another of the library's folders still needs (`FoldersDao.removeFolder`), and folders
-  are left out on each device, as the library's folders are. Settings › Library folders lists the
-  folders left out of each of the library's under it, saying which folder each is left out of, with
-  Put back. It opens after a new server is saved, or one moves to a new share, from Choose folders
-  on a server's edit screen, which asks to save what's typed first if it would reach the server
-  another way, as the chooser looks at the server as saved, and from Settings › Library folders,
-  whose folders are grouped by place, as on the design's board, with one Add a folder after them
-  all, a full-width button: it asks where the folder is, on the device or on any server, with
+  deleted; then the server is looked through, bringing back the books put back. A folder chosen
+  inside one left out gives way as that's put back, as one inside a folder added does. A look under
+  way when the changes are made may still find books in a folder just left out, so the look that
+  follows clears them out. A folder taken out of the library takes the folders left out of it with
+  it, but for those another of the library's folders still needs (`FoldersDao.removeFolder`), and
+  folders are left out on each device, as the library's folders are. Settings › Library folders
+  lists the folders left out of each of the library's under it, saying which folder each is left out
+  of, with Put back. It opens after a new server is saved, or one moves to a new share, from Choose
+  folders on a server's edit screen, which asks to save what's typed first if it would reach the
+  server another way, as the chooser looks at the server as saved, and from Settings › Library
+  folders, whose folders are grouped by place, as on the design's board, with one Add a folder after
+  them all, a full-width button: it asks where the folder is, on the device or on any server, with
   folders or not, and goes straight to Android's picker while there's no server. A new server's ends
   on Home, which says how its books are coming in; any other goes back to where it was opened from,
   the edit screen keeping what's typed (`ChooseServerFolders.justAdded`).

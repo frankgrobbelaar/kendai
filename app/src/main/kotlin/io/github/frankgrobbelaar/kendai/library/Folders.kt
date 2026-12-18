@@ -37,20 +37,23 @@ abstract class FoldersDao : DetailsDao() {
     /**
      * Makes the [changes] to the library's folders and those left out of them, as of [now], keeping
      * only those that make a difference ([FolderTree.tidied]). The files found where the library
-     * doesn't look any more go, as they would with their folder.
+     * doesn't look any more go, as they would with their folder; those in a folder of the library's
+     * that gives way to one it's in stay, found through that one, as a look would find them.
      */
     @Transaction
     open suspend fun arrange(changes: FolderChanges, now: Long) {
         val before = treeNow()
         val after = before.with(changes)
+        val gone = before.folders - after.folders
         changeFolders(
-            gone = (before.folders - after.folders).toList(),
+            gone = gone.toList(),
             added = (after.folders - before.folders).map { FolderEntity(it, now) },
         )
         forgetLeftOut((before.leftOut - after.leftOut).toList())
         leaveOut((after.leftOut - before.leftOut).map(::LeftOutFolderEntity))
-        val gone = copies().filter { before.holds(it.path) && !after.holds(it.path) }
-        gone.map { it.path }.chunked(BATCH).forEach { removeCopies(it) }
+        val unheld = copies().filter { before.holds(it.path) && !after.holds(it.path) }
+        unheld.map { it.path }.chunked(BATCH).forEach { removeCopies(it) }
+        gone.forEach { folder -> after.holderOf(folder)?.let { moveCopies(folder, to = it) } }
     }
 
     /**
@@ -83,6 +86,10 @@ abstract class FoldersDao : DetailsDao() {
 
     @Query("DELETE FROM copies WHERE folder = :folder")
     protected abstract suspend fun removeCopiesIn(folder: String)
+
+    /** Has the files found through the library's folder [from] found through [to]. */
+    @Query("UPDATE copies SET folder = :to WHERE folder = :from")
+    protected abstract suspend fun moveCopies(from: String, to: String)
 
     @Query(
         "SELECT path FROM hidden_folders " +
