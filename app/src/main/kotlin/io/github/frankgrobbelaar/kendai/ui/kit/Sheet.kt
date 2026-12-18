@@ -30,9 +30,9 @@ import kotlin.math.roundToInt
 
 /**
  * A sheet that rises for choices about the screen under it, as the design's sheets do: on the sheet
- * colour, 16 dp corners at the top, and a short handle. In e-ink it's there at once, with
- * Material's motion, and the page around it isn't dimmed in grey, which would ghost: a rule edges
- * it instead, as the E-ink boards edge what's over the page.
+ * colour, 16 dp corners at the top, and a short handle. In e-ink it's there at once, as e-ink's
+ * theme stills Material's motion, and the page around it isn't dimmed in grey, which would ghost: a
+ * rule edges it instead, as the E-ink boards edge what's over the page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

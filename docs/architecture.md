@@ -2676,11 +2676,12 @@ and neither is at hand.
   every reader's taps go by (`SIDE_SHARE`) and clear of its bars, swapped for a book read right to
   left, though not for a language written so, under a card saying so, until Got it or Back. Taps go
   no further meanwhile, and TalkBack reads only the card and the zones, each saying what a tap there
-  does. It's kept in settings as seen (`TapZones`). E-ink mode is switched on for known e-ink makers
-  (Onyx, Bigme, Meebook and others), with a setting to override. Page-turn buttons arrive as page
-  and volume key events. The library's lists still scroll, there's no full refresh yet, and a swipe
-  still slides a book's page across, as Readium's pager follows the finger; see the plan's Left for
-  later.
+  does. It's kept in settings as seen (`TapZones`), and each reader's route holds two state holders:
+  its reader's view model, and `TapZonesViewModel`, which says only whether the zones show. E-ink
+  mode is switched on for known e-ink makers (Onyx, Bigme, Meebook and others), with a setting to
+  override. Page-turn buttons arrive as page and volume key events. The library's lists still
+  scroll, there's no full refresh yet, and a swipe still slides a book's page across, as Readium's
+  pager follows the finger; see the plan's Left for later.
 
 ## Updates
 

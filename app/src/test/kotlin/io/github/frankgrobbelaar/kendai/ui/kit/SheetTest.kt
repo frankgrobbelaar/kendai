@@ -5,6 +5,7 @@ import android.view.WindowManager
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
@@ -68,6 +70,25 @@ class SheetTest {
     }
 
     @Test
+    fun `in e-ink, the rule stays round a sheet as it's dragged`() {
+        show(eink = true)
+        val settled = drawn().let { it.topOfSheet(it.width / 2) }
+
+        compose.onNodeWithText(WORDS).performTouchInput {
+            down(center)
+            repeat(DRAG_STEPS) { moveBy(Offset(0f, DRAG_STEP)) }
+        }
+        val window = drawn()
+        val middle = window.width / 2
+        val top = window.topOfSheet(middle)
+
+        assertTrue(top > settled)
+        assertEquals(BLACK, window.getPixel(middle, top))
+        assertEquals(BLACK, window.getPixel(0, top + window.height / 20))
+        assertEquals(WHITE, window.getPixel(middle, top + RULE_AND_MORE))
+    }
+
+    @Test
     fun `out of e-ink, a sheet dims the page above it`() {
         show(eink = false)
         val window = drawn()
@@ -107,6 +128,10 @@ class SheetTest {
         const val WORDS = "On the sheet"
         const val FRAMES = 5
         const val SETTLED_MILLIS = 2_000L
+
+        /** A finger held down on the sheet and moved 100 dp down it, in pixels at xxhdpi. */
+        const val DRAG_STEPS = 10
+        const val DRAG_STEP = 30f
 
         /** Past the 2 dp rule, in pixels at xxhdpi's 3 to the dp. */
         const val RULE_AND_MORE = 9

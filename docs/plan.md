@@ -284,12 +284,13 @@ Tablets and e-ink come in slices, each released on its own:
    sections, bookmarks, highlights and search in a panel beside the page in a window 840 dp wide or
    more, as on the Tablet guide board, staying open until hidden and keeping the reader's place as
    it opens and closes. See [architecture.md](architecture.md#tablets-and-e-ink).
-2. **E-ink.** Built, for the next release, as on the E-ink library and reader boards: sheets, menus,
-   switches and pull to refresh's indicator still, as kendai's theme snaps Material's motion; sheets
-   and questions edged in a black rule rather than dimming the page in grey; icons in 2 dp lines; a
-   PDF's page thumbnails edged in black; a button that can't be used yet ink on paper inside a
-   dotted rule; and where to tap to turn pages shown the first time a book is read in e-ink. What's
-   left is under Left for later. See [architecture.md](architecture.md#tablets-and-e-ink).
+2. **E-ink.** Built, for the next release, as on the E-ink library and reader boards: sheets, menus
+   and switches at once, as kendai's theme snaps Material's motion, and pull to refresh's indicator
+   a still ring of kendai's own; sheets and questions edged in a black rule rather than dimming the
+   page in grey; icons in 2 dp lines; a PDF's page thumbnails edged in black; a button that can't be
+   used yet ink on paper inside a dotted rule; and where to tap to turn pages shown the first time a
+   book is read in e-ink. What's left is under Left for later. See
+   [architecture.md](architecture.md#tablets-and-e-ink).
 
 ## Left for later
 
@@ -485,14 +486,22 @@ Tablets and e-ink come in slices, each released on its own:
 - **Undo** after removing a library folder, with the Kit's snackbar: it would put back the folder
   and the hidden folders inside it, and look at it again. Adding the folder again brings its books
   back meanwhile.
-- **E-ink, the rest of the way,** each needing a design or large: the library's lists scroll, rather
-  than turning a screen at a time as on the E-ink library board, whose Home is a list of the books
-  being read with Previous page and Next page under it; there's no full refresh, as the E-ink reader
-  board's "full refresh every 6 pages" needs a setting, whose place and choices aren't on the
-  boards; other things that can't be used yet, as a switch or a text button, are drawn in Material's
-  grey, which ghosts; and a swipe slides a reflowed book's page across, as it does a fixed-layout
-  book's (below), since Readium 3.4.0's pager follows the finger, though taps and the keys turn at
-  once.
+- **E-ink, the rest of the way:**
+  - The library's lists scroll, rather than turning a screen at a time as on the E-ink library
+    board, whose Home is a list of the books being read with Previous page and Next page under it.
+    Large.
+  - There's no full refresh: the E-ink reader board's "full refresh every 6 pages" needs a setting,
+    whose place and choices aren't on the boards. A design.
+  - Other things that can't be used yet, as a switch or a text button, are drawn in Material's grey,
+    which ghosts, as are the unchosen circles in the library's rows while choosing books.
+  - A swipe slides a reflowed book's page across, as it does a fixed-layout book's (below), as
+    Readium 3.4.0's pager follows the finger, though taps and the keys turn at once.
+  - Menus keep Material's grey shadow, with no rule round them.
+  - Under predictive back, a sheet's rule stays put while the sheet shrinks.
+  - A question's window, made still in e-ink, stays still if e-ink is turned off while it's open
+    (`StillWindow`); moot while the switch is only in Settings.
+  - PDFs and comics may show where to tap before the first page's picture is drawn.
+  - The reader's foot keeps 36 dp whatever the font's size (`FOOTER_ROOM`), from before e-ink.
 - **Fixed-layout EPUBs, the rest:** zooming in, by pinching, is Readium's and isn't kept with the
   place; in e-ink a swipe slides the page across, though taps and the keys turn at once; a page a
   book marks as reflowed among fixed ones, or fixed among reflowed ones, is shown as the rest of
