@@ -1,5 +1,8 @@
 package io.github.frankgrobbelaar.kendai.ui.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertRangeInfoEquals
@@ -87,6 +90,46 @@ class TextRecognitionScreenTest {
         compose.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
 
         assertEquals(listOf("remove deu", "remove eng"), asked)
+    }
+
+    @Test
+    fun `the question goes once its language is removed or no Clean up needs it`() {
+        val all = OFFERED.associate { it.code to LanguageState.Available }
+        var state by
+            mutableStateOf(
+                textRecognitionStateOf(
+                    OFFERED,
+                    all + ("eng" to LanguageState.Installed),
+                    "eng",
+                    setOf("eng"),
+                )
+            )
+        compose.setContent {
+            KendaiTheme { TextRecognitionScreen(state = state, actions = actions, onBack = {}) }
+        }
+
+        compose.onNodeWithContentDescription("Remove English").performClick()
+        compose.onNodeWithText("Remove English?").assertExists()
+        // The Clean up finishes while it's asked.
+        state =
+            textRecognitionStateOf(
+                OFFERED,
+                all + ("eng" to LanguageState.Installed),
+                "eng",
+                emptySet(),
+            )
+        compose.onNodeWithText("Remove English?").assertDoesNotExist()
+
+        // Nor does it come back unasked when the language is installed and needed again.
+        state = textRecognitionStateOf(OFFERED, all, "eng", setOf("eng"))
+        state =
+            textRecognitionStateOf(
+                OFFERED,
+                all + ("eng" to LanguageState.Installed),
+                "eng",
+                setOf("eng"),
+            )
+        compose.onNodeWithText("Remove English?").assertDoesNotExist()
     }
 
     @Test

@@ -24,10 +24,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,6 +91,41 @@ class LanguageActions(
 )
 
 /**
+ * The question before removing the language [removing], which a waiting Clean up needs. It goes
+ * once its language isn't installed or no Clean up needs it, rather than waiting to come back
+ * unasked, or to say a Clean up waits when none does.
+ */
+@Composable
+private fun RemoveWaiting(
+    state: TextRecognitionUiState,
+    removing: String?,
+    onRemove: (String) -> Unit,
+    onDone: () -> Unit,
+) {
+    val installed = state.installed
+    val done by rememberUpdatedState(onDone)
+    LaunchedEffect(installed, state.needed) {
+        if (
+            installed != null &&
+                (installed.none { it.language.code == removing } || removing !in state.needed)
+        )
+            done()
+    }
+    installed
+        ?.firstOrNull { it.language.code == removing }
+        ?.let { item ->
+            RemoveWaitingDialog(
+                language = item.language.name,
+                onRemove = {
+                    onRemove(item.language.code)
+                    onDone()
+                },
+                onKeep = onDone,
+            )
+        }
+}
+
+/**
  * Settings › Text recognition, as on the design's board 11.4: the languages Clean up recognises
  * text in. Those installed come first, each with Remove, then those available, each with its size
  * and Download, then how far it's got, with Cancel; the first few until More languages. Each is
@@ -114,18 +151,12 @@ fun TextRecognitionScreen(
                 },
             )
         }
-    state.installed
-        ?.firstOrNull { it.language.code == removing }
-        ?.let { item ->
-            RemoveWaitingDialog(
-                language = item.language.name,
-                onRemove = {
-                    actions.onRemove(item.language.code)
-                    removing = null
-                },
-                onKeep = { removing = null },
-            )
-        }
+    RemoveWaiting(
+        state = state,
+        removing = removing,
+        onRemove = actions.onRemove,
+        onDone = { removing = null },
+    )
     Column(modifier.fillMaxSize()) {
         KendaiTopBar(
             title = stringResource(R.string.settings_text_recognition),
