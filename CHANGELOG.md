@@ -5,6 +5,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Polish: more smaller fixes from the plan.
+
+- A find in a guide that's about a third of the way down the screen already, where a find comes to,
+  no longer offers Back to the line you're on, as the guide hardly moves.
+
 ## 0.32.0 - 2026-12-18
 
 Tablets and e-ink: tablets.

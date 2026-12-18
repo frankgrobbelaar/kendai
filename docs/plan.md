@@ -339,8 +339,6 @@ Tablets and e-ink come in slices, each released on its own:
   emulator, a page-down pressed two seconds after the panel opened beside a fixed-layout book, as
   two pages became one, didn't turn it, though a second one did: it may land while `LayOutPages`
   lays the pages out, and be undone as that goes back to the reader's page.
-- **A find already on the screen** in a guide still offers Back, to the line you're on, though
-  the guide didn't move. Polish.
 - **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,
   O and 8, as most are, are known for banners, so a code or a move that looks like one isn't lost.
   Polish, if real guides need it.

@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.frankgrobbelaar.kendai.places.GuidePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -90,7 +91,8 @@ internal class GuideScroll(
      * Where the top of the screen goes with [place] brought [fromTop] pixels down it: as the lines
      * on the screen are laid out, if its line is one of them, and no further down than brings the
      * guide's last line to the foot; otherwise as near as can be told, each line over it a row
-     * tall, as one not read yet is.
+     * tall, as one not read yet is. Less than a row up or down, as for a find about where it comes
+     * already, it stays where it is, though that's just over or under the line the top is on.
      */
     fun topWith(place: GuidePlace, fromTop: Int = 0): GuidePlace {
         val height = rowHeight.takeIf { it > 0 } ?: return place
@@ -105,6 +107,9 @@ internal class GuideScroll(
                 Int.MAX_VALUE
             }
         val y = minOf(on.offset + down, end)
+        if (abs(y) < height) {
+            return place.at(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        }
         val over = visible.lastOrNull { it.offset <= y } ?: visible.first()
         return place.at(over.index, y - over.offset)
     }

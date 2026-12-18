@@ -5,6 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithText
@@ -48,6 +51,23 @@ class GuideFindsTest : GuideScreenTesting() {
             click(Offset(if (forward) width - 1f else 1f, centerY))
         }
         compose.waitForIdle()
+    }
+
+    /**
+     * The line of [SHORT_GUIDE] on the screen whose top is nearest over a third of the way down the
+     * guide, where a find's row comes: a find on it comes less than a row up.
+     */
+    private fun lineOverAThird(): Int {
+        val guide =
+            compose
+                .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+                .fetchSemanticsNode()
+        val third = guide.positionInRoot.y + guide.size.height / 3
+        return (0 until SHORT_LINES).last { line ->
+            compose.onAllNodesWithText(shortLine(line)).fetchSemanticsNodes().any {
+                it.positionInRoot.y <= third
+            }
+        }
     }
 
     /** Where [words] are on the screen, in the line of the guide that's [text]. */
@@ -147,6 +167,21 @@ class GuideFindsTest : GuideScreenTesting() {
 
         compose.onNodeWithText("Back to line 1").performClick()
         compose.waitForText("Line 1 of ${LONG_AT * 2}")
+    }
+
+    @Test
+    fun `a find already about a third of the way down goes nowhere, if only just off the line`() {
+        open(SHORT_GUIDE)
+        // A screen on, the top of the screen is at the top of a line.
+        turn(forward = true)
+        val line = lineOverAThird()
+
+        search("Line $line is", line)
+        compose.onNodeWithText("line ${line + 1}").performClick()
+        compose.waitForIdle()
+
+        // It came less than a row up, into the line before, which isn't going anywhere.
+        compose.onAllNodesWithText("Back to", substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -286,6 +321,10 @@ class GuideFindsTest : GuideScreenTesting() {
 
         /** Line [line] of a guide of lines 40 letters wide. */
         fun shortLine(line: Int): String = "Line $line is short, and plain.".padEnd(40)
+
+        /** A guide of [SHORT_LINES] lines 40 letters wide. */
+        const val SHORT_LINES = 100
+        val SHORT_GUIDE = (0 until SHORT_LINES).joinToString("\n", transform = ::shortLine)
 
         /**
          * The line of [MARKED_GUIDE] of letters each with an accent written after it, as a mark
