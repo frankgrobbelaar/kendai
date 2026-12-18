@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.30.0 - 2026-12-18
+
 Sync: your devices keep places, bookmarks, highlights, groups and more in step, through a folder on
 one of your servers.
 

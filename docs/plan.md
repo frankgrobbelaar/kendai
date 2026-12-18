@@ -24,10 +24,10 @@ lands on `main`:
 | 9 | Organise | Nested groups, folders, automatic views, status and favourites, search, filters and sorting, hiding | Done: groups, and Home's Continue reading, pinned groups and See all, in 0.22.0; statuses, favourites and hiding in 0.23.0; views by author, series and kind in 0.24.0; search in 0.25.0; filters and sorting in 0.26.0 |
 | 10 | Manage books | Selection, details and editing, delete, rename, move and copy, share and open with | Done: details and editing in 0.27.0; delete, rename, and move or copy in 0.28.0; share, open with, show in folder, clear reading data, and export in 0.29.0 |
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
-| 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | In progress: syncing through a server folder, with Settings › Sync, built, for the next release |
+| 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | In progress: syncing through a server folder, with Settings › Sync, in 0.30.0 |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | |
 | 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0; converting comics and guides in 0.21.0 |
-| 15 | Polish | Accessibility, performance, and the small things | In progress: smaller fixes in 0.29.1 and 0.29.2 |
+| 15 | Polish | Accessibility, performance, and the small things | In progress: smaller fixes in 0.29.1, 0.29.2 and 0.30.0 |
 
 Releases come early, at iteration 5, so kendai can go onto a tablet or an e-ink reader for testing
 from then on.
