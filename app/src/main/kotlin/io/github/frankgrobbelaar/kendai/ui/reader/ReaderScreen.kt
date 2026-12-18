@@ -439,7 +439,7 @@ private fun ReflowedReading(
                 bookmarked = here.isNotEmpty(),
                 actions = actions,
                 onBack = onBack,
-                contentsOpen = sheets.openBeside(Sheet.Contents),
+                panel = sheets.panel,
                 onSheet = sheets::show,
                 onSeek = jumps::seek,
                 onBookmark = { scope.toggleBookmark(here, controller, screen, actions) },
@@ -647,7 +647,7 @@ private fun BoxScope.ReflowedBars(
     bookmarked: Boolean,
     actions: ReaderActions,
     onBack: () -> Unit,
-    contentsOpen: Boolean,
+    panel: Sheet,
     onSheet: (Sheet) -> Unit,
     onSeek: (Double) -> Unit,
     onBookmark: () -> Unit,
@@ -659,7 +659,7 @@ private fun BoxScope.ReflowedBars(
         shown = shown,
         bookmarked = bookmarked,
         onBack = onBack,
-        contentsOpen = contentsOpen,
+        panel = panel,
         onSheet = onSheet,
         onSeek = onSeek,
         onBookmark = onBookmark,
@@ -996,10 +996,10 @@ private fun BookContents(
 
 /**
  * The bars over and under the page, while they're [shown]: fading in, or at once in e-ink. The bar
- * over the page has the contents, which hide again while they're [contentsOpen] beside the page,
- * and the bookmark, filled in while the page is [bookmarked]; the bar under it says the page with a
- * [detail], and has read-aloud's button and the book's own [buttons]. A fixed-layout book's pages
- * keep their look, so it has no Appearance sheet.
+ * over the page has the contents and the search, which hide again while they're the [panel] beside
+ * the page, and the bookmark, filled in while the page is [bookmarked]; the bar under it says the
+ * page with a [detail], and has read-aloud's button and the book's own [buttons]. A fixed-layout
+ * book's pages keep their look, so it has no Appearance sheet.
  */
 @Composable
 internal fun BoxScope.Bars(
@@ -1007,7 +1007,7 @@ internal fun BoxScope.Bars(
     shown: Boolean,
     bookmarked: Boolean,
     onBack: () -> Unit,
-    contentsOpen: Boolean,
+    panel: Sheet,
     onSheet: (Sheet) -> Unit,
     onSeek: (Double) -> Unit,
     onBookmark: () -> Unit,
@@ -1028,7 +1028,8 @@ internal fun BoxScope.Bars(
             onBookmark = onBookmark,
             onAppearance =
                 { onSheet(Sheet.Appearance) }.takeIf { state.rendition is Rendition.Reflowed },
-            contentsOpen = contentsOpen,
+            contentsOpen = panel == Sheet.Contents,
+            searchOpen = panel == Sheet.Search,
         )
     }
     AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), enter, exit) {

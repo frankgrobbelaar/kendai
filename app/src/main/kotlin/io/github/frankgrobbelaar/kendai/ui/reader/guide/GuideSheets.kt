@@ -103,6 +103,7 @@ internal fun GuideContents(
             ),
         onDismiss = onDismiss,
         beside = beside,
+        paneTitle = stringResource(R.string.reader_sections),
     ) { tab ->
         if (tab == 0) {
             SectionsList(

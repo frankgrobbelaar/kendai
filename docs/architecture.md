@@ -2603,8 +2603,11 @@ and neither is at hand.
 - **A side panel** holds the contents (a guide's sections), with the bookmarks and highlights, and
   the search, beside the page in a window 840 dp wide or more, where Material's expanded width class
   starts, as on the Tablet guide board: 320 dp wide, as high as the reader, with the page and its
-  bars past it (`ReaderSheets`, `SidePanel`). It stays open as the reader goes places from it, the
-  bars staying as they were, until the contents' button, now "Hide contents", or Back hides it. The
+  bars past it (`ReaderSheets`, `SidePanel`), and keeps clear of where Android's bars are even while
+  the reader has put them away, so it stays still as they come and go (`panelInsets`). It stays open
+  as the reader goes places from it, the bars staying as they were, until its button, now "Hide
+  contents" or "Hide search", or Back hides it. TalkBack names it, and a keyboard comes into it, at
+  the contents' tabs, which take a keyboard's focus but not a touch's, or at the search's field. The
   page-turn buttons and volume keys turn pages with it open, and the arrows too, unless it has the
   keyboard's focus, as the search's field or the sections' filter has once typed in
   (`panelHasKeys`); a search over the page, in a narrower window, has all the keys. The appearance

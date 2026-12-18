@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,7 +70,6 @@ import io.github.frankgrobbelaar.kendai.ui.reader.BarToggle
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkButton
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkRow
-import io.github.frankgrobbelaar.kendai.ui.reader.ContentsButton
 import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
 import io.github.frankgrobbelaar.kendai.ui.reader.FurtherDialog
 import io.github.frankgrobbelaar.kendai.ui.reader.KeepScreenOn
@@ -79,6 +77,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.NightButton
 import io.github.frankgrobbelaar.kendai.ui.reader.PageBar
 import io.github.frankgrobbelaar.kendai.ui.reader.PageKeys
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
+import io.github.frankgrobbelaar.kendai.ui.reader.PanelButton
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudActions
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudBar
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudTroubleSheet
@@ -88,6 +87,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReaderSheets
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderTheme
 import io.github.frankgrobbelaar.kendai.ui.reader.SHORT_WINDOW
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
+import io.github.frankgrobbelaar.kendai.ui.reader.SearchButton
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchPage
 import io.github.frankgrobbelaar.kendai.ui.reader.VoiceSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.besidePanel
@@ -232,13 +232,7 @@ private fun Reading(
             val short = maxHeight < SHORT_WINDOW
             val compactBar = compactBarIn(maxWidth, maxHeight)
             Column(Modifier.fillMaxSize()) {
-                GuideTopBar(
-                    state,
-                    actions,
-                    sheets.openBeside(GuideSheet.Sections),
-                    onBack,
-                    sheets::show,
-                )
+                GuideTopBar(state, actions, sheets.panel, onBack, sheets::show)
                 GuideText(
                     state = state,
                     scroll = scroll,
@@ -606,15 +600,15 @@ private fun GuideFailed(
 }
 
 /**
- * The bar over the guide, with its section and line, as "WLK03 · line 1,482 of 9,610", its
- * sections, which hide again while they're [sectionsOpen] beside the guide, its search, and the
- * bookmark, which is filled in while a line on the screen has one, and takes it away again.
+ * The bar over the guide, with its section and line, as "WLK03 · line 1,482 of 9,610", its sections
+ * and its search, which hide again while they're the [panel] beside the guide, and the bookmark,
+ * which is filled in while a line on the screen has one, and takes it away again.
  */
 @Composable
 private fun GuideTopBar(
     state: GuideUiState.Reading,
     actions: GuideActions,
-    sectionsOpen: Boolean,
+    panel: GuideSheet,
     onBack: () -> Unit,
     onSheet: (GuideSheet) -> Unit,
     modifier: Modifier = Modifier,
@@ -639,15 +633,14 @@ private fun GuideTopBar(
                     )
                 ),
     ) {
-        ContentsButton(
-            open = sectionsOpen,
+        PanelButton(
+            icon = KendaiIcons.Contents,
+            open = panel == GuideSheet.Sections,
             label = stringResource(R.string.reader_sections),
             hideLabel = stringResource(R.string.reader_hide_sections),
             onClick = { onSheet(GuideSheet.Sections) },
         )
-        IconButton(onClick = { onSheet(GuideSheet.Search) }) {
-            Icon(KendaiIcons.Search, contentDescription = stringResource(R.string.reader_search))
-        }
+        SearchButton(open = panel == GuideSheet.Search, onClick = { onSheet(GuideSheet.Search) })
         BookmarkButton(
             bookmarked = state.here.isNotEmpty(),
             onClick = {

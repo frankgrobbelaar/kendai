@@ -350,6 +350,7 @@
     <string name="reader_export_failed">Kendai couldn\'t save the highlights there. Try another folder.</string>
     <string name="reader_share_failed">Kendai couldn\'t share that much text. The %s may be full.</string>
     <string name="reader_search">Search</string>
+    <string name="reader_hide_search">Hide search</string>
     <string name="reader_search_field">Search the book</string>
     <string name="reader_search_close">Back to the book</string>
     <string name="reader_search_clear">Clear the search</string>

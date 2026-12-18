@@ -28,7 +28,7 @@ class ReaderSheetsTest {
         assertTrue(sheets.panelOpen)
         assertFalse(putAway)
         // Until their button hides them again.
-        assertTrue(sheets.openBeside(Sheet.Contents))
+        assertEquals(Sheet.Contents, sheets.panel)
         sheets.show(Sheet.Contents)
         assertEquals(Sheet.None, sheets.open)
     }
@@ -53,7 +53,7 @@ class ReaderSheetsTest {
 
         assertEquals(Sheet.Appearance, sheets.open)
         assertFalse(sheets.panelOpen)
-        assertFalse(sheets.openBeside(Sheet.Appearance))
+        assertEquals(Sheet.None, sheets.panel)
         sheets.show(Sheet.Appearance)
         assertEquals(Sheet.Appearance, sheets.open)
     }

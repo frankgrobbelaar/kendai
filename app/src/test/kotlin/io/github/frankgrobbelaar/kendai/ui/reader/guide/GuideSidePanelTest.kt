@@ -1,6 +1,8 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.guide
 
 import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
@@ -77,6 +79,28 @@ class GuideSidePanelTest : GuideScreenTesting() {
         compose.waitForText("Back to line 1")
         compose.onNodeWithContentDescription("Search the guide").assertIsDisplayed()
         compose.onNodeWithText("line ${archive + 1}").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the search's button hides the search beside the guide again`() {
+        open()
+
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNodeWithContentDescription("Hide search").performClick()
+
+        compose.onNodeWithContentDescription("Search the guide").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Search").assertIsDisplayed()
+    }
+
+    @Test
+    fun `TalkBack names the sections beside the guide`() {
+        open()
+
+        compose.onNodeWithContentDescription("Sections").performClick()
+
+        compose
+            .onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Sections"))
+            .assertExists()
     }
 
     @Test

@@ -8,10 +8,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +35,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
@@ -72,12 +78,13 @@ internal class ReaderSheets<S>(
     /** Whether [sheet] is open over the page, as in a window too narrow for a panel beside it. */
     fun over(sheet: S): Boolean = open == sheet && !panelOpen
 
-    /** Whether [sheet] is open beside the page, where its button hides it again. */
-    fun openBeside(sheet: S): Boolean = beside && goBeside(sheet) && open == sheet
+    /** What's open beside the page, whose button hides it again; or [none]. */
+    val panel: S
+        get() = if (panelOpen) open else none
 
     /** Opens [sheet]; or hides it, if it's open beside the page already. */
     fun show(sheet: S) {
-        shown.value = if (openBeside(sheet)) none else sheet
+        shown.value = if (panelOpen && open == sheet) none else sheet
     }
 
     /**
@@ -135,12 +142,23 @@ internal fun Modifier.besidePanel(open: Boolean): Modifier =
     else this
 
 /**
+ * Where a panel beside the page keeps clear of Android's bars and the camera: where the bars are
+ * even while the reader has put them away, so the panel stays still as they come and go.
+ */
+@Composable
+internal fun panelInsets(): WindowInsets =
+    WindowInsets.systemBarsIgnoringVisibility
+        .union(WindowInsets.displayCutout)
+        .union(WindowInsets.ime)
+
+/**
  * The panel beside the page, as on the Tablet guide board: as high as the reader, in the sheets'
- * colour, keeping clear of Android's bars and the camera at its side. Back closes it, with
- * [onClose].
+ * colour, keeping clear of Android's bars and the camera at its side, which TalkBack calls its
+ * [paneTitle]. Back closes it, with [onClose].
  */
 @Composable
 internal fun SidePanel(
+    paneTitle: String,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
@@ -151,7 +169,8 @@ internal fun SidePanel(
             modifier
                 .sidePanel()
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .semantics { this.paneTitle = paneTitle }
+                .windowInsetsPadding(panelInsets()),
         content = content,
     )
 }

@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -71,7 +69,6 @@ import io.github.frankgrobbelaar.kendai.ui.reader.BarToggle
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkButton
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarksList
-import io.github.frankgrobbelaar.kendai.ui.reader.ContentsButton
 import io.github.frankgrobbelaar.kendai.ui.reader.ContentsSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.ExportHighlights
 import io.github.frankgrobbelaar.kendai.ui.reader.Failed
@@ -86,6 +83,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.Noting
 import io.github.frankgrobbelaar.kendai.ui.reader.PageBar
 import io.github.frankgrobbelaar.kendai.ui.reader.PageKeys
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
+import io.github.frankgrobbelaar.kendai.ui.reader.PanelButton
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudActions
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudBar
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudTroubleSheet
@@ -94,6 +92,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderSheets
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderTheme
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
+import io.github.frankgrobbelaar.kendai.ui.reader.SearchButton
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchPage
 import io.github.frankgrobbelaar.kendai.ui.reader.VoiceSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.backOfferOf
@@ -281,7 +280,7 @@ private fun Reading(
                 zoom = { mover.zoom },
                 actions = actions,
                 onBack = onBack,
-                contentsOpen = sheets.openBeside(PagesSheet.Contents),
+                panel = sheets.panel,
                 onSheet = sheets::show,
                 onSeek = { progression -> jumps.jumpTo(pageAt(progression, state.pages) - 1) },
                 onReadAloud = ::startReadingAloud,
@@ -672,8 +671,8 @@ private fun MovingPages(
 
 /**
  * The bars over and under the pages, while they're [shown]: fading in, or at once in e-ink, the
- * contents' button saying while they're [contentsOpen] beside the pages. A PDF's starts reading
- * aloud, as a book's does, with [onReadAloud].
+ * contents' and the search's buttons saying while they're the [panel] beside the pages. A PDF's
+ * starts reading aloud, as a book's does, with [onReadAloud].
  */
 @Composable
 private fun BoxScope.Bars(
@@ -683,7 +682,7 @@ private fun BoxScope.Bars(
     zoom: () -> Float,
     actions: PagesActions,
     onBack: () -> Unit,
-    contentsOpen: Boolean,
+    panel: PagesSheet,
     onSheet: (PagesSheet) -> Unit,
     onSeek: (Double) -> Unit,
     onReadAloud: () -> Unit,
@@ -691,7 +690,7 @@ private fun BoxScope.Bars(
     val enter = if (state.eink) EnterTransition.None else fadeIn()
     val exit = if (state.eink) ExitTransition.None else fadeOut()
     AnimatedVisibility(shown, Modifier.align(Alignment.TopCenter), enter, exit) {
-        PagesTopBar(state, actions, contentsOpen, onBack, onSheet)
+        PagesTopBar(state, actions, panel, onBack, onSheet)
     }
     AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), enter, exit) {
         PageBar(
@@ -739,15 +738,15 @@ private fun BoxScope.Bars(
 }
 
 /**
- * The bar over the pages, with the contents, which hide again while they're [contentsOpen] beside
- * the pages, a PDF's search, and the bookmark, which is filled in while a page on the screen has
+ * The bar over the pages, with the contents and a PDF's search, which hide again while they're the
+ * [panel] beside the pages, and the bookmark, which is filled in while a page on the screen has
  * one, and takes it away again.
  */
 @Composable
 private fun PagesTopBar(
     state: PagesUiState.Reading,
     actions: PagesActions,
-    contentsOpen: Boolean,
+    panel: PagesSheet,
     onBack: () -> Unit,
     onSheet: (PagesSheet) -> Unit,
     modifier: Modifier = Modifier,
@@ -765,20 +764,19 @@ private fun PagesTopBar(
                     )
                 ),
     ) {
-        ContentsButton(
-            open = contentsOpen,
+        PanelButton(
+            icon = KendaiIcons.Contents,
+            open = panel == PagesSheet.Contents,
             label = stringResource(R.string.reader_contents),
             hideLabel = stringResource(R.string.reader_hide_contents),
             onClick = { onSheet(PagesSheet.Contents) },
         )
         // A comic has no text to search.
         if (state.kind == PagesKind.Pdf) {
-            IconButton(onClick = { onSheet(PagesSheet.Search) }) {
-                Icon(
-                    KendaiIcons.Search,
-                    contentDescription = stringResource(R.string.reader_search),
-                )
-            }
+            SearchButton(
+                open = panel == PagesSheet.Search,
+                onClick = { onSheet(PagesSheet.Search) },
+            )
         }
         BookmarkButton(
             bookmarked = state.here.isNotEmpty(),

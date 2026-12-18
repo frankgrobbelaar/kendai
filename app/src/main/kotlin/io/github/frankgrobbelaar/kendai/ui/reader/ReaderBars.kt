@@ -61,9 +61,9 @@ import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
 /**
- * The bar over the page: back, the book and its chapter, the contents, which hide again while
- * they're [contentsOpen] beside the page, the search, the bookmark, filled in if the page is
- * [bookmarked], and the appearance, for a book that has one to choose.
+ * The bar over the page: back, the book and its chapter, the contents and the search, which hide
+ * again while they're [contentsOpen] or [searchOpen] beside the page, the bookmark, filled in if
+ * the page is [bookmarked], and the appearance, for a book that has one to choose.
  */
 @Composable
 internal fun ReaderTopBar(
@@ -77,6 +77,7 @@ internal fun ReaderTopBar(
     onAppearance: (() -> Unit)?,
     modifier: Modifier = Modifier,
     contentsOpen: Boolean = false,
+    searchOpen: Boolean = false,
 ) {
     KendaiTopBar(
         title = title,
@@ -91,15 +92,14 @@ internal fun ReaderTopBar(
                     )
                 ),
     ) {
-        ContentsButton(
+        PanelButton(
+            icon = KendaiIcons.Contents,
             open = contentsOpen,
             label = stringResource(R.string.reader_contents),
             hideLabel = stringResource(R.string.reader_hide_contents),
             onClick = onContents,
         )
-        IconButton(onClick = onSearch) {
-            Icon(KendaiIcons.Search, contentDescription = stringResource(R.string.reader_search))
-        }
+        SearchButton(open = searchOpen, onClick = onSearch)
         BookmarkButton(bookmarked = bookmarked, onClick = onBookmark)
         if (onAppearance != null) {
             val appearance = stringResource(R.string.reader_appearance)
@@ -118,12 +118,13 @@ internal fun ReaderTopBar(
 }
 
 /**
- * The contents' button in the bar over the page, which says it opens them, as [label]; in the seal
- * while they're [open] beside the page, as on the Tablet guide board, when it hides them, as
- * [hideLabel] says.
+ * A button in the bar over the page, showing [icon], which says it opens what it's for, as [label];
+ * in the seal while that's [open] beside the page, as the contents on the Tablet guide board, when
+ * it hides it, as [hideLabel] says.
  */
 @Composable
-internal fun ContentsButton(
+internal fun PanelButton(
+    icon: ImageVector,
     open: Boolean,
     label: String,
     hideLabel: String,
@@ -132,11 +133,24 @@ internal fun ContentsButton(
 ) {
     IconButton(onClick = onClick, modifier = modifier) {
         Icon(
-            KendaiIcons.Contents,
+            icon,
             contentDescription = if (open) hideLabel else label,
             tint = if (open) MaterialTheme.colorScheme.primary else LocalContentColor.current,
         )
     }
+}
+
+/** The search's button in the bar over the page, which hides it while it's [open] beside it. */
+@Composable
+internal fun SearchButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    PanelButton(
+        icon = KendaiIcons.Search,
+        open = open,
+        label = stringResource(R.string.reader_search),
+        hideLabel = stringResource(R.string.reader_hide_search),
+        onClick = onClick,
+        modifier = modifier,
+    )
 }
 
 /**

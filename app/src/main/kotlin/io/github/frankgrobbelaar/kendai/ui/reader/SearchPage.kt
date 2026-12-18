@@ -110,7 +110,7 @@ internal fun <P> SearchPage(
             // either: a pane covers what's under it.
             .pointerInput(Unit) {}
             .semantics { paneTitle = title }
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .windowInsetsPadding(if (beside) panelInsets() else WindowInsets.safeDrawing)
     ) {
         SearchBar(search.words, actions, fieldLabel, closeLabel, onClose = onClose)
         if (search.progress != SearchProgress.NotYet) {

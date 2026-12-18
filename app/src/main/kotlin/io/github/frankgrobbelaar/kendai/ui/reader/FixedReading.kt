@@ -111,7 +111,7 @@ internal fun FixedReading(
                 bookmarked = here.isNotEmpty(),
                 actions = actions,
                 onBack = onBack,
-                contentsOpen = sheets.openBeside(Sheet.Contents),
+                panel = sheets.panel,
                 onSheet = sheets::show,
                 onSeek = jumps::seek,
                 onBookmark = { toggleBookmark(here, controller, actions) },
@@ -434,8 +434,8 @@ private fun BoxWithConstraintsScope.FixedPage(
 /**
  * The bars over and under the pages, while they're [shown], with the buttons a comic has: right to
  * left, and [twoPages] side by side. The bookmark is filled in while a page shown is [bookmarked],
- * and the contents hide again while they're [contentsOpen] beside the pages. Read-aloud starts at
- * the page [readFrom] gives.
+ * and the contents and the search hide again while they're the [panel] beside the pages. Read-aloud
+ * starts at the page [readFrom] gives.
  */
 @Composable
 private fun BoxScope.FixedBars(
@@ -446,7 +446,7 @@ private fun BoxScope.FixedBars(
     bookmarked: Boolean,
     actions: ReaderActions,
     onBack: () -> Unit,
-    contentsOpen: Boolean,
+    panel: Sheet,
     onSheet: (Sheet) -> Unit,
     onSeek: (Double) -> Unit,
     onBookmark: () -> Unit,
@@ -457,7 +457,7 @@ private fun BoxScope.FixedBars(
         shown = shown,
         bookmarked = bookmarked,
         onBack = onBack,
-        contentsOpen = contentsOpen,
+        panel = panel,
         onSheet = onSheet,
         onSeek = onSeek,
         onBookmark = onBookmark,

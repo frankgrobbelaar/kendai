@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,13 +21,17 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -46,7 +51,8 @@ import io.github.frankgrobbelaar.kendai.ui.theme.Washi
  * A book's contents, as on the design's reading-tools board: the book and a [detail] such as its
  * length, with what [action] has for the open tab beside them, then [tabs] of ways into it, each
  * shown by [content]. [beside] the page, as on the Tablet guide board, they're in a panel that
- * stays open, the tabs at its top with the action, as the bar over the page names the book.
+ * stays open, the tabs at its top with the action, as the bar over the page names the book;
+ * TalkBack calls the panel [paneTitle], and a keyboard comes into it at the tabs.
  */
 @Composable
 internal fun ContentsSheet(
@@ -56,15 +62,24 @@ internal fun ContentsSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     beside: Boolean = false,
+    paneTitle: String = stringResource(R.string.reader_contents),
     action: @Composable (tab: Int) -> Unit = {},
     content: @Composable ColumnScope.(tab: Int) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val keyboardIn = remember { FocusRequester() }
     val sheet: @Composable ColumnScope.() -> Unit = {
         Row(
             modifier =
-                if (beside) Modifier.fillMaxWidth().padding(top = 16.dp).ruleUnder()
-                else Modifier.padding(start = 20.dp, end = 8.dp, top = 14.dp),
+                if (beside) {
+                    Modifier.fillMaxWidth()
+                        .padding(top = 16.dp)
+                        .ruleUnder()
+                        .focusRequester(keyboardIn)
+                        .focusGroup()
+                } else {
+                    Modifier.padding(start = 20.dp, end = 8.dp, top = 14.dp)
+                },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (beside) ContentsTabs(tabs, tab, onSelect = { tab = it }, Modifier.weight(1f))
@@ -76,8 +91,13 @@ internal fun ContentsSheet(
         }
         content(tab)
     }
-    if (beside) SidePanel(onClose = onDismiss, modifier = modifier, content = sheet)
-    else KendaiSheet(onDismiss = onDismiss, modifier = modifier, content = sheet)
+    if (beside) {
+        SidePanel(paneTitle, onClose = onDismiss, modifier = modifier, content = sheet)
+        // The tabs take a keyboard's focus, not a touch's, which leaves the keys to the page.
+        LaunchedEffect(keyboardIn) { keyboardIn.requestFocus() }
+    } else {
+        KendaiSheet(onDismiss = onDismiss, modifier = modifier, content = sheet)
+    }
 }
 
 /** The book the contents are of, and a [detail] such as its length. */
