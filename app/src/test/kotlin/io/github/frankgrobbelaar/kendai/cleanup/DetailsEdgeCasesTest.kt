@@ -4,8 +4,6 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.common.PDMetadata
 import io.github.frankgrobbelaar.kendai.books.comicInfoOf
-import io.github.frankgrobbelaar.kendai.library.BookDetails
-import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Samples
 import java.io.File
 import java.io.IOException
@@ -35,6 +33,9 @@ class DetailsEdgeCasesTest {
     @get:Rule val folder = TemporaryFolder()
 
     private fun file(name: String) = File(folder.root, name)
+
+    /** How Windows writes Western letters, a byte each. */
+    private val latin = charset("windows-1252")
 
     private val start =
         """<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="${Namespaces.RDF}">"""
@@ -125,13 +126,17 @@ class DetailsEdgeCasesTest {
     }
 
     @Test
-    fun `a CBZ whose ComicInfo can't be read gets a new one`() {
-        val broken =
-            """<?xml version="1.0" encoding="UTF-8"?><ComicInfo><Title>Café</Title></ComicInfo>"""
-                .toByteArray(Charsets.ISO_8859_1)
+    fun `a CBZ whose ComicInfo isn't in the encoding it says keeps all it says, read as Windows'`() {
+        // As a tool writes it in Windows' Latin letters, saying it's UTF-8.
+        val info =
+            """<?xml version="1.0" encoding="UTF-8"?>""" +
+                """<ComicInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">""" +
+                "<Title>Café</Title><Summary>Un rêve.</Summary><Manga>YesAndRightToLeft</Manga>" +
+                """<Pages><Page Image="0" Type="FrontCover" ImageWidth="800"/></Pages></ComicInfo>"""
         val cbz = file("nemo.cbz")
         ZipOutputStream(cbz.outputStream()).use { zip ->
-            for ((name, bytes) in listOf("1.png" to Samples.PNG, "ComicInfo.xml" to broken)) {
+            val files = listOf("1.png" to Samples.PNG, "ComicInfo.xml" to info.toByteArray(latin))
+            for ((name, bytes) in files) {
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(bytes)
                 zip.closeEntry()
@@ -139,9 +144,11 @@ class DetailsEdgeCasesTest {
         }
         val out = file("new.cbz")
 
-        CbzDetailsWriter.write(cbz, NewDetails(title = "Dreams"), out)
+        CbzDetailsWriter.write(cbz, NewDetails(title = "Rêves"), out)
 
-        assertEquals("Dreams", BookDetails.read(out, BookFormat.Cbz).details.title)
+        val written =
+            ZipFile(out).use { it.getInputStream(it.getEntry("ComicInfo.xml")).readBytes() }
+        assertEquals(info.replace("Café", "Rêves"), written.toString(Charsets.UTF_8))
     }
 
     @Test

@@ -2458,7 +2458,9 @@ asks for a language, and fixing details.
     isn't saved bigger than it was: a JPEG's, read from its luminance table against the standard's,
     as the IJG's encoder scales it by quality (`Jpeg.qualityOf`), or 90 for a picture that doesn't
     say. Its ComicInfo.xml stays, saying the new page count, without its list of pages, which no
-    longer fits: read in the encoding it says it's in, and written in UTF-8, saying so.
+    longer fits: read in the encoding it says it's in, or as Windows writes Western letters if it
+    isn't text in that, as a tool that didn't say, or said wrongly, most likely wrote it
+    (`xmlTextOrWindows`), and written in UTF-8, saying so.
   - Shrink never offers a bigger file. When it's all that changed a book, whatever else was chosen,
     because nothing else drew its pages again and every page was kept whole and in its place, a book
     that comes out no smaller isn't offered: the job stops, saying shrinking wouldn't make it any
@@ -2504,7 +2506,9 @@ asks for a language, and fixing details.
   - A CBZ (`CbzDetailsWriter`) keeps every file but its ComicInfo.xml byte for byte, as an EPUB
     does; ComicInfo.xml, made if there isn't one, or if it's blank or broken, rather than fail a
     long job at its end, gets Title, Series, Number and Writer, each where the schema's order puts
-    it, and keeps what else it says. A comic's cover is one of its pages,
+    it, and keeps what else it says, every element and attribute: one that isn't text in the
+    encoding it says is read as Windows writes Western letters (`xmlTextOrWindows`), rather than
+    made afresh. A comic's cover is one of its pages,
     marked `FrontCover` in its list of pages, as the schema has it, rather than moved: its pages
     stay as they are, and a reader that doesn't read the mark shows the first, as it did. Kendai
     reads the mark in a ZIP's comic (`ComicDetails`).

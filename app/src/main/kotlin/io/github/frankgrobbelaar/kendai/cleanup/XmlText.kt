@@ -604,6 +604,18 @@ internal fun xmlTextOf(bytes: ByteArray): String {
 }
 
 /**
+ * XML's [bytes] as text, as [xmlTextOf] reads them; or, if they aren't text in the encoding they
+ * say, or UTF-8 when they say none, as Windows writes Western letters, a byte each, as a tool that
+ * didn't say, or said wrongly, most likely wrote them, which reads any bytes, keeping them all.
+ */
+internal fun xmlTextOrWindows(bytes: ByteArray): String =
+    try {
+        xmlTextOf(bytes)
+    } catch (_: IOException) {
+        bytes.toString(Charset.forName("windows-1252"))
+    }
+
+/**
  * The encoding XML whose first bytes are [head] is in, and how many bytes its byte order mark
  * takes: as its mark says, or else its declaration; UTF-8 if neither does, as XML has it.
  */

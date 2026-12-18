@@ -3,7 +3,6 @@ package io.github.frankgrobbelaar.kendai.cleanup
 import io.github.frankgrobbelaar.kendai.books.comicPagesOf
 import io.github.frankgrobbelaar.kendai.books.isComicInfo
 import java.io.File
-import java.io.IOException
 
 /**
  * Writes a book's details into a CBZ's ComicInfo.xml, made if it hasn't one: its other files, every
@@ -18,7 +17,7 @@ internal object CbzDetailsWriter {
     fun write(source: File, details: NewDetails, to: File, progress: (Float) -> Unit = {}) {
         ZipRewrite(source).use { zip ->
             val name = zip.names.find(::isComicInfo) ?: COMIC_INFO
-            val old = zip.bytesOf(name)?.let(::comicInfoTextOf)
+            val old = zip.bytesOf(name)?.let(::xmlTextOrWindows)
             val pages = comicPagesOf(zip.names).size
             val cover = (details.cover as? NewCover.Page)?.index?.takeIf { it in 0 until pages }
             val xml = comicInfoWith(old, details, cover)
@@ -27,14 +26,6 @@ internal object CbzDetailsWriter {
     }
 
     private const val COMIC_INFO = "ComicInfo.xml"
-
-    /** [bytes], a ComicInfo.xml, as text, or null if they aren't text in the encoding it says. */
-    private fun comicInfoTextOf(bytes: ByteArray): String? =
-        try {
-            xmlTextOf(bytes)
-        } catch (_: IOException) {
-            null
-        }
 }
 
 /**

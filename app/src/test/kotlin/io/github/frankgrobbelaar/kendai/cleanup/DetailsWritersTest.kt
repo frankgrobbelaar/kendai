@@ -386,9 +386,7 @@ class DetailsWritersTest {
                 zip.write(Samples.PNG)
                 zip.putNextEntry(ZipEntry("ComicInfo.xml"))
                 val info = """<?xml version="1.0" encoding="windows-1252"?><ComicInfo>"""
-                zip.write(
-                    "$info<Title>Café</Title></ComicInfo>".toByteArray(charset("windows-1252"))
-                )
+                zip.write("$info<Title>Café</Title></ComicInfo>".toByteArray(LATIN))
                 zip.closeEntry()
             }
             val pages = PageSource.open(source, BookFormat.Cbz, folder.newFolder())
@@ -399,6 +397,25 @@ class DetailsWritersTest {
                 """<?xml version="1.0" encoding="UTF-8"?><ComicInfo><Title>Café</Title></ComicInfo>""",
                 comicInfoFor(info, pages = 1),
             )
+        }
+
+    @Test
+    fun `a comic's ComicInfo in Windows' letters, saying no encoding, keeps them cleaned up`() =
+        runTest {
+            val source = File(folder.root, "Comic.cbz")
+            ZipOutputStream(source.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("01.png"))
+                zip.write(Samples.PNG)
+                zip.putNextEntry(ZipEntry("ComicInfo.xml"))
+                zip.write("<ComicInfo><Title>Café</Title></ComicInfo>".toByteArray(LATIN))
+                zip.closeEntry()
+            }
+
+            val pages = PageSource.open(source, BookFormat.Cbz, folder.newFolder())
+            val info = checkNotNull((pages as ComicPageSource).comicInfo)
+            pages.close()
+
+            assertEquals("<ComicInfo><Title>Café</Title></ComicInfo>", info)
         }
 
     @Test
@@ -609,6 +626,9 @@ class DetailsWritersTest {
     }
 
     private companion object {
+        /** How Windows writes Western letters, a byte each. */
+        val LATIN = charset("windows-1252")
+
         const val OPF = "OEBPS/content.opf"
         const val MIMETYPE = "application/epub+zip"
         const val LOCAL_HEADER = 0x04034b50
