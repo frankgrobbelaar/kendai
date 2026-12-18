@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -38,12 +39,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -63,6 +66,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
+import io.github.frankgrobbelaar.kendai.ui.kit.TOP_BAR_HEIGHT
 import io.github.frankgrobbelaar.kendai.ui.reader.BackOffer
 import io.github.frankgrobbelaar.kendai.ui.reader.BackTo
 import io.github.frankgrobbelaar.kendai.ui.reader.BarIcons
@@ -159,11 +163,12 @@ fun GuideRoute(
                     ),
             )
         }
-    // A guide reads left to right, as its lines do.
+    // A guide reads left to right, as its lines do. Its bar and strip stay, so the zones keep
+    // clear of them.
     TapZonesOnce(
         reading = state is GuideUiState.Reading,
-        rightToLeft = false,
         modifier = modifier,
+        room = PaddingValues(top = TOP_BAR_HEIGHT, bottom = footStripRoom()),
     ) {
         GuideScreen(
             state = state,
@@ -719,7 +724,7 @@ private fun FootStrip(percent: Int, screenOn: Boolean, modifier: Modifier = Modi
                         WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
                     )
                 )
-                .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 18.dp),
+                .padding(start = 20.dp, end = 20.dp, top = STRIP_TOP, bottom = STRIP_BOTTOM),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -978,3 +983,14 @@ private const val FIND_AT = 3
 /** How long a guide takes to open before it says how far it's got reading it through. */
 private const val SLOW_OPEN_MILLIS = 300L
 private const val PERCENT = 100
+
+/** The room the strip under the guide takes past Android's bars: a line of its words, padded. */
+@Composable
+private fun footStripRoom(): Dp =
+    STRIP_TOP +
+        STRIP_BOTTOM +
+        with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+
+/** The strip's padding above and below its line. */
+private val STRIP_TOP = 14.dp
+private val STRIP_BOTTOM = 18.dp

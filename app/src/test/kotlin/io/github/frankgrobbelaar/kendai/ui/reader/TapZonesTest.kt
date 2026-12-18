@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
@@ -34,13 +36,13 @@ class TapZonesTest {
         show(rightToLeft = false)
 
         assertEquals(listOf("Back", "Menu", "Next"), fromTheLeft())
-        assertTrue(spanOf("Back").endInclusive <= SIDE + ROUNDING)
+        assertTrue(spanOf("Back").endInclusive <= SIDE_SHARE + ROUNDING)
         assertTrue(
             spanOf("Menu").let {
-                it.start >= SIDE - ROUNDING && it.endInclusive <= 1 - SIDE + ROUNDING
+                it.start >= SIDE_SHARE - ROUNDING && it.endInclusive <= 1 - SIDE_SHARE + ROUNDING
             }
         )
-        assertTrue(spanOf("Next").start >= 1 - SIDE - ROUNDING)
+        assertTrue(spanOf("Next").start >= 1 - SIDE_SHARE - ROUNDING)
     }
 
     @Test
@@ -61,6 +63,24 @@ class TapZonesTest {
         }
 
         assertEquals(listOf("Back", "Menu", "Next"), fromTheLeft())
+    }
+
+    @Test
+    fun `the zones keep clear of the reader's bars`() {
+        compose.setContent {
+            KendaiTheme(darkTheme = false, eink = true) {
+                TapZones(
+                    rightToLeft = false,
+                    onDone = {},
+                    room = PaddingValues(top = BAR, bottom = STRIP),
+                )
+            }
+        }
+        val screen = compose.onRoot().getBoundsInRoot()
+        val zone = zone("Back").getBoundsInRoot()
+
+        assertTrue(zone.top >= BAR)
+        assertTrue(zone.bottom <= screen.bottom - STRIP)
     }
 
     @Test
@@ -117,10 +137,11 @@ class TapZonesTest {
                 "Next" to "Next: a tap on this side turns to the next page",
             )
 
-        /** The share of the width a tap at either side turns the page in. */
-        const val SIDE = 0.3f
-
         /** How far a zone's edge may be from a side's, as its pixels are rounded. */
         const val ROUNDING = 0.001f
+
+        /** A reader's bar above the page and strip below it, as a guide has. */
+        val BAR = 60.dp
+        val STRIP = 50.dp
     }
 }

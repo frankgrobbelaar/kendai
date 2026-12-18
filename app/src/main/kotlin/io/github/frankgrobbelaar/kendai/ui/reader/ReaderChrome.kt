@@ -336,6 +336,9 @@ internal fun Footer(page: Int, pages: Int, percent: Int, modifier: Modifier = Mo
 /** The room the footer keeps at the foot of the page. */
 internal val FOOTER_ROOM = 36.dp
 
+/** The share of the page's width at either side where a tap turns the page, in every reader. */
+internal const val SIDE_SHARE = 0.3f
+
 /**
  * A window shorter than this, as half a phone's screen beside a game, is short: a guide has no
  * strip at its foot there, and the read-aloud bar is compact.

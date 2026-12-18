@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.toSize
 import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
+import io.github.frankgrobbelaar.kendai.ui.reader.SIDE_SHARE
 import kotlin.math.abs
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -134,8 +135,8 @@ internal fun Modifier.pageTaps(
             }
             val x = up.position.x / size.width
             when {
-                x < SIDE -> onTap(PageTurn.Left)
-                x > 1 - SIDE -> onTap(PageTurn.Right)
+                x < SIDE_SHARE -> onTap(PageTurn.Left)
+                x > 1 - SIDE_SHARE -> onTap(PageTurn.Right)
                 else -> {
                     val again =
                         withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
@@ -378,6 +379,3 @@ internal fun handleBox(lines: List<PageBox>, end: SelectionEnd, page: Size, hand
 /** How big a selection's handle is, and how far from its middle a finger takes hold of it. */
 internal val HANDLE = 16.dp
 private val HANDLE_REACH = 24.dp
-
-/** The share of the width at each side where a tap turns the page. */
-private const val SIDE = 0.3f

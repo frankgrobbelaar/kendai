@@ -40,7 +40,7 @@ fun KendaiTopBar(
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(60.dp)
+                .height(TOP_BAR_HEIGHT)
                 .padding(start = if (onBack == null) 20.dp else 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -80,3 +80,6 @@ fun KendaiTopBar(
         actions()
     }
 }
+
+/** How tall a screen's top bar is, past Android's bars. */
+internal val TOP_BAR_HEIGHT = 60.dp

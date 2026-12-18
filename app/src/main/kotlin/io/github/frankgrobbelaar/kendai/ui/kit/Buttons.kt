@@ -18,17 +18,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
@@ -53,7 +46,13 @@ fun InkButton(
         modifier =
             modifier
                 .heightIn(min = 48.dp)
-                .then(if (dotted) Modifier.dotted(Washi.ruleWidth, colors.outline) else Modifier),
+                .then(
+                    if (dotted) {
+                        Modifier.dottedRule(Washi.ruleWidth, colors.outline, WashiCorners.Button)
+                    } else {
+                        Modifier
+                    }
+                ),
         shape = WashiCorners.Button,
         colors =
             ButtonDefaults.buttonColors(
@@ -155,21 +154,5 @@ fun LinkButton(
                     else Modifier.semantics { contentDescription = description },
             )
         }
-    }
-}
-
-/** A dotted rule [width] wide just inside a button's edge, round its corners. */
-private fun Modifier.dotted(width: Dp, color: Color): Modifier = drawWithContent {
-    drawContent()
-    val stroke = width.toPx()
-    inset(stroke / 2) {
-        val outline = WashiCorners.Button.createOutline(size, layoutDirection, this)
-        // Dots as wide as the rule, a dot's width apart, as a browser draws a dotted border.
-        val dots = PathEffect.dashPathEffect(floatArrayOf(0f, stroke * 2))
-        drawOutline(
-            outline,
-            color,
-            style = Stroke(stroke, cap = StrokeCap.Round, pathEffect = dots),
-        )
     }
 }

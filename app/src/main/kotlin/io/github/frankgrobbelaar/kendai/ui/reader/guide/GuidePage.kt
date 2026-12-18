@@ -60,6 +60,7 @@ import io.github.frankgrobbelaar.kendai.books.GuideIndex
 import io.github.frankgrobbelaar.kendai.books.GuideSection
 import io.github.frankgrobbelaar.kendai.books.hasWords
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
+import io.github.frankgrobbelaar.kendai.ui.reader.SIDE_SHARE
 import io.github.frankgrobbelaar.kendai.ui.reader.foundMark
 import io.github.frankgrobbelaar.kendai.ui.reader.pages.Pinchable
 import io.github.frankgrobbelaar.kendai.ui.reader.pages.pinchToZoom
@@ -482,8 +483,8 @@ internal fun Modifier.guideTaps(
             val x = up.position.x / size.width
             onTap(
                 when {
-                    x < SIDE -> PageTurn.Backward
-                    x > 1 - SIDE -> PageTurn.Forward
+                    x < SIDE_SHARE -> PageTurn.Backward
+                    x > 1 - SIDE_SHARE -> PageTurn.Forward
                     else -> null
                 }
             )
@@ -516,6 +517,3 @@ private const val FILL = 0.99f
 
 /** The rows' height, for the type's size: as the design's boards set a guide. */
 private const val SPACING = 1.55f
-
-/** The share of the width at each side where a tap turns a screen. */
-private const val SIDE = 0.3f

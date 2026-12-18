@@ -132,7 +132,15 @@ internal fun rememberPageTaps(
 ): PageTaps {
     val open by rememberUpdatedState(onHighlight)
     val hold by rememberUpdatedState(onHold)
-    val input by rememberUpdatedState(defaultInputListener(controller, fallbackListener = taps))
+    // Readium's own sides are 30% too; kendai's every reader shares one.
+    val input by
+        rememberUpdatedState(
+            defaultInputListener(
+                controller,
+                fallbackListener = taps,
+                horizontalEdgeThresholdPercent = SIDE_SHARE.toDouble(),
+            )
+        )
     val jumps by rememberUpdatedState(links)
     val density = LocalDensity.current
     return remember(selection, density) {
