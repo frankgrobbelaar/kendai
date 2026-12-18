@@ -216,13 +216,16 @@ fun deviceContainer(application: Application): AppContainer {
         servers = servers,
         serverCheck = LiveServerCheck(::fileSystemFor),
         serverShares = LiveServerShares(::fileSystemFor),
-        sync = syncFor(application, store("sync"), database, locations, einkScreen, scope),
+        sync =
+            syncFor(application, store("sync"), database, locations, einkScreen, scope) {
+                openBooks.open.value.keys
+            },
     )
 }
 
 /**
  * Sync, for this device, whose screen is e-ink if [einkScreen], keeping its settings in [store],
- * reaching the folder through [files] and syncing in [scope].
+ * reaching the folder through [files] and syncing in [scope], the books [open] first.
  */
 private fun syncFor(
     application: Application,
@@ -231,7 +234,16 @@ private fun syncFor(
     files: FileSystem,
     einkScreen: Boolean,
     scope: CoroutineScope,
-) = Sync(SyncSettings(store), database, files, { thisDevice(application, einkScreen) }, scope)
+    open: () -> Set<String> = { emptySet() },
+) =
+    Sync(
+        SyncSettings(store),
+        database,
+        files,
+        thisDevice = { thisDevice(application, einkScreen) },
+        scope = scope,
+        openBooks = open,
+    )
 
 /**
  * The library of the books in kendai's folders, read through [files], looking through them in

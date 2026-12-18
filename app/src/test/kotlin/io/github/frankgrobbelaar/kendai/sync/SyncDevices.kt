@@ -112,6 +112,10 @@ internal class SyncDevice(
     store: DataStore<Preferences>,
 ) {
     var now = 1_000L
+
+    /** The books open on this device, which its syncs take first. */
+    var open = emptySet<String>()
+
     /** What this device is called and what kind it is, as it says of itself. */
     var named = UserDevice("The $id", DeviceKind.Phone)
     private var ids = 0
@@ -138,6 +142,7 @@ internal class SyncDevice(
             scope.backgroundScope,
             io = StandardTestDispatcher(scope.testScheduler),
             clock = clock,
+            openBooks = { open },
         )
 
     suspend fun syncs() {

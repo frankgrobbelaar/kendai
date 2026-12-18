@@ -114,6 +114,8 @@ class Sync(
     scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** The books open now, by fingerprint, which a sync takes first. */
+    private val openBooks: () -> Set<String> = { emptySet() },
 ) {
     private val asked = Channel<Unit>(Channel.CONFLATED)
     private val waiting = mutableListOf<CompletableDeferred<Unit>>()
@@ -262,6 +264,7 @@ class Sync(
                     me,
                     now = clock(),
                     broughtAhead = settings::broughtAhead,
+                    open = openBooks(),
                 )
             withContext(io) { run.run() }
         } catch (e: FileSystemException) {

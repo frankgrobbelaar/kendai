@@ -49,6 +49,24 @@ class SyncTest {
     @After fun closeDevices() = synced.close()
 
     @Test
+    fun `the books open sync first, then the groups, the other books and the devices`() = runTest {
+        val tablet = device("tablet")
+        for (book in listOf(MOBY, TYPEE, OMOO)) tablet.places.keep(book, at(0.5))
+        tablet.groups.make("Sea stories", parent = null)
+        tablet.syncs()
+        val phone = device("phone")
+        phone.open = setOf(OMOO)
+        server.opened.clear()
+
+        phone.syncs()
+
+        assertEquals(
+            listOf(OMOO, GROUPS, MOBY, TYPEE, DEVICES),
+            server.opened.map { (path, _) -> path.substringAfterLast('/').substringBefore('.') },
+        )
+    }
+
+    @Test
     fun `what one device changes the other takes, and the other way round`() = runTest {
         val phone = device("phone")
         val tablet = device("tablet")

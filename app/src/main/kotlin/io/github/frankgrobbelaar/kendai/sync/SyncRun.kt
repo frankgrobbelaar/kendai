@@ -38,6 +38,9 @@ data class SyncReport(
  * it replaces, whatever this device's clock says. One that comes dated more than a day after [now],
  * by that clock, to a book, the groups or the devices that had none, is noted to say
  * ([broughtAhead]), as a clock somewhere is wrong.
+ *
+ * The books [open] go first, as their readers wait on what's read elsewhere, then the groups, the
+ * other books and last the devices.
  */
 internal class SyncRun(
     private val files: FileSystem,
@@ -47,6 +50,7 @@ internal class SyncRun(
     private val me: String,
     private val now: Long,
     private val broughtAhead: suspend () -> Unit,
+    private val open: Set<String> = emptySet(),
 ) {
     private val kendai = "$folder/$KENDAI_FOLDER"
     private val dayFromNow = now + DAY
@@ -74,17 +78,32 @@ internal class SyncRun(
                 .groupBy({ it.first }, { it.second })
         unreadable += entries.count { it.size > LARGEST && syncNameIn(it.name) != null }
         val known = records.all().associateBy { it.key }
+        val books =
+            there.keys + known.keys + local.books().filter(::isFingerprint) - GROUPS - DEVICES
+        val reading = books.filter { it in open }.toSet()
+        syncBooks(reading, there, known)
         sync(GROUPS, local.groups(), there[GROUPS].orEmpty(), known[GROUPS], Groups)
-        val books = there.keys + known.keys + local.books().filter(::isFingerprint)
-        for (some in (books - GROUPS - DEVICES).sorted().chunked(CHUNK)) {
+        syncBooks(books - reading, there, known)
+        // Last, as it's what matters least: a sync cut short has taken the rest first.
+        sync(DEVICES, local.devices(now), there[DEVICES].orEmpty(), known[DEVICES], Devices)
+        return SyncReport(unreadable, newer, tooBig, tooLate)
+    }
+
+    /**
+     * Syncs [books], in order, 200 at a time: their files [there], by book, and what the last sync
+     * kept of each ([known]).
+     */
+    private suspend fun syncBooks(
+        books: Set<String>,
+        there: Map<String, List<String>>,
+        known: Map<String, SyncFileEntity>,
+    ) {
+        for (some in books.sorted().chunked(CHUNK)) {
             val here = local.booksOf(some)
             for (book in some) {
                 sync(book, here[book], there[book].orEmpty(), known[book], Books)
             }
         }
-        // Last, as it's what matters least: a sync cut short has taken the rest first.
-        sync(DEVICES, local.devices(now), there[DEVICES].orEmpty(), known[DEVICES], Devices)
-        return SyncReport(unreadable, newer, tooBig, tooLate)
     }
 
     /** The files in the kendai folder, which is made if it isn't there. */

@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.sync
 
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -36,9 +37,7 @@ class SyncSettings(
     /** The other devices that sync through the folder, as they last said of themselves ([keep]). */
     internal val others: Flow<List<SyncedDevice>> =
         store.data.map { kept ->
-            kept[KEPT_DEVICES]?.let(::devicesIn)?.devices.orEmpty().filter {
-                it.device != kept[DEVICE]
-            }
+            devicesIn(kept)?.devices.orEmpty().filter { it.device != kept[DEVICE] }
         }
 
     /**
@@ -73,8 +72,22 @@ class SyncSettings(
      * What the last sync through the folder made of the devices' file, or null if none has since
      * sync moved on to it.
      */
-    internal suspend fun devices(): DevicesFile? =
-        store.data.first()[KEPT_DEVICES]?.let(::devicesIn)
+    internal suspend fun devices(): DevicesFile? = devicesIn(store.data.first())
+
+    /**
+     * What the last sync made of the devices' file, as [kept]; none if it can't be read, as every
+     * reader asks, and the next sync keeps it again.
+     */
+    private fun devicesIn(kept: Preferences): DevicesFile? {
+        val text = kept[KEPT_DEVICES] ?: return null
+        return try {
+            devicesIn(text)
+        } catch (_: IllegalArgumentException) {
+            // A SerializationException; its message can quote the devices' names.
+            Log.w(TAG, "The devices kept from the last sync can't be read")
+            null
+        }
+    }
 
     /**
      * Keeps [devices], what a sync through [folder] made of the devices' file, unless sync has
@@ -90,6 +103,7 @@ class SyncSettings(
     }
 
     private companion object {
+        const val TAG = "SyncSettings"
         val DEVICE = stringPreferencesKey("device")
         val FOLDER = stringPreferencesKey("folder")
         val LAST_SYNCED = longPreferencesKey("last_synced")

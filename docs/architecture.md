@@ -1464,15 +1464,16 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   Settings › Sync says so (`SyncProblem.TooLate`). Where this device left a book is its own: what a
   file says of it never counts. Clocks a little apart only change which of two changes made moments
   apart wins.
-- **A sync** (`SyncRun`) lists the kendai folder, then takes the groups, the books 200 at a time,
-  and last the devices, as what matters least. When a book's only file there is the one the last
-  sync kept, and the book's data here is as it was then, there's nothing to do (`sync_files` keeps,
-  for each, that file and a hash of what it held here then, which are only ever a shortcut, as names
-  say what files hold). Otherwise it reads each of the book's files there, merges them with what's
-  here, keeps the result here in a transaction that merges again with anything changed meanwhile
-  (`LocalData.keep`), writes it as a new file unless it's one of those read, and deletes the rest of
-  those read. A file another device wrote meanwhile wasn't read, so stays for the next sync: two
-  devices syncing at once lose nothing.
+- **A sync** (`SyncRun`) lists the kendai folder, then takes the books open, as their readers wait
+  on what's been read elsewhere, the groups, the other books 200 at a time, and last the devices, as
+  what matters least. When a book's only file there is the one the last sync kept, and the book's
+  data here is as it was then, there's nothing to do (`sync_files` keeps, for each, that file and a
+  hash of what it held here then, which are only ever a shortcut, as names say what files hold).
+  Otherwise it reads each of the book's files there, merges them with what's here, keeps the result
+  here in a transaction that merges again with anything changed meanwhile (`LocalData.keep`), writes
+  it as a new file unless it's one of those read, and deletes the rest of those read. A file another
+  device wrote meanwhile wasn't read, so stays for the next sync: two devices syncing at once lose
+  nothing.
 - **Kept here:** every change to a place, bookmark, highlight, status, favourite, hidden book,
   group, book in a group or edit notes when, and that it was on this device (`device = ''`, sync's
   own id going only in files). What's taken away is remembered in `removals`, but a highlight, which
@@ -1490,16 +1491,17 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
 - **Devices:** each says in the devices' file what it's called and what kind it is
   (`UserDevices.kt`): what Android calls it (`Settings.Global.DEVICE_NAME`), which the user can
   change, or else its maker and model; an e-reader if kendai knows its screen is e-ink
-  (`EinkScreen`), a tablet if it's 600 dp across or more at its narrowest, and otherwise a phone.
-  It says so again as it syncs once a day has gone by on its clock, so the others see it still
-  syncs, or as soon as either changes, and only it does: what a file says of it never counts. A
-  clock put back leaves what it said till the clock catches up. No device is ever taken out of the
-  file, as one whose clock is far ahead would take out the rest; Settings › Sync lists this device,
-  then by name those that have synced in the last 30 days by its clock, and counts them; a book
-  read further on another device names it however long ago that last synced. The file
-  is kept with sync's settings (`SyncSettings`), and forgotten when sync moves to another folder or
-  stops, as the devices that sync through one folder needn't through another. Kendai 0.30.0 knew
-  no such file, so it leaves it alone.
+  (`EinkScreen`), a tablet if it's 600 dp across or more at its narrowest, and otherwise a phone. It
+  says so again as it syncs once a day has gone by on its clock, so the others see it still syncs,
+  or as soon as either changes, and only it does: what a file says of it never counts. A clock put
+  back leaves what it said till the clock catches up. No device is ever taken out of the file, as
+  one whose clock is far ahead would take out the rest; Settings › Sync lists this device, then by
+  name those that have synced in the last 30 days by its clock, and counts them; a book read further
+  on another device names it however long ago that last synced. The file is kept with sync's
+  settings (`SyncSettings`), and forgotten when sync moves to another folder or stops, as the
+  devices that sync through one folder needn't through another; kept so it can't be read, it's none,
+  as every reader asks, till the next sync keeps it again. Kendai 0.30.0 knew no such file, so it
+  leaves it alone.
 - **When:** as kendai starts, on pulling down the library, on Sync now, and once a folder's chosen;
   as a book opens, so what's been read elsewhere comes in, and as it closes, once its last place is
   saved (`OpenBooks`), and as kendai comes back into the front with a book open, which opens it

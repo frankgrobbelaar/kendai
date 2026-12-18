@@ -1,10 +1,14 @@
 package io.github.frankgrobbelaar.kendai.sync
 
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.frankgrobbelaar.kendai.MemoryStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -133,6 +137,29 @@ class DeviceNamesTest {
             assertEquals(
                 listOf("Galaxy S24", "Pixel Watch"),
                 synced.devicesThere().devices.map { it.name },
+            )
+        }
+
+    @Test
+    fun `devices kept that can't be read are none, till the next sync keeps them again`() =
+        runTest {
+            val store = MemoryStore()
+            val phone =
+                synced.device(this, "phone", store = store).apply {
+                    named = UserDevice("Galaxy S24", DeviceKind.Phone)
+                }
+            device("tablet", "Galaxy Tab").syncs()
+            phone.syncs()
+            store.edit { it[stringPreferencesKey("devices")] = """{"version": 1, "devices": [""" }
+
+            assertEquals(listOf("Galaxy S24"), phone.sync.state.first().devices.map { it.name })
+            assertNull(phone.sync.elsewhere(MOBY).first())
+
+            phone.syncs()
+
+            assertEquals(
+                listOf("Galaxy S24", "Galaxy Tab"),
+                phone.sync.state.first().devices.map { it.name },
             )
         }
 
