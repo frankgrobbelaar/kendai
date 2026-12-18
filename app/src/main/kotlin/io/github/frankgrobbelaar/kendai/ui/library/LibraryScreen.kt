@@ -374,10 +374,12 @@ fun LibraryScreen(
     var acting by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable(stateSaver = AskingSaver) { mutableStateOf<Asking?>(null) }
     val choosing = state.selected.isNotEmpty()
-    // The actions are for the books chosen: once none are, they're closed for good.
-    LaunchedEffect(choosing) {
-        if (!choosing) acting = false
-        if (!choosing && asking?.aboutChosen == true) asking = null
+    // The actions are for the books chosen: once none are, they're closed for good. None are
+    // until the library's loaded, as kendai comes back after Android closed it behind its back.
+    val noneChosen = state.loaded && !choosing
+    LaunchedEffect(noneChosen) {
+        if (noneChosen) acting = false
+        if (noneChosen && asking?.aboutChosen == true) asking = null
     }
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -407,18 +409,18 @@ fun LibraryScreen(
         }
         LookSnackbar(state, servers, Modifier.align(Alignment.BottomCenter))
     }
+    // The sheets wait for the library, which brings back the books chosen and the list sorted.
+    if (!state.loaded) return
     SortAndViewSheet(state, sortOpen, organise.sorting, onClose = { sortOpen = false })
-    if (choosing) {
-        ChosenActions(
-            state = state,
-            acting = acting,
-            onClose = { acting = false },
-            onAsk = { asking = it },
-            onConvert = onConvert,
-            sheet = sheet,
-            organise = organise,
-        )
-    }
+    ChosenActions(
+        state = state,
+        acting = acting,
+        onClose = { acting = false },
+        onAsk = { asking = it },
+        onConvert = onConvert,
+        sheet = sheet,
+        organise = organise,
+    )
     asking?.let { question ->
         GroupQuestions(
             asking = question,
@@ -435,7 +437,7 @@ fun LibraryScreen(
  * The actions sheet for the books chosen in [state], while [acting], doing what [sheet] does with
  * them; the question its Rename or Delete asks once before their files change; and the one Export
  * or Clear reading data asks before what reading has left of them is written out or forgotten. The
- * questions are about the books chosen, so they go with them, as this does.
+ * questions are about the books chosen, so they go with them: with none chosen, this is nothing.
  */
 @Composable
 private fun ChosenActions(
@@ -447,6 +449,7 @@ private fun ChosenActions(
     sheet: SheetActions,
     organise: OrganiseActions,
 ) {
+    if (state.selected.isEmpty()) return
     var question by rememberSaveable { mutableStateOf<FileQuestion?>(null) }
     var readingQuestion by rememberSaveable { mutableStateOf<ReadingQuestion?>(null) }
     if (acting) {

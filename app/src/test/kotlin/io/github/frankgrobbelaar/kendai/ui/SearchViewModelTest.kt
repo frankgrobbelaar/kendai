@@ -43,6 +43,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -342,7 +343,9 @@ class SearchViewModelTest {
             screen.until { it.selected.isNotEmpty() }
 
             val again = libraryScreen(SavedStateHandle(saved.keys().associateWith { saved[it] }))
-            val back = again.until { it.search?.words == "botchan" && it.selected.isNotEmpty() }
+            // They're back as the library's loaded, which the sheets for the books chosen wait for.
+            assertFalse(again.state.value.loaded)
+            val back = again.until { it.loaded }
 
             assertEquals("botchan", back.search?.typed)
             assertEquals(listOf("Botchan"), back.titles())

@@ -196,6 +196,11 @@ data class LibraryUiState(
     val unreached: Unreached? = null,
     /** The library's search, over the view, while it's open, or null. */
     val search: SearchShelf? = null,
+    /**
+     * Whether the library's state has come, with the books chosen: not yet as the screen opens, as
+     * when kendai comes back after Android closed it behind its back.
+     */
+    val loaded: Boolean = true,
 ) {
     /** The place the folder view shows, with what it shows of it, so they're never out of step. */
     val place: Place
@@ -944,7 +949,7 @@ class LibraryViewModel(
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS),
-                LibraryUiState(),
+                LibraryUiState(loaded = false),
             )
 
     init {

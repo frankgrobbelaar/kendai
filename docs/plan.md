@@ -704,8 +704,6 @@ Tablets and e-ink come in slices, each released on its own:
   - **Keyboard on turning,** polish: turning the phone while typing still puts the keyboard away.
     The search keeps that it was up, but it doesn't come back on the emulator; find out why.
 - **Filters and sorting, the small things**, from the slice's review. Polish:
-  - The Sort and view sheet closes if Android closes kendai behind its back: as kendai comes back,
-    no list shows until the library's loaded, which closes it (`SortAndViewSheet`).
   - The Kind and Format chips appear only once the search's index is built, so on a big library the
     chips shift along as they come.
   - Books are chosen by their paths (`choosing`), so one chosen in the search drops out of the
@@ -721,8 +719,6 @@ Tablets and e-ink come in slices, each released on its own:
   reader's `shown`, the guide's `Moved.last`). Polish.
 - **A book row's More button**, on the design's boards, isn't there yet: a long press chooses a
   book, and More in the selecting bar acts on it. Manage books, iteration 10.
-- **Kendai closed behind the library's back closes its sheets:** the actions sheet and the sheets
-  for the books chosen go, though the books chosen come back. Polish.
 - **Every opened book's locator** is read with the library's books each time they change, for
   Continue reading's page. Measure it with thousands of opened books, and read the page only for
   the books shown if it's slow. Polish.

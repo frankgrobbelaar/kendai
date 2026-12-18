@@ -11,6 +11,8 @@ Polish: more smaller fixes from the plan.
   no longer offers Back to the line you're on, as the guide hardly moves.
 - A book you marked finished offers to start again wherever it opens, not only at its end, until
   you read on; and a guide offers it too, opened at its end or marked finished.
+- The library's sheets stay open when Android closes kendai behind its back: the actions sheet,
+  the sheets for the books chosen and Sort and view come back with the books chosen and the list.
 
 ## 0.32.0 - 2026-12-18
 

@@ -1,6 +1,8 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -76,25 +79,28 @@ class OrganiseScreenTest {
 
     /** Shows Library as [state] has it, with [rail] taken from the window's width beside it. */
     private fun show(rail: Dp = 0.dp, state: () -> LibraryUiState) {
-        compose.setContent {
-            KendaiTheme {
-                LibraryScreen(
-                    modifier = Modifier.padding(start = rail),
-                    state = state(),
-                    onView = {},
-                    onOpenFolder = {},
-                    onPlace = {},
-                    onRefresh = {},
-                    onAllowAccess = {},
-                    onChooseFolders = {},
-                    onOpenBook = {},
-                    onToggle = {},
-                    onSelectAll = {},
-                    onClearSelection = { stoppedChoosing = true },
-                    onConvert = {},
-                    organise = organise,
-                )
-            }
+        compose.setContent { Library(state(), Modifier.padding(start = rail)) }
+    }
+
+    @Composable
+    private fun Library(state: LibraryUiState, modifier: Modifier = Modifier) {
+        KendaiTheme {
+            LibraryScreen(
+                modifier = modifier,
+                state = state,
+                onView = {},
+                onOpenFolder = {},
+                onPlace = {},
+                onRefresh = {},
+                onAllowAccess = {},
+                onChooseFolders = {},
+                onOpenBook = {},
+                onToggle = {},
+                onSelectAll = {},
+                onClearSelection = { stoppedChoosing = true },
+                onConvert = {},
+                organise = organise,
+            )
         }
     }
 
@@ -417,6 +423,61 @@ class OrganiseScreenTest {
             listOf("mark Finished", "mark New", "favourite true", "hide"),
             calls,
         )
+    }
+
+    @Test
+    fun `the sheets for the books chosen come back with them, after kendai's closed behind its back`() {
+        val kokoro = book("Kokoro")
+        val closeAndComeBack = showClosing {
+            LibraryUiState(
+                recent = listOf(kokoro),
+                groups = lines,
+                selected = setOf(kokoro.path),
+                chosen = listOf(kokoro),
+                chosenFiles = listOf(listOf(kokoro)),
+            )
+        }
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        closeAndComeBack()
+        compose.onNodeWithText("Mark new").assertIsDisplayed()
+        compose.onNodeWithText("Delete").performScrollTo().performClick()
+        closeAndComeBack()
+        compose.onNodeWithText("Delete Kokoro for good?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("Add to group").performClick()
+        closeAndComeBack()
+        compose.onNodeWithText("Add 1 book to groups").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the Sort and view sheet comes back too, after kendai's closed behind its back`() {
+        val closeAndComeBack = showClosing {
+            LibraryUiState(recent = listOf(moby), seeing = HomeList.RecentlyAdded)
+        }
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        closeAndComeBack()
+        compose.onNodeWithText("SORT BY").assertIsDisplayed()
+    }
+
+    /**
+     * Shows the library as [state] has it, to be closed behind its back and come back by what this
+     * returns: Android closes kendai once it's saved what's open, and kendai comes back before the
+     * library's loaded, with no books chosen and no list showing, until it has.
+     */
+    private fun showClosing(state: () -> LibraryUiState): () -> Unit {
+        var loaded by mutableStateOf(true)
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            DisposableEffect(Unit) { onDispose { loaded = false } }
+            Library(if (loaded) state() else LibraryUiState(loaded = false))
+        }
+        return {
+            restoration.emulateSavedInstanceStateRestore()
+            compose.onNodeWithContentDescription("More options").assertDoesNotExist()
+            loaded = true
+        }
     }
 
     @Test

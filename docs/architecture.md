@@ -1316,7 +1316,10 @@ megabyte or so, which the paths of a few thousand books pass: every book listed 
 chooses what's listed again however many there are, so Select all always outlives kendai being
 closed behind its back; another choice of up to 500 by its paths; a bigger one not at all. While
 choosing, Back stops choosing first. The sheets and dialogs about groups are the
-library screen's saved state (`Asking`), so they stay as the screen turns. The actions sheet offers
+library screen's saved state (`Asking`), as are the actions sheet, Sort and view and the questions
+their actions ask, so they stay as the screen turns, and as kendai's closed behind its back: it
+comes back before the library's loaded (`LibraryUiState.loaded`), with no books chosen and no list
+showing until it is, so the sheets wait for it rather than closing. The actions sheet offers
 what suits the books chosen, as on the design's Every action board, under In kendai and Files:
 for one book, Details; Add to group, and in a group, Move to group and taking them out of it;
 Mark finished, reading or new, Favourite or Remove from favourites, and Hide, as they'd change them;
