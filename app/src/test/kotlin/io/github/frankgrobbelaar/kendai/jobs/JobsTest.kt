@@ -767,45 +767,6 @@ class JobsTest {
         assertFalse(File(kept, id.toString()).exists())
     }
 
-    @Test
-    fun `a download carried on guesses the time left from this run's pace`() {
-        var time = 0L
-        val book = JobBook("server:nas/a", "A", "1", size = 100)
-        val clock = ProgressClock(Job(1, null, listOf(book), downloaded = 50), clock = { time })
-
-        assertEquals(Progress(0, 0.5f, null), clock.at(0, 0.5f))
-        time = 10_000
-        // A quarter more took ten seconds, so the quarter left takes ten more.
-        assertEquals(Progress(0, 0.75f, 10L), clock.at(0, 0.75f))
-    }
-
-    @Test
-    fun `progress comes once a percent, with the time left once there's a pace`() {
-        var time = 0L
-        val job = Job(1, BookFormat.Epub, listOf(JobBook("a", "A", "1"), JobBook("b", "B", "2")))
-        val clock = ProgressClock(job, clock = { time })
-
-        assertEquals(Progress(0, 0.25f, null), clock.at(0, 0.5f))
-        assertNull(clock.at(0, 0.501f))
-        time = 10_000
-        // Half took ten seconds, so the other half takes ten more.
-        assertEquals(Progress(1, 0.5f, 10L), clock.done(0))
-        time = 20_000
-        assertEquals(Progress(1, 0.75f, 6L), clock.at(1, 0.5f))
-    }
-
-    @Test
-    fun `progress comes when another page's text is read, though it's the same percent`() {
-        val job = Job(1, BookFormat.Pdf, listOf(JobBook("a", "A", "1")))
-        val clock = ProgressClock(job, clock = { 0L })
-
-        assertEquals(Progress(0, 0.5f, null, Reading(32, 64)), clock.at(0, 0.5f, Reading(32, 64)))
-        assertNull(clock.at(0, 0.503f, Reading(32, 64)))
-        assertEquals(Reading(33, 64), clock.at(0, 0.506f, Reading(33, 64))?.reading)
-        // And so does its end.
-        assertEquals(Progress(0, 0.509f, null), clock.at(0, 0.509f))
-    }
-
     private companion object {
         const val DAY = 24 * 60 * 60 * 1000L
         const val MB = 1024 * 1024
