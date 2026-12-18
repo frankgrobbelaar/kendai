@@ -1718,7 +1718,9 @@ at a time, and PDFs and guides through books made of their text (below). Comics 
 read. `ReadAloud` keeps the one book being read (`Speech`) for all of kendai, and
 `ReadAloudService`, Media3's session service around the speech reader, keeps it going while kendai
 is out of sight, with its controls in a notification, on the lock screen and on headphones, where
-previous and next go a sentence back or on (`SentencePlayer`).
+previous and next go a sentence back or on (`SentencePlayer`). The notification says who the book is
+by, as it names its author, or no one: Readium leaves out an author a book doesn't name, which the
+phone's media controls can then show as "null".
 
 - **Voices** are the device's own (`Voices`): those that read the book's language on the phone
   itself. A voice that needs the internet, or whose data isn't on the phone yet, is left out, so a
@@ -1793,10 +1795,10 @@ previous and next go a sentence back or on (`SentencePlayer`).
   plane on its own, as a broken glyph's can be, is left out, as Readium would read it as a question
   mark, which ends a sentence. Readium unescapes the text it reads once more than XML does, so the
   pages' ampersands are escaped twice. A PDF doesn't say its language, so it's read in the
-  phone's. The notification names it and shows the cover the library shows for it
-  (`Library.coverOfBook`), which Media3 is handed by its address, a file it reads in kendai, rather
-  than as a picture, as it would keep a copy of a picture for each page, which for a long PDF would
-  be tens of megabytes.
+  phone's. The notification names it, by its author as the library lists it, and shows the cover the
+  library shows for it (`Library.shownOf`), which Media3 is handed by its address, a file it reads
+  in kendai, rather than as a picture, as it would keep a copy of a picture for each page, which for
+  a long PDF would be tens of megabytes.
   - **Where it starts.** Reading starts at the top of the page on the screen, the first of two, or
     of the first page after it with text, the 20th at most (`SpokenPdf.MOST_EMPTY_PAGES`: a
     book's photographs take 8 or 16 pages, with a blank page or two around them). Without text

@@ -41,6 +41,12 @@ import kotlinx.coroutines.withContext
 /** What a book's file says of it beyond what the library keeps: its description and language. */
 data class About(val description: String = "", val language: String = "")
 
+/**
+ * A book as the library shows it: by [author], blank if it doesn't know who, with the [cover] it
+ * shows, if it keeps one rather than drawing one.
+ */
+data class ShownBook(val author: String, val cover: File?)
+
 /** How far a look for books has got: files found so far, and how many of them are new books. */
 data class Finding(val found: Int, val new: Int)
 
@@ -172,11 +178,13 @@ class Library(
     fun coverOf(name: String): File = covers.fileOf(name)
 
     /**
-     * The cover the library shows for the book [fingerprint], or null if it draws one, or the book
-     * has no file in the library's folders.
+     * The book [fingerprint] as the library shows it, for where it's shown outside the library, as
+     * in read-aloud's notification; null if it has no file in the library's folders.
      */
-    suspend fun coverOfBook(fingerprint: String): File? =
-        bookOf(fingerprint).first()?.shelved?.coverName?.let(::coverOf)
+    suspend fun shownOf(fingerprint: String): ShownBook? =
+        bookOf(fingerprint).first()?.let {
+            ShownBook(author = it.book.author, cover = it.shelved.coverName?.let(::coverOf))
+        }
 
     /**
      * The book [fingerprint] as the library shows it, with one of its files and where it was left,

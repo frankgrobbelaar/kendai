@@ -266,7 +266,7 @@ class EditsTest {
     }
 
     @Test
-    fun `a book's cover is the one kept for it, or its own if it has one`() = runTest {
+    fun `a book is shown by its author, with the cover kept for it or its own, if any`() = runTest {
         study()
         shelve(
             bookOf("plain", "Plain", "Nobody").copy(hasCover = false),
@@ -281,14 +281,17 @@ class EditsTest {
                 scope = backgroundScope,
                 storageRoot = folder.root.path,
             )
-        assertEquals(covers.fileOf("study"), library.coverOfBook("study"))
-        assertNull(library.coverOfBook("plain"))
-        assertNull(library.coverOfBook("gone"))
+        assertEquals(ShownBook("A. C. Doyle", covers.fileOf("study")), library.shownOf("study"))
+        assertEquals(ShownBook("Nobody", cover = null), library.shownOf("plain"))
+        assertNull(library.shownOf("gone"))
 
         val name = checkNotNull(edits.keepCover("study", png()))
-        edits.save(listOf(EditEntity("study", cover = name)))
+        edits.save(listOf(EditEntity("study", author = "Arthur Conan Doyle", cover = name)))
 
-        assertEquals(covers.fileOf(name), library.coverOfBook("study"))
+        assertEquals(
+            ShownBook("Arthur Conan Doyle", covers.fileOf(name)),
+            library.shownOf("study"),
+        )
     }
 
     @Test

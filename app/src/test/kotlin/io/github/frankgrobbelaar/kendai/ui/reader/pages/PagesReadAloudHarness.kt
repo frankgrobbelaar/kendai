@@ -13,13 +13,13 @@ import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.books.FakePdf
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.library.ShownBook
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.ui.Readers
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
-import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -74,13 +74,13 @@ open class PagesReadAloudHarness {
 
     /**
      * A reader of [pdf], which PDFium can't open in a test, saving in the test's own scope, which
-     * the test waits for, and reading aloud with [readAloud], the library keeping [cover] for it.
-     * It works through the PDF's text on the test's thread too, so the voice can't overtake it.
+     * the test waits for, and reading aloud with [readAloud], the library showing it as [shown]. It
+     * works through the PDF's text on the test's thread too, so the voice can't overtake it.
      */
     internal fun TestScope.reader(
         pdf: FakePdf,
         readAloud: ReadAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this),
-        cover: File? = null,
+        shown: ShownBook? = null,
     ): PagesViewModel {
         val factory = viewModelFactory {
             initializer {
@@ -96,7 +96,7 @@ open class PagesReadAloudHarness {
                     readAloud = readAloud,
                     savedState = SavedStateHandle(),
                     compute = StandardTestDispatcher(testScheduler),
-                    coverOf = { cover },
+                    shownOf = { shown },
                 )
             }
         }

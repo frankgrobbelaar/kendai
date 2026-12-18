@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.books.FakePdf
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.SHORT
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.line
 import io.github.frankgrobbelaar.kendai.books.PdfSearch
+import io.github.frankgrobbelaar.kendai.library.ShownBook
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.toPagePlace
 import io.github.frankgrobbelaar.kendai.savedSoon
@@ -303,7 +304,7 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
             aVoice()
             val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
             val cover = File(RuntimeEnvironment.getApplication().filesDir, "covers/fingerprint.jpg")
-            val reader = reader(garden(), readAloud, cover)
+            val reader = reader(garden(), readAloud, ShownBook("Kendai tests", cover))
             reader.reading()
 
             reader.startReadingAloud()
@@ -313,6 +314,40 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
             val metadata = checkNotNull(readAloud.speech.value).player.mediaMetadata
             assertEquals(Uri.fromFile(cover), metadata.artworkUri)
             assertNull(metadata.artworkData)
+            readAloud.stop()
+        }
+
+    @Test
+    fun `a PDF read aloud is by its author in the notification, as the library has it`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            val reader = reader(garden(), readAloud, ShownBook("Kendai tests", cover = null))
+            reader.reading()
+
+            reader.startReadingAloud()
+            readAloudUntil { reader.now.readAloud is ReadAloudUi.On }
+
+            val metadata = checkNotNull(readAloud.speech.value).player.mediaMetadata
+            assertEquals("Kendai tests", metadata.artist)
+            readAloud.stop()
+        }
+
+    @Test
+    fun `a PDF read aloud by no one known is by no one in the notification, rather than null`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            // Not in the library's folders, and the PDF read aloud names no author.
+            val reader = reader(garden(), readAloud, shown = null)
+            reader.reading()
+
+            reader.startReadingAloud()
+            readAloudUntil { reader.now.readAloud is ReadAloudUi.On }
+
+            // With none, the phone's media controls can say "null".
+            val metadata = checkNotNull(readAloud.speech.value).player.mediaMetadata
+            assertEquals("", metadata.artist)
             readAloud.stop()
         }
 

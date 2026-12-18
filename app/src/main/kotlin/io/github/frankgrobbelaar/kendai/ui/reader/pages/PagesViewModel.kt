@@ -30,6 +30,7 @@ import io.github.frankgrobbelaar.kendai.books.Searched
 import io.github.frankgrobbelaar.kendai.books.searchTextOf
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.ShownBook
 import io.github.frankgrobbelaar.kendai.places.Bookmark
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.Highlight
@@ -73,7 +74,6 @@ import io.github.frankgrobbelaar.kendai.ui.reader.exportText
 import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
 import io.github.frankgrobbelaar.kendai.ui.reader.keptJumps
 import io.github.frankgrobbelaar.kendai.ui.reader.readThrough
-import java.io.File
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -334,8 +334,8 @@ class PagesViewModel(
     turns: () -> Int = { 0 },
     /** Each time kendai comes back into the front, which opens the book again. */
     private val cameBack: Flow<Unit> = emptyFlow(),
-    /** The cover the library shows for the book with this fingerprint, if it keeps one. */
-    private val coverOf: suspend (fingerprint: String) -> File? = { null },
+    /** The book with this fingerprint as the library shows it, if it has it. */
+    private val shownOf: suspend (fingerprint: String) -> ShownBook? = { null },
 ) : ViewModel() {
     private val format = BookFormat.of(book.name)
     private val kind = if (format == BookFormat.Pdf) PagesKind.Pdf else PagesKind.Comic
@@ -820,8 +820,14 @@ class PagesViewModel(
                 readAloudTrouble.value = ReadAloudUi.CantStart(pdf.nothingFrom(page))
                 return@launch
             }
-            val cover = coverOf(book.fingerprint)?.let(Uri::fromFile)
-            val trouble = readAloud.startAt(pdf.publication, pdf.readFrom(start), cover)
+            val shown = shownOf(book.fingerprint)
+            val trouble =
+                readAloud.startAt(
+                    pdf.publication,
+                    pdf.readFrom(start),
+                    author = shown?.author,
+                    cover = shown?.cover?.let(Uri::fromFile),
+                )
             // Unless what was read aloud before was stopped meanwhile, so it didn't start.
             if (trouble == null && speech() != null) heard(start, follow = true)
             readAloudTrouble.value = trouble?.let(ReadAloudUi::CantStart)
@@ -1043,7 +1049,7 @@ class PagesViewModel(
                     elsewhere = container.sync::elsewhere,
                     turns = { container.front.turns },
                     cameBack = container.front.cameBack,
-                    coverOf = container.library::coverOfBook,
+                    shownOf = container.library::shownOf,
                 )
             }
         }
