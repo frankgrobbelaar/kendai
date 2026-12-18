@@ -10,7 +10,8 @@ Polish: more smaller fixes from the plan.
 - Recognise text reads a scan in the device's language first, of those installed, as Tesseract lays
   a page out by the first: with English first, a Japanese page's title was once read as Latin.
 - Recognise text leaves out short words Tesseract is barely sure of, such as "Ee" or "iil" read off
-  photos and borders, so they don't turn up in search or read-aloud.
+  photos and borders, so they don't turn up in search or read-aloud, though it keeps Chinese,
+  Japanese and Korean words, which are a character or a few.
 - Turning Recognise text off cancels the language download it asked for.
 - A comic Clean up or Convert to CBZ writes deflates each page whose picture deflates a tenth
   smaller, so a comic whose JPEGs deflate well no longer comes out bigger.

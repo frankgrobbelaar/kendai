@@ -10,8 +10,16 @@ class WorthKeepingTest {
         assertTrue(worthKeeping("Kokoro", confidence = 12f))
         assertTrue(worthKeeping("1984", confidence = 5f))
         assertTrue(worthKeeping("(see", confidence = 20f))
-        // Chinese and Japanese words are their characters, so they're short.
+    }
+
+    @Test
+    fun `a Chinese, Japanese or Korean word is kept however unsure Tesseract is, being short`() {
         assertTrue(worthKeeping("日本語", confidence = 3f))
+        // With digits among its characters too.
+        assertTrue(worthKeeping("3日", confidence = 15f))
+        assertTrue(worthKeeping("第1章", confidence = 10f))
+        // Korean is written with spaces, but most of its words are a syllable or a few.
+        assertTrue(worthKeeping("한국", confidence = 10f))
     }
 
     @Test

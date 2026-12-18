@@ -160,15 +160,16 @@ private constructor(private val api: TessBaseAPI, private val heard: Heard) : Te
 /**
  * Whether a word Tesseract read is worth keeping: any it's fairly sure of, as specks, rules and the
  * edges of pictures are read as marks otherwise; and any other with a letter or a digit in it, but
- * a short one it's barely sure of, as "Ee" and "iil" are read off photos and borders.
+ * a short one it's barely sure of, as "Ee" and "iil" are read off photos and borders, though not a
+ * Chinese, Japanese or Korean word, which is a character or a few.
  */
 internal fun worthKeeping(text: String, confidence: Float): Boolean =
     when {
         text.isBlank() -> false
         confidence >= SURE -> true
         text.codePoints().noneMatch { Character.isLetterOrDigit(it) } -> false
-        // Chinese and Japanese words are a character or a few, however sure it is of them.
-        isWrittenWithoutSpaces(text) -> true
+        // Any Chinese character, kana or Hangul in it will do, as in "3日" or "第1章".
+        text.codePoints().anyMatch { Character.UnicodeScript.of(it) in FEW_TO_A_WORD } -> true
         else -> confidence >= BARELY_SURE || text.codePointCount(0, text.length) > SHORT
     }
 
@@ -178,3 +179,12 @@ private const val SURE = 50f
 /** How sure it has to be of a short word, out of 100, and the most characters a short one has. */
 private const val BARELY_SURE = 20f
 private const val SHORT = 3
+
+/** The scripts whose words are a character or a few: Chinese characters, kana and Hangul. */
+private val FEW_TO_A_WORD =
+    setOf(
+        Character.UnicodeScript.HAN,
+        Character.UnicodeScript.HIRAGANA,
+        Character.UnicodeScript.KATAKANA,
+        Character.UnicodeScript.HANGUL,
+    )
