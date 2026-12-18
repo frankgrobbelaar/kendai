@@ -740,13 +740,14 @@ second `FetchedBooks`), until the user frees its room.
   phone turns: it syncs, reads this device's place again and offers anew, but never a place the
   reader has answered while the book's been open. Where the book is laid out, as it opens or the
   phone turns, isn't reading on (`Moves`): Readium can say where the reader was and lay the page out
-  after, so a page either side, said within three seconds, is the layout's too, once. The device is
-  named as it last said in the devices' file: "your other tablet" if it's the same kind as this one,
-  and "another device" if it hasn't said. Going there is a jump, so Back returns to where this
-  device left off; Stay here, Back or a tap outside keeps it. Either, or reading on here before
-  answering, ends the offer till the book opens again, or kendai comes back, so one that comes late
-  never stops the reader mid-page; opened again, it's offered again till this device reads on, which
-  keeps a place newer than theirs.
+  after, so a page either side, said within three seconds, is the layout's too, once; but never
+  after a jump, the offer's own Go among them, which is always the reader's. The device is named as
+  it last said in the devices' file: "your other tablet" if it's the same kind as this one, and
+  "another device" if it hasn't said. Going there is a jump, so Back returns to where this device
+  left off; Stay here, Back or a tap outside keeps it. Either, or reading on here before answering,
+  ends the offer till the book opens again, or kendai comes back, so one that comes late never stops
+  the reader mid-page; opened again, it's offered again till this device reads on, which keeps a
+  place newer than theirs.
 - **After converting:** a converted book that's saved takes its original's place, bookmarks,
   highlights, groups, status marked by hand and star with it, so the new file opens where the old
   one was left, on the same shelves (`Places.carryOver`, `Marks.carryOver`, `Groups.carryOver`,

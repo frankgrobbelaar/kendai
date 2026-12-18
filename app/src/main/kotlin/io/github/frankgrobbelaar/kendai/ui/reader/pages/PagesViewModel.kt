@@ -731,6 +731,7 @@ class PagesViewModel(
      */
     fun jumped(page: Int, found: PdfFound?) {
         val reading = mutableState.value as? PagesUiState.Reading ?: return
+        moves.jumped()
         val from = latest.value ?: reading.start
         val said = reading.voice?.sentence
         if (said != null && speech() != null) readBefore[from] = said else readBefore.remove(from)

@@ -79,6 +79,15 @@ class Moves<T : Any>(
         settlingUntil = Long.MIN_VALUE
     }
 
+    /**
+     * The reader jumped elsewhere in the book, as to a bookmark or to where another device got
+     * further: where it is next is theirs, however soon after the book was laid out.
+     */
+    fun jumped() {
+        settlingUntil = Long.MIN_VALUE
+        laidOutAt = null
+    }
+
     private companion object {
         /** How long laying a book out can take, as a long chapter can in e-ink. */
         const val LAYING_OUT_MILLIS = 3_000L

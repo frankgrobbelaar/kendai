@@ -30,6 +30,16 @@ class MovesTest {
     }
 
     @Test
+    fun `a jump is the reader's move, however soon after the book was laid out`() {
+        moves.on(180, "180")
+        moves.jumped()
+
+        assertFalse(moves.laidOut("180"))
+        assertEquals(Move.Moved, moves.on(181, "181"))
+        assertFalse(moves.laidOut("181"))
+    }
+
+    @Test
     fun `a screen further down the page is the reader's, though it's on the same page`() {
         moves.on(180, "180")
 

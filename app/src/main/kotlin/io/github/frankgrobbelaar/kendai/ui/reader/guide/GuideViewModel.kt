@@ -555,6 +555,7 @@ class GuideViewModel(
      */
     fun jumped(to: GuidePlace, found: GuideFound? = null, line: Int = found?.line ?: to.line) {
         val reading = mutableState.value as? GuideUiState.Reading ?: return
+        moves.jumped()
         val from = latest.value?.place ?: reading.start
         val said = reading.voice?.sentence
         if (said != null && speech() != null) readBefore[from] = said else readBefore.remove(from)

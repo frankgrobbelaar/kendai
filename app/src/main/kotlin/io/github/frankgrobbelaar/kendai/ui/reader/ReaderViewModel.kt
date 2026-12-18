@@ -639,6 +639,7 @@ class ReaderViewModel(
 
     /** The reader is about to jump somewhere else in the book, from where they are. */
     fun jumping() {
+        moves.jumped()
         val from = latest.value ?: return
         reading { it.copy(jumps = it.jumps.jumping(from, it.whereabouts.page)) }
     }
