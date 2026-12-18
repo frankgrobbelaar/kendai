@@ -37,7 +37,7 @@ class SyncSettings(
     /** The other devices that sync through the folder, as they last said of themselves ([keep]). */
     internal val others: Flow<List<SyncedDevice>> =
         store.data.map { kept ->
-            devicesIn(kept)?.devices.orEmpty().filter { it.device != kept[DEVICE] }
+            devicesIn(kept, quietly = true)?.devices.orEmpty().filter { it.device != kept[DEVICE] }
         }
 
     /**
@@ -72,19 +72,20 @@ class SyncSettings(
      * What the last sync through the folder made of the devices' file, or null if none has since
      * sync moved on to it.
      */
-    internal suspend fun devices(): DevicesFile? = devicesIn(store.data.first())
+    internal suspend fun devices(): DevicesFile? = devicesIn(store.data.first(), quietly = false)
 
     /**
      * What the last sync made of the devices' file, as [kept]; none if it can't be read, as every
-     * reader asks, and the next sync keeps it again.
+     * reader asks, and the next sync keeps it again. A sync reading it says so, but not one of the
+     * readers, [quietly], as they read it again at each change to sync's settings.
      */
-    private fun devicesIn(kept: Preferences): DevicesFile? {
+    private fun devicesIn(kept: Preferences, quietly: Boolean): DevicesFile? {
         val text = kept[KEPT_DEVICES] ?: return null
         return try {
             devicesIn(text)
         } catch (_: IllegalArgumentException) {
             // A SerializationException; its message can quote the devices' names.
-            Log.w(TAG, "The devices kept from the last sync can't be read")
+            if (!quietly) Log.w(TAG, "The devices kept from the last sync can't be read")
             null
         }
     }

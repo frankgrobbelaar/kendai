@@ -19,10 +19,10 @@ import kotlinx.coroutines.launch
  * [SETTLE] ([placesKept]), so a device put down mid-chapter has sent where it got to.
  *
  * A place waits that long out of sight too, while a book is read aloud there ([readingAloud]), as
- * one is kept each sentence. It goes at once as kendai goes into the background ([backgrounded]),
- * as reading aloud stops out of sight, and when it's kept out of sight otherwise, as it then was as
- * kendai went there: the device may be put down. A sync of any kind that starts after a place is
- * kept takes it, so it doesn't wait for another ([syncsStarted]).
+ * one is kept as the voice reads on to each page. It goes at once as kendai goes into the
+ * background ([backgrounded]), as reading aloud stops out of sight, and when it's kept out of sight
+ * otherwise, as it then was as kendai went there: the device may be put down. A sync of any kind
+ * that starts after a place is kept takes it, so it doesn't wait for another ([syncsStarted]).
  */
 class SyncMoments(
     private val syncSoon: () -> Unit,

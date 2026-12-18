@@ -12,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 
 /** Each device says what it's called and what kind it is, and Settings › Sync lists them. */
 @RunWith(RobolectricTestRunner::class)
@@ -161,6 +162,22 @@ class DeviceNamesTest {
                 listOf("Galaxy S24", "Galaxy Tab"),
                 phone.sync.state.first().devices.map { it.name },
             )
+        }
+
+    @Test
+    fun `devices kept that can't be read aren't said again at each change to sync's settings`() =
+        runTest {
+            val store = MemoryStore()
+            val phone =
+                synced.device(this, "phone", store = store).apply {
+                    named = UserDevice("Galaxy S24", DeviceKind.Phone)
+                }
+            store.edit { it[stringPreferencesKey("devices")] = """{"version": 1, "devices": [""" }
+            ShadowLog.clear()
+
+            repeat(3) { phone.sync.state.first() }
+
+            assertEquals(emptyList<ShadowLog.LogItem>(), ShadowLog.getLogsForTag("SyncSettings"))
         }
 
     @Test
