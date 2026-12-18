@@ -6,6 +6,7 @@ import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
+import java.text.CollationKey
 import java.text.Collator
 import java.util.zip.ZipFile
 import org.readium.r2.shared.util.zip.compress.archivers.zip.ZipFile as StreamingZipFile
@@ -154,10 +155,50 @@ internal val NaturalOrder: Comparator<String> = naturalOrderBy { a, b ->
  * Titles and names in the order people look them up: in their language's order of letters, accents
  * and case aside, so "Émile" is with the E's, and numbers by their value; those alike so as
  * [NaturalOrder] has them. A new one for each sort, as a collator isn't safe to share between
- * threads.
+ * threads, and nor is what it keeps: each name's chunks and the keys its letters are collated by
+ * are worked out the first time the name is compared and kept for the rest of the sort, rather than
+ * at each of its thousands of compares.
  */
-internal fun alphabetical(): Comparator<String> =
-    naturalOrderBy(Collator.getInstance().apply { strength = Collator.PRIMARY }).then(NaturalOrder)
+internal fun alphabetical(): Comparator<String> = Alphabetical()
+
+private class Alphabetical : Comparator<String> {
+    private val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
+    private val cut = HashMap<String, List<Chunk>>()
+
+    /** A run of digits or of anything else in a name. */
+    private inner class Chunk(text: String) {
+        val digits = text.first().isDigit()
+
+        /** A number as its digits without the zeros before them, which are what's compared. */
+        val number = if (digits) text.trimStart('0') else ""
+
+        /** What the chunk's letters are collated by; made only if they're compared. */
+        val letters: CollationKey by
+            lazy(LazyThreadSafetyMode.NONE) { collator.getCollationKey(text) }
+    }
+
+    private fun chunksOf(name: String): List<Chunk> =
+        cut.getOrPut(name) { CHUNKS.findAll(name).map { Chunk(it.value) }.toList() }
+
+    override fun compare(a: String, b: String): Int {
+        if (a == b) return 0
+        val left = chunksOf(a)
+        val right = chunksOf(b)
+        for (i in 0 until minOf(left.size, right.size)) {
+            val x = left[i]
+            val y = right[i]
+            val order =
+                if (x.digits && y.digits) {
+                    compareValuesBy(x, y, { it.number.length }, { it.number })
+                } else {
+                    x.letters.compareTo(y.letters)
+                }
+            if (order != 0) return order
+        }
+        val sizes = left.size - right.size
+        return if (sizes != 0) sizes else NaturalOrder.compare(a, b)
+    }
+}
 
 /** Names in the order people number things, as [NaturalOrder], the rest by [letters]. */
 internal fun naturalOrderBy(letters: Comparator<in String>): Comparator<String> =

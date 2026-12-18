@@ -1034,7 +1034,11 @@ second `FetchedBooks`), until the user frees its room.
   the folder view from the copies' paths, and Home, the groups view and the views by author, series
   and kind from every book in the library with its place (`LibraryDao.books`) and the groups, read
   once for them all (`Organised`), and for the view by author the books' authors too
-  (`LibraryViewModel.categoryShelf`). The
+  (`LibraryViewModel.categoryShelf`). Names are sorted with `alphabetical()`, a new one for each
+  sort, which cuts each name into its chunks and works out the keys its letters are collated by once
+  and keeps them for the sort: at 5,000 books that is what makes a sort take tens of milliseconds
+  rather than hundreds, so sort names with it, not with a comparator that works them out at each of
+  the thousands of compares. The
   folder view has a tab for each place the library has folders on (`Place`): the device, then each
   server in the order it was added, named as it is now. Each holds only its own folders and counts
   only their books, each once however many copies of it there are, as every count of books does, and
