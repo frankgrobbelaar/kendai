@@ -1406,18 +1406,20 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   books last changed. Changes are taken as they're dated, however far ahead, as dating one again
   would let it beat what's changed after it. One that comes dated more than a day ahead of this
   device's clock, to a book or the groups that had none, only has Settings › Sync say a clock is
-  wrong, on that sync (`SyncProblem.Ahead`), as what's changed after it is dated after it, whatever
-  the clocks say now. What that leaves: a change made on a device before it has synced one to the
-  same thing from a device whose clock was far ahead loses to it, until real time passes the time
-  that clock gave it; and Continue reading, which orders books by when their places and marks are
-  stamped, keeps one a clock far ahead stamped first till then, as nothing says when it was really
-  read. A file with a change dated past 2100 (`LATEST_STAMP`), which no clock anywhere near right
-  makes, but a file made to win forever would, is left alone and said, so there's always a moment
-  after a stamp; and none is written: a book, or the groups, with a change here dated so, as only a
-  clock set past 2100 makes, keeps what changes here, here, and its file there as it was, while what
-  changes elsewhere still comes, and Settings › Sync says so (`SyncProblem.TooLate`). Where this
-  device left a book is its own: what a file says of it never counts. Clocks a little apart only
-  change which of two changes made moments apart wins.
+  wrong, as what's changed after it is dated after it, whatever the clocks say now. That's noted
+  with sync's settings as it comes, before it's kept, and said beside how the last sync went till
+  Settings › Sync has said it (`SyncSettings.ahead`), so neither a sync that fails as it goes on nor
+  a problem said at every sync hides it. What that leaves: a change made on a device before it has
+  synced one to the same thing from a device whose clock was far ahead loses to it, until real time
+  passes the time that clock gave it; and Continue reading, which orders books by when their places
+  and marks are stamped, keeps one a clock far ahead stamped first till then, as nothing says when
+  it was really read. A file with a change dated past 2100 (`LATEST_STAMP`), which no clock anywhere
+  near right makes, but a file made to win forever would, is left alone and said, so there's always
+  a moment after a stamp; and none is written: a book, or the groups, with a change here dated so,
+  as only a clock set past 2100 makes, keeps what changes here, here, and its file there as it was,
+  while what changes elsewhere still comes, and Settings › Sync says so (`SyncProblem.TooLate`).
+  Where this device left a book is its own: what a file says of it never counts. Clocks a little
+  apart only change which of two changes made moments apart wins.
 - **A sync** (`SyncRun`) lists the kendai folder, then takes the groups, and the books 200 at a
   time. When a book's only file there is the one the last sync kept, and the book's data here is as
   it was then, there's nothing to do (`sync_files` keeps, for each, that file and a hash of what it
@@ -1448,11 +1450,12 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   pull of the library. Settings › Sync says how the last one went: when it finished, or what went
   wrong, in words (`SyncProblem`): a server that didn't answer, a folder gone, locked or read-only,
   a full server, or one that may be either, a login turned away, files a newer kendai wrote or that
-  couldn't be read or replaced, books too big to sync, or changes dated more than a day ahead. A
-  folder kendai could look in but not change is read-only, though rights on an SMB share, or
-  `sftp-server -R`, say it as no access; as OpenSSH says no more of a disk full, or one that can
-  only be read, than that it failed, that's said as either. A change turned down for a reason kendai
-  can't put into words, as for a file in use, is something that went wrong, as a bug is.
+  couldn't be read or replaced, books too big to sync or with changes here dated past 2100; and,
+  beside that, a sync that brought in changes dated more than a day ahead. A folder kendai could
+  look in but not change is read-only, though rights on an SMB share, or `sftp-server -R`, say it as
+  no access; as OpenSSH says no more of a disk full, or one that can only be read, than that it
+  failed, that's said as either. A change turned down for a reason kendai can't put into words, as
+  for a file in use, is something that went wrong, as a bug is.
 - **Choosing the folder** (`SyncFolderViewModel`) lists one server's folders a level at a time,
   from where kendai starts on it, as Move or copy does, saying when kendai syncs through the folder
   open already, from another device. It leaves that kendai folder out, the one with sync files

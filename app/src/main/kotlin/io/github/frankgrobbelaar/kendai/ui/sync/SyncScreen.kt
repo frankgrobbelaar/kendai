@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +83,7 @@ internal fun SyncRoute(
                 onAddServer = onAddServer,
                 onSyncNow = viewModel::syncNow,
                 onStop = viewModel::stop,
+                onAheadShow = viewModel::saidAhead,
             ),
         modifier = modifier,
     )
@@ -90,7 +92,8 @@ internal fun SyncRoute(
 /**
  * What Sync lets you do: leave ([onBack]), choose a folder on a server ([onChoose]), opening at the
  * one sync goes through if it's on that server, add a server when there's none ([onAddServer]),
- * sync ([onSyncNow]) and stop syncing ([onStop]).
+ * sync ([onSyncNow]) and stop syncing ([onStop]); and what it shows: that a sync brought in changes
+ * dated far ahead ([onAheadShow]).
  */
 @Immutable
 class SyncActions(
@@ -99,6 +102,7 @@ class SyncActions(
     val onAddServer: () -> Unit = {},
     val onSyncNow: () -> Unit = {},
     val onStop: () -> Unit = {},
+    val onAheadShow: () -> Unit = {},
 )
 
 /**
@@ -169,7 +173,7 @@ private fun Settings(
                     folder = folder,
                     onClick = { folder.serverId?.let { actions.onChoose(it, folder.location) } },
                 )
-                Status(state, folder)
+                Status(state, folder, onAheadShow = actions.onAheadShow)
             }
         }
         if (folder != null) {
@@ -367,10 +371,16 @@ private fun FolderField(folder: SyncFolder, onClick: () -> Unit, modifier: Modif
 
 /**
  * How sync last went: syncing, when it last synced, or not yet, and what went wrong if anything
- * did, said as it changes.
+ * did, said as it changes; and that a sync brought in changes dated far ahead, till it's been shown
+ * ([onAheadShow]).
  */
 @Composable
-private fun Status(state: SyncUiState, folder: SyncFolder, modifier: Modifier = Modifier) {
+private fun Status(
+    state: SyncUiState,
+    folder: SyncFolder,
+    onAheadShow: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // "Last synced 2 minutes ago" stays true as the minutes pass.
@@ -391,7 +401,7 @@ private fun Status(state: SyncUiState, folder: SyncFolder, modifier: Modifier = 
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(
-            if (problem == null) KendaiIcons.Synced else KendaiIcons.Info,
+            if (problem == null && !state.ahead) KendaiIcons.Synced else KendaiIcons.Info,
             contentDescription = null,
             tint = colors.primary,
             modifier = Modifier.size(22.dp),
@@ -405,6 +415,15 @@ private fun Status(state: SyncUiState, folder: SyncFolder, modifier: Modifier = 
             if (problem != null) {
                 Text(
                     text = problemText(problem, folder),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            if (state.ahead) {
+                val shows by rememberUpdatedState(onAheadShow)
+                LaunchedEffect(Unit) { shows() }
+                Text(
+                    text = stringResource(R.string.sync_ahead),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -512,5 +531,4 @@ private fun foundText(problem: SyncProblem.Found): String =
         is SyncProblem.Unreadable ->
             pluralStringResource(R.plurals.sync_unreadable, problem.files, problem.files)
         SyncProblem.TooLate -> stringResource(R.string.sync_too_late)
-        SyncProblem.Ahead -> stringResource(R.string.sync_ahead)
     }

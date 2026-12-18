@@ -31,6 +31,8 @@ data class SyncState(
     val syncing: Boolean = false,
     /** What went wrong the last time sync ran, if anything did. */
     val problem: SyncProblem? = null,
+    /** Whether a sync brought in changes dated more than a day ahead, not said yet. */
+    val ahead: Boolean = false,
 )
 
 /** What went wrong syncing, in terms the user can act on. */
@@ -38,7 +40,7 @@ sealed interface SyncProblem {
     /** What stopped a sync before it finished. */
     sealed interface Stopped : SyncProblem
 
-    /** What a sync that finished found: what it left as it is, or a clock wrong somewhere. */
+    /** What a sync that finished left as it is, and why. */
     sealed interface Found : SyncProblem
 
     /** The server didn't answer, or stopped answering part-way through. */
@@ -87,12 +89,6 @@ sealed interface SyncProblem {
      * wouldn't let kendai read, or replace once what they held was in another.
      */
     data class Unreadable(val files: Int) : Found
-
-    /**
-     * Changes that came dated more than a day ahead of this device's clock: a clock on one of the
-     * user's devices is wrong, this one's or another's.
-     */
-    data object Ahead : Found
 }
 
 /**
@@ -122,7 +118,7 @@ class Sync(
 
     /** How sync is going, as it changes. */
     val state: Flow<SyncState> =
-        combine(settings.folder, settings.lastSynced, syncing, problem, ::SyncState)
+        combine(settings.folder, settings.lastSynced, syncing, problem, settings.ahead, ::SyncState)
 
     init {
         scope.launch {
@@ -159,6 +155,12 @@ class Sync(
 
     /** Stops syncing. What's on this device stays, and so does what's in the folder. */
     suspend fun stop() = moveOn(null)
+
+    /**
+     * Notes that Settings › Sync has said a sync brought in changes dated more than a day ahead,
+     * which a clock on one of the user's devices made: this one's or another's.
+     */
+    suspend fun saidAhead() = settings.saidAhead()
 
     /** Stops the sync running, and syncs through [folder] from now on, if any. */
     private suspend fun moveOn(folder: String?) {
@@ -200,7 +202,16 @@ class Sync(
     private suspend fun runThrough(folder: String, me: String): SyncReport? =
         try {
             val local = LocalData(database, me)
-            val run = SyncRun(files, folder, local, database.syncFiles(), me, now = clock())
+            val run =
+                SyncRun(
+                    files,
+                    folder,
+                    local,
+                    database.syncFiles(),
+                    me,
+                    now = clock(),
+                    broughtAhead = settings::broughtAhead,
+                )
             withContext(io) { run.run() }
         } catch (e: FileSystemException) {
             Log.w(TAG, "Couldn't sync", e)
@@ -226,7 +237,6 @@ private val SyncReport.problem: SyncProblem.Found?
             tooLate -> SyncProblem.TooLate
             tooBig > 0 -> SyncProblem.TooBig(tooBig)
             unreadable > 0 -> SyncProblem.Unreadable(unreadable)
-            ahead -> SyncProblem.Ahead
             else -> null
         }
 

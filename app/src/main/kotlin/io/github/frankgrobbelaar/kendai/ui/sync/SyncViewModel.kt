@@ -15,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.sync.Sync
 import io.github.frankgrobbelaar.kendai.sync.SyncProblem
 import io.github.frankgrobbelaar.kendai.sync.SyncState
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -62,18 +63,24 @@ data class SyncUiState(
     val syncing: Boolean = false,
     /** What went wrong the last time sync ran, if anything did. */
     val problem: SyncProblem? = null,
+    /** Whether to say a sync brought in changes dated more than a day ahead. */
+    val ahead: Boolean = false,
 )
 
 /** Settings › Sync: the folder sync goes through, how it's going, Sync now and Stop syncing. */
 class SyncViewModel(private val sync: Sync, servers: Flow<List<Server>>) : ViewModel() {
+    /** Whether this screen has said a sync brought in changes dated far ahead. */
+    private val saidAhead = MutableStateFlow(false)
+
     val state: StateFlow<SyncUiState> =
-        combine(sync.state, servers) { sync: SyncState, all ->
+        combine(sync.state, servers, saidAhead) { sync: SyncState, all, said ->
                 SyncUiState(
                     servers = all,
                     folder = sync.folder?.let { syncFolderOf(it, all) },
                     lastSynced = sync.lastSynced,
                     syncing = sync.syncing,
                     problem = sync.problem,
+                    ahead = sync.ahead || said,
                 )
             }
             .stateIn(
@@ -89,6 +96,15 @@ class SyncViewModel(private val sync: Sync, servers: Flow<List<Server>>) : ViewM
     /** Stops syncing: what's on this device stays, and so does what's in the folder. */
     fun stop() {
         viewModelScope.launch { sync.stop() }
+    }
+
+    /**
+     * The screen has said a sync brought in changes dated far ahead: it goes on saying so while
+     * it's open, so it can be read, and not once it's opened again.
+     */
+    fun saidAhead() {
+        saidAhead.value = true
+        viewModelScope.launch { sync.saidAhead() }
     }
 
     companion object {

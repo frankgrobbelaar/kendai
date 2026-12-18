@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.sync
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -11,7 +12,7 @@ import kotlinx.coroutines.flow.map
 
 /**
  * What sync keeps of its own, apart from kendai's settings: this device's sync id, the folder sync
- * goes through, and when it last finished there.
+ * goes through, when it last finished there, and whether one brought in changes dated far ahead.
  */
 class SyncSettings(
     private val store: DataStore<Preferences>,
@@ -22,6 +23,13 @@ class SyncSettings(
 
     /** When sync last finished through the folder, in milliseconds since the epoch, if it has. */
     val lastSynced: Flow<Long?> = store.data.map { it[LAST_SYNCED] }
+
+    /**
+     * Whether a sync brought in changes dated more than a day ahead that Settings › Sync hasn't
+     * said yet. It's kept apart from how the last sync went, so neither a sync failing as it went
+     * on, nor a file that can't be read, said at every sync, hides it.
+     */
+    val ahead: Flow<Boolean> = store.data.map { it[AHEAD] == true }
 
     /**
      * This device's sync id, which every change made here is said to be from, made the first time
@@ -36,7 +44,18 @@ class SyncSettings(
         store.edit {
             if (folder == null) it -= FOLDER else it[FOLDER] = folder
             it -= LAST_SYNCED
+            it -= AHEAD
         }
+    }
+
+    /** Notes that a sync brought in changes dated more than a day ahead, for Settings › Sync. */
+    suspend fun broughtAhead() {
+        store.edit { it[AHEAD] = true }
+    }
+
+    /** Notes that Settings › Sync has said a sync brought in changes dated far ahead. */
+    suspend fun saidAhead() {
+        store.edit { it -= AHEAD }
     }
 
     /** Notes that a sync through [folder] finished [at] then, unless sync has moved on since. */
@@ -48,5 +67,6 @@ class SyncSettings(
         val DEVICE = stringPreferencesKey("device")
         val FOLDER = stringPreferencesKey("folder")
         val LAST_SYNCED = longPreferencesKey("last_synced")
+        val AHEAD = booleanPreferencesKey("ahead")
     }
 }

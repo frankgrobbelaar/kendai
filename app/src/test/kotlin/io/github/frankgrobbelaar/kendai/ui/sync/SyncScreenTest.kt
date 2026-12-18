@@ -1,0 +1,51 @@
+package io.github.frankgrobbelaar.kendai.ui.sync
+
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import io.github.frankgrobbelaar.kendai.sync.SyncProblem
+import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w360dp-h780dp")
+class SyncScreenTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun `changes that came dated far ahead are said beside what went wrong, and noted as said`() {
+        var said = 0
+        val state =
+            SyncUiState(
+                servers = emptyList(),
+                folder = SyncFolder("server:nas/Books", "NAS", listOf("Books")),
+                lastSynced = 1_000L,
+                problem = SyncProblem.Unreadable(1),
+                ahead = true,
+            )
+        // Its clock moved on by hand, as "Last synced" keeps itself true as the minutes pass.
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            KendaiTheme { SyncScreen(state, SyncActions(onAheadShow = { said++ })) }
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+
+        compose
+            .onNodeWithText(
+                "1 file in the kendai folder couldn't be read or replaced, so it's left alone."
+            )
+            .assertExists()
+        compose
+            .onNodeWithText(
+                "A sync brought in changes dated more than a day ahead. Check the date and time " +
+                    "on your devices."
+            )
+            .assertExists()
+        assertEquals(1, said)
+    }
+}

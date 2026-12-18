@@ -1,6 +1,8 @@
 package io.github.frankgrobbelaar.kendai.sync
 
 import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.FileSystemException.Unwritable
+import io.github.frankgrobbelaar.kendai.files.Sink
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -64,8 +66,9 @@ class SyncClocksTest {
             tablet.syncs()
 
             // The tablet, whose clock is right, says a clock is wrong; the phone's own is ahead.
-            assertEquals(SyncProblem.Ahead, tablet.sync.state.first().problem)
-            assertNull(phone.sync.state.first().problem)
+            assertTrue(tablet.sync.state.first().ahead)
+            assertFalse(phone.sync.state.first().ahead)
+            tablet.sync.saidAhead()
 
             tablet.marks.bookmark(MOBY, at(0.5), "Towards thee I roll")
             tablet.states.mark(listOf(MOBY), ReadingStatus.Reading)
@@ -82,6 +85,7 @@ class SyncClocksTest {
                 assertFalse(device.favourite(MOBY))
                 // Said as it came, and not again for what's changed after it.
                 assertNull(device.sync.state.first().problem)
+                assertFalse(device.sync.state.first().ahead)
             }
         }
 
@@ -95,7 +99,8 @@ class SyncClocksTest {
         laptop.states.favour(listOf(MOBY), favourite = true)
         laptop.syncs()
         tablet.syncs()
-        assertEquals(SyncProblem.Ahead, tablet.sync.state.first().problem)
+        assertTrue(tablet.sync.state.first().ahead)
+        tablet.sync.saidAhead()
 
         // The laptop's clock is put right, and the tablet changes what the laptop did.
         laptop.now = 2_000L
@@ -113,9 +118,49 @@ class SyncClocksTest {
         }
         assertEquals(ReadingStatus.Reading, synced.bookThere().status?.status)
         // What's dated ahead of the laptop's clock now came after what it dated so itself.
-        assertNull(laptop.sync.state.first().problem)
-        assertNull(tablet.sync.state.first().problem)
+        assertFalse(laptop.sync.state.first().ahead)
+        assertFalse(tablet.sync.state.first().ahead)
     }
+
+    @Test
+    fun `changes that came dated far ahead are said till they have been, whatever syncs after`() =
+        runTest {
+            var readOnly = true
+            val files =
+                object : FileSystem by server {
+                    override suspend fun create(path: String): Sink =
+                        if (readOnly) throw Unwritable(path, Unwritable.Why.ReadOnly)
+                        else server.create(path)
+                }
+            val laptop = device("laptop")
+            val phone = device("phone", files)
+            laptop.now = 3 * DAY
+            laptop.states.mark(listOf(MOBY), ReadingStatus.Finished)
+            laptop.syncs()
+            phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+
+            // What came is kept, then the sync fails as it writes, and the next fails too.
+            phone.syncs()
+            phone.syncs()
+
+            assertEquals(ReadingStatus.Finished, phone.status(MOBY))
+            assertEquals(SyncProblem.ReadOnly, phone.sync.state.first().problem)
+            assertTrue(phone.sync.state.first().ahead)
+
+            // A file it can't read, said first at every sync, doesn't hide it either.
+            readOnly = false
+            server.put("$FOLDER/kendai/$TYPEE.0123456789abcdef.json", "{not json".toByteArray())
+            phone.syncs()
+
+            assertEquals(SyncProblem.Unreadable(1), phone.sync.state.first().problem)
+            assertTrue(phone.sync.state.first().ahead)
+
+            // Once Settings › Sync has said it, it's said no more.
+            phone.sync.saidAhead()
+            phone.syncs()
+
+            assertFalse(phone.sync.state.first().ahead)
+        }
 
     @Test
     fun `a place read on from another device's comes after it, though the clock is a year behind`() =

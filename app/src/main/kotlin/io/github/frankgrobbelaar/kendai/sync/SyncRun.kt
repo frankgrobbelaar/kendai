@@ -16,14 +16,13 @@ internal const val KENDAI_FOLDER = "kendai"
 /**
  * What a sync found that it couldn't take as it is: files it couldn't read or replace, ones a newer
  * kendai wrote, books [tooBig] to write, and whether changes here are dated past 2100, [tooLate] to
- * write; and whether changes came dated more than a day [ahead] of this device's clock.
+ * write.
  */
 data class SyncReport(
     val unreadable: Int = 0,
     val newer: Int = 0,
     val tooBig: Int = 0,
     val tooLate: Boolean = false,
-    val ahead: Boolean = false,
 )
 
 /**
@@ -37,7 +36,8 @@ data class SyncReport(
  *
  * Changes are taken as they're dated, however far ahead, as a change made here is dated after what
  * it replaces, whatever this device's clock says. One that comes dated more than a day after [now],
- * by that clock, to a book or the groups that had none, is said, as a clock somewhere is wrong.
+ * by that clock, to a book or the groups that had none, is noted to say ([broughtAhead]), as a
+ * clock somewhere is wrong.
  */
 internal class SyncRun(
     private val files: FileSystem,
@@ -46,6 +46,7 @@ internal class SyncRun(
     private val records: SyncFilesDao,
     private val me: String,
     now: Long,
+    private val broughtAhead: suspend () -> Unit,
 ) {
     private val kendai = "$folder/$KENDAI_FOLDER"
     private val dayFromNow = now + DAY
@@ -53,6 +54,7 @@ internal class SyncRun(
     private var newer = 0
     private var tooBig = 0
     private var tooLate = false
+    /** Whether this sync has noted changes dated far ahead already. */
     private var ahead = false
 
     /**
@@ -80,7 +82,7 @@ internal class SyncRun(
                 sync(book, here[book], there[book].orEmpty(), known[book], Books)
             }
         }
-        return SyncReport(unreadable, newer, tooBig, tooLate, ahead)
+        return SyncReport(unreadable, newer, tooBig, tooLate)
     }
 
     /** The files in the kendai folder, which is made if it isn't there. */
@@ -118,8 +120,12 @@ internal class SyncRun(
         val fine = fineThere(there, kind.serializer)
         val taken = fine.values.map { kind.fromElsewhere(it, me) }
         val merged = kind.merged(key, listOfNotNull(here) + taken)
-        // Said once, as it comes: what's changed after it is dated after it, wherever it's made.
-        if (isAhead(merged) && !isAhead(here)) ahead = true
+        // Said once, as it comes, as what's changed after it is dated after it, wherever it's made;
+        // noted before it's kept, so a sync that then fails doesn't lose it.
+        if (!ahead && isAhead(merged) && !isAhead(here)) {
+            ahead = true
+            broughtAhead()
+        }
         if (kind.holdsAnything(merged)) keep(key, merged, fine, kind)
     }
 
