@@ -34,8 +34,9 @@ class FurtherOfferTest {
     private fun TestScope.watch(
         here: PlaceEntity?,
         offer: FurtherOffer<Int> = this@FurtherOfferTest.offer,
+        shown: Int? = null,
     ) {
-        offer.watch(backgroundScope, here, elsewhere, { it.toIntOrNull() }) {
+        offer.watch(backgroundScope, here, elsewhere, { it.toIntOrNull() }, shown) {
             it.takeIf { page -> page > 0 }
         }
         runCurrent()
@@ -53,6 +54,24 @@ class FurtherOfferTest {
 
         assertEquals(Further(tablet, alike = false, there = 214, here = 180, to = 214), offered)
     }
+
+    @Test
+    fun `coming back, it's the page on the screen that's further from, not the place kept`() =
+        runTest {
+            // The screen went off and on again before the page turned to was kept.
+            watch(here(180, at = 1_000L), shown = 181)
+            offer.laidOut()
+
+            elsewhere.value = tablet(181, at = 2_000L)
+            runCurrent()
+
+            assertNull(offered)
+
+            elsewhere.value = tablet(214, at = 3_000L)
+            runCurrent()
+
+            assertEquals(Further(tablet, alike = false, there = 214, here = 181, to = 214), offered)
+        }
 
     @Test
     fun `a place behind this device's, or older, isn't offered, nor any to a device with none`() =

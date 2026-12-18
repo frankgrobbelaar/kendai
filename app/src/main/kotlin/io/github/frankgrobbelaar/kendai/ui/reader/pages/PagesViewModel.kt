@@ -909,16 +909,16 @@ class PagesViewModel(
      */
     private fun offerFurther(here: PlaceEntity?, placeOf: (Locator) -> PagePlace?) {
         val placeIn = { json: String -> locatorOf(json)?.let(placeOf) }
-        val watch = { from: PlaceEntity? ->
-            furtherOffer.watch(viewModelScope, from, elsewhere(book.fingerprint), placeIn) {
+        val watch = { from: PlaceEntity?, shown: PagePlace? ->
+            furtherOffer.watch(viewModelScope, from, elsewhere(book.fingerprint), placeIn, shown) {
                 it.page + 1
             }
         }
-        watch(here)
+        watch(here, null)
         viewModelScope.launch {
             cameBack.collect {
                 moves.cameBack()
-                watch(places.here(book.fingerprint))
+                watch(places.here(book.fingerprint), latest.value)
             }
         }
     }

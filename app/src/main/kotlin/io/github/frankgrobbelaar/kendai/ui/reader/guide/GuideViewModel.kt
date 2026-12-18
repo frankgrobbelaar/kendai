@@ -739,16 +739,16 @@ class GuideViewModel(
      */
     private fun offerFurther(here: PlaceEntity?, placeOf: (Locator) -> GuidePlace?) {
         val lineIn = { json: String -> locatorOf(json)?.let(placeOf)?.let { GuidePlace(it.line) } }
-        val watch = { from: PlaceEntity? ->
-            furtherOffer.watch(viewModelScope, from, elsewhere(book.fingerprint), lineIn) {
+        val watch = { from: PlaceEntity?, shown: GuidePlace? ->
+            furtherOffer.watch(viewModelScope, from, elsewhere(book.fingerprint), lineIn, shown) {
                 it.line + 1
             }
         }
-        watch(here)
+        watch(here, null)
         viewModelScope.launch {
             cameBack.collect {
                 moves.cameBack()
-                watch(places.here(book.fingerprint))
+                watch(places.here(book.fingerprint), latest.value?.place)
             }
         }
     }

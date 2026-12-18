@@ -428,14 +428,21 @@ class ReaderViewModel(
     private fun offerFurther(here: PlaceEntity?, bookPages: Pages, resources: List<Url>) {
         val placeOf = { json: String -> locatorOf(json)?.let { bookPages.placeOf(it, resources) } }
         val pageOf = { place: Locator -> bookPages.pageOf(place, resources) }
-        val watch = { from: PlaceEntity? ->
-            furtherOffer.watch(viewModelScope, from, elsewhere(book.fingerprint), placeOf, pageOf)
+        val watch = { from: PlaceEntity?, shown: Locator? ->
+            furtherOffer.watch(
+                viewModelScope,
+                from,
+                elsewhere(book.fingerprint),
+                placeOf,
+                shown,
+                pageOf,
+            )
         }
-        watch(here)
+        watch(here, null)
         viewModelScope.launch {
             cameBack.collect {
                 moves.cameBack()
-                watch(places.here(book.fingerprint))
+                watch(places.here(book.fingerprint), latest.value)
             }
         }
     }

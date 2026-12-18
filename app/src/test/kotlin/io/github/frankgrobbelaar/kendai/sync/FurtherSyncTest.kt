@@ -55,7 +55,13 @@ class FurtherSyncTest {
         tablet.places.keep(MOBY, at(0.214))
         tablet.syncs()
         elsewhere.value = phone.sync.elsewhere(MOBY).first()
-        offer.watch(backgroundScope, phone.places.here(MOBY), elsewhere, ::locatorOf, ::pageOf)
+        offer.watch(
+            backgroundScope,
+            phone.places.here(MOBY),
+            elsewhere,
+            ::locatorOf,
+            pageOf = ::pageOf,
+        )
         phone.now = 3_000L
         phone.places.keep(MOBY, at(0.180), opening = true)
         offer.laidOut()
@@ -98,7 +104,7 @@ class FurtherSyncTest {
                 phone.places.here(MOBY),
                 elsewhere,
                 ::locatorOf,
-                ::pageOf,
+                pageOf = ::pageOf,
             )
             reopened.laidOut()
             runCurrent()
