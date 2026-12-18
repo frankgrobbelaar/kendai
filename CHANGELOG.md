@@ -7,8 +7,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 Polish: more smaller fixes from the plan.
 
-- Removing a server, or giving it a new share, frees the room its books kept offline took, as they'd
-  be out of sight, unless they're on another server too.
+- Removing a server frees the room its books kept offline took, as they'd be out of sight, unless
+  they're on another server too, and its dialog says how many leave the device. A new share frees
+  only those kendai doesn't find again once it has looked through it, so a share renamed with the
+  same files keeps them, and its dialog says how many could go.
 - The search's place filter, set to a server out of reach, lists a book that's on the device too by
   its copy there, which opens, rather than by its file on the server, which doesn't.
 - Keep offline copies a book you've opened lately from the copy kendai fetched to read it, rather

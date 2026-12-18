@@ -2559,10 +2559,17 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
 - **Removing one:** its edit screen asks once, saying how many library folders and books leave the
   library with it, then takes them out and forgets the server and its secret. Each book counts once,
   and one also in another library folder stays, so it isn't counted; when none leave, it says so.
-  Places, bookmarks and highlights stay. The books kept offline from it that are on no other server
-  now free their room (`ServerLibrary.removeServer` says which), as they'd be out of sight, as
-  Delete frees a book's. Which those are is asked before its folders go, leaving its own files out,
-  as a look walking them meanwhile may put some back. Nothing on the server changes.
+  Places, bookmarks and highlights stay. Its books kept offline that are on no other server leave
+  the device, as they'd be out of sight, as Delete frees a book's room, and the dialog says how many
+  (`ServerLibrary.Held.kept`). The library frees them itself (`Library.removeServer`), as it knows
+  which those are: it asks before the folders go, leaving the server's own files out, as a look
+  walking them meanwhile may put some back. Nothing on the server changes.
 - **Changing one:** a new host, port or sign-in keeps its folders. A new share takes them out of the
-  library, as they're in the old one, and frees its books kept offline as removing it does, so
-  Connect asks first, then goes on to choosing folders on the new share.
+  library, as they're in the old one, so Connect asks first, saying how many of its books kept
+  offline leave the device, then goes on to choosing folders on the new share. Those books wait
+  (`Library.changeShare`) for the first look that reaches the new share, as it may have them too,
+  such as a share renamed on the NAS with the same files: they stay kept if it finds them, by their
+  fingerprints, and what it doesn't find on any server leaves the device then. A look that can't
+  reach the server, or can't finish, leaves them waiting for the next. They wait in memory: should
+  Android close kendai first, they stay on the device, kept again if a look finds them, and out of
+  sight if none does.

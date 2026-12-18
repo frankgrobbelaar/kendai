@@ -397,8 +397,9 @@ private fun HostKeyBox(fingerprint: String, label: String, modifier: Modifier = 
 }
 
 /**
- * Removing a server asks once, saying what goes: kendai's way in, and the library's folders on it
- * with their books; and what stays: the server's files, and places, bookmarks and highlights.
+ * Removing a server asks once, saying what goes: kendai's way in, the library's folders on it with
+ * their books, and its books kept offline; and what stays: the server's files, and places,
+ * bookmarks and highlights.
  */
 @Composable
 internal fun RemoveDialog(
@@ -422,17 +423,21 @@ internal fun RemoveDialog(
 
 /**
  * What leaves the library with a server: its folders, and their books that aren't anywhere else in
- * the library. A book in another library folder too stays.
+ * the library. A book in another library folder too stays. Its books kept offline leave the device.
  */
 @Composable
 private fun whatLeaves(held: ServerLibrary.Held): List<String> {
     val folders = held.folders
     val books = pluralStringResource(R.plurals.count_books, held.leaving, held.leaving)
+    val kept =
+        if (held.kept == 0) null
+        else pluralStringResource(R.plurals.remove_server_kept, held.kept, held.kept)
     return when {
-        folders == 0 -> emptyList()
+        folders == 0 -> listOfNotNull(kept)
         held.leaving > 0 ->
-            listOf(
+            listOfNotNull(
                 pluralStringResource(R.plurals.remove_server_folders, folders, folders, books),
+                kept,
                 stringResource(R.string.remove_server_keeps),
             )
         else ->
@@ -440,18 +445,28 @@ private fun whatLeaves(held: ServerLibrary.Held): List<String> {
                 pluralStringResource(R.plurals.remove_server_only_folders, folders, folders),
                 if (held.books == 0) null
                 else pluralStringResource(R.plurals.remove_server_books_stay, held.books),
+                kept,
             )
     }
 }
 
-/** A new share takes the server's folders out of the library, so it's asked about first. */
+/**
+ * A new share takes the server's folders out of the library, so it's asked about first, with how
+ * many of its books [kept] offline leave the device unless they're found again on the new one.
+ */
 @Composable
 internal fun ShareChangeDialog(
     name: String,
     share: String,
+    kept: Int,
     onChange: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val body =
+        listOfNotNull(
+            stringResource(R.string.share_change_body, name, share),
+            if (kept == 0) null else pluralStringResource(R.plurals.share_change_kept, kept, kept),
+        )
     KendaiDialog(
         title = stringResource(R.string.share_change_title),
         onDismiss = onCancel,
@@ -460,10 +475,7 @@ internal fun ShareChangeDialog(
             SealButton(text = stringResource(R.string.share_change_confirm), onClick = onChange)
         },
     ) {
-        Text(
-            text = stringResource(R.string.share_change_body, name, share),
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        Text(text = body.joinToString(" "), style = MaterialTheme.typography.bodyMedium)
     }
 }
 

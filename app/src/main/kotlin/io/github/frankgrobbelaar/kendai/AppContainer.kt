@@ -177,9 +177,9 @@ fun deviceContainer(application: Application): AppContainer {
     val locations = locationsFor(files, servers, secrets, lasting)
     val openPdfs = OpenPdfs()
     val openBooks = OpenBooks()
-    val library = libraryFor(database, locations, covers, lasting, root, openPdfs)
     val fetched = fetchedBooks(application, locations, scope)
     val offline = offlineBooks(application, locations, fetched, scope)
+    val library = libraryFor(database, locations, covers, lasting, root, openPdfs, offline)
     // Kept in kendai's own files.
     val languages = Languages(File(application.filesDir, "tesseract"), scope)
     return AppContainer(
@@ -218,7 +218,8 @@ fun deviceContainer(application: Application): AppContainer {
 
 /**
  * The library of the books in kendai's folders, read through [files], looking through them in
- * [scope], with the device's storage at [root].
+ * [scope], with the device's storage at [root]. It frees the room of the books kept [offline] whose
+ * servers leave it.
  */
 private fun libraryFor(
     database: LibraryDatabase,
@@ -227,6 +228,7 @@ private fun libraryFor(
     scope: CoroutineScope,
     root: String,
     openPdfs: OpenPdfs,
+    offline: FetchedBooks,
 ) =
     Library(
         dao = database.library(),
@@ -235,6 +237,8 @@ private fun libraryFor(
         scope = scope,
         storageRoot = root,
         openPdfs = openPdfs,
+        keptOffline = { offline.fingerprints.value },
+        freeOffline = offline::remove,
     )
 
 /**

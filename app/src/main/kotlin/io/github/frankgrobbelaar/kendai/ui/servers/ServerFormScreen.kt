@@ -172,7 +172,7 @@ fun ServerFormScreen(
         }
         ConnectBar(state = state, actions = actions, localNetworkBlocked = localNetworkBlocked)
     }
-    StepDialog(state.step, name, actions)
+    StepDialog(state.step, name, kept = state.held.kept, actions)
     if (removing) {
         RemoveDialog(
             name = name,
@@ -485,9 +485,17 @@ private fun SignInChoice(
     }
 }
 
-/** What the step under way asks: whether to trust the server's key, or to change its share. */
+/**
+ * What the step under way asks: whether to trust the server's key, or to change its share, which
+ * its books [kept] offline leave the device with.
+ */
 @Composable
-private fun StepDialog(step: ServerFormUiState.Step, name: String, actions: ServerFormActions) {
+private fun StepDialog(
+    step: ServerFormUiState.Step,
+    name: String,
+    kept: Int,
+    actions: ServerFormActions,
+) {
     when (step) {
         is ServerFormUiState.Step.Trust ->
             TrustDialog(
@@ -500,6 +508,7 @@ private fun StepDialog(step: ServerFormUiState.Step, name: String, actions: Serv
             ShareChangeDialog(
                 name = name,
                 share = step.from,
+                kept = kept,
                 onChange = actions.onChangeShare,
                 onCancel = actions.onCancel,
             )

@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.servers
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
@@ -377,7 +378,8 @@ class ServerScreensTest {
 
     @Test
     fun `removing a server says how many books leave with it, or that none do`() {
-        var held by mutableStateOf(ServerLibrary.Held(folders = 3, books = 5, leaving = 3))
+        var held by
+            mutableStateOf(ServerLibrary.Held(folders = 3, books = 5, leaving = 3, kept = 2))
         compose.setContent {
             KendaiTheme { RemoveDialog(name = "NAS", held = held, onRemove = {}, onCancel = {}) }
         }
@@ -385,8 +387,9 @@ class ServerScreensTest {
 
         compose
             .onNodeWithText(
-                "$forgets Its 3 library folders leave the library, with 3 books. Places, " +
-                    "bookmarks and highlights in its books stay, should they come back."
+                "$forgets Its 3 library folders leave the library, with 3 books. The 2 books " +
+                    "kept offline from it leave the device. Places, bookmarks and highlights in " +
+                    "its books stay, should they come back."
             )
             .assertExists()
 
@@ -400,5 +403,34 @@ class ServerScreensTest {
 
         held = ServerLibrary.Held(folders = 2, books = 0, leaving = 0)
         compose.onNodeWithText("$forgets Its 2 library folders leave the library.").assertExists()
+    }
+
+    @Test
+    fun `a new share says how many books kept offline leave the device, unless found again`() {
+        var kept by mutableIntStateOf(1)
+        compose.setContent {
+            KendaiTheme {
+                ShareChangeDialog(
+                    name = "NAS",
+                    share = "Media",
+                    kept = kept,
+                    onChange = {},
+                    onCancel = {},
+                )
+            }
+        }
+        val leaves =
+            "Kendai's library folders on NAS are in the share Media, so changing it takes them " +
+                "and their books out of the library. Nothing on the server changes."
+
+        compose
+            .onNodeWithText(
+                "$leaves The book kept offline from it leaves the device, unless kendai finds " +
+                    "it again on the new share."
+            )
+            .assertExists()
+
+        kept = 0
+        compose.onNodeWithText(leaves).assertExists()
     }
 }

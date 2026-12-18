@@ -48,6 +48,10 @@ class ServerLibraryTest {
 
     /** The time, in milliseconds, as the library has it. */
     private var now = 1L
+
+    /** The books kept offline, by fingerprint, and those the library freed the room of. */
+    private val kept = mutableSetOf<String>()
+    private val freed = mutableListOf<String>()
     private val server =
         Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
 
@@ -79,6 +83,11 @@ class ServerLibraryTest {
             storageRoot = folder.root.toPath().invariantSeparatorsPathString,
             openPdfs = openPdfs,
             clock = { now },
+            keptOffline = { kept.toSet() },
+            freeOffline = {
+                kept -= it
+                freed += it
+            },
         )
 
     private fun book(path: String, title: String = "Moby-Dick", modified: Long = 1L) {
@@ -634,9 +643,10 @@ class ServerLibraryTest {
     }
 
     @Test
-    fun `removing a server says which of its books are on no server now, to free their room`() =
+    fun `removing a server frees the room of its books kept offline that are on no other server`() =
         runTest {
             book("/Books/Moby-Dick.epub")
+            book("/Books/Emma.epub", title = "Emma")
             book("/Comics/Nemo.epub", title = "Little Nemo")
             val library = library(serverOf = { id -> server.copy(id = id) })
             // The attic, which the fake reaches as it does the NAS, has Little Nemo too.
@@ -644,25 +654,65 @@ class ServerLibraryTest {
                 listOf("server:nas/Books", "server:nas/Comics", "server:attic/Comics")
             )
             library.lookSoon(setOf("nas", "attic")).await()
-            val moby = library.shelved.first().first { it.book.title == "Moby-Dick" }
+            val books = library.shelved.first().associate { it.book.title to it.book.fingerprint }
+            // Emma isn't kept offline.
+            kept += setOf(books.getValue("Moby-Dick"), books.getValue("Little Nemo"))
+            assertEquals(1, library.heldOn("nas").kept)
 
-            assertEquals(setOf(moby.book.fingerprint), library.removeServer("nas"))
+            library.removeServer("nas")
+
+            assertEquals(listOf(books.getValue("Moby-Dick")), freed)
             assertEquals(setOf("server:attic/Comics/Nemo.epub"), library.shelvedPaths())
         }
 
     @Test
-    fun `a server removed says its books are on no server, whatever a look puts back on it`() =
+    fun `a server removed frees its books kept offline, whatever a look puts back on it`() =
         runTest {
             book("/Books/Moby-Dick.epub")
             val library = library()
             library.addFolders(listOf("server:nas/Books"))
             library.lookSoon(setOf("nas")).await()
             val moby = library.shelved.first().single().book.fingerprint
+            kept += moby
             // A look that read the library's folders before the server went puts a file back.
             val old = "server:nas/Old"
             database.library().putCopy(CopyEntity("$old/Moby-Dick.epub", moby, old, 1, 1))
 
-            assertEquals(setOf(moby), library.removeServer("nas"))
+            library.removeServer("nas")
+
+            assertEquals(listOf(moby), freed)
+        }
+
+    @Test
+    fun `a new share frees the books kept offline that a look at it doesn't find again`() =
+        runTest {
+            val moby = Samples.epub(File(folder.newFolder(), "book.epub")).readBytes()
+            nas.put("/Books/Moby-Dick.epub", moby, 1L)
+            book("/Books/Emma.epub", title = "Emma")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            library.lookSoon(setOf("nas")).await()
+            val books = library.shelved.first().associate { it.book.title to it.book.fingerprint }
+            kept += books.values
+            assertEquals(2, library.heldOn("nas").kept)
+
+            library.changeShare("nas")
+            library.lookSoon().await()
+            assertEquals(emptySet<String>(), library.shelvedPaths())
+            // They wait for a look at the new share, which has Moby-Dick in another folder.
+            assertEquals(emptyList<String>(), freed)
+            assertEquals(2, library.heldOn("nas").kept)
+            nas.put("/Shelf/Moby-Dick.epub", moby, 1L)
+            library.addFolders(listOf("server:nas/Shelf"))
+            nas.reachable = false
+            library.lookSoon(setOf("nas")).await()
+            assertEquals(emptyList<String>(), freed)
+
+            nas.reachable = true
+            library.lookSoon(setOf("nas")).await()
+
+            assertEquals(listOf(books.getValue("Emma")), freed)
+            assertEquals(setOf(books.getValue("Moby-Dick")), kept)
         }
 
     @Test

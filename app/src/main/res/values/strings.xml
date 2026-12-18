@@ -577,11 +577,19 @@
         <item quantity="other">Its books stay, as each is in another library folder too.</item>
     </plurals>
     <string name="remove_server_keeps">Places, bookmarks and highlights in its books stay, should they come back.</string>
+    <plurals name="remove_server_kept">
+        <item quantity="one">The book kept offline from it leaves the device.</item>
+        <item quantity="other">The %1$d books kept offline from it leave the device.</item>
+    </plurals>
     <string name="save_first_title">Save the changes first?</string>
     <string name="save_first_body">Folders are chosen on %1$s as it\'s saved. Kendai checks the changes work and saves them, then goes on to choosing folders.</string>
     <string name="share_change_title">Change the share?</string>
     <string name="share_change_body">Kendai\'s library folders on %1$s are in the share %2$s, so changing it takes them and their books out of the library. Nothing on the server changes.</string>
     <string name="share_change_confirm">Change</string>
+    <plurals name="share_change_kept">
+        <item quantity="one">The book kept offline from it leaves the device, unless kendai finds it again on the new share.</item>
+        <item quantity="other">The %1$d books kept offline from it leave the device, unless kendai finds them again on the new share.</item>
+    </plurals>
     <string name="form_choose_folders">Choose folders</string>
     <string name="form_choose_folders_described">Choose folders on %1$s</string>
     <string name="choose_server_title">Choose folders on %1$s</string>

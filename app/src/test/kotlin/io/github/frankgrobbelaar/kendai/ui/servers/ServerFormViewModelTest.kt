@@ -58,22 +58,9 @@ class ServerFormViewModelTest {
         kind: Server.Kind,
         serverId: String? = null,
         saved: SavedStateHandle = SavedStateHandle(),
-    ) =
-        ServerFormViewModel(
-            kind,
-            serverId,
-            servers,
-            check,
-            shares,
-            saved,
-            library,
-            freeOffline = { freed += it },
-        )
+    ) = ServerFormViewModel(kind, serverId, servers, check, shares, saved, library)
 
     private val library = FakeServerLibrary()
-
-    /** The books whose copies kept offline were let go, by their fingerprints. */
-    private val freed = mutableListOf<String>()
 
     private fun ServerFormViewModel.fillSmb() {
         edit { it.copy(name = "NAS", host = "nas", share = "Media", username = "sam") }
@@ -446,14 +433,12 @@ class ServerFormViewModelTest {
             Secret(password = "test-password"),
         )
         library.held = ServerLibrary.Held(folders = 2, books = 186, leaving = 186)
-        library.offServers = setOf("emma")
         val form = form(Server.Kind.Smb, serverId = "nas")
 
         // A new host keeps them.
         form.edit { it.copy(host = "nas.tailnet") }
         form.connect()
-        assertEquals(emptyList<String>(), library.removed)
-        assertEquals(emptyList<String>(), freed)
+        assertEquals(emptyList<String>(), library.sharesChanged)
 
         form.edit { it.copy(share = "Books") }
         form.connect()
@@ -462,9 +447,9 @@ class ServerFormViewModelTest {
 
         form.changeShare()
         assertEquals("Books", checked.last().first.share)
-        assertEquals(listOf("nas"), library.removed)
-        // Its books kept offline, on no other server, leave with them, out of sight.
-        assertEquals(listOf("emma"), freed)
+        // Its folders leave the library, but the server stays.
+        assertEquals(listOf("nas"), library.sharesChanged)
+        assertEquals(emptyList<String>(), library.removed)
         assertEquals("Books", servers.find("nas")?.share)
         // On to choosing folders on the new share, as for a new server.
         assertEquals("nas", form.state.value.toChoose)
@@ -473,15 +458,12 @@ class ServerFormViewModelTest {
     @Test
     fun `removing a server forgets it and its password, and closes the form`() = runTest {
         servers.save(sftpServer(), Secret(password = "test-password"))
-        library.offServers = setOf("moby-dick")
         val form = form(Server.Kind.Sftp, serverId = "seedbox")
 
         form.remove()
 
         assertTrue(form.state.value.done)
         assertEquals(listOf("seedbox"), library.removed)
-        // Its books kept offline, on no other server, go too, as they'd be out of sight.
-        assertEquals(listOf("moby-dick"), freed)
         assertTrue(servers.all.first().isEmpty())
         assertEquals(Secret(), servers.secret("seedbox"))
     }

@@ -84,6 +84,8 @@ class TestKendaiApplication : KendaiApplication() {
                     covers = covers,
                     scope = scope,
                     storageRoot = root,
+                    keptOffline = { offline.fingerprints.value },
+                    freeOffline = offline::remove,
                 ),
             groups = Groups(database.groups()),
             states = BookStates(database.states()),
