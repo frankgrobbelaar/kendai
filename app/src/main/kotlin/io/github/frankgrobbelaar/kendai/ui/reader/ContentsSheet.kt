@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
@@ -37,12 +39,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
+import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 
 /**
  * A book's contents, as on the design's reading-tools board: the book and a [detail] such as its
  * length, with what [action] has for the open tab beside them, then [tabs] of ways into it, each
- * shown by [content].
+ * shown by [content]. [beside] the page, as on the Tablet guide board, they're in a panel that
+ * stays open, the tabs at its top with the action, as the bar over the page names the book.
  */
 @Composable
 internal fun ContentsSheet(
@@ -51,35 +55,52 @@ internal fun ContentsSheet(
     tabs: List<String>,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    beside: Boolean = false,
     action: @Composable (tab: Int) -> Unit = {},
     content: @Composable ColumnScope.(tab: Int) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
+    val sheet: @Composable ColumnScope.() -> Unit = {
         Row(
-            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 14.dp),
+            modifier =
+                if (beside) Modifier.fillMaxWidth().padding(top = 16.dp).ruleUnder()
+                else Modifier.padding(start = 20.dp, end = 8.dp, top = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = detail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            if (beside) ContentsTabs(tabs, tab, onSelect = { tab = it }, Modifier.weight(1f))
+            else ContentsHeading(title, detail, Modifier.weight(1f).padding(end = 12.dp))
             action(tab)
         }
-        ContentsTabs(tabs, tab, onSelect = { tab = it }, Modifier.padding(top = 14.dp))
+        if (!beside) {
+            ContentsTabs(tabs, tab, { tab = it }, Modifier.padding(top = 14.dp).ruleUnder())
+        }
         content(tab)
+    }
+    if (beside) SidePanel(onClose = onDismiss, modifier = modifier, content = sheet)
+    else KendaiSheet(onDismiss = onDismiss, modifier = modifier, content = sheet)
+}
+
+/** The book the contents are of, and a [detail] such as its length. */
+@Composable
+private fun ContentsHeading(title: String, detail: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
-/** The sheet's tabs, with a seal rule under the one that's open. */
+/**
+ * The sheet's tabs, with a seal rule under the one that's open; scrolled across, in a panel too
+ * narrow for them all.
+ */
 @Composable
 private fun ContentsTabs(
     tabs: List<String>,
@@ -88,16 +109,11 @@ private fun ContentsTabs(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val rule = colors.outlineVariant
-    val ruleWidth = Washi.ruleWidth
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .drawBehind {
-                    val y = size.height - ruleWidth.toPx() / 2
-                    drawLine(rule, Offset(0f, y), Offset(size.width, y), ruleWidth.toPx())
-                }
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(22.dp),

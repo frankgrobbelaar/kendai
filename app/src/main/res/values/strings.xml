@@ -191,6 +191,7 @@
     <string name="finished_hidden_body">Finished books are hidden here, as chosen in Sort and view.</string>
 
     <string name="reader_contents">Contents</string>
+    <string name="reader_hide_contents">Hide contents</string>
     <string name="reader_appearance">Appearance</string>
     <string name="reader_night">Night theme</string>
     <string name="reader_day">Day theme</string>
@@ -392,6 +393,7 @@
         <item quantity="other">%,d lines</item>
     </plurals>
     <string name="reader_sections">Sections</string>
+    <string name="reader_hide_sections">Hide sections</string>
     <string name="reader_sections_from_contents">From the guide\'s own contents</string>
     <string name="reader_sections_from_headings">From the guide\'s headings</string>
     <string name="reader_no_sections">This guide doesn\'t mark its sections in a way Kendai can find.</string>

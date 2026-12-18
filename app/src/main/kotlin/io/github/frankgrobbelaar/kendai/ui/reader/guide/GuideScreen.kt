@@ -71,6 +71,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.BarToggle
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkButton
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkRow
+import io.github.frankgrobbelaar.kendai.ui.reader.ContentsButton
 import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
 import io.github.frankgrobbelaar.kendai.ui.reader.FurtherDialog
 import io.github.frankgrobbelaar.kendai.ui.reader.KeepScreenOn
@@ -83,16 +84,19 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudBar
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudTroubleSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
+import io.github.frankgrobbelaar.kendai.ui.reader.ReaderSheets
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderTheme
 import io.github.frankgrobbelaar.kendai.ui.reader.SHORT_WINDOW
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchPage
 import io.github.frankgrobbelaar.kendai.ui.reader.VoiceSheet
+import io.github.frankgrobbelaar.kendai.ui.reader.besidePanel
 import io.github.frankgrobbelaar.kendai.ui.reader.compactBarIn
 import io.github.frankgrobbelaar.kendai.ui.reader.isDark
 import io.github.frankgrobbelaar.kendai.ui.reader.pageAt
 import io.github.frankgrobbelaar.kendai.ui.reader.readerColors
 import io.github.frankgrobbelaar.kendai.ui.reader.rememberFindsScroll
+import io.github.frankgrobbelaar.kendai.ui.reader.rememberReaderSheets
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -211,63 +215,59 @@ private fun Reading(
     modifier: Modifier = Modifier,
 ) {
     var barShown by rememberSaveable { mutableStateOf(false) }
-    var sheet by rememberSaveable { mutableStateOf(GuideSheet.None) }
+    val sheets = rememberReaderSheets(GuideSheet.None, GuideSheet::beside)
     val scroll = rememberGuideScroll(state.start, state.opened)
     val zoom = rememberGuideZoom(state.start.size, state.start.across)
     val follower = rememberGuideFollower(scroll, zoom, state.lines)
     var found by rememberFoundWords(scroll)
-    val searching = sheet == GuideSheet.Search
+    val searching = sheets.open == GuideSheet.Search
     GuideEffects(state, scroll, zoom, follower, barShown, leaving, searching, actions)
     val jumps = rememberGuideJumps(scroll, zoom, state, actions)
     val onTap =
         remember(scroll) {
             { turn: PageTurn? -> if (turn == null) barShown = !barShown else scroll.turn(turn) }
         }
-    val onLink =
-        remember(jumps) { { section: GuideSection -> jumps.jumpTo(GuidePlace(section.line)) } }
-    BoxWithConstraints(modifier) {
-        // In half of a phone's screen, beside a game, the guide keeps all the height it can.
-        val short = maxHeight < SHORT_WINDOW
-        val compactBar = compactBarIn(maxWidth, maxHeight)
-        Column(Modifier.fillMaxSize()) {
-            GuideTopBar(state, actions, onBack, onSheet = { sheet = it })
-            GuideText(
-                state = state,
-                scroll = scroll,
-                zoom = zoom,
-                follower = follower,
-                found = found,
-                landing = jumps.landing,
-                short = short,
-                footShown = barShown || state.readAloud is ReadAloudUi.On || !short,
-                onLink = onLink,
-                onLanding = jumps::landed,
-                onTap = onTap,
-                barActions = rememberBarActions(barShown, onTap),
-                onBackTo = jumps::back,
-                modifier = Modifier.weight(1f),
-            )
-            GuideFoot(
-                state = state,
-                barShown = barShown,
-                short = short,
-                compactBar = compactBar,
-                zoom = zoom,
-                jumps = jumps,
-                actions = actions,
-                onHideBar = { barShown = false },
-                onVoices = { sheet = GuideSheet.Voices },
-            )
+    Box(modifier) {
+        BoxWithConstraints(Modifier.fillMaxSize().besidePanel(sheets.panelOpen)) {
+            // In half of a phone's screen, beside a game, the guide keeps all the height it can.
+            val short = maxHeight < SHORT_WINDOW
+            val compactBar = compactBarIn(maxWidth, maxHeight)
+            Column(Modifier.fillMaxSize()) {
+                GuideTopBar(
+                    state,
+                    actions,
+                    sheets.openBeside(GuideSheet.Sections),
+                    onBack,
+                    sheets::show,
+                )
+                GuideText(
+                    state = state,
+                    scroll = scroll,
+                    zoom = zoom,
+                    follower = follower,
+                    found = found,
+                    jumps = jumps,
+                    short = short,
+                    footShown = barShown || state.readAloud is ReadAloudUi.On || !short,
+                    onTap = onTap,
+                    barActions = rememberBarActions(barShown, onTap),
+                    modifier = Modifier.weight(1f),
+                )
+                GuideFoot(
+                    state = state,
+                    barShown = barShown,
+                    short = short,
+                    compactBar = compactBar,
+                    zoom = zoom,
+                    jumps = jumps,
+                    actions = actions,
+                    onHideBar = { barShown = false },
+                    onVoices = { sheets.show(GuideSheet.Voices) },
+                )
+            }
         }
+        ReadingSheets(sheets, state, actions, jumps, onMark = { found = it })
     }
-    ReadingSheets(
-        sheet = sheet,
-        state = state,
-        actions = actions,
-        jumps = jumps,
-        onMark = { found = it },
-        onClose = { sheet = GuideSheet.None },
-    )
     FurtherDialog(state.further, jumps::jumpTo, actions.answerFurther, lines = true)
 }
 
@@ -344,25 +344,24 @@ private fun rememberBarActions(
 }
 
 /**
- * The [sheet] open over the guide, if one is. A section, bookmark or find chosen in it closes it
- * and [jumps] there; a find's words go to [onMark] to be marked, and come a third of the way down
- * the screen, and across it.
+ * What's open over the guide, if anything, of its [sheets], or beside it. A section, bookmark or
+ * find chosen in it closes it, unless it's beside the guide, and [jumps] there; a find's words go
+ * to [onMark] to be marked, and come a third of the way down the screen, and across it.
  */
 @Composable
 private fun ReadingSheets(
-    sheet: GuideSheet,
+    sheets: ReaderSheets<GuideSheet>,
     state: GuideUiState.Reading,
     actions: GuideActions,
     jumps: GuideJumps,
     onMark: (FoundWords) -> Unit,
-    onClose: () -> Unit,
 ) {
     fun go(place: GuidePlace) {
-        onClose()
+        sheets.afterGoing()
         jumps.jumpTo(place)
     }
     GuideSheets(
-        sheet = sheet,
+        sheets = sheets,
         state = state,
         actions = actions,
         onSection = { go(GuidePlace(it.line)) },
@@ -370,10 +369,9 @@ private fun ReadingSheets(
         onFind = { find ->
             val at = find.at
             onMark(FoundWords(at.line, at.column, at.endLine, at.endColumn))
-            onClose()
+            sheets.afterGoing()
             jumps.jumpToWords(at)
         },
-        onDismiss = onClose,
     )
 }
 
@@ -422,11 +420,11 @@ private fun GuideEffects(
 }
 
 /**
- * The guide's lines, fitted to the width or as [zoom] has them, with the way back after a jump over
- * them, and TalkBack's [barActions] on each; words [landing] on a line go to [onLanding] once it's
- * set. Words [found] are marked, and the sentence read aloud, which [follower] follows once a
- * finger on the guide is lifted. The bottom of the window is kept clear unless the [footShown] does
- * that.
+ * The guide's lines, fitted to the width or as [zoom] has them, with the way back after one of the
+ * [jumps] over them, and TalkBack's [barActions] on each; a link jumps to its section, and words
+ * landing on a line from a jump land once it's set. Words [found] are marked, and the sentence read
+ * aloud, which [follower] follows once a finger on the guide is lifted. The bottom of the window is
+ * kept clear unless the [footShown] does that.
  */
 @Composable
 private fun GuideText(
@@ -435,16 +433,15 @@ private fun GuideText(
     zoom: GuideZoom,
     follower: GuideFollower,
     found: FoundWords?,
-    landing: Landing?,
+    jumps: GuideJumps,
     short: Boolean,
     footShown: Boolean,
-    onLink: (GuideSection) -> Unit,
-    onLanding: (Landing, TextLayoutResult) -> Unit,
     onTap: (PageTurn?) -> Unit,
     barActions: ImmutableList<CustomAccessibilityAction>,
-    onBackTo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val onLink =
+        remember(jumps) { { section: GuideSection -> jumps.jumpTo(GuidePlace(section.line)) } }
     val bottom =
         if (footShown) 0.dp
         else
@@ -475,9 +472,9 @@ private fun GuideText(
                 eink = state.eink,
                 found = found,
                 spoken = spoken,
-                landing = landing,
+                landing = jumps.landing,
                 onLink = onLink,
-                onLanding = onLanding,
+                onLanding = jumps::landed,
                 actions = barActions,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -492,7 +489,7 @@ private fun GuideText(
             foot = 4.dp + bottom,
             // The guide keeps Android's bars on the screen.
             kept = WindowInsets.systemBars,
-            onBack = onBackTo,
+            onBack = jumps::back,
             onStartAgain = {},
         )
     }
@@ -607,13 +604,14 @@ private fun GuideFailed(
 
 /**
  * The bar over the guide, with its section and line, as "WLK03 · line 1,482 of 9,610", its
- * sections, its search, and the bookmark, which is filled in while a line on the screen has one,
- * and takes it away again.
+ * sections, which hide again while they're [sectionsOpen] beside the guide, its search, and the
+ * bookmark, which is filled in while a line on the screen has one, and takes it away again.
  */
 @Composable
 private fun GuideTopBar(
     state: GuideUiState.Reading,
     actions: GuideActions,
+    sectionsOpen: Boolean,
     onBack: () -> Unit,
     onSheet: (GuideSheet) -> Unit,
     modifier: Modifier = Modifier,
@@ -638,12 +636,12 @@ private fun GuideTopBar(
                     )
                 ),
     ) {
-        IconButton(onClick = { onSheet(GuideSheet.Sections) }) {
-            Icon(
-                KendaiIcons.Contents,
-                contentDescription = stringResource(R.string.reader_sections),
-            )
-        }
+        ContentsButton(
+            open = sectionsOpen,
+            label = stringResource(R.string.reader_sections),
+            hideLabel = stringResource(R.string.reader_hide_sections),
+            onClick = { onSheet(GuideSheet.Sections) },
+        )
         IconButton(onClick = { onSheet(GuideSheet.Search) }) {
             Icon(KendaiIcons.Search, contentDescription = stringResource(R.string.reader_search))
         }
@@ -752,34 +750,37 @@ private fun FootStrip(percent: Int, screenOn: Boolean, modifier: Modifier = Modi
  * What's open over the guide: nothing, its sections and bookmarks, the search, or the voices to
  * read it aloud in.
  */
-private enum class GuideSheet {
+private enum class GuideSheet(val beside: Boolean = false) {
     None,
-    Sections,
-    Search,
+    Sections(beside = true),
+    Search(beside = true),
     Voices,
 }
 
 /**
- * What's open over the guide, if anything: its sections and bookmarks, the search, which is a page
- * of its own over the guide, or the voices to read it aloud in; or why it can't be read aloud.
+ * What's open over the guide, if anything, of its [sheets]: its sections and bookmarks, the search,
+ * which is a page of its own over the guide, or the voices to read it aloud in; or why it can't be
+ * read aloud. The sections and the search open in the panel beside the guide, in a window wide
+ * enough.
  */
 @Composable
 private fun GuideSheets(
-    sheet: GuideSheet,
+    sheets: ReaderSheets<GuideSheet>,
     state: GuideUiState.Reading,
     actions: GuideActions,
     onSection: (GuideSection) -> Unit,
     onBookmark: (BookmarkRow) -> Unit,
     onFind: (FoundRow<GuideFound>) -> Unit,
-    onDismiss: () -> Unit,
 ) {
     val finds = rememberFindsScroll(state.search.words)
-    when (sheet) {
+    val onDismiss = sheets::close
+    when (sheets.open) {
         GuideSheet.None -> Unit
         GuideSheet.Sections ->
             GuideContents(
                 state = state,
                 bookmarks = actions.bookmarks,
+                beside = sheets.beside,
                 onSection = onSection,
                 onBookmark = onBookmark,
                 onDismiss = onDismiss,
@@ -791,6 +792,7 @@ private fun GuideSheets(
                 finds = finds,
                 onGo = onFind,
                 onClose = onDismiss,
+                beside = sheets.beside,
                 fieldLabel = stringResource(R.string.reader_search_guide),
                 closeLabel = stringResource(R.string.reader_search_guide_close),
                 searched =

@@ -2600,6 +2600,13 @@ and neither is at hand.
   in as many columns as fit lines of 65% of Readium's optimal 640 dp, with their margins
   (`preferencesOf`): two on a tablet on its side, from about 950 dp wide, one on a phone or a
   tablet upright. Readium's own optimal line fits two only from 1,400 dp.
+- **A side panel** holds the contents (a guide's sections), with the bookmarks and highlights, and
+  the search, beside the page in a window 840 dp wide or more, where Material's expanded width class
+  starts, as on the Tablet guide board: 320 dp wide, as high as the reader, with the page and its
+  bars past it (`ReaderSheets`, `SidePanel`). It stays open as the reader goes places from it, the
+  bars staying as they were, until the contents' button, now "Hide contents", or Back hides it. The
+  appearance and the voices still open over the page, and in a narrower window everything opens over
+  the page as before, putting itself and the bars away as the reader goes places.
 - **E-ink mode** is a theme of its own (black and white, no shadows), motion set to nothing through
   a composition local, and paged lists. It's switched on for known e-ink makers (Onyx, Bigme,
   Meebook and others), with a setting to override. Page-turn buttons arrive as page and volume key

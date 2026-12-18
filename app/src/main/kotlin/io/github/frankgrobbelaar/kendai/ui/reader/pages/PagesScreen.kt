@@ -71,6 +71,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.BarToggle
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkButton
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarksList
+import io.github.frankgrobbelaar.kendai.ui.reader.ContentsButton
 import io.github.frankgrobbelaar.kendai.ui.reader.ContentsSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.ExportHighlights
 import io.github.frankgrobbelaar.kendai.ui.reader.Failed
@@ -90,11 +91,13 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudBar
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudTroubleSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
+import io.github.frankgrobbelaar.kendai.ui.reader.ReaderSheets
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderTheme
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchPage
 import io.github.frankgrobbelaar.kendai.ui.reader.VoiceSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.backOfferOf
+import io.github.frankgrobbelaar.kendai.ui.reader.besidePanel
 import io.github.frankgrobbelaar.kendai.ui.reader.compactBarIn
 import io.github.frankgrobbelaar.kendai.ui.reader.desk
 import io.github.frankgrobbelaar.kendai.ui.reader.directionAndPages
@@ -104,6 +107,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.pageAt
 import io.github.frankgrobbelaar.kendai.ui.reader.pagesFootRoom
 import io.github.frankgrobbelaar.kendai.ui.reader.readerColors
 import io.github.frankgrobbelaar.kendai.ui.reader.rememberFindsScroll
+import io.github.frankgrobbelaar.kendai.ui.reader.rememberReaderSheets
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiDark
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiEink
 import kotlin.math.roundToInt
@@ -228,11 +232,11 @@ private fun Reading(
     modifier: Modifier = Modifier,
 ) {
     var barsShown by rememberSaveable { mutableStateOf(false) }
-    var sheet by rememberSaveable { mutableStateOf(PagesSheet.None) }
+    val sheets = rememberReaderSheets(PagesSheet.None, PagesSheet::beside)
     val mover = rememberPageMover(state)
     var barHeight by remember { mutableStateOf(0.dp) }
     val foot = pagesFootRoom(readAloud = state.readAloud is ReadAloudUi.On, barHeight, keptBars())
-    PagesEffects(state, mover, barsShown, leaving, searching = sheet == PagesSheet.Search)
+    PagesEffects(state, mover, barsShown, leaving, searching = sheets.open == PagesSheet.Search)
     val jumps = rememberPageJumps(mover, actions, canGoBack = state.jumps.latest != null)
     val found = rememberFoundOnPage(mover, state.texts, jumps)
     val highlighter = rememberPageHighlighter(state.texts, pdf = state.kind == PagesKind.Pdf)
@@ -241,66 +245,52 @@ private fun Reading(
         barsShown = false
         actions.readAloud.start(null)
     }
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val twoPages = state.layout.twoPages ?: (maxWidth > maxHeight)
-        Column(Modifier.fillMaxSize()) {
-            Pages(
+    Box(modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().besidePanel(sheets.panelOpen)) {
+            val twoPages = state.layout.twoPages ?: (maxWidth > maxHeight)
+            Column(Modifier.fillMaxSize()) {
+                Pages(
+                    state = state,
+                    mover = mover,
+                    twoPages = twoPages,
+                    found = found.words,
+                    leaving = leaving,
+                    actions = actions,
+                    jumps = jumps,
+                    highlighter = highlighter,
+                    onToggleBars = { barsShown = !barsShown },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+                // The pages keep the room at their foot whether what's there shows or not, so it
+                // never covers a page.
+                Spacer(Modifier.height(foot))
+            }
+            PagesFoot(
                 state = state,
-                mover = mover,
-                twoPages = twoPages,
-                found = found.words,
-                leaving = leaving,
-                actions = actions,
+                barsShown = barsShown,
+                foot = foot,
                 jumps = jumps,
-                highlighter = highlighter,
-                onToggleBars = { barsShown = !barsShown },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                actions = actions.readAloud,
+                onVoices = { sheets.show(PagesSheet.Voices) },
+                onReadAloudRoom = { barHeight = it },
             )
-            // The pages keep the room at their foot whether what's there shows or not, so it never
-            // covers a page.
-            Spacer(Modifier.height(foot))
+            Bars(
+                state = state,
+                shown = barsShown,
+                twoPages = twoPages,
+                zoom = { mover.zoom },
+                actions = actions,
+                onBack = onBack,
+                contentsOpen = sheets.openBeside(PagesSheet.Contents),
+                onSheet = sheets::show,
+                onSeek = { progression -> jumps.jumpTo(pageAt(progression, state.pages) - 1) },
+                onReadAloud = ::startReadingAloud,
+            )
+            if (highlighter != null) PageHighlighting(highlighter, state, actions.highlights)
         }
-        PagesFoot(
-            state = state,
-            barsShown = barsShown,
-            foot = foot,
-            jumps = jumps,
-            actions = actions.readAloud,
-            onVoices = { sheet = PagesSheet.Voices },
-            onReadAloudRoom = { barHeight = it },
-        )
-        Bars(
-            state = state,
-            shown = barsShown,
-            twoPages = twoPages,
-            zoom = { mover.zoom },
-            actions = actions,
-            onBack = onBack,
-            onSheet = { sheet = it },
-            onSeek = { progression -> jumps.jumpTo(pageAt(progression, state.pages) - 1) },
-            onReadAloud = ::startReadingAloud,
-        )
-        if (highlighter != null) PageHighlighting(highlighter, state, actions.highlights)
+        PagesSheets(sheets, state, actions, jumps, found, onPutAway = { barsShown = false })
     }
     FurtherDialog(state.further, { jumps.jumpTo(it.page) }, actions.answerFurther)
-    fun goFromSheet(page: Int, words: PageBox?) {
-        sheet = PagesSheet.None
-        barsShown = false
-        jumps.jumpTo(page, words = words)
-    }
-    fun goToFind(find: PdfFound) {
-        sheet = PagesSheet.None
-        barsShown = false
-        found.goTo(find)
-    }
-    PagesSheets(
-        sheet = sheet,
-        state = state,
-        actions = actions,
-        onGo = ::goFromSheet,
-        onFind = ::goToFind,
-        onDismiss = { sheet = PagesSheet.None },
-    )
 }
 
 /**
@@ -404,38 +394,50 @@ private fun BoxWithConstraintsScope.PagesFoot(
     )
 }
 
-/** What's open over the pages: nothing, the contents, the search, or the voices to read aloud. */
-private enum class PagesSheet {
+/**
+ * What's open over the pages: nothing, the contents, the search, or the voices to read aloud; or
+ * [beside] them, in a window wide enough for a panel there.
+ */
+private enum class PagesSheet(val beside: Boolean = false) {
     None,
-    Contents,
-    Search,
+    Contents(beside = true),
+    Search(beside = true),
     Voices,
 }
 
 /**
- * What's open over the pages, if anything: the contents, bookmarks and highlights, a PDF's search,
- * which is a page of its own over the book's, or the voices to read it aloud in; or why it can't be
- * read aloud. What's chosen in them goes to its page, counting from 0, with [onGo], with the
- * [words] drawn there to have in view, a highlight's; a search's find goes to [onFind].
+ * What's open over the pages, if anything, of their [sheets]: the contents, bookmarks and
+ * highlights, a PDF's search, which is a page of its own over the book's, or the voices to read it
+ * aloud in; or why it can't be read aloud. The contents and the search open in the panel beside the
+ * pages, in a window wide enough. What's chosen in them [jumps] to its page, with the words drawn
+ * there to have in view, a highlight's, or the [found] words; going puts what's open and the bars
+ * away, with [onPutAway], unless it's beside the pages.
  */
 @Composable
 private fun PagesSheets(
-    sheet: PagesSheet,
+    sheets: ReaderSheets<PagesSheet>,
     state: PagesUiState.Reading,
     actions: PagesActions,
-    onGo: (page: Int, words: PageBox?) -> Unit,
-    onFind: (PdfFound) -> Unit,
-    onDismiss: () -> Unit,
+    jumps: PageJumps,
+    found: FoundOnPage,
+    onPutAway: () -> Unit,
 ) {
     val finds = rememberFindsScroll(state.search.words)
-    when (sheet) {
+    val onDismiss = sheets::close
+    // To a page counting from 0.
+    fun go(page: Int, words: PageBox? = null) {
+        sheets.afterGoing(onPutAway)
+        jumps.jumpTo(page, words = words)
+    }
+    when (sheets.open) {
         PagesSheet.None -> Unit
         PagesSheet.Contents ->
             PageContents(
                 state = state,
                 actions = actions,
-                onGo = { onGo(it, null) },
-                onHighlight = { onGo(it.page - 1, it.locator.boxes().firstOrNull()) },
+                beside = sheets.beside,
+                onGo = { go(it) },
+                onHighlight = { go(it.page - 1, it.locator.boxes().firstOrNull()) },
                 onDismiss = onDismiss,
             )
         PagesSheet.Search ->
@@ -443,8 +445,12 @@ private fun PagesSheets(
                 search = state.search,
                 actions = actions.search,
                 finds = finds,
-                onGo = { onFind(it.at) },
+                onGo = {
+                    sheets.afterGoing(onPutAway)
+                    found.goTo(it.at)
+                },
                 onClose = onDismiss,
+                beside = sheets.beside,
             )
         PagesSheet.Voices ->
             when (val readAloud = state.readAloud) {
@@ -661,8 +667,9 @@ private fun MovingPages(
 }
 
 /**
- * The bars over and under the pages, while they're [shown]: fading in, or at once in e-ink. A PDF's
- * starts reading aloud, as a book's does, with [onReadAloud].
+ * The bars over and under the pages, while they're [shown]: fading in, or at once in e-ink, the
+ * contents' button saying while they're [contentsOpen] beside the pages. A PDF's starts reading
+ * aloud, as a book's does, with [onReadAloud].
  */
 @Composable
 private fun BoxScope.Bars(
@@ -672,6 +679,7 @@ private fun BoxScope.Bars(
     zoom: () -> Float,
     actions: PagesActions,
     onBack: () -> Unit,
+    contentsOpen: Boolean,
     onSheet: (PagesSheet) -> Unit,
     onSeek: (Double) -> Unit,
     onReadAloud: () -> Unit,
@@ -679,7 +687,7 @@ private fun BoxScope.Bars(
     val enter = if (state.eink) EnterTransition.None else fadeIn()
     val exit = if (state.eink) ExitTransition.None else fadeOut()
     AnimatedVisibility(shown, Modifier.align(Alignment.TopCenter), enter, exit) {
-        PagesTopBar(state, actions, onBack, onSheet)
+        PagesTopBar(state, actions, contentsOpen, onBack, onSheet)
     }
     AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), enter, exit) {
         PageBar(
@@ -727,13 +735,15 @@ private fun BoxScope.Bars(
 }
 
 /**
- * The bar over the pages, with the contents, a PDF's search, and the bookmark, which is filled in
- * while a page on the screen has one, and takes it away again.
+ * The bar over the pages, with the contents, which hide again while they're [contentsOpen] beside
+ * the pages, a PDF's search, and the bookmark, which is filled in while a page on the screen has
+ * one, and takes it away again.
  */
 @Composable
 private fun PagesTopBar(
     state: PagesUiState.Reading,
     actions: PagesActions,
+    contentsOpen: Boolean,
     onBack: () -> Unit,
     onSheet: (PagesSheet) -> Unit,
     modifier: Modifier = Modifier,
@@ -751,12 +761,12 @@ private fun PagesTopBar(
                     )
                 ),
     ) {
-        IconButton(onClick = { onSheet(PagesSheet.Contents) }) {
-            Icon(
-                KendaiIcons.Contents,
-                contentDescription = stringResource(R.string.reader_contents),
-            )
-        }
+        ContentsButton(
+            open = contentsOpen,
+            label = stringResource(R.string.reader_contents),
+            hideLabel = stringResource(R.string.reader_hide_contents),
+            onClick = { onSheet(PagesSheet.Contents) },
+        )
         // A comic has no text to search.
         if (state.kind == PagesKind.Pdf) {
             IconButton(onClick = { onSheet(PagesSheet.Search) }) {
@@ -799,6 +809,7 @@ private fun detailOf(state: PagesUiState.Reading, twoPages: Boolean, zoom: Float
 private fun PageContents(
     state: PagesUiState.Reading,
     actions: PagesActions,
+    beside: Boolean,
     onGo: (Int) -> Unit,
     onHighlight: (HighlightRow) -> Unit,
     onDismiss: () -> Unit,
@@ -812,6 +823,7 @@ private fun PageContents(
         detail = pluralStringResource(R.plurals.reader_pages, state.pages, state.pages),
         tabs = tabs.map { stringResource(it.title) },
         onDismiss = onDismiss,
+        beside = beside,
         action = { tab ->
             if (tabs[tab] == ContentsTab.Highlights) {
                 ExportHighlights(

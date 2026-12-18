@@ -72,13 +72,15 @@ import kotlinx.coroutines.flow.collectLatest
 
 /**
  * The guide's sections and bookmarks, as on the design's sections board: each section with its code
- * and the line it starts on, the one you're in marked, and a field to find one by its name.
- * [onSection] and [onBookmark] go there.
+ * and the line it starts on, the one you're in marked, and a field to find one by its name; in a
+ * panel [beside] the guide, as on the Tablet guide board, in a window wide enough. [onSection] and
+ * [onBookmark] go there.
  */
 @Composable
 internal fun GuideContents(
     state: GuideUiState.Reading,
     bookmarks: BookmarkActions,
+    beside: Boolean,
     onSection: (GuideSection) -> Unit,
     onBookmark: (BookmarkRow) -> Unit,
     onDismiss: () -> Unit,
@@ -100,6 +102,7 @@ internal fun GuideContents(
                 stringResource(R.string.reader_bookmarks_tab),
             ),
         onDismiss = onDismiss,
+        beside = beside,
     ) { tab ->
         if (tab == 0) {
             SectionsList(

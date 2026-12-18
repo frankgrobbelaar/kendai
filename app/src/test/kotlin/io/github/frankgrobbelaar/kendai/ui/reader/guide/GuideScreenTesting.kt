@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.guide
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -62,6 +64,9 @@ open class GuideScreenTesting {
     /** How wide the window is: the screen's width, unless a test narrows it. */
     protected var window by mutableStateOf(Dp.Unspecified)
 
+    /** Android's Back, once a guide is [open]. */
+    protected lateinit var back: OnBackPressedDispatcher
+
     @After
     fun leave() {
         readers.clear()
@@ -104,6 +109,7 @@ open class GuideScreenTesting {
         }
         val reader = ViewModelProvider.create(readers, factory)[GuideViewModel::class]
         val content: @Composable () -> Unit = {
+            back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             KendaiTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides direction) {
                     val state by reader.state.collectAsState()

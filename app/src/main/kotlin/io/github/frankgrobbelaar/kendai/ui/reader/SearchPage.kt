@@ -76,12 +76,12 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 import kotlin.math.roundToInt
 
 /**
- * Searching the book, over the page, as the design's reading-tools board draws it: the words in a
- * field at the top, called [fieldLabel], with the way back, [closeLabel]; how many were found and
- * how far through the book the search has got, with Cancel, and, once it's done, how much it
- * [searched], if that's to be said; and each find shown by [item], in its chapter amid the words
- * around it unless it says otherwise, scrolled as [finds] says. A find goes there; Back returns to
- * the page.
+ * Searching the book, over the page, as the design's reading-tools board draws it, or in the panel
+ * [beside] it, in a window wide enough: the words in a field at the top, called [fieldLabel], with
+ * the way back, [closeLabel]; how many were found and how far through the book the search has got,
+ * with Cancel, and, once it's done, how much it [searched], if that's to be said; and each find
+ * shown by [item], in its chapter amid the words around it unless it says otherwise, scrolled as
+ * [finds] says. A find goes there; Back returns to the page.
  */
 @Composable
 internal fun <P> SearchPage(
@@ -91,6 +91,7 @@ internal fun <P> SearchPage(
     onGo: (FoundRow<P>) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    beside: Boolean = false,
     fieldLabel: String = stringResource(R.string.reader_search_field),
     closeLabel: String = stringResource(R.string.reader_search_close),
     searched: String? = null,
@@ -100,10 +101,11 @@ internal fun <P> SearchPage(
 ) {
     BackHandler(onBack = onClose)
     val title = stringResource(R.string.reader_search)
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .then(if (beside) Modifier.sidePanel() else Modifier.fillMaxSize())
+            .background(if (beside) colors.surfaceContainer else colors.background)
             // Touches stop here, short of the page under it, which a screen reader doesn't reach
             // either: a pane covers what's under it.
             .pointerInput(Unit) {}

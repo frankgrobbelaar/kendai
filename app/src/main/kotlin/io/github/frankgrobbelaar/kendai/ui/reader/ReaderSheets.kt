@@ -1,0 +1,143 @@
+package io.github.frankgrobbelaar.kendai.ui.reader
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import io.github.frankgrobbelaar.kendai.ui.theme.Washi
+
+/**
+ * What's open over a reader's page, one of its sheets [S], or [none]. In a window wide enough, as a
+ * tablet's on its side, those that [goBeside] open in a panel [beside] the page instead, as on the
+ * Tablet guide board, and stay open as the reader goes places from them, until their button, or
+ * Back, hides them again.
+ */
+@Stable
+internal class ReaderSheets<S>(
+    private val shown: MutableState<S>,
+    private val none: S,
+    val beside: Boolean,
+    private val goBeside: (S) -> Boolean,
+) {
+    /** What's open, or [none]. */
+    val open: S
+        get() = shown.value
+
+    /** Whether a panel is open beside the page, which keeps clear of it. */
+    val panelOpen: Boolean
+        get() = beside && goBeside(open)
+
+    /** Whether [sheet] is open beside the page, where its button hides it again. */
+    fun openBeside(sheet: S): Boolean = beside && goBeside(sheet) && open == sheet
+
+    /** Opens [sheet]; or hides it, if it's open beside the page already. */
+    fun show(sheet: S) {
+        shown.value = if (openBeside(sheet)) none else sheet
+    }
+
+    /**
+     * After the reader goes somewhere from what's open, it closes, and [putAway] can put the bars
+     * away too; unless it's beside the page, where it and the bars stay as they are, so its button
+     * can hide it.
+     */
+    fun afterGoing(putAway: () -> Unit = {}) {
+        if (panelOpen) return
+        close()
+        putAway()
+    }
+
+    /** Closes what's open, as Back does. */
+    fun close() {
+        shown.value = none
+    }
+}
+
+/** A reader's sheets, of which [none] is open to start with, as [ReaderSheets] has them. */
+@Composable
+internal fun <S : Enum<S>> rememberReaderSheets(
+    none: S,
+    goBeside: (S) -> Boolean,
+): ReaderSheets<S> {
+    val shown = rememberSaveable { mutableStateOf(none) }
+    val beside = LocalWindowInfo.current.containerDpSize.width >= PANEL_FROM
+    return remember(shown, beside) { ReaderSheets(shown, none, beside, goBeside) }
+}
+
+/**
+ * The page beside a panel that's [open]: past it, leaving what's at the screen's side there, as the
+ * camera can be, for the panel to keep clear of; or with all the width while it's not.
+ */
+internal fun Modifier.besidePanel(open: Boolean): Modifier =
+    if (open) padding(start = PANEL_WIDTH).consumeWindowInsets(PaddingValues(start = PANEL_WIDTH))
+    else this
+
+/**
+ * The panel beside the page, as on the Tablet guide board: as high as the reader, in the sheets'
+ * colour, keeping clear of Android's bars and the camera at its side. Back closes it, with
+ * [onClose].
+ */
+@Composable
+internal fun SidePanel(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    Column(
+        modifier =
+            modifier
+                .sidePanel()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+        content = content,
+    )
+}
+
+/**
+ * A panel's room beside the page, with a rule between them; what's at the screen's other side, as
+ * the camera can be, isn't the panel's to keep clear of.
+ */
+@Composable
+internal fun Modifier.sidePanel(): Modifier {
+    val rule = MaterialTheme.colorScheme.outlineVariant
+    val width = Washi.ruleWidth
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    return width(PANEL_WIDTH)
+        .fillMaxHeight()
+        .drawWithContent {
+            drawContent()
+            val x = if (rightToLeft) width.toPx() / 2 else size.width - width.toPx() / 2
+            drawLine(rule, Offset(x, 0f), Offset(x, size.height), width.toPx())
+        }
+        .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
+}
+
+/** A window this wide, as a tablet's on its side, has room for a panel beside the page. */
+private val PANEL_FROM = 840.dp
+
+/** The panel's width, as on the Tablet guide board. */
+private val PANEL_WIDTH = 320.dp

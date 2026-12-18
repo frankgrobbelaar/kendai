@@ -359,12 +359,15 @@ private val ReaderUiState.Reading.onPage: Boolean
             is Rendition.Fixed -> rendition.state.controller != null
         }
 
-/** What's on top of the page, if anything. */
-internal enum class Sheet {
+/**
+ * What's on top of the page, if anything; or [beside] it, in a window wide enough for a panel
+ * there.
+ */
+internal enum class Sheet(val beside: Boolean = false) {
     None,
-    Contents,
+    Contents(beside = true),
     /** The search, a page of its own over the book's. */
-    Search,
+    Search(beside = true),
     Appearance,
     Voices,
 }
@@ -396,7 +399,7 @@ private fun ReflowedReading(
     modifier: Modifier = Modifier,
 ) {
     var barsShown by rememberSaveable { mutableStateOf(false) }
-    var sheet by rememberSaveable { mutableStateOf(Sheet.None) }
+    val sheets = rememberReaderSheets(Sheet.None, Sheet::beside)
     val controller = rendition.state.controller
     // Once Readium has the book on the page.
     val keeper = controller?.let {
@@ -407,53 +410,72 @@ private fun ReflowedReading(
     val pageOnScreen = suspend { controller?.pageInView(state.scrolling, screen) }
     val scope = rememberCoroutineScope()
     val found = rememberFoundMark<Locator> { controller?.location }
-    ReaderEffects(state, controller, keeper, found.words, barsShown, leaving, sheet == Sheet.Search)
+    val searching = sheets.open == Sheet.Search
+    ReaderEffects(state, controller, keeper, found.words, barsShown, leaving, searching)
     // Once the book is read aloud, the page shows with the read-aloud bar under it.
     LaunchedEffect(speech != null) { if (speech != null) barsShown = false }
     val jumps =
         rememberJumps(keeper, speech != null, state.jumps.latest != null, actions, pageOnScreen)
     val here by rememberBookmarksOnScreen(controller, state.bookmarks)
-    // Going somewhere from a sheet, or the search, puts it and the bars away, once the book is on
-    // the page to go somewhere in; false until then.
+    Box(modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().besidePanel(sheets.panelOpen)) {
+            Page(
+                state = state,
+                rendition = rendition.state,
+                keeper = keeper,
+                speech = speech,
+                footShown = !barsShown,
+                taps = remember { BarsToggle { barsShown = !barsShown } },
+                links = jumps.links,
+                actions = actions,
+                onVoices = { sheets.show(Sheet.Voices) },
+                onBackTo = jumps::back,
+                onStartAgain = { jumps.seek(0.0) },
+            )
+            ReflowedBars(
+                state = state,
+                shown = barsShown,
+                bookmarked = here.isNotEmpty(),
+                actions = actions,
+                onBack = onBack,
+                contentsOpen = sheets.openBeside(Sheet.Contents),
+                onSheet = sheets::show,
+                onSeek = jumps::seek,
+                onBookmark = { scope.toggleBookmark(here, controller, screen, actions) },
+                pageOnScreen = pageOnScreen,
+            )
+        }
+        ReflowedSheets(sheets, state, actions, jumps, found, onPutAway = { barsShown = false })
+    }
+    FurtherDialog(state.further, jumps::goTo, actions.answerFurther)
+}
+
+/**
+ * What's open over a reflowed book's page, or beside it, of its [sheets]: going somewhere from it
+ * with the [jumps], once the book is on the page to go somewhere in, puts it and the bars away,
+ * with [onPutAway], unless it's beside the page; a find's words are marked with [found] as the jump
+ * there is under way.
+ */
+@Composable
+private fun ReflowedSheets(
+    sheets: ReaderSheets<Sheet>,
+    state: ReaderUiState.Reading,
+    actions: ReaderActions,
+    jumps: ReflowedJumps,
+    found: FoundMark<Locator>,
+    onPutAway: () -> Unit,
+) {
+    // False until the book is on the page.
     fun goFromSheet(
         landed: () -> Unit = {},
         move: suspend ReflowableWebRenditionController.() -> Unit,
     ): Boolean {
         val going = jumps.jump(landed, move)
-        if (going) {
-            sheet = Sheet.None
-            barsShown = false
-        }
+        if (going) sheets.afterGoing(onPutAway)
         return going
     }
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        Page(
-            state = state,
-            rendition = rendition.state,
-            keeper = keeper,
-            speech = speech,
-            footShown = !barsShown,
-            taps = remember { BarsToggle { barsShown = !barsShown } },
-            links = jumps.links,
-            actions = actions,
-            onVoices = { sheet = Sheet.Voices },
-            onBackTo = jumps::back,
-            onStartAgain = { jumps.seek(0.0) },
-        )
-        ReflowedBars(
-            state = state,
-            shown = barsShown,
-            bookmarked = here.isNotEmpty(),
-            actions = actions,
-            onBack = onBack,
-            onSheet = { sheet = it },
-            onSeek = jumps::seek,
-            onBookmark = { scope.toggleBookmark(here, controller, screen, actions) },
-            pageOnScreen = pageOnScreen,
-        )
-    }
     Sheets(
-        sheet = sheet,
+        sheets = sheets,
         state = state,
         actions = actions,
         onGo = { item -> goFromSheet { goTo(item.href) } },
@@ -465,9 +487,7 @@ private fun ReflowedReading(
         onFind = { find ->
             if (!goFromSheet(found.goingTo(find.at)) { goTo(goLocationOf(find.at)) }) found.clear()
         },
-        onDismiss = { sheet = Sheet.None },
     )
-    FurtherDialog(state.further, jumps::goTo, actions.answerFurther)
 }
 
 /**
@@ -624,6 +644,7 @@ private fun BoxScope.ReflowedBars(
     bookmarked: Boolean,
     actions: ReaderActions,
     onBack: () -> Unit,
+    contentsOpen: Boolean,
     onSheet: (Sheet) -> Unit,
     onSeek: (Double) -> Unit,
     onBookmark: () -> Unit,
@@ -635,6 +656,7 @@ private fun BoxScope.ReflowedBars(
         shown = shown,
         bookmarked = bookmarked,
         onBack = onBack,
+        contentsOpen = contentsOpen,
         onSheet = onSheet,
         onSeek = onSeek,
         onBookmark = onBookmark,
@@ -857,22 +879,23 @@ internal fun BoxWithConstraintsScope.PageFoot(
 }
 
 /**
- * The sheet that's open over the page, if any: the contents, bookmarks and highlights, the search,
- * the appearance or the voices; or why the book can't be read aloud.
+ * The sheet that's open over the page, if any, of the [sheets]: the contents, bookmarks and
+ * highlights, the search, the appearance or the voices; or why the book can't be read aloud. The
+ * contents and the search open in the panel beside the page, in a window wide enough.
  */
 @Composable
 internal fun Sheets(
-    sheet: Sheet,
+    sheets: ReaderSheets<Sheet>,
     state: ReaderUiState.Reading,
     actions: ReaderActions,
     onGo: (ContentsItem) -> Unit,
     onBookmark: (BookmarkRow) -> Unit,
     onHighlight: (HighlightRow) -> Unit,
     onFind: (FoundRow<Locator>) -> Unit,
-    onDismiss: () -> Unit,
 ) {
     val finds = rememberFindsScroll(state.search.words)
-    when (sheet) {
+    val onDismiss = sheets::close
+    when (sheets.open) {
         Sheet.None -> Unit
         Sheet.Search ->
             SearchPage(
@@ -881,8 +904,10 @@ internal fun Sheets(
                 finds = finds,
                 onGo = onFind,
                 onClose = onDismiss,
+                beside = sheets.beside,
             )
-        Sheet.Contents -> BookContents(state, actions, onGo, onBookmark, onHighlight, onDismiss)
+        Sheet.Contents ->
+            BookContents(state, actions, sheets.beside, onGo, onBookmark, onHighlight, onDismiss)
         Sheet.Appearance ->
             (state.rendition as? Rendition.Reflowed)?.let { reflowed ->
                 AppearanceSheet(
@@ -915,6 +940,7 @@ internal fun Sheets(
 private fun BookContents(
     state: ReaderUiState.Reading,
     actions: ReaderActions,
+    beside: Boolean,
     onGo: (ContentsItem) -> Unit,
     onBookmark: (BookmarkRow) -> Unit,
     onHighlight: (HighlightRow) -> Unit,
@@ -933,6 +959,7 @@ private fun BookContents(
                 stringResource(R.string.reader_highlights_tab),
             ),
         onDismiss = onDismiss,
+        beside = beside,
         action = { tab ->
             if (tab == HIGHLIGHTS_TAB) {
                 ExportHighlights(
@@ -966,9 +993,10 @@ private fun BookContents(
 
 /**
  * The bars over and under the page, while they're [shown]: fading in, or at once in e-ink. The bar
- * over the page has the bookmark, filled in while the page is [bookmarked]; the bar under it says
- * the page with a [detail], and has read-aloud's button and the book's own [buttons]. A
- * fixed-layout book's pages keep their look, so it has no Appearance sheet.
+ * over the page has the contents, which hide again while they're [contentsOpen] beside the page,
+ * and the bookmark, filled in while the page is [bookmarked]; the bar under it says the page with a
+ * [detail], and has read-aloud's button and the book's own [buttons]. A fixed-layout book's pages
+ * keep their look, so it has no Appearance sheet.
  */
 @Composable
 internal fun BoxScope.Bars(
@@ -976,6 +1004,7 @@ internal fun BoxScope.Bars(
     shown: Boolean,
     bookmarked: Boolean,
     onBack: () -> Unit,
+    contentsOpen: Boolean,
     onSheet: (Sheet) -> Unit,
     onSeek: (Double) -> Unit,
     onBookmark: () -> Unit,
@@ -996,6 +1025,7 @@ internal fun BoxScope.Bars(
             onBookmark = onBookmark,
             onAppearance =
                 { onSheet(Sheet.Appearance) }.takeIf { state.rendition is Rendition.Reflowed },
+            contentsOpen = contentsOpen,
         )
     }
     AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), enter, exit) {

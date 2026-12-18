@@ -4,6 +4,7 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
@@ -69,11 +70,11 @@ internal fun FixedReading(
     modifier: Modifier = Modifier,
 ) {
     var barsShown by rememberSaveable { mutableStateOf(false) }
-    var sheet by rememberSaveable { mutableStateOf(Sheet.None) }
+    val sheets = rememberReaderSheets(Sheet.None, Sheet::beside)
     val controller = rendition.state.controller
     val speech = (state.readAloud as? ReadAloudUi.On)?.speech
     val found = rememberFoundMark<Locator> { controller?.location }
-    val searching = sheet == Sheet.Search
+    val searching = sheets.open == Sheet.Search
     FixedEffects(state, controller, found.words, barsShown, leaving, searching, actions.onLocation)
     // Once the book is read aloud, the page shows with the read-aloud bar under it.
     LaunchedEffect(speech != null) { if (speech != null) barsShown = false }
@@ -86,60 +87,75 @@ internal fun FixedReading(
             pages = rendition.pages,
         )
     val here by rememberBookmarksShown(controller, rendition, state.bookmarks)
-    // Going somewhere from a sheet, or the search, puts it and the bars away, once the book is on
-    // the page to go somewhere in; false until then.
+    Box(modifier.fillMaxSize().background(state.desk)) {
+        BoxWithConstraints(Modifier.fillMaxSize().besidePanel(sheets.panelOpen)) {
+            // Two pages side by side on a wide screen, unless the reader chose.
+            val twoPages = rendition.layout.twoPages ?: (maxWidth > maxHeight)
+            LayOutPages(controller, twoPages, rendition.layout.rightToLeft)
+            FixedPage(
+                state = state,
+                rendition = rendition,
+                twoPages = twoPages,
+                speech = speech,
+                footShown = !barsShown,
+                taps = remember { BarsToggle { barsShown = !barsShown } },
+                jumps = jumps,
+                actions = actions,
+                onVoices = { sheets.show(Sheet.Voices) },
+            )
+            FixedBars(
+                state = state,
+                rightToLeft = rendition.rightToLeft,
+                twoPages = twoPages,
+                shown = barsShown,
+                bookmarked = here.isNotEmpty(),
+                actions = actions,
+                onBack = onBack,
+                contentsOpen = sheets.openBeside(Sheet.Contents),
+                onSheet = sheets::show,
+                onSeek = jumps::seek,
+                onBookmark = { toggleBookmark(here, controller, actions) },
+                // Reading starts at the top of the page, or of the first of the two shown.
+                readFrom = { controller?.location?.href?.let(::wholePage) },
+            )
+        }
+        FixedSheets(sheets, state, actions, jumps, found, onPutAway = { barsShown = false })
+    }
+    FurtherDialog(state.further, jumps::goTo, actions.answerFurther)
+}
+
+/**
+ * What's open over a fixed-layout book's page, or beside it, of its [sheets]: going somewhere from
+ * it with the [jumps], once the book is on the page to go somewhere in, puts it and the bars away,
+ * with [onPutAway], unless it's beside the page; a find's words are marked with [found] once the
+ * jump to their page is under way.
+ */
+@Composable
+private fun FixedSheets(
+    sheets: ReaderSheets<Sheet>,
+    state: ReaderUiState.Reading,
+    actions: ReaderActions,
+    jumps: FixedJumps,
+    found: FoundMark<Locator>,
+    onPutAway: () -> Unit,
+) {
+    // False until the book is on the page.
     fun goFromSheet(href: Url, landed: () -> Unit = {}): Boolean {
         val going = jumps.jump(href, landed)
-        if (going) {
-            sheet = Sheet.None
-            barsShown = false
-        }
+        if (going) sheets.afterGoing(onPutAway)
         return going
     }
-    BoxWithConstraints(modifier.fillMaxSize().background(state.desk)) {
-        // Two pages side by side on a wide screen, unless the reader chose.
-        val twoPages = rendition.layout.twoPages ?: (maxWidth > maxHeight)
-        LayOutPages(controller, twoPages, rendition.layout.rightToLeft)
-        FixedPage(
-            state = state,
-            rendition = rendition,
-            twoPages = twoPages,
-            speech = speech,
-            footShown = !barsShown,
-            taps = remember { BarsToggle { barsShown = !barsShown } },
-            jumps = jumps,
-            actions = actions,
-            onVoices = { sheet = Sheet.Voices },
-        )
-        FixedBars(
-            state = state,
-            rightToLeft = rendition.rightToLeft,
-            twoPages = twoPages,
-            shown = barsShown,
-            bookmarked = here.isNotEmpty(),
-            actions = actions,
-            onBack = onBack,
-            onSheet = { sheet = it },
-            onSeek = jumps::seek,
-            onBookmark = { toggleBookmark(here, controller, actions) },
-            // Reading starts at the top of the page, or of the first of the two shown.
-            readFrom = { controller?.location?.href?.let(::wholePage) },
-        )
-    }
     Sheets(
-        sheet = sheet,
+        sheets = sheets,
         state = state,
         actions = actions,
         onGo = { item -> goFromSheet(item.href) },
         onBookmark = { bookmark -> goFromSheet(bookmark.locator.href) },
         onHighlight = { highlight -> goFromSheet(highlight.locator.href) },
-        // The words are marked once the jump to their page is under way.
         onFind = { find ->
             if (!goFromSheet(find.at.href, landed = found.goingTo(find.at))) found.clear()
         },
-        onDismiss = { sheet = Sheet.None },
     )
-    FurtherDialog(state.further, jumps::goTo, actions.answerFurther)
 }
 
 /**
@@ -396,8 +412,9 @@ private fun BoxWithConstraintsScope.FixedPage(
 
 /**
  * The bars over and under the pages, while they're [shown], with the buttons a comic has: right to
- * left, and [twoPages] side by side. The bookmark is filled in while a page shown is [bookmarked].
- * Read-aloud starts at the page [readFrom] gives.
+ * left, and [twoPages] side by side. The bookmark is filled in while a page shown is [bookmarked],
+ * and the contents hide again while they're [contentsOpen] beside the pages. Read-aloud starts at
+ * the page [readFrom] gives.
  */
 @Composable
 private fun BoxScope.FixedBars(
@@ -408,6 +425,7 @@ private fun BoxScope.FixedBars(
     bookmarked: Boolean,
     actions: ReaderActions,
     onBack: () -> Unit,
+    contentsOpen: Boolean,
     onSheet: (Sheet) -> Unit,
     onSeek: (Double) -> Unit,
     onBookmark: () -> Unit,
@@ -418,6 +436,7 @@ private fun BoxScope.FixedBars(
         shown = shown,
         bookmarked = bookmarked,
         onBack = onBack,
+        contentsOpen = contentsOpen,
         onSheet = onSheet,
         onSeek = onSeek,
         onBookmark = onBookmark,
