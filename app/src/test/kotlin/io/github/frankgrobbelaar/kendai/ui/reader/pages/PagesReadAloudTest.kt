@@ -300,7 +300,7 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
         }
 
     @Test
-    fun `a PDF read aloud shows its cover in the notification, on what's read, not each part`() =
+    fun `a PDF read aloud hands Media3 its cover once, on what's read, not each part`() =
         readingTest {
             aVoice()
             val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
@@ -317,6 +317,8 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
             val player = checkNotNull(readAloud.speech.value).player
             assertArrayEquals("A cover".toByteArray(), player.mediaMetadata.artworkData)
             assertNull(player.mediaMetadata.artworkUri)
+            // Made once, as Media3 asks for it often, and making it copies the picture.
+            assertSame(player.mediaMetadata, player.mediaMetadata)
             // Readium's parts of the book go without: Media3 would keep a copy of it for each.
             val part = player.currentTimeline.getWindow(0, Timeline.Window()).mediaItem
             assertNull(part.mediaMetadata.artworkData)

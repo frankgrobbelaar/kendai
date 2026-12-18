@@ -1794,12 +1794,13 @@ phone's media controls can then show as "null".
   reads first, which Readium doesn't say after a jump. Half of a letter outside Unicode's first
   plane on its own, as a broken glyph's can be, is left out, as Readium would read it as a question
   mark, which ends a sentence. Readium unescapes the text it reads once more than XML does, so the
-  pages' ampersands are escaped twice. A PDF doesn't say its language, so it's read in the
-  phone's. The notification names it, by its author as the library lists it, and shows the cover the
-  library shows for it (`Library.shownOf`). Read-aloud reads the cover and hands it to Media3 as a
-  picture, as the phone's media controls can't read the file kendai keeps it in, and only for what's
-  being read (`SentencePlayer`): given to each part, Media3 would keep a copy of it for each, which
-  for a long PDF would be tens of megabytes.
+  pages' ampersands are escaped twice. A PDF doesn't say its language, so it's read in the phone's.
+  The notification names it, by its author as the library lists it (`Library.shownOf`). Read-aloud
+  reads the cover the library shows for it and hands it to Media3 as a picture, as the phone's media
+  controls can't read the file kendai keeps it in, made once and only for what's being read
+  (`SentencePlayer`): given to each part, Media3 would keep a copy of it for each, which for a long
+  PDF would be tens of megabytes. The phone's media controls show none yet, though (see
+  [plan.md](plan.md)).
   - **Where it starts.** Reading starts at the top of the page on the screen, the first of two, or
     of the first page after it with text, the 20th at most (`SpokenPdf.MOST_EMPTY_PAGES`: a
     book's photographs take 8 or 16 pages, with a blank page or two around them). Without text

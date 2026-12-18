@@ -731,6 +731,11 @@ Tablets and e-ink come in slices, each released on its own:
 - **The chapter in the bars** is the contents line at the start of the page's file. Where a line
   that points inside a file (`#scene-2`) starts isn't known, so a file holding several chapters
   shows its first throughout. Finding those lines on the page can come with polish.
+- **A PDF read aloud shows no cover on the phone.** Read-aloud hands Media3 the cover the library
+  keeps, the first page drawn small, as a picture on what's read (`SentencePlayer`), yet none
+  reaches the media session, though an EPUB's does. Whether the cover's file is there, and kendai's
+  log (`ReadAloud`, `MediaSessionLegacyStub`), will say why. If it's the file, read-aloud can draw
+  the PDF's first page small itself, as the picture. Polish.
 - **Read-aloud in guides** says the symbols in a line of words as the speech engine says them, as a
   row of dots or arrows beside a table's words, and joins a guide's lines into paragraphs by how
   full they are and breaks them at gaps of three spaces, which a guide laid out in its own way can

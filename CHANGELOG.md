@@ -17,7 +17,6 @@ Polish: more smaller fixes from the plan.
   rather than going in above it, out of sight, until you scroll up.
 - A book you've chosen stays chosen when a look finds another file of it, which the library then
   lists it by, and so does one chosen in the search as a server comes into reach or goes out of it.
-- A PDF read aloud shows its cover in the notification, as the library shows it.
 - A PDF read aloud is by its author in the notification, as the library lists it, and a book that
   names no author is by no one there, rather than "null".
 - A question about the books you'd chosen, as Delete asks, left open as Android closed kendai

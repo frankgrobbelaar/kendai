@@ -18,14 +18,26 @@ internal class SentencePlayer(
     private val back: () -> Unit,
     private val on: () -> Unit,
 ) : ForwardingPlayer(player) {
+    /** What's being read, as the speech reader says, and as it's shown, with the [cover]. */
+    private var read: MediaMetadata? = null
+    private var shown: MediaMetadata = MediaMetadata.EMPTY
+
     // The cover goes as a picture, as Android's media controls can't read the file kendai keeps it
     // in, and only on what's being read: given to each part of the book, Media3 would keep a copy
-    // of it for each.
+    // of it for each. It's added once for each change, as Media3 asks for this often, and adding it
+    // copies it.
     override fun getMediaMetadata(): MediaMetadata {
         val metadata = super.getMediaMetadata()
-        return cover?.let {
-            metadata.buildUpon().setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
-        } ?: metadata
+        if (cover == null) return metadata
+        if (metadata != read) {
+            read = metadata
+            shown =
+                metadata
+                    .buildUpon()
+                    .setArtworkData(cover, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .build()
+        }
+        return shown
     }
 
     override fun getAvailableCommands(): Player.Commands =
