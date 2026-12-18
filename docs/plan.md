@@ -432,9 +432,6 @@ Tablets and e-ink come in slices, each released on its own:
     the rest of Clean up.
   - A CBR, CB7 or CBT has no Details of its own: converted to a CBZ, it has. Fix the details could
     offer to convert it on the way. Polish.
-  - An EPUB's own cover page, an XHTML page some EPUBs open with, still shows the old picture; the
-    library and readers that show the cover-image show the new one. The old picture stays in the
-    EPUB, unused. Polish.
   - A comic's cover is a page marked FrontCover in ComicInfo.xml, which kendai and readers that
     read ComicInfo's pages show; others show the first page. Moving the page to the front would
     suit them too, but changes the comic's order. Polish, if it's seen.

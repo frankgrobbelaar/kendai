@@ -159,6 +159,21 @@ class DetailsWritersTest {
     }
 
     @Test
+    fun `an EPUB's cover page shows the new cover, not the old`() {
+        val page = """<html><body><p><img src="old.png" alt="Cover"/></p></body></html>"""
+        val epub = epub2(file("emma.epub"), page = page)
+        val out = file("new.epub")
+
+        EpubDetailsWriter.write(epub, NewDetails(cover = picture(jpeg)), out)
+
+        val shown = String(entriesOf(out).getValue("text.html").bytes)
+        assertFalse(shown.contains("old.png"))
+        assertTrue(
+            shown.matches(Regex("""(?s).*<img src="kendai-cover-[0-9a-f]{8}\.jpg" alt=.*"""))
+        )
+    }
+
+    @Test
     fun `an EPUB 2's stray cover-image goes with its old cover, so the new one shows`() {
         val epub = epub2(file("emma.epub"), oldCover = "cover-image")
         val out = file("new.epub")
@@ -581,7 +596,11 @@ class DetailsWritersTest {
      * An EPUB 2, its package document beside its container, its old cover with the [oldCover]
      * properties, if any, as EPUB 3's are.
      */
-    private fun epub2(file: File, oldCover: String? = null): File {
+    private fun epub2(
+        file: File,
+        oldCover: String? = null,
+        page: String = "<html><body><p>Emma Woodhouse</p></body></html>",
+    ): File {
         val properties = oldCover?.let { " properties=\"$it\"" }.orEmpty()
         val opf =
             """
@@ -613,7 +632,7 @@ class DetailsWritersTest {
                     "META-INF/container.xml" to container.toByteArray(),
                     "content.opf" to opf.toByteArray(),
                     "old.png" to Samples.PNG,
-                    "text.html" to "<html><body><p>Emma Woodhouse</p></body></html>".toByteArray(),
+                    "text.html" to page.toByteArray(),
                 )) {
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(bytes)

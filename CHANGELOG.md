@@ -21,6 +21,8 @@ Polish: more of the small things a reader would notice.
 
 - Fix the details keeps a long last name whole when you edit an author's name: García Márquez stays
   García Márquez.
+- Fix the details changes the picture on an EPUB's own cover page too, so a book that opens with one
+  shows the new cover there, as it does in the library.
 
 ## 0.35.0 - 2026-12-18
 

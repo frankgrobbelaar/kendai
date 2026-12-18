@@ -5,6 +5,8 @@ import io.github.frankgrobbelaar.kendai.library.matchKeyOf
 import io.github.frankgrobbelaar.kendai.library.xmlTextOf
 import java.io.File
 import java.io.IOException
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -39,15 +41,81 @@ internal object EpubDetailsWriter {
             details.author?.let { written.creator(it) }
             details.others?.let { written.otherCreators(it) }
             details.series?.let { written.series(it) }
+            val pages =
+                if (cover == null) emptyList()
+                else coverPagesShowing(zip, written, folder, pathIn(folder, cover.first))
             if (picture != null && cover != null) written.cover(cover.first, picture.mediaType)
             written.modified(now)
             val packaged = NewEntry(opfPath, declaredUtf8(opf.toString()).toByteArray())
             zip.writeTo(
                 to,
-                changed = listOfNotNull(packaged, cover?.second),
+                changed = listOfNotNull(packaged, cover?.second) + pages,
                 mimetype = zip.bytesOf(ZipRewrite.MIMETYPE) ?: MIMETYPE.toByteArray(),
                 progress = progress,
             )
+        }
+    }
+
+    /**
+     * The cover pages of the EPUB [zip], an XHTML page some EPUBs open with, [written] says, with
+     * their old cover's picture changed to the new one at [newPath]. [folder] is the package
+     * document's.
+     */
+    private fun coverPagesShowing(
+        zip: ZipRewrite,
+        written: Package,
+        folder: String,
+        newPath: String,
+    ): List<NewEntry> {
+        val old = written.coverHref()?.let { resolve(folder, it) } ?: return emptyList()
+        return written.coverPages().mapNotNull { href ->
+            val path = resolve(folder, href)
+            val bytes = zip.bytesOf(path) ?: return@mapNotNull null
+            val page =
+                try {
+                    XmlDocument.parse(xmlTextOf(bytes))
+                } catch (_: IOException) {
+                    // A page that isn't readable as markup keeps showing what it showed.
+                    return@mapNotNull null
+                }
+            val folder = path.substringBeforeLast('/', "")
+            val pictures = page.all().filter { it.local == "img" || it.local == "image" }
+            val changed = pictures.count { relink(it, folder, old, newPath) } > 0
+            if (changed) NewEntry(path, declaredUtf8(page.toString()).toByteArray()) else null
+        }
+    }
+
+    /** Points [picture], on a page in [folder], at [new] if it shows [old]; whether it did. */
+    private fun relink(picture: XmlElement, folder: String, old: String, new: String): Boolean {
+        val (name, value) =
+            picture.attributeNamed("src") ?: picture.attributeNamed("href") ?: return false
+        if (resolve(folder, value) != old) return false
+        picture.setAttribute(name, relative(folder, new))
+        return true
+    }
+
+    /** [href], relative to [folder] of the EPUB, as a path in it, with its percent codes read. */
+    private fun resolve(folder: String, href: String): String {
+        val parts = ArrayDeque<String>()
+        val path = URLDecoder.decode(href.substringBefore('#').replace("+", "%2B"), "UTF-8")
+        for (part in (if (folder.isEmpty()) path else "$folder/$path").split('/')) {
+            when (part) {
+                "",
+                "." -> Unit
+                ".." -> parts.removeLastOrNull()
+                else -> parts.addLast(part)
+            }
+        }
+        return parts.joinToString("/")
+    }
+
+    /** The path [to] in the EPUB, as a link from a page in [folder], its names percent-coded. */
+    private fun relative(folder: String, to: String): String {
+        val from = folder.split('/').filter { it.isNotEmpty() }
+        val target = to.split('/')
+        val shared = from.zip(target.dropLast(1)).takeWhile { (a, b) -> a == b }.size
+        return (List(from.size - shared) { ".." } + target.drop(shared)).joinToString("/") {
+            URLEncoder.encode(it, "UTF-8").replace("+", "%20")
         }
     }
 
@@ -267,6 +335,39 @@ private class Package(private val opf: XmlDocument) {
             )
         manifest.append(XmlElement.of(manifest.prefix + "item", *attributes.toTypedArray()))
         named("cover")?.setAttribute("content", id) ?: metadata.append(namedMeta("cover", id))
+    }
+
+    /** The old cover picture's href: EPUB 3's `cover-image`, else EPUB 2's `cover` meta's. */
+    fun coverHref(): String? {
+        val items = manifest.children("item")
+        val image =
+            items.find { COVER_IMAGE in it.attribute("properties")?.split(' ').orEmpty() }
+                ?: named("cover")?.attribute("content")?.let { id ->
+                    items.find { it.attribute("id") == id }
+                }
+        return image?.attribute("href")
+    }
+
+    /**
+     * The pages that stand for the cover: the guide's cover, and the first in the spine, which some
+     * EPUBs open with a page that holds only the picture.
+     */
+    fun coverPages(): List<String> {
+        val items = manifest.children("item").associateBy { it.attribute("id") }
+        val first =
+            root
+                .child("spine")
+                ?.child("itemref")
+                ?.attribute("idref")
+                ?.let { items[it] }
+                ?.attribute("href")
+        val guided =
+            root
+                .child("guide")
+                ?.children("reference")
+                ?.find { it.attribute("type") == "cover" }
+                ?.attribute("href")
+        return listOfNotNull(guided, first).distinctBy { it.substringBefore('#') }
     }
 
     /** Takes the old cover's `cover-image` property from [item], if it has it. */
