@@ -16,10 +16,7 @@ import org.junit.Test
 class FrontTest {
     private var turning = false
     private val front = Front(remade = { turning })
-    private val screen =
-        object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this)
-        }
+    private val screen = screen()
 
     @Test
     fun `turning the phone makes the screen anew, and coming back from the background comes back`() =
@@ -46,5 +43,27 @@ class FrontTest {
 
             assertEquals(1 to 1, front.turns to cameBack)
             assertTrue(front.shown)
+        }
+
+    @Test
+    fun `a screen made anew as kendai comes back, as the phone turned meanwhile, is both`() =
+        runTest {
+            var cameBack = 0
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                front.cameBack.collect { cameBack++ }
+            }
+            front.onStart(screen)
+            front.onStop(screen)
+
+            // Android makes the screen anew for the phone turned only as kendai comes back.
+            front.onStart(screen())
+
+            assertEquals(1 to 1, front.turns to cameBack)
+            assertTrue(front.shown)
+        }
+
+    private fun screen() =
+        object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this)
         }
 }
