@@ -11,6 +11,7 @@ import io.github.frankgrobbelaar.kendai.library.RemovalEntity
 import io.github.frankgrobbelaar.kendai.library.Removed
 import io.github.frankgrobbelaar.kendai.library.StatusEntity
 import io.github.frankgrobbelaar.kendai.library.memberKey
+import io.github.frankgrobbelaar.kendai.library.stampAfter
 import io.github.frankgrobbelaar.kendai.places.BookmarkEntity
 import io.github.frankgrobbelaar.kendai.places.DevicePlaceEntity
 import io.github.frankgrobbelaar.kendai.places.HighlightEntity
@@ -19,9 +20,16 @@ import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 /**
  * What this device holds that sync keeps, said as sync files say it, and what sync brings kept
  * here. Rows leave the device empty for a change made here; sync files say it was made on [me],
- * this device's sync id.
+ * this device's sync id. What the devices that sync through [folder] last said of themselves is
+ * kept with sync's [settings], this one, as it is [here], among them.
  */
-internal class LocalData(private val database: LibraryDatabase, private val me: String) {
+internal class LocalData(
+    private val database: LibraryDatabase,
+    private val me: String,
+    private val settings: SyncSettings,
+    private val folder: String,
+    private val here: UserDevice,
+) {
     private val books = database.syncedBooks()
     private val groups = database.syncedGroups()
 
@@ -104,6 +112,26 @@ internal class LocalData(private val database: LibraryDatabase, private val me: 
             )
         return mergedGroups(listOf(file))
     }
+
+    /**
+     * The devices that sync through the folder, as the last sync left them, with this one said
+     * again as it is [now] once a day has gone by on its clock, so the others see it still syncs,
+     * or as soon as it's called something else or is another kind of device. A clock put back
+     * leaves what it said last as it is till the clock catches up, rather than said again each
+     * sync.
+     */
+    suspend fun devices(now: Long): DevicesFile {
+        val kept = settings.devices() ?: DevicesFile(SYNC_VERSION)
+        val said = kept.devices.find { it.device == me }
+        val kind = here.kind?.word.orEmpty()
+        val same = said?.name == here.name && said.kind == kind
+        if (said != null && same && now < said.at + DAY) return kept
+        val again = SyncedDevice(me, stampAfter(now, said?.at), here.name, kind)
+        return mergedDevices(listOf(kept, DevicesFile(SYNC_VERSION, listOf(again))))
+    }
+
+    /** Keeps [file], what a sync made of the devices' file. */
+    suspend fun keep(file: DevicesFile) = settings.keep(folder, file)
 
     /**
      * Keeps what [file] says of its book here, all at once, but what's newer here: a change made
@@ -319,6 +347,11 @@ internal class LocalData(private val database: LibraryDatabase, private val me: 
     private fun RemovalEntity.flag(removed: Boolean) = SyncedFlag(at, device.said(), removed)
 
     private fun RemovalEntity.edits() = SyncedEdits(at, device.said(), removed = true)
+
+    private companion object {
+        /** How often this device says again what it is, in ms. */
+        const val DAY = 24L * 60 * 60 * 1000
+    }
 }
 
 /** What's said of each book, by its fingerprint. */

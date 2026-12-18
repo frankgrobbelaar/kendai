@@ -1375,36 +1375,38 @@ Sync keeps the user's devices in step through a folder they pick on one of their
 Settings › Sync (`sync/`, and `ui/sync/` for its screens).
 
 - **The folder:** kendai keeps its files in a `kendai` folder inside the one picked, made by the
-  first sync: one for each book there's something to sync of, and one for the groups, each named
-  `<key>.<hash>.json`, its key the book's fingerprint or `groups`, and its hash the first 16 hex
-  digits of the SHA-256 of what it holds. As a name says what its file holds, a listing alone shows
-  what's changed since the last sync, a file is never written over, and two devices that make the
-  same of a book write the same file. A file is written under a hidden name of its own first,
-  `.<name>.<try>.<device>.part`, its try a number made afresh each time, and renamed once it's
-  whole; finding its name taken by then, by the same file from another device, it deletes its part.
-  A part a sync cut short left is deleted by that device's next sync, or one after, as a server can
-  hold one a dropped connection left open for hours, as an SMB server can; each try having a name of
-  its own, it's never in the way.
-- **The files:** JSON, with a `version`, now 1, and each thing in them with when it changed
-  (`at`, in milliseconds by that device's clock) and on which device (`device`, its sync id, made
-  at random the first time it's needed and kept in DataStore, which isn't backed up, so no other
-  device has it). A book's file has where each device left it, its bookmarks and highlights, each
-  by its id, the status it was marked by hand, whether it's a favourite or hidden, its edited
-  details but the cover, and when its reading data was last cleared. The groups' file has each
-  group, by its id, with its name, the group it's in and whether it's pinned, and each book in a
-  group. What's been taken away stays, marked `removed`, so it's taken away everywhere. They hold
-  reading data, never anything of the servers or their logins. What's as it starts out isn't
-  written, and what this kendai doesn't know is ignored, so a later one can add to them, though
-  this one drops what it didn't know when it writes a file afresh; a change this one would read
-  wrong comes with a new version, whose files it leaves alone, saying so, as it does a file it
-  can't read or one over 16 MB (`LARGEST`), a book's with some 16,000 highlights. Kendai never
-  writes a bigger one: a book whose file would be keeps what changes in it here, and says so,
-  while its last file stays in the folder and what changes elsewhere still comes. Files are read
-  and written a little at a time, never held whole, nor read into a tree of all of it, though
-  what they say is held as it's merged, and each change to a book sends its whole file again. A
-  file the server won't let kendai read, or that fails part-way through, as a lock or a disk error
-  makes it, or that it won't let kendai take away once what it held is in another, is left too,
-  and said. None of them stops the rest, though a connection lost stops the sync.
+  first sync: one for each book there's something to sync of, one for the groups and one for the
+  devices, each named `<key>.<hash>.json`, its key the book's fingerprint, `groups` or `devices`,
+  and its hash the first 16 hex digits of the SHA-256 of what it holds. As a name says what its file
+  holds, a listing alone shows what's changed since the last sync, a file is never written over, and
+  two devices that make the same of a book write the same file. A file is written under a hidden
+  name of its own first, `.<name>.<try>.<device>.part`, its try a number made afresh each time, and
+  renamed once it's whole; finding its name taken by then, by the same file from another device, it
+  deletes its part. A part a sync cut short left is deleted by that device's next sync, or one
+  after, as a server can hold one a dropped connection left open for hours, as an SMB server can;
+  each try having a name of its own, it's never in the way.
+- **The files:** JSON, with a `version`, now 1, and each thing in them with when it changed (`at`,
+  in milliseconds by that device's clock) and on which device (`device`, its sync id, made at random
+  the first time it's needed and kept in DataStore, which isn't backed up, so no other device has
+  it). A book's file has where each device left it, its bookmarks and highlights, each by its id,
+  the status it was marked by hand, whether it's a favourite or hidden, its edited details but the
+  cover, and when its reading data was last cleared. The groups' file has each group, by its id,
+  with its name, the group it's in and whether it's pinned, and each book in a group. The devices'
+  file has each device, by its sync id, with what it's called and what kind of device it is
+  (`phone`, `tablet` or `ereader`), as it last said them. What's been taken away stays, marked
+  `removed`, so it's taken away everywhere. They hold reading data and each device's name and kind,
+  never anything of the servers or their logins. What's as it starts out isn't written, and what
+  this kendai doesn't know is ignored, so a later one can add to them, though this one drops what it
+  didn't know when it writes a file afresh; a change this one would read wrong comes with a new
+  version, whose files it leaves alone, saying so, as it does a file it can't read or one over 16 MB
+  (`LARGEST`), a book's with some 16,000 highlights. Kendai never writes a bigger one: a book whose
+  file would be keeps what changes in it here, and says so, while its last file stays in the folder
+  and what changes elsewhere still comes. Files are read and written a little at a time, never held
+  whole, nor read into a tree of all of it, though what they say is held as it's merged, and each
+  change to a book sends its whole file again. A file the server won't let kendai read, or that
+  fails part-way through, as a lock or a disk error makes it, or that it won't let kendai take away
+  once what it held is in another, is left too, and said. None of them stops the rest, though a
+  connection lost stops the sync.
 - **Merging:** thing by thing, the newest change wins, wherever it was made: each device's place,
   each bookmark, highlight, group and book in a group by its id, and a book's status, star, hiding
   and edits each as one. A tie goes to the higher device id, then to the one whose `toString()`,
@@ -1419,12 +1421,12 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   says. Clearing reading data is stamped after all it clears, and deleting a group after it and its
   books last changed. Changes are taken as they're dated, however far ahead, as dating one again
   would let it beat what's changed after it. One that comes dated more than a day ahead of this
-  device's clock, to a book or the groups that had none, only has Settings › Sync say a clock is
-  wrong, as what's changed after it is dated after it, whatever the clocks say now. That's noted
-  with sync's settings as it comes, before it's kept, and said beside how the last sync went till
-  Settings › Sync has said it (`SyncSettings.ahead`), so neither a sync that fails as it goes on nor
-  a problem said at every sync hides it. What that leaves: a change made on a device before it has
-  synced one to the same thing dated far ahead loses to it, until real time passes that time,
+  device's clock, to a book, the groups or the devices that had none, only has Settings › Sync say a
+  clock is wrong, as what's changed after it is dated after it, whatever the clocks say now. That's
+  noted with sync's settings as it comes, before it's kept, and said beside how the last sync went
+  till Settings › Sync has said it (`SyncSettings.ahead`), so neither a sync that fails as it goes
+  on nor a problem said at every sync hides it. What that leaves: a change made on a device before
+  it has synced one to the same thing dated far ahead loses to it, until real time passes that time,
   whether a clock far ahead dated it or it was stamped after one so dated, as a place read on from
   one is; and Continue reading and Sort by Last read, which order books by when their places and
   marks are stamped, keep a book so stamped first till then, as nothing says when it was really
@@ -1436,14 +1438,15 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   Settings › Sync says so (`SyncProblem.TooLate`). Where this device left a book is its own: what a
   file says of it never counts. Clocks a little apart only change which of two changes made moments
   apart wins.
-- **A sync** (`SyncRun`) lists the kendai folder, then takes the groups, and the books 200 at a
-  time. When a book's only file there is the one the last sync kept, and the book's data here is as
-  it was then, there's nothing to do (`sync_files` keeps, for each, that file and a hash of what it
-  held here then, which are only ever a shortcut, as names say what files hold). Otherwise it reads
-  each of the book's files there, merges them with what's here, keeps the result here in a
-  transaction that merges again with anything changed meanwhile (`LocalData.keep`), writes it as a
-  new file unless it's one of those read, and deletes the rest of those read. A file another device
-  wrote meanwhile wasn't read, so stays for the next sync: two devices syncing at once lose nothing.
+- **A sync** (`SyncRun`) lists the kendai folder, then takes the groups, the books 200 at a time,
+  and last the devices, as what matters least. When a book's only file there is the one the last
+  sync kept, and the book's data here is as it was then, there's nothing to do (`sync_files` keeps,
+  for each, that file and a hash of what it held here then, which are only ever a shortcut, as names
+  say what files hold). Otherwise it reads each of the book's files there, merges them with what's
+  here, keeps the result here in a transaction that merges again with anything changed meanwhile
+  (`LocalData.keep`), writes it as a new file unless it's one of those read, and deletes the rest of
+  those read. A file another device wrote meanwhile wasn't read, so stays for the next sync: two
+  devices syncing at once lose nothing.
 - **Kept here:** every change to a place, bookmark, highlight, status, favourite, hidden book,
   group, book in a group or edit notes when, and that it was on this device (`device = ''`, sync's
   own id going only in files). What's taken away is remembered in `removals`, but a highlight, which
@@ -1456,6 +1459,18 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   device that read it last had synced before it read: one that hadn't stamps its place only after
   those it had. An edited cover stays on its device: only the words of an edit sync, and changing
   the cover alone keeps when they last changed. Removals are kept for good, as they're small.
+- **Devices:** each says in the devices' file what it's called and what kind it is
+  (`UserDevices.kt`): what Android calls it (`Settings.Global.DEVICE_NAME`), which the user can
+  change, or else its maker and model; an e-reader if kendai knows its screen is e-ink
+  (`EinkScreen`), a tablet if it's 600 dp across or more at its narrowest, and otherwise a phone.
+  It says so again as it syncs once a day has gone by on its clock, so the others see it still
+  syncs, or as soon as either changes, and only it does: what a file says of it never counts. A
+  clock put back leaves what it said till the clock catches up. No device is ever taken out of the
+  file, as one whose clock is far ahead would take out the rest; Settings › Sync lists this device,
+  then by name those that have synced in the last 30 days by its clock, and counts them. The file
+  is kept with sync's settings (`SyncSettings`), and forgotten when sync moves to another folder or
+  stops, as the devices that sync through one folder needn't through another. Kendai 0.30.0 knew
+  no such file, so it leaves it alone.
 - **When:** as kendai starts, on pulling down the library, on Sync now, and once a folder's chosen;
   one sync at a time, one asked for meanwhile following it, once (`Sync.syncSoon`, as
   `Library.lookSoon`). Changes made offline keep when they were made, so they wait for the next
@@ -1464,15 +1479,16 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   unreadable or memory run out too, ends that sync alone: the next one asked for still runs.
 - **Not a job:** a sync is small and quick, and never something to wait on, so it runs quietly in
   the app's scope rather than queueing behind a long Clean up, or showing a notification for every
-  pull of the library. Settings › Sync says how the last one went: when it finished, or what went
-  wrong, in words (`SyncProblem`): a server that didn't answer, a folder gone, locked or read-only,
-  a full server, or one that may be either, a login turned away, files a newer kendai wrote or that
-  couldn't be read or replaced, books too big to sync or with changes here dated past 2100; and,
-  beside that, a sync that brought in changes dated more than a day ahead. A folder kendai could
-  look in but not change is read-only, though rights on an SMB share, or `sftp-server -R`, say it as
-  no access; as OpenSSH says no more of a disk full, or one that can only be read, than that it
-  failed, that's said as either. A change turned down for a reason kendai can't put into words, as
-  for a file in use, is something that went wrong, as a bug is.
+  pull of the library. Settings › Sync says how the last one went: when it finished, and through how
+  many devices, which it names, or what went wrong, in words (`SyncProblem`): a server that didn't
+  answer, a folder gone, locked or read-only, a full server, or one that may be either, a login
+  turned away, files a newer kendai wrote or that couldn't be read or replaced, books too big to
+  sync or with changes here dated past 2100; and, beside that, a sync that brought in changes dated
+  more than a day ahead. A folder kendai could look in but not change is read-only, though rights on
+  an SMB share, or `sftp-server -R`, say it as no access; as OpenSSH says no more of a disk full, or
+  one that can only be read, than that it failed, that's said as either. A change turned down for a
+  reason kendai can't put into words, as for a file in use, is something that went wrong, as a bug
+  is.
 - **Choosing the folder** (`SyncFolderViewModel`) lists one server's folders a level at a time,
   from where kendai starts on it, as Move or copy does, saying when kendai syncs through the folder
   open already, from another device. It leaves that kendai folder out, the one with sync files

@@ -500,7 +500,8 @@ class SyncTest {
                 assertEquals(notes, device.highlights().sorted())
                 assertEquals(listOf("Towards thee I roll"), device.bookmarks())
             }
-            assertTrue(server.opened.isNotEmpty() && server.opened.all { it.second.reads > 1 })
+            val books = server.opened.filter { MOBY in it.first }
+            assertTrue(books.isNotEmpty() && books.all { it.second.reads > 1 })
             assertEquals(1, synced.filesThere().size)
         }
 

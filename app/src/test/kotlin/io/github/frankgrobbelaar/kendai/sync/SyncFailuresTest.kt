@@ -58,7 +58,10 @@ class SyncFailuresTest {
         tablet.syncs()
 
         assertEquals(listOf("Call me Ishmael."), tablet.bookmarks())
-        assertEquals(SyncState(FOLDER, lastSynced = 5_000L), phone.sync.state.first())
+        assertEquals(
+            SyncState(FOLDER, lastSynced = 5_000L, devices = listOf(phone.named)),
+            phone.sync.state.first(),
+        )
     }
 
     @Test

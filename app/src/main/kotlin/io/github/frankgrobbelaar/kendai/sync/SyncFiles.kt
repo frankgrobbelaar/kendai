@@ -34,7 +34,7 @@ internal interface Stamped {
     val device: String
 }
 
-/** A sync file: a book's, or the groups'. */
+/** A sync file: a book's, the groups', or the devices'. */
 internal sealed interface SyncFile {
     /** The version of sync's files it was written in. */
     val version: Int
@@ -186,6 +186,33 @@ internal data class SyncedMember(
     val removed: Boolean = false,
 ) : Stamped
 
+/** The devices that sync through the folder: what each last said of itself. */
+@Serializable
+internal data class DevicesFile(
+    override val version: Int,
+    val devices: List<SyncedDevice> = emptyList(),
+) : SyncFile {
+    /** Whether it says anything of a device, so there's something to keep. */
+    val holdsAnything: Boolean
+        get() = devices.isNotEmpty()
+
+    override val latest: Long?
+        get() = devices.maxOfOrNull { it.at }
+}
+
+/**
+ * The [device] with that sync id, as it said [at] then, which it says again as it syncs once a day
+ * has passed: called [name], and the [kind] of device it is, in words ([DeviceKind.word]), so a
+ * kind only a newer kendai knows is only not known.
+ */
+@Serializable
+internal data class SyncedDevice(
+    override val device: String,
+    override val at: Long,
+    val name: String,
+    val kind: String,
+) : Stamped
+
 /** What reading a sync file found. */
 internal sealed interface Read<out T> {
     data class Fine<T>(val file: T) : Read<T>
@@ -214,6 +241,13 @@ private val json = Json { ignoreUnknownKeys = true }
 @OptIn(ExperimentalSerializationApi::class)
 internal fun <T> writeTo(out: OutputStream, serializer: KSerializer<T>, file: T) =
     json.encodeToStream(serializer, file, out)
+
+/** The devices' [file] as sync writes it, as text, to keep with sync's settings. */
+internal fun textOf(file: DevicesFile): String = json.encodeToString(DevicesFile.serializer(), file)
+
+/** The devices' file [text] says, as [textOf] made it. */
+internal fun devicesIn(text: String): DevicesFile =
+    json.decodeFromString(DevicesFile.serializer(), text)
 
 /** How big [file] is as sync writes it, and the hash its name has, found without holding it. */
 internal fun <T> measureOf(serializer: KSerializer<T>, file: T): Measure =
@@ -289,6 +323,9 @@ internal data class SyncName(val key: String, val hash: String)
 /** The key of the groups' file; each book's is its fingerprint. */
 internal const val GROUPS = "groups"
 
+/** The key of the devices' file. */
+internal const val DEVICES = "devices"
+
 /** How many hex digits of what a file holds its name has: enough that two never share one. */
 private const val HASH_LENGTH = 16
 
@@ -299,7 +336,8 @@ private const val HASH_LENGTH = 16
 internal fun syncNameOf(key: String, hash: String): String = "$key.$hash.json"
 
 /**
- * What the file called [name] is, if it's a sync file: a book's, by its fingerprint, or groups'.
+ * What the file called [name] is, if it's a sync file: a book's, by its fingerprint, the groups' or
+ * the devices'. Kendai 0.30.0 knew no devices' file, so it leaves one alone.
  */
 internal fun syncNameIn(name: String): SyncName? =
     SYNC_NAME.matchEntire(name)?.let { SyncName(it.groupValues[1], it.groupValues[2]) }
@@ -311,4 +349,5 @@ private const val FINGERPRINT_PATTERN = "[0-9a-f]{32}"
 
 private val FINGERPRINT = Regex(FINGERPRINT_PATTERN)
 
-private val SYNC_NAME = Regex("""($FINGERPRINT_PATTERN|$GROUPS)\.([0-9a-f]{$HASH_LENGTH})\.json""")
+private val SYNC_NAME =
+    Regex("""($FINGERPRINT_PATTERN|$GROUPS|$DEVICES)\.([0-9a-f]{$HASH_LENGTH})\.json""")

@@ -33,6 +33,11 @@ data class SyncState(
     val problem: SyncProblem? = null,
     /** Whether a sync brought in changes dated more than a day ahead, not said yet. */
     val ahead: Boolean = false,
+    /**
+     * The user's devices that sync through the folder: this one first, then by name those that have
+     * synced in the last 30 days, by this device's clock. None while sync is off.
+     */
+    val devices: List<UserDevice> = emptyList(),
 )
 
 /** What went wrong syncing, in terms the user can act on. */
@@ -104,6 +109,8 @@ class Sync(
     private val settings: SyncSettings,
     private val database: LibraryDatabase,
     private val files: FileSystem,
+    /** This device, as it is now, which it says of itself to the others. */
+    private val thisDevice: () -> UserDevice,
     scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -119,6 +126,9 @@ class Sync(
     /** How sync is going, as it changes. */
     val state: Flow<SyncState> =
         combine(settings.folder, settings.lastSynced, syncing, problem, settings.ahead, ::SyncState)
+            .combine(settings.others) { state, others ->
+                state.copy(devices = if (state.folder == null) emptyList() else devicesOf(others))
+            }
 
     init {
         scope.launch {
@@ -162,6 +172,21 @@ class Sync(
      */
     suspend fun saidAhead() = settings.saidAhead()
 
+    /**
+     * This device, then the [others] that have synced in the last 30 days by its clock, by name. A
+     * device that has stopped syncing, as one given away or reset has, drops out of the list, but
+     * not out of the folder: were devices taken out there, one whose clock is far ahead would take
+     * the rest out.
+     */
+    private fun devicesOf(others: List<SyncedDevice>): List<UserDevice> {
+        val since = clock() - SEEN_WITHIN
+        return listOf(thisDevice()) +
+            others
+                .filter { it.at >= since }
+                .map { UserDevice(it.name, DeviceKind.of(it.kind)) }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    }
+
     /** Stops the sync running, and syncs through [folder] from now on, if any. */
     private suspend fun moveOn(folder: String?) {
         // Not waited for, as a call to a server that's stopped answering can take a while to give
@@ -201,7 +226,7 @@ class Sync(
      */
     private suspend fun runThrough(folder: String, me: String): SyncReport? =
         try {
-            val local = LocalData(database, me)
+            val local = LocalData(database, me, settings, folder, thisDevice())
             val run =
                 SyncRun(
                     files,
@@ -226,6 +251,9 @@ class Sync(
 
     private companion object {
         const val TAG = "Sync"
+
+        /** How recently another device has to have synced to be listed, in ms: 30 days. */
+        const val SEEN_WITHIN = 30L * 24 * 60 * 60 * 1000
     }
 }
 

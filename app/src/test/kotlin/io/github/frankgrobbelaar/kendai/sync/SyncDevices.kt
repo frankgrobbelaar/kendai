@@ -66,12 +66,20 @@ internal class SyncDevices : Closeable {
         store: DataStore<Preferences> = MemoryStore(),
     ): SyncDevice = SyncDevice(id, scope, files, File(covers, id), store).also { devices += it }
 
-    /** The files in the kendai folder, by name. */
-    fun filesThere(): Set<String> =
+    /** The files in the kendai folder, by name, but the devices' file, which every sync keeps. */
+    fun filesThere(): Set<String> = allThere().filterNot { it.startsWith("$DEVICES.") }.toSet()
+
+    /** What the one devices' file in the kendai folder holds. */
+    fun devicesThere(): DevicesFile {
+        val name = allThere().single { it.startsWith("$DEVICES.") }
+        val bytes = server.bytesOf("$FOLDER/kendai/$name")!!
+        return (readOf(DevicesFile.serializer(), CountingSource(bytes)) as Read.Fine).file
+    }
+
+    private fun allThere() =
         server.paths
             .filter { it.startsWith("$FOLDER/kendai/") }
             .map { it.removePrefix("$FOLDER/kendai/") }
-            .toSet()
 
     /** Puts [file] in the kendai folder as the file of [key], as another device would. */
     fun <T> put(key: String, serializer: KSerializer<T>, file: T): String {
@@ -104,6 +112,8 @@ internal class SyncDevice(
     store: DataStore<Preferences>,
 ) {
     var now = 1_000L
+    /** What this device is called and what kind it is, as it says of itself. */
+    var named = UserDevice("The $id", DeviceKind.Phone)
     private var ids = 0
     private val clock = { now }
     val database =
@@ -124,6 +134,7 @@ internal class SyncDevice(
             SyncSettings(store, newId = { id }),
             database,
             files,
+            thisDevice = { named },
             scope.backgroundScope,
             io = StandardTestDispatcher(scope.testScheduler),
             clock = clock,

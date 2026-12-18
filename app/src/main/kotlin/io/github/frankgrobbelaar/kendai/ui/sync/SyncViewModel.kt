@@ -14,6 +14,7 @@ import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.sync.Sync
 import io.github.frankgrobbelaar.kendai.sync.SyncProblem
 import io.github.frankgrobbelaar.kendai.sync.SyncState
+import io.github.frankgrobbelaar.kendai.sync.UserDevice
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -65,6 +66,11 @@ data class SyncUiState(
     val problem: SyncProblem? = null,
     /** Whether to say a sync brought in changes dated more than a day ahead. */
     val ahead: Boolean = false,
+    /**
+     * The user's devices that sync through the folder: this one first, then those that have synced
+     * lately, by name.
+     */
+    val devices: List<UserDevice> = emptyList(),
 )
 
 /** Settings › Sync: the folder sync goes through, how it's going, Sync now and Stop syncing. */
@@ -81,6 +87,7 @@ class SyncViewModel(private val sync: Sync, servers: Flow<List<Server>>) : ViewM
                     syncing = sync.syncing,
                     problem = sync.problem,
                     ahead = sync.ahead || said,
+                    devices = sync.devices,
                 )
             }
             .stateIn(

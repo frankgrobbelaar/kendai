@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** How what devices say of a book or the groups is taken together. */
+/** How what devices say of a book, the groups or themselves is taken together. */
 class MergingTest {
     private fun book(
         places: List<SyncedPlace> = emptyList(),
@@ -124,6 +124,20 @@ class MergingTest {
 
         assertEquals(listOf("b", null), fixed.map { it.parent })
         assertEquals(listOf(Long.MAX_VALUE, Long.MAX_VALUE), fixed.map { it.at })
+    }
+
+    @Test
+    fun `what each device said of itself last wins, and none is ever dropped`() {
+        val phone = SyncedDevice("phone", 1, "Galaxy S24", "phone")
+        val renamed = SyncedDevice("phone", 3, "Frank's S24", "phone")
+        val tablet = SyncedDevice("tablet", 2, "Galaxy Tab", "tablet")
+        val one = DevicesFile(SYNC_VERSION, listOf(renamed))
+        val other = DevicesFile(SYNC_VERSION, listOf(phone, tablet))
+
+        val merged = mergedDevices(listOf(one, other))
+
+        assertEquals(listOf(renamed, tablet), merged.devices)
+        assertEquals(merged, mergedDevices(listOf(other, one)))
     }
 
     private fun mark(id: String, at: Long, device: String) =

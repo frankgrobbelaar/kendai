@@ -293,7 +293,8 @@ class KendaiAppTest {
         compose.waitForText("No folders here")
         compose.onNodeWithText("Sync here").performClick()
 
-        compose.waitForText("Last synced just now")
+        compose.waitForText("Last synced just now · 1 device")
+        compose.onNodeWithText("Galaxy S24 (this phone)").assertExists()
         compose.onNodeWithContentDescription("Folder: NAS › Media › Books. Change").assertExists()
         assertTrue(
             "/Media/Books/kendai" in

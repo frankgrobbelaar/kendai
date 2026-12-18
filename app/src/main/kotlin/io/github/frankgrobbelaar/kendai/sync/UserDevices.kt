@@ -1,0 +1,56 @@
+package io.github.frankgrobbelaar.kendai.sync
+
+import android.content.Context
+import android.os.Build
+import android.provider.Settings
+
+/** What kind of device one of the user's is, said in sync files as its [word]. */
+enum class DeviceKind(val word: String) {
+    Phone("phone"),
+    Tablet("tablet"),
+    EReader("ereader");
+
+    companion object {
+        /**
+         * The kind [word] says, or null for one this kendai doesn't know, as a newer one can say.
+         */
+        fun of(word: String): DeviceKind? = entries.find { it.word == word }
+    }
+}
+
+/**
+ * One of the user's devices that sync: what it's called, and what [kind] it is, if kendai knows.
+ */
+data class UserDevice(val name: String, val kind: DeviceKind?)
+
+/**
+ * This device, as the user's others name it: what Android calls it, which the user can change in
+ * Android's settings, or else its maker and model; and an e-reader if its screen is e-ink
+ * ([einkScreen]), a tablet if it's 600 dp across or more at its narrowest, as Android takes a
+ * tablet's to be, or else a phone.
+ */
+fun thisDevice(context: Context, einkScreen: Boolean): UserDevice {
+    val named = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
+    val kind =
+        when {
+            einkScreen -> DeviceKind.EReader
+            context.resources.configuration.smallestScreenWidthDp >= TABLET_WIDTH ->
+                DeviceKind.Tablet
+            else -> DeviceKind.Phone
+        }
+    return UserDevice(named?.trim()?.ifEmpty { null } ?: makerAndModel(), kind)
+}
+
+/**
+ * The device's [maker] and [model], as "Google Pixel 8", or its model alone when that starts with
+ * its maker already.
+ */
+internal fun makerAndModel(maker: String = Build.MANUFACTURER, model: String = Build.MODEL) =
+    if (model.startsWith(maker, ignoreCase = true)) {
+        model
+    } else {
+        "${maker.replaceFirstChar { it.titlecase() }} $model"
+    }
+
+/** How wide a screen is at its narrowest, in dp, from which it's a tablet's. */
+private const val TABLET_WIDTH = 600

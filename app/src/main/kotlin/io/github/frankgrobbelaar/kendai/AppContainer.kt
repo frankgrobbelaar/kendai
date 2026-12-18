@@ -6,7 +6,9 @@ import android.os.storage.StorageManager
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -62,6 +64,7 @@ import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.sync.Sync
 import io.github.frankgrobbelaar.kendai.sync.SyncSettings
+import io.github.frankgrobbelaar.kendai.sync.thisDevice
 import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -177,6 +180,7 @@ fun deviceContainer(application: Application): AppContainer {
     val locations = locationsFor(files, servers, secrets, lasting)
     val openPdfs = OpenPdfs()
     val openBooks = OpenBooks()
+    val einkScreen = EinkScreen.detect()
     val fetched = fetchedBooks(application, locations, scope)
     val offline = offlineBooks(application, locations, fetched, scope)
     val library = libraryFor(database, locations, covers, lasting, root, openPdfs, offline)
@@ -185,7 +189,7 @@ fun deviceContainer(application: Application): AppContainer {
     return AppContainer(
         scope = scope,
         settings = settings,
-        einkScreen = EinkScreen.detect(),
+        einkScreen = einkScreen,
         storageAccess = DeviceStorageAccess,
         library = library,
         groups = kept.groups,
@@ -212,9 +216,22 @@ fun deviceContainer(application: Application): AppContainer {
         servers = servers,
         serverCheck = LiveServerCheck(::fileSystemFor),
         serverShares = LiveServerShares(::fileSystemFor),
-        sync = Sync(SyncSettings(store("sync")), database, locations, scope),
+        sync = syncFor(application, store("sync"), database, locations, einkScreen, scope),
     )
 }
+
+/**
+ * Sync, for this device, whose screen is e-ink if [einkScreen], keeping its settings in [store],
+ * reaching the folder through [files] and syncing in [scope].
+ */
+private fun syncFor(
+    application: Application,
+    store: DataStore<Preferences>,
+    database: LibraryDatabase,
+    files: FileSystem,
+    einkScreen: Boolean,
+    scope: CoroutineScope,
+) = Sync(SyncSettings(store), database, files, { thisDevice(application, einkScreen) }, scope)
 
 /**
  * The library of the books in kendai's folders, read through [files], looking through them in

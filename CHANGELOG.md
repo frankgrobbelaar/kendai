@@ -5,6 +5,13 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Settings › Sync says how many devices sync through the folder, and names them, as "Last synced 2
+  minutes ago · 2 devices", then "Galaxy S24 (this phone) and Galaxy Tab". Each is called what
+  Android calls it, which you can change in Android's settings, and those that haven't synced in 30
+  days drop off the list.
+- Sync files hold reading data and each device's name and kind, never anything about your servers
+  or their logins.
+
 ## 0.30.1 - 2026-12-18
 
 Polish: more smaller fixes from the plan.

@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.sync
 
+import android.icu.text.ListFormatter
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,7 +52,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.sync.DeviceKind
 import io.github.frankgrobbelaar.kendai.sync.SyncProblem
+import io.github.frankgrobbelaar.kendai.sync.UserDevice
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
@@ -370,9 +373,9 @@ private fun FolderField(folder: SyncFolder, onClick: () -> Unit, modifier: Modif
 }
 
 /**
- * How sync last went: syncing, when it last synced, or not yet, and what went wrong if anything
- * did, said as it changes; and that a sync brought in changes dated far ahead, till it's been shown
- * ([onAheadShow]).
+ * How sync last went: syncing, when it last synced and through how many devices, which it names, or
+ * not yet, and what went wrong if anything did, said as it changes; and that a sync brought in
+ * changes dated far ahead, till it's been shown ([onAheadShow]).
  */
 @Composable
 private fun Status(
@@ -412,6 +415,13 @@ private fun Status(
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )
+            if (state.lastSynced != null && state.devices.isNotEmpty()) {
+                Text(
+                    text = devicesText(state.devices),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
             if (problem != null) {
                 Text(
                     text = problemText(problem, folder),
@@ -468,16 +478,45 @@ internal fun syncFolderLabel(folder: SyncFolder): String =
     (listOf(folder.server ?: stringResource(R.string.sync_server_removed)) + folder.path)
         .joinToString(" › ")
 
-/** "Syncing…", "Last synced 2 minutes ago", or "Not synced yet", as it is [now]. */
+/** "Syncing…", "Last synced 2 minutes ago · 2 devices", or "Not synced yet", as it is [now]. */
 @Composable
 private fun howItWent(state: SyncUiState, now: Long): String {
     val last = state.lastSynced
     return when {
         state.syncing -> stringResource(R.string.sync_syncing)
         last == null -> stringResource(R.string.sync_never)
-        now - last < DateUtils.MINUTE_IN_MILLIS -> stringResource(R.string.sync_last_just_now)
-        else -> stringResource(R.string.sync_last, agoOf(last, now))
+        else -> {
+            val count = state.devices.size
+            stringResource(
+                R.string.sync_last_devices,
+                lastSynced(last, now),
+                pluralStringResource(R.plurals.sync_devices, count, count),
+            )
+        }
     }
+}
+
+/** "Last synced just now", or "Last synced 2 minutes ago", as it is [now]. */
+@Composable
+private fun lastSynced(last: Long, now: Long): String =
+    if (now - last < DateUtils.MINUTE_IN_MILLIS) {
+        stringResource(R.string.sync_last_just_now)
+    } else {
+        stringResource(R.string.sync_last, agoOf(last, now))
+    }
+
+/** "Galaxy S24 (this phone) and Galaxy Tab": this device, the first of [devices], then the rest. */
+@Composable
+private fun devicesText(devices: List<UserDevice>): String {
+    val here = devices.first()
+    val named =
+        when (here.kind) {
+            DeviceKind.Tablet -> stringResource(R.string.sync_this_tablet, here.name)
+            DeviceKind.EReader -> stringResource(R.string.sync_this_ereader, here.name)
+            DeviceKind.Phone,
+            null -> stringResource(R.string.sync_this_phone, here.name)
+        }
+    return ListFormatter.getInstance().format(listOf(named) + devices.drop(1).map { it.name })
 }
 
 /** "2 minutes ago", "yesterday", or after a week, the date: "Dec 3". */

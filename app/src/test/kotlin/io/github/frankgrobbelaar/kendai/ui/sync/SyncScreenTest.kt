@@ -2,7 +2,9 @@ package io.github.frankgrobbelaar.kendai.ui.sync
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import io.github.frankgrobbelaar.kendai.sync.DeviceKind
 import io.github.frankgrobbelaar.kendai.sync.SyncProblem
+import io.github.frankgrobbelaar.kendai.sync.UserDevice
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -47,5 +49,27 @@ class SyncScreenTest {
             )
             .assertExists()
         assertEquals(1, said)
+    }
+
+    @Test
+    fun `how it went says how many devices sync through the folder, and names them`() {
+        val state =
+            SyncUiState(
+                servers = emptyList(),
+                folder = SyncFolder("server:nas/Books", "NAS", listOf("Books")),
+                lastSynced = System.currentTimeMillis(),
+                devices =
+                    listOf(
+                        UserDevice("Galaxy S24", DeviceKind.Phone),
+                        UserDevice("Galaxy Tab", DeviceKind.Tablet),
+                    ),
+            )
+        compose.mainClock.autoAdvance = false
+        compose.setContent { KendaiTheme { SyncScreen(state, SyncActions()) } }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Last synced just now · 2 devices").assertExists()
+        compose.onNodeWithText("Galaxy S24 (this phone) and Galaxy Tab").assertExists()
     }
 }

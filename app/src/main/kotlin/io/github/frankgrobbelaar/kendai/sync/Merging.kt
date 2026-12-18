@@ -56,6 +56,13 @@ internal fun mergedGroups(files: List<GroupsFile>): GroupsFile {
     return GroupsFile(version = SYNC_VERSION, groups = withoutLoops(groups), members = members)
 }
 
+/** What [files] say of the devices together: the newest of what each said of itself. */
+internal fun mergedDevices(files: List<DevicesFile>): DevicesFile =
+    DevicesFile(
+        version = SYNC_VERSION,
+        devices = files.flatMap { it.devices }.newestOfEach { it.device },
+    )
+
 /**
  * [groups] with none inside itself, however deep, as two devices that each moved one group into the
  * other leave them. In each loop, the group moved last goes to the top instead, a moment after it

@@ -1,0 +1,157 @@
+package io.github.frankgrobbelaar.kendai.sync
+
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Each device says what it's called and what kind it is, and Settings › Sync lists them. */
+@RunWith(RobolectricTestRunner::class)
+class DeviceNamesTest {
+    private val synced = SyncDevices()
+
+    private fun TestScope.device(id: String, name: String, kind: DeviceKind = DeviceKind.Phone) =
+        synced.device(this, id).apply { named = UserDevice(name, kind) }
+
+    @After fun closeDevices() = synced.close()
+
+    @Test
+    fun `each device lists itself first, then the others by name`() = runTest {
+        val phone = device("phone", "Galaxy S24")
+        val tablet = device("tablet", "Galaxy Tab", DeviceKind.Tablet)
+        val reader = device("reader", "BOOX Go", DeviceKind.EReader)
+        phone.syncs()
+        tablet.syncs()
+        reader.syncs()
+        phone.syncs()
+        tablet.syncs()
+
+        assertEquals(
+            listOf(
+                UserDevice("Galaxy S24", DeviceKind.Phone),
+                UserDevice("BOOX Go", DeviceKind.EReader),
+                UserDevice("Galaxy Tab", DeviceKind.Tablet),
+            ),
+            phone.sync.state.first().devices,
+        )
+        assertEquals(
+            listOf("Galaxy Tab", "BOOX Go", "Galaxy S24"),
+            tablet.sync.state.first().devices.map { it.name },
+        )
+    }
+
+    @Test
+    fun `a device says what it is again once a day has gone by, or as soon as it changes`() =
+        runTest {
+            val phone = device("phone", "Galaxy S24")
+            phone.syncs()
+            val first = synced.devicesThere()
+
+            phone.now += DAY - 1
+            phone.syncs()
+
+            assertEquals(first, synced.devicesThere())
+
+            phone.now += 1
+            phone.syncs()
+
+            assertEquals(1_000L + DAY, synced.devicesThere().devices.single().at)
+
+            phone.named = UserDevice("Frank's phone", DeviceKind.Phone)
+            phone.syncs()
+
+            assertEquals("Frank's phone", synced.devicesThere().devices.single().name)
+            assertEquals("Frank's phone", phone.sync.state.first().devices.single().name)
+        }
+
+    @Test
+    fun `a clock put back leaves what the device said till it catches up, but a new name wins`() =
+        runTest {
+            val phone = device("phone", "Galaxy S24")
+            phone.now = 10 * DAY
+            phone.syncs()
+            phone.now = 2 * DAY
+            phone.syncs()
+
+            assertEquals(10 * DAY, synced.devicesThere().devices.single().at)
+
+            phone.named = UserDevice("Frank's phone", DeviceKind.Phone)
+            phone.syncs()
+
+            val said = synced.devicesThere().devices.single()
+            assertEquals("Frank's phone", said.name)
+            assertEquals(10 * DAY + 1, said.at)
+        }
+
+    @Test
+    fun `only devices that synced in the last 30 days are listed, but all stay in the folder`() =
+        runTest {
+            val phone = device("phone", "Galaxy S24")
+            val tablet = device("tablet", "Galaxy Tab")
+            val reader = device("reader", "BOOX Go")
+            tablet.syncs()
+            reader.now = 20 * DAY
+            reader.syncs()
+            phone.now = 31 * DAY + 1_000L
+            phone.syncs()
+
+            assertEquals(
+                listOf("Galaxy S24", "BOOX Go"),
+                phone.sync.state.first().devices.map { it.name },
+            )
+            assertEquals(
+                listOf("phone", "reader", "tablet"),
+                synced.devicesThere().devices.map { it.device },
+            )
+        }
+
+    @Test
+    fun `what another device says of this one doesn't count, and a kind not known is none`() =
+        runTest {
+            synced.put(
+                DEVICES,
+                DevicesFile.serializer(),
+                DevicesFile(
+                    SYNC_VERSION,
+                    listOf(
+                        SyncedDevice("phone", 5_000L, "Not the phone", "phone"),
+                        SyncedDevice("watch", 500L, "Pixel Watch", "watch"),
+                    ),
+                ),
+            )
+            val phone = device("phone", "Galaxy S24")
+            phone.syncs()
+
+            assertEquals(
+                listOf(UserDevice("Galaxy S24", DeviceKind.Phone), UserDevice("Pixel Watch", null)),
+                phone.sync.state.first().devices,
+            )
+            assertEquals(
+                listOf("Galaxy S24", "Pixel Watch"),
+                synced.devicesThere().devices.map { it.name },
+            )
+        }
+
+    @Test
+    fun `another folder starts with this device alone, and none are listed once sync stops`() =
+        runTest {
+            val phone = device("phone", "Galaxy S24")
+            val tablet = device("tablet", "Galaxy Tab")
+            tablet.syncs()
+            phone.syncs()
+            synced.server.folder("/Other")
+
+            phone.sync.syncThrough("/Other")
+            phone.sync.syncSoon().await()
+
+            assertEquals(listOf("Galaxy S24"), phone.sync.state.first().devices.map { it.name })
+
+            phone.sync.stop()
+
+            assertEquals(emptyList<UserDevice>(), phone.sync.state.first().devices)
+        }
+}

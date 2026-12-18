@@ -8,11 +8,13 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /**
  * What sync keeps of its own, apart from kendai's settings: this device's sync id, the folder sync
- * goes through, when it last finished there, and whether one brought in changes dated far ahead.
+ * goes through, when it last finished there, whether one brought in changes dated far ahead, and
+ * what the devices that sync there last said of themselves.
  */
 class SyncSettings(
     private val store: DataStore<Preferences>,
@@ -31,6 +33,14 @@ class SyncSettings(
      */
     val ahead: Flow<Boolean> = store.data.map { it[AHEAD] == true }
 
+    /** The other devices that sync through the folder, as they last said of themselves ([keep]). */
+    internal val others: Flow<List<SyncedDevice>> =
+        store.data.map { kept ->
+            kept[KEPT_DEVICES]?.let(::devicesIn)?.devices.orEmpty().filter {
+                it.device != kept[DEVICE]
+            }
+        }
+
     /**
      * This device's sync id, which every change made here is said to be from, made the first time
      * it's asked for. It never leaves the device but in sync files, and isn't backed up, so no
@@ -45,6 +55,7 @@ class SyncSettings(
             if (folder == null) it -= FOLDER else it[FOLDER] = folder
             it -= LAST_SYNCED
             it -= AHEAD
+            it -= KEPT_DEVICES
         }
     }
 
@@ -58,6 +69,21 @@ class SyncSettings(
         store.edit { it -= AHEAD }
     }
 
+    /**
+     * What the last sync through the folder made of the devices' file, or null if none has since
+     * sync moved on to it.
+     */
+    internal suspend fun devices(): DevicesFile? =
+        store.data.first()[KEPT_DEVICES]?.let(::devicesIn)
+
+    /**
+     * Keeps [devices], what a sync through [folder] made of the devices' file, unless sync has
+     * moved on since: the devices that sync through one folder needn't through another.
+     */
+    internal suspend fun keep(folder: String, devices: DevicesFile) {
+        store.edit { if (it[FOLDER] == folder) it[KEPT_DEVICES] = textOf(devices) }
+    }
+
     /** Notes that a sync through [folder] finished [at] then, unless sync has moved on since. */
     suspend fun synced(folder: String, at: Long) {
         store.edit { if (it[FOLDER] == folder) it[LAST_SYNCED] = at }
@@ -68,5 +94,6 @@ class SyncSettings(
         val FOLDER = stringPreferencesKey("folder")
         val LAST_SYNCED = longPreferencesKey("last_synced")
         val AHEAD = booleanPreferencesKey("ahead")
+        val KEPT_DEVICES = stringPreferencesKey("devices")
     }
 }

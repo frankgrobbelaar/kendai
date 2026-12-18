@@ -241,7 +241,7 @@ On by itself on known e-ink readers, and a switch in Settings:
   kind, tap zones, volume keys turning pages, keeping the screen on, and the read-aloud voice.
 - Library: its folders, hidden books and folders, the default view and sort.
 - Servers: add, edit and remove, as in tansu.
-- Sync: the folder, when it last synced, and Sync now.
+- Sync: the folder, when it last synced, the devices that sync through it, and Sync now.
 - Text recognition: the languages it knows, downloaded from GitHub when asked.
 - About: the version, updates (checked once a day unless turned off) and the licences.
 

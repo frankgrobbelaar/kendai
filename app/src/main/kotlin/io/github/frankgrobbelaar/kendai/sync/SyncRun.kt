@@ -26,9 +26,9 @@ data class SyncReport(
 )
 
 /**
- * One sync with the sync folder at [folder], through [files]: each book's file and the groups'
- * compared with what this device, [me], holds, and where either changed since the last sync, what
- * they say together kept here and written there.
+ * One sync with the sync folder at [folder], through [files]: each book's file, the groups' and the
+ * devices' compared with what this device, [me], holds, and where either changed since the last
+ * sync, what they say together kept here and written there.
  *
  * Each file's name says what it holds ([syncNameOf]), so a listing alone shows what's changed, a
  * file is never written over, and two devices writing at once leave two files, which the next sync
@@ -36,8 +36,8 @@ data class SyncReport(
  *
  * Changes are taken as they're dated, however far ahead, as a change made here is dated after what
  * it replaces, whatever this device's clock says. One that comes dated more than a day after [now],
- * by that clock, to a book or the groups that had none, is noted to say ([broughtAhead]), as a
- * clock somewhere is wrong.
+ * by that clock, to a book, the groups or the devices that had none, is noted to say
+ * ([broughtAhead]), as a clock somewhere is wrong.
  */
 internal class SyncRun(
     private val files: FileSystem,
@@ -45,7 +45,7 @@ internal class SyncRun(
     private val local: LocalData,
     private val records: SyncFilesDao,
     private val me: String,
-    now: Long,
+    private val now: Long,
     private val broughtAhead: suspend () -> Unit,
 ) {
     private val kendai = "$folder/$KENDAI_FOLDER"
@@ -75,13 +75,15 @@ internal class SyncRun(
         unreadable += entries.count { it.size > LARGEST && syncNameIn(it.name) != null }
         val known = records.all().associateBy { it.key }
         sync(GROUPS, local.groups(), there[GROUPS].orEmpty(), known[GROUPS], Groups)
-        val books = (there.keys + known.keys + local.books().filter(::isFingerprint)) - GROUPS
-        for (some in books.sorted().chunked(CHUNK)) {
+        val books = there.keys + known.keys + local.books().filter(::isFingerprint)
+        for (some in (books - GROUPS - DEVICES).sorted().chunked(CHUNK)) {
             val here = local.booksOf(some)
             for (book in some) {
                 sync(book, here[book], there[book].orEmpty(), known[book], Books)
             }
         }
+        // Last, as it's what matters least: a sync cut short has taken the rest first.
+        sync(DEVICES, local.devices(now), there[DEVICES].orEmpty(), known[DEVICES], Devices)
         return SyncReport(unreadable, newer, tooBig, tooLate)
     }
 
@@ -309,6 +311,18 @@ internal class SyncRun(
         override fun holdsAnything(file: GroupsFile) = file.holdsAnything
 
         override suspend fun keep(local: LocalData, file: GroupsFile) = local.keep(file)
+    }
+
+    private data object Devices : Kind<DevicesFile>(DevicesFile.serializer()) {
+        override fun merged(key: String, files: List<DevicesFile>) = mergedDevices(files)
+
+        override fun holdsAnything(file: DevicesFile) = file.holdsAnything
+
+        override suspend fun keep(local: LocalData, file: DevicesFile) = local.keep(file)
+
+        // This device alone says what it is.
+        override fun fromElsewhere(file: DevicesFile, me: String) =
+            file.copy(devices = file.devices.filterNot { it.device == me })
     }
 
     private companion object {
