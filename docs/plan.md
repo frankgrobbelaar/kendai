@@ -336,7 +336,10 @@ Tablets and e-ink come in slices, each released on its own:
   it at once, with no predictive back gesture showing it going, as the sheets over the page have; it
   would want the panel's look as it goes, which no board has. A PDF scrolled in rows of two pages
   says the row's first page as where the reader is, so the panel opening or closing, which can turn
-  rows of two into one page each, can move the place a page; turned pages keep it.
+  rows of two into one page each, can move the place a page; turned pages keep it. On the tablet
+  emulator, a page-down pressed two seconds after the panel opened beside a fixed-layout book, as
+  two pages became one, didn't turn it, though a second one did: it may land while `LayOutPages`
+  lays the pages out, and be undone as that goes back to the reader's page.
 - **A find already on the screen** in a guide still offers Back, to the line you're on, though
   the guide didn't move. Polish.
 - **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,
