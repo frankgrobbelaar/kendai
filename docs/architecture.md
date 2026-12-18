@@ -723,11 +723,12 @@ second `FetchedBooks`), until the user frees its room.
   line comes a third of the way down. Less than a row up or down, the top stays where it is, though
   that's just over or under the line it's on, as for a find about a third of the way down already;
   one that leaves the top on the line it was on, less than a row up or down it and a column across,
-  goes nowhere, as a find tapped again where it already is does, and isn't kept. A find on a line that's on the screen is jumped to as its words land, where the
-  line has them, so where it lands is known. Reading on is counted in lines rather than pages: five
-  screens of lines, as many as the screen showed when the jump was made, so the phone turning or the
-  window being split after it doesn't change how far that is. The jumps are kept in the view model's
-  saved state, so Back still works after Android stops kendai in the background.
+  goes nowhere, as a find tapped again where it already is does, and isn't kept. A find on a line
+  that's on the screen is jumped to as its words land, where the line has them, so where it lands
+  is known. Reading on is counted in lines rather than pages: five screens of lines, as many as the
+  screen showed when the jump was made, so the phone turning or the window being split after it
+  doesn't change how far that is. The jumps are kept in the view model's saved state, so Back still
+  works after Android stops kendai in the background.
 - **A finished book** offers to start again: if the first place the reader reports as a book opens
   is its end, "Start again" shows where "Back to page N" would, until the reader is anywhere else.
   The end is the last screen of a reflowed book (Readium can't move on from it), the last page of a

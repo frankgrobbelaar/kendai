@@ -478,8 +478,9 @@ Tablets and e-ink come in slices, each released on its own:
   - A blank page with only a three-digit page number on it, "123" at 10 pt, is kept: its digits
     cover just over a page number's worth, 191 pixels against 181 on an A4 page looked at 1,600
     pixels tall. Polish.
-- **Undo** after removing a library folder, with the Kit's snackbar, when Manage books brings Undo
-  in iteration 10. Adding the folder again brings its books back meanwhile.
+- **Undo** after removing a library folder, with the Kit's snackbar: it would put back the folder
+  and the hidden folders inside it, and look at it again. Adding the folder again brings its books
+  back meanwhile.
 - **E-ink, the rest of the way:** Material's own motion (the sheets rising, pull to refresh)
   still moves, the sheets dim the page under them in grey, and icons keep their 1.6 dp lines
   instead of 2. Iteration 13.
