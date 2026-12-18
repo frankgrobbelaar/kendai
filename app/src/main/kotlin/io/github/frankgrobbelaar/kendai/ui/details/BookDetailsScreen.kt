@@ -195,9 +195,13 @@ private fun Rows(shown: ShownDetails, onShowInFolder: (path: String) -> Unit) {
         stringResource(R.string.details_added),
         DateUtils.formatDateTime(context, book.addedAt, DATE),
     )
+    // A place or mark is stamped ahead of this device's clock when a clock was far ahead, or it was
+    // read on from one that was, but it wasn't read in days to come.
+    val now = System.currentTimeMillis()
     DetailRow(
         stringResource(R.string.details_last_read),
-        if (book.lastRead > 0) dayOf(book.lastRead).replaceFirstChar { it.uppercase() }
+        if (book.lastRead > 0)
+            dayOf(minOf(book.lastRead, now), now).replaceFirstChar { it.uppercase() }
         else stringResource(R.string.details_never),
     )
     book.progress?.let { progress ->

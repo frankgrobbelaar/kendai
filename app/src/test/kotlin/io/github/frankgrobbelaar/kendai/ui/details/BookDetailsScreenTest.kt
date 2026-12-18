@@ -127,6 +127,23 @@ class BookDetailsScreenTest {
     }
 
     @Test
+    fun `a book whose place a clock far ahead dated was last read today, at the latest`() {
+        val ahead = book.copy(lastRead = System.currentTimeMillis() + 30 * DAY)
+        compose.setContent {
+            KendaiTheme {
+                BookDetailsScreen(
+                    state = BookDetailsUiState(shown.copy(book = ahead)),
+                    onRead = {},
+                    onEdit = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Today").performScrollTo().assertExists()
+    }
+
+    @Test
     fun `a book no longer in the library says so, with nothing to edit`() {
         compose.setContent {
             KendaiTheme {
@@ -146,5 +163,6 @@ class BookDetailsScreenTest {
     private companion object {
         const val NAS_COPY = "server:nas/Books/Holmes/Study.epub"
         const val DEVICE_COPY = "/storage/emulated/0/Download/Study.epub"
+        const val DAY = 24L * 60 * 60 * 1000
     }
 }
