@@ -607,7 +607,7 @@ Tablets and e-ink come in slices, each released on its own:
   - The numbered list moves each book with up and down buttons, as the board shows none, and they
     suit TalkBack.
   - Emptying a field takes it back to what the file says, but a series, which is taken away in
-    kendai; a file's own series isn't emptied, so writing into the files leaves it.
+    kendai with its number; a file's own series isn't emptied, so writing into the files leaves it.
   - The languages offered are the device's first, then every language Android names, without
     regions.
   - Also write into the files writes into EPUB, PDF, FB2 and CBZ files on the device, as Fix the

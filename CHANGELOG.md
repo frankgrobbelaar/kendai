@@ -23,8 +23,10 @@ Polish: more of the small things a reader would notice.
 - After you choose another sync folder, the places that devices of the old folder left no longer
   offer to jump ahead.
 - Rename's box stays in sight with the keyboard up, even on a small screen.
-- Edit details can take a series away: empty the Series field and the book leaves it, its number with it.
-- Read-aloud no longer stops after "Mr.", "Mrs.", "Dr." and other titles: "Mr. Holmes" is read, and marked, as part of one sentence.
+- Edit details can take a series away: empty the Series field and the book leaves it, its number
+  with it.
+- Read-aloud no longer stops after "Mr.", "Mrs.", "Dr." and other titles: "Mr. Holmes" is read, and
+  marked, as part of one sentence.
 
 ## 0.34.0 - 2026-12-18
 
