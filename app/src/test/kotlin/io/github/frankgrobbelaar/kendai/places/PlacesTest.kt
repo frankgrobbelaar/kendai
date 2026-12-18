@@ -152,6 +152,14 @@ class PlacesTest {
     }
 
     @Test
+    fun `a spot on the page that can't be read back opens the book at its place`() = runTest {
+        database.places().keep(PlaceEntity("fingerprint", chapter41.toJSON().toString(), 0.35, 0L))
+        database.openHelper.writableDatabase.execSQL("UPDATE places SET spot = '{not json'")
+
+        assertEquals(chapter41, places.of("fingerprint"))
+    }
+
+    @Test
     fun `a place is on another page by its position, or by how far it is when neither has one`() {
         fun place(locator: Locator, progression: Double) =
             PlaceEntity("fingerprint", locator.toJSON().toString(), progression, 0L)
@@ -166,10 +174,10 @@ class PlacesTest {
             )
 
         // The same page, though how far through the book it is came out a little differently.
-        assertFalse(place(at(214, 0.35), 0.35).isOnAnotherPageThan(place(at(214, 0.36), 0.36)))
-        assertTrue(place(at(215, 0.35), 0.35).isOnAnotherPageThan(place(at(214, 0.35), 0.35)))
-        assertFalse(place(sentence(0.5), 0.5).isOnAnotherPageThan(place(sentence(0.5), 0.5)))
-        assertTrue(place(sentence(0.6), 0.6).isOnAnotherPageThan(place(sentence(0.5), 0.5)))
+        assertEquals(true, place(at(214, 0.35), 0.35).samePageAs(place(at(214, 0.36), 0.36)))
+        assertEquals(false, place(at(215, 0.35), 0.35).samePageAs(place(at(214, 0.35), 0.35)))
+        assertEquals(true, place(sentence(0.5), 0.5).samePageAs(place(sentence(0.5), 0.5)))
+        assertEquals(false, place(sentence(0.6), 0.6).samePageAs(place(sentence(0.5), 0.5)))
         // The book's last screen can start on the page the screen before it starts on.
         assertEquals(false, place(at(400, 1.0), 1.0).samePageAs(place(at(400, 0.99), 0.99)))
         // A page against a sentence, or against a page of another kind, as a PDF's place is in
@@ -178,7 +186,6 @@ class PlacesTest {
         assertNull(place(sentence(0.4), 0.4).samePageAs(place(at(214, 0.35), 0.35)))
         val pdfPage = PagePlace(page = 49).toLocator(pages = 140, MediaType.PDF)
         assertNull(place(at(214, 0.35), 0.35).samePageAs(place(pdfPage, 0.35)))
-        assertFalse(place(at(214, 0.35), 0.35).isOnAnotherPageThan(place(pdfPage, 0.35)))
     }
 
     @Test

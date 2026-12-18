@@ -208,10 +208,6 @@ internal fun PlaceEntity.samePageAs(other: PlaceEntity): Boolean? {
     }
 }
 
-/** Whether this place is on another page of its book than [other], as far as can be told. */
-internal fun PlaceEntity.isOnAnotherPageThan(other: PlaceEntity): Boolean =
-    samePageAs(other) == false
-
 /**
  * Where each book was left, by its fingerprint, so it opens there again wherever its file is; and
  * how it's laid out: a reflowed book in pages or scrolling, fixed pages fitted and paired.
@@ -239,8 +235,11 @@ class Places(
      */
     suspend fun of(fingerprint: String): Locator? =
         withContext(io) {
-            // A place that can't be read back opens the book at its start.
-            dao.placeAnywhere(fingerprint)?.let { locatorOf(it.spot ?: it.locator) }
+            // A place that can't be read back opens the book at its start; a spot on its page,
+            // at the place.
+            dao.placeAnywhere(fingerprint)?.let {
+                it.spot?.let(::locatorOf) ?: locatorOf(it.locator)
+            }
         }
 
     /** Where this device left the book, and when, if it has: never another device's place. */
