@@ -72,6 +72,15 @@ class FileDialogsTest {
     }
 
     @Test
+    fun `a book on an SD card is in its folders, not in its card's storage`() {
+        assertEquals(
+            listOf("Books", "Holmes"),
+            foldersIn("/storage/1234-5678/Books/Holmes/Hound.epub", "/storage/emulated/0"),
+        )
+        assertEquals(emptyList<String>(), foldersIn("/storage/1234-5678/Hound.epub", "/"))
+    }
+
+    @Test
     fun `deleting asks once, saying what, how much and where`() {
         val root = deviceStorageRoot()
         val books =

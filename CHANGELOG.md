@@ -11,6 +11,8 @@ Polish: the first of the small things a reader would notice.
   Alex's Pixel".
 - Move or copy is headed "Move or copy 3 books", since it's not known which until you choose, rather
   than "Move 3 books" for a copy too.
+- The questions before deleting, renaming or writing a book's details name a book on an SD card's
+  folders, "Books › Holmes", rather than "storage › 1234-5678 › Books › Holmes".
 
 ## 0.33.1 - 2026-12-18
 

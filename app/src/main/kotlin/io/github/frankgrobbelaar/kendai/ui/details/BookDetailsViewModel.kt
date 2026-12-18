@@ -201,9 +201,16 @@ class BookDetailsViewModel(
     }
 }
 
-/** The folders [folder] is in from [top] down, itself last: none for [top] itself. */
+/**
+ * The folders [folder] is in from [top] down, itself last: none for [top] itself. A folder on an SD
+ * card, `/storage/1234-5678/Books`, is counted from its card's top, not [top], the main storage.
+ */
 internal fun foldersOf(folder: String, top: String): List<String> =
-    folder.removePrefix(top).split('/').filter { it.isNotEmpty() }
+    (if (folder.startsWith(top)) folder.removePrefix(top) else folder.replace(SD_CARD, ""))
+        .split('/')
+        .filter { it.isNotEmpty() }
+
+private val SD_CARD = Regex("^/storage/[^/]+")
 
 /** The names of the groups [book] is in, by name. */
 private fun groupsOf(

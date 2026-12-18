@@ -590,7 +590,6 @@ Tablets and e-ink come in slices, each released on its own:
     says; their reading data stays, should the folder be added.
   - A copy is checked by its size and fingerprint, which samples five places in it; comparing every
     byte could come with polish.
-  - The questions show "storage › 1234-5678 › …" for books on an SD card, as Edit details' does.
   - On a small screen with the keyboard up, Rename's dialog may not keep its field in sight.
     Polish, if it's seen.
   - A name freed later in the same job, as when two books swap names, still gets a number, "(1)",
@@ -627,8 +626,6 @@ Tablets and e-ink come in slices, each released on its own:
   - A cover kept in kendai is written into a file only when it's picked, not later. Polish.
   - A kendai cover named by the old fingerprint's carried row is never deleted, so each written
     book with a kendai cover leaves one small JPEG behind. Polish.
-  - The ask dialog shows "storage › 1234-5678 › …" for books on an SD card (`foldersOf` strips only
-    the main storage root). Polish.
   - Author edits every author at once, parted by commas, as a comic's are, and an edited book's row
     names them all; written into an EPUB or an FB2, the first is the author kendai shows, the
     creators named again stay as they were, with the names they're sorted by, those left out go,
