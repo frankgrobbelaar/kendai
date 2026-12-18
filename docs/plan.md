@@ -583,8 +583,7 @@ Tablets and e-ink come in slices, each released on its own:
     choosing which of a book's files, or moving them all, may suit better. A job's progress counts
     a book's files one by one, as "Book 2 of 3".
   - A book open in the reader isn't asked about again: its job waits until the reader closes it.
-  - Move or copy's title is the board's "Move 3 books", for copying too. Its Device tab is the main
-    storage: an SD card isn't offered. Polish.
+  - Move or copy's Device tab is the main storage: an SD card isn't offered. Polish.
   - Its folders' books are counted as Choose folders counts them, a folder at a time, which on a big
     server takes a while.
   - Moving books out of the library's folders takes them out of the library, as the screen's foot

@@ -9,6 +9,8 @@ Polish: the first of the small things a reader would notice.
 
 - A device's name reads right in the offer to go where it got further: "On Alex's Pixel", not "On the
   Alex's Pixel".
+- Move or copy is headed "Move or copy 3 books", since it's not known which until you choose, rather
+  than "Move 3 books" for a copy too.
 
 ## 0.33.1 - 2026-12-18
 

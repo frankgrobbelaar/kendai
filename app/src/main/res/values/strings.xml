@@ -995,8 +995,8 @@
     <string name="files_and">%1$s and %2$s</string>
     <string name="files_size_where">%1$s: %2$s</string>
     <plurals name="move_title">
-        <item quantity="one">Move %d book</item>
-        <item quantity="other">Move %d books</item>
+        <item quantity="one">Move or copy %d book</item>
+        <item quantity="other">Move or copy %d books</item>
     </plurals>
     <string name="move_subtitle">Choose a folder</string>
     <string name="move_no_folders">No folders here</string>

@@ -66,7 +66,7 @@ class MoveBooksScreenTest {
             }
         }
 
-        compose.onNodeWithText("Move 3 books").assertExists()
+        compose.onNodeWithText("Move or copy 3 books").assertExists()
         compose.onNodeWithText("NAS").assertExists()
         compose.onNodeWithText("18 books").assertExists()
         compose.onNodeWithText("Counting books…").assertExists()
