@@ -5,6 +5,15 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Accessibility: kendai works better with TalkBack and large text.
+
+- A job's buttons say which job they're on, "Cancel, Converting Kokoro to EPUB", rather than
+  "Cancel" on every card.
+- Sheet titles and empty pages' titles are headings, so TalkBack can jump between them.
+- Rows that open something, such as a highlight, a search result or a setting, are announced as
+  buttons.
+- Bars, chips, menus and fields grow with large text instead of cutting it off.
+
 ## 0.35.0 - 2026-12-18
 
 Polish: more of the small things a reader would notice.

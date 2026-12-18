@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -251,7 +252,7 @@ private fun SectionRow(
             modifier
                 .fillMaxWidth()
                 .ruleUnder()
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .heightIn(min = if (here) 56.dp else 48.dp)
                 .drawBehind {
                     if (here) drawLine(seal, Offset.Zero, Offset(0f, size.height), 2.dp.toPx())
@@ -267,7 +268,7 @@ private fun SectionRow(
                 fontWeight = if (here) FontWeight.SemiBold else null,
                 color = seal,
                 maxLines = 1,
-                modifier = Modifier.width(62.dp),
+                modifier = Modifier.widthIn(min = 62.dp),
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -315,7 +316,11 @@ internal fun GuideFoundItem(
     val mark = foundMark()
     Column(
         modifier =
-            modifier.fillMaxWidth().ruleUnder().clickable(onClick = onGo).padding(vertical = 14.dp),
+            modifier
+                .fillMaxWidth()
+                .ruleUnder()
+                .clickable(role = Role.Button, onClick = onGo)
+                .padding(vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

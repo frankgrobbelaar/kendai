@@ -2737,6 +2737,31 @@ and neither is at hand.
   scroll, there's no full refresh yet, and a swipe still slides a book's page across, as Readium's
   pager follows the finger; see the plan's Left for later.
 
+## Accessibility
+
+The rules every screen follows, so TalkBack, Switch Access and large text work without a separate
+mode; the pass of 2026-12-18 brought the rest of the app up to them.
+
+- **Icon-only controls** have a `contentDescription`; a picture beside words has none. A job card's
+  buttons say which job they're on ("Cancel, Converting Kokoro to EPUB"), as every card would
+  otherwise say the same.
+- **Touch targets** are 48 dp: a small custom clickable is within 48 dp of its edges, as Compose
+  takes a touch that near, and Material's controls keep `minimumInteractiveComponentSize`.
+- **Rows** that act as one control are `clickable` (which merges what's in them) with a `Role`;
+  choices are `selectable` or `toggleable`, so TalkBack says whether they're chosen or on.
+- **Section titles are headings** (`semantics { heading() }`): a screen's or sheet's title, a
+  dialog's, an empty page's, and `Overline`. TalkBack can jump between them.
+- **Progress** is a `progressBarRangeInfo` (`ProgressLine`). What changes on its own, such as a
+  server's answer or a search's count, is a polite `liveRegion`, on a line that's already on the
+  screen, as TalkBack doesn't hear a region as it appears.
+- **Large text:** a fixed `height` is a `heightIn(min)` wherever words sit in it, so the bar, chip
+  or field grows with them, and text ellipsizes or wraps rather than clips. `sp` is for text and
+  `dp` for everything else.
+- **Contrast:** text and icons are 4.5:1 or better on their surfaces in light, dark and e-ink, as
+  the theme's tokens are. Two pairs are under it, both noted rather than changed, as the look is the
+  owner's: the Sepia reading theme's seal on its page (4.49:1, links and Back's chip) and its outline
+  on its page (2.9:1, under 3:1); hairline rules (1.3:1) are decoration.
+
 ## Updates
 
 As in tansu. Each time kendai comes to the front, if a day has gone by since the last check and the

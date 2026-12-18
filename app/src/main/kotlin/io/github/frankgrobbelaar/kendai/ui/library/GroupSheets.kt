@@ -71,6 +71,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.SealButton
+import io.github.frankgrobbelaar.kendai.ui.kit.SheetTitle
 import io.github.frankgrobbelaar.kendai.ui.kit.TickBox
 import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
@@ -494,7 +495,7 @@ private fun InsidePicker(name: String, onClick: () -> Unit, modifier: Modifier =
         Row(
             modifier =
                 Modifier.fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
                     .clip(WashiCorners.Button)
                     .background(colors.surfaceContainer)
                     .border(Washi.ruleWidth, colors.outlineVariant, WashiCorners.Button)
@@ -800,7 +801,7 @@ private fun GroupSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(text = title, style = MaterialTheme.typography.titleLarge)
+                SheetTitle(title)
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,

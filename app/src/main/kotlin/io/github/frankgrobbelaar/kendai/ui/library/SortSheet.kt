@@ -28,6 +28,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.RadioRow
 import io.github.frankgrobbelaar.kendai.ui.kit.Segmented
+import io.github.frankgrobbelaar.kendai.ui.kit.SheetTitle
 import io.github.frankgrobbelaar.kendai.ui.kit.TickBox
 
 /**
@@ -69,10 +70,7 @@ fun SortSheet(
                 .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                text = stringResource(R.string.sort_and_view),
-                style = MaterialTheme.typography.titleLarge,
-            )
+            SheetTitle(stringResource(R.string.sort_and_view))
             Column(Modifier.selectableGroup()) {
                 Overline(stringResource(R.string.sort_by), Modifier.padding(bottom = 4.dp))
                 list.sorts.forEach { sort ->

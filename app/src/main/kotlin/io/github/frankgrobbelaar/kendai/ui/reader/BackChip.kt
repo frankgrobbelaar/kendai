@@ -11,7 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -128,7 +128,7 @@ private fun Chip(icon: ImageVector, text: String, eink: Boolean, onClick: () -> 
     Row(
         modifier =
             Modifier.minimumInteractiveComponentSize()
-                .height(44.dp)
+                .heightIn(min = 44.dp)
                 .shadow(if (eink) 0.dp else 6.dp, WashiCorners.Chip)
                 .clip(WashiCorners.Chip)
                 .background(colors.background)

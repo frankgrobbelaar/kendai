@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -398,7 +399,9 @@ internal fun SelectionCard(
 private fun RowScope.MenuAction(icon: ImageVector?, label: String, onClick: () -> Unit) {
     Column(
         modifier =
-            Modifier.weight(1f).height(52.dp).clickable(role = Role.Button, onClick = onClick),
+            Modifier.weight(1f)
+                .heightIn(min = 52.dp)
+                .clickable(role = Role.Button, onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

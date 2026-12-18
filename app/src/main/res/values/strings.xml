@@ -900,6 +900,8 @@
     <string name="job_resume">Resume</string>
     <string name="job_try_again">Try again</string>
     <string name="job_done">Done</string>
+    <!-- What a job card's button does, then the job: "Pause, Converting Kokoro to EPUB". -->
+    <string name="job_action_on">%1$s, %2$s</string>
     <string name="jobs_now">Now</string>
     <string name="jobs_done">Done</string>
     <string name="jobs_paused">Paused</string>

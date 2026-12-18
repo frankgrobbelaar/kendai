@@ -147,7 +147,7 @@ private fun ContentsTabs(
                 fontWeight = FontWeight.SemiBold,
                 color = if (open) colors.onSurface else colors.onSurfaceVariant,
                 modifier =
-                    Modifier.height(44.dp)
+                    Modifier.heightIn(min = 44.dp)
                         .selectable(selected = open, role = Role.Tab, onClick = { onSelect(index) })
                         .drawBehind {
                             val y = size.height - 1.dp.toPx()
@@ -225,7 +225,7 @@ internal fun ContentsRow(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .heightIn(min = 48.dp)
                 .drawBehind {
                     val y = size.height - width.toPx() / 2

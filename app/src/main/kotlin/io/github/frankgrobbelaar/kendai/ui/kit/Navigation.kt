@@ -61,7 +61,7 @@ fun KendaiNavigationBar(
                     drawLine(rule, Offset.Zero, Offset(size.width, 0f), width.toPx())
                 }
                 .navigationBarsPadding()
-                .height(76.dp)
+                .heightIn(min = 76.dp)
                 .selectableGroup(),
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,

@@ -68,11 +68,34 @@ class JobsScreenTest {
         compose.onNodeWithText("30%").assertExists()
         compose.onNodeWithText("The file isn't where it was").assertExists()
         compose.onNodeWithText("Kendai left the book as it was.").assertExists()
-        compose.onNodeWithContentDescription("Pause").performClick()
+        compose.onNodeWithContentDescription("Pause, Converting Kokoro to EPUB").performClick()
         compose.onNodeWithText("Try again").performClick()
         compose.onNodeWithText("Dismiss").performClick()
 
         assertEquals(listOf("pause 1", "retry 2", "cancel 2"), asked)
+    }
+
+    @Test
+    fun `a job's buttons say which job they're on, as TalkBack hears Cancel for each`() {
+        val first = Job(1, BookFormat.Epub, listOf(kokoro), Job.Status.Queued)
+        val second = Job(2, BookFormat.Epub, listOf(valley), Job.Status.Queued)
+        compose.setContent {
+            KendaiTheme {
+                JobsScreen(
+                    state = JobsUiState(sectionsOf(listOf(first, second))),
+                    onPause = {},
+                    onResume = {},
+                    onCancel = {},
+                    onRetry = {},
+                    onOpen = {},
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Cancel, Converting Kokoro to EPUB").assertExists()
+        compose
+            .onNodeWithContentDescription("Cancel, Converting The Valley of Fear to EPUB")
+            .assertExists()
     }
 
     @Test

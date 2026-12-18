@@ -50,6 +50,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -157,7 +158,7 @@ private fun SearchBar(
     var keyboardOnFocus by remember { mutableStateOf(words.isEmpty()) }
     LaunchedEffect(focus) { focus.requestFocus() }
     Row(
-        modifier = Modifier.fillMaxWidth().height(60.dp).padding(start = 4.dp, end = 12.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 4.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -375,7 +376,11 @@ private fun <P> FoundItem(found: FoundRow<P>, onGo: () -> Unit, modifier: Modifi
     val mark = foundMark()
     Column(
         modifier =
-            modifier.fillMaxWidth().ruleUnder().clickable(onClick = onGo).padding(vertical = 12.dp),
+            modifier
+                .fillMaxWidth()
+                .ruleUnder()
+                .clickable(role = Role.Button, onClick = onGo)
+                .padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(

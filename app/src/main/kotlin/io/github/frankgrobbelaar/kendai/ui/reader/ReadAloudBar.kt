@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -268,7 +269,7 @@ private fun BarChip(
     Row(
         modifier =
             modifier
-                .height(44.dp)
+                .heightIn(min = 44.dp)
                 .clip(WashiCorners.Chip)
                 .border(
                     Washi.ruleWidth,

@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.ui.jobs
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -176,6 +178,7 @@ private fun JobCard(
     val colors = MaterialTheme.colorScheme
     val resources = LocalResources.current
     val status = job.status
+    val title = JobWords.title(job, resources)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(
             modifier =
@@ -186,6 +189,7 @@ private fun JobCard(
                         if (status == Job.Status.Ready) {
                             Modifier.clickable(
                                 onClickLabel = stringResource(R.string.save),
+                                role = Role.Button,
                                 onClick = onOpen,
                             )
                         } else {
@@ -201,7 +205,7 @@ private fun JobCard(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = JobWords.title(job, resources),
+                        text = title,
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -214,7 +218,7 @@ private fun JobCard(
                             else colors.onSurfaceVariant,
                     )
                 }
-                Actions(job, onPause, onResume, onCancel, onRetry)
+                Actions(job, title, onPause, onResume, onCancel, onRetry)
             }
             Progress(job)
         }
@@ -256,6 +260,7 @@ private fun Progress(job: Job) {
 @Composable
 private fun Actions(
     job: Job,
+    title: String,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
@@ -264,18 +269,21 @@ private fun Actions(
     when (job.status) {
         Job.Status.Running -> {
             if (job.pauses) {
-                CardButton(KendaiIcons.Pause, stringResource(R.string.job_pause), onPause)
+                CardButton(KendaiIcons.Pause, named(R.string.job_pause, title), onPause)
             }
-            CardButton(KendaiIcons.Cancel, stringResource(R.string.cancel), onCancel)
+            CardButton(KendaiIcons.Cancel, named(R.string.cancel, title), onCancel)
         }
         Job.Status.Paused -> {
-            CardButton(KendaiIcons.Resume, stringResource(R.string.job_resume), onResume)
-            CardButton(KendaiIcons.Cancel, stringResource(R.string.cancel), onCancel)
+            CardButton(KendaiIcons.Resume, named(R.string.job_resume, title), onResume)
+            CardButton(KendaiIcons.Cancel, named(R.string.cancel, title), onCancel)
         }
-        Job.Status.Queued ->
-            CardButton(KendaiIcons.Cancel, stringResource(R.string.cancel), onCancel)
+        Job.Status.Queued -> CardButton(KendaiIcons.Cancel, named(R.string.cancel, title), onCancel)
         Job.Status.Stopped ->
-            LinkButton(text = stringResource(R.string.job_try_again), onClick = onRetry)
+            LinkButton(
+                text = stringResource(R.string.job_try_again),
+                onClick = onRetry,
+                description = named(R.string.job_try_again, title),
+            )
         Job.Status.Ready,
         Job.Status.Saved ->
             Icon(
@@ -286,6 +294,14 @@ private fun Actions(
             )
     }
 }
+
+/**
+ * What a card's button does, then which job it's on, as TalkBack would otherwise say "Cancel" for
+ * every card alike.
+ */
+@Composable
+private fun named(@StringRes action: Int, title: String) =
+    stringResource(R.string.job_action_on, stringResource(action), title)
 
 /** A job card's icon button, as on the design but 48 dp across, so it's easy to touch. */
 @Composable

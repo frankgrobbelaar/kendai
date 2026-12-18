@@ -52,6 +52,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.RadioRow
+import io.github.frankgrobbelaar.kendai.ui.kit.SheetTitle
 import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
 import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
@@ -123,16 +124,14 @@ private fun Heading(state: SaveSheetState) {
     // None for an EPUB or an FB2, whose pages Clean up doesn't change: its format instead.
     val pages = state.job.cleanup?.made?.size?.takeIf { it > 0 }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text =
-                stringResource(
-                    when {
-                        cleanedUp -> R.string.save_title_cleaned
-                        books.size == 1 -> R.string.save_title
-                        else -> R.string.save_title_books
-                    }
-                ),
-            style = MaterialTheme.typography.titleLarge,
+        SheetTitle(
+            stringResource(
+                when {
+                    cleanedUp -> R.string.save_title_cleaned
+                    books.size == 1 -> R.string.save_title
+                    else -> R.string.save_title_books
+                }
+            )
         )
         Text(
             text =

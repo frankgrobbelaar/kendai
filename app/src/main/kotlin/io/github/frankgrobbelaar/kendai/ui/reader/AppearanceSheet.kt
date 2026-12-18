@@ -8,11 +8,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -47,6 +46,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.RadioRow
 import io.github.frankgrobbelaar.kendai.ui.kit.Segmented
+import io.github.frankgrobbelaar.kendai.ui.kit.SheetTitle
 import io.github.frankgrobbelaar.kendai.ui.theme.Literata
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
@@ -72,10 +72,7 @@ internal fun AppearanceSheet(
                 .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = stringResource(R.string.reader_appearance),
-                style = MaterialTheme.typography.titleLarge,
-            )
+            SheetTitle(stringResource(R.string.reader_appearance))
             if (!eink) Themes(look.theme, actions.setTheme)
             Fonts(look.font, actions.setFont)
             Size(look.size, actions.stepSize)
@@ -131,7 +128,7 @@ private fun ThemeTile(
     Column(
         modifier =
             modifier
-                .height(56.dp)
+                .heightIn(min = 56.dp)
                 .clip(WashiCorners.Button)
                 .background(theme.page)
                 .then(
@@ -193,7 +190,7 @@ private fun Size(size: Int, onStep: (Int) -> Unit, modifier: Modifier = Modifier
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(44.dp),
+            modifier = Modifier.widthIn(min = 44.dp),
         )
         SizeStep("A+", 19, stringResource(R.string.reader_larger), onClick = { onStep(1) })
     }

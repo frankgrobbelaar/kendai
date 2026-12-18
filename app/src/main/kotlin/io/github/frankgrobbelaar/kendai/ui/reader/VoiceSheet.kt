@@ -40,6 +40,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.SheetTitle
 import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
 
 /**
@@ -70,10 +71,7 @@ internal fun VoiceSheet(
                 .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(R.string.read_aloud_voices),
-                style = MaterialTheme.typography.titleLarge,
-            )
+            SheetTitle(stringResource(R.string.read_aloud_voices))
             Text(
                 text =
                     stringResource(
@@ -200,7 +198,7 @@ internal fun ReadAloudTroubleSheet(
                 .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleLarge)
+            SheetTitle(title)
             Text(
                 text = body,
                 style = MaterialTheme.typography.bodyMedium,

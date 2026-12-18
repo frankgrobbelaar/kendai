@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
@@ -195,9 +194,8 @@ private fun FieldFrame(
         Row(
             modifier =
                 Modifier.fillMaxWidth()
-                    .then(
-                        if (paragraphs) Modifier.heightIn(min = 48.dp) else Modifier.height(48.dp)
-                    )
+                    // Grows with the text, as large text is taller than 48 dp.
+                    .heightIn(min = 48.dp)
                     .clip(WashiCorners.Button)
                     .background(colors.surfaceContainer)
                     .border(

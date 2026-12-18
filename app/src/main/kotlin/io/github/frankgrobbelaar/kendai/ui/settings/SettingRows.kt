@@ -34,7 +34,7 @@ internal fun LinkSetting(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .heightIn(min = 56.dp)
                 .padding(start = 20.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

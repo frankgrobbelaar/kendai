@@ -43,6 +43,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -509,7 +510,9 @@ internal fun PageChoice(
                 Text(
                     text = stringResource(R.string.edit_pages_title),
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 8.dp),
+                    modifier =
+                        Modifier.semantics { heading() }
+                            .padding(start = 20.dp, top = 4.dp, bottom = 8.dp),
                 )
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(TILE),

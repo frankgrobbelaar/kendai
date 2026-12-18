@@ -32,6 +32,7 @@ import io.github.frankgrobbelaar.kendai.ui.details.MOST_EDITED
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
+import io.github.frankgrobbelaar.kendai.ui.kit.SheetTitle
 
 /**
  * What can be done with the chosen [books], as on the design's Every action board: one sheet for
@@ -86,7 +87,7 @@ fun ActionsSheet(
                 Modifier.padding(bottom = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(text = titleOf(books), style = MaterialTheme.typography.titleLarge)
+                SheetTitle(titleOf(books))
                 Text(
                     text = namesOf(books),
                     style = MaterialTheme.typography.bodySmall,

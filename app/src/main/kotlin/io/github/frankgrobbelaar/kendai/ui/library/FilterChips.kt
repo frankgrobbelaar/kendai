@@ -36,6 +36,7 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.RadioRow
+import io.github.frankgrobbelaar.kendai.ui.kit.SheetTitle
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
@@ -282,7 +283,7 @@ private fun FilterSheet(
                 .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleLarge)
+            SheetTitle(title)
             Column(Modifier.selectableGroup()) {
                 choices.forEach { choice ->
                     RadioRow(

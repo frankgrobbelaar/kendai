@@ -102,7 +102,7 @@ internal fun SearchBar(
     LaunchedEffect(focus) { focus.requestFocus() }
     val label = stringResource(R.string.library_search_field)
     Row(
-        modifier = modifier.fillMaxWidth().height(60.dp).padding(start = 4.dp, end = 12.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 4.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
