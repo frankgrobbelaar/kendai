@@ -366,9 +366,8 @@ fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
                 .size(26.dp)
                 .clip(CircleShape)
                 .background(if (selected) colors.primary else empty)
-                // A border draws over what's inside it, so in e-ink the empty mark's edge is the
-                // ink
-                // rule alone: a paper edge beside it would cover it.
+                // A border draws over what's inside it, so in e-ink the empty mark's edge is
+                // the ink rule alone: a paper edge beside it would cover it.
                 .then(
                     if (Washi.eink && !selected) {
                         Modifier.border(Washi.ruleWidth, colors.outline, CircleShape)
