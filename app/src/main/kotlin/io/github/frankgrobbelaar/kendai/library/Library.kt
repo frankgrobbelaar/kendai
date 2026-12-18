@@ -172,6 +172,13 @@ class Library(
     fun coverOf(name: String): File = covers.fileOf(name)
 
     /**
+     * The cover the library shows for the book [fingerprint], or null if it draws one, or the book
+     * has no file in the library's folders.
+     */
+    suspend fun coverOfBook(fingerprint: String): File? =
+        bookOf(fingerprint).first()?.shelved?.coverName?.let(::coverOf)
+
+    /**
      * The book [fingerprint] as the library shows it, with one of its files and where it was left,
      * as it changes; null while it has no file in the library's folders.
      */

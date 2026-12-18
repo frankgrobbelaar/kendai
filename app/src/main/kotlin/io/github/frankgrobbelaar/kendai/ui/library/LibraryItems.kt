@@ -223,7 +223,7 @@ internal fun itemOf(shelved: ShelvedBook, coverOf: (String) -> File, where: Stri
         author = book.author,
         format = book.format,
         meta = meta.joinToString(" · "),
-        cover = (shelved.editedCover ?: book.fingerprint.takeIf { book.hasCover })?.let(coverOf),
+        cover = shelved.coverName?.let(coverOf),
         kind = book.kind,
         excerpt = book.excerpt,
         addedAt = book.addedAt,

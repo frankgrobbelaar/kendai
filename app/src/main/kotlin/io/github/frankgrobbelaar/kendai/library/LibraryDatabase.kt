@@ -122,7 +122,11 @@ data class ShelvedBook(
     @Embedded val book: BookEntity,
     val path: String,
     val editedCover: String? = null,
-)
+) {
+    /** The name of the cover the library shows: the one kendai keeps for it, or its own, if any. */
+    val coverName: String?
+        get() = editedCover ?: book.fingerprint.takeIf { book.hasCover }
+}
 
 /**
  * A book in the library, as it shows it ([EDITED_BOOK]), with where one of its files is, where it

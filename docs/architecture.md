@@ -1782,9 +1782,10 @@ previous and next go a sentence back or on (`SentencePlayer`).
   plane on its own, as a broken glyph's can be, is left out, as Readium would read it as a question
   mark, which ends a sentence. Readium unescapes the text it reads once more than XML does, so the
   pages' ampersands are escaped twice. A PDF doesn't say its language, so it's read in the
-  phone's. The notification names it but shows
-  no cover: Media3 keeps a copy of the cover for each page, which for a long PDF would be tens of
-  megabytes.
+  phone's. The notification names it and shows the cover the library shows for it
+  (`Library.coverOfBook`), which Media3 is handed by its address, a file it reads in kendai, rather
+  than as a picture, as it would keep a copy of a picture for each page, which for a long PDF would
+  be tens of megabytes.
   - **Where it starts.** Reading starts at the top of the page on the screen, the first of two, or
     of the first page after it with text, the 20th at most (`SpokenPdf.MOST_EMPTY_PAGES`: a
     book's photographs take 8 or 16 pages, with a blank page or two around them). Without text

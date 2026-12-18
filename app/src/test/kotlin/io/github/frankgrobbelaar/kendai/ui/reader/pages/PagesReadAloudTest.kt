@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import android.net.Uri
 import android.speech.tts.TextToSpeech
 import io.github.frankgrobbelaar.kendai.books.FakePdf
 import io.github.frankgrobbelaar.kendai.books.FakePdf.Companion.SHORT
@@ -12,6 +13,7 @@ import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
 import io.github.frankgrobbelaar.kendai.speech.SpokenPdf
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -293,6 +295,25 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
                 ),
                 said(),
             )
+        }
+
+    @Test
+    fun `a PDF read aloud shows its cover in the notification, by the cover's address`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            val cover = File(RuntimeEnvironment.getApplication().filesDir, "covers/fingerprint.jpg")
+            val reader = reader(garden(), readAloud, cover)
+            reader.reading()
+
+            reader.startReadingAloud()
+            readAloudUntil { reader.now.readAloud is ReadAloudUi.On }
+
+            // Media3 reads the picture from there, rather than keeping a copy for each part.
+            val metadata = checkNotNull(readAloud.speech.value).player.mediaMetadata
+            assertEquals(Uri.fromFile(cover), metadata.artworkUri)
+            assertNull(metadata.artworkData)
+            readAloud.stop()
         }
 
     @Test

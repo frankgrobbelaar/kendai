@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
 import android.app.Application
+import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
@@ -72,6 +73,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.exportText
 import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
 import io.github.frankgrobbelaar.kendai.ui.reader.keptJumps
 import io.github.frankgrobbelaar.kendai.ui.reader.readThrough
+import java.io.File
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -332,6 +334,8 @@ class PagesViewModel(
     turns: () -> Int = { 0 },
     /** Each time kendai comes back into the front, which opens the book again. */
     private val cameBack: Flow<Unit> = emptyFlow(),
+    /** The cover the library shows for the book with this fingerprint, if it keeps one. */
+    private val coverOf: suspend (fingerprint: String) -> File? = { null },
 ) : ViewModel() {
     private val format = BookFormat.of(book.name)
     private val kind = if (format == BookFormat.Pdf) PagesKind.Pdf else PagesKind.Comic
@@ -816,7 +820,8 @@ class PagesViewModel(
                 readAloudTrouble.value = ReadAloudUi.CantStart(pdf.nothingFrom(page))
                 return@launch
             }
-            val trouble = readAloud.startAt(pdf.publication, pdf.readFrom(start))
+            val cover = coverOf(book.fingerprint)?.let(Uri::fromFile)
+            val trouble = readAloud.startAt(pdf.publication, pdf.readFrom(start), cover)
             // Unless what was read aloud before was stopped meanwhile, so it didn't start.
             if (trouble == null && speech() != null) heard(start, follow = true)
             readAloudTrouble.value = trouble?.let(ReadAloudUi::CantStart)
@@ -1038,6 +1043,7 @@ class PagesViewModel(
                     elsewhere = container.sync::elsewhere,
                     turns = { container.front.turns },
                     cameBack = container.front.cameBack,
+                    coverOf = container.library::coverOfBook,
                 )
             }
         }

@@ -266,6 +266,32 @@ class EditsTest {
     }
 
     @Test
+    fun `a book's cover is the one kept for it, or its own if it has one`() = runTest {
+        study()
+        shelve(
+            bookOf("plain", "Plain", "Nobody").copy(hasCover = false),
+            "/Books/Plain.epub",
+            emptyList(),
+        )
+        val library =
+            Library(
+                dao = database.library(),
+                files = DeviceFileSystem(),
+                covers = covers,
+                scope = backgroundScope,
+                storageRoot = folder.root.path,
+            )
+        assertEquals(covers.fileOf("study"), library.coverOfBook("study"))
+        assertNull(library.coverOfBook("plain"))
+        assertNull(library.coverOfBook("gone"))
+
+        val name = checkNotNull(edits.keepCover("study", png()))
+        edits.save(listOf(EditEntity("study", cover = name)))
+
+        assertEquals(covers.fileOf(name), library.coverOfBook("study"))
+    }
+
+    @Test
     fun `each new cover kept has a name of its own, so none is shown from before`() = runTest {
         val first = edits.keepCover("study", png())
         now = 2_000L

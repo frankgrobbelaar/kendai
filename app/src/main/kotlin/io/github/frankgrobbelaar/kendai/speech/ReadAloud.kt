@@ -3,6 +3,7 @@
 package io.github.frankgrobbelaar.kendai.speech
 
 import android.app.Application
+import android.net.Uri
 import android.util.Log
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import java.io.IOException
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import org.readium.navigator.media.common.DefaultMediaMetadataProvider
 import org.readium.navigator.media.tts.AndroidTtsNavigator
 import org.readium.navigator.media.tts.TtsNavigator
 import org.readium.navigator.media.tts.TtsNavigatorFactory
@@ -98,15 +100,22 @@ class ReadAloud(
      * though there's no trouble to say; [speech] says whether it reads. If this is cancelled, what
      * was being read stays, held, as a start made in place of this one, as when the reader jumps,
      * reads in its place; with none, it's left paused, as in the notification, to play or stop.
+     *
+     * The notification shows the picture at [cover], which Media3 reads from there, rather than
+     * keeping a copy for each part of the book; or with none, the book's own cover, if it has one.
      */
-    suspend fun startAt(publication: Publication, from: Locator?): ReadAloudTrouble? {
+    suspend fun startAt(
+        publication: Publication,
+        from: Locator?,
+        cover: Uri? = null,
+    ): ReadAloudTrouble? {
         val before = current.value?.apply { hold() }
         val voices = Voices.open(application)
         var made: Try<Speech, ReadAloudTrouble>? = null
         try {
             made =
                 if (voices == null) Try.failure(ReadAloudTrouble.NoEngine)
-                else speechOf(publication, from, voices)
+                else speechOf(publication, from, voices, cover)
         } finally {
             // The voices are the speech's to close once there's one.
             if (made?.getOrNull() == null) voices?.close()
@@ -148,11 +157,15 @@ class ReadAloud(
         speech.play()
     }
 
-    /** What reads [publication] aloud [from] there in one of [voices], once played; or why not. */
+    /**
+     * What reads [publication] aloud [from] there in one of [voices], with the picture at [cover],
+     * once played; or why not.
+     */
     private suspend fun speechOf(
         publication: Publication,
         from: Locator?,
         voices: Voices,
+        cover: Uri?,
     ): Try<Speech, ReadAloudTrouble> {
         val language = readingLanguage(publication.metadata.language)
         val chosen = settings.choices.first().readAloud
@@ -163,7 +176,7 @@ class ReadAloud(
                 ?: return Try.failure(ReadAloudTrouble.NoVoice(language))
         val preferences = preferencesOf(voice, chosen.speed)
         val lastSentence = LastSentence()
-        return navigatorFor(publication, from, preferences, lastSentence).map { navigator ->
+        return navigatorFor(publication, from, preferences, lastSentence, cover).map { navigator ->
             Speech(
                 publication = publication,
                 navigator = navigator,
@@ -180,16 +193,18 @@ class ReadAloud(
     }
 
     /**
-     * Readium's speech reader for [publication], starting [from] there; or why it can't start. It's
-     * let finish starting even if reading aloud stops meanwhile, and closed then: cancelled while
-     * it starts, it wouldn't let go of the speech engine. Nor does it once it's started the engine
-     * but can't read, as when the text around where it starts can't be read, so it's closed then.
+     * Readium's speech reader for [publication], starting [from] there, with the picture at
+     * [cover]; or why it can't start. It's let finish starting even if reading aloud stops
+     * meanwhile, and closed then: cancelled while it starts, it wouldn't let go of the speech
+     * engine. Nor does it once it's started the engine but can't read, as when the text around
+     * where it starts can't be read, so it's closed then.
      */
     private suspend fun navigatorFor(
         publication: Publication,
         from: Locator?,
         preferences: AndroidTtsPreferences,
         lastSentence: LastSentence,
+        cover: Uri?,
     ): Try<AndroidTtsNavigator, ReadAloudTrouble> {
         val engines =
             WatchedEngines(
@@ -200,8 +215,12 @@ class ReadAloud(
                 lastSentence,
             )
         val factory =
-            TtsNavigatorFactory(application, publication, engines)
-                ?: return Try.failure(ReadAloudTrouble.NothingToRead)
+            TtsNavigatorFactory(
+                application,
+                publication,
+                engines,
+                metadataProvider = DefaultMediaMetadataProvider(cover = cover),
+            ) ?: return Try.failure(ReadAloudTrouble.NothingToRead)
         val listener =
             object : TtsNavigator.Listener {
                 // As when a controller outside kendai, such as Android's media controls, stops it.

@@ -730,8 +730,6 @@ Tablets and e-ink come in slices, each released on its own:
 - **The chapter in the bars** is the contents line at the start of the page's file. Where a line
   that points inside a file (`#scene-2`) starts isn't known, so a file holding several chapters
   shows its first throughout. Finding those lines on the page can come with polish.
-- **A PDF read aloud has no cover in its notification,** as Media3 would keep a copy of it for each
-  page. Handing Media3 the cover's address instead of the picture would mend it. Polish.
 - **Read-aloud in guides** says the symbols in a line of words as the speech engine says them, as a
   row of dots or arrows beside a table's words, and joins a guide's lines into paragraphs by how
   full they are and breaks them at gaps of three spaces, which a guide laid out in its own way can
