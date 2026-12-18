@@ -74,9 +74,8 @@ internal fun FixedReading(
     val controller = rendition.state.controller
     val speech = (state.readAloud as? ReadAloudUi.On)?.speech
     val found = rememberFoundMark<Locator> { controller?.location }
-    val searching = sheets.open == Sheet.Search
     val place = rememberFixedPlace(controller, rendition)
-    FixedEffects(state, controller, place, found.words, barsShown, leaving, searching, actions)
+    FixedEffects(state, controller, place, found.words, barsShown, leaving, sheets, actions)
     // Once the book is read aloud, the page shows with the read-aloud bar under it.
     LaunchedEffect(speech != null) { if (speech != null) barsShown = false }
     val jumps =
@@ -120,7 +119,9 @@ internal fun FixedReading(
                 readFrom = { controller?.location?.href?.let(::wholePage) },
             )
         }
-        FixedSheets(sheets, state, actions, jumps, found, onPutAway = { barsShown = false })
+        Box(sheets.focusWatch) {
+            FixedSheets(sheets, state, actions, jumps, found, onPutAway = { barsShown = false })
+        }
     }
     FurtherDialog(state.further, jumps::goTo, actions.answerFurther)
 }
@@ -482,11 +483,12 @@ private fun BoxScope.FixedBars(
 
 /**
  * What the reader does around the pages: turns them with the page-turn buttons, and the volume keys
- * unless Settings says not to, except that they set the volume while the book is read aloud, and
- * the keys are the search's while it's [searching]; says where the reader is as they move, by their
- * [place], unless the book is [leaving]; marks the highlights, the sentence being read aloud and
- * the words [found] that the reader went to; follows the voice; and hides Android's bars with its
- * own, bringing them back as the book is left.
+ * unless Settings says not to, except that they set the volume while the book is read aloud; of the
+ * [sheets], the search has the keys while it covers the pages, and a panel beside them the arrows
+ * while it has the keys. Says where the reader is as they move, by their [place], unless the book
+ * is [leaving]; marks the highlights, the sentence being read aloud and the words [found] that the
+ * reader went to; follows the voice; and hides Android's bars with its own, bringing them back as
+ * the book is left.
  */
 @Composable
 private fun FixedEffects(
@@ -496,14 +498,14 @@ private fun FixedEffects(
     found: Locator?,
     barsShown: Boolean,
     leaving: Boolean,
-    searching: Boolean,
+    sheets: ReaderSheets<Sheet>,
     actions: ReaderActions,
 ) {
     val sentence = (state.readAloud as? ReadAloudUi.On)?.speech?.sentence
     val scope = rememberCoroutineScope()
-    if (!searching) {
+    if (!sheets.over(Sheet.Search)) {
         PageKeys(
-            arrowsTurnPages = !barsShown,
+            arrowsTurnPages = !barsShown && !sheets.panelHasKeys,
             volumeTurnsPages = state.volumeTurnsPages && sentence == null,
         ) { turn ->
             controller?.let { scope.launch { it.turn(turn) } }

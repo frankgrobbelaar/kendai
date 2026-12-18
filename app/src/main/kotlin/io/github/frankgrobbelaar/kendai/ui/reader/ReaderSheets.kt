@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -54,6 +55,22 @@ internal class ReaderSheets<S>(
     /** Whether a panel is open beside the page, which keeps clear of it. */
     val panelOpen: Boolean
         get() = beside && goBeside(open)
+
+    /** Whether what's in the panel beside the page is focused, as its field is. */
+    private var focused by mutableStateOf(false)
+
+    /**
+     * Whether the panel beside the page has the keys, as its field does while it's focused: the
+     * arrows are its then, rather than turning pages.
+     */
+    val panelHasKeys: Boolean
+        get() = panelOpen && focused
+
+    /** Watches whether what's in the panel beside the page, put in this, is focused. */
+    val focusWatch: Modifier = Modifier.onFocusChanged { focused = it.hasFocus }
+
+    /** Whether [sheet] is open over the page, as in a window too narrow for a panel beside it. */
+    fun over(sheet: S): Boolean = open == sheet && !panelOpen
 
     /** Whether [sheet] is open beside the page, where its button hides it again. */
     fun openBeside(sheet: S): Boolean = beside && goBeside(sheet) && open == sheet

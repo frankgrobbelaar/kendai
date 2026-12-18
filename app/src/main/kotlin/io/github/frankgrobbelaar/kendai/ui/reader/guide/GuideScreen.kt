@@ -220,8 +220,7 @@ private fun Reading(
     val zoom = rememberGuideZoom(state.start.size, state.start.across)
     val follower = rememberGuideFollower(scroll, zoom, state.lines)
     var found by rememberFoundWords(scroll)
-    val searching = sheets.open == GuideSheet.Search
-    GuideEffects(state, scroll, zoom, follower, barShown, leaving, searching, actions)
+    GuideEffects(state, scroll, zoom, follower, barShown, leaving, sheets, actions)
     val jumps = rememberGuideJumps(scroll, zoom, state, actions)
     val onTap =
         remember(scroll) {
@@ -266,7 +265,9 @@ private fun Reading(
                 )
             }
         }
-        ReadingSheets(sheets, state, actions, jumps, onMark = { found = it })
+        Box(sheets.focusWatch) {
+            ReadingSheets(sheets, state, actions, jumps, onMark = { found = it })
+        }
     }
     FurtherDialog(state.further, jumps::jumpTo, actions.answerFurther, lines = true)
 }
@@ -377,10 +378,11 @@ private fun ReadingSheets(
 
 /**
  * What the reader does around the guide: turns a screen with the page-turn buttons, and the volume
- * keys unless Settings says not to, except that they set the volume while the guide is read aloud,
- * and the keys are the search's while it covers the guide; keeps the screen on if Settings says to;
- * follows the voice, through [follower]; and says where the screen is, how far it's zoomed, and how
- * far across, as it moves, until the guide is [leaving].
+ * keys unless Settings says not to, except that they set the volume while the guide is read aloud;
+ * of the [sheets], the search has the keys while it covers the guide, and a panel beside it the
+ * arrows while it has the keys; keeps the screen on if Settings says to; follows the voice, through
+ * [follower]; and says where the screen is, how far it's zoomed, and how far across, as it moves,
+ * until the guide is [leaving].
  */
 @Composable
 private fun GuideEffects(
@@ -390,13 +392,14 @@ private fun GuideEffects(
     follower: GuideFollower,
     barShown: Boolean,
     leaving: Boolean,
-    searching: Boolean,
+    sheets: ReaderSheets<GuideSheet>,
     actions: GuideActions,
 ) {
-    // The keys are the search's while it covers the guide.
-    if (!searching) {
+    // The keys are the search's while it covers the guide, and the arrows a panel's beside it, as
+    // the sections' filter, while it has the keys.
+    if (!sheets.over(GuideSheet.Search)) {
         PageKeys(
-            arrowsTurnPages = !barShown,
+            arrowsTurnPages = !barShown && !sheets.panelHasKeys,
             volumeTurnsPages = state.volumeKeysTurnPages,
             onTurn = scroll::turn,
         )

@@ -2605,8 +2605,11 @@ and neither is at hand.
   starts, as on the Tablet guide board: 320 dp wide, as high as the reader, with the page and its
   bars past it (`ReaderSheets`, `SidePanel`). It stays open as the reader goes places from it, the
   bars staying as they were, until the contents' button, now "Hide contents", or Back hides it. The
-  appearance and the voices still open over the page, and in a narrower window everything opens over
-  the page as before, putting itself and the bars away as the reader goes places.
+  page-turn buttons and volume keys turn pages with it open, and the arrows too, unless it has the
+  keyboard's focus, as the search's field or the sections' filter has once typed in
+  (`panelHasKeys`); a search over the page, in a narrower window, has all the keys. The appearance
+  and the voices still open over the page, and in a narrower window everything opens over the page
+  as before, putting itself and the bars away as the reader goes places.
 - **The panel keeps the place.** Opening or closing it narrows or widens the page, which is laid out
   again. A reflowed book's page is readied for that first, as for the read-aloud bar: the page
   makes room for the panel, or takes it back, only after `PlaceKeeper.resize`, so where Readium

@@ -236,7 +236,7 @@ private fun Reading(
     val mover = rememberPageMover(state)
     var barHeight by remember { mutableStateOf(0.dp) }
     val foot = pagesFootRoom(readAloud = state.readAloud is ReadAloudUi.On, barHeight, keptBars())
-    PagesEffects(state, mover, barsShown, leaving, searching = sheets.open == PagesSheet.Search)
+    PagesEffects(state, mover, barsShown, leaving, sheets)
     val jumps = rememberPageJumps(mover, actions, canGoBack = state.jumps.latest != null)
     val found = rememberFoundOnPage(mover, state.texts, jumps)
     val highlighter = rememberPageHighlighter(state.texts, pdf = state.kind == PagesKind.Pdf)
@@ -288,7 +288,9 @@ private fun Reading(
             )
             if (highlighter != null) PageHighlighting(highlighter, state, actions.highlights)
         }
-        PagesSheets(sheets, state, actions, jumps, found, onPutAway = { barsShown = false })
+        Box(sheets.focusWatch) {
+            PagesSheets(sheets, state, actions, jumps, found, onPutAway = { barsShown = false })
+        }
     }
     FurtherDialog(state.further, { jumps.jumpTo(it.page) }, actions.answerFurther)
 }
@@ -308,12 +310,13 @@ private fun rememberPageMover(state: PagesUiState.Reading): PageMover {
 
 /**
  * What the reader does around the pages: turns them with the page-turn buttons, and the volume keys
- * unless Settings says not to, except that they set the volume while the PDF is read aloud, and the
- * keys are the search's while it covers the pages; hides Android's bars with its own, bringing them
- * back as the book is left; keeps the screen on if Settings says to; and follows the voice, going
- * to each sentence it moves to as it starts. Each move is followed once, kept as the screen is made
- * anew, so the pages don't go back to the sentence after the reader has moved on, as when the phone
- * turns; and a move made while kendai was out of sight is followed as it comes back.
+ * unless Settings says not to, except that they set the volume while the PDF is read aloud; of the
+ * [sheets], the search has the keys while it covers the pages, and a panel beside them the arrows
+ * while it has the keys; hides Android's bars with its own, bringing them back as the book is left;
+ * keeps the screen on if Settings says to; and follows the voice, going to each sentence it moves
+ * to as it starts. Each move is followed once, kept as the screen is made anew, so the pages don't
+ * go back to the sentence after the reader has moved on, as when the phone turns; and a move made
+ * while kendai was out of sight is followed as it comes back.
  */
 @Composable
 private fun PagesEffects(
@@ -321,12 +324,13 @@ private fun PagesEffects(
     mover: PageMover,
     barsShown: Boolean,
     leaving: Boolean,
-    searching: Boolean,
+    sheets: ReaderSheets<PagesSheet>,
 ) {
-    // The keys are the search's while it covers the pages.
-    if (!searching) {
+    // The keys are the search's while it covers the pages, and the arrows a panel's beside them
+    // while it has the keys.
+    if (!sheets.over(PagesSheet.Search)) {
         PageKeys(
-            arrowsTurnPages = !barsShown,
+            arrowsTurnPages = !barsShown && !sheets.panelHasKeys,
             volumeTurnsPages = state.volumeKeysTurnPages,
             onTurn = mover::turn,
         )

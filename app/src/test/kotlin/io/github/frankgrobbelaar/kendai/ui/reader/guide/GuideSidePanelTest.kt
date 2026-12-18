@@ -1,14 +1,19 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.guide
 
+import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import io.github.frankgrobbelaar.kendai.MainActivity
 import io.github.frankgrobbelaar.kendai.ui.waitForText
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -73,6 +78,46 @@ class GuideSidePanelTest : GuideScreenTesting() {
         compose.onNodeWithContentDescription("Search the guide").assertIsDisplayed()
         compose.onNodeWithText("line ${archive + 1}").assertIsDisplayed()
     }
+
+    @Test
+    fun `with the search beside the guide, its keys turn it, but the search's field has the arrows`() {
+        val keys = kendai()
+        open(keysTo = keys)
+
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNodeWithContentDescription("Search the guide").assertIsFocused()
+
+        compose.runOnIdle {
+            assertEquals(true, keys.pageKeys?.invoke(press(KeyEvent.KEYCODE_PAGE_DOWN)))
+            assertEquals(false, keys.pageKeys?.invoke(press(KeyEvent.KEYCODE_DPAD_RIGHT)))
+        }
+    }
+
+    @Test
+    fun `the arrows are the sections' filter's while it has them`() {
+        val keys = kendai()
+        open(keysTo = keys)
+
+        compose.onNodeWithContentDescription("Sections").performClick()
+        compose.onNodeWithContentDescription("Find a section").performClick()
+        compose.onNodeWithContentDescription("Find a section").assertIsFocused()
+
+        compose.runOnIdle {
+            assertEquals(false, keys.pageKeys?.invoke(press(KeyEvent.KEYCODE_DPAD_RIGHT)))
+        }
+    }
+
+    /**
+     * kendai's activity, which the keys go to, with its window made, through which the reader puts
+     * Android's bars away.
+     */
+    private fun kendai(): MainActivity =
+        Robolectric.buildActivity(MainActivity::class.java).get().also {
+            checkNotNull(it.window.decorView)
+        }
+
+    /** A key pressed down. */
+    private fun press(key: Int) = KeyEvent(KeyEvent.ACTION_DOWN, key)
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")

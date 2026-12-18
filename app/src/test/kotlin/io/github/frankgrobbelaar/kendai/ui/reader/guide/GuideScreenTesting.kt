@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.guide
 
 import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.frankgrobbelaar.kendai.MainActivity
 import io.github.frankgrobbelaar.kendai.TestKendaiApplication
 import io.github.frankgrobbelaar.kendai.books.GuideFound
 import io.github.frankgrobbelaar.kendai.books.Guides
@@ -78,7 +80,8 @@ open class GuideScreenTesting {
      * opened it. Each place the screen says it's at goes to [onMove], and each jump to [onJump],
      * with the line it's to, which read-aloud reads on from; [restoration] can turn the phone. The
      * guide's lines are read through [guides]. The screen shows what the reader says, as [shown]
-     * has it: a test can say more, as that it's read aloud.
+     * has it: a test can say more, as that it's read aloud. The keys that turn it go to [keysTo],
+     * as they go to kendai's activity.
      */
     protected fun open(
         guide: String = SampleGuides.starfall(),
@@ -89,6 +92,7 @@ open class GuideScreenTesting {
         guides: Guides = app.container.guides,
         onJump: (GuidePlace, GuideFound?, Int) -> Unit = { _, _, _ -> },
         shown: (GuideUiState.Reading) -> GuideUiState.Reading = { it },
+        keysTo: MainActivity? = null,
     ): GuideViewModel {
         val file = SampleGuides.write(File(app.root, "Guide.txt"), guide)
         val container = app.container
@@ -111,7 +115,10 @@ open class GuideScreenTesting {
         val content: @Composable () -> Unit = {
             back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             KendaiTheme {
-                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides direction,
+                    LocalActivity provides (keysTo ?: LocalActivity.current),
+                ) {
                     val state by reader.state.collectAsState()
                     val actions = remember(reader) { actionsOf(reader, onMove, onJump) }
                     GuideScreen(

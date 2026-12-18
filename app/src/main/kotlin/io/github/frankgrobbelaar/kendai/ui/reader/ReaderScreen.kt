@@ -410,8 +410,7 @@ private fun ReflowedReading(
     val pageOnScreen = suspend { controller?.pageInView(state.scrolling, screen) }
     val scope = rememberCoroutineScope()
     val found = rememberFoundMark<Locator> { controller?.location }
-    val searching = sheets.open == Sheet.Search
-    ReaderEffects(state, controller, keeper, found.words, barsShown, leaving, searching)
+    ReaderEffects(state, controller, keeper, found.words, barsShown, leaving, sheets)
     // Once the book is read aloud, the page shows with the read-aloud bar under it.
     LaunchedEffect(speech != null) { if (speech != null) barsShown = false }
     val jumps =
@@ -447,7 +446,9 @@ private fun ReflowedReading(
                 pageOnScreen = pageOnScreen,
             )
         }
-        ReflowedSheets(sheets, state, actions, jumps, found, onPutAway = { barsShown = false })
+        Box(sheets.focusWatch) {
+            ReflowedSheets(sheets, state, actions, jumps, found, onPutAway = { barsShown = false })
+        }
     }
     FurtherDialog(state.further, jumps::goTo, actions.answerFurther)
 }
@@ -1054,10 +1055,11 @@ internal fun BoxScope.Bars(
 
 /**
  * What the reader does around the page: turns pages with the page-turn buttons, and the volume keys
- * unless Settings says not to, except that they set the volume while the book is read aloud, and
- * the keys are the search's while it's [searching]; marks the highlights, the sentence being read
- * aloud and the words [found] that the reader went to; follows the voice; and hides Android's bars
- * with its own, bringing them back as the book is left.
+ * unless Settings says not to, except that they set the volume while the book is read aloud; of the
+ * [sheets], the search has the keys while it covers the page, and a panel beside it the arrows
+ * while it has the keys. Marks the highlights, the sentence being read aloud and the words [found]
+ * that the reader went to; follows the voice; and hides Android's bars with its own, bringing them
+ * back as the book is left.
  */
 @Composable
 private fun ReaderEffects(
@@ -1067,12 +1069,12 @@ private fun ReaderEffects(
     found: Locator?,
     barsShown: Boolean,
     leaving: Boolean,
-    searching: Boolean,
+    sheets: ReaderSheets<Sheet>,
 ) {
     val sentence = (state.readAloud as? ReadAloudUi.On)?.speech?.sentence
-    if (!searching) {
+    if (!sheets.over(Sheet.Search)) {
         PageKeys(
-            arrowsTurnPages = !barsShown,
+            arrowsTurnPages = !barsShown && !sheets.panelHasKeys,
             volumeTurnsPages = state.volumeTurnsPages && sentence == null,
         ) { pageTurn ->
             keeper?.move { turn(pageTurn) }
