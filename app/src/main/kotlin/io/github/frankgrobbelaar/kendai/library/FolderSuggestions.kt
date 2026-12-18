@@ -39,13 +39,18 @@ class FolderSuggestions(
 
     /**
      * The books in [path] and the folders inside it, [id] being what identifies it, as
-     * [FileSystem.idOf] says, which its file system is asked if it isn't known. A folder inside
-     * that can't be read has none, but [FileSystemException] says when [path] can't be read, or its
-     * server stopped answering.
+     * [FileSystem.idOf] says, which its file system is asked if it isn't known. As if [path] were
+     * in the library, the folders [tree] leaves out inside it aren't counted, but for the library's
+     * own folders in those. A folder inside that can't be read has none, but [FileSystemException]
+     * says when [path] can't be read, or its server stopped answering.
      */
-    suspend fun count(path: String, id: String? = null): BookCount {
+    suspend fun count(
+        path: String,
+        id: String? = null,
+        tree: FolderTree = FolderTree(emptySet()),
+    ): BookCount {
         val entries = files.list(path)
-        val tally = Tally()
+        val tally = Tally(tree.within(path))
         tally.add(path, id ?: files.idOf(path) ?: pathWithin(path), entries, depth = 0)
         return BookCount(tally.books.size, tally.kinds.singleOrNull(), atLeast = tally.stopped)
     }
@@ -58,7 +63,8 @@ class FolderSuggestions(
             BookCount(0)
         }
 
-    private inner class Tally {
+    /** Counting the books in the folders [tree] looks through, going in only as far as they are. */
+    private inner class Tally(private val tree: FolderTree) {
         /** The books counted, each known by where it is from the folder it's in, as it's known. */
         val books = mutableSetOf<String>()
         val kinds = mutableSetOf<BookKind>()
@@ -74,16 +80,16 @@ class FolderSuggestions(
 
         /**
          * Counts what the folder at [path], known by [id], holds, [entries], unless counting is
-         * inside it already, reached again: its own books, then the folders in it.
+         * inside it already, reached again: its own books, unless it's left out, then the folders
+         * in it.
          */
         suspend fun add(path: String, id: String, entries: List<Entry>, depth: Int) {
             if (!trail.enter(path, id, entries)) return
             try {
                 val shown = entries.filterNot { it.name.startsWith(".") }
-                for (entry in shown) {
-                    if (!entry.isFolder) {
-                        BookFormat.of(entry.name)?.let { addBook(join(id, entry.name), it.kind) }
-                    }
+                val own = if (tree.includes(path)) shown.filterNot { it.isFolder } else emptyList()
+                for (file in own) {
+                    BookFormat.of(file.name)?.let { addBook(join(id, file.name), it.kind) }
                 }
                 if (depth < DEEPEST) {
                     for (entry in shown) if (entry.isFolder) addFolder(entry, id, depth + 1)
@@ -98,7 +104,7 @@ class FolderSuggestions(
          */
         private suspend fun addFolder(entry: Entry, inside: String, depth: Int) {
             val id = entry.id ?: join(inside, entry.name)
-            if (stopped || id in trail) return
+            if (stopped || id in trail || !tree.reaches(entry.path)) return
             if (onServer && folders == MOST_FOLDERS) {
                 stopped = true
                 return

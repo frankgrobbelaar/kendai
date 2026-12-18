@@ -57,7 +57,10 @@ These are the workflows the design canvas draws, one board each.
 ### 2. Add a server
 
 1. As in tansu: SMB or SFTP, the details, and a check that they work before anything is saved.
-2. Then the user picks which folders on the server join the library.
+2. Then the user picks which folders on the server join the library. Any folder, at any depth, can
+   be ticked or unticked: ticking one chooses it with everything in it, and unticking one inside a
+   folder chosen, or one the library holds, leaves it out, so kendai doesn't look in it. Ticking it
+   again puts it back. The same chooser opens from Settings later.
 
 ### 3. The library
 

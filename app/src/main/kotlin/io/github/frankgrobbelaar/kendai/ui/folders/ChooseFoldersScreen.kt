@@ -57,7 +57,7 @@ fun ChooseFoldersRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val finish by rememberUpdatedState(onFinish)
-    LaunchedEffect(state.added) { if (state.added) finish() }
+    LaunchedEffect(state.saved) { if (state.saved) finish() }
     val back = { if (!viewModel.up()) onBack() }
     BackHandler(onBack = back)
     ChooseFoldersScreen(
@@ -66,7 +66,7 @@ fun ChooseFoldersRoute(
             ChooseFoldersActions(
                 onOpen = viewModel::open,
                 onToggle = viewModel::toggle,
-                onAdd = viewModel::add,
+                onSave = viewModel::save,
                 onRetry = viewModel::retry,
                 onBack = back,
             ),
@@ -78,14 +78,16 @@ fun ChooseFoldersRoute(
 class ChooseFoldersActions(
     val onOpen: (String) -> Unit,
     val onToggle: (String) -> Unit,
-    val onAdd: () -> Unit,
+    val onSave: () -> Unit,
     val onRetry: () -> Unit,
     val onBack: () -> Unit,
 )
 
 /**
- * Choosing a new server's folders, as on the design's board: where you are, the folders there with
- * the books each holds, ticked to join the library, and the books in the folder itself, if any.
+ * Choosing a server's folders, as on the design's board: where you are, the folders there with the
+ * books each holds, ticked to join the library or unticked to leave them out of a folder that does,
+ * and the books in the folder itself, if any. The button adds the folders chosen, or saves the
+ * changes once any are left out or put back.
  */
 @Composable
 fun ChooseFoldersScreen(
@@ -131,9 +133,14 @@ fun ChooseFoldersScreen(
         }
         val count = state.chosen.size
         InkButton(
-            text = pluralStringResource(R.plurals.choose_add, count, count),
-            onClick = actions.onAdd,
-            enabled = count > 0,
+            text =
+                if (state.leavingOut.isEmpty() && state.puttingBack.isEmpty()) {
+                    pluralStringResource(R.plurals.choose_add, count, count)
+                } else {
+                    stringResource(R.string.choose_save)
+                },
+            onClick = actions.onSave,
+            enabled = state.changed,
             modifier =
                 Modifier.fillMaxWidth()
                     .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
@@ -214,15 +221,17 @@ private fun Choices(
             Choice(name, here, state, actions, opens = false)
         }
         state.folders.orEmpty().forEach { folder ->
-            Choice(folder.name, folder, state, actions, opens = folder.holdsBooks)
+            val opens = folder.holdsBooks || state.decidedInside(folder.location)
+            Choice(folder.name, folder, state, actions, opens = opens)
         }
     }
 }
 
 /**
  * A folder that can be chosen with its tick and, if it [opens], opened with a tap. One without
- * books has neither. A folder in one that's chosen is chosen with it, and can't be put back on its
- * own.
+ * books has neither, unless a folder inside it is chosen or left out, to change. A folder in one
+ * that's chosen is chosen with it, and unticked, left out of it; the library's own folders can't be
+ * unticked here.
  */
 @Composable
 private fun Choice(
@@ -255,15 +264,11 @@ private fun Choice(
                 modifier
             },
     ) {
-        if (holding is Holding.Books && holding.count.books > 0) {
+        val decided = state.decidedInside(choice.location)
+        if (holding is Holding.Books && (holding.count.books > 0 || decided)) {
             val choose = stringResource(R.string.choose_tick, name)
-            // TalkBack says why a tick can't be taken off.
-            val why =
-                when {
-                    !fixed -> null
-                    state.inLibrary(choice.location) -> stringResource(R.string.choose_in_library)
-                    else -> stringResource(R.string.choose_with_folder)
-                }
+            // TalkBack says why a tick is as it is, where the tick alone doesn't.
+            val why = state.whyOf(choice.location)?.let { said(it) }
             Box(
                 Modifier.minimumInteractiveComponentSize()
                     .toggleable(
@@ -291,3 +296,15 @@ private fun Choice(
         }
     }
 }
+
+/** What TalkBack says of a tick as it is, for [why]. */
+@Composable
+private fun said(why: TickWhy): String =
+    stringResource(
+        when (why) {
+            TickWhy.InLibrary -> R.string.choose_in_library
+            TickWhy.WithFolder -> R.string.choose_with_folder
+            TickWhy.LeftOut -> R.string.choose_left_out
+            TickWhy.LeftOutWithFolder -> R.string.choose_left_out_with_folder
+        }
+    )

@@ -21,15 +21,22 @@ import io.github.frankgrobbelaar.kendai.files.serverLocation
 import io.github.frankgrobbelaar.kendai.files.serverPathOf
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.FolderChanges
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
+import io.github.frankgrobbelaar.kendai.library.FolderTree
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.meansOutOfReach
 import io.github.frankgrobbelaar.kendai.servers.Servers
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /** A folder to choose: where it is, its name, and what's known of the books in it. */
@@ -95,6 +102,21 @@ internal fun listingFailureOf(e: FileSystemException): ListingFailure =
         is FileSystemException.Incompatible -> ListingFailure.SetUp
     }
 
+/** Why a folder's tick is as it is, for TalkBack, where the tick alone doesn't say. */
+enum class TickWhy {
+    /** It's one of the library's folders, which only Settings takes out. */
+    InLibrary,
+
+    /** It's chosen as part of a folder it's in. */
+    WithFolder,
+
+    /** It's left out of the folder it's in. */
+    LeftOut,
+
+    /** It's left out as part of a folder it's in. */
+    LeftOutWithFolder,
+}
+
 @Immutable
 data class ChooseFoldersUiState(
     /** The server's name. */
@@ -105,30 +127,89 @@ data class ChooseFoldersUiState(
     val here: FolderChoice? = null,
     /** The folders in the one open, or null while they're listed. */
     val folders: List<FolderChoice>? = null,
-    /** Where the folders chosen are. */
+    /** Where the folders chosen to add to the library are. */
     val chosen: Set<String> = emptySet(),
+    /** Where the folders to leave out of the library's, or of those chosen, are. */
+    val leavingOut: Set<String> = emptySet(),
+    /** Where the folders left out of the library's to put back are. */
+    val puttingBack: Set<String> = emptySet(),
     /** Why the folder open couldn't be listed, or null if nothing went wrong. */
     val failure: ListingFailure? = null,
-    /** The folders chosen were added to the library: the chooser can close. */
-    val added: Boolean = false,
+    /** The changes were made: the chooser can close. */
+    val saved: Boolean = false,
     /** Where the library's folders on the server are, which are chosen already. */
     val held: Set<String> = emptySet(),
+    /** Where the folders left out of the library's on the server are. */
+    val leftOut: Set<String> = emptySet(),
 ) {
-    /** Whether the folder at [location] is chosen, itself or as part of one it's in. */
-    fun ticked(location: String): Boolean = location in chosen || fixed(location)
+    /**
+     * The library's folders on the server, and those left out of them, as the changes make them.
+     */
+    val tree = FolderTree(held + chosen, leftOut - puttingBack + leavingOut)
+
+    /** Whether anything's changed, to save. */
+    val changed: Boolean
+        get() = chosen.isNotEmpty() || leavingOut.isNotEmpty() || puttingBack.isNotEmpty()
+
+    /** Whether the folder at [location] is ticked: in the library, as the changes make it. */
+    fun ticked(location: String): Boolean = tree.includes(location)
 
     /**
-     * Whether the folder at [location] can't be chosen or put back on its own: it's in the library
-     * already, or in a folder that's chosen or in the library, which chooses it too.
+     * Whether the folder at [location] can't be put back here: it's one of the library's folders,
+     * which Settings takes out.
      */
-    fun fixed(location: String): Boolean =
-        inLibrary(location) || chosen.any { location.startsWith("$it/") }
+    fun fixed(location: String): Boolean = location in held
+
+    /** Why the folder at [location]'s tick is as it is, if the tick alone doesn't say. */
+    fun whyOf(location: String): TickWhy? =
+        when {
+            location in held -> TickWhy.InLibrary
+            ticked(location) -> TickWhy.WithFolder.takeIf { location !in chosen }
+            location in tree.leftOut -> TickWhy.LeftOut
+            tree.leftOutAbove(location) -> TickWhy.LeftOutWithFolder
+            else -> null
+        }
 
     /**
-     * Whether the folder at [location] is in the library already, itself or in a folder that is.
+     * Whether a folder inside the one at [location] is chosen, in the library or left out, so it
+     * opens, to change it, even with no books to count.
      */
-    fun inLibrary(location: String): Boolean = held.any {
-        location == it || location.startsWith("$it/")
+    fun decidedInside(location: String): Boolean =
+        (tree.folders + tree.leftOut).any { it.startsWith("$location/") }
+
+    /**
+     * Ticks the folder at [location], unticked: it's chosen with everything in it, put back if it
+     * was left out, or added to the library if it's in no folder the library looks through.
+     */
+    fun ticking(location: String): ChooseFoldersUiState {
+        val within = { path: String -> path == location || path.startsWith("$location/") }
+        val changed =
+            copy(
+                chosen = chosen.filterNotTo(mutableSetOf()) { it.startsWith("$location/") },
+                leavingOut = leavingOut.filterNotTo(mutableSetOf(), within),
+                puttingBack = puttingBack + leftOut.filter(within),
+            )
+        return if (changed.ticked(location)) changed
+        else changed.copy(chosen = changed.chosen + location)
+    }
+
+    /**
+     * Unticks the folder at [location], ticked: it's no longer chosen, or it's left out of the
+     * folder it's in, with everything in it, but for the library's own folders inside it.
+     */
+    fun unticking(location: String): ChooseFoldersUiState {
+        val within = { path: String -> path == location || path.startsWith("$location/") }
+        val changed =
+            copy(
+                chosen = chosen.filterNotTo(mutableSetOf(), within),
+                leavingOut = leavingOut.filterNotTo(mutableSetOf()) { it.startsWith("$location/") },
+                puttingBack = puttingBack.filterNotTo(mutableSetOf(), within),
+            )
+        return if (changed.ticked(location)) {
+            changed.copy(leavingOut = changed.leavingOut + location)
+        } else {
+            changed
+        }
     }
 }
 
@@ -147,13 +228,29 @@ class ChooseFoldersViewModel(
     val state: StateFlow<ChooseFoldersUiState> = mutableState.asStateFlow()
 
     private val counter = FolderSuggestions(files, root = "", onServer = true)
-    private var listing: Job? = null
+
+    /** Where the folder open is listed and counted, cancelled as another opens. */
+    private var opened = folderScope()
+
+    /** What identifies each folder in the one open, to count it from. */
+    private var folderIds: Map<String, String> = emptyMap()
+
+    /**
+     * Known once the library's folders on the server and those left out of them are, to count by.
+     */
+    private val treeKnown = CompletableDeferred<Unit>()
 
     /** The server's top folder, as a location. */
     private var top = serverLocation(serverId, "/")
 
     init {
-        mutableState.update { it.copy(chosen = saved.get<List<String>>(CHOSEN).orEmpty().toSet()) }
+        mutableState.update {
+            it.copy(
+                chosen = restored(CHOSEN),
+                leavingOut = restored(LEAVING_OUT),
+                puttingBack = restored(PUTTING_BACK),
+            )
+        }
         viewModelScope.launch {
             val server = servers.find(serverId)
             if (server == null) {
@@ -165,9 +262,15 @@ class ChooseFoldersViewModel(
             list(saved[FOLDER] ?: top)
         }
         viewModelScope.launch {
-            library.folders.collect { roots ->
-                val held = roots.filterTo(mutableSetOf()) { serverIdOf(it) == serverId }
-                mutableState.update { it.copy(held = held) }
+            library.tree.collect { tree ->
+                val onServer = { path: String -> serverIdOf(path) == serverId }
+                mutableState.update {
+                    it.copy(
+                        held = tree.folders.filterTo(mutableSetOf(), onServer),
+                        leftOut = tree.leftOut.filterTo(mutableSetOf(), onServer),
+                    )
+                }
+                treeKnown.complete(Unit)
             }
         }
     }
@@ -190,29 +293,47 @@ class ChooseFoldersViewModel(
         list(saved[FOLDER] ?: top)
     }
 
-    /** Chooses the folder at [location], or puts it back. */
+    /**
+     * Ticks the folder at [location] or unticks it, with everything in it, unless it's one of the
+     * library's folders. A folder whose count changes as what's left out inside it does is counted
+     * again.
+     */
     fun toggle(location: String) {
-        if (mutableState.value.fixed(location)) return
-        val chosen = mutableState.value.chosen
-        val now = if (location in chosen) chosen - location else chosen + location
-        saved[CHOSEN] = ArrayList(now)
-        mutableState.update { it.copy(chosen = now) }
+        val before = mutableState.value
+        if (before.fixed(location)) return
+        val after = mutableState.updateAndGet {
+            if (it.ticked(location)) it.unticking(location) else it.ticking(location)
+        }
+        saved[CHOSEN] = ArrayList(after.chosen)
+        saved[LEAVING_OUT] = ArrayList(after.leavingOut)
+        saved[PUTTING_BACK] = ArrayList(after.puttingBack)
+        if (before.tree.within(location) != after.tree.within(location)) recount(location)
     }
 
-    /** Adds the folders chosen to the library, and looks through them. */
-    fun add() {
-        val chosen = mutableState.value.chosen.toList()
-        if (chosen.isEmpty()) return
+    /**
+     * Makes the changes: adds the folders chosen to the library, leaves out those unticked inside
+     * its folders and puts back those ticked again, then looks through them.
+     */
+    fun save() {
+        val state = mutableState.value
+        if (!state.changed) return
         viewModelScope.launch {
-            library.addFolders(chosen)
-            library.lookSoon(setOf(serverId))
-            mutableState.update { it.copy(added = true) }
+            library.arrange(FolderChanges(state.chosen, state.leavingOut, state.puttingBack))
+            mutableState.update { it.copy(saved = true) }
         }
     }
 
+    /** The folders kept under [key] as kendai was closed behind the user's back, if it was. */
+    private fun restored(key: String): Set<String> = saved.get<List<String>>(key).orEmpty().toSet()
+
+    /** A scope for the next folder opened, within the screen's. */
+    private fun folderScope(): CoroutineScope =
+        CoroutineScope(viewModelScope.coroutineContext + Job(viewModelScope.coroutineContext.job))
+
     private fun list(location: String) {
         saved[FOLDER] = location
-        listing?.cancel()
+        opened.cancel()
+        opened = folderScope()
         mutableState.update {
             it.copy(
                 crumbs = crumbsOf(location, it.server),
@@ -221,7 +342,7 @@ class ChooseFoldersViewModel(
                 failure = null,
             )
         }
-        listing = viewModelScope.launch {
+        opened.launch {
             val (entries, ids) =
                 try {
                     val entries = files.list(location).filterNot { it.name.startsWith(".") }
@@ -247,8 +368,31 @@ class ChooseFoldersViewModel(
                     .filter { it.isFolder }
                     .sortedBy { it.name.lowercase() }
                     .map { FolderChoice(it.path, it.name, Holding.Counting) }
+            folderIds = ids
             mutableState.update { it.copy(here = here, folders = folders) }
+            treeKnown.await()
             count(folders, ids)
+        }
+    }
+
+    /**
+     * Counts the folder at [location] again, if it's shown, as what's left out inside it changed,
+     * showing the count it had until then.
+     */
+    private fun recount(location: String) {
+        if (mutableState.value.folders.orEmpty().none { it.location == location }) return
+        opened.launch {
+            val tree = mutableState.value.tree
+            val holding =
+                try {
+                    Holding.Books(counter.count(location, folderIds[location], tree))
+                } catch (_: FileSystemException) {
+                    Holding.Unknown
+                }
+            // A count overtaken by the folder's being ticked or unticked again isn't shown.
+            if (mutableState.value.tree.within(location) == tree.within(location)) {
+                show(holding) { it.location == location }
+            }
         }
     }
 
@@ -264,15 +408,16 @@ class ChooseFoldersViewModel(
     }
 
     /**
-     * Counts the books in [folders], known by their [ids], one at a time, each shown as it's known.
-     * Once the server stops answering, the rest aren't asked about, as each would wait out the
-     * timeout.
+     * Counts the books in [folders], known by their [ids], one at a time, each shown as it's known,
+     * but for those in the folders left out inside them. Once the server stops answering, the rest
+     * aren't asked about, as each would wait out the timeout.
      */
     private suspend fun count(folders: List<FolderChoice>, ids: Map<String, String>) {
         for (folder in folders) {
             val holding =
                 try {
-                    Holding.Books(counter.count(folder.location, ids[folder.location]))
+                    val tree = mutableState.value.tree
+                    Holding.Books(counter.count(folder.location, ids[folder.location], tree))
                 } catch (e: FileSystemException) {
                     if (e.meansOutOfReach) {
                         show { it.holding == Holding.Counting }
@@ -300,6 +445,8 @@ class ChooseFoldersViewModel(
     companion object {
         private const val FOLDER = "folder"
         private const val CHOSEN = "chosen"
+        private const val LEAVING_OUT = "leavingOut"
+        private const val PUTTING_BACK = "puttingBack"
 
         fun factory(serverId: String): ViewModelProvider.Factory = viewModelFactory {
             initializer {

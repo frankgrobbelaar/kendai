@@ -92,7 +92,9 @@ Organise, once the server fixes have gone back to tansu. The order from there:
 
    Done: the first three in 0.15.0, then the fourth: Keep offline in the actions sheet, for one
    book or many, downloading them as jobs that carry on where they stopped, and a server out of
-   reach saying why on its tab, over its books kept offline, in 0.16.0.
+   reach saying why on its tab, over its books kept offline, in 0.16.0. After 0.33.0, as the owner
+   asked, any folder on a server, at any depth, can be ticked or unticked in the chooser: one
+   unticked inside a folder chosen or held is left out, and the library's looks don't go into it.
 5. **Copying the server fixes over to tansu**, whose SMB and SFTP code kendai's came from: work done
    in tansu's own repository.
 6. **Clean up**, the rest of iteration 14, in the slices below.
@@ -293,6 +295,13 @@ Tablets and e-ink come in slices, each released on its own:
    [architecture.md](architecture.md#tablets-and-e-ink).
 
 ## Left for later
+
+- **Folders left out, the small things:** a folder chosen inside one left out is one of the
+  library's folders of its own, so the Folders view and Settings › Library folders show its books
+  under it, and under the folder it's in too, inside the one left out between them. Put back, the
+  folder it's in holds it, and its books leave the shelves until the look that follows, a few
+  seconds on a server, finds them through that folder; the same happens to a folder the library
+  holds when one it's in is added.
 
 - **Sync's leftovers:** what's been taken away, and when reading data was cleared, is remembered for
   good, on each device and in the sync files; tidying away the old once every device has it can come

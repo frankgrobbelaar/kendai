@@ -174,4 +174,27 @@ class FolderSuggestionsTest {
         assertEquals(BookCount(1, BookKind.Comic), counter.count("/Books"))
         assertEquals(BookCount(1, BookKind.Comic), counter.count("/Books/Linked"))
     }
+
+    @Test
+    fun `a folder left out isn't counted, nor looked in, but for the library's folders in it`() =
+        runTest {
+            val nas = FakeServer()
+            nas.put("/Books/Moby-Dick.epub", byteArrayOf(1))
+            nas.put("/Books/Comics/Nemo.cbz", byteArrayOf(2))
+            nas.put("/Books/Comics/Older/Krazy Kat.cbz", byteArrayOf(3))
+            nas.put("/Books/Comics/Newer/Saga.cbz", byteArrayOf(4))
+            nas.put("/Books/Films/Jaws.epub", byteArrayOf(5))
+            val tree =
+                FolderTree(
+                    folders = setOf("/Books", "/Books/Comics/Older"),
+                    leftOut = setOf("/Books/Comics", "/Books/Films"),
+                )
+            val counter = FolderSuggestions(nas, root = "", onServer = true)
+
+            assertEquals(BookCount(2), counter.count("/Books", tree = tree))
+            assertEquals(listOf("/Books", "/Books/Comics", "/Books/Comics/Older"), nas.listed)
+
+            // A folder left out itself is counted as if it weren't, with what's left out in it.
+            assertEquals(BookCount(1, BookKind.Book), counter.count("/Books/Films", tree = tree))
+        }
 }

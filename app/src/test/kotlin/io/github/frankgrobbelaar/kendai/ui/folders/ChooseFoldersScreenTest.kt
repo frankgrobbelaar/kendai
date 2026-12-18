@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.ui.folders
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
@@ -77,12 +78,12 @@ class ChooseFoldersScreenTest {
         compose.onNodeWithText("No books here").assertExists()
         compose.onNodeWithContentDescription("Choose Films").assertDoesNotExist()
 
-        // Choosing Media chooses the folders in it too, as TalkBack says.
+        // Choosing Media chooses the folders in it too, as TalkBack says, each to leave out.
         compose.onNodeWithContentDescription("Choose Books in Media").performClick()
         compose
             .onNodeWithContentDescription("Choose Books")
             .assertIsOn()
-            .assertIsNotEnabled()
+            .assertIsEnabled()
             .assert(said("Chosen with the folder it's in"))
         compose.onNodeWithText("Add 1 folder").performClick()
 

@@ -5,6 +5,17 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Folders: choose and leave out a server's folders at any depth.
+
+- Any folder on a server, at any depth, can be ticked or unticked when you choose its folders.
+  Untick one inside a folder you've chosen, or one in the library, to leave it out: kendai doesn't
+  look in it, and books already in the library from it leave, as they would with their folder,
+  keeping where you were in them. Nothing on the server is deleted. Tick it again to put it back.
+- A folder inside one left out can be ticked to add it on its own.
+- A folder's count leaves out the folders left out inside it, and the button says Save changes
+  once you've left any out or put any back.
+- TalkBack says when a folder is left out, or left out with the folder it's in.
+
 Polish: the first of the small things a reader would notice.
 
 - A device's name reads right in the offer to go where it got further: "On Alex's Pixel", not "On the
