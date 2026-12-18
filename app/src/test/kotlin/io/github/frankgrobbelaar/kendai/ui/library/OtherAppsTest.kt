@@ -64,7 +64,10 @@ class OtherAppsTest {
     private fun onNas(path: String, size: Int = BOOK.toInt()): ByteArray =
         Random(path.hashCode()).nextBytes(size).also { nasFiles.put(path, it) }
 
-    private fun book(path: String, fingerprint: String = path) =
+    /**
+     * The book at [path] as the library lists it, by a made-up fingerprint unless it's given one.
+     */
+    private fun book(path: String, fingerprint: String = path.filter(Char::isLetterOrDigit)) =
         BookItem(
             fingerprint = fingerprint,
             path = path,

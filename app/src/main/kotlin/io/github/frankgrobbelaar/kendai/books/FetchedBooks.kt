@@ -99,6 +99,7 @@ class FetchedBooks(
     /** The copy of the book with [fingerprint], opened, if one is kept and isn't being removed. */
     suspend fun kept(fingerprint: String): FetchedCopy? =
         withContext(io) {
+            requireFingerprint(fingerprint)
             synchronized(open) {
                 if (fingerprint in removing) return@synchronized null
                 copiesIn(File(folder, fingerprint))
@@ -114,6 +115,7 @@ class FetchedBooks(
      */
     suspend fun handedOver(fingerprint: String) =
         withContext(io) {
+            requireFingerprint(fingerprint)
             synchronized(open) {
                 val kept = File(folder, fingerprint)
                 if (copiesIn(kept).isEmpty()) return@synchronized
@@ -307,9 +309,7 @@ class FetchedBooks(
      * closed.
      */
     suspend fun remove(fingerprint: String) {
-        require(fingerprint.isNotEmpty() && fingerprint.all { it.isLetterOrDigit() }) {
-            "Not a fingerprint: $fingerprint"
-        }
+        requireFingerprint(fingerprint)
         withContext(io) {
             synchronized(open) {
                 val kept = File(folder, fingerprint)
@@ -606,6 +606,15 @@ class NoRoom(val size: Long, cause: Throwable? = null) :
  * room, as good as always, or else the storage failing, which a job stops for as surely: never the
  * server's trouble, or the file's.
  */
+/**
+ * Fails unless [fingerprint] is one: anything else, such as nothing at all, would name the copies'
+ * own folder, holding partial files still being written, or a folder beside it.
+ */
+private fun requireFingerprint(fingerprint: String) =
+    require(fingerprint.isNotEmpty() && fingerprint.all { it.isLetterOrDigit() }) {
+        "Not a fingerprint: $fingerprint"
+    }
+
 private inline fun <T> onPhone(size: Long, block: () -> T): T =
     try {
         block()

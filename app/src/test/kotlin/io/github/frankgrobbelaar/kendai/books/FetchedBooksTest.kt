@@ -152,6 +152,25 @@ class FetchedBooksTest {
     }
 
     @Test
+    fun `only a fingerprint finds a copy, never the partial file of one on its way`() = runTest {
+        put("/Books/Router manual.pdf", 3 * MB)
+        val fetched = fetched()
+        var midway: Result<FetchedCopy?>? = null
+
+        fetched
+            .fetch("server:nas/Books/Router manual.pdf") { done, _ ->
+                // Nothing names the copies' own folder, where the partial file is being written.
+                if (done == MB.toLong()) midway = runCatching { runBlocking { fetched.kept("") } }
+            }
+            .close()
+
+        assertTrue(midway?.exceptionOrNull() is IllegalArgumentException)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { fetched.handedOver("") }
+        }
+    }
+
+    @Test
     fun `a fetch called off part-way leaves nothing behind`() = runTest {
         put("/Books/Little Nemo.cbz", 4 * MB)
         lateinit var fetching: Job
