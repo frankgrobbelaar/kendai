@@ -173,6 +173,26 @@ class Sync(
     suspend fun saidAhead() = settings.saidAhead()
 
     /**
+     * The newest place another of the user's devices left the book with [fingerprint] at, with the
+     * device as it last said it is, whenever it was, as sync brings them in; none while sync is
+     * off, as what's here of the others then is only what was.
+     */
+    fun elsewhere(fingerprint: String): Flow<Elsewhere?> =
+        combine(
+            settings.folder,
+            database.places().newestPlaceElsewhere(fingerprint),
+            settings.others,
+        ) { folder, place, others ->
+            if (folder == null || place == null) return@combine null
+            val device =
+                others
+                    .find { it.device == place.device }
+                    ?.let { UserDevice(it.name, DeviceKind.of(it.kind)) }
+            val alike = device?.kind != null && device.kind == thisDevice().kind
+            Elsewhere(place.locator, place.savedAt, device, alike)
+        }
+
+    /**
      * This device, then the [others] that have synced in the last 30 days by its clock, by name. A
      * device that has stopped syncing, as one given away or reset has, drops out of the list, but
      * not out of the folder: were devices taken out there, one whose clock is far ahead would take

@@ -35,6 +35,7 @@ import io.github.frankgrobbelaar.kendai.places.Highlight
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.PagePlace
+import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.places.toLocator
@@ -46,10 +47,13 @@ import io.github.frankgrobbelaar.kendai.speech.Speech
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.speech.SpokenPdf
 import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
+import io.github.frankgrobbelaar.kendai.sync.Elsewhere
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Bookmarking
 import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
+import io.github.frankgrobbelaar.kendai.ui.reader.Further
+import io.github.frankgrobbelaar.kendai.ui.reader.FurtherOffer
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightActions
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Highlighting
@@ -105,6 +109,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.mediatype.MediaType
 
 /** Whether a book of pages is a PDF, read down the screen, or a comic, read a page at a time. */
@@ -203,6 +208,8 @@ sealed interface PagesUiState {
         val readAloud: ReadAloudUi? = null,
         /** The sentence read aloud last, which the pages follow and mark. */
         val voice: VoiceAt? = null,
+        /** Where another of the user's devices got further in the book, offered as it opens. */
+        val further: Further<PagePlace>? = null,
     ) : PagesUiState {
         /** The page being read, counting from 0: the first of those shown. */
         val page: Int
@@ -277,6 +284,8 @@ class PagesActions(
     val back: () -> PagePlace?,
     val search: SearchActions,
     val readAloud: ReadAloudActions,
+    /** The reader went where another device got further, or stayed: it isn't offered again. */
+    val answerFurther: () -> Unit = {},
 )
 
 /**
@@ -311,6 +320,8 @@ class PagesViewModel(
     private val openPdfs: OpenPdfs = OpenPdfs(),
     /** Told while the book is open, until its last place is saved, which a job waits for. */
     private val openBooks: OpenBooks = OpenBooks(),
+    /** Where the user's other devices left a book, newest first, as sync brings it in. */
+    private val elsewhere: (fingerprint: String) -> Flow<Elsewhere?> = { flowOf(null) },
 ) : ViewModel() {
     private val format = BookFormat.of(book.name)
     private val kind = if (format == BookFormat.Pdf) PagesKind.Pdf else PagesKind.Comic
@@ -325,6 +336,9 @@ class PagesViewModel(
 
     private val mutableState = MutableStateFlow<PagesUiState>(PagesUiState.Opening(kind))
     val state: StateFlow<PagesUiState> = mutableState.asStateFlow()
+
+    /** Offers where another of the user's devices got further in the book, as it opens. */
+    val furtherOffer = FurtherOffer<PagePlace> { offer -> reading { it.copy(further = offer) } }
 
     private var opened: PagedBook? = null
 
@@ -593,10 +607,11 @@ class PagesViewModel(
         spoken = (pagedBook as? PdfText)?.let { SpokenPdf(it, title, compute) }
         pdfSearch = (pagedBook as? PdfText)?.let(::PdfSearch)
         val pages = pagedBook.pageCount
-        val start =
-            places.of(book.fingerprint)?.toPagePlace()?.let {
-                it.copy(page = it.page.coerceAtMost(pages - 1))
-            } ?: PagePlace(page = 0)
+        fun placeOf(locator: Locator) =
+            locator.toPagePlace()?.let { it.copy(page = it.page.coerceAtMost(pages - 1)) }
+        // This device's own place, before the place it opens at is kept.
+        val here = places.here(book.fingerprint)
+        val start = places.of(book.fingerprint)?.let(::placeOf) ?: PagePlace(page = 0)
         val choices = settings.choices.first()
         mutableState.value =
             PagesUiState.Reading(
@@ -620,6 +635,7 @@ class PagesViewModel(
                     scroll = readingKind in choices.defaults.scrolling,
                 )
                 .following(choices.defaults)
+        offerFurther(here, ::placeOf)
         coroutineScope {
             launch {
                 bookmarks.all.collect { bookmarks ->
@@ -670,6 +686,7 @@ class PagesViewModel(
         latest.value = place
         val opening = !located
         located = true
+        furtherOffer.movedTo(showing.first + 1)
         // Only the pages: the zoom changes every frame of a pinch, and the screen has it already.
         reading {
             it.copy(
@@ -879,6 +896,17 @@ class PagesViewModel(
         latest.value?.let { place -> appScope.launch { save(place) } }
     }
 
+    /**
+     * Offers where another device got further in the book than [here], this device's place as it
+     * opened, which [placeOf] reads.
+     */
+    private fun offerFurther(here: PlaceEntity?, placeOf: (Locator) -> PagePlace?) {
+        val placeIn = { json: String -> locatorOf(json)?.let(placeOf) }
+        furtherOffer.watch(viewModelScope, here, elsewhere(book.fingerprint), placeIn) {
+            it.page + 1
+        }
+    }
+
     fun setFit(fit: Fit) = setLayout { it.copy(fit = fit) }
 
     fun setTwoPages(twoPages: Boolean) = setLayout { it.copy(twoPages = twoPages) }
@@ -978,6 +1006,7 @@ class PagesViewModel(
                     savedState = createSavedStateHandle(),
                     openPdfs = container.openPdfs,
                     openBooks = container.openBooks,
+                    elsewhere = container.sync::elsewhere,
                 )
             }
         }

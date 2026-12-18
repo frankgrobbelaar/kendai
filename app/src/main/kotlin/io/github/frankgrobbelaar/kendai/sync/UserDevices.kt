@@ -24,6 +24,18 @@ enum class DeviceKind(val word: String) {
 data class UserDevice(val name: String, val kind: DeviceKind?)
 
 /**
+ * Where another of the user's devices left a book, as sync brought it: Readium's [locator] for the
+ * place, as JSON, when it was kept there ([savedAt]), and the [device] it was left on, as it last
+ * said it is, if it has; [alike] if that's the same kind of device as this one.
+ */
+data class Elsewhere(
+    val locator: String,
+    val savedAt: Long,
+    val device: UserDevice?,
+    val alike: Boolean,
+)
+
+/**
  * This device, as the user's others name it: what Android calls it, which the user can change in
  * Android's settings, or else its maker and model; and an e-reader if its screen is e-ink
  * ([einkScreen]), a tablet if it's 600 dp across or more at its narrowest, as Android takes a

@@ -165,6 +165,8 @@ class ReaderActions(
     val back: () -> Locator?,
     /** A jump or a Back got where it was going. */
     val arrived: () -> Unit,
+    /** The reader went where another device got further, or stayed: it isn't offered again. */
+    val answerFurther: () -> Unit = {},
 )
 
 /** What the reader asks of read-aloud. */
@@ -305,6 +307,7 @@ private fun ReaderViewModel.actions(): ReaderActions =
         jumping = ::jumping,
         back = ::back,
         arrived = ::arrived,
+        answerFurther = furtherOffer::answered,
     )
 
 /**
@@ -460,6 +463,7 @@ private fun ReflowedReading(
         },
         onDismiss = { sheet = Sheet.None },
     )
+    FurtherDialog(state.further, jumps::goTo, actions.answerFurther)
 }
 
 /**
@@ -513,8 +517,12 @@ private class ReflowedJumps(
 
     /** A jump [progression] of the way through the book, along the page bar. */
     fun seek(progression: Double) {
-        val locator = actions.locatorAt(progression) ?: return
-        jump { goTo(ReflowableWebGoLocation(locator)) }
+        actions.locatorAt(progression)?.let(::goTo)
+    }
+
+    /** A jump to [place], as to where another of the user's devices got further. */
+    fun goTo(place: Locator) {
+        jump { goTo(ReflowableWebGoLocation(place)) }
     }
 
     /** Back to where the latest jump started, if there's one. */

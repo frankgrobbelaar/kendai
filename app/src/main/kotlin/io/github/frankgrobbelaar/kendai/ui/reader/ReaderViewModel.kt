@@ -44,6 +44,7 @@ import io.github.frankgrobbelaar.kendai.speech.Speech
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
 import io.github.frankgrobbelaar.kendai.speech.startOf
+import io.github.frankgrobbelaar.kendai.sync.Elsewhere
 import kotlin.math.floor
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -146,6 +147,8 @@ sealed interface ReaderUiState {
         val volumeTurnsPages: Boolean = true,
         /** Whether the book opened at its end, and is still there: it offers to start again. */
         val startAgain: Boolean = false,
+        /** Where another of the user's devices got further in the book, offered as it opens. */
+        val further: Further<Locator>? = null,
         /**
          * Whether Readium has taken far longer to show the book's page than any page takes, which
          * says the book may be damaged: Readium says nothing of a page it can't show.
@@ -220,6 +223,8 @@ class ReaderViewModel(
     private val savedState: SavedStateHandle,
     /** Told while the book is open, until its last place is saved, which a job waits for. */
     private val openBooks: OpenBooks = OpenBooks(),
+    /** Where the user's other devices left a book, newest first, as sync brings it in. */
+    private val elsewhere: (fingerprint: String) -> Flow<Elsewhere?> = { flowOf(null) },
 ) : ViewModel() {
     /**
      * The book's title, as the library has it, shown as it opens and once it's open, so it doesn't
@@ -229,6 +234,9 @@ class ReaderViewModel(
 
     private val mutableState = MutableStateFlow<ReaderUiState>(ReaderUiState.Opening(title))
     val state: StateFlow<ReaderUiState> = mutableState.asStateFlow()
+
+    /** Offers where another of the user's devices got further in the book, as it opens. */
+    val furtherOffer = FurtherOffer<Locator> { offer -> reading { it.copy(further = offer) } }
 
     private var publication: Publication? = null
 
@@ -361,6 +369,8 @@ class ReaderViewModel(
         val bookPages = Pages(withContext(Dispatchers.IO) { opened.positionsByReadingOrder() })
         val resources = opened.readingOrder.map { it.url().removeFragment() }
         val saved = places.of(book.fingerprint)?.let { bookPages.placeOf(it, resources) }
+        // This device's own place, before the place it opens at is kept.
+        val here = places.here(book.fingerprint)
         val start = startOf(opened, saved, resources)
         val place = startingPlace(opened, saved, start)
         standIn = place.takeIf { saved != null && it != saved }
@@ -392,6 +402,13 @@ class ReaderViewModel(
                     openedAt = place,
                 )
                 .following(choices.defaults)
+        furtherOffer.watch(
+            viewModelScope,
+            here,
+            elsewhere(book.fingerprint),
+            placeOf = { locatorOf(it)?.let { locator -> bookPages.placeOf(locator, resources) } },
+            pageOf = bookPages::pageOf,
+        )
         if (start != null) viewModelScope.launch { failOnceUnreadable(start) }
         // The wait is kept here, where turning the phone doesn't start it again.
         viewModelScope.launch {
@@ -576,12 +593,10 @@ class ReaderViewModel(
         val bookPages = pages ?: return
         val publication = publication ?: return
         keep(location)
-        // The last screen is read to the end, so it counts as the book's last page.
-        val page =
-            if ((location.locations.totalProgression ?: 0.0) >= 1.0) bookPages.total
-            else location.locations.position ?: 1
+        val page = bookPages.pageOf(location)
         val opening = !located
         located = true
+        furtherOffer.movedTo(page)
         reading { reading ->
             reading.copy(
                 whereabouts =
@@ -862,11 +877,17 @@ class ReaderViewModel(
                     readAloud = container.readAloud,
                     savedState = createSavedStateHandle(),
                     openBooks = container.openBooks,
+                    elsewhere = container.sync::elsewhere,
                 )
             }
         }
     }
 }
+
+/** The page [location] is on: the last screen is read to the end, so it's the book's last page. */
+private fun Pages.pageOf(location: Locator): Int =
+    if ((location.locations.totalProgression ?: 0.0) >= 1.0) total
+    else location.locations.position ?: 1
 
 /** Which of the book's resources, in reading order, [locator] is in; the first if none. */
 private fun Publication.resourceOf(locator: Locator): Int =

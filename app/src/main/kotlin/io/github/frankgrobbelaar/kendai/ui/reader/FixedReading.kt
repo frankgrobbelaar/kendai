@@ -137,6 +137,7 @@ internal fun FixedReading(
         },
         onDismiss = { sheet = Sheet.None },
     )
+    FurtherDialog(state.further, jumps::goTo, actions.answerFurther)
 }
 
 /**
@@ -172,7 +173,12 @@ private class FixedJumps(
 
     /** A jump [progression] of the way through the book, along the page bar. */
     fun seek(progression: Double) {
-        actions.locatorAt(progression)?.let { jump(it.href) }
+        actions.locatorAt(progression)?.let(::goTo)
+    }
+
+    /** A jump to the page [place] is on, as to where another of the user's devices got further. */
+    fun goTo(place: Locator) {
+        jump(place.href)
     }
 
     /** Goes back to the book's first page, as a jump Back undoes. */

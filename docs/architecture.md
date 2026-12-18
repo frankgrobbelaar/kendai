@@ -724,6 +724,20 @@ second `FetchedBooks`), until the user frees its room.
   as a short last page, such as a slide's, never reaches the middle (`PageColumn.rowBeingRead`).
   Starting again is a jump, so Back returns to the end, and it isn't offered again until the book
   is opened again.
+- **Further on another device:** while sync is on, a book that another of the user's devices got
+  further in offers to go there as it opens, as on board 10.2: "Your tablet got further. On the
+  Galaxy Tab you're on page 214. Here you're on page 180.", then Stay here and Go to page 214
+  (`FurtherOffer`, `FurtherDialog`). It's the newest of the other devices' places
+  (`Sync.elsewhere`), offered if it's newer than this device's own place as the book opened, before
+  opening keeps that again, and on a later page, or line of a guide; a book with no place of its
+  own here opens at theirs anyway. Pages are Readium's, which every device counts alike, or a PDF's
+  or comic's own. What's synced already is offered once the book is on the page, and what the sync
+  its opening starts brings in, as it comes. The device is named as it last said in the devices'
+  file: "your other tablet" if it's the same kind as this one, and "another device" if it hasn't
+  said. Going there is a jump, so Back returns to where this device left off; Stay here, Back or a
+  tap outside keeps it. Either, or reading on here before answering, ends the offer till the book
+  opens again, so one that comes late never stops the reader mid-page, and reading on keeps a place
+  newer than theirs anyway.
 - **After converting:** a converted book that's saved takes its original's place, bookmarks,
   highlights, groups, status marked by hand and star with it, so the new file opens where the old
   one was left, on the same shelves (`Places.carryOver`, `Marks.carryOver`, `Groups.carryOver`,
@@ -1467,7 +1481,8 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   syncs, or as soon as either changes, and only it does: what a file says of it never counts. A
   clock put back leaves what it said till the clock catches up. No device is ever taken out of the
   file, as one whose clock is far ahead would take out the rest; Settings › Sync lists this device,
-  then by name those that have synced in the last 30 days by its clock, and counts them. The file
+  then by name those that have synced in the last 30 days by its clock, and counts them; a book
+  read further on another device names it however long ago that last synced. The file
   is kept with sync's settings (`SyncSettings`), and forgotten when sync moves to another folder or
   stops, as the devices that sync through one folder needn't through another. Kendai 0.30.0 knew
   no such file, so it leaves it alone.

@@ -71,6 +71,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkButton
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkRow
 import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
+import io.github.frankgrobbelaar.kendai.ui.reader.FurtherDialog
 import io.github.frankgrobbelaar.kendai.ui.reader.KeepScreenOn
 import io.github.frankgrobbelaar.kendai.ui.reader.NightButton
 import io.github.frankgrobbelaar.kendai.ui.reader.PageBar
@@ -124,6 +125,7 @@ fun GuideRoute(
                     ),
                 jumped = viewModel::jumped,
                 back = viewModel::back,
+                answerFurther = viewModel.furtherOffer::answered,
                 search =
                     SearchActions(find = viewModel.search::start, stop = viewModel.search::stop),
                 toggleNight = viewModel::toggleNight,
@@ -263,6 +265,7 @@ private fun Reading(
         onMark = { found = it },
         onClose = { sheet = GuideSheet.None },
     )
+    FurtherDialog(state.further, jumps::jumpTo, actions.answerFurther, lines = true)
 }
 
 /**

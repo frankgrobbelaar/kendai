@@ -76,6 +76,16 @@ abstract class PlacesDao : StampsDao() {
     @Query("SELECT * FROM places WHERE fingerprint = :fingerprint")
     abstract suspend fun place(fingerprint: String): PlaceEntity?
 
+    /**
+     * The newest of the places other devices left the book with [fingerprint] at, as sync brings
+     * them, as it changes: the latest kept, then, of two kept at once, the higher device id's.
+     */
+    @Query(
+        "SELECT * FROM device_places WHERE fingerprint = :fingerprint " +
+            "ORDER BY savedAt DESC, device DESC LIMIT 1"
+    )
+    abstract fun newestPlaceElsewhere(fingerprint: String): Flow<DevicePlaceEntity?>
+
     /** Where the book with [fingerprint] was left, here or on another device ([PLACES]). */
     @Query("SELECT * FROM $PLACES WHERE fingerprint = :fingerprint")
     abstract suspend fun placeAnywhere(fingerprint: String): PlaceEntity?
@@ -199,6 +209,9 @@ class Places(
             // A place that can't be read back opens the book at its start.
             dao.placeAnywhere(fingerprint)?.let { locatorOf(it.locator) }
         }
+
+    /** Where this device left the book, and when, if it has: never another device's place. */
+    suspend fun here(fingerprint: String): PlaceEntity? = withContext(io) { dao.place(fingerprint) }
 
     /**
      * Keeps [locator] as where the book was left; [opening] for the first place its reader keeps

@@ -1,0 +1,139 @@
+package io.github.frankgrobbelaar.kendai.ui.reader
+
+import io.github.frankgrobbelaar.kendai.places.PlaceEntity
+import io.github.frankgrobbelaar.kendai.sync.DeviceKind
+import io.github.frankgrobbelaar.kendai.sync.Elsewhere
+import io.github.frankgrobbelaar.kendai.sync.UserDevice
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/**
+ * A book another device got further in offers to go there as it opens, once, and only while that
+ * place is newer and on a later page than where this device left it.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class FurtherOfferTest {
+    private val tablet = UserDevice("Galaxy Tab", DeviceKind.Tablet)
+    private val elsewhere = MutableStateFlow<Elsewhere?>(null)
+    private var offered: Further<Int>? = null
+    private val offer = FurtherOffer<Int> { offered = it }
+
+    /** Where this device left the book: on [page], kept [at] then. */
+    private fun here(page: Int, at: Long) = PlaceEntity(BOOK, "$page", page / 1000.0, at)
+
+    /** Where the tablet left the book: on [page], kept [at] then. */
+    private fun tablet(page: Int, at: Long) = Elsewhere("$page", at, tablet, alike = false)
+
+    /** Places, here pages, are their numbers. */
+    private fun TestScope.watch(here: PlaceEntity?) {
+        offer.watch(backgroundScope, here, elsewhere, { it.toIntOrNull() }, { it })
+        runCurrent()
+    }
+
+    @Test
+    fun `a place newer and further on is offered, as soon as it comes`() = runTest {
+        watch(here(180, at = 1_000L))
+        offer.movedTo(180)
+
+        assertNull(offered)
+
+        elsewhere.value = tablet(214, at = 2_000L)
+        runCurrent()
+
+        assertEquals(Further(tablet, alike = false, there = 214, here = 180, to = 214), offered)
+    }
+
+    @Test
+    fun `a place behind this device's, or older, isn't offered, nor any to a device with none`() =
+        runTest {
+            watch(here(180, at = 1_000L))
+            offer.movedTo(180)
+
+            elsewhere.value = tablet(150, at = 2_000L)
+            runCurrent()
+
+            assertNull(offered)
+
+            elsewhere.value = tablet(214, at = 500L)
+            runCurrent()
+
+            assertNull(offered)
+
+            elsewhere.value = tablet(180, at = 2_000L)
+            runCurrent()
+
+            assertNull(offered)
+
+            // A book with no place here opens at the newest of the others' already.
+            var offeredNone: Further<Int>? = null
+            val none = FurtherOffer<Int> { offeredNone = it }
+            none.watch(backgroundScope, null, elsewhere, { it.toIntOrNull() }, { it })
+            none.movedTo(214)
+            elsewhere.value = tablet(250, at = 3_000L)
+            runCurrent()
+
+            assertNull(offeredNone)
+        }
+
+    @Test
+    fun `what's synced already is offered once the reader says where the book opened`() = runTest {
+        elsewhere.value = tablet(214, at = 2_000L)
+        watch(here(180, at = 1_000L))
+
+        assertNull(offered)
+
+        offer.movedTo(180)
+
+        assertEquals(214, offered?.there)
+    }
+
+    @Test
+    fun `an offer that comes once the reader has read on here isn't made`() = runTest {
+        watch(here(180, at = 1_000L))
+        offer.movedTo(180)
+        offer.movedTo(181)
+
+        elsewhere.value = tablet(214, at = 2_000L)
+        runCurrent()
+
+        assertNull(offered)
+    }
+
+    @Test
+    fun `staying, going there or reading on ends the offer, and nothing later makes it again`() =
+        runTest {
+            elsewhere.value = tablet(214, at = 2_000L)
+            watch(here(180, at = 1_000L))
+            offer.movedTo(180)
+            offer.answered()
+
+            assertNull(offered)
+
+            elsewhere.value = tablet(250, at = 3_000L)
+            runCurrent()
+            offer.movedTo(180)
+
+            assertNull(offered)
+        }
+
+    @Test
+    fun `the book laid out again on the page it opened on isn't reading on`() = runTest {
+        elsewhere.value = tablet(214, at = 2_000L)
+        watch(here(180, at = 1_000L))
+
+        offer.movedTo(180)
+        offer.movedTo(180)
+
+        assertEquals(214, offered?.there)
+    }
+
+    private companion object {
+        const val BOOK = "0000000000000000000000000000000a"
+    }
+}

@@ -30,6 +30,7 @@ import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.places.Bookmark
 import io.github.frankgrobbelaar.kendai.places.GuidePlace
 import io.github.frankgrobbelaar.kendai.places.Marks
+import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.places.toGuidePlace
@@ -41,10 +42,13 @@ import io.github.frankgrobbelaar.kendai.speech.Speech
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.speech.SpokenGuide
 import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
+import io.github.frankgrobbelaar.kendai.sync.Elsewhere
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Bookmarking
 import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
+import io.github.frankgrobbelaar.kendai.ui.reader.Further
+import io.github.frankgrobbelaar.kendai.ui.reader.FurtherOffer
 import io.github.frankgrobbelaar.kendai.ui.reader.Jumps
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudActions
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
@@ -82,6 +86,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.readium.r2.shared.publication.Locator
 
 /**
  * The guide reader's screen: opening, a guide that couldn't be opened, or a guide being read, each
@@ -152,6 +157,8 @@ sealed interface GuideUiState {
         val readAloud: ReadAloudUi? = null,
         /** The sentence read aloud last, which the guide follows and marks. */
         val voice: GuideVoice? = null,
+        /** Where another of the user's devices got further in the guide, offered as it opens. */
+        val further: Further<GuidePlace>? = null,
     ) : GuideUiState {
         /** How many lines the guide has. */
         val total: Int
@@ -227,6 +234,8 @@ class GuideActions(
     val search: SearchActions,
     val toggleNight: () -> Unit,
     val readAloud: ReadAloudActions,
+    /** The reader went where another device got further, or stayed: it isn't offered again. */
+    val answerFurther: () -> Unit = {},
 )
 
 /**
@@ -255,11 +264,16 @@ class GuideViewModel(
      * job wait for.
      */
     private val openBooks: OpenBooks = OpenBooks(),
+    /** Where the user's other devices left a book, newest first, as sync brings it in. */
+    private val elsewhere: (fingerprint: String) -> Flow<Elsewhere?> = { flowOf(null) },
 ) : ViewModel() {
     private val mutableState =
         MutableStateFlow<GuideUiState>(
             GuideUiState.Opening(title = BookDetails.titleFromName(book.name))
         )
+
+    /** Offers where another of the user's devices got further in the guide, as it opens. */
+    val furtherOffer = FurtherOffer<GuidePlace> { offer -> reading { it.copy(further = offer) } }
     val state: StateFlow<GuideUiState> = mutableState.asStateFlow()
 
     private var opened: Guide? = null
@@ -457,10 +471,11 @@ class GuideViewModel(
         opened = guide
         spoken = SpokenGuide(guide, BookDetails.titleFromName(book.name))
         val index = guide.index
-        val start =
-            places.of(book.fingerprint)?.toGuidePlace()?.let {
-                it.copy(line = it.line.coerceAtMost(index.lines - 1))
-            } ?: GuidePlace(line = 0)
+        fun placeOf(locator: Locator) =
+            locator.toGuidePlace()?.let { it.copy(line = it.line.coerceAtMost(index.lines - 1)) }
+        // This device's own place, before the place it opens at is kept.
+        val here = places.here(book.fingerprint)
+        val start = places.of(book.fingerprint)?.let(::placeOf) ?: GuidePlace(line = 0)
         val lines = GuideLines(guide)
         // The first screen's lines are there as it opens.
         lines.line(start.line)
@@ -480,6 +495,7 @@ class GuideViewModel(
                     jumps = jumpsKept(savedState[KEPT_JUMPS]) { locatorOf(it)?.toGuidePlace() },
                 )
                 .following(choices.defaults)
+        offerFurther(here, ::placeOf)
         bookmarks.all.collect { bookmarks ->
             reading { reading ->
                 val rows = bookmarks.mapNotNull { rowOf(it, reading) }
@@ -492,6 +508,7 @@ class GuideViewModel(
     fun onMove(place: GuidePlace, shown: IntRange) {
         if (opened == null) return
         latest.value = Moved(place, shown.last)
+        furtherOffer.movedTo(shown.first + 1)
         // Only the lines: the place changes with every frame of a scroll, and the screen has it.
         reading {
             if (shown == it.shown) {
@@ -707,6 +724,18 @@ class GuideViewModel(
         latest.value?.let { moved -> appScope.launch { save(moved) } }
     }
 
+    /**
+     * Offers where another device got further in the guide than [here], this device's place as it
+     * opened, which [placeOf] reads: at its line's start, as a bookmark is, as the other device's
+     * rows and pan are its own.
+     */
+    private fun offerFurther(here: PlaceEntity?, placeOf: (Locator) -> GuidePlace?) {
+        val lineIn = { json: String -> locatorOf(json)?.let(placeOf)?.let { GuidePlace(it.line) } }
+        furtherOffer.watch(viewModelScope, here, elsewhere(book.fingerprint), lineIn) {
+            it.line + 1
+        }
+    }
+
     private suspend fun save(moved: Moved) {
         val reading = mutableState.value as? GuideUiState.Reading ?: return
         val total = reading.total
@@ -782,6 +811,7 @@ class GuideViewModel(
                     readAloud = container.readAloud,
                     savedState = createSavedStateHandle(),
                     openBooks = container.openBooks,
+                    elsewhere = container.sync::elsewhere,
                 )
             }
         }

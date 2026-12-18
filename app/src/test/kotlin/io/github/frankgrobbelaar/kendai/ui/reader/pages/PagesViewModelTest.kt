@@ -21,15 +21,22 @@ import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.Places
+import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.places.toPagePlace
 import io.github.frankgrobbelaar.kendai.savedSoon
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
+import io.github.frankgrobbelaar.kendai.sync.DeviceKind
+import io.github.frankgrobbelaar.kendai.sync.Elsewhere
+import io.github.frankgrobbelaar.kendai.sync.UserDevice
 import io.github.frankgrobbelaar.kendai.ui.Readers
+import io.github.frankgrobbelaar.kendai.ui.reader.Further
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchProgress
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -45,6 +52,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.readium.r2.shared.util.mediatype.MediaType
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
@@ -107,6 +115,7 @@ class PagesViewModelTest {
         title: String = "",
         openPages: suspend (String, () -> Boolean, String?) -> Opening<PagedBook> =
             opener::openPages,
+        elsewhere: Flow<Elsewhere?> = flowOf(null),
     ): PagesViewModel {
         val factory = viewModelFactory {
             initializer {
@@ -127,6 +136,7 @@ class PagesViewModelTest {
                     readAloud =
                         ReadAloud(RuntimeEnvironment.getApplication(), settings, this@reader),
                     savedState = savedState,
+                    elsewhere = { elsewhere },
                 )
             }
         }
@@ -187,6 +197,37 @@ class PagesViewModelTest {
         assertEquals(place, again.start)
         assertEquals(1, again.page)
     }
+
+    @Test
+    fun `a comic read further on another device offers its page as it opens, till it's answered`() =
+        readingTest {
+            val book = Samples.cbz(File(folder.root, "Nemo.cbz"))
+            val left = reader(book)
+            left.reading()
+            left.onMove(PagePlace(page = 0), showing = 0..0)
+            readers.leave()
+            savedSoon { places.of("fingerprint") != null }
+            val tablet = UserDevice("Galaxy Tab", DeviceKind.Tablet)
+            val second = PagePlace(page = 1).toLocator(pages = 2, MediaType.CBZ)
+            val there =
+                Elsewhere(
+                    second.toJSON().toString(),
+                    System.currentTimeMillis() + 60_000,
+                    tablet,
+                    alike = false,
+                )
+
+            val reader = reader(book, elsewhere = flowOf(there))
+            reader.reading()
+            reader.onMove(PagePlace(page = 0), showing = 0..0)
+            val further = reader.state.mapNotNull { (it as? PagesUiState.Reading)?.further }.first()
+
+            assertEquals(Further(tablet, false, there = 2, here = 1, to = PagePlace(1)), further)
+            reader.onMove(PagePlace(page = 0), showing = 0..0)
+            assertEquals(further, reader.now.further)
+            reader.furtherOffer.answered()
+            assertNull(reader.now.further)
+        }
 
     @Test
     fun `a PDF scrolled to its end is read through, though it opens again at the page on top`() =

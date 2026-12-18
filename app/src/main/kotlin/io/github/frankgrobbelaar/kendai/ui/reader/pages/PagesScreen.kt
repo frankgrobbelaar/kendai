@@ -74,6 +74,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ExportHighlights
 import io.github.frankgrobbelaar.kendai.ui.reader.FOOTER_ROOM
 import io.github.frankgrobbelaar.kendai.ui.reader.Failed
 import io.github.frankgrobbelaar.kendai.ui.reader.Footer
+import io.github.frankgrobbelaar.kendai.ui.reader.FurtherDialog
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightsList
 import io.github.frankgrobbelaar.kendai.ui.reader.ImmersiveBars
@@ -136,6 +137,7 @@ fun PagesRoute(
                 highlights = viewModel.highlights.actions,
                 jumped = viewModel::jumped,
                 back = viewModel::back,
+                answerFurther = viewModel.furtherOffer::answered,
                 search =
                     SearchActions(find = viewModel.search::start, stop = viewModel.search::stop),
                 readAloud =
@@ -277,6 +279,7 @@ private fun Reading(
         )
         if (highlighter != null) PageHighlighting(highlighter, state, actions.highlights)
     }
+    FurtherDialog(state.further, { jumps.jumpTo(it.page) }, actions.answerFurther)
     fun goFromSheet(page: Int, words: PageBox?) {
         sheet = PagesSheet.None
         barsShown = false

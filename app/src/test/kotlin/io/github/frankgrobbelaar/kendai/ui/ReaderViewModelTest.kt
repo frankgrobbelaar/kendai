@@ -24,6 +24,9 @@ import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.savedSoon
 import io.github.frankgrobbelaar.kendai.speech.ReadAloud
+import io.github.frankgrobbelaar.kendai.sync.DeviceKind
+import io.github.frankgrobbelaar.kendai.sync.Elsewhere
+import io.github.frankgrobbelaar.kendai.sync.UserDevice
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderUiState
@@ -40,7 +43,10 @@ import kotlin.math.abs
 import kotlin.math.round
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -119,6 +125,7 @@ class ReaderViewModelTest {
         file: File,
         savedState: SavedStateHandle = SavedStateHandle(),
         title: String = "",
+        elsewhere: Flow<Elsewhere?> = flowOf(null),
     ): ReaderViewModel {
         val factory = viewModelFactory {
             initializer {
@@ -141,6 +148,7 @@ class ReaderViewModelTest {
                     readAloud =
                         ReadAloud(RuntimeEnvironment.getApplication(), settings, this@reader),
                     savedState = savedState,
+                    elsewhere = { elsewhere },
                 )
             }
         }
@@ -610,6 +618,36 @@ class ReaderViewModelTest {
             assertEquals(end, reader.back())
             reader.onLocation(end)
             assertFalse(reading(reader).startAgain)
+        }
+
+    @Test
+    fun `a book read further on another device offers to go there, till it's answered`() =
+        readingTest {
+            val book = twoChapters()
+            val left = reader(book)
+            left.reading()
+            val start = checkNotNull(left.locatorAt(0.0))
+            val end = checkNotNull(left.locatorAt(1.0))
+            left.onLocation(start)
+            readers.leave()
+            savedSoon { places.of("fingerprint") != null }
+            val tablet = UserDevice("Galaxy Tab", DeviceKind.Tablet)
+            val elsewhere = MutableStateFlow<Elsewhere?>(null)
+            val reader = reader(book, elsewhere = elsewhere)
+            reader.reading()
+            reader.onLocation(start)
+
+            // What the sync the opening started brings in: the tablet's place, a minute from now.
+            val later = System.currentTimeMillis() + 60_000
+            elsewhere.value = Elsewhere(end.toJSON().toString(), later, tablet, alike = false)
+            runCurrent()
+
+            val further = checkNotNull(reading(reader).further)
+            assertEquals(tablet, further.device)
+            assertEquals(2 to 1, further.there to further.here)
+            assertEquals(2, further.to.locations.position)
+            reader.furtherOffer.answered()
+            assertNull(reading(reader).further)
         }
 
     @Test
