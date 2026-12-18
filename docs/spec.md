@@ -243,7 +243,8 @@ On by itself on known e-ink readers, and a switch in Settings:
 - Appearance: system, light or dark; dynamic colour; e-ink mode (automatic, on or off).
 - Reading defaults: theme, font, size, spacing, margins, alignment, pages or scrolling for each
   kind, tap zones, volume keys turning pages, keeping the screen on, and the read-aloud voice.
-- Library: its folders, hidden books and folders, the default view and sort.
+- Library: its folders, with the folders left out of each, hidden books and folders, the default
+  view and sort.
 - Servers: add, edit and remove, as in tansu.
 - Sync: the folder, when it last synced, the devices that sync through it, and Sync now.
 - Text recognition: the languages it knows, downloaded from GitHub when asked.

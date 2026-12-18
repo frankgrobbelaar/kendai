@@ -18,11 +18,13 @@ import io.github.frankgrobbelaar.kendai.ui.library.BookItem
 import io.github.frankgrobbelaar.kendai.ui.library.FolderItem
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import io.github.frankgrobbelaar.kendai.ui.settings.HiddenFolderItem
+import io.github.frankgrobbelaar.kendai.ui.settings.LeftOutItem
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersScreen
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersUiState
 import io.github.frankgrobbelaar.kendai.ui.settings.PlaceFolders
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -182,5 +184,50 @@ class LibraryFoldersScreenTest {
             .performClick()
 
         assertEquals(listOf(work, "moby"), unhidden)
+    }
+
+    @Test
+    fun `a folder left out shows under the one it's left out of, with Put back`() {
+        val putBack = mutableListOf<String>()
+        val books = FolderItem("server:nas/Books", "Books", comics)
+        compose.setContent {
+            KendaiTheme {
+                LibraryFoldersScreen(
+                    state =
+                        LibraryFoldersUiState(
+                            places =
+                                listOf(
+                                    PlaceFolders(
+                                        nas,
+                                        listOf(books),
+                                        leftOut =
+                                            mapOf(
+                                                books.path to
+                                                    listOf(
+                                                        LeftOutItem(
+                                                            "server:nas/Books/Comics/Older",
+                                                            "Older",
+                                                            "Comics",
+                                                        )
+                                                    )
+                                            ),
+                                    )
+                                )
+                        ),
+                    onBack = {},
+                    onAdd = {},
+                    onAddOn = {},
+                    onRemove = {},
+                    onPutBack = { putBack += it },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Left out of Comics").assertIsDisplayed()
+        val older = compose.onNodeWithText("Older").getBoundsInRoot()
+        assertTrue(older.top > compose.onNodeWithText("Books").getBoundsInRoot().top)
+        compose.onNodeWithContentDescription("Put back Older").performClick()
+
+        assertEquals(listOf("server:nas/Books/Comics/Older"), putBack)
     }
 }

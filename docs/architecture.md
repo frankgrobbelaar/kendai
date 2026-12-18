@@ -1325,15 +1325,16 @@ second `FetchedBooks`), until the user frees its room.
   when the changes are made may still find books in a folder just left out, so the look that follows
   clears them out. A folder taken out of the library takes the folders left out of it with it, but
   for those another of the library's folders still needs (`FoldersDao.removeFolder`), and folders
-  are left out on each device, as the library's folders are. It opens after a new server is saved,
-  or one moves to a new share, from Choose folders on a server's edit screen, which asks to save
-  what's typed first if it would reach the server another way, as the chooser looks at the server as
-  saved, and from Settings › Library folders, whose folders are grouped by place, as on the design's
-  board, with one Add a folder after them all, a full-width button: it asks where the folder is, on
-  the device or on any server, with folders or not, and goes straight to Android's picker while
-  there's no server. A new server's ends on Home, which says how its books are coming in; any other
-  goes back to where it was opened from, the edit screen keeping what's typed
-  (`ChooseServerFolders.justAdded`).
+  are left out on each device, as the library's folders are. Settings › Library folders lists the
+  folders left out of each of the library's under it, saying which folder each is left out of, with
+  Put back. It opens after a new server is saved, or one moves to a new share, from Choose folders
+  on a server's edit screen, which asks to save what's typed first if it would reach the server
+  another way, as the chooser looks at the server as saved, and from Settings › Library folders,
+  whose folders are grouped by place, as on the design's board, with one Add a folder after them
+  all, a full-width button: it asks where the folder is, on the device or on any server, with
+  folders or not, and goes straight to Android's picker while there's no server. A new server's ends
+  on Home, which says how its books are coming in; any other goes back to where it was opened from,
+  the edit screen keeping what's typed (`ChooseServerFolders.justAdded`).
 - **Locations:** a path on the device is kept as it is, and one on a server as
   `server:<id>/path/on/it`, the server's top folder being `server:<id>`, which is never shown: it's
   named after the server. `Locations` is the file system over both: it sends a path to the device or

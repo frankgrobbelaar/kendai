@@ -15,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookStates
+import io.github.frankgrobbelaar.kendai.library.FolderChanges
 import io.github.frankgrobbelaar.kendai.library.HiddenFolder
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
@@ -56,13 +57,22 @@ data class LibraryFoldersUiState(
     val hiddenBooks: List<BookItem> = emptyList(),
 )
 
-/** The library's [folders] on [place], and which of them are [hidden]. */
+/**
+ * The library's [folders] on [place], which of them are [hidden], and the folders [leftOut] of
+ * each, by its path.
+ */
 @Immutable
 data class PlaceFolders(
     val place: Place,
     val folders: List<FolderItem>,
     val hidden: Set<String> = emptySet(),
+    val leftOut: Map<String, List<LeftOutItem>> = emptyMap(),
 )
+
+/**
+ * A folder at [path] left out of one of the library's: its [name], and the folder it's [inside].
+ */
+@Immutable data class LeftOutItem(val path: String, val name: String, val inside: String)
 
 /**
  * A folder at [path] hidden from the library: its [name], [where] it is, unless it's a server's top
@@ -89,14 +99,16 @@ class LibraryFoldersViewModel(
 ) : ViewModel() {
     private val notOnDevice = MutableStateFlow(false)
 
-    // A section for each place with folders, saying which are hidden, as they show no books, and
-    // every server to add one to, each named as it is now.
+    // A section for each place with folders, saying which are hidden, as they show no books, with
+    // the folders left out of each, and every server to add one to, each named as it is now.
     private val folders =
-        combine(library.shelved, library.folders, servers.all, states.hiddenFolderPaths) {
-                shelved,
-                roots,
-                servers,
-                hidden ->
+        combine(
+                library.shelved,
+                library.folders,
+                servers.all,
+                states.hiddenFolderPaths,
+                library.leftOut,
+            ) { shelved, roots, servers, hidden, leftOut ->
                 LibraryFoldersUiState(
                     places =
                         placesOf(roots, servers).map { place ->
@@ -110,6 +122,7 @@ class LibraryFoldersViewModel(
                                         .filterTo(mutableSetOf()) { root ->
                                             hidden.any { root == it || root.startsWith("$it/") }
                                         },
+                                leftOut = leftOutOf(leftOut, roots, place),
                             )
                         },
                     servers = servers.map { Place.OnServer(it.id, it.name) },
@@ -156,6 +169,11 @@ class LibraryFoldersViewModel(
         viewModelScope.launch { library.removeFolder(path) }
     }
 
+    /** Puts the folder left out at [path] back into the library, to be looked through. */
+    fun putBack(path: String) {
+        viewModelScope.launch { library.arrange(FolderChanges(putBack = setOf(path))) }
+    }
+
     /** Brings the folder at [path] back into the library, with the books in it. */
     fun unhideFolder(path: String) {
         viewModelScope.launch { states.unhideFolder(path) }
@@ -165,6 +183,30 @@ class LibraryFoldersViewModel(
     fun unhide(fingerprint: String) {
         viewModelScope.launch { states.unhide(fingerprint) }
     }
+
+    /**
+     * The folders [leftOut] of the library's folders [roots] on [place], by the path of the one
+     * each is left out of, the nearest it's in, in order.
+     */
+    private fun leftOutOf(
+        leftOut: List<String>,
+        roots: List<String>,
+        place: Place,
+    ): Map<String, List<LeftOutItem>> =
+        leftOut
+            .filter { serverIdOf(it) == place.serverId }
+            .mapNotNull { path ->
+                val root =
+                    roots.filter { path.startsWith("$it/") }.maxByOrNull { it.length }
+                        ?: return@mapNotNull null
+                // A server's top folder is named after the server.
+                val above = parentOf(path)
+                val inside =
+                    if (place is Place.OnServer && isServerTop(above)) place.name else nameOf(above)
+                root to LeftOutItem(path, nameOf(path), inside)
+            }
+            .sortedWith(compareBy(NaturalOrder) { it.second.path })
+            .groupBy({ it.first }, { it.second })
 
     /** [folder] as Settings lists it, said to be where the [servers] say. */
     private fun hiddenFolderOf(folder: HiddenFolder, servers: List<Server>): HiddenFolderItem {

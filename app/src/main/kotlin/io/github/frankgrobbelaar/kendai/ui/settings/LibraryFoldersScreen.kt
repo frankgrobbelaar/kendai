@@ -66,14 +66,16 @@ fun LibraryFoldersRoute(
         modifier = modifier,
         onUnhideFolder = viewModel::unhideFolder,
         onUnhide = viewModel::unhide,
+        onPutBack = viewModel::putBack,
     )
 }
 
 /**
  * Settings › Library folders, as on the design's settings board: the folders the library holds, by
- * place, each with Remove, then Add a folder, which asks where when there are servers: on the
- * device, with Android's picker, or on a server, with kendai's chooser. Removing one never deletes
- * a file. The folders and books hidden from the library wait below, each with Unhide.
+ * place, each with Remove and the folders left out of it under it, each with Put back, then Add a
+ * folder, which asks where when there are servers: on the device, with Android's picker, or on a
+ * server, with kendai's chooser. Removing one never deletes a file. The folders and books hidden
+ * from the library wait below, each with Unhide.
  */
 @Composable
 fun LibraryFoldersScreen(
@@ -85,6 +87,7 @@ fun LibraryFoldersScreen(
     modifier: Modifier = Modifier,
     onUnhideFolder: (path: String) -> Unit = {},
     onUnhide: (fingerprint: String) -> Unit = {},
+    onPutBack: (path: String) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val places = state.places
@@ -110,7 +113,7 @@ fun LibraryFoldersScreen(
                 color = colors.onSurfaceVariant,
             )
             if (places != null) {
-                Sections(places, onRemove)
+                Sections(places, onRemove, onPutBack)
                 RuleButton(
                     text = stringResource(R.string.folders_add),
                     onClick = { if (state.servers.isEmpty()) onAdd() else asking = true },
@@ -143,14 +146,18 @@ fun LibraryFoldersScreen(
 }
 
 /**
- * The library's folders, a section for each place they're on, each with Remove, and each hidden one
- * saying so, as it shows no books.
+ * The library's folders, a section for each place they're on, each with Remove, each hidden one
+ * saying so, as it shows no books, and the folders left out of each under it, with Put back.
  */
 @Composable
-private fun Sections(places: List<PlaceFolders>, onRemove: (String) -> Unit) {
+private fun Sections(
+    places: List<PlaceFolders>,
+    onRemove: (String) -> Unit,
+    onPutBack: (String) -> Unit,
+) {
     val hiddenDetail = stringResource(R.string.folders_hidden)
     Column {
-        places.forEachIndexed { index, (place, folders, hidden) ->
+        places.forEachIndexed { index, (place, folders, hidden, leftOut) ->
             Overline(
                 placeName(place),
                 Modifier.padding(top = if (index == 0) 12.dp else 16.dp, bottom = 2.dp),
@@ -167,8 +174,25 @@ private fun Sections(places: List<PlaceFolders>, onRemove: (String) -> Unit) {
                         description = removeDescription(place, folder),
                     )
                 }
+                leftOut[folder.path].orEmpty().forEach { LeftOut(it, onPutBack) }
             }
         }
+    }
+}
+
+/** A folder left out of the one above it, saying what it's left out of, with Put back. */
+@Composable
+private fun LeftOut(folder: LeftOutItem, onPutBack: (String) -> Unit) {
+    FolderRow(
+        name = folder.name,
+        detail = stringResource(R.string.folders_left_out_in, folder.inside),
+        modifier = Modifier.padding(start = 20.dp),
+    ) {
+        LinkButton(
+            text = stringResource(R.string.folders_put_back),
+            onClick = { onPutBack(folder.path) },
+            description = stringResource(R.string.folders_put_back_described, folder.name),
+        )
     }
 }
 

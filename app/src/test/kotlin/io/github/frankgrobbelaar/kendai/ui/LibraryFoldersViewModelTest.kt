@@ -11,6 +11,7 @@ import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.CopyEntity
 import io.github.frankgrobbelaar.kendai.library.Covers
+import io.github.frankgrobbelaar.kendai.library.FolderChanges
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
@@ -21,6 +22,7 @@ import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import io.github.frankgrobbelaar.kendai.ui.settings.HiddenFolderItem
+import io.github.frankgrobbelaar.kendai.ui.settings.LeftOutItem
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersViewModel
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
@@ -149,6 +151,49 @@ class LibraryFoldersViewModelTest {
                 left.map { it.place },
             )
             assertEquals(listOf("$root/Books", "server:box"), library.folders.first().sorted())
+        }
+
+    @Test
+    fun `the folders left out show under the one they're left out of, each put back on its own`() =
+        runTest {
+            servers.save(nas, Secret())
+            val screen = foldersScreen("server:nas", "$root/Books")
+            val changes =
+                FolderChanges(
+                    leftOut =
+                        setOf("server:nas/Films", "$root/Books/Comics", "$root/Books/Classics/Old")
+                )
+            database.library().arrange(changes, now = 1)
+
+            val leftOut =
+                screen.state
+                    .first { it.places?.last()?.leftOut?.isNotEmpty() == true }
+                    .places
+                    .orEmpty()
+                    .map { it.leftOut }
+            assertEquals(
+                listOf(
+                    mapOf(
+                        "$root/Books" to
+                            listOf(
+                                // Said to be in the folder it's in.
+                                LeftOutItem("$root/Books/Classics/Old", "Old", "Classics"),
+                                LeftOutItem("$root/Books/Comics", "Comics", "Books"),
+                            )
+                    ),
+                    // A server's top by the server's name.
+                    mapOf("server:nas" to listOf(LeftOutItem("server:nas/Films", "Films", "NAS"))),
+                ),
+                leftOut,
+            )
+
+            screen.putBack("$root/Books/Comics")
+
+            screen.state.first { it.places?.first()?.leftOut?.get("$root/Books")?.size == 1 }
+            assertEquals(
+                listOf("$root/Books/Classics/Old", "server:nas/Films"),
+                library.leftOut.first(),
+            )
         }
 
     /** Puts a book called [title] in the library, with a file at [path] in its [folder]. */

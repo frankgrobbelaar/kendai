@@ -513,6 +513,9 @@
     <string name="folders_hidden">Hidden</string>
     <string name="folders_unhide">Unhide</string>
     <string name="folders_unhide_described">Unhide %s</string>
+    <string name="folders_left_out_in">Left out of %1$s</string>
+    <string name="folders_put_back">Put back</string>
+    <string name="folders_put_back_described">Put back %1$s</string>
     <string name="folders_add_where">Where\'s the folder?</string>
     <string name="folders_add_device">This device</string>
     <string name="folders_none">The library has no folders. Add the ones that hold your books.</string>
