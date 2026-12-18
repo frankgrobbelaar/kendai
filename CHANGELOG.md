@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.36.0 - 2026-12-19
+
 Accessibility: kendai works better with TalkBack and large text.
 
 - On a PDF, a comic or a book, TalkBack and Switch Access can turn the page, show or hide the bars
