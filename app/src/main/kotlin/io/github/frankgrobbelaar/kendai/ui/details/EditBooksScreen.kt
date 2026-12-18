@@ -235,7 +235,10 @@ private fun SeriesFields(
         DetailsField(
             label = stringResource(R.string.details_series),
             value = typed.series,
-            onValueChange = { type(typed.copy(series = it)) },
+            onValueChange = {
+                // A series emptied takes its number with it.
+                type(typed.copy(series = it, number = if (it.isBlank()) "" else typed.number))
+            },
             placeholder = keep.takeIf { form.start.series.isEmpty() },
             modifier = Modifier.weight(1f),
         )

@@ -221,23 +221,27 @@ data class EditForm(
     /**
      * Each book's edits once the form's saved, with [cover], the name of a new cover kept for one
      * book, if one was picked. A field changed changes every book: to what's typed, or, emptied,
-     * back to its file's own, but a series, which is taken away; one typed as its file has it needs
-     * no edit.
+     * back to its file's own, but a series, which is taken away with its number; one typed as its
+     * file has it needs no edit.
      */
     fun editsAfter(cover: String? = null): List<EditEntity> {
         val numbers = numbersOf()
         return books.map { book ->
             val own = book.own.book
             val edit = book.edit ?: EditEntity(book.fingerprint)
+            val taken = edit.series.after(series, own.series, removes = true)
             edit.copy(
                 title = edit.title.after(title, own.title),
                 author = edit.author.after(author, book.ownAuthors),
-                series = edit.series.after(series, own.series, removes = true),
+                series = taken,
+                // A series taken away takes its number with it.
                 seriesNumber =
-                    edit.seriesNumber.after(
-                        numbers[book.fingerprint]?.let { Change.To(it) } ?: number,
-                        own.seriesNumber,
-                    ),
+                    if (taken == "") "".takeIf { own.seriesNumber.isNotEmpty() }
+                    else
+                        edit.seriesNumber.after(
+                            numbers[book.fingerprint]?.let { Change.To(it) } ?: number,
+                            own.seriesNumber,
+                        ),
                 language = edit.language.after(language, own = fileOwn { it.language }),
                 kind = if (kind == null) edit.kind else kind.takeIf { it != own.kind },
                 description = edit.description.after(description, own = fileOwn { it.description }),
@@ -295,7 +299,8 @@ data class EditForm(
      * file's [own]: its name, and its number, if the format takes it.
      */
     private fun seriesOf(offer: DetailsOffer, edit: EditEntity, own: BookEntity): NewSeries? {
-        // A series taken away stays in kendai: a file's can't be emptied.
+        // A series taken away stays in kendai: a file's can't be emptied, nor its number written.
+        if (edit.series == "") return null
         val name = edit.series?.takeIf { it.isNotEmpty() && it != own.series }
         val number =
             edit.seriesNumber

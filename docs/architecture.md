@@ -957,8 +957,8 @@ second `FetchedBooks`), until the user frees its room.
 - **Edited details** (`Edits.kt`) are the user's, kept in kendai by the book's fingerprint, as
   statuses are, so they follow it wherever its files are and work for every format and on servers
   kendai can't write to. Each field (`EditEntity`: title, author line, series, number, language,
-  kind, description and cover) is null while the book keeps its file's own; a book with none
-  edited has no row. Reading a file again never touches them: they're a table of their own, and
+  kind, description and cover) is null while the book keeps its file's own, but a series taken away, which is `""` with its
+  number; a book with none edited has no row. Reading a file again never touches them: they're a table of their own, and
   the library's queries lay them over the books' own details (`EDITED_BOOK`, with `EDITED`'s left
   join), so every list, Home, search, sort, filters and the views by series and kind take them,
   with no copy to keep up to date. An edited author line names every one of the book's authors,
@@ -987,7 +987,8 @@ second `FetchedBooks`), until the user frees its room.
   (`EditedBook`); the form (`EditForm`) keeps the fields as they started and as they're typed
   (`EditFields`, in the saved state as JSON), and works out each book's edits after saving
   (`editsAfter`): a field changed changes every book, to what's typed or, emptied, back to its
-  file's own, and one typed as the file has it is no edit. One book's form shows at once and takes
+  file's own (a series emptied is taken away, with its number: kept as `""`, never written into a
+  file), and one typed as the file has it is no edit. One book's form shows at once and takes
   the description and language its file has when they're read, into the fields not typed in yet.
   Its cover can be a page, drawn by Clean up's `PageSource` for a PDF or comic on the device
   (`BookPages`, which keeps a few small pages, and what a comic's archive needs in a folder of the

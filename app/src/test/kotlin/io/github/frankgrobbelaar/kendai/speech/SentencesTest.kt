@@ -22,6 +22,17 @@ class SentencesTest {
     }
 
     @Test
+    fun `titles in a row, or at the end, or in lower case, are as they were`() {
+        assertEquals(listOf("Mr. and Mrs. Smith came."), split("Mr. and Mrs. Smith came."))
+        assertEquals(listOf("He met Dr."), split("He met Dr."))
+        assertEquals(listOf("It was Andr.", "Then it ended."), split("It was Andr. Then it ended."))
+        assertEquals(
+            listOf("Latency was 50 ms.", "The next test ran."),
+            split("Latency was 50 ms. The next test ran."),
+        )
+    }
+
+    @Test
     fun `other sentences end where they did`() {
         assertEquals(
             listOf("It was late.", "Who came?", "Mrs. Hudson did."),

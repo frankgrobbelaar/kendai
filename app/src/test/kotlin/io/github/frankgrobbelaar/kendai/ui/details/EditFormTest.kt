@@ -115,6 +115,10 @@ class EditFormTest {
 
         assertEquals("", edit.series)
         assertTrue(emptied.changed)
+        assertEquals("", edit.seriesNumber)
+        // Written into the file, there's nothing of it to write.
+        val writing = emptied.copy(typed = emptied.typed.copy(write = true))
+        assertTrue(writing.written().isEmpty())
         // Typing the file's series again takes the edit away.
         val retyped = formOf(book("study", "A Study in Scarlet", series = "Holmes", edit = edit))
         assertEquals(

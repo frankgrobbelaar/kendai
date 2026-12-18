@@ -760,7 +760,8 @@ Tablets and e-ink come in slices, each released on its own:
   sentence needs a change to Readium's speech reader. Polish.
 - **Read-aloud's sentences** are Readium's, but for those it ends after a title such as "Mr." or
   "Dr.", which `sentencesIn` joins to the next. Other abbreviations, as "etc." or "St.", still end
-  one. Polish, if it's heard.
+  one, as do other languages' titles: French "M." and "Mme", Portuguese "Sr.", German "Hr.".
+  Polish, if it's heard.
 - **Read-aloud's first mark** can hide under the picture of the page while the page makes room for
   the bar, about a second on the emulator; the voice starts at once. Polish, if it shows on a
   phone.

@@ -31,12 +31,14 @@ internal fun sentencesIn(language: Language?): TextTokenizer {
     }
 }
 
-/** Whether [sentence] ends with an abbreviation that's followed by a name, as "Mr." is. */
+/**
+ * Whether [sentence] ends with a capitalised abbreviation that's followed by a name, as "Mr." is.
+ */
 private fun endsInAbbreviation(sentence: String): Boolean {
     val words = sentence.trimEnd()
     if (!words.endsWith('.')) return false
     val last = words.dropLast(1).takeLastWhile { it.isLetter() }
-    return last.lowercase() in TITLES
+    return last.firstOrNull()?.isUpperCase() == true && last.lowercase() in TITLES
 }
 
 private val TITLES = setOf("mr", "mrs", "ms", "mx", "dr", "prof", "capt", "sgt", "rev")
