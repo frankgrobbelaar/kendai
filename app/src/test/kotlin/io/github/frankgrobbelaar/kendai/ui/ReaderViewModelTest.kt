@@ -37,9 +37,6 @@ import io.github.frankgrobbelaar.kendai.ui.reader.Selected
 import io.github.frankgrobbelaar.kendai.ui.reader.exportText
 import io.github.frankgrobbelaar.kendai.ui.reader.page
 import java.io.File
-import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
-import java.util.zip.ZipOutputStream
 import kotlin.math.abs
 import kotlin.math.round
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -768,48 +765,6 @@ class ReaderViewModelTest {
             )
         }
 
-    /** [epub] with its first chapter's bytes spoilt where they're kept, so it can't be read. */
-    private fun spoilt(epub: File, chapter: String = FIRST_CHAPTER): File {
-        val bytes = epub.readBytes()
-        val name = chapter.toByteArray()
-        // The chapter's local header: its signature, 26 bytes about it, its name, a field of
-        // extras, then its deflated bytes.
-        val header =
-            (0..bytes.size - LOCAL_HEADER - name.size).first { at ->
-                bytes.copyOfRange(at, at + LOCAL_SIGNATURE.size).contentEquals(LOCAL_SIGNATURE) &&
-                    bytes
-                        .copyOfRange(at + LOCAL_HEADER, at + LOCAL_HEADER + name.size)
-                        .contentEquals(name)
-            }
-        val extras =
-            (bytes[header + EXTRAS_LENGTH].toInt() and BYTE) or
-                ((bytes[header + EXTRAS_LENGTH + 1].toInt() and BYTE) shl Byte.SIZE_BITS)
-        val data = header + LOCAL_HEADER + name.size + extras
-        // A first block of a kind deflated data doesn't have.
-        bytes.fill(BYTE.toByte(), data, data + LOCAL_SIGNATURE.size)
-        epub.writeBytes(bytes)
-        return epub
-    }
-
-    /** [epub] without its first chapter, which its contents still list. */
-    private fun withoutFirstChapter(epub: File): File {
-        val kept =
-            ZipFile(epub).use { zip ->
-                zip.entries()
-                    .toList()
-                    .filter { it.name != FIRST_CHAPTER }
-                    .map { it.name to zip.getInputStream(it).readBytes() }
-            }
-        ZipOutputStream(epub.outputStream()).use { zip ->
-            for ((name, bytes) in kept) {
-                zip.putNextEntry(ZipEntry(name))
-                zip.write(bytes)
-                zip.closeEntry()
-            }
-        }
-        return epub
-    }
-
     private companion object {
         /** In tenths. */
         const val TENTHS = 10f
@@ -818,20 +773,6 @@ class ReaderViewModelTest {
         const val LATE_MILLIS = 30_000L
         const val MOMENT_MILLIS = 1_000L
         const val HALF_SECOND_MILLIS = 500L
-
-        /** Where a sample EPUB keeps its first chapter, its second and its third. */
-        const val FIRST_CHAPTER = "OEBPS/text.xhtml"
-        const val SECOND_CHAPTER = "OEBPS/text2.xhtml"
-        const val THIRD_CHAPTER = "OEBPS/text3.xhtml"
-
-        /**
-         * A ZIP file's local header: how it starts, how long it is, and where it says how long its
-         * extras are.
-         */
-        val LOCAL_SIGNATURE = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
-        const val LOCAL_HEADER = 30
-        const val EXTRAS_LENGTH = 28
-        const val BYTE = 0xFF
 
         /** Less than the moment a move waits before it's saved. */
         const val BEFORE_SAVE_MILLIS = 500L
