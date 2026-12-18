@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.library
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
+import io.github.frankgrobbelaar.kendai.places.Places
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -241,6 +242,22 @@ class BookStatesTest {
         shelve("Moby FB2", "/Books/Moby.fb2")
         assertEquals(ReadingStatus.Finished, books().getValue("Moby FB2").marked)
     }
+
+    @Test
+    fun `a book's original that Save marked finished isn't marked by hand, to start again`() =
+        runTest {
+            val places = Places(database.places())
+            shelve("Moby", "/Books/Moby.mobi")
+            read("Moby", page = 40)
+            save(from = "Moby", to = "Moby EPUB", at = "/Books/Moby.epub")
+            shelve("Moby EPUB", "/Books/Moby.epub")
+            assertEquals(ReadingStatus.Finished, books().getValue("Moby").marked)
+
+            // Save marked it finished, not the user, so it doesn't offer to start again.
+            assertFalse(places.markedFinished("Moby"))
+            states.mark(listOf("Moby"), ReadingStatus.Finished)
+            assertTrue(places.markedFinished("Moby"))
+        }
 
     @Test
     fun `the original stays being read when the library won't show the book saved from it`() =

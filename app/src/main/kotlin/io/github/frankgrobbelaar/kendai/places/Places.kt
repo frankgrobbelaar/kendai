@@ -170,8 +170,12 @@ abstract class PlacesDao : StampsDao() {
     @Query("DELETE FROM statuses WHERE fingerprint = :fingerprint")
     protected abstract suspend fun unmark(fingerprint: String)
 
-    /** The status the book was marked by hand, if it was, until the reader moved on in it. */
-    @Query("SELECT status FROM statuses WHERE fingerprint = :fingerprint")
+    /**
+     * The status the book was marked by hand, if it was, until the reader moved on in it: not the
+     * mark Save leaves on a book's original, as the book saved from it carries its reading on
+     * ([io.github.frankgrobbelaar.kendai.library.StatusEntity.retiredFor]).
+     */
+    @Query("SELECT status FROM statuses WHERE fingerprint = :fingerprint AND retiredFor IS NULL")
     abstract suspend fun marked(fingerprint: String): ReadingStatus?
 
     @Upsert protected abstract suspend fun putRemoval(removal: RemovalEntity)
