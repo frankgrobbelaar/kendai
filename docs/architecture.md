@@ -2560,8 +2560,9 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
   library with it, then takes them out and forgets the server and its secret. Each book counts once,
   and one also in another library folder stays, so it isn't counted; when none leave, it says so.
   Places, bookmarks and highlights stay. The books kept offline from it that are on no other server
-  now free their room (`ServerLibrary.removeServer` says which), as they'd be out of sight, as Delete
-  frees a book's. Nothing on the server changes.
+  now free their room (`ServerLibrary.removeServer` says which), as they'd be out of sight, as
+  Delete frees a book's. Which those are is asked before its folders go, leaving its own files out,
+  as a look walking them meanwhile may put some back. Nothing on the server changes.
 - **Changing one:** a new host, port or sign-in keeps its folders. A new share takes them out of the
   library, as they're in the old one, and frees its books kept offline as removing it does, so
   Connect asks first, then goes on to choosing folders on the new share.

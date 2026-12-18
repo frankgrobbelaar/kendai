@@ -306,10 +306,20 @@ class Library(
 
     /** Takes the server's folders out: the fingerprints of its books that are on no server now. */
     private suspend fun removeFoldersOn(serverId: String): Set<String> {
-        val its = dao.copies().filter { serverIdOf(it.path) == serverId }.map { it.fingerprint }
+        // Asked first, as a look walking its folders meanwhile may put some of its files back.
+        val onlyThere = booksOnlyOn(serverId)
         dao.folderList().filter { serverIdOf(it) == serverId }.forEach { dao.removeFolder(it) }
-        val onServers = dao.copies().filter { serverIdOf(it.path) != null }.map { it.fingerprint }
-        return its.toSet() - onServers.toSet()
+        return onlyThere
+    }
+
+    /** The fingerprints of the books on the server with [serverId], and on no other server. */
+    private suspend fun booksOnlyOn(serverId: String): Set<String> {
+        val (there, elsewhere) =
+            dao.copies()
+                .filter { serverIdOf(it.path) != null }
+                .partition { serverIdOf(it.path) == serverId }
+        return there.mapTo(mutableSetOf()) { it.fingerprint } -
+            elsewhere.mapTo(mutableSetOf()) { it.fingerprint }
     }
 
     /**

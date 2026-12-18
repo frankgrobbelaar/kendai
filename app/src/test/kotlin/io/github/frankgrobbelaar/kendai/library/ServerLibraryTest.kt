@@ -651,6 +651,21 @@ class ServerLibraryTest {
         }
 
     @Test
+    fun `a server removed says its books are on no server, whatever a look puts back on it`() =
+        runTest {
+            book("/Books/Moby-Dick.epub")
+            val library = library()
+            library.addFolders(listOf("server:nas/Books"))
+            library.lookSoon(setOf("nas")).await()
+            val moby = library.shelved.first().single().book.fingerprint
+            // A look that read the library's folders before the server went puts a file back.
+            val old = "server:nas/Old"
+            database.library().putCopy(CopyEntity("$old/Moby-Dick.epub", moby, old, 1, 1))
+
+            assertEquals(setOf(moby), library.removeServer("nas"))
+        }
+
+    @Test
     fun `a server's books are counted once, and those also on the device don't leave with it`() =
         runTest {
             val moby = Samples.epub(File(folder.newFolder(), "book.epub")).readBytes()
