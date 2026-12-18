@@ -706,9 +706,7 @@ Tablets and e-ink come in slices, each released on its own:
 - **Filters and sorting, the small things**, from the slice's review. Polish:
   - The Kind and Format chips appear only once the search's index is built, so on a big library the
     chips shift along as they come.
-  - Books are chosen by their paths (`choosing`), so one chosen in the search drops out of the
-    choice when a server's reach changes, as the place filter lists it by another file then. And
-    Keep offline's choice (`withOffline`) leaves out the books listed by their copy on the device,
+  - Keep offline's choice (`withOffline`) leaves out the books listed by their copy on the device,
     so Free room on a NAS that's away misses them.
 - **Reading on after a book is laid out again:** the first place a reader saves after a book opens
   never counts as reading on, but a book laid out again while it's open can land a page away and
@@ -729,9 +727,6 @@ Tablets and e-ink come in slices, each released on its own:
 - **A pull that finds an author, series or kind sorting before the first row on the screen** adds
   it above, out of sight, since the list keeps its first row where it was. Scrolling up shows it.
   The lists of folders and books move up to show theirs (`keepAtTop`). Polish.
-- **A book chosen during a look** is let go if the look then finds another file of it whose path
-  sorts first: Home lists a book by its first file by path, and a choice is kept by the file the
-  book was listed by. Polish.
 - **The chapter in the bars** is the contents line at the start of the page's file. Where a line
   that points inside a file (`#scene-2`) starts isn't known, so a file holding several chapters
   shows its first throughout. Finding those lines on the page can come with polish.

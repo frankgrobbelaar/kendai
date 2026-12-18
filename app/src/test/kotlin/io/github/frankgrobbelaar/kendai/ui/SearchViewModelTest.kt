@@ -315,14 +315,14 @@ class SearchViewModelTest {
             screen.selectAll()
             screen.until { it.selected.size == 2 }
 
-            // Not the paths, which for thousands of books would pass what Android keeps.
+            // Not their keys, which for thousands of books would pass what Android keeps.
             assertEquals(true, saved.get<Boolean>(Choosing.ALL))
-            assertNull(saved.get<List<String>>(Choosing.PATHS))
+            assertNull(saved.get<List<String>>(Choosing.KEYS))
             val again = libraryScreen(SavedStateHandle(saved.keys().associateWith { saved[it] }))
             val back = again.until { it.search?.words == "natsume" && it.selected.isNotEmpty() }
 
             assertEquals(found.books.map { it.path }.toSet(), back.selected)
-            // Put one back, and the other's chosen by its path.
+            // Put one back, and the other's chosen by its key.
             again.toggle(back.books.first())
             assertEquals(
                 setOf(back.books.last().path),

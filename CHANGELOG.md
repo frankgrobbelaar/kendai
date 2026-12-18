@@ -15,6 +15,8 @@ Polish: more smaller fixes from the plan.
   the sheets for the books chosen and Sort and view come back with the books chosen and the list.
 - A folder or book a look finds that sorts first shows at the top of a list that's at its top,
   rather than going in above it, out of sight, until you scroll up.
+- A book you've chosen stays chosen when a look finds another file of it, which the library then
+  lists it by, and so does one chosen in the search as a server comes into reach or goes out of it.
 
 ## 0.32.0 - 2026-12-18
 

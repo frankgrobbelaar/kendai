@@ -16,20 +16,20 @@ class ChoosingTest {
         Choosing(SavedStateHandle(saved.keys().associateWith { saved[it] })).books.value
 
     @Test
-    fun `every book listed is kept as a mark, however many there are, not their paths`() {
+    fun `every book listed is kept as a mark, however many there are, not their keys`() {
         val saved = SavedStateHandle()
         val choosing = Choosing(saved)
 
         choosing.choose(listed, listed)
 
-        assertEquals(Chosen.Paths(listed.toSet()), choosing.books.value)
+        assertEquals(Chosen.Books(listed.toSet()), choosing.books.value)
         assertEquals(true, saved.get<Boolean>(Choosing.ALL))
-        assertNull(saved.get<List<String>>(Choosing.PATHS))
+        assertNull(saved.get<List<String>>(Choosing.KEYS))
         assertEquals(Chosen.AllListed, again(saved))
     }
 
     @Test
-    fun `a few books are kept by their paths, and more than that aren't kept at all`() {
+    fun `a few books are kept by their keys, and more than that aren't kept at all`() {
         val saved = SavedStateHandle()
         val choosing = Choosing(saved)
         val few = listed.take(Choosing.MOST_KEPT)
@@ -37,13 +37,13 @@ class ChoosingTest {
 
         choosing.choose(few, listed)
         assertNull(saved.get<Boolean>(Choosing.ALL))
-        assertEquals(Chosen.Paths(few.toSet()), again(saved))
+        assertEquals(Chosen.Books(few.toSet()), again(saved))
 
         // Chosen all the same, until kendai's closed behind its back.
         val more = listed.take(Choosing.MOST_KEPT + 1)
         choosing.choose(more, listed)
-        assertEquals(Chosen.Paths(more.toSet()), choosing.books.value)
-        assertEquals(Chosen.Paths(emptySet()), again(saved))
+        assertEquals(Chosen.Books(more.toSet()), choosing.books.value)
+        assertEquals(Chosen.Books(emptySet()), again(saved))
     }
 
     @Test
@@ -64,7 +64,7 @@ class ChoosingTest {
                 )
             }
 
-        assertEquals(books.map { it.path }.toSet(), Chosen.AllListed.pathsIn(books))
-        assertEquals(setOf("x"), Chosen.Paths(setOf("x")).pathsIn(books))
+        assertEquals(setOf("Botchan", "Kokoro"), Chosen.AllListed.keysIn(books) { it.fingerprint })
+        assertEquals(setOf("x"), Chosen.Books(setOf("x")).keysIn(books) { it.fingerprint })
     }
 }

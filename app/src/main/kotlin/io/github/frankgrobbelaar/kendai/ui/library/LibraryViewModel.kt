@@ -246,6 +246,13 @@ data class LibraryUiState(
         get() = search != null || view != LibraryView.Folders
 
     /**
+     * What a book chosen is known by: its fingerprint where it's the whole book ([choosesBooks]),
+     * so it stays chosen as a look finds another file of it that it's then listed by; in Folders,
+     * its file's path.
+     */
+    fun keyOf(book: BookItem): String = if (choosesBooks) book.fingerprint else book.path
+
+    /**
      * The list the selecting line names, which Select all chooses: on Home, Recently added, or the
      * list See all opened; elsewhere, and in the search, the books shown.
      */
@@ -928,7 +935,7 @@ class LibraryViewModel(
                 (books, shelved, tallies) ->
                 val chosen =
                     state
-                        .choosing(books.pathsIn(state.listed), jobs::targetOf)
+                        .choosing(books.keysIn(state.listed, state::keyOf), jobs::targetOf)
                         .withFiles(shelved, organised::item)
                 val fingerprints = chosen.chosen.map { it.fingerprint }.distinct()
                 chosen.copy(
@@ -1058,15 +1065,17 @@ class LibraryViewModel(
      */
     fun toggle(book: BookItem) {
         val now = state.value
-        val shown = now.books.mapTo(mutableSetOf()) { it.path }
+        val key = now.keyOf(book)
+        val shown = now.books.mapTo(mutableSetOf(), now::keyOf)
         // The choice as it is, not as the state last showed it, so taps in a row all count.
-        val chosen = choice.books.value.pathsIn(now.listed).filter { it in shown }
-        choose(if (book.path in chosen) chosen - book.path else chosen + book.path)
+        val chosen = choice.books.value.keysIn(now.listed, now::keyOf).filter { it in shown }
+        choose(if (key in chosen) chosen - key else chosen + key)
     }
 
     /** Chooses every book of the list the selecting line names ([LibraryUiState.listed]). */
     fun selectAll() {
-        choose(state.value.listed.map { it.path })
+        val now = state.value
+        choose(now.listed.map(now::keyOf))
     }
 
     fun clearSelection() {
@@ -1377,11 +1386,12 @@ class LibraryViewModel(
     }
 
     /**
-     * Chooses the books with these [paths], which outlive kendai being closed behind its back, as
-     * far as the saved state takes them ([Choosing]).
+     * Chooses the books with these [keys] ([LibraryUiState.keyOf]), which outlive kendai being
+     * closed behind its back, as far as the saved state takes them ([Choosing]).
      */
-    private fun choose(paths: Collection<String>) {
-        choice.choose(paths, state.value.listed.map { it.path })
+    private fun choose(keys: Collection<String>) {
+        val now = state.value
+        choice.choose(keys, now.listed.map(now::keyOf))
     }
 
     /**
@@ -1558,15 +1568,16 @@ class LibraryViewModel(
 }
 
 /**
- * This state with its [selection] of the view's books, and what [targetOf] says they can be
- * converted into. Books chosen that the view no longer shows drop out.
+ * This state with its [selection] of the view's books, by their keys ([LibraryUiState.keyOf]), and
+ * what [targetOf] says they can be converted into. Books chosen that the view no longer shows drop
+ * out.
  */
 internal fun LibraryUiState.choosing(
     selection: Set<String>,
     targetOf: (BookFormat) -> BookFormat?,
 ): LibraryUiState {
     if (selection.isEmpty()) return this
-    val chosen = books.filter { it.path in selection }
+    val chosen = books.filter { keyOf(it) in selection }
     // A book on a server isn't converted where it is: that's left for later.
     val conversions =
         chosen
@@ -1594,7 +1605,7 @@ internal fun LibraryUiState.choosing(
 @OptIn(ExperimentalCoroutinesApi::class)
 private fun <T> whileChosen(chosen: Flow<Chosen>, flow: Flow<T>, none: T) =
     chosen
-        .map { it != Chosen.Paths(emptySet()) }
+        .map { it != Chosen.Books(emptySet()) }
         .distinctUntilChanged()
         .flatMapLatest { choosing -> if (choosing) flow else flowOf(none) }
 

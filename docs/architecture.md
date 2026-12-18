@@ -1314,11 +1314,14 @@ screen goes to the library. The folder view's tab and way down are the library s
 so back goes up a folder before it leaves. So are the group open and Home's page after See all: back
 goes up a group, or home from a page of Home's, and from a pinned group opened on Home, home again,
 until you go up past it. A long press on a book starts choosing books, held in the library's view
-model (`Choosing`), and in its saved state as far as Android takes them, as it keeps only a
-megabyte or so, which the paths of a few thousand books pass: every book listed as a mark, which
-chooses what's listed again however many there are, so Select all always outlives kendai being
-closed behind its back; another choice of up to 500 by its paths; a bigger one not at all. While
-choosing, Back stops choosing first. The sheets and dialogs about groups are the
+model (`Choosing`), each by what it's known by (`keyOf`): a book that's the whole book, in every
+view but Folders and in the search, by its fingerprint, so it stays chosen as a look finds another
+file of it that it's then listed by, as a book is by its first file by path; in Folders, a file by
+its path. The choice is in the view model's saved state as far as Android takes it, as it keeps
+only a megabyte or so, which the paths of a few thousand books pass: every book listed as a mark,
+which chooses what's listed again however many there are, so Select all always outlives kendai
+being closed behind its back; another choice of up to 500 by their keys; a bigger one not at all.
+While choosing, Back stops choosing first. The sheets and dialogs about groups are the
 library screen's saved state (`Asking`), as are the actions sheet, Sort and view and the questions
 their actions ask, so they stay as the screen turns, and as kendai's closed behind its back: it
 comes back before the library's loaded (`LibraryUiState.loaded`), with no books chosen and no list

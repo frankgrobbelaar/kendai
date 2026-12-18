@@ -533,8 +533,7 @@ class LibraryViewModelTest {
             val classics = "$root/Books/Classics/Moby-Dick.epub"
             val screen = libraryScreen()
             // Home lists a book by its first file by path: Classics', once the look has found it.
-            // Linux lists a folder's files in no set order, so the look may find the other first,
-            // and a book chosen by a file it's then no longer listed by is let go.
+            // Linux lists a folder's files in no set order, so the look may find the other first.
             val recent =
                 screen.state
                     .first { state -> state.recent.orEmpty().any { it.path == classics } }
@@ -565,6 +564,25 @@ class LibraryViewModelTest {
         }
 
     private fun List<List<BookItem>>.pathsOf() = map { files -> files.map { it.path } }
+
+    @Test
+    fun `a book chosen stays chosen as a look finds another file of it, which it's listed by`() =
+        runTest {
+            val screen = libraryScreen()
+            val recent = screen.state.first { it.recent?.size == 2 }.recent.orEmpty()
+            screen.toggle(recent.single { it.title == "Moby-Dick" })
+            screen.state.first { it.selected.isNotEmpty() }
+
+            // Its first file by path, which Home lists it by, is now this one.
+            val first = "$root/Books/A/Moby-Dick.epub"
+            file("Books/Moby-Dick.epub").copyTo(file("Books/A/Moby-Dick.epub"))
+            screen.refresh()
+            val found =
+                screen.state.first { state -> state.recent.orEmpty().any { it.path == first } }
+
+            assertEquals(listOf(first), found.chosen.map { it.path })
+            assertEquals(setOf(first), found.selected)
+        }
 
     @Test
     fun `the server books chosen are kept offline as a job, and their room freed again`() =
