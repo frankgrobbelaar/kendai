@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.33.1 - 2026-12-18
+
 Fixes: kendai no longer closes while adding a server folder with big PDFs.
 
 - Kendai no longer closes while it adds a server folder with big PDFs in it. A PDF on a server is
