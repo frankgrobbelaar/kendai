@@ -358,9 +358,10 @@ class FetchedBooks(
      * Copies the book at [location] into [partial], from [from] on if that's still the file's, and
      * keeps it, while whatever asked waits; once more from the start if it carried on and didn't
      * end as the book with [fingerprint]. A fetch's partial, with a [record] of what's safely in
-     * it, goes whatever happens. It's read from [cachedCopy], the book's copy in the cache, if
-     * there's one. It's all done before whatever asked hears of it, so a copy kept is always handed
-     * over, to be closed. It stops too once it's [calledOff].
+     * it, goes as it stops, but waits for Try again to carry on from it if it fails with a record
+     * to carry on from. It's read from [cachedCopy], the book's copy in the cache, if there's one.
+     * It's all done before whatever asked hears of it, so a copy kept is always handed over, to be
+     * closed. It stops too once it's [calledOff].
      */
     private suspend fun copy(
         location: String,
@@ -377,22 +378,27 @@ class FetchedBooks(
         val wanted = { asking.isActive && !calledOff() }
         return withContext(NonCancellable) {
             withContext(io) {
+                var kept = false
                 try {
                     val (copy, start) =
                         copyOnce(location, partial, from, wanted, progress, synced, cachedCopy)
                     if (start == 0L || fingerprint == null || copy.fingerprint == fingerprint) {
-                        copy
-                    } else {
-                        // What it carried on from was the file before it changed.
-                        copy.close()
-                        remove(copy.fingerprint)
-                        record?.delete()
-                        copyOnce(location, partial, 0, wanted, progress, synced, cachedCopy).first
-                    }
+                            copy
+                        } else {
+                            // What it carried on from was the file before it changed.
+                            copy.close()
+                            remove(copy.fingerprint)
+                            record?.delete()
+                            copyOnce(location, partial, 0, wanted, progress, synced, cachedCopy)
+                                .first
+                        }
+                        .also { kept = true }
                 } finally {
-                    // A fetch's is gone already once it's kept, and its record goes with it; a
-                    // download's waits to carry on.
-                    if (record != null) {
+                    // A fetch's is gone already once it's kept, and its record goes with it; one
+                    // stopped starts again; one that failed waits for Try again, if it has a record
+                    // of what's safely written. A download's waits to carry on.
+                    val waits = !kept && wanted() && record?.isFile == true
+                    if (record != null && !waits) {
                         partial.delete()
                         record.delete()
                     }

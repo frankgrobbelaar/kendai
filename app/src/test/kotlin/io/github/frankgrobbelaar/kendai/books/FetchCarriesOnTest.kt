@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import io.github.frankgrobbelaar.kendai.files.ConnectionLost
 import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.Entry
@@ -13,11 +14,13 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -137,6 +140,25 @@ class FetchCarriesOnTest {
             assertEquals(emptyList<String>(), found)
             books.fetch("server:nas/Comics/Big.cbz").close()
             assertEquals(listOf("/Comics/Big.cbz"), found)
+        }
+
+    @Test
+    fun `a fetch that fails keeps what it had safely written, for Try again to carry on from`() =
+        runTest {
+            val bytes = put("/Comics/Big.cbz", 20 * MB)
+            // The connection drops 17 MB in, and again each time it's made again.
+            repeat(3) { nas.drops += 17L * MB }
+            val books = fetched(temporary.newFolder())
+
+            assertThrows(ConnectionLost::class.java) {
+                runBlocking { books.fetch("server:nas/Comics/Big.cbz") }
+            }
+            val read = nas.read
+            books.fetch("server:nas/Comics/Big.cbz").use {
+                assertArrayEquals(bytes, it.file.readBytes())
+            }
+
+            assertEquals(3L * MB, nas.read - read)
         }
 
     @Test

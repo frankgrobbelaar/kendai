@@ -48,8 +48,9 @@ second `FetchedBooks`), until the user frees its room.
 - **Never half a file:** a copy is written to a partial file, named after the file's location, or
   after this run of kendai while another fetch of the same file is under way, as long as the file
   from the start, synced to the disk and moved into its fingerprint's folder only once it's whole,
-  so a partial file never opens. A fetch called off, or that fails, deletes its partial file; one
-  called off is stopped before it makes room, sets any aside or connects again. A fetch syncs its
+  so a partial file never opens. A fetch called off deletes its partial file, and is stopped before
+  it makes room, sets any aside or connects again; one that fails keeps it, with its record, for Try
+  again to carry on from, if it has a record (see below), and deletes it if not. A fetch syncs its
   partial file every 16 MB, as a download does, and keeps a record beside it of how much is safely
   written, with the server's file's size and time: if Android ends kendai mid-fetch, the next fetch
   of the file carries on from there, if the file's still as long and changed at the same time, or
