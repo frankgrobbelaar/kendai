@@ -804,6 +804,7 @@ private fun GuideSheets(
                 beside = sheets.beside,
                 fieldLabel = stringResource(R.string.reader_search_guide),
                 closeLabel = stringResource(R.string.reader_search_guide_close),
+                guide = true,
                 searched =
                     pluralStringResource(R.plurals.reader_lines_searched, state.total, state.total),
                 item = { found, onGo -> GuideFoundItem(found, onGo) },

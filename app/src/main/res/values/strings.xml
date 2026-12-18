@@ -365,6 +365,7 @@
     <string name="reader_search_close">Back to the book</string>
     <string name="reader_search_clear">Clear the search</string>
     <string name="reader_search_progress">Searching the book</string>
+    <string name="reader_search_progress_guide">Searching the guide</string>
     <plurals name="reader_search_found">
         <item quantity="one">%d result</item>
         <item quantity="other">%d results</item>
@@ -374,6 +375,7 @@
     <string name="reader_search_stopped">Stopped %d%% of the way through</string>
     <string name="reader_search_full">Stopped %d%% of the way through: that\'s as many as are listed</string>
     <string name="reader_search_failed">Stopped %d%% of the way through, where the book couldn\'t be read</string>
+    <string name="reader_search_failed_guide">Stopped %d%% of the way through, where the guide couldn\'t be read</string>
     <string name="reader_back_to_page">Back to page %d</string>
     <string name="reader_start_again">Start again</string>
     <string name="reader_further_phone">Your phone got further</string>

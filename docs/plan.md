@@ -766,8 +766,7 @@ Tablets and e-ink come in slices, each released on its own:
   letters; a right-to-left guide's could be set to its right edge. A story or other prose in a .txt
   file opens in the guide reader too, where it could switch to the reflowed reader by being
   converted as Markdown is. Board 12.2's sections beside the guide are the Sections sheet for now.
-  The search page says "the book" for a guide where it couldn't be read, and as it searches, to a
-  screen reader. Board 6.4, a guide that's a PDF, is the PDF reader's, with the rest of the PDF
+  Board 6.4, a guide that's a PDF, is the PDF reader's, with the rest of the PDF
   tools.
 - **Read-aloud starts at a paragraph:** Readium's speech reader can't start part-way through one,
   so a page that begins mid-paragraph is read from the page before. Starting at the page's first

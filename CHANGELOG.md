@@ -16,6 +16,8 @@ Polish: the first of the small things a reader would notice.
 - Fix the details is headed "Fix the details" on its own, rather than "Clean up" with it written
   under it.
 - The sheet for saving a converted guide says "UTF-8", what changed, rather than "TXT".
+- Searching a guide says "the guide" to a screen reader, as it searches and where it couldn't read
+  on, rather than "the book".
 
 ## 0.33.1 - 2026-12-18
 

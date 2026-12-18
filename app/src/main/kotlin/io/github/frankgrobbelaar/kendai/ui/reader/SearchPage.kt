@@ -81,7 +81,8 @@ import kotlin.math.roundToInt
  * the way back, [closeLabel]; how many were found and how far through the book the search has got,
  * with Cancel, and, once it's done, how much it [searched], if that's to be said; and each find
  * shown by [item], in its chapter amid the words around it unless it says otherwise, scrolled as
- * [finds] says. A find goes there; Back returns to the page.
+ * [finds] says. A find goes there; Back returns to the page. A search of a [guide] says so, as
+ * TalkBack reads it, rather than "the book".
  */
 @Composable
 internal fun <P> SearchPage(
@@ -95,6 +96,7 @@ internal fun <P> SearchPage(
     fieldLabel: String = stringResource(R.string.reader_search_field),
     closeLabel: String = stringResource(R.string.reader_search_close),
     searched: String? = null,
+    guide: Boolean = false,
     item: @Composable (found: FoundRow<P>, onGo: () -> Unit) -> Unit = { found, go ->
         FoundItem(found, onGo = go)
     },
@@ -114,7 +116,7 @@ internal fun <P> SearchPage(
     ) {
         SearchBar(search.words, actions, fieldLabel, closeLabel, onClose = onClose)
         if (search.progress != SearchProgress.NotYet) {
-            SearchStatus(search.found.size, search.progress, searched, onStop = actions.stop)
+            SearchStatus(search.found.size, search.progress, searched, guide, onStop = actions.stop)
         }
         LazyColumn(
             state = finds,
@@ -226,14 +228,21 @@ private fun SearchStatus(
     found: Int,
     progress: SearchProgress,
     searched: String?,
+    guide: Boolean,
     onStop: () -> Unit,
 ) {
     Column {
-        SearchCount(found, progress, searched.takeIf { progress == SearchProgress.Done }, onStop)
+        SearchCount(
+            found,
+            progress,
+            searched.takeIf { progress == SearchProgress.Done },
+            guide,
+            onStop,
+        )
         if (progress is SearchProgress.Searching) {
             SearchLine(
                 done = progress.done,
-                label = stringResource(R.string.reader_search_progress),
+                label = searchingWords(guide),
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
             )
         }
@@ -250,6 +259,7 @@ private fun SearchCount(
     found: Int,
     progress: SearchProgress,
     searched: String?,
+    guide: Boolean,
     onStop: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -259,10 +269,10 @@ private fun SearchCount(
         } else {
             pluralStringResource(R.plurals.reader_search_found, found, found)
         }
-    val howFar = howFar(progress)
+    val howFar = howFar(progress, guide)
     val said =
         if (progress is SearchProgress.Searching) {
-            stringResource(R.string.reader_search_progress)
+            searchingWords(guide)
         } else {
             listOfNotNull(count, howFar, searched).joinToString(". ")
         }
@@ -300,9 +310,16 @@ private fun SearchCount(
     }
 }
 
+/** What TalkBack says while a [guide] or a book is searched. */
+@Composable
+private fun searchingWords(guide: Boolean): String =
+    stringResource(
+        if (guide) R.string.reader_search_progress_guide else R.string.reader_search_progress
+    )
+
 /** How far through the book the search has got, unless it's been through it all. */
 @Composable
-private fun howFar(progress: SearchProgress): String? =
+private fun howFar(progress: SearchProgress, guide: Boolean): String? =
     when (progress) {
         is SearchProgress.Searching ->
             stringResource(R.string.reader_search_searching, percentOf(progress.done))
@@ -311,7 +328,10 @@ private fun howFar(progress: SearchProgress): String? =
         is SearchProgress.Full ->
             stringResource(R.string.reader_search_full, percentOf(progress.done))
         is SearchProgress.Failed ->
-            stringResource(R.string.reader_search_failed, percentOf(progress.done))
+            stringResource(
+                if (guide) R.string.reader_search_failed_guide else R.string.reader_search_failed,
+                percentOf(progress.done),
+            )
         SearchProgress.NotYet,
         SearchProgress.Done -> null
     }

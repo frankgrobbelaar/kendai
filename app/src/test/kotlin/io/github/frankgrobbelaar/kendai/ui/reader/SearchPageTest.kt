@@ -24,7 +24,7 @@ class SearchPageTest {
     private val asked = mutableListOf<String>()
     private val actions = SearchActions(find = { asked += "find $it" }, stop = { asked += "stop" })
 
-    private fun show(search: SearchUi<String>) {
+    private fun show(search: SearchUi<String>, guide: Boolean = false) {
         compose.setContent {
             KendaiTheme {
                 SearchPage(
@@ -33,6 +33,7 @@ class SearchPageTest {
                     finds = rememberFindsScroll(search.words),
                     onGo = { asked += "go ${it.at}" },
                     onClose = { asked += "close" },
+                    guide = guide,
                 )
             }
         }
@@ -99,6 +100,26 @@ class SearchPageTest {
         compose
             .onNodeWithContentDescription(
                 "Stopped 10% of the way through: that's as many as are listed",
+                substring = true,
+            )
+            .assertExists()
+    }
+
+    @Test
+    fun `a guide's search is said to be of the guide, not the book, to a screen reader`() {
+        show(SearchUi(words = "boss", progress = SearchProgress.Searching(0.3f)), guide = true)
+
+        compose.onNodeWithContentDescription("Searching the guide").assertExists()
+        compose.onNodeWithContentDescription("Searching the book").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a guide's search that couldn't read on says where, naming the guide`() {
+        show(SearchUi(words = "boss", progress = SearchProgress.Failed(0.5f)), guide = true)
+
+        compose
+            .onNodeWithContentDescription(
+                "Stopped 50% of the way through, where the guide couldn't be read",
                 substring = true,
             )
             .assertExists()
