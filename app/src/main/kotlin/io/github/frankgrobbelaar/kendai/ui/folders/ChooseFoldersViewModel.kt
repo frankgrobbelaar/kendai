@@ -300,8 +300,8 @@ class ChooseFoldersViewModel(
 
     /**
      * Ticks the folder at [location] or unticks it, with everything in it, unless it's one of the
-     * library's folders. A folder whose count changes as what's left out inside it does is counted
-     * again.
+     * library's folders. A folder shown whose count changes as what's left out inside it does, it
+     * or the folder open, is counted again.
      */
     fun toggle(location: String) {
         val before = mutableState.value
@@ -312,7 +312,11 @@ class ChooseFoldersViewModel(
         saved[CHOSEN] = ArrayList(after.chosen)
         saved[LEAVING_OUT] = ArrayList(after.leavingOut)
         saved[PUTTING_BACK] = ArrayList(after.puttingBack)
-        if (before.tree.within(location) != after.tree.within(location)) recount(location)
+        after.folders
+            .orEmpty()
+            .map { it.location }
+            .filter { before.tree.within(it) != after.tree.within(it) }
+            .forEach(::recount)
     }
 
     /**

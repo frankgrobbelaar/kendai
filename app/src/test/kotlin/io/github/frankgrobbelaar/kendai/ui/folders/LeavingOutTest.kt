@@ -170,6 +170,24 @@ class LeavingOutTest {
     }
 
     @Test
+    fun `unticking the folder open counts its folders again, as what's left out in them goes`() {
+        show()
+        compose.waitForText("4 books")
+        compose.onNodeWithText("Media").performClick()
+        compose.waitForText("3 books")
+        compose.onNodeWithContentDescription("Choose Books in Media").performClick()
+        compose.onNodeWithText("Books").performClick()
+        compose.waitForText("1 book")
+        compose.onNodeWithContentDescription("Choose Older").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForText("2 books")
+
+        compose.onNodeWithContentDescription("Choose Books in Media").performClick()
+
+        compose.waitForText("3 books")
+    }
+
+    @Test
     fun `what's chosen, left out and put back is kept while kendai is closed behind its back`() {
         runBlocking {
             library.addFolders(listOf("server:nas/Media"))

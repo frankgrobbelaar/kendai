@@ -1318,11 +1318,11 @@ second `FetchedBooks`), until the user frees its room.
   what makes no difference, a folder of the library's inside one it looks through or one left out of
   a folder it doesn't, is dropped as the changes are saved. A folder's count leaves out the folders
   left out inside it, but for the library's folders in those, and is counted again as ticking or
-  unticking it changes them, keeping the count it had meanwhile; counting waits for the library's
-  folders to be known. A folder with no books to count but something chosen or left out inside
-  opens, so it can be changed. The button adds the folders chosen, "Add 3 folders", or says Save
-  changes once any are left out or put back. What's chosen, left out and put back is kept in the
-  `SavedStateHandle`, so it survives kendai being closed behind the user's back. Saving
+  unticking it, or the folder open, changes them, keeping the count it had meanwhile; counting waits
+  for the library's folders to be known. A folder with no books to count but something chosen or
+  left out inside opens, so it can be changed. The button adds the folders chosen, "Add 3 folders",
+  or says Save changes once any are left out or put back. What's chosen, left out and put back is
+  kept in the `SavedStateHandle`, so it survives kendai being closed behind the user's back. Saving
   (`Library.arrange`) drops at once the files found where the library doesn't look any more, as
   taking out their folder would, keeping the books' reading data, and nothing on the server is
   deleted; a book kept offline that's on no server the library looks through any more frees its
