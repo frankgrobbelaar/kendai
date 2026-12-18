@@ -13,6 +13,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -1040,44 +1041,48 @@ private fun Home(
     LaunchedEffect(offer) { if (offer && atTop) list.requestScrollToItem(0) }
     // Continue reading's cards scroll out to the screen's edges; the rest keep the list's margins.
     val edges = Modifier.padding(horizontal = 20.dp)
-    LazyColumn(
-        modifier.fillMaxSize(),
-        state = list,
-        contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
-    ) {
-        if (offer) item(key = "server-offer") { ServerOffer(servers, edges) }
-        when {
-            recent.isNotEmpty() ->
-                homeLists(
-                    state = state,
-                    tapsOn = { Modifier.taps(taps, it, state.selectionOf(it), select) },
-                    organise = organise,
-                    onMenu = onMenu,
-                    edges = edges,
-                )
-            finding != null ->
-                item(key = "finding") {
-                    EmptyState(
-                        icon = KendaiIcons.Library,
-                        title = stringResource(R.string.finding_title),
-                        body =
-                            pluralStringResource(
-                                R.plurals.finding_so_far,
-                                finding.found,
-                                finding.found,
-                            ),
-                        modifier = Modifier.fillParentMaxSize().then(edges),
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val columns = maxWidth >= COLUMNS_FROM
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = list,
+            contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
+        ) {
+            if (offer) item(key = "server-offer") { ServerOffer(servers, edges) }
+            when {
+                recent.isNotEmpty() ->
+                    homeLists(
+                        state = state,
+                        tapsOn = { Modifier.taps(taps, it, state.selectionOf(it), select) },
+                        organise = organise,
+                        onMenu = onMenu,
+                        edges = edges,
+                        columns = columns,
                     )
-                }
-            else ->
-                item(key = "none") {
-                    EmptyState(
-                        icon = KendaiIcons.Library,
-                        title = stringResource(R.string.library_none_title),
-                        body = stringResource(R.string.library_none_body),
-                        modifier = Modifier.fillParentMaxSize().then(edges),
-                    )
-                }
+                finding != null ->
+                    item(key = "finding") {
+                        EmptyState(
+                            icon = KendaiIcons.Library,
+                            title = stringResource(R.string.finding_title),
+                            body =
+                                pluralStringResource(
+                                    R.plurals.finding_so_far,
+                                    finding.found,
+                                    finding.found,
+                                ),
+                            modifier = Modifier.fillParentMaxSize().then(edges),
+                        )
+                    }
+                else ->
+                    item(key = "none") {
+                        EmptyState(
+                            icon = KendaiIcons.Library,
+                            title = stringResource(R.string.library_none_title),
+                            body = stringResource(R.string.library_none_body),
+                            modifier = Modifier.fillParentMaxSize().then(edges),
+                        )
+                    }
+            }
         }
     }
 }

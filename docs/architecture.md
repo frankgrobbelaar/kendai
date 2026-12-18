@@ -1037,7 +1037,9 @@ second `FetchedBooks`), until the user frees its room.
   card that was first in place (`LazyListState.requestScrollToItem`, from a `SideEffect`).
   Recently added's page
   says how far through each book is, or its format if it's never been opened, and where it is. The
-  selecting line names the list Select all chooses: on Home, Recently added.
+  selecting line names the list Select all chooses: on Home, Recently added. Home 600 dp wide or
+  more, a tablet's, has the pinned groups in a column beside Recently added's, as on the Tablet
+  library board; its twenty books are laid out with the groups, in one of the list's items.
 - **Groups** are kendai's own shelves (`Groups`): each has a name, the group it's in, if any, and
   whether it's pinned to Home, and holds books by their fingerprints, so their files never move,
   and a book stays in its groups while its files are out of the library, there again when they're
@@ -2579,9 +2581,13 @@ and neither is at hand.
 
 ## Tablets and e-ink
 
-- **Size classes** pick the layouts: Material 3's adaptive navigation (a bar or a rail) and
-  list-detail panes. In landscape, Readium's EPUB reader shows two columns, and PDFs, comics and
-  fixed-layout EPUBs show two pages side by side unless that's turned off for the book.
+- **The window's width** picks the layouts, from 600 dp, where Material's medium width class
+  starts: a tablet's, or a phone's on its side. There the places have a rail down the side rather
+  than the bar along the bottom (`Frame`), and Home has its pinned groups beside Recently added. A
+  window is measured as it is, so one side of a split screen gets what its width calls for. The
+  library's grids fit as many covers across as there's room for (`GridCells.Adaptive`).
+- **Two pages in landscape:** PDFs, comics and fixed-layout EPUBs show two pages side by side in a
+  window wider than it's tall, unless that's turned off for the book.
 - **E-ink mode** is a theme of its own (black and white, no shadows), motion set to nothing through
   a composition local, and paged lists. It's switched on for known e-ink makers (Onyx, Bigme,
   Meebook and others), with a setting to override. Page-turn buttons arrive as page and volume key

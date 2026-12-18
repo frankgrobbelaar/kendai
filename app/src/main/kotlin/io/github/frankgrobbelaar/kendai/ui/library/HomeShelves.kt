@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -61,7 +63,8 @@ internal fun Section(title: String, modifier: Modifier = Modifier, onSeeAll: (()
  * Home's lists, as on the design's Home board: the books being read, the groups pinned there, and
  * the books found most recently, each with See all but the groups, which [onMenu] asks about. Books
  * are tapped as [tapsOn] says, and each list keeps to the [edges] but Continue reading's cards,
- * which scroll out to the screen's.
+ * which scroll out to the screen's. In [columns], as on the Tablet library board, the pinned groups
+ * sit beside Recently added.
  */
 internal fun LazyListScope.homeLists(
     state: LibraryUiState,
@@ -69,6 +72,7 @@ internal fun LazyListScope.homeLists(
     organise: OrganiseActions,
     onMenu: (String) -> Unit,
     edges: Modifier,
+    columns: Boolean,
 ) {
     val reading = state.reading.orEmpty()
     if (reading.isNotEmpty()) {
@@ -82,6 +86,13 @@ internal fun LazyListScope.homeLists(
         item(key = "reading-row") {
             ReadingRow(books = reading, tapsOn = tapsOn, selectionOf = state::selectionOf)
         }
+    }
+    if (columns && state.pinned.isNotEmpty()) {
+        // Twenty books at most, so they're laid out together rather than lazily.
+        item(key = "pinned-and-recent") {
+            PinnedBesideRecent(state, tapsOn, organise, onMenu, edges)
+        }
+        return
     }
     if (state.pinned.isNotEmpty()) {
         item(key = "pinned") {
@@ -107,6 +118,56 @@ internal fun LazyListScope.homeLists(
         BookRow(it, edges.then(tapsOn(it)), state.selectionOf(it))
     }
 }
+
+/**
+ * Home's pinned groups in a column beside Recently added's, as on the design's Tablet library
+ * board, their titles in line.
+ */
+@Composable
+private fun PinnedBesideRecent(
+    state: LibraryUiState,
+    tapsOn: (BookItem) -> Modifier,
+    organise: OrganiseActions,
+    onMenu: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val columns = Arrangement.spacedBy(COLUMN_GAP)
+    Column(modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = columns, verticalAlignment = Alignment.CenterVertically) {
+            Section(title = stringResource(R.string.library_pinned), Modifier.weight(1f))
+            Section(
+                title = stringResource(R.string.library_recent),
+                modifier = Modifier.weight(1f),
+                onSeeAll = { organise.onSeeAll(HomeList.RecentlyAdded) },
+            )
+        }
+        Row(horizontalArrangement = columns) {
+            Column(Modifier.weight(1f)) {
+                state.pinned.chunked(PINNED_PER_ROW).forEach { groups ->
+                    key(groups.first().id) {
+                        PinnedRow(
+                            groups = groups,
+                            onOpen = organise.onOpenPinned,
+                            onMenu = onMenu,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+                        )
+                    }
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                state.recent.orEmpty().forEach { book ->
+                    key(book.path) { BookRow(book, tapsOn(book), state.selectionOf(book)) }
+                }
+            }
+        }
+    }
+}
+
+/** How wide Home is from which its pinned groups sit beside Recently added: a tablet's. */
+internal val COLUMNS_FROM = 600.dp
+
+/** The room between Home's columns, as on the Tablet library board. */
+private val COLUMN_GAP = 40.dp
 
 /**
  * Home's Continue reading, as on the design's Home board: the books being read as cards in a row

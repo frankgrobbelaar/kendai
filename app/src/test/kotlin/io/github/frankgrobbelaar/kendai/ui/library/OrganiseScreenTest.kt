@@ -142,6 +142,31 @@ class OrganiseScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w1040dp-h650dp")
+    fun `on a tablet, home has the pinned groups beside Recently added, as on its board`() {
+        show {
+            LibraryUiState(
+                recent = listOf(moby, book("Kokoro")),
+                reading = listOf(moby),
+                pinned = listOf(games.copy(pinned = true), toRead.copy(pinned = true)),
+                groups = lines,
+            )
+        }
+
+        val pinned = compose.onNodeWithText("Pinned groups").getUnclippedBoundsInRoot()
+        val recent = compose.onNodeWithText("Recently added").getUnclippedBoundsInRoot()
+        assertEquals(pinned.top, recent.top)
+        assertTrue(recent.left > pinned.right)
+        // Two groups to a row still, and the books listed beside them.
+        val toRead = compose.onNodeWithText("To read").getUnclippedBoundsInRoot()
+        val kokoro = compose.onNodeWithText("Kokoro").getUnclippedBoundsInRoot()
+        assertTrue(kokoro.left > toRead.right)
+        compose.onNodeWithText("Games").performClick()
+        compose.onNodeWithContentDescription("See all in Recently added").performClick()
+        assertEquals(listOf("open pinned games", "see all RecentlyAdded"), calls)
+    }
+
+    @Test
     fun `a book that comes first in Continue reading shows, as the row was at its start`() {
         var reading by mutableStateOf((1..6).map { book("Book $it", Progress(0.1f, 10)) })
         show { LibraryUiState(recent = listOf(book("Dune")), reading = reading) }

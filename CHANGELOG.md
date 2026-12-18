@@ -5,6 +5,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Tablets.
+
+- On a tablet, Home has the pinned groups beside Recently added, as on its design, rather than one
+  long column.
+
 ## 0.31.1 - 2026-12-18
 
 Polish: more smaller fixes from the plan.
