@@ -271,10 +271,14 @@ class FetchedBooks(
         synced: (Long) -> Unit,
         cachedCopy: File?,
     ): Pair<FetchedCopy, Long> {
-        val source = cachedCopy?.let(::sourceOrNull) ?: files.open(location)
+        val fromCache = cachedCopy?.let(::sourceOrNull)
+        val source = fromCache ?: files.open(location)
         val size = source.size
         val start = if (from in 1..size && partial.length() == size) from else 0
-        Fetch(location, source, start, wanted).use { it.into(partial, progress, synced) }
+        val fetch = Fetch(location, source, start, wanted)
+        // No server's asked for a copy from the cache's, so any trouble is the phone's.
+        if (fromCache == null) fetch.use { it.into(partial, progress, synced) }
+        else onPhone(size) { fetch.use { it.into(partial, progress, synced) } }
         return onPhone(size) { keep(partial, fitted(nameOf(location))) } to start
     }
 
@@ -606,7 +610,7 @@ private inline fun <T> onPhone(size: Long, block: () -> T): T =
     try {
         block()
     } catch (e: IOException) {
-        throw NoRoom(size, e)
+        throw e as? NoRoom ?: NoRoom(size, e)
     }
 
 /**

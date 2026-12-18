@@ -107,7 +107,8 @@ second `FetchedBooks`), until the user frees its room.
   removed meanwhile says so; and a phone without room says that, with Try again (`FetchFailure`).
   Anything that fails on the phone's own storage, writing the copy, reading it back or moving it
   into place, is said so, as it's out of room as good as always, never the server's trouble or the
-  file's (`onPhone`).
+  file's (`onPhone`); so is anything that fails copying a book kept offline from the cache's copy,
+  as no server's asked then.
 
 | Format | How it's read |
 | --- | --- |

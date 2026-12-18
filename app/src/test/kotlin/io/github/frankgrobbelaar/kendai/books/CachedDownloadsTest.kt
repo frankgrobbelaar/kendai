@@ -8,6 +8,7 @@ import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
+import java.io.RandomAccessFile
 import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -53,13 +54,14 @@ class CachedDownloadsTest {
 
     /**
      * Downloads Little Nemo to keep, as the book with [fingerprint], from [from] on, into
-     * [partial]: as the library last found it, 3 MB and changed at 1.
+     * [partial], telling [progress]: as the library last found it, 3 MB and changed at 1.
      */
     private suspend fun keep(
         fingerprint: String,
         from: Long = 0,
         partial: File = File(temporary.newFolder(), "1.partial"),
-    ) = offline.download(NEMO, partial, from, fingerprint, size = 3L * MB, modified = 1)
+        progress: (done: Long, size: Long) -> Unit = { _, _ -> },
+    ) = offline.download(NEMO, partial, from, fingerprint, size = 3L * MB, modified = 1, progress)
 
     @Test
     fun `a download of a book fetched to be read already is copied from the cache`() = runTest {
@@ -72,6 +74,26 @@ class CachedDownloadsTest {
         // Read from the NAS once, as it was fetched to be read.
         assertEquals(bytes.size.toLong(), nas.read)
     }
+
+    @Test
+    fun `a copy in the cache that fails to read is the phone's trouble, which stops the job`() =
+        runTest {
+            val bytes = put("/Books/Little Nemo.cbz", 3 * MB)
+            cache.fetch(NEMO).close()
+            val there = checkNotNull(cache.kept(fingerprintOf(bytes))).use { it.file }
+
+            val failed =
+                assertThrows(NoRoom::class.java) {
+                    runBlocking {
+                        // Cut short as it's read, as a failing disk would leave it.
+                        keep(fingerprintOf(bytes)) { done, _ ->
+                            if (done == 0L) RandomAccessFile(there, "rw").use { it.setLength(1) }
+                        }
+                    }
+                }
+
+            assertEquals(FetchFailure.NoRoom, failureOf(failed))
+        }
 
     @Test
     fun `a book changed on its server since the library looked is kept as it is now`() = runTest {
