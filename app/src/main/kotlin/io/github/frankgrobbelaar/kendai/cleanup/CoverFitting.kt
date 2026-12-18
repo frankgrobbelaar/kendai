@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import androidx.core.graphics.createBitmap
 import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
@@ -35,7 +36,7 @@ private fun drawnAgain(picture: ByteArray, longest: Int): ByteArray? {
     val scale = LONGEST_COVER.toFloat() / maxOf(decoded.width, decoded.height)
     val width = (decoded.width * scale).roundToInt().coerceAtLeast(1)
     val height = (decoded.height * scale).roundToInt().coerceAtLeast(1)
-    val fitted = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val fitted = createBitmap(width, height)
     Canvas(fitted).apply {
         drawColor(Color.WHITE)
         drawBitmap(decoded, null, Rect(0, 0, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
