@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.34.0 - 2026-12-18
+
 Folders: choose and leave out a server's folders at any depth.
 
 - Any folder on a server, at any depth, can be ticked or unticked when you choose its folders.
