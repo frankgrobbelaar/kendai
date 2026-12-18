@@ -272,19 +272,27 @@ Sync comes in slices, each released on its own:
 
 ## Left for later
 
-- **Sync's leftovers:** what's been taken away, and when reading data was cleared, is remembered
-  for good, on each device and in the sync files; tidying away the old once every device has it
-  can come if they grow. Edited details sync as one, the newest edit of a book winning whole rather
-  than field by field, and an edited cover stays on its device. A sync that fails waits for the
-  next one to be asked for, as kendai starts, on a pull or Sync now, rather than trying again by
-  itself. Add a server, from Sync with no servers, goes on to choosing the server's library
-  folders, as it does from Settings, rather than back to Sync; and the sync folder's chooser
-  doesn't make folders, as a kendai folder is made inside the one chosen. Details edited on two
-  devices before they first synced, all stamped as never changed, sync as one edit, the device
-  whose id comes later winning whole; a field-by-field union could keep both. A device reinstalled
-  syncs under a new id, the places of its old one staying in the files for good. The same page
-  bookmarked on two devices is two bookmarks. A long first sync says it's syncing, but not how far
-  it's got.
+- **Sync's leftovers:** what's been taken away, and when reading data was cleared, is remembered for
+  good, on each device and in the sync files; tidying away the old once every device has it can come
+  if they grow. Edited details sync as one, the newest edit of a book winning whole rather than
+  field by field, and an edited cover stays on its device. A sync that fails waits for the next one
+  to be asked for, as kendai starts, on a pull or Sync now, rather than trying again by itself. Add
+  a server, from Sync with no servers, goes on to choosing the server's library folders, as it does
+  from Settings, rather than back to Sync; and the sync folder's chooser doesn't make folders, as a
+  kendai folder is made inside the one chosen. Details edited on two devices before they first
+  synced, all stamped as never changed, sync as one edit, the device whose id comes later winning
+  whole; a field-by-field union could keep both. A device reinstalled syncs under a new id, the
+  places of its old one staying in the files for good. The same page bookmarked on two devices is
+  two bookmarks. A long first sync says it's syncing, but not how far it's got. Files left alone,
+  unreadable or from a newer kendai, are read again at every sync, with the rest of their book's,
+  and one that isn't JSON kendai can read is read twice, the second time for its version; a note
+  kept of them could spare that. A book too big to sync, or dated past 2100, is noted with its file
+  there only while it has one, so one that went so with two there has both read again at every sync.
+  Settings › Sync counts a groups file too big as a book. Continue reading orders books by their
+  places' and marks' stamps, so one a clock far ahead stamped stays first until real time passes it,
+  whatever's read after; treating a stamp past now as now wouldn't help, as that still sorts above
+  all read before now: what would is when each was read by this device's clock, kept apart from its
+  stamp (Room 13).
 - **A find already on the screen** in a guide still offers Back, to the line you're on, though
   the guide didn't move. Polish.
 - **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,
