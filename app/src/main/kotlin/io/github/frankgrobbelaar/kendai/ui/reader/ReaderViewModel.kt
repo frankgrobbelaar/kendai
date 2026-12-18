@@ -147,7 +147,10 @@ sealed interface ReaderUiState {
         val screenOn: Boolean = false,
         /** Whether the volume keys turn pages, as Settings chose. */
         val volumeTurnsPages: Boolean = true,
-        /** Whether the book opened at its end, and is still there: it offers to start again. */
+        /**
+         * Whether the book is finished, as it opened at its end, or marked finished, and the reader
+         * is still there: it offers to start again.
+         */
         val startAgain: Boolean = false,
         /** Where another of the user's devices got further in the book, offered as it opens. */
         val further: Further<Locator>? = null,
@@ -291,6 +294,11 @@ class ReaderViewModel(
     private var located = false
 
     /**
+     * Whether the book was marked finished as it opened, which offers to start again from there.
+     */
+    private var markedFinished = false
+
+    /**
      * The start of the page the book opened at in place of its saved one, which couldn't be read,
      * while the reader is still there: the saved place stays saved until they move, so a page that
      * fails once, as a huge one can on a phone short of memory, doesn't lose it for good.
@@ -378,6 +386,7 @@ class ReaderViewModel(
         val saved = places.of(book.fingerprint)?.let { bookPages.placeOf(it, resources) }
         // This device's own place, before the place it opens at is kept.
         val here = places.here(book.fingerprint)
+        markedFinished = places.markedFinished(book.fingerprint)
         val start = startOf(opened, saved, resources)
         val place = startingPlace(opened, saved, start)
         standIn = place.takeIf { saved != null && it != saved }
@@ -616,7 +625,8 @@ class ReaderViewModel(
 
     /**
      * Where the reader is now, as the rendition reports it. A book that opens at its end offers to
-     * start again, until the reader is somewhere else.
+     * start again, until the reader is somewhere else; so does one marked finished, anywhere but
+     * its first page, until the reader moves on from there.
      */
     fun onLocation(location: Locator) {
         val bookPages = pages ?: return
@@ -625,8 +635,9 @@ class ReaderViewModel(
         located = true
         keep(location)
         val page = bookPages.pageOf(location, resources) ?: 1
-        if (moves.on(page, location) == Move.Moved) furtherOffer.readOn()
-        else furtherOffer.laidOut()
+        val move = moves.on(page, location)
+        if (move == Move.Moved) furtherOffer.readOn() else furtherOffer.laidOut()
+        val finished = location.atTheEnd || markedFinished && move != Move.Moved && page > 1
         reading { reading ->
             reading.copy(
                 whereabouts =
@@ -638,7 +649,7 @@ class ReaderViewModel(
                         pages = bookPages,
                     ),
                 jumps = reading.jumps.movedTo(page),
-                startAgain = (opening || reading.startAgain) && location.atTheEnd,
+                startAgain = (opening || reading.startAgain) && finished,
                 openedAt = reading.openedAt?.takeIf { moves.laidOut(location) },
             )
         }

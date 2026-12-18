@@ -740,8 +740,11 @@ second `FetchedBooks`), until the user frees its room.
   scrolling down the screen reads the row across its middle, except at the top, where it reads
   the first, and scrolled as far as it goes with the first out of sight, where it reads the last,
   as a short last page, such as a slide's, never reaches the middle (`PageColumn.rowBeingRead`).
-  Starting again is a jump, so Back returns to the end, and it isn't offered again until the book
-  is opened again.
+  A guide's end is its last screen, its last line on it but not its first. A book marked finished,
+  which it is by hand until the reader moves on in it, offers to start again wherever it opens,
+  but at its start (`Places.markedFinished`), until the reader moves on from there, to another page
+  or line, as takes the mark away. Starting again is a jump, so Back returns to where it was, and
+  it isn't offered again until the book is opened again.
 - **Further on another device:** while sync is on, a book that another of the user's devices got
   further in offers to go there as it opens, as on board 10.2: "Your tablet got further. On the
   Galaxy Tab you're on page 214. Here you're on page 180.", then Stay here and Go to page 214

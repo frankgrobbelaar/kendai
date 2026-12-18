@@ -162,6 +162,11 @@ sealed interface GuideUiState {
         val voice: GuideVoice? = null,
         /** Where another of the user's devices got further in the guide, offered as it opens. */
         val further: Further<GuidePlace>? = null,
+        /**
+         * Whether the guide is finished, as it opened at its end, or marked finished, and the
+         * screen is still there: it offers to start again.
+         */
+        val startAgain: Boolean = false,
     ) : GuideUiState {
         /** How many lines the guide has. */
         val total: Int
@@ -301,6 +306,12 @@ class GuideViewModel(
 
     /** The reader's moves, told from where the guide is laid out, which isn't reading on. */
     private val moves = Moves<Moved>(turns)
+
+    /** Whether the screen has said where it is yet: the first place says if it's the end. */
+    private var located = false
+
+    /** Whether the guide was marked finished as it opened, which offers to start again there. */
+    private var markedFinished = false
 
     /** The guide as read-aloud reads it, once it's open. */
     private var spoken: SpokenGuide? = null
@@ -479,6 +490,7 @@ class GuideViewModel(
             locator.toGuidePlace()?.let { it.copy(line = it.line.coerceAtMost(index.lines - 1)) }
         // This device's own place, before the place it opens at is kept.
         val here = places.here(book.fingerprint)
+        markedFinished = places.markedFinished(book.fingerprint)
         val start = places.of(book.fingerprint)?.let(::placeOf) ?: GuidePlace(line = 0)
         val lines = GuideLines(guide)
         // The first screen's lines are there as it opens.
@@ -508,23 +520,35 @@ class GuideViewModel(
         }
     }
 
-    /** Where the reader is now: [place] to keep, and the lines [shown] on the screen. */
+    /**
+     * Where the reader is now: [place] to keep, and the lines [shown] on the screen. A guide that
+     * opens at its end, its last line on the screen but not its first, offers to start again, until
+     * the screen is somewhere else; so does one marked finished, anywhere but its first screen,
+     * until the reader moves on from there.
+     */
     fun onMove(place: GuidePlace, shown: IntRange) {
         if (opened == null) return
         val moved = Moved(place, shown.last)
         latest.value = moved
+        val opening = !located
+        located = true
         val move = moves.on(shown.first + 1, moved)
         if (move == Move.Moved) furtherOffer.readOn() else furtherOffer.laidOut()
         // Only the lines: the place changes with every frame of a scroll, and the screen has it.
         reading {
-            if (shown == it.shown) {
-                it
-            } else {
-                it.copy(
-                    shown = shown,
-                    here = hereOf(it.bookmarks, shown),
-                    jumps = it.jumps.movedTo(shown.first),
-                )
+            val atTheEnd = it.total - 1 in shown && 0 !in shown
+            val finished = atTheEnd || markedFinished && move != Move.Moved && 0 !in shown
+            val startAgain = (opening || it.startAgain) && finished
+            when {
+                shown != it.shown ->
+                    it.copy(
+                        shown = shown,
+                        here = hereOf(it.bookmarks, shown),
+                        jumps = it.jumps.movedTo(shown.first),
+                        startAgain = startAgain,
+                    )
+                startAgain != it.startAgain -> it.copy(startAgain = startAgain)
+                else -> it
             }
         }
     }

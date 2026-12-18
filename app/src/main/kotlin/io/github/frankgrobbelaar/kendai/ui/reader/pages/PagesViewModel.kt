@@ -205,7 +205,10 @@ sealed interface PagesUiState {
         val screenOn: Boolean = false,
         /** Whether the volume keys turn pages, as Settings chose. */
         val volumeTurnsPages: Boolean = true,
-        /** Whether the book opened at its end, and is still there: it offers to start again. */
+        /**
+         * Whether the book is finished, as it opened at its end, or marked finished, and the reader
+         * is still there: it offers to start again.
+         */
         val startAgain: Boolean = false,
         /** Reading a PDF aloud, while it's starting, reading, or can't start; a comic has none. */
         val readAloud: ReadAloudUi? = null,
@@ -357,6 +360,11 @@ class PagesViewModel(
 
     /** Whether the pages have said where they are yet: the first place says if it's the end. */
     private var located = false
+
+    /**
+     * Whether the book was marked finished as it opened, which offers to start again from there.
+     */
+    private var markedFinished = false
 
     /** The reader's bookmarks in the book. */
     val bookmarks = Bookmarking(marks, book.fingerprint, appScope)
@@ -615,6 +623,7 @@ class PagesViewModel(
             locator.toPagePlace()?.let { it.copy(page = it.page.coerceAtMost(pages - 1)) }
         // This device's own place, before the place it opens at is kept.
         val here = places.here(book.fingerprint)
+        markedFinished = places.markedFinished(book.fingerprint)
         val start = places.of(book.fingerprint)?.let(::placeOf) ?: PagePlace(page = 0)
         val choices = settings.choices.first()
         mutableState.value =
@@ -683,7 +692,8 @@ class PagesViewModel(
 
     /**
      * Where the reader is now: [place] to keep, and the pages [showing] to say. A book that opens
-     * at its end offers to start again, until other pages show.
+     * at its end offers to start again, until other pages show; so does one marked finished,
+     * anywhere but its first page, until the reader moves on from there.
      */
     fun onMove(place: PagePlace, showing: IntRange) {
         if (opened == null) return
@@ -696,11 +706,13 @@ class PagesViewModel(
         if (move == Move.Moved) furtherOffer.readOn() else furtherOffer.laidOut()
         // Only the pages: the zoom changes every frame of a pinch, and the screen has it already.
         reading {
+            val finished =
+                atTheEnd(showing, it.pages) || markedFinished && move != Move.Moved && 0 !in showing
             it.copy(
                 shown = showing,
                 here = if (showing == it.shown) it.here else hereOf(it.bookmarks, showing),
                 jumps = it.jumps.movedTo(showing.first + 1),
-                startAgain = (opening || it.startAgain) && atTheEnd(showing, it.pages),
+                startAgain = (opening || it.startAgain) && finished,
             )
         }
     }

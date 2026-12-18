@@ -418,10 +418,10 @@ private fun GuideEffects(
 
 /**
  * The guide's lines, fitted to the width or as [zoom] has them, with the way back after one of the
- * [jumps] over them, and TalkBack's [barActions] on each; a link jumps to its section, and words
- * landing on a line from a jump land once it's set. Words [found] are marked, and the sentence read
- * aloud, which [follower] follows once a finger on the guide is lifted. The bottom of the window is
- * kept clear unless the [footShown] does that.
+ * [jumps] over them, or, for a finished guide, the way to start again, and TalkBack's [barActions]
+ * on each; a link jumps to its section, and words landing on a line from a jump land once it's set.
+ * Words [found] are marked, and the sentence read aloud, which [follower] follows once a finger on
+ * the guide is lifted. The bottom of the window is kept clear unless the [footShown] does that.
  */
 @Composable
 private fun GuideText(
@@ -481,13 +481,13 @@ private fun GuideText(
             offer =
                 from?.let {
                     BackOffer.ToLine(state.lines.index.sectionAt(it.line)?.code, it.line + 1)
-                },
+                } ?: BackOffer.ToStart.takeIf { state.startAgain },
             eink = state.eink,
             foot = 4.dp + bottom,
             // The guide keeps Android's bars on the screen.
             kept = WindowInsets.systemBars,
             onBack = jumps::back,
-            onStartAgain = {},
+            onStartAgain = jumps::startAgain,
         )
     }
 }
@@ -918,6 +918,9 @@ private class GuideJumps(
     fun letGo(landing: Landing) {
         if (landing == this.landing) this.landing = null
     }
+
+    /** Back to the guide's first line, at its left edge, as a jump Back undoes. */
+    fun startAgain() = jumpTo(GuidePlace(line = 0))
 
     /** Back to the place the latest jump started, if there's one, as far across as it was. */
     fun back() {

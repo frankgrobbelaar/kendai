@@ -17,6 +17,7 @@ import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import io.github.frankgrobbelaar.kendai.places.Marks
@@ -644,6 +645,39 @@ class ReaderViewModelTest {
             assertEquals(2, reading(reader).jumps.latest?.fromPage)
             assertEquals(end, reader.back())
             reader.onLocation(end)
+            assertFalse(reading(reader).startAgain)
+        }
+
+    @Test
+    fun `a book marked finished offers to start again wherever it was left, until it's read on`() =
+        readingTest {
+            database.states().mark(listOf("fingerprint"), ReadingStatus.Finished, now = 1L)
+            val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
+            reader.reading()
+            val left = checkNotNull(reader.locatorAt(0.0)).onPage(3)
+
+            reader.onLocation(left)
+            assertTrue(reading(reader).startAgain)
+            // The same place again, as when the device is turned.
+            reader.onLocation(left)
+            assertTrue(reading(reader).startAgain)
+
+            // Pages on, the reader has read on, and it isn't offered again.
+            reader.onLocation(left.onPage(6))
+            assertFalse(reading(reader).startAgain)
+            reader.onLocation(left)
+            assertFalse(reading(reader).startAgain)
+        }
+
+    @Test
+    fun `a book marked finished that opens at its start has nothing to start again`() =
+        readingTest {
+            database.states().mark(listOf("fingerprint"), ReadingStatus.Finished, now = 1L)
+            val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
+            reader.reading()
+
+            reader.onLocation(checkNotNull(reader.locatorAt(0.0)))
+
             assertFalse(reading(reader).startAgain)
         }
 

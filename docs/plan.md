@@ -719,8 +719,6 @@ Tablets and e-ink come in slices, each released on its own:
   rule: a status marked by hand holds while the place saved before is still on the screen, each
   place saved with where its screen ends too (Readium's `viewport.progressions`, the pages
   reader's `shown`, the guide's `Moved.last`). Polish.
-- **Start again for a book marked finished:** the readers offer to start again only at a book's
-  end, so one marked finished by hand, left anywhere, isn't offered it, as the spec asks. Polish.
 - **A book row's More button**, on the design's boards, isn't there yet: a long press chooses a
   book, and More in the selecting bar acts on it. Manage books, iteration 10.
 - **Kendai closed behind the library's back closes its sheets:** the actions sheet and the sheets

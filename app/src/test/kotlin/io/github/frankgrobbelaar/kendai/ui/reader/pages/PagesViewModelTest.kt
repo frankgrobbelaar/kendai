@@ -15,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.Opening
 import io.github.frankgrobbelaar.kendai.books.PagedBook
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.places.HighlightColour.Sage
 import io.github.frankgrobbelaar.kendai.places.Marks
@@ -510,6 +511,33 @@ class PagesViewModelTest {
             spread.reading()
             spread.onMove(PagePlace(page = 0), showing = 0..1)
             assertFalse(spread.now.startAgain)
+        }
+
+    @Test
+    fun `a PDF marked finished offers to start again wherever it was left, until it's read on`() =
+        readingTest {
+            database.states().mark(listOf("fingerprint"), ReadingStatus.Finished, now = 1L)
+            val pdf = FakePdf(List(5) { listOf(line("A page.", row = 0)) })
+            val file = File(folder.root, "Moby-Dick.pdf")
+            // At its start, there's nothing to start again.
+            val atStart = reader(file, openPages = openAt(pdf))
+            atStart.reading()
+            atStart.onMove(PagePlace(page = 0), showing = 0..0)
+            assertFalse(atStart.now.startAgain)
+
+            val reader = reader(file, openPages = openAt(pdf))
+            reader.reading()
+            reader.onMove(PagePlace(page = 2), showing = 2..2)
+            assertTrue(reader.now.startAgain)
+            // Further down the page, it still is.
+            reader.onMove(PagePlace(page = 2, y = 0.5f), showing = 2..2)
+            assertTrue(reader.now.startAgain)
+
+            // Pages back, the reader has moved on, and it isn't offered again.
+            reader.onMove(PagePlace(page = 0), showing = 0..0)
+            assertFalse(reader.now.startAgain)
+            reader.onMove(PagePlace(page = 2), showing = 2..2)
+            assertFalse(reader.now.startAgain)
         }
 
     @Test

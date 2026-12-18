@@ -102,13 +102,14 @@ internal sealed interface BackOffer {
      */
     data class ToLine(val section: String?, val line: Int) : BackOffer
 
-    /** The start of a book that opened at its end, to read it again. */
+    /** The start of a finished book, to read it again. */
     data object ToStart : BackOffer
 }
 
 /**
  * Back to page [back], where the latest jump started, while there's one to go back to; or else, if
- * the book opened at its end and is still there, as [startAgain] says, back to its start.
+ * the book is finished and the reader is still where it opened, as [startAgain] says, back to its
+ * start.
  */
 internal fun backOfferOf(back: Int?, startAgain: Boolean): BackOffer? =
     back?.let(BackOffer::ToPage) ?: BackOffer.ToStart.takeIf { startAgain }

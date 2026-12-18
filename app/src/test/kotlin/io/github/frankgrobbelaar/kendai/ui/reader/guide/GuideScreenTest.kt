@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.places.GuidePlace
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
@@ -163,6 +164,23 @@ class GuideScreenTest : GuideScreenTesting() {
         compose.waitForText("WLK03 · line ${archive + 1} of $total")
         compose.onNodeWithText("Back to line 1").performClick()
         compose.waitForText("Line 1 of $total")
+    }
+
+    @Test
+    fun `a guide marked finished offers to start again, as a jump Back returns from`() {
+        val archive = lines.indexOf("[WLK03] CHAPTER 3: THE SUNKEN ARCHIVE")
+        runBlocking {
+            app.container.places.keep("guide", GuidePlace(line = archive).toLocator(total))
+            app.container.states.mark(listOf("guide"), ReadingStatus.Finished)
+        }
+        open()
+
+        compose.waitForText("Start again")
+        compose.onNodeWithText("Start again").performClick()
+
+        compose.waitForText("Line 1 of $total")
+        compose.onNodeWithText("Back to WLK03 · line ${archive + 1}").performClick()
+        compose.waitForText("WLK03 · line ${archive + 1} of $total")
     }
 
     @Test

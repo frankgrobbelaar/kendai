@@ -15,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.books.SampleGuides
 import io.github.frankgrobbelaar.kendai.books.SectionsFrom
 import io.github.frankgrobbelaar.kendai.books.hasWords
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.places.GuidePlace
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.Places
@@ -192,6 +193,50 @@ class GuideViewModelTest {
             assertEquals(15, reader.now.percent)
             reader.onMove(GuidePlace(total - 41), shown = total - 41..total - 1)
             assertEquals(100, reader.now.percent)
+        }
+
+    @Test
+    fun `a guide that opens at its end offers to start again, until the screen moves`() =
+        readingTest {
+            val reader = reader(longFile())
+            val total = reader.reading().total
+            val end = GuidePlace(total - 41)
+
+            reader.onMove(end, shown = total - 41..total - 1)
+            assertTrue(reader.now.startAgain)
+
+            // Starting again is a jump, which Back undoes, and then it's not offered again.
+            reader.jumped(GuidePlace(line = 0))
+            reader.onMove(GuidePlace(line = 0), shown = 0..40)
+            assertFalse(reader.now.startAgain)
+            assertEquals(end, reader.back())
+            reader.onMove(end, shown = total - 41..total - 1)
+            assertFalse(reader.now.startAgain)
+        }
+
+    @Test
+    fun `a guide marked finished offers to start again wherever it was left, until it's read on`() =
+        readingTest {
+            database.states().mark(listOf("fingerprint"), ReadingStatus.Finished, now = 1L)
+            // On its first screen, there's nothing to start again.
+            val atStart = reader(longFile())
+            atStart.reading()
+            atStart.onMove(GuidePlace(line = 0), shown = 0..40)
+            assertFalse(atStart.now.startAgain)
+
+            val reader = reader(longFile())
+            reader.reading()
+            reader.onMove(GuidePlace(line = 100), shown = 100..140)
+            assertTrue(reader.now.startAgain)
+            // Zoomed in, on the line it was on, it's still there.
+            reader.onMove(GuidePlace(line = 100, size = 20f), shown = 100..120)
+            assertTrue(reader.now.startAgain)
+
+            // Screens on, the reader has read on, and it isn't offered again.
+            reader.onMove(GuidePlace(line = 141), shown = 141..161)
+            assertFalse(reader.now.startAgain)
+            reader.onMove(GuidePlace(line = 100), shown = 100..140)
+            assertFalse(reader.now.startAgain)
         }
 
     @Test

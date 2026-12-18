@@ -9,6 +9,8 @@ Polish: more smaller fixes from the plan.
 
 - A find in a guide that's about a third of the way down the screen already, where a find comes to,
   no longer offers Back to the line you're on, as the guide hardly moves.
+- A book you marked finished offers to start again wherever it opens, not only at its end, until
+  you read on; and a guide offers it too, opened at its end or marked finished.
 
 ## 0.32.0 - 2026-12-18
 

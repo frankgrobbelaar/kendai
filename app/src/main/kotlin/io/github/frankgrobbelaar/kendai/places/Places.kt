@@ -7,6 +7,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.RemovalEntity
 import io.github.frankgrobbelaar.kendai.library.Removed
 import io.github.frankgrobbelaar.kendai.library.StampsDao
@@ -169,6 +170,10 @@ abstract class PlacesDao : StampsDao() {
     @Query("DELETE FROM statuses WHERE fingerprint = :fingerprint")
     protected abstract suspend fun unmark(fingerprint: String)
 
+    /** The status the book was marked by hand, if it was, until the reader moved on in it. */
+    @Query("SELECT status FROM statuses WHERE fingerprint = :fingerprint")
+    abstract suspend fun marked(fingerprint: String): ReadingStatus?
+
     @Upsert protected abstract suspend fun putRemoval(removal: RemovalEntity)
 
     @Query("SELECT scroll FROM layouts WHERE fingerprint = :fingerprint")
@@ -244,6 +249,13 @@ class Places(
 
     /** Where this device left the book, and when, if it has: never another device's place. */
     suspend fun here(fingerprint: String): PlaceEntity? = withContext(io) { dao.place(fingerprint) }
+
+    /**
+     * Whether the book is marked finished, as it is by hand until the reader moves on in it, so it
+     * offers to start again wherever it was left.
+     */
+    suspend fun markedFinished(fingerprint: String): Boolean =
+        withContext(io) { dao.marked(fingerprint) == ReadingStatus.Finished }
 
     /**
      * Keeps [locator] as where the book was left, if the reader has read on, or else as where on
