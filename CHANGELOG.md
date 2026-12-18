@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.35.0 - 2026-12-18
+
 Polish: more of the small things a reader would notice.
 
 - A pull that finds an author, series or kind sorting first shows it at once, rather than above the
