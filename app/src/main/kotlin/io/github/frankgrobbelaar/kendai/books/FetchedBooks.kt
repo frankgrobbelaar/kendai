@@ -96,9 +96,11 @@ class FetchedBooks(
 
     /**
      * The partial files the fetches under way write to, so no two write the same, and neither
-     * [clearLeftovers] nor [makeRoom] takes one away. Held as [open] is.
+     * [clearLeftovers] nor [makeRoom] takes one away. A set safe to change without holding [open],
+     * as a fetch changes it on the thread it's asked on, often the main one, where waiting on
+     * [open], held across the disk's work, would hold the screen up.
      */
-    private val fetching = mutableSetOf<File>()
+    private val fetching = ConcurrentHashMap.newKeySet<File>()
 
     /** The books on their way to be opened ([fetch]), and how far each has got. */
     val opening: StateFlow<List<Opening>> = openingNow.asStateFlow()
@@ -193,7 +195,7 @@ class FetchedBooks(
             val asked = e !is CalledOff && number in calledOff && currentCoroutineContext().isActive
             throw if (asked) CalledOff(location, e) else e
         } finally {
-            synchronized(open) { fetching -= partial }
+            fetching -= partial
             calledOff -= number
             openingNow.update { all -> all.filterNot { it.id == number } }
         }
@@ -204,12 +206,12 @@ class FetchedBooks(
      * location, which a fetch Android ended may have left, to carry on from; or, while another
      * fetch of it is under way, one of this run's own.
      */
-    private fun partialFor(location: String, number: Int): File =
-        synchronized(open) {
-            val named = File(folder, "${UUID.nameUUIDFromBytes(location.toByteArray())}$PARTIAL")
-            val partial = if (named in fetching) File(folder, "$run-$number$PARTIAL") else named
-            partial.also { fetching += it }
-        }
+    private fun partialFor(location: String, number: Int): File {
+        val named = File(folder, "${UUID.nameUUIDFromBytes(location.toByteArray())}$PARTIAL")
+        // Taken as it's added, so two fetches of it at once can't both take it.
+        if (fetching.add(named)) return named
+        return File(folder, "$run-$number$PARTIAL").also { fetching += it }
+    }
 
     /**
      * Where a fetch of [location] into [partial] starts, and what it's told as more of it is safely
