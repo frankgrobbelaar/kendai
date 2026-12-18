@@ -250,6 +250,36 @@ class SyncFailuresTest {
         }
 
     @Test
+    fun `a sync cut short as it wrote leaves nothing in the way of the next`() = runTest {
+        var held: String? = null
+        val files =
+            object : FileSystem by server {
+                override suspend fun delete(path: String) {
+                    // As an SMB server holds a file open for a while once its connection drops.
+                    if (path == held) throw Unwritable(path, Unwritable.Why.Other)
+                    server.delete(path)
+                }
+            }
+        val phone = device("phone", files)
+        phone.marks.bookmark(MOBY, at(0.1), "Call me Ishmael.")
+        server.writeDrops += 10L
+        phone.syncs()
+        val part = server.paths.single { it.endsWith(".phone.part") }
+        held = part
+
+        phone.syncs()
+
+        assertNull(phone.sync.state.first().problem)
+        assertEquals(listOf("Call me Ishmael."), synced.bookThere().bookmarks.map { it.excerpt })
+        assertTrue(part in server.paths)
+
+        held = null
+        phone.syncs()
+
+        assertFalse(part in server.paths)
+    }
+
+    @Test
     fun `a sync that fails, out of memory even, leaves the next to run`() = runTest {
         var failing = true
         val files =

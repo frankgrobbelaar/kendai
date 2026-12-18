@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.Sink
 import java.io.IOException
 import java.io.OutputStream
+import kotlin.random.Random
 import kotlinx.serialization.KSerializer
 
 /** The folder kendai keeps its sync files in, inside the one the user picked. */
@@ -59,7 +60,9 @@ internal class SyncRun(
     suspend fun run(): SyncReport {
         val entries = entriesThere()
         // What a sync cut short here left, which no other device writes.
-        entries.filter { it.name.endsWith(".$me$PART") }.forEach { deleteThere(it.name) }
+        entries
+            .filter { it.name.endsWith(".$me$PART") }
+            .forEach { deleteThere(it.name, own = true) }
         val there =
             entries
                 .filter { it.size <= LARGEST }
@@ -190,7 +193,9 @@ internal class SyncRun(
     /**
      * Writes [file], which [measure] says how big it is and what its bytes' hash is, as the file of
      * [key], under a name of its own first, so a file there is always whole: its name, which may
-     * have been there already, as another device that made the same of it wrote it.
+     * have been there already, as another device that made the same of it wrote it. The first name
+     * is this try's alone, as a server can hold one a try cut short left open for hours, as an SMB
+     * server does once a connection drops, so it can't be written again or taken away till then.
      */
     private suspend fun <T> write(
         key: String,
@@ -199,7 +204,7 @@ internal class SyncRun(
         file: T,
     ): String {
         val name = syncNameOf(key, measure.hash)
-        val part = "$kendai/.$name.$me$PART"
+        val part = "$kendai/.$name.${Random.nextInt().toUInt().toString(HEX)}.$me$PART"
         changing(part) { files.create(part) }
             .use { sink ->
                 val out = SinkStream(sink).buffered(bufferFor(measure.size))
@@ -212,7 +217,7 @@ internal class SyncRun(
             check(renamed) { "$part and $name are on one volume" }
         } catch (e: FileSystemException.Unwritable) {
             if (e.why != FileSystemException.Unwritable.Why.NameTaken) throw e
-            deleteThere(part.substringAfterLast('/'))
+            deleteThere(part.substringAfterLast('/'), own = true)
         }
         return name
     }
@@ -235,19 +240,20 @@ internal class SyncRun(
 
     /**
      * Takes the file called [name] away, unless another device has already. One the server won't
-     * let kendai take away is left, and counted, as what it holds is in another now; a folder that
-     * can only be read stops the sync.
+     * let kendai take away is left, and counted, as what it holds is in another now; but this
+     * device's [own] first try at a file, which the server may still hold open, is left for the
+     * next sync. A folder that can only be read stops the sync.
      */
-    private suspend fun deleteThere(name: String) {
+    private suspend fun deleteThere(name: String, own: Boolean = false) {
         try {
             files.delete("$kendai/$name")
         } catch (_: FileSystemException.NotFound) {
             // Another device took what it held into its own file first.
         } catch (_: FileSystemException.AccessDenied) {
-            unreadable++
+            if (!own) unreadable++
         } catch (e: FileSystemException.Unwritable) {
             if (e.why == FileSystemException.Unwritable.Why.ReadOnly) throw e
-            unreadable++
+            if (!own) unreadable++
         }
     }
 
@@ -285,8 +291,12 @@ internal class SyncRun(
     }
 
     private companion object {
-        /** How a file being written is named, after the name it'll have and this device's id. */
+        /**
+         * How a file being written is named, after the name it'll have, a try's own number, in
+         * hexadecimal ([HEX]), and this device's id.
+         */
         const val PART = ".part"
+        const val HEX = 16
 
         /** How many books' files are compared at a time, to keep what's held of them small. */
         const val CHUNK = 200

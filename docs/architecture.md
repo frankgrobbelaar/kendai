@@ -1366,9 +1366,11 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   digits of the SHA-256 of what it holds. As a name says what its file holds, a listing alone shows
   what's changed since the last sync, a file is never written over, and two devices that make the
   same of a book write the same file. A file is written under a hidden name of its own first,
-  `.<name>.<device>.part`, and renamed once it's whole; finding its name taken by then, by the same
-  file from another device, it deletes its part. A part a sync cut short left is deleted by that
-  device's next sync.
+  `.<name>.<try>.<device>.part`, its try a number made afresh each time, and renamed once it's
+  whole; finding its name taken by then, by the same file from another device, it deletes its part.
+  A part a sync cut short left is deleted by that device's next sync, or one after, as a server can
+  hold one a dropped connection left open for hours, as an SMB server can; each try having a name of
+  its own, it's never in the way.
 - **The files:** JSON, with a `version`, now 1, and each thing in them with when it changed
   (`at`, in milliseconds by that device's clock) and on which device (`device`, its sync id, made
   at random the first time it's needed and kept in DataStore, which isn't backed up, so no other
@@ -1414,13 +1416,13 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   stamp. Where this device left a book is its own: what a file says of it never counts. Clocks a
   little apart only change which of two changes made moments apart wins.
 - **A sync** (`SyncRun`) lists the kendai folder, then takes the groups, and the books 200 at a
-  time. When a book's only file there is the one the last sync kept, and the book's data here is
-  as it was then, there's nothing to do (`sync_files` keeps, for each, that file and a hash of what
-  it held here then, which are only ever a shortcut, as names say what files hold). Otherwise it reads each
-  of the book's files there, merges them with what's here, keeps the result here in a transaction
-  that merges again with anything changed meanwhile (`LocalData.keep`), writes it as a new file
-  unless it's one of those read, and deletes the rest of those read. A file another device wrote
-  meanwhile wasn't read, so stays for the next sync: two devices syncing at once lose nothing.
+  time. When a book's only file there is the one the last sync kept, and the book's data here is as
+  it was then, there's nothing to do (`sync_files` keeps, for each, that file and a hash of what it
+  held here then, which are only ever a shortcut, as names say what files hold). Otherwise it reads
+  each of the book's files there, merges them with what's here, keeps the result here in a
+  transaction that merges again with anything changed meanwhile (`LocalData.keep`), writes it as a
+  new file unless it's one of those read, and deletes the rest of those read. A file another device
+  wrote meanwhile wasn't read, so stays for the next sync: two devices syncing at once lose nothing.
 - **Kept here:** every change to a place, bookmark, highlight, status, favourite, hidden book,
   group, book in a group or edit notes when, and that it was on this device (`device = ''`, sync's
   own id going only in files). What's taken away is remembered in `removals`, but a highlight,
