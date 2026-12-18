@@ -406,7 +406,8 @@ class JobsViewModelTest {
     @Test
     fun `a Clean up job says which page it's on`() {
         val manual = JobBook("/b/Manual.pdf", "Manual", "m")
-        val cleanup = Cleanup(Fixes(), List(64) { PlannedPage(it) })
+        // Of the book's own 64 pages, as many as it has, the last two left out.
+        val cleanup = Cleanup(Fixes(), List(62) { PlannedPage(it) }, count = 64)
         val running =
             Job(
                 1,

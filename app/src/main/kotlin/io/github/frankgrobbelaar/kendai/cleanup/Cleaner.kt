@@ -178,7 +178,7 @@ internal suspend fun cleanPages(
     progress: (CleanProgress) -> Unit,
 ): List<Piece> {
     val made =
-        Work(cleanup, to, scratch, mostPixels, recogniser, progress).use { work ->
+        Work(cleanup, pages.count, to, scratch, mostPixels, recogniser, progress).use { work ->
             when (pages) {
                 is PdfPages -> work.pdf(source, pages)
                 is ComicPageSource -> work.comic(pages)
@@ -208,11 +208,13 @@ private fun shrinksAlone(cleanup: Cleanup, count: Int, made: List<Piece>): Boole
         }
 
 /**
- * Cleaning up one book as [cleanup] says, into [to], its text read, if it's to be, by what
- * [recogniser] opens the first time it's needed, until the last page is read or this is closed.
+ * Cleaning up one book of [count] pages as [cleanup] says, into [to], its text read, if it's to be,
+ * by what [recogniser] opens the first time it's needed, until the last page is read or this is
+ * closed.
  */
 private class Work(
     val cleanup: Cleanup,
+    val count: Int,
     val to: File,
     val scratch: File,
     val mostPixels: Int,
@@ -257,7 +259,7 @@ private class Work(
                                 // Drawing the page takes the first of its progress, and reading
                                 // its pieces, one after the other, the rest.
                                 val page = READ_FROM + (1 - READ_FROM) * (at + read) / pieces.size
-                                progress(reading((index + page) / cleanup.pages.size, index))
+                                progress(reading((index + page) / cleanup.pages.size, planned.page))
                             }
                     writer.add(piece.cleaned, piece.dpi, text)
                     made += piece.piece
@@ -279,20 +281,20 @@ private class Work(
     }
 
     /**
-     * Reads the text on each of [count] pages of [pdf] kept as they are, by its index among them,
-     * as it's shown, turned but whole, drawn at no more than 300 dpi, in the progress [shares] give
-     * reading. A page's halves, one after the other, are read once.
+     * Reads the text on each of the [pieces] of [pdf]'s pages kept as they are, by its index among
+     * them, as it's shown, turned but whole, drawn at no more than 300 dpi, in the progress
+     * [shares] give reading. A page's halves, one after the other, are read once.
      */
     private fun readsKept(
         pdf: PdfPages,
-        count: Int,
+        pieces: Int,
         shares: Shares,
     ): suspend (Int, KeptPage) -> PageText {
         var last: Pair<Pair<Int, Int>, PageText>? = null
         return { index, kept ->
             val tell = { read: Float ->
-                val done = shares.looking + shares.reading * (index + read) / count
-                progress(CleanProgress(done, Reading(index + 1, count)))
+                val done = shares.looking + shares.reading * (index + read) / pieces
+                progress(reading(done, kept.page))
             }
             tell(0f)
             val page = kept.page to kept.turns
@@ -304,7 +306,7 @@ private class Work(
                         textOf(it.picture.turned(kept.turns), it.dpi, tell)
                     }
             last = page to text
-            if (index == count - 1) doneReading()
+            if (index == pieces - 1) doneReading()
             tell(1f)
             text
         }
@@ -321,9 +323,11 @@ private class Work(
         return PageText(lines, picture.width, picture.height)
     }
 
-    /** Progress [done] of the way, reading the text on the page at [index] of those planned. */
-    private fun reading(done: Float, index: Int) =
-        CleanProgress(done, Reading(index + 1, cleanup.pages.size))
+    /**
+     * Progress [done] of the way, reading the text on the book's [page], counting from 0, of its
+     * own [count]: whichever pages are planned or kept, and its halves once if it's split.
+     */
+    private fun reading(done: Float, page: Int) = CleanProgress(done, Reading(page + 1, count))
 
     /**
      * Lets the recogniser go, once the last page is read, so its native memory is free for what's
@@ -462,13 +466,13 @@ private class Work(
         reads: Boolean = false,
         action: suspend (index: Int, planned: PlannedPage) -> Unit,
     ) {
-        val count = cleanup.pages.size
+        val size = cleanup.pages.size
         cleanup.pages.forEachIndexed { i, planned ->
             currentCoroutineContext().ensureActive()
-            if (reads) progress(reading(share * i / count, i))
+            if (reads) progress(reading(share * i / size, planned.page))
             action(i, planned)
-            val done = share * (i + 1f) / count
-            progress(if (reads) reading(done, i) else CleanProgress(done))
+            val done = share * (i + 1f) / size
+            progress(if (reads) reading(done, planned.page) else CleanProgress(done))
         }
     }
 

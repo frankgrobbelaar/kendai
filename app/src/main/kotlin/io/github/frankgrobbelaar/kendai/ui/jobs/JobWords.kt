@@ -207,8 +207,12 @@ object JobWords {
                 job.books[progress.book].title,
             )
         }
-        // An EPUB or an FB2 has no pages Clean up goes through: how far, then.
-        val pages = job.cleanup?.pages?.size?.takeIf { it > 0 }
+        // The book's own pages, however many are planned; an EPUB or an FB2 has none Clean up goes
+        // through: how far, then.
+        val pages =
+            job.cleanup
+                ?.takeIf { it.pages.isNotEmpty() }
+                ?.let { cleanup -> cleanup.count.takeIf { it > 0 } ?: cleanup.pages.size }
         val parts = buildList {
             if (job.books.size > 1) {
                 add(resources.getString(R.string.job_book_of, progress.book + 1, job.books.size))

@@ -396,9 +396,6 @@ Sync comes in slices, each released on its own:
     keeping the text read so far in the job's folder would save it. And Android 15 lets data-sync
     work run 6 hours a day, so a recognising job longer than that, starting again from its first
     page each time, can never finish. Polish.
-  - The job's "page 15 of 42" counts what's kept, each half of a split page its own, for a PDF
-    whose pages are kept as they are (`readsKept`), but the pages planned for one drawn again.
-    Polish.
   - A Chinese or Japanese character is laid over the box Tesseract gives it, and tessdata_fast's
     boxes are rough: a word's first character often covers the whole word, so on the emulator's
     Japanese page a highlight could sit a character off. Search, selection and read-aloud find the

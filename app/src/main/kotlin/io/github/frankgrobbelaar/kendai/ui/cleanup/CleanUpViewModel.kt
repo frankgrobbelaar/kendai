@@ -898,7 +898,8 @@ internal class CleanUpViewModel(
         if (!now.detailsReady) return
         starting = true
         val pages = if (now.pageless) emptyList() else List(now.count) { PlannedPage(it) }
-        val cleanup = Cleanup(Fixes.none, pages, now.rightToLeft, details = changes)
+        val cleanup =
+            Cleanup(Fixes.none, pages, now.rightToLeft, details = changes, count = pages.size)
         add(cleanup, into = format, now)
     }
 
@@ -919,6 +920,7 @@ internal class CleanUpViewModel(
                 languages =
                     if (recognises) now.recognition.installed.map { it.code } else emptyList(),
                 details = now.details?.changes,
+                count = now.count,
             )
         // Comics come out as CBZs, whatever their archive was.
         val into = if (format == BookFormat.Pdf) BookFormat.Pdf else BookFormat.Cbz

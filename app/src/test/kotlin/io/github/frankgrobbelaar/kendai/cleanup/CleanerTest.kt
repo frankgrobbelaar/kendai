@@ -244,14 +244,15 @@ class CleanerTest {
     @Test
     fun `Recognise text lays the words read over each page drawn again, read as it's drawn`() =
         runTest {
-            // Two pages 2 by 3 inches, scanned at 400 dpi, the most a PDF's pages are drawn at.
-            val scan = FakePdfPages(List(2) { Pages.text(800, 1200, seed = it) }, dpi = 400f)
+            // Pages 2 by 3 inches, scanned at 400 dpi, the most a PDF's pages are drawn at: three,
+            // the second left out.
+            val scan = FakePdfPages(List(3) { Pages.text(800, 1200, seed = it) }, dpi = 400f)
             val engine = FakeRecogniser()
             var languages = emptyList<String>()
             val cleanup =
                 Cleanup(
                     Fixes(recognise = true),
-                    List(2) { PlannedPage(it) },
+                    listOf(PlannedPage(0), PlannedPage(2)),
                     languages = listOf("eng", "deu"),
                 )
             val to = File(folder.root, "clean.pdf")
@@ -288,9 +289,9 @@ class CleanerTest {
                     assertEquals(height * 0.85f, word.box.bottom, 0.5f)
                 }
             }
-            // It says which page it's reading as it goes, never going back.
+            // It says which of the book's own pages it's reading as it goes, never going back.
             assertEquals(
-                listOf(Reading(1, 2), Reading(2, 2)),
+                listOf(Reading(1, 3), Reading(3, 3)),
                 steps.mapNotNull { it.reading }.distinct(),
             )
             assertTrue(steps.zipWithNext().all { (a, b) -> a.done <= b.done })

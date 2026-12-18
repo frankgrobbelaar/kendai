@@ -178,7 +178,7 @@ class CleanUpDetailsTest {
             assertEquals(BookFormat.Pdf, job.into)
             val details = NewDetails(title = "Router manual")
             assertEquals(
-                Cleanup(Fixes.none, List(3) { PlannedPage(it) }, details = details),
+                Cleanup(Fixes.none, List(3) { PlannedPage(it) }, details = details, count = 3),
                 job.cleanup,
             )
         }

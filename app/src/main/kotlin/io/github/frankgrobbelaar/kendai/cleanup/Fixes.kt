@@ -181,7 +181,8 @@ data class Cut(
  * for a book read [rightToLeft] or not, its text recognised in the [languages], by Tesseract's
  * codes for them, if it's to be, and the [details] changed written into it; and once it's done, the
  * pages it [made], each from one of the original's, or none for a book whose pages Clean up doesn't
- * change, an EPUB or an FB2.
+ * change, an EPUB or an FB2. The book has [count] pages of its own, which its progress counts, or 0
+ * if a job from before it was known doesn't say.
  */
 @Serializable
 data class Cleanup(
@@ -191,6 +192,7 @@ data class Cleanup(
     val made: List<Piece> = emptyList(),
     val languages: List<String> = emptyList(),
     val details: NewDetails? = null,
+    val count: Int = 0,
 ) {
     /**
      * Whether all it does to a book of [count] pages is write its details: each page stays, as it's

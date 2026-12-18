@@ -2409,10 +2409,13 @@ asks for a language, and fixing details.
     read at the resolution it's drawn at: a page drawn again at its scan's own, 150 to 400 dpi, or
     no more than 300 with Shrink, as Tesseract reads 400 dpi as well as 300, if a little slower.
     Reading takes most of a job's time, so the job says which page it's reading, "Recognising text ·
-    page 32 of 64 · 3 min left", from the moment it starts on one; of a PDF kept as it is, looking
-    at the pages takes 5% of the progress, shrinking its pictures 10%, and reading the rest. A pause
-    or cancel stops Tesseract partway through the page; a paused Clean up starts its book again when
-    it carries on, as it always has.
+    page 32 of 64 · 3 min left", from the moment it starts on one. It counts the book's own pages,
+    64 being how many the file has, known as the job starts, whichever are planned, and a page split
+    in two is one page, whether its pages are kept as they are or drawn again; so does the job's
+    "Page 33 of 64" while it isn't reading (`Cleanup.count`). Decided with the owner on 2026-12-18.
+    Of a PDF kept as it is, looking at the pages takes 5% of the progress, shrinking its pictures
+    10%, and reading the rest. A pause or cancel stops Tesseract partway through the page; a paused
+    Clean up starts its book again when it carries on, as it always has.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order, with at least four
     digits, and stored, as pictures are compressed already, but for a BMP, which is deflated, and a
     picture whose first 64 KB deflate a tenth smaller or more, at the quickest level, which is then
