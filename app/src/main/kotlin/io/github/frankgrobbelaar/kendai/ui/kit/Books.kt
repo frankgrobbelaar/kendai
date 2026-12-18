@@ -353,18 +353,27 @@ fun GroupTile(
 
 /**
  * Whether a book is chosen, as on the design's Selecting board: a seal disc with a tick, or a faint
- * empty one, each with a paper edge.
+ * empty one, each with a paper edge. In e-ink, where a faint disc is a grey that ghosts, the empty
+ * one is paper inside an ink rule.
  */
 @Composable
 fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val empty = if (Washi.eink) colors.surface else colors.onSurface.copy(alpha = 0.25f)
     Box(
         modifier =
             modifier
                 .size(26.dp)
                 .clip(CircleShape)
-                .background(if (selected) colors.primary else colors.onSurface.copy(alpha = 0.25f))
-                .border(2.dp, colors.surfaceContainer, CircleShape),
+                .background(if (selected) colors.primary else empty)
+                .border(2.dp, colors.surfaceContainer, CircleShape)
+                .then(
+                    if (Washi.eink && !selected) {
+                        Modifier.border(Washi.ruleWidth, colors.outline, CircleShape)
+                    } else {
+                        Modifier
+                    }
+                ),
         contentAlignment = Alignment.Center,
     ) {
         if (selected) {

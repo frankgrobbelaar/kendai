@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +41,7 @@ import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.kit.Menu
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
@@ -180,7 +180,7 @@ private fun LayoutTile(
                 modifier = Modifier.size(16.dp),
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        Menu(expanded = open, onDismissRequest = { open = false }) {
             for (scrolls in listOf(false, true)) {
                 LayoutChoice(
                     scroll = scrolls,

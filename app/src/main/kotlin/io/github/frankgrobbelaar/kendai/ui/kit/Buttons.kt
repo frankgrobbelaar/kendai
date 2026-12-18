@@ -98,16 +98,29 @@ fun RuleButton(
     enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
+    // In e-ink, where Material's grey for a disabled one ghosts, its rule is dotted instead.
+    val dotted = Washi.eink && !enabled
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier =
+            modifier
+                .heightIn(min = 48.dp)
+                .then(
+                    if (dotted) {
+                        Modifier.dottedRule(Washi.ruleWidth, colors.outline, WashiCorners.Button)
+                    } else {
+                        Modifier
+                    }
+                ),
         shape = WashiCorners.Button,
-        border = BorderStroke(Washi.ruleWidth, colors.outlineVariant),
+        border = if (dotted) null else BorderStroke(Washi.ruleWidth, colors.outlineVariant),
         colors =
             ButtonDefaults.outlinedButtonColors(
                 containerColor = Color.Transparent,
                 contentColor = colors.onSurface,
+                disabledContentColor =
+                    if (dotted) colors.onSurface else colors.onSurface.copy(alpha = DISABLED),
             ),
     ) {
         if (icon != null) {
@@ -133,13 +146,34 @@ fun LinkButton(
     description: String? = null,
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
+    // In e-ink, where Material's grey for a disabled one ghosts, it's ink inside a dotted rule.
+    val dotted = Washi.eink && !enabled
     TextButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 44.dp),
+        modifier =
+            modifier
+                .heightIn(min = 44.dp)
+                .then(
+                    if (dotted) {
+                        Modifier.dottedRule(
+                            Washi.ruleWidth,
+                            MaterialTheme.colorScheme.outline,
+                            WashiCorners.Button,
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
         enabled = enabled,
         shape = WashiCorners.Button,
         contentPadding = PaddingValues(start = if (icon == null) 12.dp else 0.dp, end = 12.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = color),
+        colors =
+            ButtonDefaults.textButtonColors(
+                contentColor = color,
+                disabledContentColor =
+                    if (dotted) MaterialTheme.colorScheme.onSurface
+                    else color.copy(alpha = DISABLED),
+            ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -156,3 +190,6 @@ fun LinkButton(
         }
     }
 }
+
+/** Material's own alpha for a disabled control's content. */
+private const val DISABLED = 0.38f

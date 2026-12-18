@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -38,6 +40,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -327,14 +330,24 @@ internal fun BarIcons(darkPage: Boolean) {
 internal fun Footer(page: Int, pages: Int, percent: Int, modifier: Modifier = Modifier) {
     Text(
         text = stringResource(R.string.reader_page_percent, page, pages, percent),
-        style = MaterialTheme.typography.bodySmall.copy(fontSize = FOOTER_TEXT),
+        style =
+            MaterialTheme.typography.bodySmall.copy(
+                fontSize = FOOTER_TEXT,
+                lineHeight = FOOTER_LINE,
+            ),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(bottom = 14.dp),
     )
 }
 
-/** The room the footer keeps at the foot of the page. */
-internal val FOOTER_ROOM = 36.dp
+/**
+ * The room the footer keeps at the foot of the page: its line, which grows with the font's size,
+ * and the 20 dp of padding round it.
+ */
+internal val FOOTER_ROOM: Dp
+    @Composable
+    @ReadOnlyComposable
+    get() = 20.dp + with(LocalDensity.current) { FOOTER_LINE.toDp() }
 
 /** The share of the page's width at either side where a tap turns the page, in every reader. */
 internal const val SIDE_SHARE = 0.3f
@@ -345,6 +358,8 @@ internal const val SIDE_SHARE = 0.3f
  */
 internal val SHORT_WINDOW = 480.dp
 private val FOOTER_TEXT = 12.sp
+
+private val FOOTER_LINE = 16.sp
 
 /**
  * The reader's own [colors] around [content]. Text and icons that don't say otherwise take the

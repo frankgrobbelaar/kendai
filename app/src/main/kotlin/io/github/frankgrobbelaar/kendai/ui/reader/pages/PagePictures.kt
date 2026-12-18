@@ -4,6 +4,9 @@ import android.graphics.Rect
 import android.util.LruCache
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntRect
@@ -31,6 +34,10 @@ class PagePictures internal constructor(private val book: PagedBook) {
             override fun sizeOf(key: Key, value: ImageBitmap): Int = value.width * value.height * 4
         }
 
+    /** Whether a page has been drawn yet, or found it can't be: before then, the screen is bare. */
+    var drawnOne by mutableStateOf(false)
+        private set
+
     /** Page [page] as big as fits in [box], if it's been drawn at that size and is still kept. */
     internal fun kept(page: Int, box: IntSize): ImageBitmap? = kept[Key(page, box)]
 
@@ -38,6 +45,7 @@ class PagePictures internal constructor(private val book: PagedBook) {
     internal suspend fun page(page: Int, box: IntSize): Picture {
         val key = Key(page, box)
         val image = kept[key] ?: drawn(page, box)?.also { kept.put(key, it) }
+        drawnOne = true
         return if (image != null) Picture.Ready(image) else Picture.Broken
     }
 

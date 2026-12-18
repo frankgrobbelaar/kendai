@@ -171,7 +171,8 @@ fun PagesRoute(
         }
     val reading = state as? PagesUiState.Reading
     TapZonesOnce(
-        reading = reading != null,
+        // Not before the first page is drawn, or the card would be over a bare screen.
+        reading = reading?.pictures?.drawnOne == true,
         rightToLeft = reading?.rightToLeft == true,
         modifier = modifier,
     ) {

@@ -15,7 +15,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
-import io.github.frankgrobbelaar.kendai.ui.reader.FOOTER_ROOM
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import java.util.Locale
@@ -79,7 +78,7 @@ class PagesSplitScreenTest : PagesScreenHarness() {
             footer.bottom <= above,
         )
         // The footer's room is between them.
-        val foot = above - FOOTER_ROOM
+        val foot = above - FOOTER_ROOM_AT_FULL_SIZE
         assertTrue("The page ends at ${page.bottom}, its foot at $foot", page.bottom <= foot)
     }
 
@@ -122,6 +121,7 @@ class PagesSplitScreenTest : PagesScreenHarness() {
     private companion object {
         /** Three-button navigation's bar. */
         val NAVIGATION_BAR = 48.dp
+        val FOOTER_ROOM_AT_FULL_SIZE = 36.dp
 
         private val voice = VoiceChoice("en-x-test-local", Locale.US, number = 1)
 

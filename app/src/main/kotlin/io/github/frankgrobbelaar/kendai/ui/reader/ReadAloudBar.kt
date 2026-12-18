@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
+import io.github.frankgrobbelaar.kendai.ui.kit.Menu
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 import java.text.NumberFormat
@@ -190,7 +190,7 @@ private fun SleepTimer(minutesLeft: Int?, onSleep: (Int?) -> Unit, modifier: Mod
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        Menu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.read_aloud_sleep_off)) },
                 onClick = {
@@ -229,7 +229,7 @@ private fun ReadingSpeed(speed: Double, onSpeed: (Double) -> Unit, modifier: Mod
                 fontWeight = FontWeight.Bold,
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        Menu(expanded = open, onDismissRequest = { open = false }) {
             for (each in listOf(0.75, 1.0, 1.25, 1.5, 1.75, 2.0)) {
                 DropdownMenuItem(
                     text = {

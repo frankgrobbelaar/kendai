@@ -27,6 +27,11 @@ Polish: more of the small things a reader would notice.
   with it.
 - Read-aloud no longer stops after "Mr.", "Mrs.", "Dr." and other titles: "Mr. Holmes" is read, and
   marked, as part of one sentence.
+- In e-ink, menus have a black rule round them in place of a grey shadow.
+- In e-ink, the empty circles that show books you can choose are paper inside a black rule, and a
+  text button that can't be used yet has a dotted rule, rather than being drawn in grey.
+- A PDF or comic shows where to tap, in e-ink, only once its first page is on the screen.
+- The line under the page, "Page 214 of 612", keeps room for itself when the phone's font is large.
 
 ## 0.34.0 - 2026-12-18
 

@@ -490,16 +490,11 @@ Tablets and e-ink come in slices, each released on its own:
     Large.
   - There's no full refresh: the E-ink reader board's "full refresh every 6 pages" needs a setting,
     whose place and choices aren't on the boards. A design.
-  - Other things that can't be used yet, as a switch or a text button, are drawn in Material's grey,
-    which ghosts, as are the unchosen circles in the library's rows while choosing books.
   - A swipe slides a reflowed book's page across, as it does a fixed-layout book's (below), as
     Readium 3.4.0's pager follows the finger, though taps and the keys turn at once.
-  - Menus keep Material's grey shadow, with no rule round them.
   - Under predictive back, a sheet's rule stays put while the sheet shrinks.
   - A question's window, made still in e-ink, stays still if e-ink is turned off while it's open
     (`StillWindow`); moot while the switch is only in Settings.
-  - PDFs and comics may show where to tap before the first page's picture is drawn.
-  - The reader's foot keeps 36 dp whatever the font's size (`FOOTER_ROOM`), from before e-ink.
 - **Fixed-layout EPUBs, the rest:** zooming in, by pinching, is Readium's and isn't kept with the
   place; in e-ink a swipe slides the page across, though taps and the keys turn at once; a page a
   book marks as reflowed among fixed ones, or fixed among reflowed ones, is shown as the rest of
