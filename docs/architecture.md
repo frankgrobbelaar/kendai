@@ -45,11 +45,17 @@ second `FetchedBooks`), until the user frees its room.
   short, clearing kendai's cache in Android's settings empties it, and it's never backed up. Books
   kept offline are in kendai's own files instead, which Android leaves alone and kendai doesn't
   back up, with no cap: each stays until its room is freed.
-- **Never half a file:** a copy is written to a partial file, named after this run of kendai, as
-  long as the file from the start, synced to the disk and moved into its fingerprint's folder only
-  once it's whole, so a partial file never opens. A fetch called off, or that fails, deletes its
-  partial file; one called off is stopped before it makes room, sets any aside or connects again.
-  One left by a run Android stopped is cleared at the next start, which leaves its own run's alone.
+- **Never half a file:** a copy is written to a partial file, named after the file's location, or
+  after this run of kendai while another fetch of the same file is under way, as long as the file
+  from the start, synced to the disk and moved into its fingerprint's folder only once it's whole,
+  so a partial file never opens. A fetch called off, or that fails, deletes its partial file; one
+  called off is stopped before it makes room, sets any aside or connects again. A fetch syncs its
+  partial file every 16 MB, as a download does, and keeps a record beside it of how much is safely
+  written, with the server's file's size and time: if Android ends kendai mid-fetch, the next fetch
+  of the file carries on from there, if the file's still as long and changed at the same time, as
+  the server says as the fetch starts, or else starts again (decided with the owner on 2026-12-18).
+  Anything else a run Android stopped left is cleared at the next start, which leaves what's under
+  way alone, and what's left to carry on from goes first when room's needed.
 - **Fast:** the file is read through as a stream (`Source.inputStream`), each of its bytes asked
   for once. From an SFTP server, sshj keeps sixteen 32 KB requests in flight ahead of what's read,
   to the file's end: asked for a stretch that ends sooner, its last requests run past the end, and

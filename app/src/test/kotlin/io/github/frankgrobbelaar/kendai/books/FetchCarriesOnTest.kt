@@ -1,0 +1,113 @@
+package io.github.frankgrobbelaar.kendai.books
+
+import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.Locations
+import io.github.frankgrobbelaar.kendai.servers.Server
+import java.io.File
+import kotlin.random.Random
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** A fetch Android ended, with kendai, carried on by the next run. */
+class FetchCarriesOnTest {
+    @get:Rule val temporary = TemporaryFolder()
+
+    private val nas = FakeServer()
+    private val server =
+        Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
+    private val locations =
+        Locations(device = DeviceFileSystem(), serverOf = { server }, connect = { nas })
+
+    private fun fetched(folder: File, cap: Long = 1L shl 30) =
+        FetchedBooks(folder, locations, allocate = { _, _ -> }, cap = cap)
+
+    /** A file on the server of [size] made-up bytes, at [path]: its bytes. */
+    private fun put(path: String, size: Int): ByteArray =
+        Random(path.hashCode()).nextBytes(size).also { nas.put(path, it) }
+
+    /**
+     * The copies' folder as a run of kendai Android ended while it fetched [path] left it, once
+     * [after] bytes had come: nothing's cleared away as it's ended.
+     */
+    private suspend fun TestScope.endedWhileFetching(path: String, after: Long): File {
+        val ending = temporary.newFolder()
+        val left = temporary.newFolder()
+        lateinit var fetching: Job
+        fetching = launch {
+            fetched(ending).fetch("server:nas$path") { done, _ ->
+                if (done >= after && fetching.isActive) {
+                    ending.copyRecursively(left, overwrite = true)
+                    fetching.cancel()
+                }
+            }
+        }
+        fetching.join()
+        return left
+    }
+
+    /** The files left in [folder], besides the copies' folders. */
+    private fun leftIn(folder: File): List<String> =
+        folder.listFiles().orEmpty().filter { it.isFile }.map { it.name }
+
+    @Test
+    fun `a fetch Android ended carries on from what it had safely written, at the next open`() =
+        runTest {
+            val bytes = put("/Comics/Big.cbz", 20 * MB)
+            // Its first 16 MB are synced.
+            val left = endedWhileFetching("/Comics/Big.cbz", after = 17L * MB)
+            val read = nas.read
+
+            val next = fetched(left).apply { clearLeftovers() }
+            next.fetch("server:nas/Comics/Big.cbz").use {
+                assertArrayEquals(bytes, it.file.readBytes())
+            }
+
+            assertEquals(4L * MB, nas.read - read)
+            assertEquals(emptyList<String>(), leftIn(left))
+        }
+
+    @Test
+    fun `a fetch Android ended starts again if the server's file changed since`() = runTest {
+        put("/Comics/Big.cbz", 20 * MB)
+        val left = endedWhileFetching("/Comics/Big.cbz", after = 17L * MB)
+        // Written again, as long as it was.
+        val bytes = Random(1).nextBytes(20 * MB).also { nas.put("/Comics/Big.cbz", it, 2) }
+        val read = nas.read
+
+        val next = fetched(left).apply { clearLeftovers() }
+        next.fetch("server:nas/Comics/Big.cbz").use {
+            assertArrayEquals(bytes, it.file.readBytes())
+        }
+
+        assertEquals(20L * MB, nas.read - read)
+        assertEquals(emptyList<String>(), leftIn(left))
+    }
+
+    @Test
+    fun `what a fetch Android ended left goes first when room's needed`() = runTest {
+        put("/Comics/Big.cbz", 20 * MB)
+        put("/Books/A.epub", MB)
+        put("/Books/B.epub", MB)
+        val left = endedWhileFetching("/Comics/Big.cbz", after = 17L * MB)
+        val next = fetched(left, cap = 21L * MB + MB / 2).apply { clearLeftovers() }
+
+        val a = next.fetch("server:nas/Books/A.epub").use { it.fingerprint }
+        next.fetch("server:nas/Books/B.epub").close()
+
+        next.kept(a).use { assertNotNull(it) }
+        assertEquals(emptyList<String>(), leftIn(left))
+    }
+
+    private companion object {
+        const val MB = 1024 * 1024
+    }
+}
