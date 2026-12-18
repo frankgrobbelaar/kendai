@@ -15,8 +15,8 @@ internal const val KENDAI_FOLDER = "kendai"
 
 /**
  * What a sync found that it couldn't take as it is: files it couldn't read or replace, ones a newer
- * kendai wrote, books [tooBig] to write, and whether changes here are dated [tooLate] to; and
- * whether changes came dated more than a day [ahead] of this device's clock.
+ * kendai wrote, books [tooBig] to write, and whether changes here are dated past 2100, [tooLate] to
+ * write; and whether changes came dated more than a day [ahead] of this device's clock.
  */
 data class SyncReport(
     val unreadable: Int = 0,
