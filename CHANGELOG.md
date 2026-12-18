@@ -5,6 +5,13 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Tablets and e-ink: e-ink.
+
+- In e-ink, sheets, menus and switches appear and go at once, rather than sliding or fading, which
+  smears on an e-ink screen.
+- In e-ink, a sheet or a question no longer dims the page under it in grey, which ghosts; a black
+  line runs round it instead, as on its design.
+
 ## 0.32.1 - 2026-12-18
 
 Polish: more smaller fixes from the plan.

@@ -2659,10 +2659,17 @@ and neither is at hand.
   it's still shown, going one page to two and back without moving them to the other, and says
   nothing while it lays the pages out again (`FixedPlace`). PDFs and comics keep it the same way
   (`TurningPagesState.placeAmong`).
-- **E-ink mode** is a theme of its own (black and white, no shadows), motion set to nothing through
-  a composition local, and paged lists. It's switched on for known e-ink makers (Onyx, Bigme,
+- **E-ink mode** is a theme of its own, black on white with no shadows, greys or colour
+  (`WashiEink`), where nothing ripples; screens ask `Washi.eink`, and the readers' bars and screens
+  come and go at once. Material's own motion, as a sheet rising, a menu opening or a switch sliding,
+  is where it's going at once, the theme's motion scheme being all snaps (`StillMotion`). A sheet
+  leaves the page above it as it is, rather than dimming it in a grey that ghosts, and has a 2 dp
+  black rule round it, as the E-ink reader board's card has, drawn where the sheet is as it's
+  dragged (`KendaiSheet`). A question's window neither dims the page nor fades, and has the rule too
+  (`KendaiDialog`, `StillWindow`). E-ink mode is switched on for known e-ink makers (Onyx, Bigme,
   Meebook and others), with a setting to override. Page-turn buttons arrive as page and volume key
-  events. The optional full refresh draws a black frame for an instant between pages.
+  events. The library's lists still scroll, there's no full refresh yet, and a swipe still slides a
+  book's page across, as Readium's pager follows the finger; see the plan's Left for later.
 
 ## Updates
 
