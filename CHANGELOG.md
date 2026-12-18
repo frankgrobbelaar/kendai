@@ -13,6 +13,9 @@ Polish: more smaller fixes from the plan.
   its copy there, which opens, rather than by its file on the server, which doesn't.
 - Keep offline copies a book you've opened lately from the copy kendai fetched to read it, rather
   than downloading it from its server again.
+- Keep offline stops, saying there's no room on the device, when the phone can't store a book,
+  rather than passing it over as one its server couldn't read and failing the same way with the
+  rest.
 
 ## 0.30.0 - 2026-12-18
 

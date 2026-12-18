@@ -322,9 +322,8 @@ Sync comes in slices, each released on its own:
   its way; its progress goes by books, not bytes; an offline copy removed while it's open, as for a
   moment as it's shared, is kept again if Android ends kendai before it's closed, where a stamp in
   its folder, as `.handed` is, would carry the removal over; Back on a server's card walks up the
-  folders it hides; a local error, such as the phone's storage failing, passes a book over rather
-  than stopping the job; and the journal saves its enums by name, so renaming one loses the jobs
-  that use it.
+  folders it hides; and the journal saves its enums by name, so renaming one loses the jobs that use
+  it.
 - **Converting and cleaning up a server's books.** Iteration 8 hides converting for books on a
   server, and Clean up is offered only for books on the device too: a server's book would need
   fetching first, and the save sheet can't save next to it or in its place. Jobs read from and write

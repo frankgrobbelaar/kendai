@@ -245,7 +245,7 @@ class FetchedBooks(
         val size = source.size
         val start = if (from in 1..size && partial.length() == size) from else 0
         Fetch(location, source, start, wanted).use { it.into(partial, progress, synced) }
-        return keep(partial, fitted(nameOf(location))) to start
+        return onPhone(size) { keep(partial, fitted(nameOf(location))) } to start
     }
 
     /**
@@ -417,18 +417,19 @@ class FetchedBooks(
             checkWanted()
             makeRoom(size)
             folder.mkdirs()
-            RandomAccessFile(partial, "rw").use { out ->
-                writing {
+            val opened = onPhone(size) { RandomAccessFile(partial, "rw") }
+            opened.use { out ->
+                onPhone(size) {
                     // Allocating nothing is an error.
                     if (size > 0) allocate(out.fd, size)
                     out.setLength(size)
+                    out.seek(done)
                 }
-                out.seek(done)
                 progress(done, size)
                 var whole = false
                 try {
                     copyRest(out, progress, synced)
-                    writing { out.fd.sync() }
+                    onPhone(size) { out.fd.sync() }
                     whole = true
                 } finally {
                     if (!whole) keepWritten(out, synced)
@@ -451,7 +452,7 @@ class FetchedBooks(
                 progress(done, size)
                 unsynced += read
                 if (unsynced >= SYNC_EVERY) {
-                    writing { out.fd.sync() }
+                    onPhone(size) { out.fd.sync() }
                     synced(done)
                     unsynced = 0
                 }
@@ -504,18 +505,8 @@ class FetchedBooks(
             if (!wanted()) throw CancellationException("Nothing's waiting for $location")
         }
 
-        private fun write(out: RandomAccessFile, buffer: ByteArray, count: Int) = writing {
-            out.write(buffer, 0, count)
-        }
-
-        /** Writes to the phone: a write that fails is out of room, as good as always. */
-        private inline fun writing(block: () -> Unit) {
-            try {
-                block()
-            } catch (e: IOException) {
-                throw NoRoom(size, e)
-            }
-        }
+        private fun write(out: RandomAccessFile, buffer: ByteArray, count: Int) =
+            onPhone(size) { out.write(buffer, 0, count) }
 
         override fun close() = closeLost()
 
@@ -575,6 +566,18 @@ internal constructor(
 /** There's no room on the phone for a book of [size] bytes, even with older copies dropped. */
 class NoRoom(val size: Long, cause: Throwable? = null) :
     IOException("No room for $size bytes", cause)
+
+/**
+ * Does [block] on the phone's own storage, for a book of [size] bytes. What fails there is out of
+ * room, as good as always, or else the storage failing, which a job stops for as surely: never the
+ * server's trouble, or the file's.
+ */
+private inline fun <T> onPhone(size: Long, block: () -> T): T =
+    try {
+        block()
+    } catch (e: IOException) {
+        throw NoRoom(size, e)
+    }
 
 /**
  * [file] opened to be read, or null if it can't be, as when Android has cleared it from the cache

@@ -100,6 +100,9 @@ second `FetchedBooks`), until the user frees its room.
   Settings; a server that turns kendai away says why in Settings' words, with Edit server; a file
   the server says isn't there is gone from it, never that the book isn't where it was; a server
   removed meanwhile says so; and a phone without room says that, with Try again (`FetchFailure`).
+  Anything that fails on the phone's own storage, writing the copy, reading it back or moving it
+  into place, is said so, as it's out of room as good as always, never the server's trouble or the
+  file's (`onPhone`).
 
 | Format | How it's read |
 | --- | --- |
@@ -1501,10 +1504,10 @@ moving and copying books' files run as jobs.
   pause, Try again or a job brought back after a restart carries on from there, and the time left
   is guessed from this run's pace. A book that's gone from the server, or that it can't read or
   won't let kendai read, is passed over; anything else, such as the server out of reach or removed,
-  or the phone out of room, stops the job, saying why, as the rest would fail the same way. A job
-  that kept some books ends as Saved, saying how many couldn't be kept. A book changed on the
-  server since the library looked is kept as it is now, and the library looks through the server
-  again, as opening one does, so it knows the book by its new fingerprint.
+  or the phone out of room or its storage failing, stops the job, saying why, as the rest would fail
+  the same way. A job that kept some books ends as Saved, saying how many couldn't be kept. A book
+  changed on the server since the library looked is kept as it is now, and the library looks through
+  the server again, as opening one does, so it knows the book by its new fingerprint.
 - **Changing files** is a job for any books' files, on the device and servers alike (`Job.change`:
   delete, rename with each file's new name, or move or copy into a folder; `Job.from` names the
   servers it reaches). Which files a chosen book means is the library's choice

@@ -723,6 +723,27 @@ class JobsTest {
         }
 
     @Test
+    fun `a book the phone can't keep stops the job, rather than being passed over`() = runTest {
+        val jobs = jobs()
+        val kokoro = onNas("Kokoro.epub")
+        val nemo = onNas("Little Nemo.cbz")
+        // A file where the books kept offline go, so none can be moved there.
+        offlineFolder.deleteRecursively()
+        offlineFolder.writeText("")
+
+        val id = jobs.keepOffline(listOf(kokoro, nemo), from = "NAS")
+        advanceUntilIdle()
+        assertEquals(Job.Status.Stopped, jobs.job(id).status)
+        assertEquals(mapOf(kokoro.path to FetchFailure.NoRoom), jobs.job(id).notKept)
+
+        offlineFolder.delete()
+        jobs.retry(id)
+        advanceUntilIdle()
+        assertEquals(Job.Status.Saved, jobs.job(id).status)
+        assertEquals(setOf(kokoro.fingerprint, nemo.fingerprint), offline.fingerprints.value)
+    }
+
+    @Test
     fun `a download from a server removed meanwhile stops, saying so`() = runTest {
         val jobs = jobs()
         val kokoro = onNas("Kokoro.epub")
