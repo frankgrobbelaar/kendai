@@ -153,12 +153,12 @@ private fun FixesStep(
 ) {
     Column(modifier.fillMaxSize().imePadding()) {
         KendaiTopBar(
-            title = stringResource(R.string.clean_up_title),
-            subtitle =
+            title =
                 stringResource(
                     if (state.detailsOnly) R.string.clean_up_fix_details
-                    else R.string.clean_up_choose
+                    else R.string.clean_up_title
                 ),
+            subtitle = if (state.detailsOnly) null else stringResource(R.string.clean_up_choose),
             onBack = onClose,
             backIcon = KendaiIcons.Close,
             backDescription = stringResource(R.string.clean_up_close),

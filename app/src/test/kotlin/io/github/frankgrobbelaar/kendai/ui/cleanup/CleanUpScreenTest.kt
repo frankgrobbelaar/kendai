@@ -331,6 +331,8 @@ class CleanUpScreenTest {
         show(fixing)
 
         compose.onNodeWithText("Fix the details").assertExists()
+        // Headed by itself, not as a step of Clean up.
+        compose.onNodeWithText("Clean up").assertDoesNotExist()
         compose.onNodeWithText("PAGES").assertDoesNotExist()
         compose.onNodeWithText("Write the details").assertIsNotEnabled()
         show(fixing.copy(details = form.copy(typed = holmes.copy(title = "Fear"))))

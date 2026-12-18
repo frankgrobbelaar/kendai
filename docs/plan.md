@@ -449,8 +449,6 @@ Tablets and e-ink come in slices, each released on its own:
     covers again, those whose picture EXIF turns, would mend it. Polish.
   - Only the first author is written in an EPUB or an FB2, the one the library's book rows show;
     the library reads them all since Organise's third slice. Polish.
-  - Fix the details opens a screen headed Clean up, with Fix the details under it; a heading of
-    its own would read better. Polish.
 - **Clean up, from converting guides:**
   - A line over 4 KB is split by its bytes, and UTF-8 takes more bytes than an older encoding for
     the same letters, so a place or bookmark past such a line can move by a line once the guide is

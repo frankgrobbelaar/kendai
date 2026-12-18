@@ -13,6 +13,8 @@ Polish: the first of the small things a reader would notice.
   than "Move 3 books" for a copy too.
 - The questions before deleting, renaming or writing a book's details name a book on an SD card's
   folders, "Books › Holmes", rather than "storage › 1234-5678 › Books › Holmes".
+- Fix the details is headed "Fix the details" on its own, rather than "Clean up" with it written
+  under it.
 
 ## 0.33.1 - 2026-12-18
 
