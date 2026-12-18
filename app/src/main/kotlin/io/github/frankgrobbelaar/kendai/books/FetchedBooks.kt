@@ -152,7 +152,9 @@ class FetchedBooks(
      * it can be closed again. Called off from its notification ([cancel]), it stops the same way,
      * with [CalledOff], while whatever asked still waits. One Android ends, with kendai, is carried
      * on by the next fetch of the file, from what it had safely written, if the server's file is
-     * still as long and changed at the same time; otherwise it starts again.
+     * still as long and changed at the same time; otherwise it starts again. One carried on that
+     * doesn't end as the book the library knows, by its fingerprint, [known], began as another
+     * file, changed since at the same size and time, so it starts once more from the start.
      *
      * It fails with the server's own [io.github.frankgrobbelaar.kendai.files.FileSystemException]
      * if the file can't be opened, [ConnectionLost] if the connection kept dropping, [NoRoom] if
@@ -160,6 +162,7 @@ class FetchedBooks(
      */
     suspend fun fetch(
         location: String,
+        known: String? = null,
         progress: (done: Long, size: Long) -> Unit = { _, _ -> },
     ): FetchedCopy {
         val number = partials.incrementAndGet()
@@ -174,7 +177,9 @@ class FetchedBooks(
                 progress(done, size)
             }
             val (from, synced) = carryOn(location, partial)
-            return copy(location, partial, from, told, synced) { number in calledOff }
+            return copy(location, partial, from, told, synced, known, record = recordOf(partial)) {
+                number in calledOff
+            }
         } catch (e: CancellationException) {
             if (number in calledOff && currentCoroutineContext().isActive)
                 throw CalledOff(location, e)
@@ -207,14 +212,19 @@ class FetchedBooks(
     private suspend fun carryOn(location: String, partial: File): Pair<Long, (Long) -> Unit> {
         if (partial.name.startsWith(run)) return 0L to {}
         val file = files.find(location) ?: return 0L to {}
-        val record = File("${partial.path}$SYNCED")
+        val record = recordOf(partial)
         val held = withContext(io) { heldIn(record) }
         val from = held?.takeIf { it.size == file.size && it.modified == file.modified }?.synced
+        // Starting again, what it had is no longer safely written.
+        if (from == null) withContext(io) { record.delete() }
         return (from ?: 0) to
             { synced ->
                 keepRecord(record, Held(file.size, file.modified, synced))
             }
     }
+
+    /** The record of what's safely written into a fetch's [partial] file, beside it. */
+    private fun recordOf(partial: File) = File("${partial.path}$SYNCED")
 
     /** What [record] says its partial file holds, or null if there's none, or it can't be read. */
     private fun heldIn(record: File): Held? =
@@ -323,10 +333,10 @@ class FetchedBooks(
     /**
      * Copies the book at [location] into [partial], from [from] on if that's still the file's, and
      * keeps it, while whatever asked waits; once more from the start if it carried on and didn't
-     * end as the book with [fingerprint]. Without one, it's a fetch, whose partial goes whatever
-     * happens. It's read from [cachedCopy], the book's copy in the cache, if there's one. It's all
-     * done before whatever asked hears of it, so a copy kept is always handed over, to be closed.
-     * It stops too once it's [calledOff].
+     * end as the book with [fingerprint]. A fetch's partial, with a [record] of what's safely in
+     * it, goes whatever happens. It's read from [cachedCopy], the book's copy in the cache, if
+     * there's one. It's all done before whatever asked hears of it, so a copy kept is always handed
+     * over, to be closed. It stops too once it's [calledOff].
      */
     private suspend fun copy(
         location: String,
@@ -336,6 +346,7 @@ class FetchedBooks(
         synced: (Long) -> Unit,
         fingerprint: String? = null,
         cachedCopy: File? = null,
+        record: File? = null,
         calledOff: () -> Boolean = { false },
     ): FetchedCopy {
         val asking = currentCoroutineContext().job
@@ -351,14 +362,15 @@ class FetchedBooks(
                         // What it carried on from was the file before it changed.
                         copy.close()
                         remove(copy.fingerprint)
+                        record?.delete()
                         copyOnce(location, partial, 0, wanted, progress, synced, cachedCopy).first
                     }
                 } finally {
                     // A fetch's is gone already once it's kept, and its record goes with it; a
                     // download's waits to carry on.
-                    if (fingerprint == null) {
+                    if (record != null) {
                         partial.delete()
-                        File("${partial.path}$SYNCED").delete()
+                        record.delete()
                     }
                 }
             }
@@ -526,7 +538,7 @@ class FetchedBooks(
                 if (held + size <= cap) break
                 held -= left.length()
                 left.delete()
-                File("$left$SYNCED").delete()
+                recordOf(left).delete()
             }
             val lately = clock() - HANDED_MILLIS
             val dropped =
@@ -563,7 +575,7 @@ class FetchedBooks(
      */
     private fun carriesOn(file: File): Boolean {
         val partial = File(file.path.removeSuffix(SYNCED))
-        return partial.name.endsWith(PARTIAL) && partial.isFile && File("$partial$SYNCED").isFile
+        return partial.name.endsWith(PARTIAL) && partial.isFile && recordOf(partial).isFile
     }
 
     /** Whether [copy] was handed to another app after [since]. */

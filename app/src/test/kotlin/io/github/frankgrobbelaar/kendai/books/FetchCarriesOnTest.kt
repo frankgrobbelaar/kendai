@@ -1,8 +1,10 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.Locations
+import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import kotlin.random.Random
@@ -54,6 +56,9 @@ class FetchCarriesOnTest {
         return left
     }
 
+    /** The fingerprint of a file of these [bytes]. */
+    private fun fingerprintOf(bytes: ByteArray): String = Fingerprint.of(CountingSource(bytes))
+
     /** The files left in [folder], besides the copies' folders. */
     private fun leftIn(folder: File): List<String> =
         folder.listFiles().orEmpty().filter { it.isFile }.map { it.name }
@@ -91,6 +96,25 @@ class FetchCarriesOnTest {
         assertEquals(20L * MB, nas.read - read)
         assertEquals(emptyList<String>(), leftIn(left))
     }
+
+    @Test
+    fun `a fetch carried on into a file changed since, at the same size and time, starts again`() =
+        runTest {
+            put("/Comics/Big.cbz", 20 * MB)
+            val left = endedWhileFetching("/Comics/Big.cbz", after = 17L * MB)
+            // Written again, as long as it was, and its time kept, as some tools keep it.
+            val bytes = Random(1).nextBytes(20 * MB).also { nas.put("/Comics/Big.cbz", it) }
+            val read = nas.read
+
+            val next = fetched(left).apply { clearLeftovers() }
+            next.fetch("server:nas/Comics/Big.cbz", known = fingerprintOf(bytes)).use {
+                assertArrayEquals(bytes, it.file.readBytes())
+            }
+
+            // The rest, then the whole of it again.
+            assertEquals(24L * MB, nas.read - read)
+            assertEquals(emptyList<String>(), leftIn(left))
+        }
 
     @Test
     fun `what a fetch Android ended left goes first when room's needed`() = runTest {

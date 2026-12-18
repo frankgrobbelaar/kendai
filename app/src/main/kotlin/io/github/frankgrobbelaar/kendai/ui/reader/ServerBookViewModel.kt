@@ -151,7 +151,7 @@ class ServerBookViewModel(
         }
         val fetchedCopy =
             try {
-                fetched.fetch(book.path, ::fetching)
+                fetched.fetch(book.path, book.fingerprint, ::fetching)
             } catch (_: FetchedBooks.CalledOff) {
                 null
             } catch (e: FileSystemException) {

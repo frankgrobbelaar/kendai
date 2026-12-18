@@ -251,7 +251,7 @@ class OtherAppsViewModel(
         mutableState.value = Handing.Fetching(book.title, server.name, number, count, eink = eink)
         val why =
             try {
-                val copy = fetched.fetch(book.path, ::fetching)
+                val copy = fetched.fetch(book.path, book.fingerprint, ::fetching)
                 held += copy
                 return copy.file
             } catch (_: FetchedBooks.CalledOff) {

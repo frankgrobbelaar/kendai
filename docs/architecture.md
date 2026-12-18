@@ -54,6 +54,9 @@ second `FetchedBooks`), until the user frees its room.
   written, with the server's file's size and time: if Android ends kendai mid-fetch, the next fetch
   of the file carries on from there, if the file's still as long and changed at the same time, as
   the server says as the fetch starts, or else starts again (decided with the owner on 2026-12-18).
+  One carried on whose copy doesn't end as the book the library knows began as another file,
+  changed since at the same size and time, as SFTP's times are whole seconds and a FAT share's two,
+  so it starts once more from the start, as a download does.
   Anything else a run Android stopped left is cleared at the next start, which leaves what's under
   way alone, and what's left to carry on from goes first when room's needed.
 - **Fast:** the file is read through as a stream (`Source.inputStream`), each of its bytes asked
