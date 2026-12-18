@@ -681,8 +681,6 @@ Sync comes in slices, each released on its own:
   rule: a status marked by hand holds while the place saved before is still on the screen, each
   place saved with where its screen ends too (Readium's `viewport.progressions`, the pages
   reader's `shown`, the guide's `Moved.last`). Polish.
-- **Everything hidden:** with every library folder hidden, the library looks empty and says
-  nothing of why, as it counts the hidden folders among those it has (`hasFolders`). Polish.
 - **A hidden book in a hidden folder** shows no detail line in Settings' Hidden list. Polish.
 - **Start again for a book marked finished:** the readers offer to start again only at a book's
   end, so one marked finished by hand, left anywhere, isn't offered it, as the spec asks. Polish.

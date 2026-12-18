@@ -644,6 +644,20 @@ class LibraryViewModelTest {
         }
 
     @Test
+    fun `with every folder hidden, the library says so, rather than that it has none`() = runTest {
+        val screen = libraryScreen()
+        val states = BookStates(database.states(), io = StandardTestDispatcher(testScheduler))
+
+        states.hideFolder("$root/Books")
+
+        val hidden = screen.state.first { it.foldersHidden }
+        assertTrue(hidden.hasFolders)
+        assertFalse(hidden.showsBooks)
+        states.unhideFolder("$root/Books")
+        screen.state.first { !it.foldersHidden && it.showsBooks }
+    }
+
+    @Test
     fun `a book found on a server out of reach is listed by its copy on the device, which opens`() =
         runTest {
             servers.save(nas, Secret())

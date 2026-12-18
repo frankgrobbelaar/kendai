@@ -685,7 +685,7 @@ private fun LibraryBar(
     onMore: () -> Unit,
 ) {
     KendaiTopBar(title = stringResource(R.string.nav_library)) {
-        if (state.access && state.hasFolders) {
+        if (state.access && state.showsBooks) {
             IconButton(onClick = onSearch) {
                 Icon(
                     KendaiIcons.Search,
@@ -780,6 +780,18 @@ private fun Shelves(
             ) {
                 InkButton(
                     text = stringResource(R.string.library_empty_action),
+                    onClick = onChooseFolders,
+                )
+            }
+        // Library folders lists them, each with Unhide.
+        state.foldersHidden ->
+            EmptyState(
+                icon = KendaiIcons.EyeOff,
+                title = stringResource(R.string.library_hidden_title),
+                body = stringResource(R.string.library_hidden_body),
+            ) {
+                InkButton(
+                    text = stringResource(R.string.library_hidden_action),
                     onClick = onChooseFolders,
                 )
             }

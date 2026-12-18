@@ -52,6 +52,9 @@ class LibraryScreenTest {
         Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
     private val picked = mutableListOf<Place>()
 
+    /** How many times the screen asked for Library folders. */
+    private var choosing = 0
+
     private fun show(
         state: () -> LibraryUiState,
         servers: ServerActions = ServerActions({}, {}, {}, {}, {}, {}),
@@ -65,7 +68,7 @@ class LibraryScreenTest {
                     onPlace = { picked += it },
                     onRefresh = {},
                     onAllowAccess = {},
-                    onChooseFolders = {},
+                    onChooseFolders = { choosing++ },
                     onOpenBook = {},
                     onToggle = {},
                     onSelectAll = {},
@@ -75,6 +78,16 @@ class LibraryScreenTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun `with every folder hidden, the library says so, with a way to unhide them`() {
+        show({ LibraryUiState(foldersHidden = true) })
+
+        compose.onNodeWithText("Every folder is hidden").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Search").assertDoesNotExist()
+        compose.onNodeWithText("Unhide folders").performClick()
+        assertEquals(1, choosing)
     }
 
     /** The tab for the place called [name]. */

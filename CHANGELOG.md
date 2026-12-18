@@ -16,6 +16,8 @@ Polish: more smaller fixes from the plan.
 - Keep offline stops, saying there's no room on the device, when the phone can't store a book,
   rather than passing it over as one its server couldn't read and failing the same way with the
   rest.
+- With every library folder hidden, the library says so, with Unhide folders, rather than looking
+  empty.
 
 ## 0.30.0 - 2026-12-18
 

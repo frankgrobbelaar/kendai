@@ -9,6 +9,9 @@
     <string name="library_empty_title">Your library is empty</string>
     <string name="library_empty_body">Choose the folders that hold your books, and they\'ll show up here.</string>
     <string name="library_empty_action">Choose folders</string>
+    <string name="library_hidden_title">Every folder is hidden</string>
+    <string name="library_hidden_body">Their books are hidden with them. Unhide a folder in Library folders, and its books show up here again.</string>
+    <string name="library_hidden_action">Unhide folders</string>
 
     <string name="jobs_empty_title">Nothing running</string>
     <string name="jobs_empty_body">Converting a book runs here as a job, saying how far it got and how long is left.</string>

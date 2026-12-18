@@ -110,6 +110,8 @@ data class LibraryUiState(
     val access: Boolean = true,
     /** Whether the library holds any folders. */
     val hasFolders: Boolean = true,
+    /** Whether every folder the library holds is hidden, so it says why it shows no books. */
+    val foldersHidden: Boolean = false,
     /**
      * The books found most recently, or null until they're read: the first few, or every one on
      * Recently added's page.
@@ -198,6 +200,10 @@ data class LibraryUiState(
     /** The place the folder view shows, with what it shows of it, so they're never out of step. */
     val place: Place
         get() = shelf?.place ?: Place.Device
+
+    /** Whether the library has books to show: it holds folders, and not every one is hidden. */
+    val showsBooks: Boolean
+        get() = hasFolders && !foldersHidden
 
     /**
      * The books shown, which Select all chooses: those the search found while it's open, or else
@@ -604,6 +610,12 @@ class LibraryViewModel(
             roots.filterNot { root -> hidden.any { root == it || root.startsWith("$it/") } }
         }
 
+    // Whether the library holds any folders, and whether every one it holds is hidden.
+    private val held =
+        combine(roots, shownRoots) { roots, shown ->
+            roots.isNotEmpty() to (roots.isNotEmpty() && shown.isEmpty())
+        }
+
     // The place whose tab the folder view shows: the one chosen while it's still a place, or else
     // the first. It's kept by the server's id, null for the device.
     private val placed =
@@ -872,10 +884,11 @@ class LibraryViewModel(
         }
 
     val state: StateFlow<LibraryUiState> =
-        combine(around, roots, home, shelf, folder) { around, roots, home, shelf, folder ->
+        combine(around, held, home, shelf, folder) { around, (has, hidden), home, shelf, folder ->
                 around.copy(
                     folder = folder,
-                    hasFolders = roots.isNotEmpty(),
+                    hasFolders = has,
+                    foldersHidden = hidden,
                     recent = home.recent,
                     reading = home.reading,
                     seeing = home.seeing,
@@ -892,7 +905,7 @@ class LibraryViewModel(
             .combine(reach) { state, reach -> state.reaching(reach) }
             // The search's books are chosen in its place, while the library can show books.
             .combine(searchShelf) { state, search ->
-                state.copy(search = search?.takeIf { state.access && state.hasFolders })
+                state.copy(search = search?.takeIf { state.access && state.showsBooks })
             }
             .combine(groupsShown) { state, shown ->
                 state.copy(

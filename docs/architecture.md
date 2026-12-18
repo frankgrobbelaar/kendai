@@ -1204,7 +1204,9 @@ second `FetchedBooks`), until the user frees its room.
   folders lists the folders hidden, then the books, each with Unhide, says which of the library's
   folders are hidden, as they show no books, and Settings counts them in a Hidden row while there
   are any. A library folder taken out, or a server removed, takes the folders hidden in it with it
-  (`LibraryDao.removeFolder`).
+  (`LibraryDao.removeFolder`). With every library folder hidden, the library says so, rather than
+  that it has none, with Unhide folders, which opens Library folders, and no search
+  (`LibraryUiState.foldersHidden`).
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
   or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
   one the library holds isn't added twice, and one the library holds inside a new one gives way to
