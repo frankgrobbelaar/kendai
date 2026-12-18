@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.37.0 - 2026-12-19
+
 Performance: kendai keeps up with a big library.
 
 - Search answers at once on a library of thousands of books: its index is built about three times

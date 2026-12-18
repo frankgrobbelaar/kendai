@@ -41,7 +41,7 @@ encrypted. Besides your own servers, kendai only talks to GitHub.
 
 ## Status
 
-Version 0.36.0 reads EPUB, FB2, Kindle books, PDFs, comics, and Markdown and HTML documents from the
+Version 0.37.0 reads EPUB, FB2, Kindle books, PDFs, comics, and Markdown and HTML documents from the
 device and from SMB and SFTP servers, such as a NAS, at home or from anywhere through the Tailscale
 app, keeping the ones you choose offline. It converts FB2, Kindle books, PDFs and documents on the
 device to EPUB, comics to CBZ and garbled guides to UTF-8, cleans up scanned PDFs and comics,
