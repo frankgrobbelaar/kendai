@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.sync
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.frankgrobbelaar.kendai.MemoryStore
+import io.github.frankgrobbelaar.kendai.places.DevicePlaceEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -200,19 +201,48 @@ class DeviceNamesTest {
         }
 
     @Test
-    fun `a place left by a device of the old folder offers nothing once another folder's chosen`() =
+    fun `places the old folder's devices left are gone once another folder's chosen, the new one's come`() =
         runTest {
             val phone = device("phone", "Galaxy S24")
             val tablet = device("tablet", "Galaxy Tab", DeviceKind.Tablet)
+            val reader = device("reader", "BOOX Go", DeviceKind.EReader)
+            phone.places.keep(TYPEE, at(0.2))
             tablet.places.keep(MOBY, at(0.5))
             tablet.syncs()
             phone.syncs()
             assertEquals("Galaxy Tab", phone.sync.elsewhere(MOBY).first()?.device?.name)
             synced.server.folder("/Other")
+            reader.places.keep(OMOO, at(0.7))
+            reader.sync.syncThrough("/Other")
+            reader.sync.syncSoon().await()
 
             phone.sync.syncThrough("/Other")
+
+            assertNull(phone.sync.elsewhere(MOBY).first())
+            assertEquals(0.2, phone.places.of(TYPEE)?.locations?.totalProgression)
+
             phone.sync.syncSoon().await()
 
             assertNull(phone.sync.elsewhere(MOBY).first())
+            assertEquals("BOOX Go", phone.sync.elsewhere(OMOO).first()?.device?.name)
+        }
+
+    @Test
+    fun `a place from a device with no entry in the devices' file still offers another device`() =
+        runTest {
+            val phone = device("phone", "Galaxy S24")
+            phone.syncs()
+            phone.database
+                .syncedBooks()
+                .putDevicePlaces(
+                    listOf(
+                        DevicePlaceEntity(MOBY, "ghost", at(0.5).toJSON().toString(), 0.5, 2_000L)
+                    )
+                )
+
+            val offered = phone.sync.elsewhere(MOBY).first()
+
+            assertNull(offered?.device)
+            assertEquals(2_000L, offered?.savedAt)
         }
 }

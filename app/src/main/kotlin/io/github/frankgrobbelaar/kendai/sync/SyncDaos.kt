@@ -32,6 +32,9 @@ abstract class SyncFilesDao {
     @Upsert abstract suspend fun keep(record: SyncFileEntity)
 
     @Query("DELETE FROM sync_files") abstract suspend fun forget()
+
+    /** Where the other devices left their books, never this device's own places. */
+    @Query("DELETE FROM device_places") abstract suspend fun forgetPlacesElsewhere()
 }
 
 /**

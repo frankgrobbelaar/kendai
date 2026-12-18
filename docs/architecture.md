@@ -1627,7 +1627,8 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   asked for meanwhile following it, once (`Sync.syncSoon`, as `Library.lookSoon`). Changes made
   offline keep when they were made, so they wait for the next sync. Choosing another folder, or Stop
   syncing, cancels the sync running; stopping leaves what's on the device, and the folder's files,
-  as they are. Whatever a sync trips over, its settings unreadable or memory run out too, ends that
+  as they are. Choosing another folder forgets the places the other devices left, which that
+  folder's sync brings back, so only its devices offer to go further. Whatever a sync trips over, its settings unreadable or memory run out too, ends that
   sync alone: the next one asked for still runs.
 - **Not a job:** a sync is small and quick, and never something to wait on, so it runs quietly in
   the app's scope rather than queueing behind a long Clean up, or showing a notification for every

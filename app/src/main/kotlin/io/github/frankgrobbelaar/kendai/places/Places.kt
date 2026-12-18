@@ -85,14 +85,14 @@ abstract class PlacesDao : StampsDao() {
     abstract suspend fun place(fingerprint: String): PlaceEntity?
 
     /**
-     * The places other devices left the book with [fingerprint] at, as sync brings them, as they
-     * change: the latest kept first, then, of two kept at once, the higher device id's.
+     * The newest of the places other devices left the book with [fingerprint] at, as sync brings
+     * them, as it changes: the latest kept, then, of two kept at once, the higher device id's.
      */
     @Query(
         "SELECT * FROM device_places WHERE fingerprint = :fingerprint " +
-            "ORDER BY savedAt DESC, device DESC"
+            "ORDER BY savedAt DESC, device DESC LIMIT 1"
     )
-    abstract fun placesElsewhere(fingerprint: String): Flow<List<DevicePlaceEntity>>
+    abstract fun newestPlaceElsewhere(fingerprint: String): Flow<DevicePlaceEntity?>
 
     /** Where the book with [fingerprint] was left, here or on another device ([PLACES]). */
     @Query("SELECT * FROM $PLACES WHERE fingerprint = :fingerprint")

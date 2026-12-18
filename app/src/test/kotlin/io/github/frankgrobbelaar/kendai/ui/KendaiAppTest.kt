@@ -327,6 +327,10 @@ class KendaiAppTest {
         compose.waitForText("Choose the server to sync through, then a folder on it.")
         compose.onNodeWithText("nas").assertExists()
         compose.onNodeWithText("Choose folders on nas").assertDoesNotExist()
+
+        // Back from Sync is Settings, with nothing of the form left over it.
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForText("E-ink mode")
     }
 
     @Test

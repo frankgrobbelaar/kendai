@@ -197,24 +197,21 @@ class Sync(
     /**
      * The newest place another of the user's devices left the book with [fingerprint] at, with the
      * device as it last said it is, whenever it was, as sync brings them in; none while sync is
-     * off, as what's here of the others then is only what was. Only the devices that sync through
-     * the folder count, so a place left by one that synced through another, before the folder
-     * moved, offers nothing.
+     * off, as what's here of the others then is only what was.
      */
     fun elsewhere(fingerprint: String): Flow<Elsewhere?> =
         combine(
             settings.folder,
-            database.places().placesElsewhere(fingerprint),
+            database.places().newestPlaceElsewhere(fingerprint),
             settings.others,
-        ) { folder, places, others ->
-            if (folder == null) return@combine null
-            places.firstNotNullOfOrNull { place ->
-                val device =
-                    others.find { it.device == place.device } ?: return@firstNotNullOfOrNull null
-                val kind = DeviceKind.of(device.kind)
-                val alike = kind != null && kind == thisDevice().kind
-                Elsewhere(place.locator, place.savedAt, UserDevice(device.name, kind), alike)
-            }
+        ) { folder, place, others ->
+            if (folder == null || place == null) return@combine null
+            val device =
+                others
+                    .find { it.device == place.device }
+                    ?.let { UserDevice(it.name, DeviceKind.of(it.kind)) }
+            val alike = device?.kind != null && device.kind == thisDevice().kind
+            Elsewhere(place.locator, place.savedAt, device, alike)
         }
 
     /**
@@ -239,6 +236,10 @@ class Sync(
         running?.cancel()
         settings.syncThrough(folder)
         database.syncFiles().forget()
+        // The places the old folder's devices left, which the next sync brings back from the new
+        // folder's files, so a device that syncs through both is back with its own. Stopping
+        // keeps them, as what's here stays.
+        if (folder != null) database.syncFiles().forgetPlacesElsewhere()
         problem.value = null
     }
 

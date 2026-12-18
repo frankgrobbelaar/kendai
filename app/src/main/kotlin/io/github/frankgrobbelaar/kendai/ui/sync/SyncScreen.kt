@@ -65,6 +65,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.ruleAbove
 import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
+import java.text.NumberFormat
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
@@ -494,8 +495,8 @@ private fun howItWent(state: SyncUiState, now: Long): String {
                 pluralStringResource(
                     R.plurals.sync_syncing_books,
                     progress.total,
-                    progress.done,
-                    progress.total,
+                    NumberFormat.getIntegerInstance().format(progress.done),
+                    NumberFormat.getIntegerInstance().format(progress.total),
                 )
             }
         }
