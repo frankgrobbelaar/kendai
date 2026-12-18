@@ -2601,9 +2601,10 @@ asks for a language, and fixing details.
     stays character for character; only its title-info changes: the book title, the first author's
     name (its last word the last name, with the words before it that start one, as in Le Guin or van
     Gogh, and the rest the first; but a name given again for an author the book has, sharing its
-    last word, or its first with the whole old last name, keeps the old last name's length, as García
-    Márquez's), the first sequence's name and number, a whole number as FB2's
-    schema has it, and a coverpage showing a new binary, put after the others, the old one kept.
+    last word, or its first with the whole old last name, case and accents aside, keeps the old last
+    name's length, as García Márquez's does typed as Garcia Marquez), the first sequence's name and
+    number, a whole number as FB2's schema has it, and a coverpage showing a new binary, put after
+    the others, the old one kept.
   - A CBZ (`CbzDetailsWriter`) keeps every file but its ComicInfo.xml byte for byte, as an EPUB
     does; ComicInfo.xml, made if there isn't one, or if it's blank or broken, rather than fail a
     long job at its end, gets Title, Series, Number and Writer, each where the schema's order puts

@@ -12,7 +12,9 @@ import java.io.InputStreamReader
 import java.io.Reader
 import java.io.Writer
 import java.nio.charset.Charset
+import java.text.Normalizer
 import java.util.Base64
+import java.util.Locale
 
 /**
  * Writes a book's details into an FB2: only its title-info changes, and a new cover's picture is
@@ -262,18 +264,27 @@ private class TitleInfo(private val description: XmlElement, private val root: X
     /**
      * How many of [words] the [old] author's last name was, if [words] name them again: with their
      * last word, or with their first and the whole of the old last name among them, and more words
-     * than it. None if [words] are none.
+     * than it. Words match without their case or accents, as a name is most often typed again to
+     * mend those. None if [words] are none.
      */
     private fun lastNameLength(old: XmlElement?, words: List<String>): Int? {
-        fun wordsOf(local: String) = old?.child(local)?.text?.trim()?.split(WHITE).orEmpty()
-        val last = wordsOf("last-name").filter { it.isNotEmpty() }
-        val first = wordsOf("first-name").filter { it.isNotEmpty() }
+        fun wordsOf(local: String) =
+            old?.child(local)?.text?.trim()?.split(WHITE).orEmpty().filter { it.isNotEmpty() }
+        val last = wordsOf("last-name").map(::folded)
+        val first = wordsOf("first-name").map(::folded)
         if (words.isEmpty()) return null
+        val typed = words.map(::folded)
         val again =
-            words.last() == last.lastOrNull() ||
-                (words.first() == first.firstOrNull() && words.containsAll(last))
+            typed.last() == last.lastOrNull() ||
+                (typed.first() == first.firstOrNull() && typed.containsAll(last))
         return last.size.takeIf { last.isNotEmpty() && again && it < words.size }
     }
+
+    /**
+     * A word as a name is matched again: without its case or accents, so "Marquez" is "Márquez".
+     */
+    private fun folded(word: String): String =
+        Normalizer.normalize(word, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT)
 
     /**
      * An author's name as kendai reads it ([Fb2]): their first, middle and last names, or else the
@@ -367,6 +378,7 @@ private class TitleInfo(private val description: XmlElement, private val root: X
                 "zu",
             )
         val WHITE = Regex("\\s+")
+        val MARKS = Regex("\\p{Mn}+")
         val BEFORE_TITLE = listOf("genre", "author")
         val BEFORE_COVER = BEFORE_TITLE + listOf("book-title", "annotation", "keywords", "date")
     }

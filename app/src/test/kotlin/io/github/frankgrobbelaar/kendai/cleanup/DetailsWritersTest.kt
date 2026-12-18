@@ -311,8 +311,9 @@ class DetailsWritersTest {
         val fb2 = Samples.fb2(file("valley.fb2"), authors = authors)
 
         assertEquals("Gabo" to "García Márquez", namesWritten(fb2, "Gabo García Márquez"))
-        // Both names changed, it's the rule's to say, which can't tell a last name of two words.
-        assertEquals("Gabriel Garcia" to "Marquez", namesWritten(fb2, "Gabriel Garcia Marquez"))
+        // Accents and case don't make another person, so the last name keeps its two words.
+        assertEquals("Gabriel" to "Garcia Marquez", namesWritten(fb2, "Gabriel Garcia Marquez"))
+        assertEquals("Gabriel" to "garcía márquez", namesWritten(fb2, "Gabriel garcía márquez"))
         assertEquals(
             "Gabriel José" to "García Márquez",
             namesWritten(fb2, "Gabriel José García Márquez"),
