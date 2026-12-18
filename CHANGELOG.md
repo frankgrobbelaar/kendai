@@ -11,6 +11,7 @@ Tablets and e-ink: e-ink.
   smears on an e-ink screen.
 - In e-ink, a sheet or a question no longer dims the page under it in grey, which ghosts; a black
   line runs round it instead, as on its design.
+- In e-ink, pulling down the library shows a still ring, rather than one that spins.
 
 ## 0.32.1 - 2026-12-18
 

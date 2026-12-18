@@ -41,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -994,10 +995,13 @@ private fun Views(
 ) {
     val select = stringResource(R.string.select)
     val tapsOn = { book: BookItem -> Modifier.taps(taps, book, state.selectionOf(book), select) }
+    val pull = rememberPullToRefreshState()
     PullToRefreshBox(
         isRefreshing = state.refreshing,
         onRefresh = onRefresh,
         modifier = modifier.fillMaxSize(),
+        state = pull,
+        indicator = { PullIndicator(pull, state.refreshing, Modifier.align(Alignment.TopCenter)) },
     ) {
         val seeing = state.seeing
         when (state.view) {
