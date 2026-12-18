@@ -38,13 +38,14 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w411dp-h500dp")
 class PagesSplitScreenTest : PagesScreenHarness() {
     private lateinit var screen: View
+    private lateinit var activity: ComponentActivity
 
     /**
      * The reader showing [state] over Android's navigation bar, in a split screen unless it has the
      * [wholeScreen].
      */
     private fun show(state: PagesUiState, wholeScreen: Boolean = false) {
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         shadowOf(activity).setInMultiWindowMode(!wholeScreen)
         compose.setContent {
             screen = LocalView.current
@@ -89,6 +90,23 @@ class PagesSplitScreenTest : PagesScreenHarness() {
         val bottom = compose.onRoot().getBoundsInRoot().bottom
         val footer = compose.onNodeWithText("Page 1 of 3", substring = true).getBoundsInRoot()
         assertTrue("The footer ends at ${footer.bottom}", footer.bottom > bottom - NAVIGATION_BAR)
+    }
+
+    @Test
+    fun `going into a split screen while reading, the footer makes room for Android's bar`() {
+        show(comic(), wholeScreen = true)
+
+        compose.runOnIdle {
+            shadowOf(activity).setInMultiWindowMode(true)
+            activity.onMultiWindowModeChanged(true, activity.resources.configuration)
+        }
+
+        val above = compose.onRoot().getBoundsInRoot().bottom - NAVIGATION_BAR
+        val footer = compose.onNodeWithText("Page 1 of 3", substring = true).getBoundsInRoot()
+        assertTrue(
+            "The footer ends at ${footer.bottom}, the bar starts at $above",
+            footer.bottom <= above,
+        )
     }
 
     @Test
