@@ -191,8 +191,8 @@ private class TitleInfo(private val description: XmlElement, private val root: X
     }
 
     /**
-     * The first author's name, the one kendai reads: the last of its words its last name and the
-     * rest its first, as FB2 has each. What else it says, such as a home page, is kept.
+     * The first author's name, the one kendai reads, as its first and last names, as FB2 has each
+     * ([namesOf]). What else it says, such as a home page, is kept.
      */
     private fun author(author: String) {
         val names = namesOf(author)

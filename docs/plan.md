@@ -347,7 +347,8 @@ Manage books comes in slices, each released on its own:
     EPUB, unused. Polish.
   - An FB2 author's last name is their last word, with the words before it that start one, as Le
     Guin's and van Gogh's: one of two words without such a start, as García Márquez's, is split
-    between them. Separate fields would mend it. Polish.
+    between them, and a middle name that's such a word goes with the last, as Linh Van Nguyen's "Van
+    Nguyen", where "Nguyen" was right. Separate fields would mend it. Polish.
   - A comic's cover is a page marked FrontCover in ComicInfo.xml, which kendai and readers that
     read ComicInfo's pages show; others show the first page. Moving the page to the front would
     suit them too, but changes the comic's order. Polish, if it's seen.

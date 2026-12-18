@@ -212,6 +212,18 @@ class DetailsWritersTest {
             Author("Ursula K. Le Guin", sortName = "Le Guin, Ursula K."),
             BookDetails.read(out, BookFormat.Fb2).details.authors.single(),
         )
+        assertEquals("Walter" to "de la Mare", namesWritten(fb2, "Walter de la Mare"))
+        // A first name is a word at least, so Le Corbusier's are as they were.
+        assertEquals("Le" to "Corbusier", namesWritten(fb2, "Le Corbusier"))
+    }
+
+    /** The first and last names [author] is written into [fb2] with. */
+    private fun namesWritten(fb2: File, author: String): Pair<String, String> {
+        val out = file("names.fb2")
+        Fb2DetailsWriter.write(fb2, NewDetails(author = author), out)
+        val text = out.readText()
+        fun name(local: String) = text.substringAfter("<$local>").substringBefore("</$local>")
+        return name("first-name") to name("last-name")
     }
 
     @Test
