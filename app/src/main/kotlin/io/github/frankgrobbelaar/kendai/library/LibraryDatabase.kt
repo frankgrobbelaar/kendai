@@ -207,45 +207,7 @@ private const val LIBRARY_BOOKS =
         "LEFT JOIN favourites v ON v.fingerprint = b.fingerprint"
 
 @Dao
-abstract class LibraryDao : DetailsDao() {
-    @Query("SELECT path FROM folders ORDER BY path") abstract fun folders(): Flow<List<String>>
-
-    @Query("SELECT path FROM folders ORDER BY path") abstract suspend fun folderList(): List<String>
-
-    /** Adds [added] to the library's folders and takes [gone] out, together. */
-    @Transaction
-    open suspend fun changeFolders(gone: List<String>, added: List<FolderEntity>) {
-        removeFolders(gone)
-        addFolders(added)
-    }
-
-    /**
-     * Takes [folder] out of the library, with the files found in it and the folders hidden in it.
-     */
-    @Transaction
-    open suspend fun removeFolder(folder: String) {
-        removeFolders(listOf(folder))
-        removeCopiesIn(folder)
-        forgetHiddenIn(folder)
-    }
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    protected abstract suspend fun addFolders(folders: List<FolderEntity>)
-
-    @Query("DELETE FROM folders WHERE path IN (:paths)")
-    protected abstract suspend fun removeFolders(paths: List<String>)
-
-    @Query("DELETE FROM copies WHERE folder = :folder")
-    protected abstract suspend fun removeCopiesIn(folder: String)
-
-    @Query(
-        "DELETE FROM hidden_folders " +
-            "WHERE path = :folder OR substr(path, 1, length(:folder) + 1) = :folder || '/'"
-    )
-    protected abstract suspend fun forgetHiddenIn(folder: String)
-
-    @Query("SELECT * FROM copies") abstract suspend fun copies(): List<CopyEntity>
-
+abstract class LibraryDao : FoldersDao() {
     /** The books whose details were read whole, as those read in part are read again. */
     @Query("SELECT fingerprint FROM books WHERE NOT partial")
     abstract suspend fun wholeFingerprints(): List<String>
@@ -318,9 +280,6 @@ abstract class LibraryDao : DetailsDao() {
 
     @Upsert abstract suspend fun putCopy(copy: CopyEntity)
 
-    @Query("DELETE FROM copies WHERE path IN (:paths)")
-    abstract suspend fun removeCopies(paths: List<String>)
-
     /** Puts [copy] in the place of the copy at [from], either of them if given, in one go. */
     @Transaction
     open suspend fun replaceCopy(from: String?, copy: CopyEntity?) {
@@ -386,6 +345,7 @@ abstract class LibraryDao : DetailsDao() {
             BookEntity::class,
             CopyEntity::class,
             FolderEntity::class,
+            LeftOutFolderEntity::class,
             PlaceEntity::class,
             LayoutEntity::class,
             PageLayoutEntity::class,
@@ -404,7 +364,7 @@ abstract class LibraryDao : DetailsDao() {
             DevicePlaceEntity::class,
             SyncFileEntity::class,
         ],
-    version = 13,
+    version = 14,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
@@ -432,6 +392,8 @@ abstract class LibraryDao : DetailsDao() {
             AutoMigration(from = 11, to = 12, spec = LibraryDatabase.StampBookmarks::class),
             // 13: where on its page this device left each book, for it alone.
             AutoMigration(from = 12, to = 13),
+            // 14: the folders left out of the library's folders.
+            AutoMigration(from = 13, to = 14),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {

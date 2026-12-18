@@ -92,6 +92,13 @@ class Library(
 ) : ServerLibrary {
     val folders: Flow<List<String>> = dao.folders()
 
+    /** The folders left out of the library's folders, which looks don't go into. */
+    val leftOut: Flow<List<String>> = dao.leftOut()
+
+    /** Which folders the library looks through: its folders, and those left out of them. */
+    val tree: Flow<FolderTree> =
+        combine(folders, leftOut) { roots, left -> FolderTree(roots.toSet(), left.toSet()) }
+
     val recentlyAdded: Flow<List<ShelvedBook>> = dao.recentlyAdded(RECENT)
 
     /** Every book in the library, each once, with where it was left if it was opened. */
@@ -303,19 +310,26 @@ class Library(
     fun countOn(serverId: String): Flow<Int> = dao.countUnder(serverLocation(serverId, "/") + "/")
 
     /**
-     * Adds [paths] to the library's folders. One inside a folder the library holds already is left
-     * out, since its books are found anyway; a folder the library holds inside a new one gives way.
+     * Adds [paths] to the library's folders. One inside a folder the library looks through already
+     * isn't added, since its books are found anyway; a folder the library holds inside a new one
+     * gives way ([FolderTree.tidied]).
      */
     suspend fun addFolders(paths: List<String>) =
-        withContext(io) {
-            val held = dao.folderList()
-            val all = (held + paths).distinct()
-            val kept = all.filterNot { path -> all.any { path.startsWith("$it/") } }
-            dao.changeFolders(
-                gone = held - kept,
-                added = (kept - held).map { FolderEntity(it, clock()) },
-            )
-        }
+        withContext(io) { dao.arrange(FolderChanges(added = paths.toSet()), clock()) }
+
+    /**
+     * Makes the [changes] a server's folder chooser asks for, then looks through the servers
+     * they're on: books found only in a folder left out leave the library at once, as they would
+     * with their folder, and those in one put back come back as the look finds them. A look under
+     * way may still find books where it doesn't look any more, so the look that follows clears them
+     * out.
+     */
+    suspend fun arrange(changes: FolderChanges) {
+        withContext(io) { dao.arrange(changes, clock()) }
+        forgetUnheld()
+        val folders = changes.added + changes.leftOut + changes.putBack
+        lookSoon(folders.mapNotNullTo(mutableSetOf(), ::serverIdOf))
+    }
 
     /**
      * Takes [path] out of the library. Its files stay where they are. A look under way may still
@@ -541,6 +555,7 @@ class Library(
                 dao.wholeFingerprints().toMutableSet(),
                 serversOf(folders),
                 dao.rereads().toMutableSet(),
+                dao.leftOutList().toSet(),
             )
         for (folder in folders) {
             val server = serverIdOf(folder)
@@ -628,7 +643,7 @@ class Library(
             when {
                 entry.name.startsWith(".") -> Unit
                 entry.isFolder ->
-                    if (entry.path != "$storageRoot/Android") {
+                    if (goesInto(entry, walking.look)) {
                         walk(entry.path, entry.id ?: join(id, entry.name), walking, depth + 1)
                     }
                 else ->
@@ -636,6 +651,13 @@ class Library(
             }
         }
     }
+
+    /**
+     * Whether a walk goes into the folder [entry]: not the storage's Android folder, which holds
+     * apps' data, nor a folder left out of the library's.
+     */
+    private fun goesInto(entry: Entry, look: Look): Boolean =
+        entry.path != "$storageRoot/Android" && entry.path !in look.leftOut
 
     private suspend fun take(entry: Entry, format: BookFormat, folder: String, look: Look) {
         look.seen += entry.path
@@ -799,6 +821,8 @@ class Library(
         val held: Set<String>,
         /** The books whose details are to be read again, once. */
         val rereads: MutableSet<String>,
+        /** The folders left out of the library's folders, which aren't walked. */
+        val leftOut: Set<String>,
     ) {
         val seen = mutableSetOf<String>()
         val unread = mutableSetOf<String>()

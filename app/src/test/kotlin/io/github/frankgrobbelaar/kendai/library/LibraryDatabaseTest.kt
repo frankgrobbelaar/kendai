@@ -387,6 +387,21 @@ class LibraryDatabaseTest {
         }
     }
 
+    @Test
+    fun `0_33_0's database keeps its folders, with none left out of them yet`() = runTest {
+        databaseAt(version = 13).use { old ->
+            old.execSQL("INSERT INTO folders (path, addedAt) VALUES ('server:nas/Books', 4)")
+        }
+
+        val database = Room.databaseBuilder(application, LibraryDatabase::class.java, NAME).build()
+        try {
+            assertEquals(listOf("server:nas/Books"), database.library().folderList())
+            assertEquals(emptyList<String>(), database.library().leftOutList())
+        } finally {
+            database.close()
+        }
+    }
+
     /**
      * An empty database as the kendai with database [version] made it, from the schema Room wrote
      * for that version, which is what Room's own MigrationTestHelper reads.
