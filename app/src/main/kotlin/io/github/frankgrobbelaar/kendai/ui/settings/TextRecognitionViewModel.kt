@@ -7,13 +7,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.KendaiApplication
+import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.recognition.Language
 import io.github.frankgrobbelaar.kendai.recognition.LanguageState
 import io.github.frankgrobbelaar.kendai.recognition.Languages
 import java.util.Locale
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
 /** A language as Settings › Text recognition lists it, with where it stands. */
@@ -28,16 +29,20 @@ data class TextRecognitionUiState(
      * Those listed until More languages is tapped: the first few, and any downloading or failed.
      */
     val fewer: List<LanguageItem> = emptyList(),
+    /** The codes of languages a Clean up waiting or paused will need to recognise its text. */
+    val needed: Set<String> = emptySet(),
 )
 
 /**
  * Settings › Text recognition's [offered] languages, as these [states] say they stand, with the one
- * whose code is [first], the device's own, at the top of those available.
+ * whose code is [first], the device's own, at the top of those available. The languages [needed] by
+ * jobs waiting to run are said, so removing one can be asked about first.
  */
 internal fun textRecognitionStateOf(
     offered: List<Language>,
     states: Map<String, LanguageState>?,
     first: String,
+    needed: Set<String> = emptySet(),
 ): TextRecognitionUiState {
     if (states == null) return TextRecognitionUiState()
     val items = offered.map { LanguageItem(it, states[it.code] ?: LanguageState.Available) }
@@ -50,20 +55,38 @@ internal fun textRecognitionStateOf(
             available.filterIndexed { index, item ->
                 index < FEWER || item.state != LanguageState.Available
             },
+        needed = needed,
     )
 }
 
 /** How many languages are available before More languages. */
 private const val FEWER = 3
 
-class TextRecognitionViewModel(private val languages: Languages, first: String) : ViewModel() {
+/** The languages the Clean up jobs among [jobs] still to run need to recognise their text. */
+internal fun languagesNeededBy(jobs: List<Job>): Set<String> =
+    jobs
+        .filter { it.status == Job.Status.Queued || it.status == Job.Status.Paused }
+        .mapNotNull { it.cleanup?.takeIf { cleanup -> cleanup.fixes.recognise } }
+        .flatMapTo(mutableSetOf()) { it.languages }
+
+class TextRecognitionViewModel(
+    private val languages: Languages,
+    jobs: StateFlow<List<Job>>,
+    first: String,
+) : ViewModel() {
     val state: StateFlow<TextRecognitionUiState> =
-        languages.states
-            .map { textRecognitionStateOf(languages.offered, it, first) }
+        combine(languages.states, jobs) { states, all ->
+                textRecognitionStateOf(languages.offered, states, first, languagesNeededBy(all))
+            }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS),
-                textRecognitionStateOf(languages.offered, languages.states.value, first),
+                textRecognitionStateOf(
+                    languages.offered,
+                    languages.states.value,
+                    first,
+                    languagesNeededBy(jobs.value),
+                ),
             )
 
     fun download(code: String) = languages.download(code)
@@ -81,6 +104,7 @@ class TextRecognitionViewModel(private val languages: Languages, first: String) 
                 val container = (this[APPLICATION_KEY] as KendaiApplication).container
                 TextRecognitionViewModel(
                     languages = container.languages,
+                    jobs = container.jobs.all,
                     first = Languages.suggestedFor(Locale.getDefault()).code,
                 )
             }

@@ -18,6 +18,8 @@ Polish: the first of the small things a reader would notice.
 - The sheet for saving a converted guide says "UTF-8", what changed, rather than "TXT".
 - Searching a guide says "the guide" to a screen reader, as it searches and where it couldn't read
   on, rather than "the book".
+- Removing a text recognition language that a waiting or paused Clean up needs asks first, as that
+  Clean up would stop with no language to read its text in.
 
 ## 0.33.1 - 2026-12-18
 

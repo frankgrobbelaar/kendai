@@ -760,6 +760,9 @@
     <string name="languages_download_described">Download %1$s, %2$s</string>
     <string name="languages_cancel_described">Stop downloading %1$s</string>
     <string name="languages_remove">Remove</string>
+    <string name="languages_remove_title">Remove %s?</string>
+    <string name="languages_remove_waiting">A Clean up waiting to run needs %s to recognise its text. It will stop, saying there\'s no language, unless you download it again first.</string>
+    <string name="languages_keep">Keep it</string>
     <string name="languages_remove_described">Remove %1$s</string>
     <string name="languages_more">More languages</string>
     <string name="languages_source">Downloaded from Tesseract\'s repository on GitHub, only when you ask.</string>

@@ -27,6 +27,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +48,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.recognition.LanguageState
+import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
@@ -89,7 +92,8 @@ class LanguageActions(
  * Settings › Text recognition, as on the design's board 11.4: the languages Clean up recognises
  * text in. Those installed come first, each with Remove, then those available, each with its size
  * and Download, then how far it's got, with Cancel; the first few until More languages. Each is
- * downloaded from Tesseract's repository on GitHub only when asked.
+ * downloaded from Tesseract's repository on GitHub only when asked. Removing one a Clean up still
+ * waiting to run needs asks first.
  */
 @Composable
 fun TextRecognitionScreen(
@@ -99,6 +103,29 @@ fun TextRecognitionScreen(
     modifier: Modifier = Modifier,
 ) {
     var more by rememberSaveable { mutableStateOf(false) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    val asking =
+        remember(actions, state.needed) {
+            LanguageActions(
+                onDownload = actions.onDownload,
+                onCancel = actions.onCancel,
+                onRemove = { code ->
+                    if (code in state.needed) removing = code else actions.onRemove(code)
+                },
+            )
+        }
+    state.installed
+        ?.firstOrNull { it.language.code == removing }
+        ?.let { item ->
+            RemoveWaitingDialog(
+                language = item.language.name,
+                onRemove = {
+                    actions.onRemove(item.language.code)
+                    removing = null
+                },
+                onKeep = { removing = null },
+            )
+        }
     Column(modifier.fillMaxSize()) {
         KendaiTopBar(
             title = stringResource(R.string.settings_text_recognition),
@@ -120,7 +147,7 @@ fun TextRecognitionScreen(
                 LanguageLists(
                     installed = installed,
                     available = if (more) state.available else state.fewer,
-                    actions = actions,
+                    actions = asking,
                 )
                 if (!more && state.fewer.size < state.available.size) {
                     LinkButton(
@@ -133,6 +160,27 @@ fun TextRecognitionScreen(
                 SourceNote(Modifier.padding(top = 16.dp))
             }
         }
+    }
+}
+
+/**
+ * Asks before the [language] a Clean up waiting to run needs is removed ([onRemove]), or kept
+ * ([onKeep]): that Clean up would stop, with no language to recognise its text in.
+ */
+@Composable
+private fun RemoveWaitingDialog(language: String, onRemove: () -> Unit, onKeep: () -> Unit) {
+    KendaiDialog(
+        title = stringResource(R.string.languages_remove_title, language),
+        onDismiss = onKeep,
+        buttons = {
+            LinkButton(text = stringResource(R.string.languages_keep), onClick = onKeep)
+            InkButton(text = stringResource(R.string.languages_remove), onClick = onRemove)
+        },
+    ) {
+        Text(
+            text = stringResource(R.string.languages_remove_waiting, language),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 

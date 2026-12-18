@@ -3,13 +3,19 @@ package io.github.frankgrobbelaar.kendai.ui.settings
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertRangeInfoEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.intl.LocaleList
+import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
+import io.github.frankgrobbelaar.kendai.cleanup.Fixes
+import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.recognition.LanguageState
 import io.github.frankgrobbelaar.kendai.recognition.OFFERED
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
@@ -32,12 +38,16 @@ class TextRecognitionScreenTest {
             onRemove = { asked += "remove $it" },
         )
 
-    private fun show(vararg states: Pair<String, LanguageState>, first: String = "eng") {
+    private fun show(
+        vararg states: Pair<String, LanguageState>,
+        first: String = "eng",
+        needed: Set<String> = emptySet(),
+    ) {
         val all = OFFERED.associate { it.code to LanguageState.Available } + states
         compose.setContent {
             KendaiTheme {
                 TextRecognitionScreen(
-                    state = textRecognitionStateOf(OFFERED, all, first),
+                    state = textRecognitionStateOf(OFFERED, all, first, needed),
                     actions = actions,
                     onBack = {},
                 )
@@ -55,6 +65,48 @@ class TextRecognitionScreenTest {
         compose.onNodeWithContentDescription("Download German, 1.5 MB").performClick()
 
         assertEquals(listOf("remove eng", "download deu"), asked)
+    }
+
+    @Test
+    fun `a language a waiting Clean up needs is asked about before it's removed`() {
+        show(
+            "eng" to LanguageState.Installed,
+            "deu" to LanguageState.Installed,
+            needed = setOf("eng"),
+        )
+
+        compose.onNodeWithContentDescription("Remove English").performClick()
+        compose.onNodeWithText("Remove English?").assertExists()
+        compose.onNodeWithText("Keep it").performClick()
+        compose.onNodeWithText("Remove English?").assertDoesNotExist()
+        // One no job needs goes at once.
+        compose.onNodeWithContentDescription("Remove German").performClick()
+        assertEquals(listOf("remove deu"), asked)
+
+        compose.onNodeWithContentDescription("Remove English").performClick()
+        compose.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
+
+        assertEquals(listOf("remove deu", "remove eng"), asked)
+    }
+
+    @Test
+    fun `only Clean ups still to run, recognising text, need their languages`() {
+        val recognising =
+            Cleanup(Fixes(recognise = true), pages = emptyList(), languages = listOf("eng", "deu"))
+        val plain = Cleanup(Fixes(), pages = emptyList(), languages = listOf("fra"))
+        fun job(id: Long, status: Job.Status, cleanup: Cleanup?) =
+            Job(id = id, into = null, books = emptyList(), status = status, cleanup = cleanup)
+
+        assertEquals(
+            setOf("eng", "deu"),
+            languagesNeededBy(
+                listOf(
+                    job(1, Job.Status.Queued, recognising),
+                    job(2, Job.Status.Paused, plain),
+                    job(3, Job.Status.Saved, recognising.copy(languages = listOf("jpn"))),
+                )
+            ),
+        )
     }
 
     @Test

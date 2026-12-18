@@ -413,8 +413,6 @@ Tablets and e-ink come in slices, each released on its own:
     a choice of languages for each job would mend both. The device's language goes first, as
     Tesseract lays a page out in the first, but the book's own would suit it better, once kendai
     reads a PDF's. Polish.
-  - Removing a language a waiting or paused Clean up needs stops that job when it runs, saying
-    there's no language; Settings could say so first. Polish.
   - Words are laid along level boxes, so on a page kept as it is that's skewed, a highlight sits a
     little off its slanting line; Straighten draws the page level first. Polish.
   - A paused Clean up starts its book again, which with Recognise text loses minutes of reading;
