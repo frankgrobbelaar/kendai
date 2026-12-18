@@ -97,6 +97,7 @@ import org.readium.navigator.web.reflowable.ReflowableWebGoLocation
 import org.readium.navigator.web.reflowable.ReflowableWebRendition
 import org.readium.navigator.web.reflowable.ReflowableWebRenditionController
 import org.readium.navigator.web.reflowable.ReflowableWebRenditionState
+import org.readium.r2.navigator.preferences.ReadingProgression
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.AbsoluteUrl
@@ -258,13 +259,14 @@ private fun ReadiumRoute(
     val leaving =
         LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
     val actions = remember(viewModel) { viewModel.actions() }
-    ReaderScreen(
-        state = state,
-        actions = actions,
-        leaving = leaving,
-        onBack = onBack,
+    val reading = state as? ReaderUiState.Reading
+    TapZonesOnce(
+        reading = reading?.onPage == true,
+        rightToLeft = reading?.rightToLeft == true,
         modifier = modifier,
-    )
+    ) {
+        ReaderScreen(state = state, actions = actions, leaving = leaving, onBack = onBack)
+    }
 }
 
 /** What the reader's screen does, each by this view model. */
@@ -351,13 +353,21 @@ fun ReaderScreen(
     }
 }
 
-/** Whether Readium has the book's page on the screen: until it has, it can't say where it is. */
-private val ReaderUiState.Reading.onPage: Boolean
+/** Readium's hold on the book's page, once it has the page on the screen. */
+private val ReaderUiState.Reading.controller: OverflowController?
     get() =
         when (rendition) {
-            is Rendition.Reflowed -> rendition.state.controller != null
-            is Rendition.Fixed -> rendition.state.controller != null
+            is Rendition.Reflowed -> rendition.state.controller
+            is Rendition.Fixed -> rendition.state.controller
         }
+
+/** Whether Readium has the book's page on the screen: until it has, it can't say where it is. */
+private val ReaderUiState.Reading.onPage: Boolean
+    get() = controller != null
+
+/** Whether Readium lays the book out right to left, so a tap on the left turns forward. */
+private val ReaderUiState.Reading.rightToLeft: Boolean
+    get() = controller?.overflow?.readingProgression == ReadingProgression.RTL
 
 /**
  * What's on top of the page, if anything; or [beside] it, in a window wide enough for a panel

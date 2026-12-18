@@ -174,6 +174,8 @@ data class Choices(
     val lastUpdateCheck: Long = 0,
     /** Whether Home's card offering to add a server was turned down with Not now. */
     val serverOfferDeclined: Boolean = false,
+    /** Whether the reader has shown where to tap to turn pages, as it does once in e-ink. */
+    val tapZonesSeen: Boolean = false,
 )
 
 /** Kendai's own choices, kept on the device. */
@@ -193,6 +195,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
                     readAloud = readAloudOf(prefs),
                     checkUpdates = prefs[CHECK_UPDATES] ?: true,
                     serverOfferDeclined = prefs[SERVER_OFFER_DECLINED] ?: false,
+                    tapZonesSeen = prefs[TAP_ZONES_SEEN] ?: false,
                     lastUpdateCheck = prefs[LAST_UPDATE_CHECK] ?: 0,
                 )
             }
@@ -312,6 +315,11 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { it[SERVER_OFFER_DECLINED] = true }
     }
 
+    /** Stops the reader showing where to tap to turn pages. */
+    suspend fun sawTapZones() {
+        store.edit { it[TAP_ZONES_SEEN] = true }
+    }
+
     suspend fun updateChecked(at: Long) {
         store.edit { it[LAST_UPDATE_CHECK] = at }
     }
@@ -398,6 +406,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         const val VOICE = "read_aloud_voice_"
         val CHECK_UPDATES = booleanPreferencesKey("check_updates")
         val SERVER_OFFER_DECLINED = booleanPreferencesKey("server_offer_declined")
+        val TAP_ZONES_SEEN = booleanPreferencesKey("tap_zones_seen")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val OFFER = stringPreferencesKey("update_offer")
 

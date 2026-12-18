@@ -89,6 +89,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.SHORT_WINDOW
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchButton
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchPage
+import io.github.frankgrobbelaar.kendai.ui.reader.TapZonesOnce
 import io.github.frankgrobbelaar.kendai.ui.reader.VoiceSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.besidePanel
 import io.github.frankgrobbelaar.kendai.ui.reader.compactBarIn
@@ -158,14 +159,20 @@ fun GuideRoute(
                     ),
             )
         }
-    GuideScreen(
-        state = state,
-        actions = actions,
-        leaving = leaving,
-        onBack = onBack,
+    // A guide reads left to right, as its lines do.
+    TapZonesOnce(
+        reading = state is GuideUiState.Reading,
+        rightToLeft = false,
         modifier = modifier,
-        onConvert = onConvert,
-    )
+    ) {
+        GuideScreen(
+            state = state,
+            actions = actions,
+            leaving = leaving,
+            onBack = onBack,
+            onConvert = onConvert,
+        )
+    }
 }
 
 /**

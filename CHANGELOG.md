@@ -16,6 +16,8 @@ Tablets and e-ink: e-ink.
 - In e-ink, a PDF's page thumbnails have a black edge rather than a grey shadow.
 - In e-ink, a button that can't be used yet, as Save before anything's changed, is white inside a
   dotted line, as on the design, rather than black with its words lost in it.
+- The first time you read a book in e-ink, kendai shows where to tap to turn the page and bring the
+  menu, as on its design, until you tap Got it.
 
 ## 0.32.1 - 2026-12-18
 

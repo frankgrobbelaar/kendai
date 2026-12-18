@@ -284,6 +284,13 @@
     <!-- What TalkBack offers on a PDF's page: selecting all of its text. -->
     <string name="reader_select_text">Select text</string>
     <string name="reader_page_here">Page %d, where you are</string>
+    <!-- Where to tap to turn pages, shown once in e-ink, as on the E-ink reader board. -->
+    <string name="tap_zones_title">Turning pages</string>
+    <string name="tap_zones_body">Tap the sides to turn the page and the middle for the menu. The page-turn buttons work too.</string>
+    <string name="tap_zones_back">Back</string>
+    <string name="tap_zones_menu">Menu</string>
+    <string name="tap_zones_next">Next</string>
+    <string name="tap_zones_done">Got it</string>
     <string name="reader_pages_tab">Pages</string>
     <string name="reader_outline_tab">Outline</string>
     <string name="reader_no_outline">This PDF doesn\'t have an outline.</string>

@@ -284,8 +284,12 @@ Tablets and e-ink come in slices, each released on its own:
    sections, bookmarks, highlights and search in a panel beside the page in a window 840 dp wide or
    more, as on the Tablet guide board, staying open until hidden and keeping the reader's place as
    it opens and closes. See [architecture.md](architecture.md#tablets-and-e-ink).
-2. **E-ink**, as on the E-ink library and reader boards, with E-ink, the rest of the way, under Left
-   for later.
+2. **E-ink.** Built, for the next release, as on the E-ink library and reader boards: sheets, menus,
+   switches and pull to refresh's indicator still, as kendai's theme snaps Material's motion; sheets
+   and questions edged in a black rule rather than dimming the page in grey; icons in 2 dp lines; a
+   PDF's page thumbnails edged in black; a button that can't be used yet ink on paper inside a
+   dotted rule; and where to tap to turn pages shown the first time a book is read in e-ink. What's
+   left is under Left for later. See [architecture.md](architecture.md#tablets-and-e-ink).
 
 ## Left for later
 

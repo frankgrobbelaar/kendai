@@ -94,6 +94,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReaderTheme
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchButton
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchPage
+import io.github.frankgrobbelaar.kendai.ui.reader.TapZonesOnce
 import io.github.frankgrobbelaar.kendai.ui.reader.VoiceSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.backOfferOf
 import io.github.frankgrobbelaar.kendai.ui.reader.besidePanel
@@ -168,13 +169,14 @@ fun PagesRoute(
                     ),
             )
         }
-    PagesScreen(
-        state = state,
-        actions = actions,
-        leaving = leaving,
-        onBack = onBack,
+    val reading = state as? PagesUiState.Reading
+    TapZonesOnce(
+        reading = reading != null,
+        rightToLeft = reading?.rightToLeft == true,
         modifier = modifier,
-    )
+    ) {
+        PagesScreen(state = state, actions = actions, leaving = leaving, onBack = onBack)
+    }
 }
 
 /**
