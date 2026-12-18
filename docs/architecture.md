@@ -2430,7 +2430,7 @@ asks for a language, and fixing details.
     isn't saved bigger than it was: a JPEG's, read from its luminance table against the standard's,
     as the IJG's encoder scales it by quality (`Jpeg.qualityOf`), or 90 for a picture that doesn't
     say. Its ComicInfo.xml stays, saying the new page count, without its list of pages, which no
-    longer fits.
+    longer fits: read in the encoding it says it's in, and written in UTF-8, saying so.
   - Shrink never offers a bigger file. When it's all that changed a book, whatever else was chosen,
     because nothing else drew its pages again and every page was kept whole and in its place, a book
     that comes out no smaller isn't offered: the job stops, saying shrinking wouldn't make it any

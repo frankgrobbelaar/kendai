@@ -454,8 +454,6 @@ Sync comes in slices, each released on its own:
     time the order goes back, with no progress shown while it's listed. Polish.
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
-  - Clean up reads a comic's ComicInfo.xml as UTF-8, and writes it back so, whatever encoding it
-    declares (`ComicPageSource.comicInfo`); Convert to CBZ copies it as it is. Polish.
   - PDFBox needs about three times a PDF's size free while it writes one. Polish.
   - A blank scanned page whose spine shadow runs wider than the edge band, 8% of the page, is
     kept. Polish.

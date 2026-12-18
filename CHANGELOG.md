@@ -7,6 +7,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 Polish: more smaller fixes from the plan.
 
+- Clean up keeps a comic's details written in an encoding other than UTF-8, such as an accented
+  title, rather than garbling them.
 - Back on a server out of reach's card, in one of its folders, goes to the server's tab at once,
   rather than up folders the card hides, showing the same card each time.
 

@@ -16,6 +16,7 @@ import java.nio.ByteOrder
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -372,6 +373,30 @@ class DetailsWritersTest {
             comicInfoWith(xml, NewDetails(series = NewSeries("")), cover = 2),
         )
     }
+
+    @Test
+    fun `a comic's ComicInfo is read as it says it's written, and cleaned up says it's in UTF-8`() =
+        runTest {
+            val source = File(folder.root, "Comic.cbz")
+            ZipOutputStream(source.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("01.png"))
+                zip.write(Samples.PNG)
+                zip.putNextEntry(ZipEntry("ComicInfo.xml"))
+                val info = """<?xml version="1.0" encoding="windows-1252"?><ComicInfo>"""
+                zip.write(
+                    "$info<Title>Café</Title></ComicInfo>".toByteArray(charset("windows-1252"))
+                )
+                zip.closeEntry()
+            }
+            val pages = PageSource.open(source, BookFormat.Cbz, folder.newFolder())
+            val info = checkNotNull((pages as ComicPageSource).comicInfo)
+            pages.close()
+
+            assertEquals(
+                """<?xml version="1.0" encoding="UTF-8"?><ComicInfo><Title>Café</Title></ComicInfo>""",
+                comicInfoFor(info, pages = 1),
+            )
+        }
 
     @Test
     fun `a comic's ComicInfo gives its new page count and leaves out its old list of pages`() {
