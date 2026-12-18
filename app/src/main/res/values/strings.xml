@@ -196,6 +196,11 @@
     <string name="reader_night">Night theme</string>
     <string name="reader_day">Day theme</string>
     <string name="reader_page">Page %1$d of %2$d</string>
+    <!-- What TalkBack offers on a page in place of taps at its sides, in its middle and a pinch. -->
+    <string name="reader_action_next_page">Next page</string>
+    <string name="reader_action_previous_page">Previous page</string>
+    <string name="reader_action_bars">Show or hide the bars</string>
+    <string name="reader_action_zoom">Zoom in or out</string>
     <string name="reader_page_percent">Page %1$d of %2$d · %3$d%%</string>
     <plurals name="reader_minutes_left">
         <item quantity="one">%d min left in chapter</item>

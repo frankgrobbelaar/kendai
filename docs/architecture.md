@@ -2754,6 +2754,10 @@ mode; the pass of 2026-12-18 brought the rest of the app up to them.
 - **Progress** is a `progressBarRangeInfo` (`ProgressLine`). What changes on its own, such as a
   server's answer or a search's count, is a polite `liveRegion`, on a line that's already on the
   screen, as TalkBack doesn't hear a region as it appears.
+- **The reader's touches have actions.** A tap at a side, a tap in the middle and a pinch are
+  `pageActions`, custom actions on a book's page, a PDF's or a comic's: next page, previous page,
+  show or hide the bars, and for a PDF or comic zoom in or out. A guide's lines offer the same,
+  and the bars' progress rule is a slider (`setProgress`).
 - **Large text:** a fixed `height` is a `heightIn(min)` wherever words sit in it, so the bar, chip
   or field grows with them, and text ellipsizes or wraps rather than clips. `sp` is for text and
   `dp` for everything else.

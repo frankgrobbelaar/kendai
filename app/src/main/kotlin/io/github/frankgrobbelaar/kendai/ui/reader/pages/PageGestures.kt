@@ -77,6 +77,9 @@ internal interface Zoomable : Pinchable {
 
     /** Zooms in on [focus] for a double tap, or back out if it's zoomed in already. */
     fun toggleZoom(focus: Offset)
+
+    /** The same for what has no finger to say where, such as TalkBack's action: the middle. */
+    fun zoomAtMiddle()
 }
 
 /**

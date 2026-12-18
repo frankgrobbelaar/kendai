@@ -7,6 +7,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 Accessibility: kendai works better with TalkBack and large text.
 
+- On a PDF, a comic or a book, TalkBack and Switch Access can turn the page, show or hide the bars
+  and, on a PDF or comic, zoom, from the page's actions, where before it took a tap at the side or
+  the middle and a pinch.
 - A job's buttons say which job they're on, "Cancel, Converting Kokoro to EPUB", rather than
   "Cancel" on every card.
 - Sheet titles and empty pages' titles are headings, so TalkBack can jump between them.

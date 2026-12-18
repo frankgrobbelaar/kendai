@@ -146,6 +146,8 @@ internal class TurningPagesState(
         zoom = to
     }
 
+    override fun zoomAtMiddle() = toggleZoom(Offset(box.width / 2f, box.height / 2f))
+
     override fun toggleZoom(focus: Offset) {
         val from = zoom
         val to = if (from > ZOOMED) 1f else DOUBLE_TAP_ZOOM

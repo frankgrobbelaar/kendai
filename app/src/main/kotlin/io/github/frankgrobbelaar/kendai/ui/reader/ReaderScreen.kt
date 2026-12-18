@@ -705,7 +705,7 @@ private fun BoxWithConstraintsScope.Page(
     keeper: PlaceKeeper?,
     speech: SpeechState?,
     footShown: Boolean,
-    taps: InputListener,
+    taps: BarsToggle,
     links: HyperlinkListener,
     actions: ReaderActions,
     onVoices: () -> Unit,
@@ -741,6 +741,7 @@ private fun BoxWithConstraintsScope.Page(
         modifier =
             Modifier.padding(bottom = room)
                 .onTouchDown(keeper) { keeper?.letGo() }
+                .pageActions(pageActionLabels(), { keeper?.move { turn(it) } }, taps.toggle)
                 .then(highlighter.taps.placing),
         windowInsets = pageInsets(readingAloud = room > 0.dp, scrolling = state.scrolling, kept),
         inputListener = highlighter.taps,
@@ -849,7 +850,7 @@ private fun pageInsets(
 }
 
 /** Brings the bars or puts them away, for a tap on the page that isn't a page turn or a link. */
-internal class BarsToggle(private val toggle: () -> Unit) : InputListener {
+internal class BarsToggle(val toggle: () -> Unit) : InputListener {
     override fun onTap(event: TapEvent, context: TapContext) = toggle()
 }
 

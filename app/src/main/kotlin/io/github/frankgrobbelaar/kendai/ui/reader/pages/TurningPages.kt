@@ -28,6 +28,8 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.books.fitted
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
+import io.github.frankgrobbelaar.kendai.ui.reader.pageActionLabels
+import io.github.frankgrobbelaar.kendai.ui.reader.pageActions
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -91,7 +93,13 @@ internal fun TurningPages(
                 .onSizeChanged { state.box = it }
                 .pinchToZoom(state)
                 .dragToPan(state, canPan, state::panBy)
-                .pageTaps(state, onTap, swipe),
+                .pageTaps(state, onTap, swipe)
+                .pageActions(
+                    pageActionLabels(),
+                    state::turn,
+                    { onTap(null) },
+                    state::zoomAtMiddle,
+                ),
         reverseLayout = rightToLeft,
         beyondViewportPageCount = 1,
         userScrollEnabled = !eink,

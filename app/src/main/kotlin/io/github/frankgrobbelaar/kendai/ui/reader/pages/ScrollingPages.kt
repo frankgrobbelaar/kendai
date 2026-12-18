@@ -30,6 +30,8 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
+import io.github.frankgrobbelaar.kendai.ui.reader.pageActionLabels
+import io.github.frankgrobbelaar.kendai.ui.reader.pageActions
 import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -64,6 +66,7 @@ internal fun ScrollingPages(
             .pinchToZoom(state)
             .scrollable2D(state.drag)
             .pageTaps(state, onTap)
+            .pageActions(pageActionLabels(), state::turn, { onTap(null) }, state::zoomAtMiddle)
     ) {
         val width = constraints.maxWidth.toFloat()
         val height = constraints.maxHeight.toFloat()

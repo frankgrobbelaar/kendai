@@ -115,6 +115,11 @@ internal class ScrollingPagesState(
         zoomTo(zoom * factor, focus)
     }
 
+    override fun zoomAtMiddle() {
+        val column = column ?: return
+        toggleZoom(Offset(column.width / 2, column.height / 2))
+    }
+
     override fun toggleZoom(focus: Offset) {
         val most = column?.maxZoom ?: return
         val from = zoom
