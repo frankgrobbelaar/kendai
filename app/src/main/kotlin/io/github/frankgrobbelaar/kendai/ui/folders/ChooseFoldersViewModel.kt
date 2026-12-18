@@ -107,6 +107,9 @@ enum class TickWhy {
     /** It's one of the library's folders, which only Settings takes out. */
     InLibrary,
 
+    /** It's in the library as part of one of the library's folders it's in. */
+    InLibraryWithFolder,
+
     /** It's chosen as part of a folder it's in. */
     WithFolder,
 
@@ -164,7 +167,10 @@ data class ChooseFoldersUiState(
     fun whyOf(location: String): TickWhy? =
         when {
             location in held -> TickWhy.InLibrary
-            ticked(location) -> TickWhy.WithFolder.takeIf { location !in chosen }
+            location in chosen -> null
+            ticked(location) ->
+                if (tree.holderOf(location) in held) TickWhy.InLibraryWithFolder
+                else TickWhy.WithFolder
             location in tree.leftOut -> TickWhy.LeftOut
             tree.leftOutAbove(location) -> TickWhy.LeftOutWithFolder
             else -> null

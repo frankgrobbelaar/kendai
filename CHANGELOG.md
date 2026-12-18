@@ -14,7 +14,8 @@ Folders: choose and leave out a server's folders at any depth.
 - A folder inside one left out can be ticked to add it on its own.
 - A folder's count leaves out the folders left out inside it, and the button says Save changes
   once you've left any out or put any back.
-- TalkBack says when a folder is left out, or left out with the folder it's in.
+- TalkBack says when a folder is in the library with the folder it's in, left out, or left out with
+  the folder it's in.
 - Settings › Library folders lists the folders left out under the one they're in, each with Put
   back.
 - Move or copy says the library doesn't look in a folder left out, as it says of one outside the

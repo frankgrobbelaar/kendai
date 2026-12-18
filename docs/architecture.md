@@ -1312,7 +1312,8 @@ second `FetchedBooks`), until the user frees its room.
   one the library holds, leaves it out, with everything in it: the library doesn't look in it, so
   its books don't join, nor are they fetched or read. A folder inside one left out can be ticked to
   choose it on its own, and becomes one of the library's folders. TalkBack says why a tick is as it
-  is: in the library, chosen with the folder it's in, left out, or left out with the folder it's in
+  is: in the library, in the library with the folder it's in, chosen with the folder it's in, left
+  out, or left out with the folder it's in
   (`TickWhy`). Which folders the library looks through is one rule over its folders and those left
   out (`FolderTree`): the nearest of a folder and the folders it's in that's either decides, and
   what makes no difference, a folder of the library's inside one it looks through or one left out of

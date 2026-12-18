@@ -303,6 +303,7 @@ private fun said(why: TickWhy): String =
     stringResource(
         when (why) {
             TickWhy.InLibrary -> R.string.choose_in_library
+            TickWhy.InLibraryWithFolder -> R.string.choose_in_library_with_folder
             TickWhy.WithFolder -> R.string.choose_with_folder
             TickWhy.LeftOut -> R.string.choose_left_out
             TickWhy.LeftOutWithFolder -> R.string.choose_left_out_with_folder

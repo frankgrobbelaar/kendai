@@ -43,4 +43,20 @@ class ChooseFoldersUiStateTest {
         assertEquals(emptySet<String>(), ticked.puttingBack)
         assertFalse(ticked.ticked("$books/Comics"))
     }
+
+    @Test
+    fun `a folder in one of the library's is in the library with it, and in one chosen, chosen`() {
+        val state =
+            ChooseFoldersUiState(
+                held = setOf(books, "$books/Comics/Older"),
+                leftOut = setOf("$books/Comics"),
+                chosen = setOf("$books/Comics/Newer"),
+            )
+
+        assertEquals(TickWhy.InLibraryWithFolder, state.whyOf("$books/Classics"))
+        assertEquals(TickWhy.InLibraryWithFolder, state.whyOf("$books/Comics/Older/Spoilers"))
+        assertEquals(TickWhy.WithFolder, state.whyOf("$books/Comics/Newer/Annuals"))
+        assertEquals(null, state.whyOf("$books/Comics/Newer"))
+        assertEquals(TickWhy.InLibrary, state.whyOf("$books/Comics/Older"))
+    }
 }

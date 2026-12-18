@@ -118,7 +118,7 @@ class LeavingOutTest {
         compose
             .onNodeWithContentDescription("Choose Books")
             .assertIsOn()
-            .assert(said("Chosen with the folder it's in"))
+            .assert(said("In the library with the folder it's in"))
         compose.onNodeWithText("Save changes").performClick()
         waitToFinish()
         assertEquals(listOf("server:nas/Media"), runBlocking { library.folders.first() })

@@ -642,6 +642,7 @@
     <string name="choose_open">Open %1$s</string>
     <string name="choose_tick">Choose %1$s</string>
     <string name="choose_in_library">Already in the library</string>
+    <string name="choose_in_library_with_folder">In the library with the folder it\'s in</string>
     <string name="choose_with_folder">Chosen with the folder it\'s in</string>
     <string name="choose_left_out">Left out</string>
     <string name="choose_left_out_with_folder">Left out with the folder it\'s in</string>
