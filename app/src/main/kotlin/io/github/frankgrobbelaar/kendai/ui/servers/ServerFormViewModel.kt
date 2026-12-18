@@ -180,6 +180,8 @@ class ServerFormViewModel(
     private val shares: ServerShares,
     private val savedState: SavedStateHandle,
     private val library: ServerLibrary,
+    /** Frees the room a book's copy kept offline takes, by its fingerprint, if there's one. */
+    private val freeOffline: suspend (String) -> Unit = {},
 ) : ViewModel() {
 
     private val id: String =
@@ -355,7 +357,7 @@ class ServerFormViewModel(
      * isn't said once it's put right.
      */
     private suspend fun save(server: Server, secret: Secret, edited: Boolean, newShare: Boolean) {
-        if (newShare) library.removeServer(server.id)
+        if (newShare) takeOutOfLibrary(server.id)
         servers.save(server, secret)
         if (edited && !newShare) library.lookThrough(server.id)
     }
@@ -368,17 +370,25 @@ class ServerFormViewModel(
     }
 
     /**
-     * Forgets the server being edited, and its secret, and takes its folders out of the library.
-     * Nothing on the server changes.
+     * Forgets the server being edited, and its secret, and takes its folders out of the library,
+     * freeing the room its books kept offline took. Nothing on the server changes.
      */
     fun remove() {
         val serverId = serverId ?: return
         connecting?.cancel()
         viewModelScope.launch {
-            library.removeServer(serverId)
+            takeOutOfLibrary(serverId)
             servers.remove(serverId)
             _state.update { it.copy(done = true) }
         }
+    }
+
+    /**
+     * Takes the server's folders out of the library, and frees the room taken by the copies kept
+     * offline of its books on no other server now, which would be out of sight.
+     */
+    private suspend fun takeOutOfLibrary(serverId: String) {
+        library.removeServer(serverId).forEach { freeOffline(it) }
     }
 
     private suspend fun load(serverId: String) {
@@ -480,6 +490,7 @@ class ServerFormViewModel(
                         shares = container.serverShares,
                         savedState = createSavedStateHandle(),
                         library = container.library,
+                        freeOffline = container.offline::remove,
                     )
                 }
             }

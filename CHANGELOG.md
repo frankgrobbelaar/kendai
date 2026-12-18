@@ -5,6 +5,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Polish: more smaller fixes from the plan.
+
+- Removing a server, or giving it a new share, frees the room its books kept offline took, as they'd
+  be out of sight, unless they're on another server too.
+
 ## 0.30.0 - 2026-12-18
 
 Sync: your devices keep places, bookmarks, highlights, groups and more in step, through a folder on

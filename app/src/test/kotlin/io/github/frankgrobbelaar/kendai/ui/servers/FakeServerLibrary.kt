@@ -11,10 +11,14 @@ class FakeServerLibrary(
     val removed = mutableListOf<String>()
     val looked = mutableListOf<String>()
 
+    /** The fingerprints of the books a server removed leaves on no server. */
+    var offServers: Set<String> = emptySet()
+
     override suspend fun heldOn(serverId: String) = held
 
-    override suspend fun removeServer(serverId: String) {
+    override suspend fun removeServer(serverId: String): Set<String> {
         removed += serverId
+        return offServers
     }
 
     override fun lookThrough(serverId: String) {

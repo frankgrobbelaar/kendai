@@ -317,8 +317,6 @@ Sync comes in slices, each released on its own:
   CBT comics reopen their copy by name, which Android may have cleared; a file rewritten on the
   server with the same size and date keeps opening as it was; and twins byte for byte with
   different extensions open in the reader the newest name points to.
-- **Books kept offline from a server that's removed** stay on the phone, out of sight, once its
-  books leave the library. Removing the server, or Clean up, should free their room.
 - **Keeping books offline, the small things**, from the review of slice 4: Pause and Cancel wait
   for a file to open on a link that's gone bad; a job keeps one `Job.downloaded`, for the book on
   its way; its progress goes by books, not bytes; Keep offline downloads a book already in the

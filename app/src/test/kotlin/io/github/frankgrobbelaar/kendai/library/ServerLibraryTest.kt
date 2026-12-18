@@ -634,6 +634,23 @@ class ServerLibraryTest {
     }
 
     @Test
+    fun `removing a server says which of its books are on no server now, to free their room`() =
+        runTest {
+            book("/Books/Moby-Dick.epub")
+            book("/Comics/Nemo.epub", title = "Little Nemo")
+            val library = library(serverOf = { id -> server.copy(id = id) })
+            // The attic, which the fake reaches as it does the NAS, has Little Nemo too.
+            library.addFolders(
+                listOf("server:nas/Books", "server:nas/Comics", "server:attic/Comics")
+            )
+            library.lookSoon(setOf("nas", "attic")).await()
+            val moby = library.shelved.first().first { it.book.title == "Moby-Dick" }
+
+            assertEquals(setOf(moby.book.fingerprint), library.removeServer("nas"))
+            assertEquals(setOf("server:attic/Comics/Nemo.epub"), library.shelvedPaths())
+        }
+
+    @Test
     fun `a server's books are counted once, and those also on the device don't leave with it`() =
         runTest {
             val moby = Samples.epub(File(folder.newFolder(), "book.epub")).readBytes()

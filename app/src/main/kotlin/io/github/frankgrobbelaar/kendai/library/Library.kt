@@ -294,14 +294,22 @@ class Library(
 
     /**
      * Takes every folder on the server with [serverId] out of the library, as when the server is
-     * removed. Its books' places, bookmarks and highlights stay, should they turn up again.
+     * removed. Its books' places, bookmarks and highlights stay, should they turn up again. Says
+     * which of its books are on no server now, whose copies kept offline would be out of sight.
      */
-    override suspend fun removeServer(serverId: String) {
-        withContext(io) {
-            dao.folderList().filter { serverIdOf(it) == serverId }.forEach { dao.removeFolder(it) }
-        }
+    override suspend fun removeServer(serverId: String): Set<String> {
+        val offServers = withContext(io) { removeFoldersOn(serverId) }
         forgetUnheld()
         lookSoon()
+        return offServers
+    }
+
+    /** Takes the server's folders out: the fingerprints of its books that are on no server now. */
+    private suspend fun removeFoldersOn(serverId: String): Set<String> {
+        val its = dao.copies().filter { serverIdOf(it.path) == serverId }.map { it.fingerprint }
+        dao.folderList().filter { serverIdOf(it) == serverId }.forEach { dao.removeFolder(it) }
+        val onServers = dao.copies().filter { serverIdOf(it.path) != null }.map { it.fingerprint }
+        return its.toSet() - onServers.toSet()
     }
 
     /**
