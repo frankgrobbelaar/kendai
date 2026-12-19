@@ -544,6 +544,7 @@ internal class MobiMarkup(
                 "tr",
                 "caption",
                 "hgroup",
+                "center",
             )
         val ALL_BLOCKS = KEPT_BLOCKS + BLOCKS + "pre"
         val LISTS = setOf("ol", "ul", "li")

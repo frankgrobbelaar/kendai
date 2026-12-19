@@ -282,4 +282,42 @@ class MobiStylesTest {
         // CSS draws a line under what's in the element too, whatever that says.
         assertTrue(styleOf("span.plain").underline)
     }
+
+    @Test
+    fun `HTML's own align, font sizes, center, big and small count, below the book's CSS`() {
+        // A chapter's heading and first letter as an EPUB made from a MOBI has them.
+        val body =
+            "<p align='center' style='margin-top: 5em; text-indent: 0pt'>" +
+                "<font size='5'> IV.</font><br /><font size='5'> THE BOSCOMBE VALLEY MYSTERY</font></p>" +
+                "<p><font size='5'>W</font>e were seated.</p><center>Centred.</center>" +
+                "<p class='left' align='center'>Left.</p>" +
+                "<p>A <big>big</big>, <small>small</small> and " +
+                "<font size='+1'>bigger</font> word.</p>"
+        val mobi = mobiOf(body, "p.left { text-align: left; }")
+        val text = textOf(mobi)
+
+        val heading =
+            """<p align="center" height="5em" width="0pt"><font size="5">IV.</font><br/>""" +
+                """<font size="5">THE BOSCOMBE VALLEY MYSTERY</font></p>"""
+        assertTrue(text, text.contains(heading))
+        assertTrue(text, text.contains("""<p><font size="5">W</font>e were seated.</p>"""))
+        assertTrue(text, text.contains("""<p align="center">Centred.</p>"""))
+        // The book's CSS outweighs HTML's own align.
+        assertTrue(text, text.contains("""<p align="left">Left.</p>"""))
+        val words =
+            """<p>A <font size="4">big</font>, <font size="2">small</font> and """ +
+                """<font size="4">bigger</font> word.</p>"""
+        assertTrue(text, text.contains(words))
+        // And kendai's own MOBI reader shows them again.
+        val book = KindleFile.open(mobi).use { MobiConverter(it, it.first, "Book").read() }
+        val page = Jsoup.parse(book.chapters.joinToString("") { it.body })
+        val shown = checkNotNull(page.selectFirst("p:contains(BOSCOMBE)"))
+        assertEquals("center", shown.attr("align"))
+        assertEquals(
+            listOf("IV.", "THE BOSCOMBE VALLEY MYSTERY"),
+            shown.select("font[size=5]").map { it.text() },
+        )
+        val first = checkNotNull(page.selectFirst("p:contains(seated)"))
+        assertEquals("W", checkNotNull(first.selectFirst("font[size=5]")).text())
+    }
 }

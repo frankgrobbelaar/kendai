@@ -13,11 +13,18 @@ import org.jsoup.select.Selector
 internal const val CSS_INDENT = 2.5f
 
 /**
+ * HTML's font sizes 1 to 7 as browsers show them, in pixels of the 16 CSS starts with: what a
+ * `<font size>` says, and the sizes a MOBI's `font` tags are chosen among.
+ */
+private val FONT_PIXELS = intArrayOf(10, 13, 16, 18, 24, 32, 48)
+
+/**
  * What a chapter's CSS says of its elements, as far as a MOBI can show it ([MobiStyle]). It follows
  * the CSS a book commonly uses: rules whose selectors are element names, classes and ids, alone or
  * joined (`p.note`, `div.letter p`, `ol > li`, `h1, h2`), weighed and ordered as CSS weighs and
  * orders them, and each element's own `style`. Other selectors, and at-rules such as `@media`, are
- * passed over.
+ * passed over. HTML's own attributes and tags for a look count as the CSS they stand for, below any
+ * of the book's rules, as CSS has them; books made from MOBIs are full of them.
  */
 internal class MobiStyles(private val sheets: List<MobiSheet>) {
     private val styles = IdentityHashMap<Element, MobiStyle>()
@@ -40,11 +47,12 @@ internal class MobiStyles(private val sheets: List<MobiSheet>) {
             for (declaration in declarations) {
                 val weight = specificity + if (declaration.important) IMPORTANT else 0
                 // Later rules win over earlier ones of the same weight.
-                if (weight >= (chosen[declaration.property]?.first ?: 0)) {
+                if (weight >= (chosen[declaration.property]?.first ?: Int.MIN_VALUE)) {
                     chosen[declaration.property] = weight to declaration.value
                 }
             }
         }
+        choose(hintsOf(element), HINT)
         for (sheet in sheets) {
             for (rule in sheet.rules) {
                 if (element.`is`(rule.selector)) choose(rule.declarations, rule.specificity)
@@ -56,10 +64,52 @@ internal class MobiStyles(private val sheets: List<MobiSheet>) {
         return chosen.mapValues { it.value.second }
     }
 
+    /**
+     * What HTML's own attributes and tags for a look say of [element], as the CSS they stand for:
+     * `align` on a paragraph, a `div` or a heading, `<center>`, and the font sizes of `<font
+     * size>`, `<big>` and `<small>`.
+     */
+    private fun hintsOf(element: Element): List<MobiSheet.Declaration> {
+        val tag = element.normalName()
+        val align = element.attr("align").trim().lowercase()
+        val hints =
+            listOfNotNull(
+                ("text-align" to align).takeIf { tag in ALIGNED && align in ALIGNS },
+                when (tag) {
+                    "center" -> "text-align" to "center"
+                    "big" -> "font-size" to "larger"
+                    "small" -> "font-size" to "smaller"
+                    "font" -> fontSizeOf(element.attr("size"))?.let { "font-size" to it }
+                    else -> null
+                },
+            )
+        return hints.map { (property, value) -> MobiSheet.Declaration(property, value, false) }
+    }
+
+    /**
+     * A `font`'s [size] as CSS's font size, in pixels as browsers show it: 1 to 7, or as much more
+     * or less than 3, the book's own, as `+1` or `-1` says; null if it's no number.
+     */
+    private fun fontSizeOf(size: String): String? {
+        val text = size.trim()
+        val number = text.removePrefix("+").toIntOrNull() ?: return null
+        val relative = text.startsWith('+') || text.startsWith('-')
+        val html = (if (relative) BOOK_SIZE + number else number).coerceIn(1, FONT_PIXELS.size)
+        return "${FONT_PIXELS[html - 1]}px"
+    }
+
     private companion object {
         /** Weights above any selector's: an element's own style, and `!important`. */
         const val OWN = 1_000_000
         const val IMPORTANT = 10_000_000
+
+        /** HTML's own hints weigh less than any rule. */
+        const val HINT = -1
+
+        /** HTML's size for a book's own text. */
+        const val BOOK_SIZE = 3
+        val ALIGNED = setOf("p", "div", "h1", "h2", "h3", "h4", "h5", "h6")
+        val ALIGNS = setOf("left", "center", "right", "justify")
     }
 }
 
@@ -316,8 +366,11 @@ internal data class MobiStyle(
         )
 
     private companion object {
-        /** Where each font size starts, as a multiple of the book's: HTML's sizes 2 to 7. */
-        val FONT_SIZES = floatArrayOf(0.72f, 0.91f, 1.06f, 1.31f, 1.75f, 2.5f)
+        /**
+         * Where each of HTML's font sizes 2 to 7 starts, as a multiple of CSS's starting size:
+         * halfway from the size before.
+         */
+        val FONT_SIZES = FONT_PIXELS.toList().zipWithNext { a, b -> (a + b) / 2f / PER_PX }
         const val MAX_LEVELS = 10
         const val BOLD_WEIGHT = 600
         const val STEP = 1.2f

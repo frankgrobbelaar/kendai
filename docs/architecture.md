@@ -2725,13 +2725,19 @@ UTF-8.
     ordered as CSS does, with `!important`. Other selectors and at-rules' blocks, `@media`'s
     included, are passed over. A shorthand (`margin`, `padding`, `list-style`, `text-decoration`,
     `border` and the older `page-break-before` and `-after`) is read as the longhands it sets, so
-    whichever declaration CSS picks wins. What an element takes from the one it's in, its text's
+    whichever declaration CSS picks wins. HTML's own attributes and tags for a look count as the
+    CSS they stand for, below the book's rules and an element's `style`, as CSS 2.1 counts them:
+    `align` on a paragraph, a `div` or a heading as `text-align`, `<center>` as a centred block,
+    `<font size>` (1 to 7, or `+N` and `-N` from 3) as the size browsers give it, and `<big>` and
+    `<small>` as larger and smaller; books made from MOBIs, kendai's and others', are full of them.
+    What an element takes from the one it's in, its text's
     look, alignment, indent and list markers, comes down as CSS has it, and a line under or through
     text stays under or through what's in it, as CSS draws it. A font size is measured as CSS
     measures it, from the size it starts with, `html`'s and `body`'s sizes included, `rem` from
     `html`'s. It's written as Mobipocket's readers know it, as real MOBIs have it: bold, italic,
     underline and strike as `<b>`, `<i>`, `<u>` and `<s>`, and a font size as `<font size="1">` to
-    `"7"`, 3 being the size CSS starts with, each inside the block that holds the text and only
+    `"7"`, the nearest of the sizes browsers give those (10, 13, 16, 18, 24, 32 and 48 pixels of
+    16), 3 being the size CSS starts with, each inside the block that holds the text and only
     where it changes; a block's alignment, the space above it (the larger of its top margin and the
     last block's bottom one) and its first line's indent as its `align`, `height` and `width`, in
     whole ems or else points, 12 to the em; its left margin and padding as a `blockquote` for each
