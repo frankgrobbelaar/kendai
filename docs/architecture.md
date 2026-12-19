@@ -1211,8 +1211,12 @@ second `FetchedBooks`), until the user frees its room.
   letters, those Unicode writes whole spelled out as a keyboard without them types them ("ø" as
   "o", "ł" as "l", "ß" as "ss", "æ" as "ae"), a final "ς" as "σ", without its combining accents
   (U+0300 to U+036F, so kana keep their marks) or apostrophes, typed or printed, its other
-  punctuation as spaces and its spaces tidied, so "soseki" finds "Sōseki", "lodz" "Łódź",
-  "ender's" "Ender’s" and "doyle, arthur" Arthur Conan Doyle. A book
+  punctuation as spaces and its spaces tidied, every kind of space one, so "soseki" finds
+  "Sōseki", "lodz" "Łódź", "ender's" "Ender’s" and "doyle, arthur" Arthur Conan Doyle. It's made
+  in one pass over each name, decomposing only one that isn't already, as a regular expression for
+  each step took most of the index's time; and a row says a book's size only where it shows it, as
+  saying one is slow next to the rest of the row, and the search's rows say where each book is. A
+  book
   is found when every word typed is somewhere among them, any part of a word, once the typing has
   paused for 300 ms; at once for words cleared, and for those it opens with. The field takes 100
   characters at most, which the saved state keeps twice, the view model's and the field's. The

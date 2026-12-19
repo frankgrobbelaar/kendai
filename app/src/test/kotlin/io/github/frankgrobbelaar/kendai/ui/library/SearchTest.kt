@@ -4,6 +4,8 @@ import io.github.frankgrobbelaar.kendai.library.AuthorEntity
 import io.github.frankgrobbelaar.kendai.library.BookEntity
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.LibraryBook
+import java.text.Normalizer
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -186,5 +188,83 @@ class SearchTest {
             ),
             found,
         )
+    }
+
+    /**
+     * What a book was searched by before its keys were made in one pass: a regular expression for
+     * each step.
+     */
+    private fun keyByExpressions(text: String): String {
+        val spelled =
+            mapOf(
+                'ø' to "o",
+                'ł' to "l",
+                'đ' to "d",
+                'ð' to "d",
+                'ħ' to "h",
+                'ŧ' to "t",
+                'ı' to "i",
+                'ß' to "ss",
+                'æ' to "ae",
+                'œ' to "oe",
+                'þ' to "th",
+                'ς' to "σ",
+            )
+        val plain = Normalizer.normalize(text, Normalizer.Form.NFKD).lowercase(Locale.ROOT)
+        val letters = buildString { for (c in plain) append(spelled[c] ?: c) }
+        val bare = letters.replace(Regex("[\\u0300-\\u036f]"), "").replace(Regex("['‘’ʼ]"), "")
+        return bare.replace(Regex("\\p{P}"), " ").trim().replace(Regex("\\s+"), " ")
+    }
+
+    @Test
+    fun `a book's keys are what the regular expressions made of it before`() {
+        val names =
+            listOf(
+                "",
+                "   ",
+                "Kokoro",
+                "Natsume Sōseki",
+                "ÉMILE",
+                "Jean-Jacques Rousseau",
+                "  The Hound   of the\tBaskervilles\r\n",
+                "Ender’s Game",
+                "' a '",
+                "a ' b",
+                "Moby-Dick; or, The Whale",
+                "Doyle, Arthur Conan",
+                "Symphony № 5",
+                "ΟΔΥΣΣΕΥΣ",
+                "Ὀδύσσεια",
+                "İstanbul",
+                "Straße",
+                "Œuvres complètes",
+                "Þórr",
+                "Łódź",
+                "Smørrebrød",
+                "Đorđe",
+                "ガイド",
+                "ﾊﾟﾝ",
+                "Ｆｕｌｌ ｗｉｄｔｈ",
+                "ﬁnal ﬂight",
+                "x² and ½",
+                "C++ & Java",
+                "“Quoted” «Guillemets» ¿Qué? ¡Hola!",
+                "a—b–c (d) [e] {f} g_h i.j k/l\\m #1 @home 100% \$5",
+                "émoji 📚 books",
+                "𝔄𝔟𝔠",
+                "Aegean\uD800\uDD00separator",
+                "non-breaking\u00a0and\u3000ideographic\u2009thin spaces",
+                "zero\u200bwidth and soft\u00adhyphen",
+                "...",
+                "--a--",
+            )
+
+        for (name in names) assertEquals(name, keyByExpressions(name), searchKeyOf(name))
+    }
+
+    @Test
+    fun `every kind of space parts words, as one space`() {
+        // A line separator and the Ogham space, which the regular expressions left as they were.
+        assertEquals("a b c", searchKeyOf("a\u2028b\u1680c"))
     }
 }

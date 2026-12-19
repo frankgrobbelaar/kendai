@@ -210,11 +210,12 @@ private fun topOf(shelved: List<ShelvedBook>, roots: List<String>, place: Place)
  */
 internal fun itemOf(shelved: ShelvedBook, coverOf: (String) -> File, where: String?): BookItem {
     val book = shelved.book
-    val size = sizeLabel(book.size)
+    // Its size only where it's said, as saying one is slow next to the rest, for thousands of
+    // books, and most of the search's rows say where a book is instead.
     val meta =
         when {
-            book.author.isBlank() -> listOfNotNull(book.format.label, size, where)
-            else -> listOf(book.author, book.format.label, where ?: size)
+            book.author.isBlank() -> listOfNotNull(book.format.label, sizeLabel(book.size), where)
+            else -> listOf(book.author, book.format.label, where ?: sizeLabel(book.size))
         }
     return BookItem(
         fingerprint = book.fingerprint,

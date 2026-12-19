@@ -11,7 +11,6 @@ import io.github.frankgrobbelaar.kendai.library.LibraryBook
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
 import io.github.frankgrobbelaar.kendai.library.alphabetical
-import io.github.frankgrobbelaar.kendai.library.tidy
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.text.Normalizer
 import java.util.Locale
@@ -232,13 +231,49 @@ internal class SearchIndex(
  * "soseki", "ÉMILE" by "émile", "Łódź" by "lodz", "Straße" by "strasse", "Ender’s" by "ender's" and
  * "Doyle, Arthur" by "doyle arthur". Kana keep their marks, which make other sounds rather than
  * accents.
+ *
+ * It's made in one pass over the text, as the search's index makes one of every title, series and
+ * author in the library: a regular expression for each step took most of the index's time.
  */
 internal fun searchKeyOf(text: String): String {
-    val plain = Normalizer.normalize(text, Normalizer.Form.NFKD).lowercase(Locale.ROOT)
-    val spelled = buildString(plain.length) { for (c in plain) append(SPELLED_OUT[c] ?: c) }
-    val bare = APOSTROPHES.replace(ACCENTS.replace(spelled, ""), "")
-    return tidy(PUNCTUATION.replace(bare, " "))
+    // Most names are as plain as Unicode writes them already, and are taken as they are.
+    val plain =
+        if (Normalizer.isNormalized(text, Normalizer.Form.NFKD)) text
+        else Normalizer.normalize(text, Normalizer.Form.NFKD)
+    val small = plain.lowercase(Locale.ROOT)
+    val key = StringBuilder(small.length)
+    var at = 0
+    while (at < small.length) {
+        val c = small.codePointAt(at)
+        at += Character.charCount(c)
+        when {
+            c in ACCENTS || c in APOSTROPHES -> Unit
+            // One space between words, and none before the first.
+            partsWords(c) -> if (key.isNotEmpty() && key.last() != ' ') key.append(' ')
+            else -> spelledOut(c)?.let(key::append) ?: key.appendCodePoint(c)
+        }
+    }
+    return key.toString().trimEnd()
 }
+
+/** How [c] is spelled out ([SPELLED_OUT]), if it is. */
+private fun spelledOut(c: Int): String? =
+    if (Character.isBmpCodePoint(c)) SPELLED_OUT[c.toChar()] else null
+
+/** Whether [c] parts words: a space of any kind, or punctuation. */
+private fun partsWords(c: Int): Boolean =
+    Character.isWhitespace(c) ||
+        Character.isSpaceChar(c) ||
+        when (Character.getType(c).toByte()) {
+            Character.CONNECTOR_PUNCTUATION,
+            Character.DASH_PUNCTUATION,
+            Character.START_PUNCTUATION,
+            Character.END_PUNCTUATION,
+            Character.INITIAL_QUOTE_PUNCTUATION,
+            Character.FINAL_QUOTE_PUNCTUATION,
+            Character.OTHER_PUNCTUATION -> true
+            else -> false
+        }
 
 /**
  * Small letters Unicode writes whole, not as a letter and an accent, spelled as they're typed on a
@@ -262,10 +297,7 @@ private val SPELLED_OUT =
     )
 
 /** The marks Unicode writes accents with, once they're apart from their letters. */
-private val ACCENTS = Regex("[\\u0300-\\u036f]")
+private val ACCENTS = 0x300..0x36f
 
 /** Apostrophes as keyboards type them and as books print them, which part no words. */
-private val APOSTROPHES = Regex("""['\u2018\u2019\u02bc]""")
-
-/** The rest of Unicode's punctuation, which parts words as a space does. */
-private val PUNCTUATION = Regex("\\p{P}")
+private val APOSTROPHES = intArrayOf('\''.code, '\u2018'.code, '\u2019'.code, '\u02bc'.code)

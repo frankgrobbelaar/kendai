@@ -58,6 +58,11 @@ Accessibility: more of kendai works with TalkBack and large text.
   notification.
 - An SFTP server's port shows all five digits with the largest text, as its field is wider then.
 
+Performance: a big library is quicker to search and sort.
+
+- Search gets ready quicker in a big library, as what it searches each book by is quicker to work
+  out, and so are the rows it shows.
+
 ## 0.38.1 - 2026-12-19
 
 Fixes: unticking a server's folders, and Sepia's contrast.
