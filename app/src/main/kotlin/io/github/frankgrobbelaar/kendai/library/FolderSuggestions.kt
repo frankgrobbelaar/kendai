@@ -59,7 +59,7 @@ class FolderSuggestions(
     ): BookCount {
         val entries = listing.list(path)
         val tally = Tally(tree.within(path))
-        tally.add(path, id ?: files.idOf(path) ?: pathWithin(path), entries, depth = 0)
+        tally.add(path, id ?: listing.idOf(path) ?: pathWithin(path), entries, depth = 0)
         return BookCount(tally.books.size, tally.kinds.singleOrNull(), atLeast = tally.stopped)
     }
 

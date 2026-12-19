@@ -1326,9 +1326,12 @@ second `FetchedBooks`), until the user frees its room.
   fingerprint, so the library can find fewer. What identifies each folder shown comes from its
   listing, or from what identifies the folder it's in, which the server is asked once for each
   listing rather than once for each folder. Inside a folder counted, the next four of its folders
-  are listed while one is counted, so a server's answers don't wait on each other, though no more
-  than four are asked for at once, as a server answers them one after another anyway; and what a
-  server lists is kept while the screen's open, the 20,000 entries listed last, so going back up, or
+  are listed while one is counted, so a server's answers don't wait on each other, though counting
+  asks the server no more than four things at once, what identifies a folder too, as it answers them
+  one after another anyway; the folder opened is listed, and what identifies it asked, besides. A
+  listing asked for is waited for even once the count that wanted it has stopped, as the server
+  answers all the same, and what a server lists is kept while the screen's open, the 20,000 entries
+  listed last, two counts wanting one folder at once sharing its listing, so going back up, or
   counting a folder again once a tick's changed what's left out in it, doesn't ask again
   (`KeptListings`). On a server it stops past 999 books or 200 folders listed, those listed by then
   all counted, showing "999+ books", or "Too many folders to count" with none found yet; the
