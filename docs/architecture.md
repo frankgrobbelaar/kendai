@@ -1673,13 +1673,16 @@ moving and copying books' files run as jobs.
 
 - **`Jobs`** runs one job at a time, in the order they were started, converting a job's books one
   after another into a folder of its own in kendai's files, or downloading them into the books kept
-  offline (see Opening a book). A job can be paused, resumed and
-  cancelled, and one that stopped can be tried again; each book that failed says why. A book
-  paused halfway is converted again from its start, and cancelling throws away what the job made;
-  a pause tapped after a cancel, while the job stops, doesn't take the cancel back. Anything a job
-  trips over that nobody foresaw, as far as a page tree looping until the stack runs out, stops
-  that job, its books left counting as damaged, or too big for the memory Android gives kendai,
-  and the jobs after it still run.
+  offline (see Opening a book), but for deleting and renaming files on the device, which take a
+  moment and run in a lane of their own beside the rest, so they never wait behind a long job, such
+  as a Clean up. Two jobs never change one book's file at once: a job waits while another is running
+  on one of its books' files, or one started before it is waiting to. A job can be paused, resumed
+  and cancelled, and one that stopped can be tried again; each book that failed says why. A book
+  paused halfway is converted again from its start, and cancelling throws away what the job made; a
+  pause tapped after a cancel, while the job stops, doesn't take the cancel back. Anything a job
+  trips over that nobody foresaw, as far as a page tree looping until the stack runs out, stops that
+  job, its books left counting as damaged, or too big for the memory Android gives kendai, and the
+  jobs after it still run.
 - **Converting a guide to UTF-8** is a conversion into TXT that says the encoding the guide was
   written in (`Job.encoding`), which the journal keeps, so `Jobs` has the converter write it again
   (`Converter.recode`) rather than convert it. Its title says "to UTF-8", and the save sheet names

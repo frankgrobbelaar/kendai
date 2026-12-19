@@ -19,6 +19,8 @@ Polish: more of the small things a reader would notice.
 
 - Pause and Cancel on a job keeping books offline take effect at once, even when the server has
   stopped answering, rather than waiting for it to give up.
+- Deleting or renaming books on the phone happens at once, rather than waiting behind a long job
+  such as a Clean up. A book a job is busy with still waits for that job.
 
 ## 0.38.0 - 2026-12-19
 

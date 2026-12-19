@@ -11,6 +11,7 @@ import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.files.Sink
 import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.files.nameOf
+import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
@@ -49,6 +50,7 @@ class FileChangeJobsTest {
     private val server =
         Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
     private val openBooks = OpenBooks()
+    private val converter = FakeConverter()
 
     /** What connecting to the NAS gets: its files, unless a test has it otherwise. */
     private var nasFiles: FileSystem = nas
@@ -99,7 +101,7 @@ class FileChangeJobsTest {
         return Jobs(
             scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
             folder = kept,
-            converter = FakeConverter(),
+            converter = converter,
             shelf = { _, _, _, _ -> },
             offline =
                 FetchedBooks(
@@ -133,6 +135,57 @@ class FileChangeJobsTest {
         assertEquals(listOf("deleted ${kokoro.path}", "deleted ${omoo.path}"), told)
         // Looked at again, so a look that read them before can't bring them back.
         assertEquals(listOf(listOf(kokoro.path, omoo.path)), looked)
+    }
+
+    @Test
+    fun `a delete or a rename on the device doesn't wait behind a long job, but one on a server does`() =
+        runTest {
+            val kokoro = onDevice("Kokoro.fb2")
+            val omoo = onDevice("Omoo.epub")
+            val typee = onDevice("Typee.epub")
+            val mardi = onNas("Mardi.epub")
+            converter.holdOn = "Kokoro.fb2"
+            val jobs = jobs()
+
+            val long = jobs.convert(listOf(kokoro), BookFormat.Epub)
+            val deleting = jobs.changeFiles(listOf(omoo), FileChange.Delete)
+            val renaming =
+                jobs.changeFiles(
+                    listOf(typee),
+                    FileChange.Rename(mapOf(typee.path to "Typee (1846).epub")),
+                )
+            val onServer = jobs.changeFiles(listOf(mardi), FileChange.Delete, servers = "NAS")
+            advanceUntilIdle()
+
+            assertEquals(Job.Status.Running, jobs.job(long).status)
+            assertEquals(Job.Status.Saved, jobs.job(deleting).status)
+            assertEquals(Job.Status.Saved, jobs.job(renaming).status)
+            assertFalse(File(omoo.path).exists())
+            assertTrue(File(books, "Typee (1846).epub").isFile)
+            assertEquals(Job.Status.Queued, jobs.job(onServer).status)
+            converter.release()
+            advanceUntilIdle()
+            assertEquals(Job.Status.Ready, jobs.job(long).status)
+            assertEquals(Job.Status.Saved, jobs.job(onServer).status)
+        }
+
+    @Test
+    fun `a change to a book a job before it has in hand waits for that job`() = runTest {
+        val kokoro = onDevice("Kokoro.fb2")
+        converter.holdOn = "Kokoro.fb2"
+        val jobs = jobs()
+
+        val long = jobs.convert(listOf(kokoro), BookFormat.Epub)
+        val deleting = jobs.changeFiles(listOf(kokoro), FileChange.Delete)
+        advanceUntilIdle()
+        assertEquals(Job.Status.Queued, jobs.job(deleting).status)
+        assertTrue(File(kokoro.path).exists())
+
+        converter.release()
+        advanceUntilIdle()
+        assertEquals(Job.Status.Ready, jobs.job(long).status)
+        assertEquals(Job.Status.Saved, jobs.job(deleting).status)
+        assertFalse(File(kokoro.path).exists())
     }
 
     @Test

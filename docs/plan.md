@@ -573,8 +573,6 @@ Tablets and e-ink come in slices, each released on its own:
     another file or by another book renamed alike, gets its number as the job runs, so the dialog
     doesn't show it. Several books are named "Author – Title" or by title; series and numbers in
     names can come with polish.
-  - Every change is a job in the one queue, so a delete or a rename waits behind a long job before
-    it, such as a Clean up. Changes on the device could run at once. Polish.
   - A book chosen is the whole book, all its files, in every view but Folders, where a row is the
     file in that folder: Delete and Rename take every file, each listed with its place, and Move or
     copy one, the one already in the folder or on its file system, or else the device's, or else

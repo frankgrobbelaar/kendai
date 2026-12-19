@@ -52,11 +52,12 @@ import kotlinx.coroutines.withContext
 /**
  * The jobs: converting books, cleaning up a book with the [cleaner], keeping books on servers
  * [offline], or deleting, renaming, moving or copying books' files with the [changer], one job at a
- * time in the order they were started. A job can be paused, resumed or cancelled, and one that
- * stopped can be tried again. A converted or cleaned-up job waits for [save]; a book kept offline
- * is kept as it comes, and a file changed is changed as it comes, which [filed] is told. [onBusy]
- * is told whenever there's work, so kendai can stay alive for it, and [onGone] when a job is saved
- * or thrown away.
+ * time in the order they were started, but for deleting and renaming files on the device, which run
+ * beside the rest ([Lane]). A job can be paused, resumed or cancelled, and one that stopped can be
+ * tried again. A converted or cleaned-up job waits for [save]; a book kept offline is kept as it
+ * comes, and a file changed is changed as it comes, which [filed] is told. [onBusy] is told
+ * whenever there's work, so kendai can stay alive for it, and [onGone] when a job is saved or
+ * thrown away.
  *
  * Jobs are kept in [folder] with the books they made, so a job kendai was closed in the middle of
  * comes back paused, and one waiting to be saved still waits. Finished ones are kept for a week,
@@ -95,7 +96,7 @@ class Jobs(
     /** Done once the jobs written down when kendai last ran are back. */
     private val loaded = CompletableDeferred<Unit>()
     private val ids = AtomicLong()
-    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val wakes = Lane.entries.associateWith { Channel<Unit>(Channel.CONFLATED) }
     private val writes = Channel<Unit>(Channel.CONFLATED)
     private val stops = ConcurrentHashMap<Long, Stop>()
     private val saver = Saver()
@@ -113,9 +114,11 @@ class Jobs(
             writeDown = ::writeDown,
         )
 
-    /** Held while the running job is chosen or stopped, so the two never cross. */
+    /** Held while a job is started or stopped, so the two never cross. */
     private val lock = Any()
-    private var running: Running? = null
+
+    /** What each job running is doing, by its id: a job in each [Lane] at most. */
+    private val running = mutableMapOf<Long, Deferred<Job>>()
 
     /** Every job, oldest first. */
     val all: StateFlow<List<Job>> = jobs.asStateFlow()
@@ -136,9 +139,11 @@ class Jobs(
             loaded.await()
             for (signal in writes) writeDown()
         }
-        scope.launch {
-            loaded.await()
-            for (signal in wake) work()
+        for ((lane, wake) in wakes) {
+            scope.launch {
+                loaded.await()
+                for (signal in wake) work(lane)
+            }
         }
         scope.launch(io) {
             loaded.await()
@@ -275,7 +280,7 @@ class Jobs(
 
     /** Pauses every job running or waiting, as when Android stops kendai's work for the day. */
     fun pauseAll() {
-        // The waiting ones first, so none of them starts as the running one stops.
+        // The waiting ones first, so none of them starts as one running stops.
         jobs.value
             .filter { it.status == Job.Status.Queued || it.status == Job.Status.Running }
             .sortedBy { it.status == Job.Status.Running }
@@ -317,8 +322,11 @@ class Jobs(
 
     private fun nudge() {
         onBusy()
-        wake.trySend(Unit)
+        wakeAll()
     }
+
+    /** Wakes each lane, to start what can start now. */
+    private fun wakeAll() = wakes.values.forEach { it.trySend(Unit) }
 
     /** Writes the jobs down, soon. */
     private fun keep() {
@@ -345,16 +353,16 @@ class Jobs(
     private fun stop(id: Long, how: Stop, otherwise: (Job) -> Job?) {
         val forgotten =
             synchronized(lock) {
-                val current = running
+                val work = running[id]
                 val job = jobs.value.find { it.id == id }
                 when {
                     job == null || job.saving -> null
-                    current?.id == id && job.status == Job.Status.Running -> {
+                    work != null && job.status == Job.Status.Running -> {
                         // A pause can't take back a cancel, while the job takes a moment to stop.
                         stops.merge(id, how) { asked, now ->
                             if (asked == Stop.Cancel) asked else now
                         }
-                        current.work.cancel()
+                        work.cancel()
                         null
                     }
                     else -> changeOrForget(job, otherwise(job))
@@ -412,24 +420,45 @@ class Jobs(
         folder.listFiles()?.filter { it.name !in owned }?.forEach { it.deleteRecursively() }
     }
 
-    private suspend fun work() {
+    /** Runs the jobs waiting in [lane], each as it can start, one at a time, until none can. */
+    private suspend fun work(lane: Lane) {
         while (true) {
-            val next = jobs.value.firstOrNull { it.status == Job.Status.Queued } ?: return
+            val all = jobs.value
+            val next =
+                all.firstOrNull {
+                    it.status == Job.Status.Queued && Lane.of(it) == lane && it.free(all)
+                } ?: return
             execute(next)
         }
+    }
+
+    /**
+     * Whether this job can start, with [all] the jobs as they are: not while a job is running on
+     * one of its books' files, nor while one started before it is waiting to, so two jobs never
+     * change one book's file at once, and take turns with it in the order they were started.
+     */
+    private fun Job.free(all: List<Job>): Boolean {
+        val paths = books.mapTo(HashSet()) { it.path }
+        val shares = { other: Job -> other.id != id && other.books.any { it.path in paths } }
+        val before = all.takeWhile { it.id != id }
+        return all.none { it.status == Job.Status.Running && shares(it) } &&
+            before.none { it.status == Job.Status.Queued && shares(it) }
     }
 
     private suspend fun execute(job: Job) {
         val work = scope.async(io, start = CoroutineStart.LAZY) { runOrStop(job) }
         val started =
             synchronized(lock) {
-                // Paused or cancelled just as it was about to start: that stands.
-                val queued = jobs.value.any { it.id == job.id && it.status == Job.Status.Queued }
-                if (queued) {
-                    running = Running(job.id, work)
+                // Paused or cancelled just as it was about to start, or another job started on one
+                // of its books meanwhile, in the other lane: that stands.
+                val all = jobs.value
+                val ready =
+                    all.any { it.id == job.id && it.status == Job.Status.Queued } && job.free(all)
+                if (ready) {
+                    running[job.id] = work
                     change(job.id) { it.copy(status = Job.Status.Running, progress = Progress()) }
                 }
-                queued
+                ready
             }
         try {
             if (started) {
@@ -445,7 +474,9 @@ class Jobs(
         } finally {
             // A pause or cancel that came as the job finished came too late.
             stops.remove(job.id)
-            synchronized(lock) { running = null }
+            synchronized(lock) { running -= job.id }
+            // A job waiting for it, in either lane, may start now.
+            if (started) wakeAll()
         }
     }
 
@@ -851,7 +882,22 @@ class Jobs(
         Cancel,
     }
 
-    private class Running(val id: Long, val work: Deferred<Job>)
+    /**
+     * Where a job runs. Each lane runs one job at a time, in the order they were started: deleting
+     * and renaming files on the device, which take a moment, in a lane of their own, so they never
+     * wait behind a long job, such as a Clean up; every other job in the main one.
+     */
+    private enum class Lane {
+        Main,
+        Quick;
+
+        companion object {
+            fun of(job: Job): Lane {
+                val quick = job.change == FileChange.Delete || job.change is FileChange.Rename
+                return if (quick && job.books.none { serverIdOf(it.path) != null }) Quick else Main
+            }
+        }
+    }
 
     private companion object {
         const val TAG = "Jobs"
