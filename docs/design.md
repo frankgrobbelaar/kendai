@@ -41,7 +41,9 @@ least 4.5:1 contrast against its background in both modes.
 | Night | `#0E0D0C` | `#CDC3B4` |
 
 Links in a converted document are the seal a touch darker, `#A43D29`, which keeps 4.5:1 on the
-Sepia page (4.7:1) as well as on Paper (5.6:1); the seal itself is 4.49:1 on Sepia.
+Sepia page (4.7:1) as well as on Paper (5.6:1); the seal itself is 4.49:1 on Sepia. On Sepia the
+reader's bars and sheets use that darker seal too, and the outline a touch darker, `#887C6D`, which
+keeps 3:1 there (3.0:1) where the light theme's is 2.9:1, as the owner chose on 2026-12-19.
 
 **Highlights** come in four colours: seal `#F2D9CF`, ochre `#F1E1BD`, sage `#DDE3D0` and slate
 `#D9DEE7`, each with a darker edge so they're told apart by more than hue.

@@ -2829,9 +2829,11 @@ mode; the pass of 2026-12-18 brought the rest of the app up to them.
   or field grows with them, and text ellipsizes or wraps rather than clips. `sp` is for text and
   `dp` for everything else.
 - **Contrast:** text and icons are 4.5:1 or better on their surfaces in light, dark and e-ink, as
-  the theme's tokens are. Two pairs are under it, both noted rather than changed, as the look is the
-  owner's: the Sepia reading theme's seal on its page (4.49:1, links and Back's chip) and its outline
-  on its page (2.9:1, under 3:1); hairline rules (1.3:1) are decoration.
+  the theme's tokens are, and outlines 3:1. On the Sepia reading theme, whose page is darker than
+  Paper's, `readerColors` gives the reader's bars and sheets the seal and the outline a touch darker
+  (`#A43D29`, 4.7:1, and `#887C6D`, 3.0:1, where the light theme's are 4.49:1 and 2.9:1), as the
+  owner chose on 2026-12-19; `ReadingLooksTest` checks every theme. Hairline rules (1.3:1) are
+  decoration.
 
 ## Updates
 

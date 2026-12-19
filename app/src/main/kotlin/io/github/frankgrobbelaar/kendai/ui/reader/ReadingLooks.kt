@@ -64,18 +64,23 @@ internal val ReadingTheme.desk: Color
 internal val ReadingTheme.isDark: Boolean
     get() = this == ReadingTheme.Dusk || this == ReadingTheme.Night
 
-/** The reader's bars and sheets, in the colours of the page under them. */
-internal fun readerColors(theme: ReadingTheme, eink: Boolean): ColorScheme =
-    when {
-        eink -> WashiEink
-        else ->
-            (if (theme.isDark) WashiDark else WashiLight).copy(
-                background = theme.page,
-                surface = theme.page,
-                onBackground = theme.text,
-                onSurface = theme.text,
-            )
-    }
+/**
+ * The reader's bars and sheets, in the colours of the page under them. On Sepia's page the seal and
+ * the outline are a touch darker, so they keep 4.5:1 and 3:1 there as on the other pages.
+ */
+internal fun readerColors(theme: ReadingTheme, eink: Boolean): ColorScheme {
+    if (eink) return WashiEink
+    val base = if (theme.isDark) WashiDark else WashiLight
+    val sepia = theme == ReadingTheme.Sepia
+    return base.copy(
+        primary = if (sepia) SEPIA_SEAL else base.primary,
+        outline = if (sepia) SEPIA_OUTLINE else base.outline,
+        background = theme.page,
+        surface = theme.page,
+        onBackground = theme.text,
+        onSurface = theme.text,
+    )
+}
 
 /**
  * What Readium shows a reflowed book with, for [look], in pages or [scroll]ing; e-ink is black on
@@ -244,3 +249,9 @@ private const val OPTIMAL_LINE = 0.65
 
 private val SEAL = Color(0xFFA9402B)
 private val DARK_SEAL = Color(0xFFE58A6E)
+
+/** The seal a touch darker, as a converted document's links are: 4.7:1 on Sepia's page. */
+private val SEPIA_SEAL = Color(0xFFA43D29)
+
+/** The outline a touch darker: 3.0:1 on Sepia's page, where the light theme's is 2.9:1. */
+private val SEPIA_OUTLINE = Color(0xFF887C6D)

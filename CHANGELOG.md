@@ -5,6 +5,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Accessibility: the last of the pass.
+
+- On the Sepia page, the reader's seal-red words and marks and its outlines are a shade darker, so
+  they stand out from the page as well as they do on the others.
+
 ## 0.38.0 - 2026-12-19
 
 Converting: EPUB to MOBI, for Kindles.

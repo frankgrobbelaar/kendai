@@ -3,6 +3,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import io.github.frankgrobbelaar.kendai.Margins
 import io.github.frankgrobbelaar.kendai.ReadingFont
@@ -118,5 +119,21 @@ class ReadingLooksTest {
         assertEquals(Color(0xFF0E0D0C), night.surface)
         assertTrue(ReadingTheme.Dusk.isDark)
         assertFalse(ReadingTheme.Paper.isDark)
+    }
+
+    @Test
+    fun `the seal and the outline stand out enough on every page`() {
+        for (theme in ReadingTheme.entries) {
+            val colors = readerColors(theme, eink = false)
+
+            assertTrue("$theme's seal", contrast(colors.primary, theme.page) >= 4.5)
+            assertTrue("$theme's outline", contrast(colors.outline, theme.page) >= 3.0)
+        }
+    }
+
+    /** The contrast between [a] and [b], as WCAG counts it. */
+    private fun contrast(a: Color, b: Color): Double {
+        val (light, dark) = listOf(a.luminance(), b.luminance()).sortedDescending()
+        return (light + 0.05) / (dark + 0.05)
     }
 }
