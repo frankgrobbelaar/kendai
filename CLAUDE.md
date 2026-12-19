@@ -62,10 +62,12 @@ Decided with the owner on 2026-11-24:
     split two-page scans, add a text layer with on-device text recognition, and shrink.
   - Any book: fix its details and cover, and convert it: MOBI and FB2 to EPUB, a PDF to EPUB, and
     EPUB to MOBI for copying to a Kindle by cable (the last two added 2026-12-06). EPUB to MOBI
-    is on hold: there's no Kindle to try what it writes on, and the owner chose not to install
-    Kindle Previewer or Calibre to check it (2026-12-07: "no"). A PDF's conversion is rough: its
-    text comes across, not its layout. The converters are kendai's own code, since Calibre's are
-    GPL.
+    was on hold, as there's no Kindle to try what it writes on and the owner chose not to install
+    Kindle Previewer or Calibre to check it (2026-12-07: "no"). The owner asked for it on
+    2026-12-18 ("all 1 to 11"), so MOBI 6 came in 0.38.0, and for AZW3 on 2026-12-19 ("do all of
+    these"). Both are checked only by reading them back through kendai's own Kindle reader, so a
+    real Kindle is still the true test. A PDF's conversion is rough: its text comes across, not
+    its layout. The converters are kendai's own code, since Calibre's are GPL.
   - It runs as a job with progress, pause and cancel. It saves a new file or replaces the original,
     and the result keeps its place, bookmarks, highlights and groups. It comes after the reader
     itself.
