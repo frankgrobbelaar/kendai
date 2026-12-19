@@ -33,7 +33,9 @@ Converting: more for Kindles.
 - A MOBI keeps more of the book's look, as far as older Kindles can show it: what its styles say
   of bold, italic, underlined and struck-out text, alignment, indents, margins, type sizes and
   page breaks, its tables as tables, and its numbered lists counting from where they start, in
-  letters or Roman numerals if the book says so.
+  letters or Roman numerals if the book says so. Lists and quotes are indented as far as the book
+  indents them, a list the book shows without bullets or numbers has none, type sizes are measured
+  from the book's own, and a link to a heading that starts a new page lands on that page.
 - Convert to AZW3, beside Convert to MOBI in the actions for an EPUB, makes an AZW3 for Kindles
   since 2012, which keeps the book's own look: its styles, fonts, pictures, cover, links and
   contents. It runs as a job and saves as a MOBI does. Convert to MOBI is still the one for any

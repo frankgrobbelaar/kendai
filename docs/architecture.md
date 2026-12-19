@@ -2723,17 +2723,25 @@ UTF-8.
     its own `<style>`s and each element's `style`, keeping only the CSS books commonly use:
     selectors of element names, classes and ids, alone or joined by a space or `>`, weighed and
     ordered as CSS does, with `!important`. Other selectors and at-rules' blocks, `@media`'s
-    included, are passed over. What an element takes from the one it's in, its text's look,
-    alignment and indent, comes down as CSS has it; the book's own font size, on `html` or `body`,
-    is the reader's to choose. It's written as Mobipocket's readers know it, as real MOBIs have
-    it: bold, italic, underline and strike as `<b>`, `<i>`, `<u>` and `<s>`, and a font size as
-    `<font size="1">` to `"7"`, 3 being the book's, each inside the block that holds the text and
-    only where it changes; a block's alignment, the space above it (the larger of its top margin
-    and the last block's bottom one) and its first line's indent as its `align`, `height` and
-    `width`, in whole ems or else points, 12 to the em; its left margin and padding as a
-    `blockquote` for each em, at most 10, a percentage being a share of a line of 40 ems; and a
-    page break before or after it as `<mbp:pagebreak/>`. An ordered list keeps its `start`, and
-    its `type` from the list or its `list-style-type`; a list item keeps its `value`. A table is a
+    included, are passed over. A shorthand (`margin`, `padding`, `list-style`, `text-decoration`,
+    `border` and the older `page-break-before` and `-after`) is read as the longhands it sets, so
+    whichever declaration CSS picks wins. What an element takes from the one it's in, its text's
+    look, alignment, indent and list markers, comes down as CSS has it, and a line under or through
+    text stays under or through what's in it, as CSS draws it. A font size is measured as CSS
+    measures it, from the size it starts with, `html`'s and `body`'s sizes included, `rem` from
+    `html`'s. It's written as Mobipocket's readers know it, as real MOBIs have it: bold, italic,
+    underline and strike as `<b>`, `<i>`, `<u>` and `<s>`, and a font size as `<font size="1">` to
+    `"7"`, 3 being the size CSS starts with, each inside the block that holds the text and only
+    where it changes; a block's alignment, the space above it (the larger of its top margin and the
+    last block's bottom one) and its first line's indent as its `align`, `height` and `width`, in
+    whole ems or else points, 12 to the em; its left margin and padding as a `blockquote` for each
+    em, at most 10, a percentage being a share of a line of 40 ems, less the 2.5 ems CSS's own
+    sheet indents a list or a quote by, as a MOBI indents them about as far by itself, and none for
+    a list's item, which its list indents; and a page break before or after it as
+    `<mbp:pagebreak/>`, the marks for where links land after the break before it, so a link lands
+    on its page. An ordered list keeps its `start`, and its `type` from its `list-style-type`, else
+    from the list's `type`, which CSS's rules outweigh; a list item keeps its `value`. A list CSS
+    shows without markers, `list-style-type: none`, is written as plain blocks. A table is a
     table, its caption a paragraph before it, its rows from its head, body and foot, and each cell,
     empty ones too, with its `colspan`, `rowspan`, `align` and `valign`; one with a border has
     `border="1"`. A table in another's cell, which a MOBI can't show, has its cells run on with a

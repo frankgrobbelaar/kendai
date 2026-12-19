@@ -7,6 +7,12 @@ import org.jsoup.select.Evaluator
 import org.jsoup.select.Selector
 
 /**
+ * How far CSS's own style sheet indents a list or a quote, 40 pixels, in ems; a MOBI indents them
+ * about as far by itself.
+ */
+internal const val CSS_INDENT = 2.5f
+
+/**
  * What a chapter's CSS says of its elements, as far as a MOBI can show it ([MobiStyle]). It follows
  * the CSS a book commonly uses: rules whose selectors are element names, classes and ids, alone or
  * joined (`p.note`, `div.letter p`, `ol > li`, `h1, h2`), weighed and ordered as CSS weighs and
@@ -19,11 +25,13 @@ internal class MobiStyles(private val sheets: List<MobiSheet>) {
     /** How [element] looks: what its tag and CSS say, over what it takes from its parent. */
     fun of(element: Element): MobiStyle =
         styles.getOrPut(element) {
-            val outer = element.parent()?.let(::of)?.inherited() ?: MobiStyle()
-            val tag = element.normalName()
-            // A book's own font size is the reader's to choose.
-            outer.byTag(tag).with(declarationsOf(element), keepScale = tag in ROOTS)
+            val outer = element.parent()?.let(::of) ?: MobiStyle()
+            outer.inside(element.normalName(), declarationsOf(element), remOf(element))
         }
+
+    /** The font size `rem` measures against in [element]: its page's `html`'s, or CSS's own. */
+    private fun remOf(element: Element): Float =
+        element.parents().lastOrNull { it.normalName() == "html" }?.let(::of)?.scale ?: 1f
 
     /** The declarations that apply to [element], by property, each the one CSS would pick. */
     private fun declarationsOf(element: Element): Map<String, String> {
@@ -52,7 +60,6 @@ internal class MobiStyles(private val sheets: List<MobiSheet>) {
         /** Weights above any selector's: an element's own style, and `!important`. */
         const val OWN = 1_000_000
         const val IMPORTANT = 10_000_000
-        val ROOTS = setOf("html", "body")
     }
 }
 
@@ -86,11 +93,39 @@ internal class MobiSheet(css: String) {
                 else spread(property, plain).map { (name, it) -> Declaration(name, it, important) }
             }
 
-        /** A shorthand for margins or padding as the sides it sets; anything else as it is. */
+        /**
+         * A shorthand as the properties kendai reads that it sets, so that whichever declaration
+         * CSS picks wins: margins and padding as their sides, and `list-style`, `text-decoration`,
+         * `border` and the older `page-break-before` and `-after` as the one of each that matters.
+         * What a shorthand leaves out it sets as CSS starts: no lines or border, a disc for a list.
+         */
         private fun spread(property: String, value: String): List<Pair<String, String>> {
-            if (property != "margin" && property != "padding") return listOf(property to value)
             val values = value.split(SPACES)
-            // One value for all four sides, two for top and bottom then the sides, and so on.
+            return when (property) {
+                "margin",
+                "padding" -> sides(property, values)
+                "list-style" ->
+                    listOf("list-style-type" to (values.firstOrNull(::isListType) ?: "disc"))
+                "text-decoration" ->
+                    listOf(
+                        "text-decoration-line" to
+                            values.filter { it in LINES }.joinToString(" ").ifEmpty { "none" }
+                    )
+                "border" ->
+                    listOf("border-style" to (values.firstOrNull { it in BORDERS } ?: "none"))
+                "page-break-before",
+                "page-break-after" ->
+                    listOf(
+                        property.removePrefix("page-") to if (value == "always") "page" else value
+                    )
+                else -> listOf(property to value)
+            }
+        }
+
+        private fun isListType(value: String) = value !in LIST_PLACES && !value.startsWith("url(")
+
+        /** One value for all four sides, two for top and bottom then the sides, and so on. */
+        private fun sides(property: String, values: List<String>): List<Pair<String, String>> {
             val top = values[0]
             val right = values.getOrElse(1) { top }
             val bottom = values.getOrElse(2) { top }
@@ -145,6 +180,21 @@ internal class MobiSheet(css: String) {
         private val COMMENT = Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
         private val IMPORTANT = Regex("""!\s*important$""")
         private val SPACES = Regex("""\s+""")
+        private val LIST_PLACES = setOf("inside", "outside")
+        private val LINES = setOf("none", "underline", "overline", "line-through", "blink")
+        private val BORDERS =
+            setOf(
+                "none",
+                "hidden",
+                "dotted",
+                "dashed",
+                "solid",
+                "double",
+                "groove",
+                "ridge",
+                "inset",
+                "outset",
+            )
         private const val NAME = """-?[a-zA-Z_][\w-]*"""
         private const val COMPOUND = """(?:(?:[a-zA-Z][\w-]*|\*)(?:[.#]$NAME)*|(?:[.#]$NAME)+)"""
         private val SELECTOR = Regex("""$COMPOUND(?:\s*>\s*$COMPOUND|\s+$COMPOUND)*""")
@@ -154,42 +204,63 @@ internal class MobiSheet(css: String) {
 
 /**
  * How an element looks in a MOBI, as its tag and CSS say: what it takes from the element it's in
- * ([bold] to [indent]), and what's its own alone (the rest). Lengths are in ems.
+ * ([bold] to [listStyle]), and what's its own alone (the rest). Lengths are in ems.
  */
 internal data class MobiStyle(
     val bold: Boolean = false,
     val italic: Boolean = false,
+    /** Lines under and through its text, which CSS draws under and through what's in it too. */
     val underline: Boolean = false,
     val strike: Boolean = false,
-    /** Its font size, as a multiple of the book's. */
+    /** Its font size, as a multiple of the size CSS starts from. */
     val scale: Float = 1f,
     /** Left, center, right or justify. */
     val align: String? = null,
     /** How far its first line is indented. */
     val indent: Float? = null,
+    /**
+     * Its list's markers, as CSS names them: `decimal`, `lower-roman` or `none`, say; null for
+     * those CSS's own sheet gives a list.
+     */
+    val listStyle: String? = null,
     /** The space above and below it. */
     val above: Float? = null,
     val below: Float? = null,
-    /** Its left margin and padding. */
-    val left: Float = 0f,
+    /**
+     * Its left margin and padding: CSS's own for a list or a quote, unless the book's are given.
+     */
+    val marginLeft: Float = 0f,
+    val paddingLeft: Float = 0f,
     val breakBefore: Boolean = false,
     val breakAfter: Boolean = false,
-    /** An ordered list's numbers, as HTML's `type` says them: 1, a, A, i or I. */
-    val numbers: String? = null,
     /** A table cell's place in its row: top, middle or bottom. */
     val valign: String? = null,
     val border: Boolean = false,
 ) {
-    /** The size of a `font` tag for this text: 1 to 7, 3 being the book's own. */
+    /** The size of a `font` tag for this text: 1 to 7, 3 being the size CSS starts from. */
     val fontSize: Int
         get() = 1 + FONT_SIZES.count { scale >= it }
 
-    /** How many `blockquote`s give its left margin, each an em. */
-    val levels: Int
-        get() = left.roundToInt().coerceIn(0, MAX_LEVELS)
+    /** An ordered list's numbers, as HTML's `type` says them: 1, a, A, i or I. */
+    val numbers: String?
+        get() = NUMBERS[listStyle]
 
-    /** What an element inside this one starts from. */
-    fun inherited() = MobiStyle(bold, italic, underline, strike, scale, align, indent)
+    /**
+     * How many `blockquote`s give its left margin, an em each, beyond the [own] indent its tag has
+     * in a MOBI anyway.
+     */
+    fun levels(own: Float = 0f): Int =
+        (marginLeft + paddingLeft - own).roundToInt().coerceIn(0, MAX_LEVELS)
+
+    /**
+     * The style of an element [tag] in this one, with the [declarations] CSS gives it, measuring
+     * `rem` against [rem].
+     */
+    fun inside(tag: String, declarations: Map<String, String>, rem: Float): MobiStyle =
+        MobiStyle(bold, italic, underline, strike, scale, align, indent, listStyle)
+            .byTag(tag)
+            .withText(declarations, tag, rem)
+            .withBox(declarations)
 
     /** Text in tags that show this, once tags are added for what [style] turns on. */
     fun showing(style: MobiStyle) =
@@ -201,46 +272,47 @@ internal data class MobiStyle(
             scale = style.scale,
         )
 
-    /** This, in the element [tag], before its CSS: bold for `b`, italic for `em`, and so on. */
-    fun byTag(tag: String) =
+    /**
+     * This, in the element [tag], before its CSS: bold for `b`, and a list or a quote indented and
+     * a list's own markers, as CSS's own sheet has them.
+     */
+    private fun byTag(tag: String) =
         when (tag) {
             in BOLD -> copy(bold = true)
             in ITALIC -> copy(italic = true)
-            in UNDERLINE -> copy(underline = true)
-            in STRIKE -> copy(strike = true)
+            "ol",
+            "ul" -> copy(paddingLeft = CSS_INDENT, listStyle = null)
+            "blockquote" -> copy(marginLeft = CSS_INDENT)
             else -> this
         }
 
-    /** This, with the [declarations] CSS gives its element; [keepScale] for the book's own size. */
-    fun with(declarations: Map<String, String>, keepScale: Boolean = false): MobiStyle =
-        withText(declarations, keepScale).withBox(declarations)
-
-    /** What [d] says of the element's text, which the elements in it take too. */
-    private fun withText(d: Map<String, String>, keepScale: Boolean): MobiStyle {
-        val decoration = d["text-decoration-line"] ?: d["text-decoration"]
-        val size = if (keepScale) null else d["font-size"]
+    /** What [d] says of the element [tag]'s text, which the elements in it take too. */
+    private fun withText(d: Map<String, String>, tag: String, rem: Float): MobiStyle {
+        val lines = d["text-decoration-line"]
         return copy(
             bold = d.read("font-weight", ::isBold) ?: bold,
             italic = d.read("font-style", ::isItalic) ?: italic,
-            underline = decoration?.contains("underline") ?: underline,
-            strike = decoration?.contains("line-through") ?: strike,
-            scale = size?.let { scaleOf(it, scale) } ?: scale,
+            // What's in an element can't take away the lines CSS draws through the element.
+            underline = underline || drawn(lines, "underline", byTag = tag in UNDERLINE),
+            strike = strike || drawn(lines, "line-through", byTag = tag in STRIKE),
+            scale = d["font-size"]?.let { scaleOf(it, scale, rem) } ?: scale,
             align = d.read("text-align", ALIGNMENTS::get) ?: align,
             indent = d.read("text-indent", ::emsOf) ?: indent,
+            listStyle = d["list-style-type"] ?: listStyle,
         )
     }
 
-    /** What [d] says of the element alone: its margins, page breaks, numbers and border. */
+    /** What [d] says of the element alone: its margins, page breaks, cell and border. */
     private fun withBox(d: Map<String, String>) =
         copy(
-            above = d["margin-top"]?.let(::emsOf) ?: above,
-            below = d["margin-bottom"]?.let(::emsOf) ?: below,
-            left = listOfNotNull(d["margin-left"], d["padding-left"]).map { emsOf(it) ?: 0f }.sum(),
-            breakBefore = isBreak(d["page-break-before"] ?: d["break-before"]),
-            breakAfter = isBreak(d["page-break-after"] ?: d["break-after"]),
-            numbers = (d["list-style-type"] ?: d["list-style"])?.let(::numbersOf),
+            above = d.read("margin-top", ::emsOf) ?: above,
+            below = d.read("margin-bottom", ::emsOf) ?: below,
+            marginLeft = d.read("margin-left", ::emsOf) ?: marginLeft,
+            paddingLeft = d.read("padding-left", ::emsOf) ?: paddingLeft,
+            breakBefore = d["break-before"] in BREAKS,
+            breakAfter = d["break-after"] in BREAKS,
             valign = d["vertical-align"]?.takeIf { it in VERTICAL },
-            border = listOfNotNull(d["border"], d["border-style"]).any(::hasBorder),
+            border = d.read("border-style", ::hasBorder) ?: false,
         )
 
     private companion object {
@@ -261,6 +333,7 @@ internal data class MobiStyle(
         val UNDERLINE = setOf("u", "ins")
         val STRIKE = setOf("s", "strike", "del")
         val VERTICAL = setOf("top", "middle", "bottom")
+        val BREAKS = setOf("always", "page", "left", "right", "recto", "verso")
         val ALIGNMENTS =
             mapOf(
                 "left" to "left",
@@ -308,17 +381,16 @@ internal data class MobiStyle(
 
         fun isItalic(style: String) = style == "italic" || style == "oblique"
 
-        fun isBreak(value: String?) = value in setOf("always", "page", "left", "right")
+        /** Whether [lines] draw [line], or, if they say nothing, whether the tag does [byTag]. */
+        fun drawn(lines: String?, line: String, byTag: Boolean) = lines?.contains(line) ?: byTag
 
-        fun hasBorder(value: String) =
-            value.split(' ').none { it == "none" || it == "hidden" || it == "0" }
-
-        fun numbersOf(value: String): String? = value.split(' ').firstNotNullOfOrNull(NUMBERS::get)
+        fun hasBorder(styles: String) = styles.split(' ').any { it != "none" && it != "hidden" }
 
         /**
-         * A font size, [value], as a multiple of the book's, in an element whose size is [outer].
+         * A font size, [value], as a multiple of the size CSS starts from, in an element whose size
+         * is [outer], on a page whose `html` has the size [rem].
          */
-        fun scaleOf(value: String, outer: Float): Float? =
+        fun scaleOf(value: String, outer: Float, rem: Float): Float? =
             SIZE_KEYWORDS[value]
                 ?: when (value) {
                     "smaller" -> outer / STEP
@@ -330,7 +402,7 @@ internal data class MobiStyle(
                                 "em" -> outer * n
                                 "%" -> outer * n / PERCENT
                                 "ex" -> outer * n / PER_EX
-                                "rem" -> n
+                                "rem" -> rem * n
                                 "px" -> n / PER_PX
                                 "pt" -> n / PER_PT
                                 else -> null

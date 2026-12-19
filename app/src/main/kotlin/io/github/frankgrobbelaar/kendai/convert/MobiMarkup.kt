@@ -148,11 +148,15 @@ internal class MobiMarkup(
     }
 
     private fun element(element: Element) {
-        marks(element)
         val tag = element.normalName()
-        if (tag in SKIPPED) return
+        if (tag in SKIPPED) {
+            marks(element)
+            return
+        }
         val style = styles.of(element)
+        // The element starts after the break before it, so a link to it lands on its page.
         pageBreakIf(style.breakBefore)
+        marks(element)
         when (tag) {
             "br" -> lineBreak()
             "hr" -> rule()
@@ -183,11 +187,11 @@ internal class MobiMarkup(
      */
     private fun formatted(tag: String, element: Element, style: MobiStyle) {
         when (tag) {
-            in KEPT_BLOCKS -> block(tag, element, style, hasBlock(element))
-            in BLOCKS -> {
-                val holdsBlocks = hasBlock(element)
-                block(if (holdsBlocks) "div" else "p", element, style, holdsBlocks)
-            }
+            in KEPT_BLOCKS ->
+                // A list CSS shows without markers, as a contents page's often is, is plain blocks.
+                if (tag in LISTS && style.listStyle == NO_MARKERS) plainBlock(element, style)
+                else block(tag, element, style, hasBlock(element))
+            in BLOCKS -> plainBlock(element, style)
             in KEPT_INLINES -> inline("<$tag>", "</$tag>", element, style)
             else -> {
                 // The cells of a table in another's run on, a space between.
@@ -195,6 +199,12 @@ internal class MobiMarkup(
                 inline("", "", element, style)
             }
         }
+    }
+
+    /** [element] as a `div` if it holds blocks, else as a `p`. */
+    private fun plainBlock(element: Element, style: MobiStyle) {
+        val holdsBlocks = hasBlock(element)
+        block(if (holdsBlocks) "div" else "p", element, style, holdsBlocks)
     }
 
     /**
@@ -212,7 +222,7 @@ internal class MobiMarkup(
         val outer = if (kept in BOLD_BLOCKS) shown.copy(bold = true) else shown
         val tags = if (holdsBlocks) emptyList() else tagsFor(style, outer)
         val attributes = attributesOf(kept, element, style, above, indent = !holdsBlocks)
-        val quotes = style.levels
+        val quotes = quotesFor(kept, style)
         val before = shown
         if (!holdsBlocks) shown = outer.showing(style)
         wrap(
@@ -224,6 +234,18 @@ internal class MobiMarkup(
         shown = before
         spaceBelow = listOfNotNull(spaceBelow, style.below).maxOrNull()
     }
+
+    /**
+     * How many `blockquote`s give the block [kept] the left margin [style] says: none for a list's
+     * item, which its list indents, and fewer for a list or a quote, which a MOBI indents by itself
+     * about as far as CSS does.
+     */
+    private fun quotesFor(kept: String, style: MobiStyle): Int =
+        when (kept) {
+            "li" -> 0
+            in INDENTED -> style.levels(own = CSS_INDENT)
+            else -> style.levels()
+        }
 
     /**
      * The attributes of [element] as the block [kept]: its alignment, the space [above] it, its
@@ -243,7 +265,8 @@ internal class MobiMarkup(
         when (kept) {
             "ol" -> {
                 element.attr("start").trim().toIntOrNull()?.let { append(" start=\"$it\"") }
-                val type = element.attr("type").trim().takeIf { it in NUMBERS } ?: style.numbers
+                // The book's CSS, if it says how a list counts, outweighs the list's `type`.
+                val type = style.numbers ?: element.attr("type").trim().takeIf { it in NUMBERS }
                 type?.let { append(" type=\"$it\"") }
             }
             "li" -> element.attr("value").trim().toIntOrNull()?.let { append(" value=\"$it\"") }
@@ -520,6 +543,9 @@ internal class MobiMarkup(
                 "hgroup",
             )
         val ALL_BLOCKS = KEPT_BLOCKS + BLOCKS + "pre"
+        val LISTS = setOf("ol", "ul", "li")
+        val INDENTED = setOf("ol", "ul", "blockquote")
+        const val NO_MARKERS = "none"
         val KEPT_INLINES = setOf("sup", "sub")
         val CELLS = setOf("td", "th")
         val ROW_GROUPS = setOf("thead", "tbody", "tfoot")

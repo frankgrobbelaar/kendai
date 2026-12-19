@@ -50,7 +50,7 @@ class MobiStylesTest {
             "<p id='small'>Small print.</p>" +
             "<div class='letter'><p>Dear reader,</p><p style='text-align: right'>Yours.</p></div>" +
             "<h2>Two</h2><p class='center'>Centred.</p>" +
-            "<ol class='roman' start='3'><li>Three</li><li>Four</li></ol>" +
+            "<ol class='roman' start='3' type='a'><li>Three</li><li>Four</li></ol>" +
             "<table><caption>Sums</caption><tr><th colspan='2'>Head</th></tr>" +
             "<tr><td>a</td><td class='num'>1</td></tr></table>"
 
@@ -96,7 +96,7 @@ class MobiStylesTest {
             text,
             text.contains("""<p align="center" height="0pt" width="18pt">Centred.</p>"""),
         )
-        // A list counting in capital Roman numerals from 3.
+        // A list counting in capital Roman numerals from 3, as its CSS says over its `type`.
         val list =
             """<ol align="justify" height="0pt" start="3" type="I"><li align="justify">Three</li>""" +
                 """<li align="justify">Four</li></ol>"""
@@ -161,6 +161,125 @@ class MobiStylesTest {
         // A margin's shorthand gives each side, a percentage a share of a line of 40 ems.
         assertEquals(1f, styles.of(other).above)
         assertEquals(2f, styles.of(other).below)
-        assertEquals(2, styles.of(other).levels)
+        assertEquals(2, styles.of(other).levels())
+    }
+
+    /** The MOBI made from a book of one chapter, [body], with [css] for its styles. */
+    private fun mobiOf(body: String, css: String, contents: String? = null): File {
+        val epub =
+            EpubSamples.write(
+                File(folder.root, "Book.epub"),
+                listOf(Page("one.xhtml", body, "<style>$css</style>")),
+                contents = contents,
+            )
+        return File(folder.root, "Book.mobi").also { EpubToMobi.write(epub, it) {} }
+    }
+
+    /** A MOBI's text, a character for each byte, so a place in it is a `filepos`. */
+    private fun textOf(mobi: File): String =
+        KindleFile.open(mobi).use { String(KindleText.read(it, it.first), Charsets.ISO_8859_1) }
+
+    @Test
+    fun `a link to a heading CSS starts a page with lands on that page, as its contents line does`() {
+        val mobi =
+            mobiOf(
+                "<h1>One</h1><p><a href='#two'>To two</a></p><h2 id='two'>Two</h2><p>2.</p>",
+                "h2 { page-break-before: always; }",
+                contents =
+                    "<li><a href='one.xhtml'>One</a></li><li><a href='one.xhtml#two'>Two</a></li>",
+            )
+        val text = textOf(mobi)
+        val starts =
+            KindleFile.open(mobi).use { kindle ->
+                val first = kindle.first
+                val ncx = KindleIndex.read(kindle, checkNotNull(first.ncx), first.encoding)
+                // Tag 1: where each line starts.
+                ncx.entries.map { checkNotNull(it.value(1)) }
+            }
+
+        val link = checkNotNull(Regex("<a filepos=0*(\\d+)>To two").find(text)).groupValues[1]
+        assertTrue(text, text.startsWith("<h2", link.toInt()))
+        assertTrue(text, text.startsWith("<h2", starts[1]))
+        // So kendai's own reader, which starts a chapter at each break, has the heading in it.
+        val book = KindleFile.open(mobi).use { MobiConverter(it, it.first, "Book").read() }
+        val line = book.contents.single { it.title == "Two" }
+        val chapter = book.chapters.single { it.name == line.href.substringBefore('#') }
+        assertTrue(chapter.body, Jsoup.parse(chapter.body).text().startsWith("Two"))
+    }
+
+    @Test
+    fun `lists and quotes are indented as far as CSS indents them, a list without markers as blocks`() {
+        val css =
+            """
+            li { margin-left: 1em; }
+            ol, ul { padding-left: 2em; }
+            blockquote { margin: 1em 2em; }
+            blockquote.deep { margin-left: 4.5em; }
+            ul.toc { list-style: none; padding: 0; }
+            ol.hand { list-style-type: none; padding-left: 0; }
+            """
+        val body =
+            "<ol><li>One</li></ol><blockquote><p>Quoted.</p></blockquote>" +
+                "<blockquote class='deep'><p>Deeper.</p></blockquote>" +
+                "<ul class='toc'><li>Contents</li></ul><ol class='hand'><li>1. Counted</li></ol>"
+        val text = textOf(mobiOf(body, css))
+
+        // A MOBI indents a list or a quote by itself, about as far as CSS's own 2.5 ems, so only a
+        // margin beyond that is a blockquote, and a list's item has none: its list indents it.
+        val expected =
+            """<ol><li>One</li></ol><blockquote height="1em"><p>Quoted.</p></blockquote>""" +
+                """<blockquote><blockquote><blockquote height="1em"><p>Deeper.</p>""" +
+                "</blockquote></blockquote></blockquote>" +
+                // Items without markers are paragraphs, each with its margin as a blockquote.
+                """<div height="1em"><blockquote><p>Contents</p></blockquote></div>""" +
+                "<div><blockquote><p>1. Counted</p></blockquote></div>"
+        assertTrue(text, text.contains(expected))
+    }
+
+    @Test
+    fun `type sizes are measured from the size CSS starts with, as CSS measures them`() {
+        fun sizeOf(css: String): Int {
+            val paragraph = checkNotNull(Jsoup.parse("<p>t</p>").selectFirst("p"))
+            return MobiStyles(listOf(MobiSheet(css))).of(paragraph).fontSize
+        }
+
+        assertEquals(3, sizeOf("body { font-size: 62.5% } p { font-size: 1.6em }"))
+        assertEquals(3, sizeOf("html { font-size: 62.5% } p { font-size: 1.6rem }"))
+        assertEquals(3, sizeOf("body { font-size: 120% } p { font-size: .85em }"))
+        assertEquals(2, sizeOf("p { font-size: .85em }"))
+        assertEquals(1, sizeOf("body { font-size: 62.5% }"))
+    }
+
+    @Test
+    fun `a shorthand and its longhand weigh as CSS weighs them, and lines go on under what's inside`() {
+        val page =
+            Jsoup.parse(
+                "<ol class='alpha'><li>a</li></ol><table class='plain'><tr><td>x</td></tr></table>" +
+                    "<h2 class='close'>Two</h2>" +
+                    "<p><span class='u'>under <span class='plain'>still</span></span></p>"
+            )
+        val sheet =
+            MobiSheet(
+                """
+                ol { list-style-type: decimal; }
+                ol.alpha { list-style: lower-alpha inside; }
+                table { border: 1px solid; }
+                table.plain { border-style: none; }
+                h2 { break-before: page; }
+                h2.close { page-break-before: auto; }
+                span { text-decoration-line: none; }
+                span.u { text-decoration: underline; }
+                """
+            )
+        val styles = MobiStyles(listOf(sheet))
+        fun styleOf(selector: String) = styles.of(checkNotNull(page.selectFirst(selector)))
+
+        assertEquals("a", styleOf("ol").numbers)
+        assertEquals("a", styleOf("li").numbers)
+        assertFalse(styleOf("table").border)
+        assertFalse(styleOf("h2").breakBefore)
+        assertTrue(styleOf("span.u").underline)
+        // CSS draws a line under what's in the element too, whatever that says.
+        assertTrue(styleOf("span.plain").underline)
     }
 }
