@@ -231,24 +231,32 @@ private fun runsFrom(name: String, start: Int): Int {
 
 /**
  * Titles and names in the order people look them up: in their language's order of letters, accents
- * and case aside, so "Émile" is with the E's, and numbers by their value; those alike so as
- * [NaturalOrder] has them. A new one for each sort, as a collator isn't safe to share between
- * threads, and nor is what it keeps: each name's chunks and the keys its letters are collated by
- * are worked out the first time the name is compared and kept for the rest of the sort, rather than
- * at each of its thousands of compares.
+ * and case aside, so "Émile" is with the E's, and numbers by their value, whichever script their
+ * digits are in; those alike so as [NaturalOrder] has them. Every number goes where "0" collates
+ * among the rest, and before anything that collates as "0" does: Android's collator puts circled
+ * and superscript numbers, as "③" and "²", among the digits, so were a number put by its own
+ * digits, "③" would come before "4", which is before "21", which is before "③", and a sort would
+ * throw.
+ *
+ * [collator], at primary strength, puts the letters in order: the language's own, but in tests. A
+ * new one for each sort, as a collator isn't safe to share between threads, and nor is what it
+ * keeps: each name's chunks and the keys its letters are collated by are worked out the first time
+ * the name is compared and kept for the rest of the sort, rather than at each of its thousands of
+ * compares.
  */
-internal fun alphabetical(): Comparator<String> = Alphabetical()
+internal fun alphabetical(
+    collator: Collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
+): Comparator<String> = Alphabetical(collator)
 
-private class Alphabetical : Comparator<String> {
-    private val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
+private class Alphabetical(private val collator: Collator) : Comparator<String> {
     private val cut = HashMap<String, List<Chunk>>()
 
-    /** A run of digits or of anything else in a name. */
-    private inner class Chunk(text: String) {
-        val digits = text.first().isDigit()
+    /** Where every number goes among the rest. */
+    private val zero = collator.getCollationKey("0")
 
-        /** A number as its digits without the zeros before them, which are what's compared. */
-        val number = if (digits) text.trimStart('0') else ""
+    /** A run of digits or of anything else in a name. */
+    private inner class Chunk(val text: String) {
+        val number = text[0].isDigit()
 
         /** What the chunk's letters are collated by; made only if they're compared. */
         val letters: CollationKey by
@@ -256,26 +264,38 @@ private class Alphabetical : Comparator<String> {
     }
 
     private fun chunksOf(name: String): List<Chunk> =
-        cut.getOrPut(name) { CHUNKS.findAll(name).map { Chunk(it.value) }.toList() }
+        cut.getOrPut(name) {
+            buildList {
+                var at = 0
+                while (at < name.length) {
+                    val end = runEnd(name, at)
+                    add(Chunk(name.substring(at, end)))
+                    at = end
+                }
+            }
+        }
 
     override fun compare(a: String, b: String): Int {
         if (a == b) return 0
         val left = chunksOf(a)
         val right = chunksOf(b)
         for (i in 0 until minOf(left.size, right.size)) {
-            val x = left[i]
-            val y = right[i]
-            val order =
-                if (x.digits && y.digits) {
-                    compareValuesBy(x, y, { it.number.length }, { it.number })
-                } else {
-                    x.letters.compareTo(y.letters)
-                }
+            val order = compareChunks(left[i], right[i])
             if (order != 0) return order
         }
         val sizes = left.size - right.size
         return if (sizes != 0) sizes else NaturalOrder.compare(a, b)
     }
-}
 
-private val CHUNKS = Regex("\\d+|\\D+")
+    private fun compareChunks(x: Chunk, y: Chunk): Int =
+        when {
+            x.number && y.number -> compareNumbers(x.text, y.text)
+            x.number -> compareNumberTo(y)
+            y.number -> -compareNumberTo(x)
+            else -> x.letters.compareTo(y.letters)
+        }
+
+    /** How a number compares to [other], which isn't one: as "0" does, but before it if alike. */
+    private fun compareNumberTo(other: Chunk): Int =
+        zero.compareTo(other.letters).takeIf { it != 0 } ?: -1
+}

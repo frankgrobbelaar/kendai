@@ -5,6 +5,13 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Fixes: sorting by title, with numbers written in other ways.
+
+- Titles numbered in other scripts' digits, as fullwidth "２" or Arabic-Indic "٣", are sorted by
+  their number's value among those numbered in 0 to 9, and titles that start with a circled or
+  superscript number, as "③", come after those that start with any other number. Before, titles
+  numbered both ways could close kendai as it sorted the library by title.
+
 ## 0.39.0 - 2026-12-19
 
 Polish: more of the small things a reader would notice.

@@ -1052,7 +1052,12 @@ second `FetchedBooks`), until the user frees its room.
   sort, which cuts each name into its chunks and works out the keys its letters are collated by once
   and keeps them for the sort: at 5,000 books that is what makes a sort take tens of milliseconds
   rather than hundreds, so sort names with it, not with a comparator that works them out at each of
-  the thousands of compares. `NaturalOrder`, for a comic's pages and the names of folders and
+  the thousands of compares. Its numbers go by value, whichever script their digits are in, and
+  every number goes where "0" collates, before anything that collates as "0" does: Android's
+  collator puts circled and superscript numbers, as "③" and "²", among the digits, so with numbers
+  put by their own digits, "③" came before "4", which is before "21", which came before "③", an
+  order a sort throws on. The tests check it with a collator that does as Android's.
+  `NaturalOrder`, for a comic's pages and the names of folders and
   groups, keeps nothing, so it's shared: it reads two names side by side, a run of digits or of
   anything else at a time, only as far as the first runs that differ, where cutting each up whole by
   a regular expression at every compare took most of a sort's time. A number goes by its value,
