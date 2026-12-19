@@ -22,6 +22,8 @@ import io.github.frankgrobbelaar.kendai.ui.settings.LeftOutItem
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersScreen
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersUiState
 import io.github.frankgrobbelaar.kendai.ui.settings.PlaceFolders
+import io.github.frankgrobbelaar.kendai.ui.settings.RemovedItem
+import io.github.frankgrobbelaar.kendai.ui.settings.Removing
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -51,9 +53,28 @@ class LibraryFoldersScreenTest {
                     onAdd = { added += "device" },
                     onAddOn = { added += it },
                     onRemove = { removed += it },
+                    removing =
+                        Removing(onUndo = { removed += "undo" }, onForget = { removed += "gone" }),
                 )
             }
         }
+    }
+
+    @Test
+    fun `a folder removed says so, with Undo, for a while`() {
+        show(
+            LibraryFoldersUiState(
+                places = emptyList(),
+                removed = RemovedItem("/storage/emulated/0/Books", "Books"),
+            )
+        )
+        compose.mainClock.autoAdvance = false
+
+        compose.onNodeWithContentDescription("Books removed from the library").assertExists()
+        compose.onNodeWithText("Undo").performClick()
+        assertEquals(listOf("undo"), removed)
+        compose.mainClock.advanceTimeBy(11_000)
+        assertEquals(listOf("undo", "gone"), removed)
     }
 
     @Test

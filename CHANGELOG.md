@@ -20,6 +20,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   Missing, rather than vanishing from them. Tap it to see where it was last seen, look for it
   through the library's folders and servers, or remove it from the library. Found again, anywhere
   kendai looks, it's back in its groups with its place and highlights.
+- Removing a folder in Settings › Library folders offers Undo for a few seconds, which puts it back
+  as it was, with its books, the folders hidden in it and those left out of it.
 
 ## 0.39.1 - 2026-12-19
 

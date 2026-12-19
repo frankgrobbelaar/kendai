@@ -527,6 +527,9 @@
     <string name="folders_add_where">Where\'s the folder?</string>
     <string name="folders_add_device">This device</string>
     <string name="folders_none">The library has no folders. Add the ones that hold your books.</string>
+    <string name="folders_removed">%1$s removed</string>
+    <string name="folders_removed_described">%1$s removed from the library</string>
+    <string name="folders_undo">Undo</string>
 
     <!-- Servers: Settings › Servers, adding one, its form, and removing it. -->
     <string name="settings_servers">Servers</string>

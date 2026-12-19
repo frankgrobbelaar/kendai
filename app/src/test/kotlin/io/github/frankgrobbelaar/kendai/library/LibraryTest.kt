@@ -337,6 +337,54 @@ class LibraryTest {
     }
 
     @Test
+    fun `a folder removed comes back as it was, its books at once, hidden and left out alike`() =
+        runTest {
+            Samples.epub(file("Books/Moby-Dick.epub"), title = "Moby-Dick")
+            Samples.epub(file("Books/Old/Typee.epub"), title = "Typee")
+            Samples.epub(file("Books/Skip/Omoo.epub"), title = "Omoo")
+            val library = library()
+            val states = BookStates(database.states())
+            library.addFolders(listOf("$root/Books"))
+            library.arrange(FolderChanges(leftOut = setOf("$root/Books/Skip")))
+            library.lookSoon().await()
+            states.hideFolder("$root/Books/Old")
+            suspend fun copies() =
+                database.library().copies().map { it.path.removePrefix("$root/") }.toSet()
+
+            val removed = library.removeFolder("$root/Books")
+            assertEquals(emptySet<String>(), copies())
+            assertEquals(FolderTree(emptySet()), library.tree.first())
+            assertEquals(emptyList<String>(), states.hiddenFolderPaths.first())
+
+            library.putBack(removed)
+
+            // Its books are back before the look that follows, the hidden one still hidden.
+            assertEquals(setOf("Books/Moby-Dick.epub", "Books/Old/Typee.epub"), copies())
+            assertEquals(
+                FolderTree(setOf("$root/Books"), setOf("$root/Books/Skip")),
+                library.tree.first(),
+            )
+            assertEquals(listOf("$root/Books/Old"), states.hiddenFolderPaths.first())
+            library.lookSoon().await()
+            assertEquals(setOf("Books/Moby-Dick.epub"), library.shelvedPaths())
+        }
+
+    @Test
+    fun `a folder put back inside one added meanwhile belongs to that one`() = runTest {
+        Samples.epub(file("Books/Moby-Dick.epub"))
+        val library = library()
+        library.addFolders(listOf("$root/Books"))
+        library.lookSoon().await()
+
+        val removed = library.removeFolder("$root/Books")
+        library.addFolders(listOf(root))
+        library.putBack(removed)
+
+        assertEquals(FolderTree(setOf(root)), library.tree.first())
+        assertEquals(listOf(root), database.library().copies().map { it.folder })
+    }
+
+    @Test
     fun `a book written again keeps when it was found`() = runTest {
         var now = 1_000L
         val library = library(clock = { now })

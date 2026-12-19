@@ -1425,7 +1425,15 @@ second `FetchedBooks`), until the user frees its room.
   follows clears them out. A folder taken out of the library takes the folders left out of it with
   it, but for those another of the library's folders still needs (`FoldersDao.removeFolder`), and
   frees the room of its books kept offline that are on no other server, as removing a server does,
-  and folders are left out on each device, as the library's folders are. Settings › Library folders
+  and folders are left out on each device, as the library's folders are. Remove in Settings ›
+  Library folders says so in the Kit's snackbar, "Books removed", with Undo, for ten seconds, or as
+  long as the phone's accessibility settings ask for (`RemovedSnackbar`); Undo puts the folder back
+  as it was, with the folders hidden in it and left out of it, and the files found in it, so its
+  books are back at once, even with its server out of reach, and the look that follows checks them
+  (`RemovedFolder`, `FoldersDao.putBack`). One put back inside a folder added meanwhile gives way to
+  it, as one added would. Its books kept offline whose room went aren't kept again; they're read
+  from their server, as when a folder's put back. Removing another folder offers to undo only that
+  one. Settings › Library folders
   lists the folders left out of each of the library's under it, saying which folder each is left out
   of, with Put back. It opens after a new server is saved, or one moves to a new share, from Choose
   folders on a server's edit screen, which asks to save what's typed first if it would reach the

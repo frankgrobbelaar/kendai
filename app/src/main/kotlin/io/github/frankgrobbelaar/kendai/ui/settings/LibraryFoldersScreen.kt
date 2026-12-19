@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,13 +17,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -35,6 +39,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSnackbar
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
@@ -44,6 +49,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
 import io.github.frankgrobbelaar.kendai.ui.library.FolderItem
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import io.github.frankgrobbelaar.kendai.ui.library.placeName
+import kotlinx.coroutines.delay
 
 @Composable
 fun LibraryFoldersRoute(
@@ -67,15 +73,20 @@ fun LibraryFoldersRoute(
         onUnhideFolder = viewModel::unhideFolder,
         onUnhide = viewModel::unhide,
         onPutBack = viewModel::putBack,
+        removing = Removing(onUndo = viewModel::undo, onForget = viewModel::forgetRemoved),
     )
 }
+
+/** What's done about a folder just taken out of the library: [onUndo] puts it back. */
+class Removing(val onUndo: () -> Unit = {}, val onForget: () -> Unit = {})
 
 /**
  * Settings › Library folders, as on the design's settings board: the folders the library holds, by
  * place, each with Remove and the folders left out of it under it, each with Put back, then Add a
  * folder, which asks where when there are servers: on the device, with Android's picker, or on a
- * server, with kendai's chooser. Removing one never deletes a file. The folders and books hidden
- * from the library wait below, each with Unhide.
+ * server, with kendai's chooser. Removing one never deletes a file, and the Kit's snackbar offers
+ * to undo it a while ([removing]). The folders and books hidden from the library wait below, each
+ * with Unhide.
  */
 @Composable
 fun LibraryFoldersScreen(
@@ -88,11 +99,49 @@ fun LibraryFoldersScreen(
     onUnhideFolder: (path: String) -> Unit = {},
     onUnhide: (fingerprint: String) -> Unit = {},
     onPutBack: (path: String) -> Unit = {},
+    removing: Removing = Removing(),
+) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    Box(modifier.fillMaxSize()) {
+        Folders(
+            state = state,
+            onBack = onBack,
+            onAdd = { if (state.servers.isEmpty()) onAdd() else asking = true },
+            onRemove = onRemove,
+            onPutBack = onPutBack,
+            onUnhideFolder = onUnhideFolder,
+            onUnhide = onUnhide,
+        )
+        state.removed?.let {
+            RemovedSnackbar(it, removing, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    if (asking) {
+        WhereDialog(
+            servers = state.servers,
+            onPick = { serverId ->
+                asking = false
+                if (serverId == null) onAdd() else onAddOn(serverId)
+            },
+            onCancel = { asking = false },
+        )
+    }
+}
+
+/** The screen's bar, then its folders, the place to add one, and what's hidden. */
+@Composable
+private fun Folders(
+    state: LibraryFoldersUiState,
+    onBack: () -> Unit,
+    onAdd: () -> Unit,
+    onRemove: (String) -> Unit,
+    onPutBack: (path: String) -> Unit,
+    onUnhideFolder: (path: String) -> Unit,
+    onUnhide: (fingerprint: String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val places = state.places
-    var asking by rememberSaveable { mutableStateOf(false) }
-    Column(modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
         KendaiTopBar(
             title = stringResource(R.string.folders_title),
             subtitle = stringResource(R.string.nav_settings),
@@ -116,7 +165,7 @@ fun LibraryFoldersScreen(
                 Sections(places, onRemove, onPutBack)
                 RuleButton(
                     text = stringResource(R.string.folders_add),
-                    onClick = { if (state.servers.isEmpty()) onAdd() else asking = true },
+                    onClick = onAdd,
                     icon = KendaiIcons.Add,
                     modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
                 )
@@ -133,17 +182,41 @@ fun LibraryFoldersScreen(
             }
         }
     }
-    if (asking) {
-        WhereDialog(
-            servers = state.servers,
-            onPick = { serverId ->
-                asking = false
-                if (serverId == null) onAdd() else onAddOn(serverId)
-            },
-            onCancel = { asking = false },
-        )
-    }
 }
+
+/**
+ * Says the folder [removed] is out of the library, with Undo, for a while, longer if the phone's
+ * accessibility settings ask for more time to act; then it goes, as Undo does once it's used.
+ */
+@Composable
+private fun RemovedSnackbar(
+    removed: RemovedItem,
+    removing: Removing,
+    modifier: Modifier = Modifier,
+) {
+    val forget by rememberUpdatedState(removing.onForget)
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(removed) {
+        delay(
+            accessibility?.calculateRecommendedTimeoutMillis(
+                UNDO_MILLIS,
+                containsIcons = false,
+                containsText = true,
+                containsControls = true,
+            ) ?: UNDO_MILLIS
+        )
+        forget()
+    }
+    KendaiSnackbar(
+        text = stringResource(R.string.folders_removed, removed.name),
+        said = stringResource(R.string.folders_removed_described, removed.name),
+        action = stringResource(R.string.folders_undo),
+        onAction = removing.onUndo,
+        modifier = modifier,
+    )
+}
+
+private const val UNDO_MILLIS = 10_000L
 
 /**
  * The library's folders, a section for each place they're on, each with Remove, each hidden one

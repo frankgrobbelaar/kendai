@@ -13,6 +13,20 @@ import kotlinx.coroutines.flow.Flow
 @Entity(tableName = "left_out_folders") data class LeftOutFolderEntity(@PrimaryKey val path: String)
 
 /**
+ * One of the library's folders taken out of it ([FoldersDao.removeFolder]), as it was: its [path],
+ * the files found in it ([copies]), and the folders [hidden] in it and [leftOut] of it that went
+ * with it, to put back ([FoldersDao.putBack]); and the books [leaving] with it, whose files on
+ * servers all went, by their fingerprints.
+ */
+data class RemovedFolder(
+    val path: String,
+    val copies: List<CopyEntity> = emptyList(),
+    val hidden: List<String> = emptyList(),
+    val leftOut: List<String> = emptyList(),
+    val leaving: Set<String> = emptySet(),
+)
+
+/**
  * The library's folders, those left out of them, and the files found in them, changed together.
  * [LibraryDao] is one.
  */
@@ -63,18 +77,38 @@ abstract class FoldersDao : DetailsDao() {
 
     /**
      * Takes [folder] out of the library, with the files found in it, and the folders hidden in it
-     * and left out of it, unless they're in another of the library's folders. The books whose files
-     * on servers all went, by their fingerprints.
+     * and left out of it, unless they're in another of the library's folders: what went, to put
+     * back.
      */
     @Transaction
-    open suspend fun removeFolder(folder: String): Set<String> {
+    open suspend fun removeFolder(folder: String): RemovedFolder {
         val (found, left) = copies().partition { it.folder == folder }
         removeFolders(listOf(folder))
         removeCopiesIn(folder)
         val tree = treeNow()
-        forgetHidden(hiddenIn(folder).filterNot(tree::includes))
-        forgetLeftOut((tree.leftOut - tree.tidied().leftOut).toList())
-        return offServers(found, left)
+        val hidden = hiddenIn(folder).filterNot(tree::includes)
+        forgetHidden(hidden)
+        val leftOut = (tree.leftOut - tree.tidied().leftOut).toList()
+        forgetLeftOut(leftOut)
+        return RemovedFolder(folder, found, hidden, leftOut, offServers(found, left))
+    }
+
+    /**
+     * Puts the folder [removed] took out back in the library, as of [now], as adding it would
+     * ([arrange]), with the folders hidden in it and left out of it, and the files found in it as
+     * they were, so its books are back at once; the look that follows checks them.
+     */
+    @Transaction
+    open suspend fun putBack(removed: RemovedFolder, now: Long) {
+        arrange(FolderChanges(added = setOf(removed.path), leftOut = removed.leftOut.toSet()), now)
+        hideFolders(removed.hidden.map(::HiddenFolderEntity))
+        // Each under the folder that holds it now, as one added meanwhile may.
+        val tree = treeNow()
+        putCopies(
+            removed.copies.mapNotNull { copy ->
+                tree.holderOf(copy.path)?.let { copy.copy(folder = it) }
+            }
+        )
     }
 
     /** The books with files on servers among those [gone], but none among those [left]. */
@@ -104,6 +138,13 @@ abstract class FoldersDao : DetailsDao() {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun leaveOut(folders: List<LeftOutFolderEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun hideFolders(folders: List<HiddenFolderEntity>)
+
+    /** Puts [copies] in the library, but where a file's been found since. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun putCopies(copies: List<CopyEntity>)
 
     @Query("DELETE FROM left_out_folders WHERE path IN (:paths)")
     protected abstract suspend fun forgetLeftOut(paths: List<String>)

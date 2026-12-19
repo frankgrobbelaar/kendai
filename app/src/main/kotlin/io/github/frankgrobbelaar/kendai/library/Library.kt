@@ -343,14 +343,26 @@ class Library(
     }
 
     /**
-     * Takes [path] out of the library ([freeKept]). Its files stay where they are. A look under way
-     * may still find books there, so another follows to clear them out.
+     * Takes [path] out of the library ([freeKept]): what went with it, to put back. Its files stay
+     * where they are. A look under way may still find books there, so another follows to clear them
+     * out.
      */
-    suspend fun removeFolder(path: String) {
-        val leaving = withContext(io) { dao.removeFolder(path) }
+    suspend fun removeFolder(path: String): RemovedFolder {
+        val removed = withContext(io) { dao.removeFolder(path) }
         forgetUnheld()
         lookSoon()
-        freeKept(leaving)
+        freeKept(removed.leaving)
+        return removed
+    }
+
+    /**
+     * Puts the folder [removed] took out back in the library as it was, with its books at once, and
+     * looks through it, as its files may have changed meanwhile. The books kept offline whose room
+     * went with it are read from their server, until kept offline again.
+     */
+    suspend fun putBack(removed: RemovedFolder) {
+        withContext(io) { dao.putBack(removed, clock()) }
+        lookSoon(setOfNotNull(serverIdOf(removed.path)))
     }
 
     /**

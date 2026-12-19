@@ -480,9 +480,6 @@ Tablets and e-ink come in slices, each released on its own:
   - A blank page with only a three-digit page number on it, "123" at 10 pt, is kept: its digits
     cover just over a page number's worth, 191 pixels against 181 on an A4 page looked at 1,600
     pixels tall. Polish.
-- **Undo** after removing a library folder, with the Kit's snackbar: it would put back the folder
-  and the hidden folders inside it, and look at it again. Adding the folder again brings its books
-  back meanwhile.
 - **E-ink, the rest of the way:**
   - The library's lists scroll, rather than turning a screen at a time as on the E-ink library
     board, whose Home is a list of the books being read with Previous page and Next page under it.

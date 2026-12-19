@@ -14,6 +14,7 @@ import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.FolderChanges
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
 import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -23,7 +24,9 @@ import io.github.frankgrobbelaar.kendai.servers.StoredSecrets
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import io.github.frankgrobbelaar.kendai.ui.settings.HiddenFolderItem
 import io.github.frankgrobbelaar.kendai.ui.settings.LeftOutItem
+import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersUiState
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersViewModel
+import io.github.frankgrobbelaar.kendai.ui.settings.RemovedItem
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.flow.first
@@ -194,6 +197,35 @@ class LibraryFoldersViewModelTest {
                 listOf("$root/Books/Classics/Old", "server:nas/Films"),
                 library.leftOut.first(),
             )
+        }
+
+    @Test
+    fun `a folder removed says so, and Undo puts it back with its books until it's let go`() =
+        runTest {
+            val screen = foldersScreen("$root/Books", "$root/Comics")
+            Samples.epub(File(folder.root, "Books").apply { mkdirs() }.resolve("Moby-Dick.epub"))
+            library.lookSoon().await()
+            val books = { state: LibraryFoldersUiState ->
+                state.places?.singleOrNull()?.folders?.find { it.name == "Books" }
+            }
+            screen.state.first { books(it)?.count?.books == 1 }
+
+            screen.remove("$root/Books")
+            val removed = screen.state.first { it.removed != null && books(it) == null }
+            assertEquals(RemovedItem("$root/Books", "Books"), removed.removed)
+            screen.undo()
+            screen.state.first { it.removed == null && books(it)?.count?.books == 1 }
+
+            // Let go, it can't be undone.
+            screen.remove("$root/Comics")
+            screen.state.first {
+                it.removed?.name == "Comics" && it.places?.single()?.folders?.size == 1
+            }
+            screen.forgetRemoved()
+            screen.undo()
+            library.lookSoon().await()
+            assertEquals(listOf("$root/Books"), library.folders.first())
+            assertEquals(null, screen.state.value.removed)
         }
 
     /** Puts a book called [title] in the library, with a file at [path] in its [folder]. */

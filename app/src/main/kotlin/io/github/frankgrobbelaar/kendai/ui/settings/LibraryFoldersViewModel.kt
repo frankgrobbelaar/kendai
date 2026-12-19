@@ -19,6 +19,7 @@ import io.github.frankgrobbelaar.kendai.library.FolderChanges
 import io.github.frankgrobbelaar.kendai.library.HiddenFolder
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.NaturalOrder
+import io.github.frankgrobbelaar.kendai.library.RemovedFolder
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.servers.Servers
@@ -29,6 +30,7 @@ import io.github.frankgrobbelaar.kendai.ui.library.folderNameOf
 import io.github.frankgrobbelaar.kendai.ui.library.itemOf
 import io.github.frankgrobbelaar.kendai.ui.library.libraryFoldersOn
 import io.github.frankgrobbelaar.kendai.ui.library.placesOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,7 +57,12 @@ data class LibraryFoldersUiState(
      * title.
      */
     val hiddenBooks: List<BookItem> = emptyList(),
+    /** The folder just taken out of the library, which Undo puts back; null for none. */
+    val removed: RemovedItem? = null,
 )
+
+/** A folder at [path] just taken out of the library, by its [name]. */
+@Immutable data class RemovedItem(val path: String, val name: String)
 
 /**
  * The library's [folders] on [place], which of them are [hidden], and the folders [leftOut] of
@@ -99,6 +106,11 @@ class LibraryFoldersViewModel(
 ) : ViewModel() {
     private val notOnDevice = MutableStateFlow(false)
 
+    /** The folder just taken out, with what went with it once it's gone. */
+    private val removal = MutableStateFlow<Removal?>(null)
+
+    private class Removal(val item: RemovedItem, val folder: CompletableDeferred<RemovedFolder>)
+
     // A section for each place with folders, saying which are hidden, as they show no books, with
     // the folders left out of each, and every server to add one to, each named as it is now.
     private val folders =
@@ -139,12 +151,16 @@ class LibraryFoldersViewModel(
             .flowOn(compute)
 
     val state: StateFlow<LibraryFoldersUiState> =
-        combine(folders, notOnDevice, hidden) { folders, notOnDevice, (hiddenFolders, hiddenBooks)
-                ->
+        combine(folders, notOnDevice, hidden, removal) {
+                folders,
+                notOnDevice,
+                (hiddenFolders, hiddenBooks),
+                removal ->
                 folders.copy(
                     notOnDevice = notOnDevice,
                     hiddenFolders = hiddenFolders,
                     hiddenBooks = hiddenBooks,
+                    removed = removal?.item,
                 )
             }
             .stateIn(
@@ -163,10 +179,30 @@ class LibraryFoldersViewModel(
         }
     }
 
-    /** Takes [path] out of the library; its files stay where they are. */
+    /**
+     * Takes [path] out of the library; its files stay where they are. Until [forgetRemoved], [undo]
+     * puts it back.
+     */
     fun remove(path: String) {
         notOnDevice.update { false }
-        viewModelScope.launch { library.removeFolder(path) }
+        val name =
+            state.value.places.orEmpty().flatMap { it.folders }.find { it.path == path }?.name
+                ?: nameOf(path)
+        val folder = CompletableDeferred<RemovedFolder>()
+        removal.value = Removal(RemovedItem(path, name), folder)
+        viewModelScope.launch { folder.complete(library.removeFolder(path)) }
+    }
+
+    /** Puts the folder just taken out back in the library, as it was. */
+    fun undo() {
+        val undone = removal.value ?: return
+        removal.value = null
+        viewModelScope.launch { library.putBack(undone.folder.await()) }
+    }
+
+    /** Lets the folder just taken out go, as Undo is no longer offered. */
+    fun forgetRemoved() {
+        removal.value = null
     }
 
     /** Puts the folder left out at [path] back into the library, to be looked through. */
