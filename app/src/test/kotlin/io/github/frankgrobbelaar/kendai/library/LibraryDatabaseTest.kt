@@ -431,7 +431,7 @@ class LibraryDatabaseTest {
             databaseAt(version = 14).use { old ->
                 val omens = "Neil Gaiman and Terry Pratchett"
                 old.addPdf("omens", omens, omens)
-                old.addPdf("doyle", "Doyle, Arthur Conan", "Doyle, Arthur Conan")
+                for (name in ONE_NAME) old.addPdf(name, name, name)
                 old.addPdf(
                     "pair",
                     "Gaiman, Neil; Pratchett, Terry",
@@ -446,7 +446,7 @@ class LibraryDatabaseTest {
                 val authors =
                     database.library().authors().first().groupBy({ it.fingerprint }) { it.name }
                 assertEquals(listOf("Neil Gaiman", "Terry Pratchett"), authors["omens"])
-                assertEquals(listOf("Doyle, Arthur Conan"), authors["doyle"])
+                for (name in ONE_NAME) assertEquals(listOf(name), authors[name])
                 assertEquals(listOf("Gaiman, Neil", "Pratchett, Terry"), authors["pair"])
             } finally {
                 database.close()
@@ -522,6 +522,15 @@ class LibraryDatabaseTest {
                 "dune" to "'Dune Messiah', 'Frank Herbert', 'Dune', 2.5, 'Fb2', 'Book', 1",
                 "notes" to "'Notes', '', '', NULL, 'Txt', 'Guide', 0",
                 "prutkov" to "'Fruits of Reflection', '', '', NULL, 'Fb2', 'Book', 0",
+            )
+
+        /** PDFs' Authors that name one author, though they hold a comma. */
+        val ONE_NAME =
+            listOf(
+                "Doyle, Arthur Conan",
+                "Le Guin, Ursula Kroeber",
+                "García Márquez, Gabriel José",
+                "Jane Doe, Product Manager",
             )
 
         /** Readium's locator for Moby-Dick's first chapter, as JSON. */

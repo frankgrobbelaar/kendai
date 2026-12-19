@@ -935,10 +935,12 @@ second `FetchedBooks`), until the user frees its room.
   missing, with where each was last seen (`MissingEntity`, see Groups, below), migrated to from
   0.39.1's version 14 by Room's automatic migration, which adds their table, with none missing: a
   book whose files went before it can't be told from one kendai let go. The migration also parts
-  each PDF's authors listed with commas or "and" (`PartPdfAuthors`), as a PDF read now is. Each version of the schema
-  is kept in `app/schemas`, so later ones can be migrated to; the migrations from 0.21.0's,
-  0.22.0's, 0.23.0's, 0.26.0's, 0.29.0's, 0.30.0's, 0.33.0's and 0.39.1's are tested on databases
-  made as they were (`LibraryDatabaseTest`).
+  each PDF's authors listed with commas or "and" (`PartPdfAuthors`), as a PDF read now is. A
+  migration that parts authors does so by a fixed copy of how kendai parted them when it was made
+  (`MigratedAuthors`), so a database migrates the same however kendai comes to part them later. Each
+  version of the schema is kept in `app/schemas`, so later ones can be migrated to; the migrations
+  from 0.21.0's, 0.22.0's, 0.23.0's, 0.26.0's, 0.29.0's, 0.30.0's, 0.33.0's and 0.39.1's are tested
+  on databases made as they were (`LibraryDatabaseTest`).
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
   when the list is pulled down, skipping hidden folders, the storage's `Android` folder and the
   folders left out of the library's (`Library.goesInto`), and going at most 32 folders deep. A link
@@ -1072,7 +1074,9 @@ second `FetchedBooks`), until the user frees its room.
   ComicInfo parts them; and a PDF's author, parted by semicolons, as its commas often part a
   surname from the rest of a name, or without any, by its commas and "and" (or "&") where each
   name they part is a person's whole name, two words or more, each starting with a capital, the
-  last no initial: "Neil Gaiman and Terry Pratchett" are two, "Le Guin, Ursula K.", "Simon and
+  last no initial, and they aren't two parted by a comma alone, which are as often a surname and
+  the rest of a name in full, or a name and what its person is: "Neil Gaiman and Terry Pratchett"
+  are two, "Le Guin, Ursula K.", "Le Guin, Ursula Kroeber", "Jane Doe, Product Manager", "Simon and
   Garfunkel" and "Department of Health and Social Care" one each. Each is kept once, however it's
   spaced or cased, with its spaces tidied. The author a book's line shows stays the first it names, or a comic's or PDF's whole
   line, as Fix the details edits it. A series number is kept as the book writes it, "1A" or "1.5",

@@ -120,14 +120,18 @@ internal fun authorsIn(line: String, separator: Char? = null): List<Author> {
  * each is a person's whole name: two words or more, each starting with a capital, the last no
  * initial. Else null, as a comma there more often parts a surname from the rest of one name, as in
  * "Doyle, Arthur Conan" and "Le Guin, Ursula K.", and "and" joins a name as often, as in "Simon and
- * Garfunkel" and "Department of Health and Social Care".
+ * Garfunkel" and "Department of Health and Social Care". Two parted by a comma alone are one name,
+ * as they're as often a surname and the rest of the name in full, as in "Le Guin, Ursula Kroeber",
+ * or a name and what its person is, as in "Jane Doe, Product Manager".
  */
-private fun listedIn(line: String): List<String>? =
-    line
+private fun listedIn(line: String): List<String>? {
+    if (LISTED.findAll(line).singleOrNull()?.value?.trim() == ",") return null
+    return line
         .split(LISTED)
         .map(::tidy)
         .filter { it.isNotEmpty() }
         .takeIf { names -> names.size > 1 && names.all(::wholeName) }
+}
 
 private fun wholeName(name: String): Boolean {
     val words = name.split(' ')

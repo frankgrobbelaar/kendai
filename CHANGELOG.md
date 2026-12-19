@@ -48,9 +48,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   offline still kept.
 - Each book in a list now ends with a More button, as in the design, which opens the actions sheet
   for that book alone. Closing the sheet, or cancelling what it asked, leaves no books chosen.
-- A PDF whose author line lists its authors with commas or "and", as "Neil Gaiman and Terry
-  Pratchett", is now under each of them in the view by author, while a name written surname first,
-  as "Doyle, Arthur Conan", stays one author.
+- A PDF whose author line lists its authors with "and", as "Neil Gaiman and Terry Pratchett", or
+  with commas between three or more, is now under each of them in the view by author, while a name
+  with one comma, as "Le Guin, Ursula Kroeber" or "Jane Doe, Product Manager", stays one author.
 - A series' books numbered in other scripts' digits, as fullwidth "３" or Arabic-Indic "٣", are put
   in order by their number's value, among those numbered in 0 to 9.
 - Settings › Library has a default sort and view, set in the same sheet as a list's: every list

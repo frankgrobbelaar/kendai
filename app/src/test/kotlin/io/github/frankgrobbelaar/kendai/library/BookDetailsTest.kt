@@ -256,9 +256,16 @@ class BookDetailsTest {
             listOf("Jane Austen", "Charlotte Brontë", "Emily Brontë"),
             authors("Jane Austen, Charlotte Brontë, & Emily Brontë"),
         )
-        // A surname before the rest of a name, and names that hold "and", are one author.
+        // A surname before the rest of a name, and names that hold "and", are one author, as are
+        // two parted by a comma alone, a name and what its person is too.
         assertEquals(listOf("Doyle, Arthur Conan"), authors("Doyle, Arthur Conan"))
         assertEquals(listOf("Le Guin, Ursula K."), authors("Le Guin, Ursula K."))
+        assertEquals(listOf("Le Guin, Ursula Kroeber"), authors("Le Guin, Ursula Kroeber"))
+        assertEquals(
+            listOf("García Márquez, Gabriel José"),
+            authors("García Márquez, Gabriel José"),
+        )
+        assertEquals(listOf("Jane Doe, Product Manager"), authors("Jane Doe, Product Manager"))
         assertEquals(listOf("Simon and Garfunkel"), authors("Simon and Garfunkel"))
         assertEquals(
             listOf("Department of Health and Social Care"),

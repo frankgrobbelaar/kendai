@@ -546,12 +546,13 @@ abstract class LibraryDatabase : RoomDatabase() {
     /**
      * Kendai used to keep only a book's first author, or a comic's or PDF's one line of them, and
      * its series number only if it was a number. Each book's number is written as the number it
-     * was, and its authors are what that line names, so every book is in the views by author and
-     * series at once. The books that may say more are read again, once, as the next look finds each
-     * ([RereadEntity]): the EPUB, FB2 and Kindle books with an author, which can name others and
-     * the names to sort them by, and the FB2 books without one, which can be by a nickname; and the
-     * EPUB and FB2 books and comics in a series whose number isn't a number, as "1A". A PDF says
-     * nothing more, and a book known only in part is read whole anyway.
+     * was, and its authors are what that line names ([MigratedAuthors.ofVersion10]), so every book
+     * is in the views by author and series at once. The books that may say more are read again,
+     * once, as the next look finds each ([RereadEntity]): the EPUB, FB2 and Kindle books with an
+     * author, which can name others and the names to sort them by, and the FB2 books without one,
+     * which can be by a nickname; and the EPUB and FB2 books and comics in a series whose number
+     * isn't a number, as "1A". A PDF says nothing more, and a book known only in part is read whole
+     * anyway.
      */
     class ReadDetailsAgain : AutoMigrationSpec {
         override fun onPostMigrate(db: SupportSQLiteDatabase) {
@@ -563,9 +564,9 @@ abstract class LibraryDatabase : RoomDatabase() {
             db.query("SELECT fingerprint, author, format FROM books WHERE author != ''").use { rows
                 ->
                 while (rows.moveToNext()) {
-                    val separator = authorSeparatorOf(BookFormat.valueOf(rows.getString(2)))
-                    authorsIn(rows.getString(1), separator).forEachIndexed { i, author ->
-                        db.execSQL(ADD_AUTHOR, arrayOf<Any>(rows.getString(0), i, author.name))
+                    val authors = MigratedAuthors.ofVersion10(rows.getString(1), rows.getString(2))
+                    authors.forEachIndexed { i, name ->
+                        db.execSQL(ADD_AUTHOR, arrayOf<Any>(rows.getString(0), i, name))
                     }
                 }
             }
@@ -587,19 +588,19 @@ abstract class LibraryDatabase : RoomDatabase() {
 
     /**
      * A PDF's Author that lists its authors with commas or "and", as "Neil Gaiman and Terry
-     * Pratchett", named one author until now: each is one of their own ([authorsIn]), as the next
-     * PDF read is.
+     * Pratchett", named one author until now: each is one of their own
+     * ([MigratedAuthors.ofVersion15]), as a PDF read now is.
      */
     class PartPdfAuthors : AutoMigrationSpec {
         override fun onPostMigrate(db: SupportSQLiteDatabase) {
             db.query(LISTING).use { rows ->
                 while (rows.moveToNext()) {
                     val fingerprint = rows.getString(0)
-                    val authors = authorsIn(rows.getString(1), PDF_AUTHORS)
+                    val authors = MigratedAuthors.ofVersion15(rows.getString(1))
                     if (authors.size < 2) continue
                     db.execSQL("DELETE FROM authors WHERE fingerprint = ?", arrayOf(fingerprint))
-                    authors.forEachIndexed { i, author ->
-                        db.execSQL(ADD_AUTHOR, arrayOf<Any>(fingerprint, i, author.name))
+                    authors.forEachIndexed { i, name ->
+                        db.execSQL(ADD_AUTHOR, arrayOf<Any>(fingerprint, i, name))
                     }
                 }
             }
