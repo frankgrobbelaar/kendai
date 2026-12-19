@@ -518,15 +518,26 @@ internal class SpokenPages(
             val paragraphs =
                 PdfParagraphs(pages, acrossPages = false, shows = { false })
                     .parts
-                    .filterIsInstance<PdfPart.Text>()
                     .filter { it.page == index - around.first }
-                    .map { part ->
-                        val text = readable(part.text)
+                    .flatMap(::spokenOf)
+                    .map { said ->
+                        val text = readable(said)
                         sentences.tokenize(text).map(text::substring)
                     }
             SpokenPage(paragraphs.filter { it.isNotEmpty() })
         }
     }
+
+    /**
+     * What [part] says aloud: its text, or a table's rows, one after another; a picture, nothing.
+     */
+    private fun spokenOf(part: PdfPart): List<String> =
+        when (part) {
+            is PdfPart.Text -> listOf(part.text)
+            is PdfPart.Table ->
+                part.rows.map { row -> row.filter { it.isNotEmpty() }.joinToString(", ") }
+            is PdfPart.Picture -> emptyList()
+        }
 
     /** Page [index]'s lines; none once the PDF is closed, or if PDFium can't open the page. */
     private suspend fun linesOf(index: Int): List<PdfLine> {

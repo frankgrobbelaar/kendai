@@ -75,7 +75,7 @@ internal class PdfLayout(
         var from = range.first
         var length = 0
         for (i in range) {
-            val size = (parts[i] as? PdfPart.Text)?.text?.length ?: PICTURE_LENGTH
+            val size = lengthOf(parts[i])
             if (length > 0 && length + size > SPLIT_LENGTH) {
                 pieces += from until i
                 from = i
@@ -123,6 +123,15 @@ internal class PdfLayout(
                 is PdfPart.Text -> {
                     val tag = if (part.level == 0) "p" else "h${part.level}"
                     append("<$tag$id>").append(escape(part.text)).append("</$tag>")
+                }
+                is PdfPart.Table -> {
+                    append("<table$id>")
+                    for (row in part.rows) {
+                        append("<tr>")
+                        row.forEach { append("<td>").append(escape(it)).append("</td>") }
+                        append("</tr>")
+                    }
+                    append("</table>")
                 }
             }
             append('\n')
@@ -177,6 +186,14 @@ internal class PdfLayout(
             "images/page-${(page + 1).toString().padStart(PAGE_DIGITS, '0')}.jpg"
 
         private fun levelOf(part: PdfPart): Int = (part as? PdfPart.Text)?.level ?: 0
+
+        /** How much [part] counts towards a chapter's length. */
+        private fun lengthOf(part: PdfPart): Int =
+            when (part) {
+                is PdfPart.Text -> part.text.length
+                is PdfPart.Table -> part.rows.sumOf { row -> row.sumOf { it.length } }
+                is PdfPart.Picture -> PICTURE_LENGTH
+            }
 
         private fun anchorOf(part: Int): String = "part-${part + 1}"
 

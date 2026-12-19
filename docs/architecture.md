@@ -221,6 +221,13 @@ second `FetchedBooks`), until the user frees its room.
     if it's smaller or set apart from the text by its own height. Roman page numbers count only in
     lower case and written as numerals are ("xii", not "did"), so a section numbered "II" stays.
     Print under half the text's size goes too, as a chart's labels say little without their chart.
+    A line drawn in pieces, as a table's row is, has PDFium say where each of its words is, and
+    words further apart than 1.2 times their size are in cells of their own. Two or more such lines
+    one under the other, no more than two lines' heights apart, are a table when their cells keep
+    to columns (`tablesIn`): each in the column of the full rows' it's centred in, at most one a
+    column, and every column's cells ending before the next column's start, which a paragraph's
+    wide spaces don't do. The book has it as a table, a cell left empty where a row has nothing in
+    its column, and read-aloud reads it a row at a time.
   - **`PdfLayout`** starts chapters where the outline's top lines point, and the lines under them
     too when there are fewer than four, as when a book's title is at the top; without an outline, or
     with one that points at one place at most, at the biggest headings that come more than once. A
@@ -242,7 +249,8 @@ second `FetchedBooks`), until the user frees its room.
     afterwards says the PDF it hadn't converted is locked, as a job can't ask, with no one there;
     converting it again asks. The password opens the PDF and its outline, as in the reader, and
     isn't logged.
-  - Tables, equations and a figure's labels come out as pieces of text.
+  - Equations and a figure's labels come out as pieces of text, and so does a table whose cells
+    run over two lines, or with fewer than two rows full.
 - **Markdown** becomes HTML through commonmark as GitHub writes it, with its tables, struck words,
   bare links, task lists and footnotes, and **HTML** is parsed by jsoup as the HTML standard says,
   as a browser with scripts turned off would (`DocumentConverter`). XHTML is too, once the elements

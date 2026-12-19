@@ -386,6 +386,8 @@ ${chapter.body}
 .cite { margin: 1em 2em; }
 .empty-line { margin: 0; }
 .note { vertical-align: super; font-size: 0.75em; line-height: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+td { padding: 0.15em 1em 0.15em 0; vertical-align: top; text-align: left; }
 """
 }
 

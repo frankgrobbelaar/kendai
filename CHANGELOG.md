@@ -59,6 +59,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   right to left, and its lines join without spaces, as those languages are written.
 - A drop cap that's a word of its own, such as "I", keeps its space in a converted PDF, so it no
   longer runs into the next word.
+- A PDF's table becomes a table in the converted book when its cells line up in columns, and
+  read-aloud reads it a row at a time.
 
 ## 0.39.1 - 2026-12-19
 

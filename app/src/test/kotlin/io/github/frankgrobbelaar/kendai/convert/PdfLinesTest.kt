@@ -103,6 +103,23 @@ class PdfLinesTest {
         )
     }
 
+    @Test
+    fun `a line's words far apart are in cells of their own, and close together in one`() {
+        val words =
+            listOf(
+                PdfCell("Blue", 72f, 92f),
+                PdfCell("tit", 95f, 108f),
+                PdfCell("11", 200f, 210f),
+                PdfCell("g", 213f, 218f),
+            )
+
+        assertEquals(
+            listOf(PdfCell("Blue tit", 72f, 108f), PdfCell("11 g", 200f, 218f)),
+            cellsOf(words, 10f),
+        )
+        assertEquals(emptyList<PdfCell>(), cellsOf(words.take(2), 10f))
+    }
+
     private companion object {
         const val WIDTH = 420f
         const val TOP = 46f

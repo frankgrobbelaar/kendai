@@ -112,6 +112,7 @@ private fun lineOf(
     // A PDF that sizes its letters by stretching them says they're a point high; how tall they're
     // drawn is the next best thing.
     val stretched = said < SMALLEST_SIZE
+    val size = if (stretched) measuredSize(text, chars, range) ?: (bottom - top) else said
     val line =
         PdfLine(
             text = chars.text.substring(range),
@@ -120,14 +121,46 @@ private fun lineOf(
             top = top,
             right = if (upright) rects.maxOf { max(it.left, it.right) } else rects.last().rightEdge,
             bottom = bottom,
-            size = if (stretched) measuredSize(text, chars, range) ?: (bottom - top) else said,
+            size = size,
             measured = stretched,
+            // A line drawn in pieces may be a table's row, its cells drawn one by one.
+            cells =
+                if (upright || rects.size < 2) emptyList()
+                else cellsOf(wordsOf(text, chars, range), size),
         )
     // A letter PDFium can't place, as a damaged PDF's can be, isn't anywhere on the page.
     return DrawnLine(line, upright).takeIf {
         listOf(top, bottom, line.left, line.right, line.size).all(Float::isFinite)
     }
 }
+
+/**
+ * [range]'s words, as [chars] has them, and where PDFium draws each, for a table's cells to be
+ * found by ([cellsOf]).
+ */
+private fun wordsOf(text: PdfTextPage, chars: PdfiumText, range: IntRange): List<PdfCell> {
+    val words = WORD.findAll(chars.text.substring(range)).toList()
+    val asked = IntArray(words.size * 2)
+    words.forEachIndexed { i, word ->
+        val first = chars.indexAt(range.first + word.range.first)
+        asked[i * 2] = first
+        asked[i * 2 + 1] = chars.indexAt(range.first + word.range.last) - first + 1
+    }
+    // PDFium says which word each rectangle is of by where the word starts.
+    val spans = HashMap<Int, ClosedFloatingPointRange<Float>>()
+    for (drawn in text.textPageGetRectsForRanges(asked).orEmpty()) {
+        val span = drawn.rect.leftEdge..drawn.rect.rightEdge
+        spans.merge(drawn.rangeStart, span) { a, b ->
+            min(a.start, b.start)..max(a.endInclusive, b.endInclusive)
+        }
+    }
+    return words.mapIndexedNotNull { i, word ->
+        spans[asked[i * 2]]?.let { PdfCell(word.value, it.start, it.endInclusive) }
+    }
+}
+
+/** A word, as a run of a line's text between spaces. */
+private val WORD = Regex("""[^\s\u3000]+""")
 
 private val RectF.leftEdge: Float
     get() = min(left, right)

@@ -10,7 +10,8 @@ import kotlin.math.roundToInt
  * its letters reach, in points from the page's top left corner, and how big they are, [measured]
  * from how tall they're drawn if the PDF doesn't say. PDFium makes one line of lines joined by a
  * word broken across them, so a line can be several rows tall; it then starts where its first row
- * does and ends where its last does.
+ * does and ends where its last does. A line whose words are far apart in places, as a table's row
+ * is, has them in [cells].
  */
 internal data class PdfLine(
     val text: String,
@@ -20,6 +21,7 @@ internal data class PdfLine(
     val bottom: Float,
     val size: Float,
     val measured: Boolean = false,
+    val cells: List<PdfCell> = emptyList(),
 )
 
 /** A part of a PDF made into a book, and the page it starts on, counted from 0. */
@@ -31,6 +33,9 @@ internal sealed interface PdfPart {
 
     /** A page without text that shows something, which the book shows as a picture. */
     data class Picture(override val page: Int) : PdfPart
+
+    /** A table's [rows] of cells, a cell empty where its row has nothing in its column. */
+    data class Table(override val page: Int, val rows: List<List<String>>) : PdfPart
 }
 
 /**
@@ -39,10 +44,11 @@ internal sealed interface PdfPart {
  * are, and the one before ran on to the end; a paragraph carries on over a page or into the next
  * column unless the next starts a new one. Words broken at the end of a line are made whole, and
  * running heads, feet, page numbers and tiny print such as a chart's labels are left out. Headings
- * are told by their size. [pages] are each page's lines, in the order PDFium reads them; a page
- * with none is a picture if it [shows] anything, as a scanned page or a drawing does. Read aloud,
- * the paragraphs don't carry on [acrossPages]: one is split where its page ends, so each part of it
- * is on the page it's read from.
+ * are told by their size, and lines whose cells line up in columns are a table ([tablesIn]).
+ * [pages] are each page's lines, in the order PDFium reads them; a page with none is a picture if
+ * it [shows] anything, as a scanned page or a drawing does. Read aloud, the paragraphs don't carry
+ * on [acrossPages]: one is split where its page ends, so each part of it is on the page it's read
+ * from.
  */
 internal class PdfParagraphs(
     pages: List<List<PdfLine>>,
@@ -120,24 +126,33 @@ internal class PdfParagraphs(
     /** The paragraphs, headings and pictures, in the order they're read. */
     val parts: List<PdfPart> = blocks.map(::partOf)
 
-    /** [line] tidied: ligatures spelled out and spaces single; null if nothing's left to see. */
+    /**
+     * [line] tidied, and its cells if it's a table's row: ligatures spelled out and spaces single;
+     * null if nothing's left to see.
+     */
     private fun tidied(line: PdfLine): PdfLine? {
-        val text = buildString {
-            for (c in line.text) {
-                when {
-                    c in HYPHEN_MARKS -> append(SOFT_HYPHEN)
-                    c.isWhitespace() -> if (isNotEmpty() && last() != ' ') append(' ')
-                    c in LIGATURES -> append(LIGATURES.getValue(c))
-                    // A letter a PDF's font has without saying what it is shows as nothing.
-                    c.category == CharCategory.PRIVATE_USE -> Unit
-                    !c.isISOControl() -> append(c)
-                }
+        val text = tidy(line.text)
+        val cells = line.cells.map { it.copy(text = tidy(it.text).replace("$SOFT_HYPHEN", "")) }
+        return if (text.any { !it.isWhitespace() && it != SOFT_HYPHEN }) {
+            line.copy(text = text, cells = cells)
+        } else {
+            null
+        }
+    }
+
+    private fun tidy(text: String): String = buildString {
+        for (c in text) {
+            when {
+                c in HYPHEN_MARKS -> append(SOFT_HYPHEN)
+                c.isWhitespace() -> if (isNotEmpty() && last() != ' ') append(' ')
+                c in LIGATURES -> append(LIGATURES.getValue(c))
+                // A letter a PDF's font has without saying what it is shows as nothing.
+                c.category == CharCategory.PRIVATE_USE -> Unit
+                !c.isISOControl() -> append(c)
             }
         }
-            .trim()
-        return if (text.any { !it.isWhitespace() && it != SOFT_HYPHEN }) line.copy(text = text)
-        else null
     }
+        .trim()
 
     /** [pages]' lines without their running heads and feet. */
     private fun withoutRunningLines(pages: List<List<PdfLine>>): List<List<PdfLine>> {
@@ -190,18 +205,39 @@ internal class PdfParagraphs(
         line.text.lowercase().replace(NUMBERS, "#").replace(ROMAN_ENDS, "#")
 
     /**
-     * [page]'s [lines] in blocks of a paragraph or heading each, a drop cap joined to its
+     * [page]'s [lines] in blocks of a paragraph, heading or table each, a drop cap joined to its
      * paragraph; a page with none, a picture.
      */
     private fun blocksOf(page: Int, lines: List<PdfLine>): List<Block> {
         if (lines.isEmpty()) return if (shows(page)) listOf(Picture(page)) else emptyList()
         val columns = columnsOf(lines)
-        val blocks = mutableListOf(Lines(page, mutableListOf(lines.first()), carries = true))
-        for (i in 1 until lines.size) {
+        val blocks = mutableListOf<Block>()
+        var from = 0
+        for (table in tablesIn(lines, height * ROW_GAP)) {
+            blocks += paragraphsOf(page, lines, columns, from until table.first)
+            blocks += Table(page, table.rows)
+            from = table.last + 1
+        }
+        blocks += paragraphsOf(page, lines, columns, from until lines.size)
+        return withDropCaps(blocks)
+    }
+
+    /**
+     * The paragraphs and headings of [range] of [lines], a page's, in their [columns]. The first
+     * starts the page, unless a table is before it, and a line above the one before starts a
+     * column; either may carry on its paragraph from before.
+     */
+    private fun paragraphsOf(
+        page: Int,
+        lines: List<PdfLine>,
+        columns: List<ClosedFloatingPointRange<Float>>,
+        range: IntRange,
+    ): List<Lines> {
+        if (range.isEmpty()) return emptyList()
+        val blocks = mutableListOf(Lines(page, mutableListOf(lines[range.first]), range.first == 0))
+        for (i in range.drop(1)) {
             val above = lines[i - 1]
             val below = lines[i]
-            // A line above the one before starts a column, which may carry on its paragraph as a
-            // new page does.
             val column = below.bottom < above.top
             if (column || breaks(above, below, columns[i - 1])) {
                 blocks += Lines(page, mutableListOf(below), carries = column)
@@ -209,7 +245,7 @@ internal class PdfParagraphs(
                 blocks.last().lines += below
             }
         }
-        return withDropCaps(blocks)
+        return blocks
     }
 
     /**
@@ -400,6 +436,7 @@ internal class PdfParagraphs(
     private fun partOf(block: Block): PdfPart =
         when (block) {
             is Picture -> PdfPart.Picture(block.page)
+            is Table -> PdfPart.Table(block.page, block.rows)
             is Lines -> {
                 val level =
                     if (isHeading(block)) {
@@ -434,10 +471,12 @@ internal class PdfParagraphs(
         return text.toString().replace(SOFT_HYPHEN.toString(), "")
     }
 
-    /** A paragraph's or heading's lines, or a page shown as a picture. */
+    /** A paragraph's or heading's lines, a table, or a page shown as a picture. */
     private sealed interface Block
 
     private class Picture(val page: Int) : Block
+
+    private class Table(val page: Int, val rows: List<List<String>>) : Block
 
     /** Lines of a paragraph or heading; one that [carries] starts a page or a column. */
     private class Lines(val page: Int, val lines: MutableList<PdfLine>, val carries: Boolean) :
@@ -563,6 +602,9 @@ internal class PdfParagraphs(
             )
         val NUMBERS = Regex("""\d+""")
         val WORD = Regex("""\p{L}+""")
+
+        /** How far apart a table's rows are, at most, in lines' heights. */
+        const val ROW_GAP = 2f
         val ROMAN_ENDS = Regex("""^$ROMAN\b|\b$ROMAN$""")
 
         /** How many lines at a page's top or bottom may be running heads or feet. */

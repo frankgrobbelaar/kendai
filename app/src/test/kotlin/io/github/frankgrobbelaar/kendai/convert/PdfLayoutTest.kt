@@ -182,6 +182,26 @@ class PdfLayoutTest {
     }
 
     @Test
+    fun `a table is one, its cells made safe`() {
+        val parts =
+            listOf(
+                text(0, "Prices."),
+                PdfPart.Table(0, listOf(listOf("Fish & chips", "£3"), listOf("Tea", ""))),
+            )
+
+        val layout = PdfLayout(parts, 1, emptyList(), "Fallback")
+
+        assertEquals(
+            """
+            <p>Prices.</p>
+            <table><tr><td>Fish &amp; chips</td><td>£3</td></tr><tr><td>Tea</td><td></td></tr></table>
+            """
+                .trimIndent() + "\n",
+            layout.chapters.single().body,
+        )
+    }
+
+    @Test
     fun `a page shown as a picture is one, and text is made safe`() {
         val parts = listOf(text(0, "Fish & <chips>"), PdfPart.Picture(5))
 
