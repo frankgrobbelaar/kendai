@@ -144,11 +144,13 @@ internal fun InputStream.readUpTo(limit: Int, expected: Long = -1): ByteArray {
 private const val CHUNK = 64 * 1024
 
 /**
- * Names in the order people number things: `page2` before `page10`. Digits compare by value, the
- * rest by letter, ignoring case. Two names are read side by side, a run of digits or of anything
- * else at a time, and only as far as the first runs that differ, as a sort compares each name many
- * times: cutting each up whole by a regular expression at every compare took most of a sort's time.
- * It keeps nothing, so it can be shared.
+ * Names in the order people number things: `page2` before `page10`. Numbers compare by value,
+ * whichever script their digits are in, and the rest by letter, ignoring case. Names alike that
+ * way, as "2" and "02" are, go the shorter first, then by character, so each has one place. Two
+ * names are read side by side, a run of digits or of anything else at a time, and only as far as
+ * the first runs that differ, as a sort compares each name many times: cutting each up whole by a
+ * regular expression at every compare took most of a sort's time. It keeps nothing, so it can be
+ * shared.
  */
 internal val NaturalOrder: Comparator<String> = Comparator { a, b ->
     var i = 0
@@ -156,18 +158,56 @@ internal val NaturalOrder: Comparator<String> = Comparator { a, b ->
     while (i < a.length && j < b.length) {
         val x = a.substring(i, runEnd(a, i))
         val y = b.substring(j, runEnd(b, j))
-        val order =
-            if (x[0].isDigit() && y[0].isDigit()) {
-                compareValuesBy(x, y, { it.trimStart('0').length }, { it.trimStart('0') })
-            } else {
-                x.compareTo(y, ignoreCase = true)
-            }
+        val order = compareRuns(x, y)
         if (order != 0) return@Comparator order
         i += x.length
         j += y.length
     }
     // Alike as far as one goes: the one with fewer runs comes first.
-    runsFrom(a, i) - runsFrom(b, j)
+    val runs = runsFrom(a, i) - runsFrom(b, j)
+    when {
+        runs != 0 -> runs
+        a.length != b.length -> a.length - b.length
+        else -> a.compareTo(b)
+    }
+}
+
+/**
+ * Two runs of [NaturalOrder]'s. A number, whichever script it's in, goes where "0" to "9" do among
+ * other characters, and no other character comes between those. Were an Arabic-Indic "٢" put by its
+ * own character, after the letters, while it's less than "10", which is before them, there'd be no
+ * one order for a sort to keep to, and it would throw.
+ */
+private fun compareRuns(x: String, y: String): Int {
+    val xNumber = x[0].isDigit()
+    val yNumber = y[0].isDigit()
+    return when {
+        xNumber && yNumber -> compareNumbers(x, y)
+        xNumber -> "0".compareTo(y, ignoreCase = true)
+        yNumber -> x.compareTo("0", ignoreCase = true)
+        else -> x.compareTo(y, ignoreCase = true)
+    }
+}
+
+/** Two runs of digits by their value, whichever script each is in: "٠٥" is 5. */
+private fun compareNumbers(x: String, y: String): Int {
+    val xFrom = firstFigure(x)
+    val yFrom = firstFigure(y)
+    // The one with more figures is more; alike in that, the first figure that differs says.
+    var order = (x.length - xFrom) - (y.length - yFrom)
+    var k = 0
+    while (order == 0 && xFrom + k < x.length) {
+        order = x[xFrom + k].digitToInt() - y[yFrom + k].digitToInt()
+        k++
+    }
+    return order
+}
+
+/** Where the number in [digits] starts, past any zeros before it. */
+private fun firstFigure(digits: String): Int {
+    var at = 0
+    while (at < digits.length && digits[at].digitToInt() == 0) at++
+    return at
 }
 
 /** Where the run of digits, or of anything else, that starts at [start] in [name] ends. */

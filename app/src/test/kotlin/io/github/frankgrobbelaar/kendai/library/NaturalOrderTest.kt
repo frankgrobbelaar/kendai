@@ -1,7 +1,9 @@
 package io.github.frankgrobbelaar.kendai.library
 
 import kotlin.math.sign
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The order people number things in, which reads two names side by side. */
@@ -54,9 +56,39 @@ class NaturalOrderTest {
             "かな",
         )
 
+    /** Names numbered in other scripts' digits, as fullwidth "２" and Arabic-Indic "٢", and not. */
+    private val numbered =
+        listOf(
+            "\u0662",
+            "10",
+            "cover",
+            "\uff12\u8a71",
+            "10\u8a71",
+            "\u3042\u3068\u304c\u304d",
+            "\u0663",
+            "5",
+            "\u0660\u0665",
+            "7",
+            "2",
+            "02",
+            "\u0968",
+            "page\u0662.jpg",
+            "page10.jpg",
+            "Page2.jpg",
+            "page 2.jpg",
+            "-",
+            " ",
+            "a",
+            "Z",
+            "\u00e4",
+            "\u2462",
+        )
+
     @Test
     fun `puts every pair of names in the order it did when it cut each up whole`() {
-        val cutting = orderByCutting { a, b -> a.compareTo(b, ignoreCase = true) }
+        // Those it had alike, it now puts the shorter first, then by character.
+        val cutting =
+            orderByCutting(String.CASE_INSENSITIVE_ORDER).thenBy { it.length }.then(naturalOrder())
 
         for (a in names) {
             for (b in names) {
@@ -76,6 +108,61 @@ class NaturalOrderTest {
             sorted,
         )
     }
+
+    @Test
+    fun `numbers go by their value, whichever script their digits are in`() {
+        val sorted =
+            listOf("cover", "10", "7", "\u0660\u0665", "5", "\u0663", "\u0662")
+                .sortedWith(NaturalOrder)
+
+        assertEquals(
+            listOf("\u0662", "\u0663", "5", "\u0660\u0665", "7", "10", "cover"),
+            sorted,
+        )
+    }
+
+    @Test
+    fun `is one order however names are numbered`() {
+        for (a in numbered) {
+            for (b in numbered) {
+                val order = NaturalOrder.compare(a, b)
+                assertEquals("$a, $b", -NaturalOrder.compare(b, a).sign, order.sign)
+                for (c in numbered) {
+                    if (order <= 0 && NaturalOrder.compare(b, c) <= 0) {
+                        assertTrue("$a, $b, $c", NaturalOrder.compare(a, c) <= 0)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `sorts a comic's pages numbered in different scripts`() {
+        val random = Random(1)
+
+        // A sort that finds its order doesn't hold together throws.
+        repeat(2_000) {
+            val sorted = List(64) { pageName(random) }.sortedWith(NaturalOrder)
+
+            for ((a, b) in sorted.zipWithNext()) {
+                assertTrue("$a, $b", NaturalOrder.compare(a, b) <= 0)
+            }
+        }
+    }
+
+    /** A page numbered in ASCII, fullwidth or Arabic-Indic digits, or one that isn't numbered. */
+    private fun pageName(random: Random): String {
+        val number = random.nextInt(1, 121)
+        return when (random.nextInt(4)) {
+            0 -> "$number.jpg"
+            1 -> inDigits(number, zero = '\uff10') + "\u8a71.jpg"
+            2 -> inDigits(number, zero = '\u0660') + ".jpg"
+            else -> "\u3042${'a' + random.nextInt(26)}.jpg"
+        }
+    }
+
+    private fun inDigits(number: Int, zero: Char): String =
+        number.toString().map { zero + (it - '0') }.joinToString("")
 }
 
 /**

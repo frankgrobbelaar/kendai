@@ -1053,7 +1053,12 @@ second `FetchedBooks`), until the user frees its room.
   the thousands of compares. `NaturalOrder`, for a comic's pages and the names of folders and
   groups, keeps nothing, so it's shared: it reads two names side by side, a run of digits or of
   anything else at a time, only as far as the first runs that differ, where cutting each up whole by
-  a regular expression at every compare took most of a sort's time. The
+  a regular expression at every compare took most of a sort's time. A number goes by its value,
+  whichever script its digits are in, and where "0" to "9" do among other characters, which nothing
+  else comes between. Put by its own characters, an Arabic-Indic "٢" or a fullwidth "２" would be
+  less than "10" but after "cover", which is after "10": no order a sort could keep to, and Java's
+  sort throws on finding that. Names alike to the end, as "2" and "02" are, go the shorter first,
+  then by character, so each has one place. The
   folder view has a tab for each place the library has folders on (`Place`): the device, then each
   server in the order it was added, named as it is now. Each holds only its own folders and counts
   only their books, each once however many copies of it there are, as every count of books does, and
