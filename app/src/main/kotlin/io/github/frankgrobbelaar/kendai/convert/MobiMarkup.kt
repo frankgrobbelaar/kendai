@@ -3,15 +3,20 @@ package io.github.frankgrobbelaar.kendai.convert
 import io.github.frankgrobbelaar.kendai.library.Epub
 import io.github.frankgrobbelaar.kendai.library.local
 import java.io.ByteArrayInputStream
+import kotlin.math.roundToInt
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 
 /**
  * An EPUB's chapters flattened into one page of Mobipocket's HTML, the way a MOBI holds its text:
- * headings, paragraphs, bold, italic, underline, lists, quotes, line breaks and pictures, and a
- * page break between chapters. What the older readers don't show is left out, styles included.
+ * headings, paragraphs, lists, quotes, tables, line breaks and pictures, and a page break between
+ * chapters. What the book's tags and CSS say that a MOBI can show ([MobiStyles]) is written as the
+ * older readers know it: bold, italic, underline, strike and font sizes as tags, a block's
+ * alignment, the space above it and its first line's indent as its `align`, `height` and `width`, a
+ * left margin as `blockquote`s, and page breaks. What they don't show is left out.
  *
  * Where a link can point it leaves an anchor mark, and each link to a chapter of the book is a link
  * mark, for [MobiOffsets] to fill in once the bytes have their places.
@@ -24,12 +29,21 @@ internal class MobiMarkup(
     private val out = StringBuilder()
     private val chapters = epub.chapters.toSet()
     private val headings = mutableMapOf<String, String>()
+    private val sheets = mutableMapOf<String, MobiSheet>()
+    private var styles = MobiStyles(emptyList())
     private var path = ""
     private var visible = 0
     private var visibleSinceBreak = false
     private var lineStart = true
     private var spaceWaiting = false
     private var preformatted = false
+    private var inTable = false
+
+    /** How the text looks in the tags written around it so far. */
+    private var shown = MobiStyle()
+
+    /** The space the last block wants below it, which the next puts above itself, in ems. */
+    private var spaceBelow: Float? = null
 
     /** The links made so far, as the link marks number them. */
     val links = mutableListOf<MobiLink>()
@@ -67,10 +81,27 @@ internal class MobiMarkup(
         val bytes = epub.bytesOf(chapterPath) ?: return
         val page = Jsoup.parse(ByteArrayInputStream(bytes), null, "")
         path = chapterPath
+        styles = MobiStyles(sheetsOf(page))
+        spaceBelow = null
         if (visibleSinceBreak) pageBreak()
         out.append(MobiOffsets.anchor(key(chapterPath, "")))
         page.body().childNodes().forEach(::node)
     }
+
+    /**
+     * The style sheets [page] links to and holds, in order; each file is read once for the book.
+     */
+    private fun sheetsOf(page: Document): List<MobiSheet> =
+        page.select("link[rel=stylesheet][href], style").map { element ->
+            if (element.normalName() == "style") {
+                MobiSheet(element.data())
+            } else {
+                val sheet = Epub.resolve(path, element.attr("href"))
+                sheets.getOrPut(sheet) {
+                    MobiSheet(epub.bytesOf(sheet)?.decodeToString().orEmpty())
+                }
+            }
+        }
 
     private fun pageBreak() {
         out.append(PAGE_BREAK)
@@ -117,44 +148,213 @@ internal class MobiMarkup(
     }
 
     private fun element(element: Element) {
-        if (element.hasAttr("id")) out.append(MobiOffsets.anchor(key(path, element.id())))
-        if (element.hasAttr("name")) out.append(MobiOffsets.anchor(key(path, element.attr("name"))))
-        when (val tag = element.normalName()) {
-            in SKIPPED -> Unit
+        marks(element)
+        val tag = element.normalName()
+        if (tag in SKIPPED) return
+        val style = styles.of(element)
+        pageBreakIf(style.breakBefore)
+        when (tag) {
             "br" -> lineBreak()
             "hr" -> rule()
             "img",
             "image" -> picture(element)
             "svg" -> element.getElementsByTag("image").forEach(::picture)
-            "a" -> anchor(element)
+            "a" -> anchor(element, style)
             "pre" -> preformatted(element)
-            else -> formatted(tag, element)
+            "table" -> if (inTable) formatted(tag, element, style) else table(element, style)
+            else -> formatted(tag, element, style)
         }
+        pageBreakIf(style.breakAfter)
+    }
+
+    /** A page break, if the book's styles want one here and the page has something on it. */
+    private fun pageBreakIf(wanted: Boolean) {
+        if (wanted && visibleSinceBreak) pageBreak()
+    }
+
+    /** The anchor marks for where in [element] a link can point. */
+    private fun marks(element: Element) {
+        if (element.hasAttr("id")) out.append(MobiOffsets.anchor(key(path, element.id())))
+        if (element.hasAttr("name")) out.append(MobiOffsets.anchor(key(path, element.attr("name"))))
     }
 
     /**
      * [element], a tag of text's formatting or layout, as the MOBI has it, or just its children.
      */
-    private fun formatted(tag: String, element: Element) {
+    private fun formatted(tag: String, element: Element, style: MobiStyle) {
         when (tag) {
-            in KEPT_BLOCKS -> {
-                if (tag in HEADINGS) noteHeading(element)
-                wrap("<$tag>", "</$tag>", element, block = true)
-            }
+            in KEPT_BLOCKS -> block(tag, element, style, hasBlock(element))
             in BLOCKS -> {
-                val kept = if (hasBlock(element)) "div" else "p"
-                wrap("<$kept>", "</$kept>", element, block = true)
+                val holdsBlocks = hasBlock(element)
+                block(if (holdsBlocks) "div" else "p", element, style, holdsBlocks)
             }
-            in KEPT_INLINES -> wrap("<$tag>", "</$tag>", element, block = false)
-            in BOLD -> wrap("<b>", "</b>", element, block = false)
-            in ITALIC -> wrap("<i>", "</i>", element, block = false)
-            in UNDERLINE -> wrap("<u>", "</u>", element, block = false)
+            in KEPT_INLINES -> inline("<$tag>", "</$tag>", element, style)
             else -> {
-                // A table's cells run on, a space between.
+                // The cells of a table in another's run on, a space between.
                 if (tag in CELLS) spaceWaiting = !lineStart
-                element.childNodes().forEach(::node)
+                inline("", "", element, style)
             }
         }
+    }
+
+    /**
+     * [element] as the block [kept], with what [style] says of it: its alignment, the space above
+     * it and its first line's indent as attributes, its left margin as `blockquote`s around it,
+     * and, if it [holdsBlocks] not, its text's look as tags inside it, which otherwise those blocks
+     * have.
+     */
+    private fun block(kept: String, element: Element, style: MobiStyle, holdsBlocks: Boolean) {
+        if (kept in HEADINGS) noteHeading(element)
+        // CSS lets the space below a block and the space above the next share the gap.
+        val above = listOfNotNull(style.above, spaceBelow).maxOrNull()
+        spaceBelow = null
+        // A heading is bold already.
+        val outer = if (kept in BOLD_BLOCKS) shown.copy(bold = true) else shown
+        val tags = if (holdsBlocks) emptyList() else tagsFor(style, outer)
+        val attributes = attributesOf(kept, element, style, above, indent = !holdsBlocks)
+        val quotes = style.levels
+        val before = shown
+        if (!holdsBlocks) shown = outer.showing(style)
+        wrap(
+            "<blockquote>".repeat(quotes) + "<$kept$attributes>" + opening(tags),
+            closing(tags) + "</$kept>" + "</blockquote>".repeat(quotes),
+            element,
+            block = true,
+        )
+        shown = before
+        spaceBelow = listOfNotNull(spaceBelow, style.below).maxOrNull()
+    }
+
+    /**
+     * The attributes of [element] as the block [kept]: its alignment, the space [above] it, its
+     * first line's indent if it has an [indent], and where an ordered list starts and how it
+     * counts.
+     */
+    private fun attributesOf(
+        kept: String,
+        element: Element,
+        style: MobiStyle,
+        above: Float?,
+        indent: Boolean,
+    ): String = buildString {
+        style.align?.let { append(" align=\"$it\"") }
+        above?.let { append(" height=\"${lengthOf(it)}\"") }
+        if (indent) style.indent?.let { append(" width=\"${lengthOf(it)}\"") }
+        when (kept) {
+            "ol" -> {
+                element.attr("start").trim().toIntOrNull()?.let { append(" start=\"$it\"") }
+                val type = element.attr("type").trim().takeIf { it in NUMBERS } ?: style.numbers
+                type?.let { append(" type=\"$it\"") }
+            }
+            "li" -> element.attr("value").trim().toIntOrNull()?.let { append(" value=\"$it\"") }
+        }
+    }
+
+    /** [ems] as a MOBI's lengths are: whole ems, or else points, 12 to the em. */
+    private fun lengthOf(ems: Float): String {
+        val whole = ems.roundToInt()
+        return if (whole != 0 && ems == whole.toFloat()) "${whole}em"
+        else "${(ems * POINTS_PER_EM).roundToInt()}pt"
+    }
+
+    /**
+     * [element]'s children between [open] and [close], in the tags that show what [style] turns on
+     * that the text around it doesn't show.
+     */
+    private fun inline(open: String, close: String, element: Element, style: MobiStyle) {
+        val tags = tagsFor(style, shown)
+        if (open.isEmpty() && tags.isEmpty()) {
+            element.childNodes().forEach(::node)
+            return
+        }
+        val before = shown
+        shown = shown.showing(style)
+        wrap(open + opening(tags), closing(tags) + close, element, block = false)
+        shown = before
+    }
+
+    /** The tags for what [style] shows that [outer] doesn't: its size, bold, italic and lines. */
+    private fun tagsFor(style: MobiStyle, outer: MobiStyle): List<String> = buildList {
+        if (style.fontSize != outer.fontSize) add("font size=\"${style.fontSize}\"")
+        if (style.bold && !outer.bold) add("b")
+        if (style.italic && !outer.italic) add("i")
+        if (style.underline && !outer.underline) add("u")
+        if (style.strike && !outer.strike) add("s")
+    }
+
+    private fun opening(tags: List<String>) = tags.joinToString("") { "<$it>" }
+
+    private fun closing(tags: List<String>) =
+        tags.asReversed().joinToString("") { "</${it.substringBefore(' ')}>" }
+
+    /**
+     * [table] as a table, after its caption: its rows and their cells, each aligned as the book
+     * aligns it. A table in another's cell, which a MOBI can't show, has its cells run on.
+     */
+    private fun table(table: Element, style: MobiStyle) {
+        table.children().filter { it.normalName() == "caption" }.forEach(::node)
+        inTable = true
+        val start = out.length
+        val before = visible
+        val bordered = style.border || (table.attr("border").trim().toIntOrNull() ?: 0) > 0
+        out.append(if (bordered) "<table border=\"1\">" else "<table>")
+        for (row in rowsOf(table)) {
+            marks(row)
+            out.append("<tr>")
+            row.children().filter { it.normalName() in CELLS }.forEach(::cell)
+            out.append("</tr>")
+        }
+        out.append("</table>")
+        startLine()
+        if (visible == before) keepMarks(start)
+        inTable = false
+    }
+
+    /** [table]'s rows, those in its head, body and foot among them, in order. */
+    private fun rowsOf(table: Element): List<Element> =
+        table.children().flatMap { child ->
+            when (child.normalName()) {
+                "tr" -> listOf(child)
+                in ROW_GROUPS -> child.children().filter { it.normalName() == "tr" }
+                else -> emptyList()
+            }
+        }
+
+    /** A cell, written even if it's empty, so the cells after it stay in their columns. */
+    private fun cell(cell: Element) {
+        marks(cell)
+        val tag = cell.normalName()
+        val style = styles.of(cell)
+        out.append('<').append(tag).append(cellAttributesOf(cell, style)).append('>')
+        startLine()
+        // A header cell is bold already.
+        val outer = if (tag == "th") shown.copy(bold = true) else shown
+        val tags = tagsFor(style, outer)
+        val before = shown
+        shown = outer.showing(style)
+        out.append(opening(tags))
+        cell.childNodes().forEach(::node)
+        out.append(closing(tags)).append("</").append(tag).append('>')
+        shown = before
+        startLine()
+    }
+
+    /** How many columns and rows [cell] spans, and where its text sits in it. */
+    private fun cellAttributesOf(cell: Element, style: MobiStyle): String = buildString {
+        for (span in SPANS) {
+            cell
+                .attr(span)
+                .trim()
+                .toIntOrNull()
+                ?.takeIf { it > 1 }
+                ?.let {
+                    append(" $span=\"$it\"")
+                }
+        }
+        val align = cell.attr("align").trim().lowercase().takeIf { it in ALIGNS } ?: style.align
+        align?.let { append(" align=\"$it\"") }
+        val valign = cell.attr("valign").trim().lowercase().takeIf { it in VALIGNS } ?: style.valign
+        valign?.let { append(" valign=\"$it\"") }
     }
 
     /**
@@ -170,14 +370,15 @@ internal class MobiMarkup(
         out.append(open)
         if (block) startLine()
         element.childNodes().forEach(::node)
-        if (visible == before) {
-            val marks = MARKS.findAll(out.substring(start)).joinToString("") { it.value }
-            out.setLength(start)
-            out.append(marks)
-        } else {
-            out.append(close)
-        }
+        if (visible == before) keepMarks(start) else out.append(close)
         if (block) startLine()
+    }
+
+    /** Takes back what was written from [start], as it shows nothing, but for its marks. */
+    private fun keepMarks(start: Int) {
+        val marks = MARKS.findAll(out.substring(start)).joinToString("") { it.value }
+        out.setLength(start)
+        out.append(marks)
     }
 
     /** The first of a chapter's big headings names it, if the book gives no contents. */
@@ -249,27 +450,27 @@ internal class MobiMarkup(
         shown()
     }
 
-    private fun anchor(element: Element) {
+    private fun anchor(element: Element, style: MobiStyle) {
         val href = element.attr("href").trim()
         when {
-            href.isEmpty() -> element.childNodes().forEach(::node)
+            href.isEmpty() -> inline("", "", element, style)
             EXTERNAL.containsMatchIn(href) ->
-                wrap("<a href=\"${escaped(href)}\">", "</a>", element, block = false)
-            else -> internalLink(element, href)
+                inline("<a href=\"${escaped(href)}\">", "</a>", element, style)
+            else -> internalLink(element, href, style)
         }
     }
 
     /** A link to a place in the book is a link mark; one to anything else shows only its text. */
-    private fun internalLink(element: Element, href: String) {
+    private fun internalLink(element: Element, href: String, style: MobiStyle) {
         val file = href.substringBefore('#')
         val target = if (file.isEmpty()) path else Epub.resolve(path, file)
         if (target !in chapters) {
-            element.childNodes().forEach(::node)
+            inline("", "", element, style)
             return
         }
         val fragment = Epub.percentDecoded(href.substringAfter('#', ""))
         val mark = MobiOffsets.link(link(key(target, fragment), key(target, "")))
-        wrap("<a filepos=$mark>", "</a>", element, block = false)
+        inline("<a filepos=$mark>", "</a>", element, style)
     }
 
     private fun escaped(text: String): String = buildString { text.forEach { append(escaped(it)) } }
@@ -288,10 +489,12 @@ internal class MobiMarkup(
         const val PAGE_BREAK = "<mbp:pagebreak/>"
         const val NO_BREAK_SPACE = '\u00A0'
         const val RECORD_DIGITS = 5
+        const val POINTS_PER_EM = 12f
         val SOURCES = setOf("src", "href")
         val EXTERNAL = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
         val MARKS = Regex("[\uE000][^\uE001]*[\uE001]")
         val HEADINGS = setOf("h1", "h2", "h3")
+        val BOLD_BLOCKS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
         val SKIPPED = setOf("script", "style", "head", "title", "meta", "link", "audio", "video")
         val KEPT_BLOCKS =
             setOf("h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "p")
@@ -318,10 +521,12 @@ internal class MobiMarkup(
             )
         val ALL_BLOCKS = KEPT_BLOCKS + BLOCKS + "pre"
         val KEPT_INLINES = setOf("sup", "sub")
-        val BOLD = setOf("b", "strong")
-        val ITALIC = setOf("i", "em", "cite", "dfn", "var")
-        val UNDERLINE = setOf("u", "ins")
         val CELLS = setOf("td", "th")
+        val ROW_GROUPS = setOf("thead", "tbody", "tfoot")
+        val SPANS = listOf("colspan", "rowspan")
+        val NUMBERS = setOf("1", "a", "A", "i", "I")
+        val ALIGNS = setOf("left", "center", "right", "justify")
+        val VALIGNS = setOf("top", "middle", "bottom")
     }
 }
 

@@ -63,9 +63,9 @@ Converting comes in slices:
    contents page; it's checked by reading the MOBIs back through kendai's own Kindle reader, since
    neither a Kindle nor another reader is at hand, so a try on a real Kindle is still due. The
    contents are also an NCX index, the INDX records that give a Kindle its Go to menu's chapters,
-   nested as the book's are (2026-12-19). Left for later: the book's styles beyond what its tags
-   say, tables as tables and an ordered list's start and style (its tags are kept, so it counts
-   from 1).
+   nested as the book's are, and what the book's CSS says that MOBI 6 can show is written as its
+   tags and attributes, with tables as tables and an ordered list's start and style
+   (2026-12-19).
 
 Read-aloud, from iteration 7, is done in 0.5.0: EPUB, FB2 and Kindle books are read aloud in the
 phone's own voices from the page on the screen, with the sentence marked and the page following,
@@ -119,7 +119,7 @@ Organise, once the server fixes have gone back to tansu. The order from there:
 10. **Tablets and e-ink**, iteration 13, in the slices below.
 11. **Polish**, iteration 15.
 
-EPUB to AZW3 stays on hold, as above; EPUB to MOBI is done, as slice 5 says.
+EPUB to MOBI and EPUB to AZW3 are done, as slices 5 and 4 say.
 
 Clean up comes in slices, each released on its own, the fixes the owner asked about first:
 
@@ -499,8 +499,9 @@ Tablets and e-ink come in slices, each released on its own:
   book marks as reflowed among fixed ones, or fixed among reflowed ones, is shown as the rest of
   the book is; and a lone page shows on its own side of the spine, where a comic's is centred.
   Polish, if real books need it.
-- **EPUB to MOBI, the rest:** CSS beyond the tags it maps, such as a paragraph's indent, small caps and a font's weight; tables as tables,
-  where their cells run on; a picture's size and a drawing's
+- **EPUB to MOBI, the rest:** CSS that MOBI 6 can't show, such as small caps, colours and
+  `display`, and selectors beyond element names, classes and ids, such as `p + p` and
+  `:first-child`; a table in another's cell, which runs on; a picture's size and a drawing's
   (SVG) own markup, of which only an `image` inside is kept; fonts; a server's EPUBs, as for every
   conversion; and a try on a real Kindle, which has never been done.
 - **EPUB to AZW3, the rest:** the guide index that says where the book starts and where its
