@@ -56,9 +56,16 @@ class NaturalOrderTest {
             "かな",
         )
 
-    /** Names numbered in other scripts' digits, as fullwidth "２" and Arabic-Indic "٢", and not. */
+    /**
+     * Names numbered in other scripts' digits, as fullwidth "２" and Arabic-Indic "٢", in digits
+     * that are two chars each, and not.
+     */
     private val numbered =
         listOf(
+            inDigits(2, zero = BOLD_ZERO),
+            inDigits(12, zero = BOLD_ZERO),
+            inDigits(9, zero = OSMANYA_ZERO),
+            "page${inDigits(3, zero = BOLD_ZERO)}.jpg",
             "\u0662",
             "10",
             "cover",
@@ -111,12 +118,14 @@ class NaturalOrderTest {
 
     @Test
     fun `numbers go by their value, whichever script their digits are in`() {
+        val eight = inDigits(8, zero = OSMANYA_ZERO)
+        val twelve = inDigits(12, zero = BOLD_ZERO)
         val sorted =
-            listOf("cover", "10", "7", "\u0660\u0665", "5", "\u0663", "\u0662")
+            listOf("cover", twelve, "10", "7", eight, "\u0660\u0665", "5", "\u0663", "\u0662")
                 .sortedWith(NaturalOrder)
 
         assertEquals(
-            listOf("\u0662", "\u0663", "5", "\u0660\u0665", "7", "10", "cover"),
+            listOf("\u0662", "\u0663", "5", "\u0660\u0665", "7", eight, "10", twelve, "cover"),
             sorted,
         )
     }
@@ -150,19 +159,31 @@ class NaturalOrderTest {
         }
     }
 
-    /** A page numbered in ASCII, fullwidth or Arabic-Indic digits, or one that isn't numbered. */
+    /**
+     * A page numbered in ASCII, fullwidth, Arabic-Indic or mathematical bold digits, or one that
+     * isn't numbered.
+     */
     private fun pageName(random: Random): String {
         val number = random.nextInt(1, 121)
-        return when (random.nextInt(4)) {
+        return when (random.nextInt(5)) {
             0 -> "$number.jpg"
-            1 -> inDigits(number, zero = '\uff10') + "\u8a71.jpg"
-            2 -> inDigits(number, zero = '\u0660') + ".jpg"
+            1 -> inDigits(number, zero = 0xff10) + "\u8a71.jpg"
+            2 -> inDigits(number, zero = 0x0660) + ".jpg"
+            3 -> inDigits(number, zero = BOLD_ZERO) + ".jpg"
             else -> "\u3042${'a' + random.nextInt(26)}.jpg"
         }
     }
+}
 
-    private fun inDigits(number: Int, zero: Char): String =
-        number.toString().map { zero + (it - '0') }.joinToString("")
+/** Mathematical bold "𝟎": its digits are two chars each, a surrogate pair, as Osmanya's are. */
+internal const val BOLD_ZERO = 0x1d7ce
+
+/** Osmanya's zero, "𐒠". */
+internal const val OSMANYA_ZERO = 0x104a0
+
+/** [number] in the digits that start at [zero], a code point. */
+internal fun inDigits(number: Int, zero: Int): String = buildString {
+    for (figure in number.toString()) appendCodePoint(zero + (figure - '0'))
 }
 
 /**

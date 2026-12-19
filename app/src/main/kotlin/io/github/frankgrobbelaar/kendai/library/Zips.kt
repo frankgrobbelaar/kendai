@@ -179,8 +179,8 @@ internal val NaturalOrder: Comparator<String> = Comparator { a, b ->
  * one order for a sort to keep to, and it would throw.
  */
 private fun compareRuns(x: String, y: String): Int {
-    val xNumber = x[0].isDigit()
-    val yNumber = y[0].isDigit()
+    val xNumber = Character.isDigit(x.codePointAt(0))
+    val yNumber = Character.isDigit(y.codePointAt(0))
     return when {
         xNumber && yNumber -> compareNumbers(x, y)
         xNumber -> "0".compareTo(y, ignoreCase = true)
@@ -191,14 +191,16 @@ private fun compareRuns(x: String, y: String): Int {
 
 /** Two runs of digits by their value, whichever script each is in: "٠٥" is 5. */
 private fun compareNumbers(x: String, y: String): Int {
-    val xFrom = firstFigure(x)
-    val yFrom = firstFigure(y)
+    var i = firstFigure(x)
+    var j = firstFigure(y)
     // The one with more figures is more; alike in that, the first figure that differs says.
-    var order = (x.length - xFrom) - (y.length - yFrom)
-    var k = 0
-    while (order == 0 && xFrom + k < x.length) {
-        order = x[xFrom + k].digitToInt() - y[yFrom + k].digitToInt()
-        k++
+    var order = x.codePointCount(i, x.length) - y.codePointCount(j, y.length)
+    while (order == 0 && i < x.length) {
+        val xFigure = x.codePointAt(i)
+        val yFigure = y.codePointAt(j)
+        order = Character.getNumericValue(xFigure) - Character.getNumericValue(yFigure)
+        i += Character.charCount(xFigure)
+        j += Character.charCount(yFigure)
     }
     return order
 }
@@ -206,15 +208,27 @@ private fun compareNumbers(x: String, y: String): Int {
 /** Where the number in [digits] starts, past any zeros before it. */
 private fun firstFigure(digits: String): Int {
     var at = 0
-    while (at < digits.length && digits[at].digitToInt() == 0) at++
+    while (at < digits.length) {
+        val figure = digits.codePointAt(at)
+        if (Character.getNumericValue(figure) != 0) break
+        at += Character.charCount(figure)
+    }
     return at
 }
 
-/** Where the run of digits, or of anything else, that starts at [start] in [name] ends. */
+/**
+ * Where the run of digits, or of anything else, that starts at [start] in [name] ends. It reads a
+ * code point at a time, as a digit outside the BMP, as mathematical bold "𝟐", is two chars,
+ * neither of which is a digit on its own.
+ */
 private fun runEnd(name: String, start: Int): Int {
-    val digits = name[start].isDigit()
-    var end = start + 1
-    while (end < name.length && name[end].isDigit() == digits) end++
+    val digits = Character.isDigit(name.codePointAt(start))
+    var end = start
+    while (end < name.length) {
+        val c = name.codePointAt(end)
+        if (Character.isDigit(c) != digits) break
+        end += Character.charCount(c)
+    }
     return end
 }
 
@@ -256,20 +270,26 @@ private class Alphabetical(private val collator: Collator) : Comparator<String> 
 
     /** A run of digits or of anything else in a name. */
     private inner class Chunk(val text: String) {
-        val number = text[0].isDigit()
+        val number = Character.isDigit(text.codePointAt(0))
 
         /** What the chunk's letters are collated by; made only if they're compared. */
         val letters: CollationKey by
             lazy(LazyThreadSafetyMode.NONE) { collator.getCollationKey(text) }
     }
 
+    /**
+     * [name] cut into its chunks, without the characters that show nothing but format the rest
+     * ([Character.FORMAT]), as the direction mark or byte-order mark some books' details start
+     * with: collated as nothing, one would put a title numbered after it before every other.
+     */
     private fun chunksOf(name: String): List<Chunk> =
         cut.getOrPut(name) {
+            val compared = unformatted(name)
             buildList {
                 var at = 0
-                while (at < name.length) {
-                    val end = runEnd(name, at)
-                    add(Chunk(name.substring(at, end)))
+                while (at < compared.length) {
+                    val end = runEnd(compared, at)
+                    add(Chunk(compared.substring(at, end)))
                     at = end
                 }
             }
@@ -299,3 +319,14 @@ private class Alphabetical(private val collator: Collator) : Comparator<String> 
     private fun compareNumberTo(other: Chunk): Int =
         zero.compareTo(other.letters).takeIf { it != 0 } ?: -1
 }
+
+/** [text] without the characters that show nothing but format the rest ([Character.FORMAT]). */
+private fun unformatted(text: String): String =
+    buildString(text.length) {
+        var at = 0
+        while (at < text.length) {
+            val c = text.codePointAt(at)
+            if (Character.getType(c).toByte() != Character.FORMAT) appendCodePoint(c)
+            at += Character.charCount(c)
+        }
+    }

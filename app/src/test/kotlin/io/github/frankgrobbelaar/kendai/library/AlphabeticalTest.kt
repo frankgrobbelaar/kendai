@@ -11,7 +11,12 @@ import org.junit.Test
 
 /** The order people look titles and names up in, which keeps what it works out for each name. */
 class AlphabeticalTest {
-    /** The order before it kept anything: each name cut up and collated at every compare. */
+    /**
+     * The order before it kept anything: each name cut up and collated at every compare, by the
+     * rules of then, a number's own digits collated against the rest and names cut on "0" to "9"
+     * alone. It agrees with the rules of now only on ordinary names, as [names] are, without other
+     * scripts' digits or what collates like digits, so it pins those to the order they had.
+     */
     private val unkept =
         orderByCutting(Collator.getInstance().apply { strength = Collator.PRIMARY })
             .then(NaturalOrder)
@@ -76,11 +81,18 @@ class AlphabeticalTest {
     }
 
     /**
-     * Titles numbered in other scripts' digits, as fullwidth "２" and Arabic-Indic "٣", in circled
-     * and superscript numbers, and not.
+     * Titles numbered in other scripts' digits, as fullwidth "２" and Arabic-Indic "٣", in digits
+     * that are two chars each, in circled and superscript numbers, after marks that show nothing,
+     * and not.
      */
     private val numbered =
         listOf(
+            "Vol " + inDigits(2, zero = BOLD_ZERO),
+            inDigits(12, zero = BOLD_ZERO),
+            inDigits(9, zero = OSMANYA_ZERO),
+            "\u200f1984",
+            "\ufeff2 Tales",
+            "\u200f",
             "③",
             "4",
             "21",
@@ -144,14 +156,34 @@ class AlphabeticalTest {
 
     @Test
     fun `numbers go by their value, whichever script their digits are in`() {
+        val eight = "Vol " + inDigits(8, zero = OSMANYA_ZERO)
+        val twelve = "Vol " + inDigits(12, zero = BOLD_ZERO)
         val sorted =
-            listOf("Vol 10", "Vol \u0660\u0665", "Vol 5", "Vol \u0663", "Vol \uff12")
+            listOf("Vol 10", twelve, "Vol \u0660\u0665", "Vol 5", eight, "Vol \u0663", "Vol \uff12")
                 .sortedWith(alphabetical())
 
         assertEquals(
-            listOf("Vol \uff12", "Vol \u0663", "Vol 5", "Vol \u0660\u0665", "Vol 10"),
+            listOf(
+                "Vol \uff12",
+                "Vol \u0663",
+                "Vol 5",
+                "Vol \u0660\u0665",
+                eight,
+                "Vol 10",
+                twelve,
+            ),
             sorted,
         )
+    }
+
+    @Test
+    fun `a number after marks that show nothing goes by its value`() {
+        // A direction mark and a byte-order mark, as some books' details start with, are collated
+        // as nothing, and kept in, they'd put their titles before every other.
+        val sorted =
+            listOf("Emma", "\u200f1984", "10 Tales", "\ufeff2 Tales").sortedWith(alphabetical())
+
+        assertEquals(listOf("\ufeff2 Tales", "10 Tales", "\u200f1984", "Emma"), sorted)
     }
 
     @Test
@@ -187,24 +219,22 @@ class AlphabeticalTest {
     }
 
     /**
-     * A title that starts with a number in ASCII, fullwidth or Arabic-Indic digits, or circled or
-     * superscript, which go only to 9 here.
+     * A title that starts with a number in ASCII, fullwidth, Arabic-Indic or mathematical bold
+     * digits, or circled or superscript, which go only to 9 here.
      */
     private fun title(random: Random): String {
         val number = random.nextInt(1, 30)
         val written =
-            when (random.nextInt(5)) {
+            when (random.nextInt(6)) {
                 0 -> "$number"
-                1 -> inDigits(number, zero = '\uff10')
-                2 -> inDigits(number, zero = '\u0660')
-                3 -> "${CIRCLED[number % 10]}"
+                1 -> inDigits(number, zero = 0xff10)
+                2 -> inDigits(number, zero = 0x0660)
+                3 -> inDigits(number, zero = BOLD_ZERO)
+                4 -> "${CIRCLED[number % 10]}"
                 else -> "${SUPERSCRIPT[number % 10]}"
             }
         return "$written Tales"
     }
-
-    private fun inDigits(number: Int, zero: Char): String =
-        number.toString().map { zero + (it - '0') }.joinToString("")
 }
 
 /** Circled numbers from 0 to 9. */

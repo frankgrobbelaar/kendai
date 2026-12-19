@@ -5,12 +5,17 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
-Fixes: sorting by title, with numbers written in other ways.
+Fixes: sorting titles, pages and folders with numbers written in other ways.
 
-- Titles numbered in other scripts' digits, as fullwidth "２" or Arabic-Indic "٣", are sorted by
-  their number's value among those numbered in 0 to 9, and titles that start with a circled or
-  superscript number, as "③", come after those that start with any other number. Before, titles
-  numbered both ways could close kendai as it sorted the library by title.
+- Titles numbered in other scripts' digits, as fullwidth "２", Arabic-Indic "٣" or mathematical bold
+  "𝟐", are sorted by their number's value among those numbered in 0 to 9, and titles that start with
+  a circled or superscript number, as "③", come after those that start with any other number.
+  Before, titles numbered both ways could close kendai as it sorted the library by title.
+- A title whose number comes after a mark that shows nothing, as the direction mark or byte-order
+  mark some books' details start with, is sorted by its number among the others, rather than before
+  every other title.
+- A comic's pages, and folders and groups, numbered in digits such as mathematical bold "𝟐" or
+  Osmanya's, are put in order by their value too, as those in fullwidth or Arabic-Indic digits are.
 
 ## 0.39.0 - 2026-12-19
 

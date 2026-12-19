@@ -1057,25 +1057,28 @@ second `FetchedBooks`), until the user frees its room.
   collator puts circled and superscript numbers, as "③" and "²", among the digits, so with numbers
   put by their own digits, "③" came before "4", which is before "21", which came before "③", an
   order a sort throws on. The tests check it with a collator that does as Android's.
-  `NaturalOrder`, for a comic's pages and the names of folders and
-  groups, keeps nothing, so it's shared: it reads two names side by side, a run of digits or of
-  anything else at a time, only as far as the first runs that differ, where cutting each up whole by
-  a regular expression at every compare took most of a sort's time. A number goes by its value,
-  whichever script its digits are in, and where "0" to "9" do among other characters, which nothing
-  else comes between. Put by its own characters, an Arabic-Indic "٢" or a fullwidth "２" would be
-  less than "10" but after "cover", which is after "10": no order a sort could keep to, and Java's
-  sort throws on finding that. Names alike to the end, as "2" and "02" are, go the shorter first,
-  then by character, so each has one place. The
-  folder view has a tab for each place the library has folders on (`Place`): the device, then each
-  server in the order it was added, named as it is now. Each holds only its own folders and counts
-  only their books, each once however many copies of it there are, as every count of books does, and
-  a server's top folder in the library is its tab's top. Settings › Library folders has a section
-  for each place the same way. Home's offer to add a server comes in above its first book: a home
-  page at its top moves up to show it, and one scrolled down stays put. Once a server's folders are
-  chosen, a snackbar counts its books as they're found, each book once however many folders it's in,
-  and stays until ten seconds after the look ends. A screen reader hears it twice: that books are
-  being found, as it comes into sight (its pane title, as a live region says only how it changes),
-  then how many were.
+  `alphabetical()` compares names without the characters that show nothing but format the rest
+  (`Character.FORMAT`), as the direction mark or byte-order mark some books' details start with:
+  collated as nothing, one put a title numbered after it before every other. `NaturalOrder`, for a
+  comic's pages and the names of folders and groups, keeps nothing, so it's shared: it reads two
+  names side by side, a run of digits or of anything else at a time, only as far as the first runs
+  that differ, where cutting each up whole by a regular expression at every compare took most of a
+  sort's time. A number goes by its value, whichever script its digits are in, and where "0" to "9"
+  do among other characters, which nothing else comes between. Put by its own characters, an
+  Arabic-Indic "٢" or a fullwidth "２" would be less than "10" but after "cover", which is after
+  "10": no order a sort could keep to, and Java's sort throws on finding that. Names alike to the
+  end, as "2" and "02" are, go the shorter first, then by character, so each has one place. Both
+  orders read names a code point at a time, as a digit outside the BMP, as mathematical bold "𝟐", is
+  two chars, neither of which is a digit on its own. The folder view has a tab for each place the
+  library has folders on (`Place`): the device, then each server in the order it was added, named as
+  it is now. Each holds only its own folders and counts only their books, each once however many
+  copies of it there are, as every count of books does, and a server's top folder in the library is
+  its tab's top. Settings › Library folders has a section for each place the same way. Home's offer
+  to add a server comes in above its first book: a home page at its top moves up to show it, and one
+  scrolled down stays put. Once a server's folders are chosen, a snackbar counts its books as
+  they're found, each book once however many folders it's in, and stays until ten seconds after the
+  look ends. A screen reader hears it twice: that books are being found, as it comes into sight (its
+  pane title, as a live region says only how it changes), then how many were.
 - **Home**, as on the design's board: Continue reading, the books whose place is short of the end,
   the one read last first; the groups pinned there, two to a row; and Recently added. The first ten
   being read and the twenty found last show, and See all opens a page with every one, as covers
