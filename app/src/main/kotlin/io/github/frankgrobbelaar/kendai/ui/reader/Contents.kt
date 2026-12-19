@@ -174,7 +174,7 @@ fun contentsOf(toc: List<Link>, readingOrder: List<Link>, pages: Pages): List<Co
 
 /**
  * Where page [page] of the book is, in [resource]: its chapter from [contents], and about how long
- * the rest of that resource takes to read.
+ * the rest of that resource takes to read, at [pace].
  */
 fun whereaboutsOf(
     page: Int,
@@ -182,6 +182,7 @@ fun whereaboutsOf(
     progression: Double,
     contents: List<ContentsItem>,
     pages: Pages,
+    pace: Pace = Pace(),
 ): Whereabouts {
     val chapter = chapterOf(resource, contents)
     val left = (pages.endOf(resource) - page - 1).coerceAtLeast(0)
@@ -191,7 +192,7 @@ fun whereaboutsOf(
         progression = progression,
         chapter = contents.getOrNull(chapter)?.title,
         contentsIndex = chapter.takeIf { it >= 0 },
-        minutesLeft = ceil(left * MINUTES_PER_PAGE).toInt(),
+        minutesLeft = ceil(left * pace.minutesPerPage).toInt(),
     )
 }
 
@@ -211,11 +212,6 @@ private fun chapterOf(resource: Int, contents: List<ContentsItem>): Int {
     return own.lastOrNull { contents[it].href.fragment == null } ?: own.first()
 }
 
-/**
- * About how long one of Readium's pages takes to read: a thousand-odd bytes of a book's HTML hold
- * around 140 words, read at about 230 a minute.
- */
-private const val MINUTES_PER_PAGE = 0.6
 private const val PERCENT = 100
 
 /** Half a page. */

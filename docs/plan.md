@@ -542,8 +542,6 @@ Tablets and e-ink come in slices, each released on its own:
   on while it's more than half a screen from its end. Books that open with a one-screen cover
   aren't affected at the start. A fix belongs in Readium; kendai could settle the page itself
   with polish.
-- **Time left in a chapter** is estimated from Readium's pages, about a thousand characters each,
-  read at an average pace. Learning each reader's own pace can come with polish.
 - **Share, open with, show in folder, clear reading data and export, beyond the spec:**
   - A book on a server is fetched for Share and Open with while the library waits, with its
     progress and Cancel, as the reader fetches one, not as a job in Jobs: it's wanted only while

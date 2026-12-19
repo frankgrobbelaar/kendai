@@ -1512,6 +1512,14 @@ the foot of the page, as Start again, takes none, and the key turns the page (`B
 book of a kind Settings keeps the screen on for is open, the reader's view keeps the screen on
 (`KeepScreenOn`), and the page bar says so.
 
+A reflowed book's page bar says how long the rest of the chapter takes to read: Readium's pages
+left, about a thousand characters each, at the reader's own pace (`Pace`). That starts as an
+average reader's 36 s a page, and each page they read on from moves it a tenth of the way to the
+time that page took, from the turn that brought them to it (`PageTimer`), shared by the pages of a
+screen that holds several. It's kept in DataStore, one for every book. A page read in under 5 s was
+skimmed and one that took over five minutes was put down, so neither counts; nor does a move back
+or a jump, the book laid out again, time out of sight, or a page the voice reading aloud turned.
+
 The guide reader is read beside a game, so it keeps its bar over the guide and Android's bars, as
 the design's guide boards show, with a strip at the foot saying how far through it is and that the
 screen is staying on. How far through counts from the line at the top, so the first screen is 0%,

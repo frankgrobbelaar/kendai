@@ -341,6 +341,16 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { it[LANGUAGES_LEFT_OUT] = it[LANGUAGES_LEFT_OUT].orEmpty() - code }
     }
 
+    /**
+     * How many seconds the reader takes over one of Readium's pages, as the reader has learned it
+     * (`Pace`); null until a page has been timed.
+     */
+    val readingPace: Flow<Double?> = store.data.map { it[READING_PACE] }.distinctUntilChanged()
+
+    suspend fun setReadingPace(secondsPerPage: Double) {
+        store.edit { it[READING_PACE] = secondsPerPage }
+    }
+
     /** The newer release the last check found, as the updater keeps it; null when there's none. */
     val offer: Flow<String?> = store.data.map { it[OFFER] }.distinctUntilChanged()
 
@@ -418,6 +428,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         val READING_SCREEN_ON = stringSetPreferencesKey("reading_screen_on")
         val VOLUME_TURNS_PAGES = booleanPreferencesKey("volume_turns_pages")
         val READ_ALOUD_SPEED = doublePreferencesKey("read_aloud_speed")
+        val READING_PACE = doublePreferencesKey("reading_pace")
 
         /** Each language's voice is kept under this and the language's code. */
         const val VOICE = "read_aloud_voice_"

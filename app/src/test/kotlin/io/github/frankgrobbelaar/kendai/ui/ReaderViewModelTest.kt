@@ -4,35 +4,21 @@ package io.github.frankgrobbelaar.kendai.ui
 
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.EinkMode
-import io.github.frankgrobbelaar.kendai.KendaiSettings
-import io.github.frankgrobbelaar.kendai.MainDispatcherRule
-import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingTheme
-import io.github.frankgrobbelaar.kendai.books.BookOpener
-import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
-import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
-import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PageLayout
-import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.savedSoon
-import io.github.frankgrobbelaar.kendai.speech.ReadAloud
 import io.github.frankgrobbelaar.kendai.sync.DeviceKind
 import io.github.frankgrobbelaar.kendai.sync.Elsewhere
 import io.github.frankgrobbelaar.kendai.sync.UserDevice
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
-import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderUiState
-import io.github.frankgrobbelaar.kendai.ui.reader.ReaderViewModel
 import io.github.frankgrobbelaar.kendai.ui.reader.Rendition
 import io.github.frankgrobbelaar.kendai.ui.reader.Selected
 import io.github.frankgrobbelaar.kendai.ui.reader.exportText
@@ -42,25 +28,16 @@ import kotlin.math.abs
 import kotlin.math.round
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
@@ -72,91 +49,7 @@ import org.robolectric.RuntimeEnvironment
 // The test scheduler's runCurrent, to let the reader's main thread catch up.
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-class ReaderViewModelTest {
-    // The reader's coroutines take turns on the test's thread, as they do on a device's main
-    // thread. Unconfined, they'd carry on in whichever thread woke them, the database's or the
-    // book's, and what they keep could be kept after the test had looked.
-    @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
-    @get:Rule val folder = TemporaryFolder()
-
-    private lateinit var database: LibraryDatabase
-    private lateinit var places: Places
-    private lateinit var marks: Marks
-    private val settings = KendaiSettings(MemoryStore())
-    private val readers = Readers()
-    private var opened = 0
-
-    @Before
-    fun openDatabase() {
-        database =
-            Room.inMemoryDatabaseBuilder(
-                    RuntimeEnvironment.getApplication(),
-                    LibraryDatabase::class.java,
-                )
-                .allowMainThreadQueries()
-                .build()
-        places = Places(database.places())
-        marks = Marks(database.marks())
-    }
-
-    @After
-    fun closeDatabase() {
-        database.close()
-    }
-
-    /**
-     * Runs a test whose readers are all left at its end, as the screen leaves them, so they save
-     * their place and close their book before the test is over.
-     */
-    private fun readingTest(body: suspend TestScope.() -> Unit) = runTest {
-        try {
-            body()
-        } finally {
-            readers.leave()
-        }
-    }
-
-    /**
-     * A reader of [file], saving in the test's own scope, which the test waits for, and keeping
-     * what it keeps while Android stops kendai in [savedState].
-     */
-    private fun TestScope.reader(
-        file: File,
-        savedState: SavedStateHandle = SavedStateHandle(),
-        title: String = "",
-        elsewhere: Flow<Elsewhere?> = flowOf(null),
-    ): ReaderViewModel {
-        val factory = viewModelFactory {
-            initializer {
-                ReaderViewModel(
-                    application = RuntimeEnvironment.getApplication(),
-                    book =
-                        ReadBook(
-                            fingerprint = "fingerprint",
-                            path = file.invariantSeparatorsPath,
-                            title = title,
-                        ),
-                    opener = BookOpener(RuntimeEnvironment.getApplication()),
-                    places = places,
-                    marks = marks,
-                    settings = settings,
-                    einkScreen = false,
-                    appScope = this@reader,
-                    // Robolectric has no WebView to take offline.
-                    webViews = OfflineWebViews {},
-                    readAloud =
-                        ReadAloud(RuntimeEnvironment.getApplication(), settings, this@reader),
-                    savedState = savedState,
-                    elsewhere = { elsewhere },
-                )
-            }
-        }
-        return readers.open("reader ${++opened}", factory, ReaderViewModel::class)
-    }
-
-    private suspend fun ReaderViewModel.reading() =
-        state.first { it !is ReaderUiState.Opening } as ReaderUiState.Reading
-
+class ReaderViewModelTest : ReaderTests() {
     @Test
     fun `an EPUB opens in the look chosen for every book, in pages`() = readingTest {
         val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
@@ -781,15 +674,6 @@ class ReaderViewModelTest {
             locations = Locator.Locations(progression = at),
             text = Locator.Text(highlight = words),
         )
-
-    /** This place, on page [page] of the book. */
-    private fun Locator.onPage(page: Int) = copy(locations = locations.copy(position = page))
-
-    private fun reading(reader: ReaderViewModel) = reader.state.value as ReaderUiState.Reading
-
-    /** This place, moved to [progression] of the way through the book. */
-    private fun Locator.at(progression: Double) =
-        copy(locations = locations.copy(totalProgression = progression))
 
     @Test
     fun `a book that can't be opened says why, by the library's title, naming its file`() =

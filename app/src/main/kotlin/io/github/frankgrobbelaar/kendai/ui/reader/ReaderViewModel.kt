@@ -4,6 +4,7 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import android.app.Application
 import android.content.res.Configuration
+import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -235,6 +236,8 @@ class ReaderViewModel(
     turns: () -> Int = { 0 },
     /** Each time kendai comes back into the front, which opens the book again. */
     private val cameBack: Flow<Unit> = emptyFlow(),
+    /** The time, in ms, which the reader's pages are timed by, to learn their pace. */
+    now: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
     /**
      * The book's title, as the library has it, shown as it opens and once it's open, so it doesn't
@@ -307,6 +310,11 @@ class ReaderViewModel(
 
     /** The reader's moves, told from where the book is laid out, which isn't reading on. */
     private val moves = Moves<Locator>(turns)
+
+    /** How long the reader takes over a page, learned as they read, for the time left. */
+    private var pace = Pace()
+    private val pageTimer = PageTimer(now)
+    private val savePace = LatestSave<Pace>(appScope) { settings.setReadingPace(it.secondsPerPage) }
 
     /** Whether the reader is on the screen, the only time the wait for Readium's page counts. */
     private val started = MutableStateFlow(false)
@@ -387,6 +395,7 @@ class ReaderViewModel(
         // This device's own place, before the place it opens at is kept.
         val here = places.here(book.fingerprint)
         markedFinished = places.markedFinished(book.fingerprint)
+        settings.readingPace.first()?.let { pace = Pace(it) }
         val start = startOf(opened, saved, resources)
         val place = startingPlace(opened, saved, start)
         standIn = place.takeIf { saved != null && it != saved }
@@ -636,6 +645,7 @@ class ReaderViewModel(
         keep(location)
         val page = bookPages.pageOf(location, resources) ?: 1
         val move = moves.on(page, location)
+        timePage(page, move)
         if (move == Move.Moved) furtherOffer.readOn() else furtherOffer.laidOut()
         val finished = location.atTheEnd || markedFinished && move != Move.Moved && page > 1
         reading { reading ->
@@ -647,6 +657,7 @@ class ReaderViewModel(
                         progression = location.locations.totalProgression ?: 0.0,
                         contents = reading.contents,
                         pages = bookPages,
+                        pace = pace,
                     ),
                 jumps = reading.jumps.movedTo(page),
                 startAgain = (opening || reading.startAgain) && finished,
@@ -655,9 +666,21 @@ class ReaderViewModel(
         }
     }
 
+    /**
+     * Times the reader's [page], after [move], to learn their pace, unless the voice reading the
+     * book aloud is turning its pages.
+     */
+    private fun timePage(page: Int, move: Move) {
+        if ((state.value as? ReaderUiState.Reading)?.readAloud != null) return pageTimer.lost()
+        val seconds = pageTimer.on(page, move) ?: return
+        pace = pace.learned(seconds)
+        savePace(pace)
+    }
+
     /** The reader is about to jump somewhere else in the book, from where they are. */
     fun jumping() {
         moves.jumped()
+        pageTimer.lost()
         val from = latest.value ?: return
         reading { it.copy(jumps = it.jumps.jumping(from, it.whereabouts.page)) }
     }
@@ -666,6 +689,7 @@ class ReaderViewModel(
     fun back(): Locator? {
         val reading = mutableState.value as? ReaderUiState.Reading ?: return null
         val from = reading.jumps.latest?.from ?: return null
+        pageTimer.lost()
         reading { it.copy(jumps = it.jumps.back()) }
         return from
     }
@@ -700,6 +724,8 @@ class ReaderViewModel(
      */
     fun onScreen(shown: Boolean) {
         started.value = shown
+        // Time off the screen isn't time reading.
+        if (!shown) pageTimer.lost()
     }
 
     /** Saves the place now, as when kendai goes into the background. */

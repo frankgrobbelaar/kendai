@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- The time left in a chapter, under a book's page, learns how fast you read as you turn its pages,
+  rather than going by an average reader's pace. Skimming, jumping about and pages read aloud don't
+  count.
+
 ## 0.39.1 - 2026-12-19
 
 Fixes: sorting titles, pages and folders with numbers written in other ways.
