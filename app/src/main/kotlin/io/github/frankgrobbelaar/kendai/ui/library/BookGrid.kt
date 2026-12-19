@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -14,6 +15,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -27,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.SortBy
+import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
@@ -139,6 +143,33 @@ internal fun LazyGridScope.allFinished(onShow: () -> Unit, top: Dp = 48.dp) {
             modifier = Modifier.padding(top = top),
         ) {
             InkButton(text = stringResource(R.string.show_finished), onClick = onShow)
+        }
+    }
+}
+
+/**
+ * A book in one of the library's lists, as [BookRow], tapped as [taps] says, [selected] or not
+ * while books are being chosen; null when they aren't, when it ends with More, as the design's rows
+ * do, for the actions sheet for this book alone.
+ */
+@Composable
+internal fun LibraryRow(
+    book: BookItem,
+    taps: BookTaps,
+    selected: Boolean?,
+    modifier: Modifier = Modifier,
+    title: String = book.title,
+) {
+    val select = stringResource(R.string.select)
+    BookRow(book, modifier.taps(taps, book, selected, select), selected, title) {
+        if (selected == null) {
+            IconButton(onClick = { taps.onMore(book) }) {
+                Icon(
+                    KendaiIcons.More,
+                    contentDescription = stringResource(R.string.more_for, book.title),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }

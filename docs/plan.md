@@ -700,7 +700,7 @@ Tablets and e-ink come in slices, each released on its own:
     See all's, have none. It hides while the library can't show books: before its folders are
     chosen, or without All files access.
   - Before anything's typed, and when nothing matches, it shows empty states of its own, as no
-    board draws them. Its rows have no More, as A book row's More button, below, says.
+    board draws them.
   - It finds any part of a word, each word typed anywhere among a book's title, authors and
     series, as the spec doesn't say how.
   - **Keyboard on turning,** polish: turning the phone while typing still puts the keyboard away.
@@ -712,8 +712,6 @@ Tablets and e-ink come in slices, each released on its own:
   rule: a status marked by hand holds while the place saved before is still on the screen, each
   place saved with where its screen ends too (Readium's `viewport.progressions`, the pages
   reader's `shown`, the guide's `Moved.last`). Polish.
-- **A book row's More button**, on the design's boards, isn't there yet: a long press chooses a
-  book, and More in the selecting bar acts on it. Manage books, iteration 10.
 - **A PDF read aloud shows no cover on the phone.** Read-aloud hands Media3 the cover the library
   keeps, the first page drawn small, as a picture on what's read (`SentencePlayer`), yet none
   reaches the media session, though an EPUB's does. Whether the cover's file is there, and kendai's

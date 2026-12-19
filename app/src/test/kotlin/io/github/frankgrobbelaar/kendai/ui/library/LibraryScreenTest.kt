@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.ui.library
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -18,11 +19,15 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
@@ -58,6 +63,8 @@ class LibraryScreenTest {
     private fun show(
         state: () -> LibraryUiState,
         servers: ServerActions = ServerActions({}, {}, {}, {}, {}, {}),
+        onToggle: (BookItem) -> Unit = {},
+        onClearSelection: () -> Unit = {},
     ) {
         compose.setContent {
             KendaiTheme {
@@ -70,9 +77,9 @@ class LibraryScreenTest {
                     onAllowAccess = {},
                     onChooseFolders = { choosing++ },
                     onOpenBook = {},
-                    onToggle = {},
+                    onToggle = onToggle,
                     onSelectAll = {},
-                    onClearSelection = {},
+                    onClearSelection = onClearSelection,
                     onConvert = {},
                     servers = servers,
                 )
@@ -107,6 +114,61 @@ class LibraryScreenTest {
             excerpt = "",
             addedAt = 0,
         )
+
+    /**
+     * Book 1, just added, chosen and no longer as the screen asks; the paths chosen, as they are.
+     */
+    private fun showChoosing(): () -> Set<String> {
+        val moby = book(1)
+        var selected by mutableStateOf(emptySet<String>())
+        show(
+            state = {
+                val chosen = listOf(moby).filter { it.path in selected }
+                LibraryUiState(
+                    recent = listOf(moby),
+                    selected = selected,
+                    chosen = chosen,
+                    chosenFiles = chosen.map(::listOf),
+                )
+            },
+            onToggle = { selected = selected + it.path },
+            onClearSelection = { selected = emptySet() },
+        )
+        return { selected }
+    }
+
+    @Test
+    fun `a row's More chooses its book alone for the sheet, and closing what it opened ends that`() {
+        val chosen = showChoosing()
+
+        compose.onNodeWithContentDescription("More for Book 1").performClick()
+        compose.onNodeWithText("Delete").performScrollTo().performClick()
+        assertEquals(setOf(book(1).path), chosen())
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertEquals(emptySet<String>(), chosen())
+
+        compose.onNodeWithContentDescription("More for Book 1").performClick()
+        compose
+            .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+            .performSemanticsAction(SemanticsActions.Dismiss)
+        compose.waitForIdle()
+        assertEquals(emptySet<String>(), chosen())
+        compose.onNodeWithText("Delete").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a book chosen by a long press stays chosen as the sheet closes, with no More meanwhile`() {
+        val chosen = showChoosing()
+
+        compose.onNodeWithText("Book 1").performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("More for Book 1").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Delete").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertEquals(setOf(book(1).path), chosen())
+    }
 
     @Test
     fun `the folder view has a tab for each place, the one shown chosen`() {

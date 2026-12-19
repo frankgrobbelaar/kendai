@@ -33,7 +33,6 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.ui.kit.BookCover
-import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.BookTile
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
@@ -82,9 +81,9 @@ internal fun CategoryView(
                     )
                 },
                 row = {
-                    BookRow(
+                    LibraryRow(
                         book = it,
-                        modifier = tapsOn(it),
+                        taps = taps,
                         selected = state.selectionOf(it),
                         title = if (numbered) numberedTitle(it) else it.title,
                     )

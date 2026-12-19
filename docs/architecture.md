@@ -1468,8 +1468,12 @@ being closed behind its back; another choice of up to 500 by their keys; a bigge
 A question about the books chosen holds them as they are as it's asked (`holdChosen`), kept by
 their keys, never as a mark, so it's about those books, those of them still listed, if kendai
 comes back to it, not every book listed by then; more than 500 aren't kept, and the question goes
-with them. While choosing, Back stops choosing first. The sheets and dialogs about groups are the
-library screen's saved state (`Asking`), as are the actions sheet, Sort and view and the questions
+with them. While choosing, Back stops choosing first. While not, each book row in the library ends
+with More, as on the design's boards (`LibraryRow`), which chooses that book alone and opens the
+actions sheet for it (`Opened.actAlone`). Closing the sheet without an action, or a question it
+asked, ends that choosing too, a moment later, so a question answered acts on the book first; an
+action goes on as it does from the selecting bar. The sheets and dialogs about groups are the
+library screen's saved state (`Opened`, `Asking`), as are the actions sheet, Sort and view and the questions
 their actions ask, so they stay as the screen turns, and as kendai's closed behind its back: it
 comes back before the library's loaded (`LibraryUiState.loaded`), with no books chosen and no list
 showing until it is, its folders read with the rest, so the sheets wait for it rather than closing.

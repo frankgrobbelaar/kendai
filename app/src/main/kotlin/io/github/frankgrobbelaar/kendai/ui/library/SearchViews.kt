@@ -71,7 +71,6 @@ import androidx.compose.ui.unit.offset
 import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.SortBy
-import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.BookTile
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
@@ -333,7 +332,7 @@ private fun FoundBooks(
             books = search.books,
             layout = layout,
             cover = { BookTile(it, tapsOn(it), selectionOf(selected, it)) },
-            row = { BookRow(it, tapsOn(it), selectionOf(selected, it)) },
+            row = { LibraryRow(it, taps, selectionOf(selected, it)) },
         )
     }
 }

@@ -18,6 +18,7 @@
 
     <string name="back">Back</string>
     <string name="more_options">More options</string>
+    <string name="more_for">More for %1$s</string>
 
     <string name="welcome_seal" translatable="false">見台</string>
     <string name="welcome_meaning">a reading stand</string>

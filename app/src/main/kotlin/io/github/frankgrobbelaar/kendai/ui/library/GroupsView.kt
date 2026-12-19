@@ -35,7 +35,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.R
-import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.BookTile
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
@@ -96,7 +95,7 @@ internal fun GroupsView(
                     shelf = shelf,
                     layout = state.sortAndView.layout,
                     tile = { BookTile(it, tapsOn(it), state.selectionOf(it)) },
-                    row = { BookRow(it, tapsOn(it), state.selectionOf(it)) },
+                    row = { LibraryRow(it, taps, state.selectionOf(it)) },
                     onShowFinishedBooks = onShowFinishedBooks,
                     onMissing = { missing = it.book.fingerprint },
                 )

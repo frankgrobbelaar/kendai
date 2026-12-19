@@ -31,7 +31,6 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.SortAndView
 import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.ui.kit.BookCard
-import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.GroupTile
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
@@ -62,13 +61,13 @@ internal fun Section(title: String, modifier: Modifier = Modifier, onSeeAll: (()
 /**
  * Home's lists, as on the design's Home board: the books being read, the groups pinned there, and
  * the books found most recently, each with See all but the groups, which [onMenu] asks about. Books
- * are tapped as [tapsOn] says, and each list keeps to the [edges] but Continue reading's cards,
- * which scroll out to the screen's. In [columns], as on the Tablet library board, the pinned groups
- * sit beside Recently added.
+ * are tapped as [taps] says, and each list keeps to the [edges] but Continue reading's cards, which
+ * scroll out to the screen's. In [columns], as on the Tablet library board, the pinned groups sit
+ * beside Recently added.
  */
 internal fun LazyListScope.homeLists(
     state: LibraryUiState,
-    tapsOn: (BookItem) -> Modifier,
+    taps: BookTaps,
     organise: OrganiseActions,
     onMenu: (String) -> Unit,
     edges: Modifier,
@@ -84,13 +83,18 @@ internal fun LazyListScope.homeLists(
             )
         }
         item(key = "reading-row") {
-            ReadingRow(books = reading, tapsOn = tapsOn, selectionOf = state::selectionOf)
+            val select = stringResource(R.string.select)
+            ReadingRow(
+                books = reading,
+                tapsOn = { Modifier.taps(taps, it, state.selectionOf(it), select) },
+                selectionOf = state::selectionOf,
+            )
         }
     }
     if (columns && state.pinned.isNotEmpty()) {
         // Twenty books at most, so they're laid out together rather than lazily.
         item(key = "pinned-and-recent") {
-            PinnedBesideRecent(state, tapsOn, organise, onMenu, edges)
+            PinnedBesideRecent(state, taps, organise, onMenu, edges)
         }
         return
     }
@@ -115,7 +119,7 @@ internal fun LazyListScope.homeLists(
         )
     }
     items(state.recent.orEmpty(), key = { it.path }) {
-        BookRow(it, edges.then(tapsOn(it)), state.selectionOf(it))
+        LibraryRow(it, taps, state.selectionOf(it), edges)
     }
 }
 
@@ -126,7 +130,7 @@ internal fun LazyListScope.homeLists(
 @Composable
 private fun PinnedBesideRecent(
     state: LibraryUiState,
-    tapsOn: (BookItem) -> Modifier,
+    taps: BookTaps,
     organise: OrganiseActions,
     onMenu: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -156,7 +160,7 @@ private fun PinnedBesideRecent(
             }
             Column(Modifier.weight(1f)) {
                 state.recent.orEmpty().forEach { book ->
-                    key(book.path) { BookRow(book, tapsOn(book), state.selectionOf(book)) }
+                    key(book.path) { LibraryRow(book, taps, state.selectionOf(book)) }
                 }
             }
         }
@@ -246,8 +250,8 @@ internal const val PINNED_PER_ROW = 2
 
 /**
  * One of Home's lists on a page of its own, after See all: every book in it, as [choice] arranges
- * them, as cards or rows, each tapped as [tapsOn] says, and chosen or not as [selectionOf] says;
- * or, when they're all finished and [finishedHidden], a way to show them ([onShowFinishedBooks]).
+ * them, as cards or rows, each tapped as [taps] says, and chosen or not as [selectionOf] says; or,
+ * when they're all finished and [finishedHidden], a way to show them ([onShowFinishedBooks]).
  * Sorted again, as [sortedBy] says once they're in their new order, it shows them from the top.
  */
 @Composable
@@ -257,11 +261,12 @@ internal fun SeeAllPage(
     choice: SortAndView,
     sortedBy: SortBy?,
     finishedHidden: Boolean,
-    tapsOn: (BookItem) -> Modifier,
+    taps: BookTaps,
     selectionOf: (BookItem) -> Boolean?,
     onShowFinishedBooks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val select = stringResource(R.string.select)
     BookGrid(modifier, sortedBy = sortedBy) {
         if (books.isEmpty() && finishedHidden) allFinished(onShowFinishedBooks)
         if (books.isEmpty() && !finishedHidden) {
@@ -295,11 +300,11 @@ internal fun SeeAllPage(
                             HomeList.ContinueReading -> readingLabel(book)
                             HomeList.RecentlyAdded -> addedLabel(book)
                         },
-                    modifier = tapsOn(book),
+                    modifier = Modifier.taps(taps, book, selectionOf(book), select),
                     selected = selectionOf(book),
                 )
             },
-            row = { book -> BookRow(book, tapsOn(book), selectionOf(book)) },
+            row = { book -> LibraryRow(book, taps, selectionOf(book)) },
         )
     }
 }

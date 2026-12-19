@@ -83,7 +83,6 @@ import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.servers.Server
-import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.BookTile
 import io.github.frankgrobbelaar.kendai.ui.kit.Chips
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
@@ -374,16 +373,11 @@ fun LibraryScreen(
     sheet: SheetActions = SheetActions(),
     onPointedOut: () -> Unit = {},
 ) {
-    var sortOpen by rememberSaveable { mutableStateOf(false) }
-    var acting by rememberSaveable { mutableStateOf(false) }
-    var asking by rememberSaveable(stateSaver = AskingSaver) { mutableStateOf<Asking?>(null) }
+    val opened = rememberOpened(onClearSelection)
     // The actions are for the books chosen: once none are, they're closed for good. None are
     // until the library's loaded, as kendai comes back after Android closed it behind its back.
     val noneChosen = state.loaded && state.selected.isEmpty()
-    LaunchedEffect(noneChosen) {
-        if (noneChosen) acting = false
-        if (noneChosen && asking?.aboutChosen == true) asking = null
-    }
+    LaunchedEffect(noneChosen) { if (noneChosen) opened.noneChosen() }
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Top(
@@ -391,14 +385,17 @@ fun LibraryScreen(
                 onView = onView,
                 onSelectAll = onSelectAll,
                 onClearSelection = onClearSelection,
-                onMore = { if (state.selected.isNotEmpty()) acting = true else sortOpen = true },
-                onAsk = { asking = it },
+                onMore = { opened.more(chosen = state.selected.isNotEmpty()) },
+                onAsk = opened::ask,
                 onAsking = sheet.onAsking,
                 organise = organise,
             )
             Shelves(
                 state = state,
-                taps = remember(onOpenBook, onToggle) { BookTaps(onOpenBook, onToggle) },
+                taps =
+                    remember(onOpenBook, onToggle) {
+                        BookTaps(onOpenBook, onToggle) { opened.actAlone(it, onToggle) }
+                    },
                 onRefresh = onRefresh,
                 onOpenFolder = onOpenFolder,
                 onPlace = onPlace,
@@ -406,8 +403,8 @@ fun LibraryScreen(
                 onChooseFolders = onChooseFolders,
                 servers = servers,
                 organise = organise,
-                onAsk = { asking = it },
-                onSortAndView = { sortOpen = true },
+                onAsk = opened::ask,
+                onSortAndView = { opened.sorting = true },
                 onPointedOut = onPointedOut,
             )
         }
@@ -416,42 +413,32 @@ fun LibraryScreen(
     // The sheets wait for the library, which brings back the books chosen and the list sorted, as
     // do the questions about the books chosen, which go if none are.
     if (!state.loaded) return
-    SortAndViewSheet(state, sortOpen, organise.sorting, onClose = { sortOpen = false })
-    ChosenActions(
-        state = state,
-        acting = acting,
-        onClose = { acting = false },
-        onAsk = { asking = it },
-        onConvert = onConvert,
-        sheet = sheet,
-        organise = organise,
-    )
-    asking?.let { question ->
+    SortAndViewSheet(state, opened.sorting, organise.sorting, onClose = { opened.sorting = false })
+    ChosenActions(state, opened, onConvert, sheet, organise)
+    opened.asking?.let { question ->
         GroupQuestions(
             asking = question,
             state = state,
             actions = organise,
-            onAsk = { asking = it },
+            onAsk = opened::ask,
             onDoneChoosing = onClearSelection,
-            onSortAndView = { sortOpen = true },
+            onSortAndView = { opened.sorting = true },
         )
     }
 }
 
 /**
- * The actions sheet for the books chosen in [state], while [acting], doing what [sheet] does with
- * them; the question its Rename or Delete asks once before their files change; and the one Export
- * or Clear reading data asks before what reading has left of them is written out or forgotten. The
- * questions are about the books chosen, so they go with them: once none are, they're closed for
- * good, as when kendai comes back to one without them after Android closed it behind its back, so
- * it isn't asked of the next books chosen.
+ * The actions sheet for the books chosen in [state], while it's [opened], doing what [sheet] does
+ * with them; the question its Rename or Delete asks once before their files change; and the one
+ * Export or Clear reading data asks before what reading has left of them is written out or
+ * forgotten. The questions are about the books chosen, so they go with them: once none are, they're
+ * closed for good, as when kendai comes back to one without them after Android closed it behind its
+ * back, so it isn't asked of the next books chosen.
  */
 @Composable
 private fun ChosenActions(
     state: LibraryUiState,
-    acting: Boolean,
-    onClose: () -> Unit,
-    onAsk: (Asking) -> Unit,
+    opened: Opened,
     onConvert: (BookFormat) -> Unit,
     sheet: SheetActions,
     organise: OrganiseActions,
@@ -465,15 +452,20 @@ private fun ChosenActions(
             readingQuestion = null
         }
     }
+    // What a row's More opened: the sheet, and any question it asked.
+    val asked = question != null || readingQuestion != null || opened.asking?.aboutChosen == true
+    val open = opened.acting || asked
+    LaunchedEffect(open) { if (!open) opened.forgetAlone() }
     if (noneChosen) return
-    if (acting) {
+    if (opened.acting) {
         // Each question holds the books chosen as they are, so it's about those books.
         ChosenSheet(
             state = state,
-            onClose = onClose,
+            onClose = opened::close,
+            onDismiss = opened::dismiss,
             onAsk = {
                 sheet.onAsking()
-                onAsk(it)
+                opened.ask(it)
             },
             onConvert = onConvert,
             sheet = sheet,
@@ -487,22 +479,32 @@ private fun ChosenActions(
             question = it
         }
     }
-    question?.let { FileQuestions(it, state, sheet.changes, onClose = { question = null }) }
+    question?.let {
+        FileQuestions(it, state, sheet.changes) {
+            question = null
+            opened.answer()
+        }
+    }
     readingQuestion?.let {
-        ReadingQuestions(it, state, sheet.reading, onClose = { readingQuestion = null })
+        ReadingQuestions(it, state, sheet.reading) {
+            readingQuestion = null
+            opened.answer()
+        }
     }
 }
 
 /**
  * The actions sheet for the books chosen in [state], which each action closes ([onClose]) as it's
- * taken: putting the books in a group asks which ([onAsk]), [organise] takes them out of the group
- * open and marks them, and [sheet] does the rest, but for Rename and Delete, which ask first
- * ([onQuestion]), as Export and Clear reading data do ([onReadingQuestion]).
+ * taken, as does [onDismiss] without one: putting the books in a group asks which ([onAsk]),
+ * [organise] takes them out of the group open and marks them, and [sheet] does the rest, but for
+ * Rename and Delete, which ask first ([onQuestion]), as Export and Clear reading data do
+ * ([onReadingQuestion]).
  */
 @Composable
 private fun ChosenSheet(
     state: LibraryUiState,
     onClose: () -> Unit,
+    onDismiss: () -> Unit,
     onAsk: (Asking) -> Unit,
     onConvert: (BookFormat) -> Unit,
     sheet: SheetActions,
@@ -528,7 +530,7 @@ private fun ChosenSheet(
         },
         onKeepOffline = closing(changes.onKeepOffline),
         onFreeOffline = closing(changes.onFreeOffline),
-        onDismiss = onClose,
+        onDismiss = onDismiss,
         cleanUp = state.cleanUp,
         fixDetails = state.fixDetails,
         convertGuide = state.convertGuide,
@@ -963,10 +965,15 @@ private fun listedCount(state: LibraryUiState): String {
 }
 
 /**
- * What a tap on a book does: opens it, or with a long press starts choosing books with it. While
- * choosing, a tap chooses a book or puts it back.
+ * What a tap on a book does: opens it, or with a long press starts choosing books with it; its
+ * row's More opens the actions sheet for it alone ([onMore]). While choosing, a tap chooses a book
+ * or puts it back.
  */
-internal class BookTaps(val onOpen: (BookItem) -> Unit, val onToggle: (BookItem) -> Unit)
+internal class BookTaps(
+    val onOpen: (BookItem) -> Unit,
+    val onToggle: (BookItem) -> Unit,
+    val onMore: (BookItem) -> Unit = {},
+)
 
 /** The [taps] on [book], [selected] or not while choosing, or null when not choosing. */
 internal fun Modifier.taps(
@@ -1010,8 +1017,6 @@ private fun Views(
     onShowFinishedBooks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val select = stringResource(R.string.select)
-    val tapsOn = { book: BookItem -> Modifier.taps(taps, book, state.selectionOf(book), select) }
     val pull = rememberPullToRefreshState()
     PullToRefreshBox(
         isRefreshing = state.refreshing,
@@ -1036,7 +1041,7 @@ private fun Views(
                                 choice = state.sortAndView,
                                 sortedBy = state.seeingSortedBy,
                                 finishedHidden = state.finishedHidden,
-                                tapsOn = tapsOn,
+                                taps = taps,
                                 selectionOf = state::selectionOf,
                                 onShowFinishedBooks = onShowFinishedBooks,
                             )
@@ -1080,7 +1085,6 @@ private fun Home(
 ) {
     val recent = state.recent ?: return
     val finding = state.finding
-    val select = stringResource(R.string.select)
     val list = rememberLazyListState()
     val offer = state.offerServer
     // The offer comes in above the first item, which the list keeps in its place, out of sight;
@@ -1106,7 +1110,7 @@ private fun Home(
                 recent.isNotEmpty() ->
                     homeLists(
                         state = state,
-                        tapsOn = { Modifier.taps(taps, it, state.selectionOf(it), select) },
+                        taps = taps,
                         organise = organise,
                         onMenu = onMenu,
                         edges = edges,
@@ -1354,7 +1358,6 @@ private fun Folders(
     modifier: Modifier = Modifier,
 ) {
     val shelf = state.shelf ?: return
-    val select = stringResource(R.string.select)
     val onOpenFolder = folderTaps.onOpenFolder
     // The folder a long press asks about, by its path.
     var asked by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1365,16 +1368,14 @@ private fun Folders(
         val unreached = state.unreached
         if (unreached != null) {
             Unreachable(unreached, servers, retrying = state.refreshing) { book ->
-                BookRow(book, Modifier.taps(taps, book, state.selectionOf(book), select))
+                LibraryRow(book, taps, state.selectionOf(book))
             }
             return@Column
         }
         Crumbs(placeName(state.place), shelf, onOpenFolder)
         BookGrid(sortedBy = shelf.sortedBy, state = grid) {
             folderRows(shelf, onOpen = onOpenFolder, onAsk = { asked = it })
-            books(state, shelf, onShowFinishedBooks) { book ->
-                Modifier.taps(taps, book, state.selectionOf(book), select)
-            }
+            books(state, shelf, taps, onShowFinishedBooks)
         }
     }
     // A folder no longer shown asks nothing.
@@ -1457,14 +1458,14 @@ private fun LazyGridScope.folderRows(
 }
 
 /**
- * The folder's own books, as the folder view's sort and view lays them out, each tapped as [tapsOn]
+ * The folder's own books, as the folder view's sort and view lays them out, each tapped as [taps]
  * says; or why there are none, with [onShowFinished] when they're finished and hidden.
  */
 private fun LazyGridScope.books(
     state: LibraryUiState,
     shelf: Shelf,
+    taps: BookTaps,
     onShowFinished: () -> Unit,
-    tapsOn: (BookItem) -> Modifier,
 ) {
     val none = shelf.folder != null && shelf.books.isEmpty() && shelf.folders.isEmpty()
     when {
@@ -1482,8 +1483,12 @@ private fun LazyGridScope.books(
             bookItems(
                 books = shelf.books,
                 layout = state.sortAndView.layout,
-                cover = { BookTile(it, tapsOn(it), state.selectionOf(it)) },
-                row = { BookRow(it, tapsOn(it), state.selectionOf(it)) },
+                cover = {
+                    val select = stringResource(R.string.select)
+                    val selected = state.selectionOf(it)
+                    BookTile(it, Modifier.taps(taps, it, selected, select), selected)
+                },
+                row = { LibraryRow(it, taps, state.selectionOf(it)) },
             )
     }
 }
