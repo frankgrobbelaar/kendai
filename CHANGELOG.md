@@ -14,8 +14,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   screen to itself, and the pages after it pair up from the next.
 - Swiping to a book's very first or last screen no longer leaves the page resting between two
   screens: once your finger's up, it settles on the nearer one.
-- A book whose file holds several chapters names the one you're reading in its bars, rather than
-  the file's first throughout, and the time left in it runs to the next one.
+- A book whose file holds several chapters names the one you're reading in its bars, even straight
+  after a jump or on a picture, rather than the file's first throughout, and the time left in it
+  runs to the next one.
 - The time left in a chapter, under a book's page, learns how fast you read as you turn its pages,
   rather than going by an average reader's pace. Skimming, putting the book down, jumping about,
   pages the voice turns as it reads aloud and a fixed-layout book's pages don't count, one slow page

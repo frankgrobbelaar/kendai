@@ -54,19 +54,32 @@ class PageOnScreenTest {
 
     @Test
     fun `where the screen is in its chapter is read from the letters before it and each place`() {
-        val text = textOnScreenOf("[120, 900, 0, -1, 450]", resource = 3, listOf("a", "b", "c"))
+        val text =
+            textOnScreenOf("[120, 480, 900, 0, -1, 450]", resource = 3, listOf("a", "b", "c"))
 
-        assertEquals(TextOnScreen(3, first = 120, letters = 900, mapOf("a" to 0, "c" to 450)), text)
+        assertEquals(
+            TextOnScreen(3, first = 120, letters = 900, mapOf("a" to 0, "c" to 450), end = 480),
+            text,
+        )
     }
 
     @Test
     fun `anything else a page answers for where the screen is, is nowhere`() {
         val ids = listOf("a", "b")
-        val odd = listOf(null, "null", "[120, 900, 0]", "[-1, 900, 0, 5]", "[900, 900, 0, 5]")
+        val odd =
+            listOf(
+                null,
+                "null",
+                "[120, 480, 900, 0]",
+                "[-1, -1, 900, 0, 5]",
+                "[900, 900, 900, 0, 5]",
+                "[120, 120, 900, 0, 5]",
+                "[120, 901, 900, 0, 5]",
+            )
 
         for (answer in odd) assertNull(answer, textOnScreenOf(answer, 0, ids))
         // A place past the chapter's end isn't one.
-        assertEquals(mapOf("a" to 0), textOnScreenOf("[1, 900, 0, 901]", 0, ids)?.places)
+        assertEquals(mapOf("a" to 0), textOnScreenOf("[1, 2, 900, 0, 901]", 0, ids)?.places)
     }
 
     @Test

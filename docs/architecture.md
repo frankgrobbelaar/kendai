@@ -1641,17 +1641,22 @@ nor does a move back or a jump, the book laid out again, time out of sight, a pa
 aloud turned, as it does while it plays or as it's skipped, or a fixed-layout book's page, which
 isn't one of Readium's kilobytes.
 
-The bars name the chapter the page is in, from the book's contents: the file's last line that
-points at its start, else its first. Where a line pointing inside a file (`#scene-2`) starts is the
-page's to say, so once a page has turned, or scrolling has stopped, and it stays put a moment, the
-page in a file with such lines is asked (`ChapterOnScreen`). It counts the letters before the first
-text on the screen, as a bookmark's words are found, and those before each place the lines point
-to, by its id or an anchor's name, and all of the file's (`textOnScreen`), which the reader's view
-model keeps with the pace (`WhereaboutsGauge`). The chapter is then the
-last line the screen has reached, the deepest of those that start together, or the one before the
-file if it has reached none; and the time left runs to where the next line in the file starts, that
-far through the file's pages as its letters are, or else to the file's end. Until the page says, or
-if it has none of the places, the file is in its first chapter to its end.
+The bars name the chapter the page is in, from the book's contents: the file's last line that points
+at its start, else its first. Where a line pointing inside a file (`#scene-2`) starts is the page's
+to say, so once a page has turned, or scrolling has stopped, and it stays put a moment, the page in
+a file with such lines is asked (`ChapterOnScreen`). It counts the letters before the first text on
+the screen, as a bookmark's words are found, and to the end of the last, those before each place the
+lines point to, by its id or an anchor's name, and all of the file's (`textOnScreen`); once text is
+past the screen, it only counts. The reader's view model keeps that with the pace
+(`WhereaboutsGauge`), and with how far through the file Readium said the screen was: until the page
+says where a screen the reader has moved to is, or if it has no text to say of, as a picture's page,
+the screen is that much further on through the file's letters. The chapter is then the last line the
+screen has reached, the deepest of those that start together. A screen that has reached none is in
+the one before the file, as the end of a chapter split across files by size is, unless it's the
+file's first and the file's first line starts on it, as when a chapter's number comes before the
+place its heading is. The time left runs to where the next line in the file starts, that far through
+the file's pages as its letters are, or else to the file's end. Until the page says, or if it has
+none of the places, the file is in its first chapter to its end.
 
 The guide reader is read beside a game, so it keeps its bar over the guide and Android's bars, as
 the design's guide boards show, with a strip at the foot saying how far through it is and that the

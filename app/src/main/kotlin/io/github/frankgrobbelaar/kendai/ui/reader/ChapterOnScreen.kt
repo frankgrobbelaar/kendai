@@ -18,8 +18,9 @@ import org.readium.r2.shared.ExperimentalReadiumApi
  * Tells [onText] where the screen is in its chapter's text, and where the places the lines of
  * [contents] point to inside that chapter are, as the page [controller] shows says
  * ([textOnScreen]), each time it moves and then stays put a moment, as it does once a page has
- * turned or scrolling has stopped: a chapter holding several of the contents' lines is in the one
- * the page has reached. A chapter without such lines isn't asked about.
+ * turned or scrolling has stopped, with how far through the chapter Readium said the screen was: a
+ * chapter holding several of the contents' lines is in the one the page has reached. A chapter
+ * without such lines isn't asked about.
  */
 @Composable
 internal fun ChapterOnScreen(
@@ -37,7 +38,8 @@ internal fun ChapterOnScreen(
                 val href = location.href.removeFragment()
                 val (resource, ids) = inside[href] ?: return@collectLatest
                 delay(STILL_MILLIS)
-                screen.textOnScreen(href, resource, ids)?.let { report(it) }
+                val at = location.progression.value
+                screen.textOnScreen(href, resource, ids)?.let { report(it.copy(at = at)) }
             }
     }
 }

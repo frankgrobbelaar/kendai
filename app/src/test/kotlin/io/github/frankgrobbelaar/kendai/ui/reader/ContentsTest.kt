@@ -262,8 +262,10 @@ class ContentsTest {
 
     @Test
     fun `before its first chapter a file is in the one before, and a place not found is skipped`() {
+        // Chapter 1 starts on the file's second screen, as a chapter split across files by size
+        // goes on from the one before.
         val before =
-            whereaboutsOf(1, 0, 0.0, twoInOne, long, text = screenAt(0, mapOf("one" to 500)))
+            whereaboutsOf(1, 0, 0.0, twoInOne, long, text = screenAt(0, mapOf("one" to 1_500)))
         val missing =
             whereaboutsOf(13, 0, 0.4, twoInOne, long, text = screenAt(12_000, mapOf("one" to 0)))
 
@@ -317,6 +319,53 @@ class ContentsTest {
         time += 120_000L
         gauge.on(16, Move.Moved, speech(playing = false, skips = 1))
         assertEquals(Pace.learnedFrom(learned, seconds = 120.0), kept)
+    }
+
+    @Test
+    fun `a file's first screen is in its first chapter, if that starts on it after its number`() {
+        val contents =
+            contentsOf(
+                listOf(
+                    link("ch1.xhtml", "Chapter 10"),
+                    link("ch2.xhtml#t", "The Storm"),
+                    link("ch2.xhtml#s", "A Scene"),
+                ),
+                readingOrder,
+                pages,
+            )
+        // "11", then the heading The Storm starts, two letters in, on the screen.
+        val first =
+            TextOnScreen(2, first = 0, letters = 4_000, mapOf("t" to 2, "s" to 3_000), end = 900)
+
+        assertEquals("The Storm", whereaboutsOf(5, 2, 0.5, contents, pages, text = first).chapter)
+        // The same text, with the heading past the screen, goes on from the file before.
+        assertEquals(
+            "Chapter 10",
+            whereaboutsOf(5, 2, 0.5, contents, pages, text = first.copy(end = 2)).chapter,
+        )
+        // Further in, the screen has reached no line, but it's past the first: the one before.
+        val further = first.copy(first = 400, places = mapOf("t" to 900, "s" to 3_000))
+        assertEquals(
+            "Chapter 10",
+            whereaboutsOf(5, 2, 0.5, contents, pages, text = further).chapter,
+        )
+    }
+
+    @Test
+    fun `until the page says where a screen it moved to is, it's that far through the file's text`() {
+        val gauge = WhereaboutsGauge(now = { 0L }, keep = {}) {}
+        fun at(progression: Double) =
+            Locator(href = url("ch1.xhtml"), mediaType = MediaType.XHTML)
+                .copyWithLocations(progression = progression)
+        gauge.shown(screenAt(first = 0).copy(at = 0.0))
+
+        assertEquals("Chapter 1", gauge.of(at(0.0), 1, 0, twoInOne, long).chapter)
+        // A jump to 60% of the file, and a screen with no text, as a picture's, are 12,000 letters
+        // in, past where Chapter 2 starts.
+        assertEquals("Chapter 2", gauge.of(at(0.6), 13, 0, twoInOne, long).chapter)
+        // Said of the screen, the page's word stands.
+        gauge.shown(screenAt(first = 9_000).copy(at = 0.6))
+        assertEquals("Chapter 1", gauge.of(at(0.6), 13, 0, twoInOne, long).chapter)
     }
 
     @Test

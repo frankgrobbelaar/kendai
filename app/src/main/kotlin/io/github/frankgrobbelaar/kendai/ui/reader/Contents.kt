@@ -188,6 +188,13 @@ data class TextOnScreen(
     val letters: Int,
     /** The letters before each place, by its id; a place the page doesn't have isn't here. */
     val places: Map<String, Int>,
+    /** The letters up to the end of the last text on the screen. */
+    val end: Int = first + 1,
+    /**
+     * How far through the chapter Readium said the screen was as the page said this; null if it
+     * isn't known, as then this is where the screen is.
+     */
+    val at: Double? = null,
 )
 
 /**
@@ -251,8 +258,26 @@ class WhereaboutsGauge(
             contents = contents,
             pages = pages,
             pace = pace,
-            text = text,
+            text = text?.movedTo(location),
         )
+}
+
+/**
+ * The text on the screen at [location]: this, if the page said it of that screen; else, as the page
+ * hasn't said yet, or has no text to say of, as a picture's page, this moved on as far through the
+ * chapter's letters as [location] is from where it was said.
+ */
+private fun TextOnScreen.movedTo(location: Locator): TextOnScreen {
+    val here = location.locations.progression
+    val there = at
+    if (here == null || there == null || here == there) return this
+    val moved = ((here - there) * letters).roundToInt()
+    val last = (letters - 1).coerceAtLeast(0)
+    return copy(
+        first = (first + moved).coerceIn(0, last),
+        end = (end + moved).coerceIn(1, letters.coerceAtLeast(1)),
+        at = here,
+    )
 }
 
 /**
@@ -339,26 +364,37 @@ fun chapterAt(resource: Int, contents: List<ContentsItem>): String? =
 /**
  * Which line of [contents] somewhere in [resource] is in. Once the page has placed a line that
  * points inside the resource (`#scene-2`), by the [shown] text on the screen, it's the last line
- * the screen has reached, the deepest of those that start together, or the chapter before if it's
- * reached none. Till then, it's the resource's last line that points at its start, else its first
- * line. A resource without lines of its own is still in the chapter before it.
+ * the screen has reached, the deepest of those that start together. A screen that's reached none is
+ * in the chapter before, as the end of a chapter split across files by size is; but the file's
+ * first screen is in its first line if that's on it, as a chapter whose number comes before its
+ * heading's place is. Till then, it's the resource's last line that points at its start, else its
+ * first line. A resource without lines of its own is still in the chapter before it.
  */
 private fun chapterOf(resource: Int, contents: List<ContentsItem>, shown: TextOnScreen?): Int {
     val own = contents.indices.filter { contents[it].resource == resource }
     val before = contents.indexOfLast { it.resource < resource }
-    val placed = shown?.let { own.associateWith { line -> contents[line].placeIn(it) } }.orEmpty()
-    val inside = placed.any { (line, letter) ->
-        letter != null && contents[line].href.fragment != null
-    }
+    val placed =
+        shown
+            ?.let { own.mapNotNull { line -> contents[line].placeIn(it)?.let { line to it } } }
+            .orEmpty()
+    val inside = placed.any { (line, _) -> contents[line].href.fragment != null }
     return when {
         own.isEmpty() -> before
         shown == null || !inside ->
             own.lastOrNull { contents[it].href.fragment == null } ?: own.first()
-        else ->
-            placed.entries
-                .filter { (_, letter) -> letter != null && letter <= shown.first }
-                .maxWithOrNull(compareBy({ it.value }, { it.key }))
-                ?.key ?: before
+        else -> {
+            val reached =
+                placed
+                    .filter { (_, letter) -> letter <= shown.first }
+                    .maxWithOrNull(compareBy({ it.second }, { it.first }))
+            // The file's first line, the deepest of those that start together, on its first screen.
+            val opening =
+                placed.minWithOrNull(compareBy({ it.second }, { -it.first }))?.takeIf { (_, letter)
+                    ->
+                    shown.first == 0 && letter < shown.end
+                }
+            (reached ?: opening)?.first ?: before
+        }
     }
 }
 

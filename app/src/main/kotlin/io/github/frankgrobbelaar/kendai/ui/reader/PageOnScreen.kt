@@ -62,16 +62,16 @@ internal suspend fun View.textOnScreen(href: Url, resource: Int, ids: List<Strin
 
 /**
  * What a page answered of where its screen is in its chapter's text, and where the places [ids]
- * name are, as letters before each: the first text on the screen, all the chapter's, then each
- * place's, or -1 for one it doesn't have. Null for anything else, as a book's own script might have
- * the page answer.
+ * name are, as letters before each: the first text on the screen, the end of its last, all the
+ * chapter's, then each place's, or -1 for one it doesn't have. Null for anything else, as a book's
+ * own script might have the page answer.
  */
 internal fun textOnScreenOf(answer: String?, resource: Int, ids: List<String>): TextOnScreen? {
-    val numbers = numbersOf(answer, count = ids.size + 2)?.map(Double::toInt) ?: return null
-    val (first, letters) = numbers
-    if (first !in 0 until letters) return null
-    val places = ids.zip(numbers.drop(2)).filter { (_, at) -> at in 0..letters }.toMap()
-    return TextOnScreen(resource, first, letters, places)
+    val numbers = numbersOf(answer, count = ids.size + 3)?.map(Double::toInt) ?: return null
+    val (first, end, letters) = numbers
+    if (first !in 0 until letters || end !in first + 1..letters) return null
+    val places = ids.zip(numbers.drop(3)).filter { (_, at) -> at in 0..letters }.toMap()
+    return TextOnScreen(resource, first, letters, places, end = end)
 }
 
 /**
@@ -350,9 +350,11 @@ private val FIRST_LETTER =
 
 /**
  * Counts the letters before the first text on the screen, of the page between [top] and [bottom]
- * pixels down it, as [FIRST_LETTER] does, or -1 if none is; then all the letters of the chapter's
- * body; then those before each of the elements [ids] name, as a link to a place in the chapter
- * finds it, by its id or, for an anchor, its name, or -1 for one it doesn't have.
+ * pixels down it, as [FIRST_LETTER] does, or -1 if none is, and those up to the end of the last
+ * text on it; then all the letters of the chapter's body; then those before each of the elements
+ * [ids] name, as a link to a place in the chapter finds it, by its id or, for an anchor, its name,
+ * or -1 for one it doesn't have. Once text is past the screen, further across or down the page,
+ * where the rest is isn't asked, only counted.
  */
 private val PLACES_ON_SCREEN =
     """
@@ -366,8 +368,26 @@ private val PLACES_ON_SCREEN =
       var range = document.createRange();
       var letters = 0;
       var first = -1;
+      var end = -1;
+      var past = false;
       function reach(id) {
         if (id && id in wanted && places[wanted[id]] < 0) places[wanted[id]] = letters;
+      }
+      // Where a text is: on the screen (0), past it (1), or before it or nowhere (-1).
+      function where(text) {
+        range.selectNodeContents(text);
+        var boxes = range.getClientRects();
+        var after = false;
+        for (var i = 0; i < boxes.length; i++) {
+          var box = boxes[i];
+          if (box.width <= 0) continue;
+          var middle = (box.top + box.bottom) / 2 * ratio;
+          if (box.right > 0 && box.left < window.innerWidth && middle > top && middle < bottom) {
+            return 0;
+          }
+          if (box.left >= window.innerWidth || middle >= bottom) after = true;
+        }
+        return after ? 1 : -1;
       }
       for (var node = walker.nextNode(); node; node = walker.nextNode()) {
         if (node.nodeType === Node.ELEMENT_NODE) {
@@ -379,19 +399,18 @@ private val PLACES_ON_SCREEN =
         if (parent === "script" || parent === "style") continue;
         var count = node.data.replace(/\s+/g, "").length;
         if (count === 0) continue;
-        if (first < 0) {
-          range.selectNodeContents(node);
-          var boxes = range.getClientRects();
-          for (var i = 0; i < boxes.length && first < 0; i++) {
-            var box = boxes[i];
-            var middle = (box.top + box.bottom) / 2 * ratio;
-            if (box.width > 0 && box.right > 0 && box.left < window.innerWidth &&
-                middle > top && middle < bottom) first = letters;
+        if (!past) {
+          var at = where(node);
+          if (at === 0) {
+            if (first < 0) first = letters;
+            end = letters + count;
+          } else if (at === 1 && first >= 0) {
+            past = true;
           }
         }
         letters += count;
       }
-      return [first, letters].concat(places);
+      return [first, end, letters].concat(places);
     })
     """
         .trimIndent()
