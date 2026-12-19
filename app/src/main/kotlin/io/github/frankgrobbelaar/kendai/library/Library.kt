@@ -626,6 +626,10 @@ class Library(
                 if (server != null && e.meansOutOfReach) look.outOfReach[server] = failureOf(e)
                 return
             }
+        // Said as each folder is listed too, not only as files are found, or those found just
+        // after it last said would wait for the next file: a while, on a slow server listing
+        // folders with none in them.
+        tellHowFar(look)
         // A loop the server doesn't show as a link holds what the folder it leads back to does.
         if (!walking.trail.enter(path, id, entries)) {
             look.unread += "$path/"
@@ -688,12 +692,15 @@ class Library(
      * out what they show again; and once it's [done].
      */
     private fun tellHowFar(look: Look, done: Boolean = false) {
+        val finding = Finding(look.seen.size, look.new)
+        // Nothing new to say, as when a folder is listed before a file in it is found.
+        if (finding == state.value.finding) return
         val now = clock()
         val last = look.toldAt
         // Said again a moment later, or at once should the clock have gone back.
         if (!done && last != null && now - last in 0 until TELL_EVERY_MILLIS) return
         look.toldAt = now
-        state.update { it.copy(finding = Finding(look.seen.size, look.new)) }
+        state.update { it.copy(finding = finding) }
     }
 
     /**

@@ -115,6 +115,28 @@ class LibraryTest {
     }
 
     @Test
+    fun `a look says what it's found as it lists each folder, too`() = runTest {
+        repeat(4) { Samples.text(file("Books/Guide $it.txt"), "GUIDE $it") }
+        Samples.text(file("Later/Last.txt"), "LAST")
+        var now = 0L
+        var step = 0L
+        val library = library(clock = { now.also { now += step } })
+        library.addFolders(listOf("$root/Books", "$root/Later"))
+        library.lookSoon().await()
+        val said = mutableListOf<Finding>()
+        backgroundScope.launch(Dispatchers.Unconfined) {
+            library.finding.filterNotNull().collect { said += it }
+        }
+
+        // Found 80 ms apart, the last three in Books are said as Later is listed, not with the
+        // file found after them: on a slow server, that can be a while.
+        step = 80
+        library.lookSoon().await()
+
+        assertEquals(listOf(Finding(0, 0), Finding(1, 0), Finding(4, 0), Finding(5, 0)), said)
+    }
+
+    @Test
     fun `a file renamed, moved, copied or deleted shows at once, as the next look finds it`() =
         runTest {
             Samples.epub(file("Books/Moby-Dick.epub"))
@@ -175,8 +197,9 @@ class LibraryTest {
             }
             states.hide(listOf("Mardi"))
             states.hideFolder("/Books/Hidden")
-            // More than one batch of them.
-            val gone = List(1_000) { "/Books/Gone $it.epub" }
+            // More than the SQLite the tests run on takes in one statement, 32,766 (Android 11's
+            // takes 999), so this fails unless they're asked for in batches.
+            val gone = List(33_000) { "/Books/Gone $it.epub" }
 
             val found =
                 library()

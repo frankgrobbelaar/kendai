@@ -906,7 +906,9 @@ second `FetchedBooks`), until the user frees its room.
   Home never shows a look done with what went wrong before it; a look is under way from when it's
   picked up, before the database is read. A look says how far it's got at most four times a second
   (`tellHowFar`), its first file at once and every file once it's done, as it finds files far
-  quicker than a count is read, and each change has Home work out what it shows again. The snackbar is said for ten seconds from when it first
+  quicker than a count is read, and each change has Home work out what it shows again. It says so
+  as it lists each folder too, so what it found just after it last said doesn't wait for the next
+  file while a slow server lists folders with none in them. The snackbar is said for ten seconds from when it first
   shows, longer if the phone's accessibility settings ask, timed by the screen's ViewModel, so the
   screen turning doesn't add to it, and a look starting cuts it short. Once it's gone, it isn't said
   again until what went wrong changes (a server renamed is the same thing), or the list is pulled
