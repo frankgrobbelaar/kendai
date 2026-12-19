@@ -1,8 +1,13 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import android.graphics.Bitmap
 import io.github.frankgrobbelaar.kendai.library.Samples
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -15,6 +20,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class ComicArchivesTest {
@@ -102,9 +108,58 @@ class ComicArchivesTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a comic's pages' shapes are read as it opens, one that can't be as a page's usual shape`() =
+        runTest {
+            val cbz = spread(File(folder.root, "Spread.cbz"))
+            val archive = ComicArchives.open(cbz, cache) { true }
+
+            assertEquals(listOf(20f / 30, 40f / 30, null), archive.shapes)
+            assertEquals(listOf(20f / 30, 40f / 30, 2f / 3), Comic(archive).aspects)
+            archive.close()
+        }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `leaving a comic as it opens stops reading its pages' shapes`() {
+        val cbz = spread(File(folder.root, "Spread.cbz"))
+
+        assertThrows(CancellationException::class.java) {
+            ComicArchives.open(cbz, cache) { false }
+        }
+    }
+
+    /** A CBZ of an upright page, a double page and a damaged one. */
+    private fun spread(file: File): File {
+        ZipOutputStream(file.outputStream()).use { zip ->
+            val pages = listOf("1.png" to png(20, 30), "2.png" to png(40, 30), "3.png" to DAMAGED)
+            for ((name, bytes) in pages) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return file
+    }
+
+    @Test
     fun `a file that isn't an archive isn't a comic`() {
         val text = Samples.text(File(folder.root, "Nemo.cbz"), "not really a comic")
 
         assertThrows(IOException::class.java) { ComicArchives.open(text, cache) { true } }
+    }
+
+    companion object {
+        /** A picture's name with no picture in it. */
+        val DAMAGED = byteArrayOf(1, 2, 3)
+
+        /** A PNG [width] by [height] pixels. */
+        fun png(width: Int, height: Int): ByteArray =
+            ByteArrayOutputStream()
+                .also {
+                    Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        .compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                .toByteArray()
     }
 }

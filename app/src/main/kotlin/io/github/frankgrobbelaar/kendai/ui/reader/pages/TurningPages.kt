@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -33,7 +32,6 @@ import io.github.frankgrobbelaar.kendai.ui.reader.pageActionLabels
 import io.github.frankgrobbelaar.kendai.ui.reader.pageActions
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 
 /**
  * Pages turned one spread at a time, as on the design's comic board: each spread as big as fits, a
@@ -58,28 +56,19 @@ internal fun TurningPages(
     onTap: (PageTurn?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val spreads = rememberSpreads(state, pages, twoPages, aspects, pictures)
+    // Where they go two by two, a page wider than it's tall has a spread of its own; each page's
+    // shape is known as the book opens, so the spreads don't change as pages are drawn.
+    val spreads =
+        remember(pages, twoPages, aspects) {
+            Spreads(pages, twoPages, aspects?.let(Spreads::wideOf).orEmpty())
+        }
     LayOutOnApply(state, spreads) { state.layOut(spreads) }
     SideEffect {
         state.rightToLeft = rightToLeft
         state.eink = eink
     }
-    val move by rememberUpdatedState(onMove)
     val selection = overlay.selection
-    val selected by rememberUpdatedState(selection)
-    LaunchedEffect(state, spreads) {
-        snapshotFlow { state.pager.currentPage }
-            .distinctUntilChanged()
-            .collect { spread ->
-                // Each spread is shown whole as it's turned to, so that's the place kept. Words
-                // selected go with the spread turned from, which stays laid out beside the one
-                // shown, however it was turned: a swipe, a key, a jump or the voice reading aloud.
-                state.resetZoom()
-                selected?.putAway()
-                val pages = spreads.pagesOf(spread)
-                move(state.placeAmong(pages), pages)
-            }
-    }
+    FollowSpreads(state, spreads, selection, onMove)
     val swipe = if (eink) state::turn else null
     val canPan =
         remember(state, selection) {
@@ -123,28 +112,31 @@ internal fun TurningPages(
 }
 
 /**
- * The spreads of a book's [pages], two by two or not. Where they go two by two, a page wider than
- * it's tall, as a comic's double page is, has a spread of its own: a PDF's are known from its
- * [aspects] as it opens, a comic's as [pictures] draws each, and those are laid out as they were
- * when the pages [state] turns were last still, as laying them out anew would stop a turn.
+ * The pages shown on the [state]'s spread, reported with [onMove] as they change, which [spreads]
+ * laid out anew can leave as they were, as a wide page's. Each spread is shown whole as it's turned
+ * to, so that's the place kept, and its zoom starts afresh. Words [selection] holds go with the
+ * spread turned from, which stays laid out beside the one shown, however it was turned: a swipe, a
+ * key, a jump or the voice reading aloud.
  */
 @Composable
-private fun rememberSpreads(
+private fun FollowSpreads(
     state: TurningPagesState,
-    pages: Int,
-    twoPages: Boolean,
-    aspects: ImmutableList<Float>?,
-    pictures: PagePictures,
-): Spreads {
-    val known = remember(aspects) { aspects?.let(Spreads::wideOf) }
-    val drawn by
-        produceState(pictures.wide, state, pictures) {
-            snapshotFlow { pictures.wide.takeUnless { state.pager.isScrollInProgress } }
-                .filterNotNull()
-                .collect { value = it }
-        }
-    val wide = if (twoPages) known ?: drawn else emptySet()
-    return remember(pages, twoPages, wide) { Spreads(pages, twoPages, wide) }
+    spreads: Spreads,
+    selection: PageSelection?,
+    onMove: (place: PagePlace, showing: IntRange) -> Unit,
+) {
+    val move by rememberUpdatedState(onMove)
+    val selected by rememberUpdatedState(selection)
+    val laidOut by rememberUpdatedState(spreads)
+    LaunchedEffect(state) {
+        snapshotFlow { laidOut.pagesOf(state.pager.currentPage) }
+            .distinctUntilChanged()
+            .collect { pages ->
+                state.resetZoom()
+                selected?.putAway()
+                move(state.placeAmong(pages), pages)
+            }
+    }
 }
 
 /**

@@ -20,6 +20,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Comics in other archives converted to CBZ. Robolectric can't load libarchive's native code, so
@@ -27,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
  * same converter, which reads any comic as kendai's reader does.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ComicConverterTest {
     @get:Rule val folder = TemporaryFolder()
 

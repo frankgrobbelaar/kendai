@@ -11,7 +11,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Settings › Reading defaults sets the look of every book too, as the Appearance sheet does: the
   theme, font, size, line spacing, margins and justifying.
 - With two pages side by side, a comic's double page, or any page wider than it's tall, has the
-  screen to itself, and the pages after it pair up from the next.
+  screen to itself, and the pages after it pair up from the next, wherever you open the comic; a
+  double page you've zoomed into stays zoomed as you turn two pages on or off.
 - Swiping to a book's very first or last screen no longer leaves the page resting between two
   screens: once your finger's up, it settles on the nearer one, unless you touch the page again
   first.

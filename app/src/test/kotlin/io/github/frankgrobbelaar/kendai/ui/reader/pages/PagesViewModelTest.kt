@@ -176,7 +176,8 @@ class PagesViewModelTest {
         assertEquals(0, reading.page)
         assertFalse(reading.scrolling)
         assertFalse(reading.rightToLeft)
-        assertNull(reading.aspects)
+        // Each page's shape is read as it opens.
+        assertEquals(2, reading.aspects?.size)
     }
 
     @Test

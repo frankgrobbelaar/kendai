@@ -440,30 +440,29 @@ second `FetchedBooks`), until the user frees its room.
   only its part on the screen. A PDF scrolls down the screen in a lazy column of rows, one page or
   two side by side after the cover, fitted to the width or so a page fits whole; a comic, a PDF in
   e-ink, and every PDF while Settings › Reading defaults has PDFs turn pages, turns a spread at a
-  time in a pager. Where pages go two by two, a page wider than it's tall, as a comic's double
-  page is, has a spread or row of its own, the screen's width, and the pages after it pair up from
-  the next (`Spreads`): a PDF's are known as it opens, a comic's as each is drawn
-  (`PagePictures.wide`), and the spreads are laid out anew with them, at the page being read, while
-  the pages are still, as doing it during a turn would stop it. A comic can't scroll: the column
-  needs each page's shape before it's drawn, which a PDF says and a comic's pictures don't. Zooming
-  (1 to 5 times, by pinching or a double
-  tap) stretches the page's picture at once, and once the page has been still for 150 ms its part
-  on the screen is drawn again at the size it's shown, so it's sharp. A whole page's picture is at
-  most 8,192 pixels on a side and about 8 megapixels, and is stretched to its size if the page is
-  bigger, as a long receipt is; the zoom stops before the column passes the 60,000 pixels or so
-  a Compose layout can be tall. Pictures of whole pages are kept in a 64 MB cache while the book
-  is open. `PagePictures` draws them for the screen the way Coil loads pictures for the library:
-  it's the UI's picture loader, handed over by the view model, so the screens reach the book's
-  pages through it. Pages cast their shadows as gradients (`pageShadow`): Compose's `dropShadow`
-  blurs a picture as big as the page for every size it's drawn at, and keeps them all until kendai
-  goes to the background, so a page being zoomed would pile up hundreds of megabytes. A book
-  closes away from the main thread, and finishes closing even if the reader that asked has gone,
-  as it has when it's left while the book is opening. The place is a locator holding the page,
-  the zoom and the spot on the page,
-  so a PDF that scrolls opens where it was left, zoomed in on the same corner; a page that's
-  turned is shown whole, so that's the place kept for it. The pages lie left to right whatever
-  language the phone is in; only a book read right to left turns them the other way. The fit, two
-  pages and right to left are kept for each book. Right to left starts as the comic's `ComicInfo.xml` says (`Manga` of
+  time in a pager. Where pages go two by two, a page wider than it's tall, as a comic's double page
+  is, has a spread or row of its own, the screen's width, and the pages after it pair up from the
+  next (`Spreads`). Every page's shape is known as the book opens, a PDF's as it says them and a
+  comic's from its pictures' headers, so the spreads don't depend on which pages have been drawn.
+  Spreads laid out anew, as when two pages is turned on or off, leave a zoom as it is while the
+  pages shown are the same, as a double page's alone are. A comic only turns pages, as on the comic
+  board. Zooming (1 to 5 times, by pinching or a double tap) stretches the page's picture at once,
+  and once the page has been still for 150 ms its part on the screen is drawn again at the size it's
+  shown, so it's sharp. A whole page's picture is at most 8,192 pixels on a side and about 8
+  megapixels, and is stretched to its size if the page is bigger, as a long receipt is; the zoom
+  stops before the column passes the 60,000 pixels or so a Compose layout can be tall. Pictures of
+  whole pages are kept in a 64 MB cache while the book is open. `PagePictures` draws them for the
+  screen the way Coil loads pictures for the library: it's the UI's picture loader, handed over by
+  the view model, so the screens reach the book's pages through it. Pages cast their shadows as
+  gradients (`pageShadow`): Compose's `dropShadow` blurs a picture as big as the page for every size
+  it's drawn at, and keeps them all until kendai goes to the background, so a page being zoomed
+  would pile up hundreds of megabytes. A book closes away from the main thread, and finishes closing
+  even if the reader that asked has gone, as it has when it's left while the book is opening. The
+  place is a locator holding the page, the zoom and the spot on the page, so a PDF that scrolls
+  opens where it was left, zoomed in on the same corner; a page that's turned is shown whole, so
+  that's the place kept for it. The pages lie left to right whatever language the phone is in; only
+  a book read right to left turns them the other way. The fit, two pages and right to left are kept
+  for each book. Right to left starts as the comic's `ComicInfo.xml` says (`Manga` of
   `YesAndRightToLeft`), read as the library reads it (`comicInfoOf`).
 - **A PDF's outline** is read through PDFium's core (`pdfiumandroid-core`), a line at a time,
   each line visited once and at most 16 deep, so a damaged outline whose lines lead back to each
@@ -521,27 +520,30 @@ second `FetchedBooks`), until the user frees its room.
 - **Archives:** what a comic's file really is comes from its first bytes, since a CBR is often a
   ZIP. A ZIP's pictures are read in any order. A ZIP Java can't read goes through libarchive too:
   names that aren't UTF-8 or that Android refuses, and pictures packed in ways Java can't unpack,
-  such as BZip2, which Android 13 and older only find out about when reading them. RAR (4 and 5),
-  7z and tar go through libarchive,
-  which reads front to back: the archive stays open where it got to, the pictures within 8 of the
-  one asked for are kept on the way past in `cache/pages/<run>-<n>`, and only going back to one that
-  isn't kept starts again from the beginning, so a solid archive isn't unpacked for every page. In
-  an archive whose pictures aren't stored in their pages' order, as when they're numbered without
-  zeros in front (page1, page10, page100, page11…), the pages near one can be anywhere, so every
-  picture on the way past is kept, until they take 100 MB, when those farthest from the one asked
-  for go first: a smaller comic is read through once however its pages are turned, and a bigger one
-  from its start again only for a page that's gone. Convert to CBZ and Clean up read the pages the
-  same way, in order, so they may read a bigger one through two or three times, more if its pages
-  are stored back to front. A picture on the way that can't be kept, too big or damaged, is left
-  until it's asked for, so it doesn't stop the one that was. Opening lists the archive first, saying
-  how far it's got by where libarchive's reads of the file have got to (`ArchiveEntries.position`),
-  from the second entry on, as a 7z's list of its entries is at its end, and the reader shows it as
-  a book getting ready does; leaving the reader stops the listing. The comic holds its file open
-  while it's open, and libarchive opens it again through that (`/proc/self/fd`), so a copy fetched
-  from a server that Android clears from the cache meanwhile still reads; by its name only should
-  that fail. Each comic's folder goes when it
-  closes, and what a run that was stopped left goes when kendai next starts. Commons Compress was
-  the first plan; it can't read RAR, and libarchive reads every format with one reader.
+  such as BZip2, which Android 13 and older only find out about when reading them. RAR (4 and 5), 7z
+  and tar go through libarchive, which reads front to back: the archive stays open where it got to,
+  the pictures within 8 of the one asked for are kept on the way past in `cache/pages/<run>-<n>`,
+  and only going back to one that isn't kept starts again from the beginning, so a solid archive
+  isn't unpacked for every page. In an archive whose pictures aren't stored in their pages' order,
+  as when they're numbered without zeros in front (page1, page10, page100, page11…), the pages near
+  one can be anywhere, so every picture on the way past is kept, until they take 100 MB, when those
+  farthest from the one asked for go first: a smaller comic is read through once however its pages
+  are turned, and a bigger one from its start again only for a page that's gone. Convert to CBZ and
+  Clean up read the pages the same way, in order, so they may read a bigger one through two or three
+  times, more if its pages are stored back to front. A picture on the way that can't be kept, too
+  big or damaged, is left until it's asked for, so it doesn't stop the one that was. Each picture's
+  shape is read from its header as the comic opens (`Pictures.shapeOf`, which reads no further):
+  straight from a ZIP's entries, and from each picture libarchive passes as it lists an archive; a
+  picture too damaged for libarchive to go on past has the archive listed again without them. One
+  whose shape can't be read is taken to be 2 wide to 3 tall, a page's usual shape. Opening lists the
+  archive first, saying how far it's got by where libarchive's reads of the file have got to
+  (`ArchiveEntries.position`), from the second entry on, as a 7z's list of its entries is at its
+  end, and the reader shows it as a book getting ready does; leaving the reader stops the listing.
+  The comic holds its file open while it's open, and libarchive opens it again through that
+  (`/proc/self/fd`), so a copy fetched from a server that Android clears from the cache meanwhile
+  still reads; by its name only should that fail. Each comic's folder goes when it closes, and what
+  a run that was stopped left goes when kendai next starts. Commons Compress was the first plan; it
+  can't read RAR, and libarchive reads every format with one reader.
 - **Native code** (PDFium and libarchive) is only reached for a file whose first bytes say it's a
   PDF or an archive, which also keeps it away from the unit tests' stand-in files. libarchive can't
   be handed an exception through its callbacks, so a read that fails any way, not only as I/O, is

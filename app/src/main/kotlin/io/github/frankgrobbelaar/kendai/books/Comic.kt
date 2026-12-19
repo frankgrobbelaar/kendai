@@ -10,6 +10,7 @@ import io.github.frankgrobbelaar.kendai.library.NaturalOrder
 import io.github.frankgrobbelaar.kendai.library.bookXmlParser
 import io.github.frankgrobbelaar.kendai.library.xmlTextOrWindows
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.io.StringReader
 import kotlin.math.roundToInt
@@ -28,6 +29,12 @@ internal interface ComicArchive {
      * as [comicInfoOf] reads it.
      */
     val comicInfo: ByteArray?
+
+    /**
+     * Each picture's shape, its width to its height, from its header, read as the archive opens;
+     * null for one whose header can't be read, as a damaged picture's can't.
+     */
+    val shapes: List<Float?>
 
     /** Picture [index]'s bytes; null once the archive is closed. */
     suspend fun bytes(index: Int): ByteArray?
@@ -52,7 +59,8 @@ internal class Comic(private val archive: ComicArchive) : PagedBook {
     override val pageCount: Int
         get() = archive.pictures.size
 
-    override val aspects: List<Float>? = null
+    // A picture whose shape can't be read is taken to be a page's usual shape.
+    override val aspects: List<Float> = archive.shapes.map { it ?: PAGE_SHAPE }
 
     override val outline: List<OutlineEntry> = emptyList()
 
@@ -74,6 +82,9 @@ internal class Comic(private val archive: ComicArchive) : PagedBook {
 
     private companion object {
         const val RIGHT_TO_LEFT = "YesAndRightToLeft"
+
+        /** A comic page's usual shape, its width to its height. */
+        const val PAGE_SHAPE = 2f / 3
     }
 }
 
@@ -201,6 +212,17 @@ private val PICTURES = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif",
 
 /** Decoding a comic's pictures to the size they're shown at. */
 internal object Pictures {
+    /**
+     * The shape of the picture [picture] reads, its width to its height, from its header, which is
+     * all that's read; null if it isn't a picture that can be decoded.
+     */
+    fun shapeOf(picture: InputStream): Float? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeStream(picture, null, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        return bounds.outWidth.toFloat() / bounds.outHeight
+    }
+
     /** The picture in [bytes], as big as fits in the box, or null if it can't be decoded. */
     fun whole(bytes: ByteArray, maxWidth: Int, maxHeight: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

@@ -1,6 +1,10 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import io.github.frankgrobbelaar.kendai.books.ComicArchivesTest.Companion.DAMAGED
+import io.github.frankgrobbelaar.kendai.books.ComicArchivesTest.Companion.png
+import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import kotlin.math.roundToInt
 import kotlinx.coroutines.test.runTest
@@ -11,11 +15,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * A comic in an archive read front to back, as libarchive reads a RAR, a 7z or a tar: here one made
  * up in memory, as Robolectric can't load libarchive's native code.
  */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LibarchiveComicTest {
     @get:Rule val folder = TemporaryFolder()
 
@@ -97,8 +106,38 @@ class LibarchiveComicTest {
         assertEquals((20..100 step 10).toList(), said.map { (it * 100).roundToInt() })
     }
 
-    /** An archive of [entries], counting how often it's [opened]. */
-    private class Archive(private val entries: List<Pair<String, ByteArray>>) {
+    @Test
+    fun `listing an archive reads its pages' shapes, one that can't be as a page's usual shape`() =
+        runTest {
+            val pictures = listOf(png(20, 30), png(40, 30), DAMAGED)
+            val archive = Archive(pictures.mapIndexed { page, bytes -> "${page + 1}.png" to bytes })
+            val comic = archive.comic()
+
+            assertEquals(listOf(20f / 30, 40f / 30, null), comic.shapes)
+            assertEquals(1, archive.opened)
+            comic.close()
+        }
+
+    @Test
+    fun `a picture too damaged to read past is listed again, without any page's shape`() = runTest {
+        val pictures = listOf(png(20, 30), png(40, 30), png(20, 30))
+        val archive =
+            Archive(pictures.mapIndexed { page, bytes -> "${page + 1}.png" to bytes }, "2.png")
+        val comic = archive.comic()
+
+        assertEquals(List(3) { null }, comic.shapes)
+        assertArrayEquals(pictures[2], comic.bytes(2))
+        comic.close()
+    }
+
+    /**
+     * An archive of [entries], counting how often it's [opened]. Reading the one called [breaking]
+     * leaves it unable to go on, as a damaged picture can leave libarchive.
+     */
+    private class Archive(
+        private val entries: List<Pair<String, ByteArray>>,
+        private val breaking: String? = null,
+    ) {
         var opened = 0
         val size = entries.sumOf { it.second.size.toLong() }
 
@@ -111,6 +150,7 @@ class LibarchiveComicTest {
             override var read = 0
             override var position = 0L
             override val isFile = true
+            private var broken = false
 
             private val current
                 get() = entries[read - 1]
@@ -122,6 +162,7 @@ class LibarchiveComicTest {
                 get() = current.second.size.toLong()
 
             override fun next(): Boolean {
+                if (broken) throw IOException("$breaking is damaged")
                 if (read == entries.size) return false
                 read++
                 position += current.second.size
@@ -131,6 +172,11 @@ class LibarchiveComicTest {
             override fun copyTo(to: OutputStream, max: Int) {
                 if (current.second.size > max) throw IOException("${current.first} is too big")
                 to.write(current.second)
+            }
+
+            override fun stream(): InputStream {
+                if (current.first == breaking) broken = true
+                return ByteArrayInputStream(current.second)
             }
 
             override fun close() = Unit
