@@ -163,8 +163,8 @@ class Jobs(
         }
     }
 
-    /** What books in [format] can become, or null for nothing. */
-    fun targetOf(format: BookFormat): BookFormat? = converter.targetOf(format)
+    /** What books in [format] can become, in the order they're offered; none for nothing. */
+    fun targetsOf(format: BookFormat): List<BookFormat> = converter.targetsOf(format)
 
     /** The job with [id], once the jobs kendai had are back, or null if there's none. */
     suspend fun find(id: Long): Job? {

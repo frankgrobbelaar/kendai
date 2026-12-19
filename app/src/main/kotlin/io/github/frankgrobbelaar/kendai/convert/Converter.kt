@@ -63,11 +63,11 @@ class ConvertException(val why: ConvertFailure, cause: Throwable? = null) :
 /**
  * Converts books from one format into another: into EPUB from formats Readium doesn't read, so they
  * open in the reader and can be saved as EPUBs, comics into CBZ, whose details can be fixed, and
- * EPUBs into MOBI, to copy to a Kindle.
+ * EPUBs into MOBI and AZW3, to copy to a Kindle.
  */
 interface Converter {
-    /** What a book in [format] can become, or null for nothing. */
-    fun targetOf(format: BookFormat): BookFormat?
+    /** What a book in [format] can become, in the order they're offered; none for nothing. */
+    fun targetsOf(format: BookFormat): List<BookFormat>
 
     /**
      * Writes [source] as a book in [into] to [to], telling [progress] how far it got, from 0 to 1.
@@ -85,10 +85,11 @@ interface Converter {
 
 /**
  * Kendai's own converters, since Calibre's are GPL: FB2, Kindle books, PDFs, Markdown and HTML into
- * EPUB, EPUBs into MOBI, comics in RAR, 7z and tar archives into CBZ, and guides into UTF-8.
+ * EPUB, EPUBs into MOBI and AZW3, comics in RAR, 7z and tar archives into CBZ, and guides into
+ * UTF-8.
  */
 class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Converter {
-    override fun targetOf(format: BookFormat): BookFormat? =
+    override fun targetsOf(format: BookFormat): List<BookFormat> =
         when (format) {
             BookFormat.Fb2,
             BookFormat.Mobi,
@@ -96,12 +97,12 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
             BookFormat.Azw3,
             BookFormat.Pdf,
             BookFormat.Markdown,
-            BookFormat.Html -> BookFormat.Epub
+            BookFormat.Html -> listOf(BookFormat.Epub)
             BookFormat.Cbr,
             BookFormat.Cb7,
-            BookFormat.Cbt -> BookFormat.Cbz
-            BookFormat.Epub -> BookFormat.Mobi
-            else -> null
+            BookFormat.Cbt -> listOf(BookFormat.Cbz)
+            BookFormat.Epub -> listOf(BookFormat.Mobi, BookFormat.Azw3)
+            else -> emptyList()
         }
 
     override suspend fun convert(
@@ -111,7 +112,7 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
         progress: (Float) -> Unit,
     ) {
         val format = BookFormat.of(source.name)
-        require(format != null && targetOf(format) == into) {
+        require(format != null && into in targetsOf(format)) {
             "${source.name} can't become a ${into.label}"
         }
         writing(source, to, progress) { report ->
@@ -122,7 +123,9 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
                     pack(DocumentConverter.readMarkdown(source, reading), to, report)
                 BookFormat.Html -> pack(DocumentConverter.readHtml(source, reading), to, report)
                 BookFormat.Pdf -> PdfConverter.write(source, to, report)
-                BookFormat.Epub -> EpubToMobi.write(source, to, report)
+                BookFormat.Epub ->
+                    if (into == BookFormat.Azw3) EpubToAzw3.write(source, to, report)
+                    else EpubToMobi.write(source, to, report)
                 BookFormat.Cbr,
                 BookFormat.Cb7,
                 BookFormat.Cbt -> ComicConverter.write(source, to, report)

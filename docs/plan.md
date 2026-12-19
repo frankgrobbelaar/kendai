@@ -26,7 +26,7 @@ lands on `main`:
 | 11 | Kindle files | MOBI, AZW and AZW3 | Done: in 0.3.0, read through the EPUBs they're converted to |
 | 12 | Sync | Places, bookmarks, highlights, groups and edits kept in step through a server folder | Done: syncing through a server folder, with Settings › Sync, in 0.30.0; as you read, in 0.31.0 |
 | 13 | Tablets and e-ink | Checking and polishing both on real devices | Done: tablets, in 0.32.0; e-ink, in 0.33.0 |
-| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; EPUB to MOBI in 0.38.0 (slice 5 of converting); scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0; converting comics and guides in 0.21.0 |
+| 14 | Clean up | Mending scans, recognising text, shrinking, fixing details, and converting (MOBI, FB2 and PDF to EPUB, EPUB to MOBI and AZW3); saving a new file or replacing the old | In progress: converting FB2, Kindle books and PDFs to EPUB, and saving, in 0.2.0 to 0.4.0; EPUB to MOBI in 0.38.0 (slice 5 of converting), and EPUB to AZW3 after it (slice 4); scans and comics in 0.17.0; Shrink in 0.18.0; Recognise text in 0.19.0; Details in 0.20.0; converting comics and guides in 0.21.0 |
 | 15 | Polish | Accessibility, performance, and the small things | In progress: smaller fixes in 0.29.1, 0.29.2, 0.30.0, 0.30.1, 0.31.1, 0.32.1, 0.34.0, 0.35.0, 0.36.0, 0.37.0 and 0.38.1; from 2026-12-18 polish is the Left for later notes a reader would notice, in six batches, as the owner chose, and the rest stay as notes; the accessibility pass is done (2026-12-18: labels, headings, roles, large text and the reader's page actions, with contrast checked, see architecture's Accessibility), leaving what needs TalkBack on a device, and the Sepia theme's seal and outline darkened to pass on 2026-12-19, as the owner chose; the performance pass is done (2026-12-19): on 5,000 books it made the search index, the sorts and the search's rows quicker, and measured the rest as not slow: the library's queries (60 ms for every book with its place, a sixth of it the locators, so they stay), a look through unchanged folders (nine tenths of it the file system listing them), and Continue reading's page (20 ms). Left: the search index's remaining 75 ms is its keys (`searchKeyOf`) and rows, `NaturalOrder` itself still splits names by regular expression at each compare, as for a comic's pages, and a look says how far it's got after each file |
 
 Releases come early, at iteration 5, so kendai can go onto a tablet or an e-ink reader for testing
@@ -37,7 +37,7 @@ items - file conversion (pdf, mobi, epub) - audio reading of the book, various m
 to choose from"). Converting comes first: MOBI, AZW, AZW3, FB2 and PDF to EPUB and EPUB to MOBI,
 with the jobs and the save sheet it needs, taken from iterations 6, 11 and 14. Read-aloud follows,
 taken from iteration 7, and then the fixed-layout EPUBs that finish iteration 4. EPUB to AZW3
-is on hold (slice 4 below), so read-aloud came before it, and the fixed-layout EPUBs after.
+was on hold (slice 4 below), so read-aloud came before it, and the fixed-layout EPUBs after.
 
 Converting comes in slices:
 
@@ -49,11 +49,14 @@ Converting comes in slices:
 3. **PDF to EPUB**, from the PDF's text. Done: PDFs convert from the actions sheet into an EPUB of
    their paragraphs, headings, chapters and drawings, and a saved one opens about where the PDF was
    left; scans and PDFs locked with a password say so.
-4. **EPUB to AZW3**, the newer Kindle format. On hold: the documentation the Kindle reader follows
-   leaves out parts a Kindle needs (the FDST record, the SKEL and FRAG indexes, KF8's NCX tags,
-   `kindle:` links, font and resource records), so what kendai writes would have to be tried on a
-   Kindle or in Amazon's Kindle Previewer. There's no Kindle to try it on, and the owner chose not
-   to install Kindle Previewer or Calibre to check it (2026-12-07).
+4. **EPUB to AZW3**, the newer Kindle format. It was on hold, as the documentation the Kindle reader
+   follows leaves out parts a Kindle needs (the FDST record, the SKEL and FRAG indexes, KF8's NCX
+   tags, `kindle:` links, font and resource records), there's no Kindle to try it on, and the owner
+   chose not to install Kindle Previewer or Calibre to check it (2026-12-07). The owner asked for
+   it on 2026-12-19, those parts written as real books have them. Done: Convert to AZW3, beside
+   Convert to MOBI, writes KF8 alone, with the book's own styles, fonts, pictures, links, cover and
+   nested contents; it's checked by reading the AZW3s back through kendai's own KF8 reader, so a
+   try on a real Kindle is still due.
 5. **EPUB to MOBI**, the older Kindle format, MOBI 6, which every Kindle reads when sideloaded and
    which the documentation describes completely enough to write. Done: Convert to MOBI, in the
    actions for an EPUB on the device, writes the details, cover, chapters, pictures, links and a
@@ -62,7 +65,7 @@ Converting comes in slices:
    contents are also an NCX index, the INDX records that give a Kindle its Go to menu's chapters,
    nested as the book's are (2026-12-19). Left for later: the book's styles beyond what its tags
    say, tables as tables and an ordered list's start and style (its tags are kept, so it counts
-   from 1); and AZW3, as slice 4 says.
+   from 1).
 
 Read-aloud, from iteration 7, is done in 0.5.0: EPUB, FB2 and Kindle books are read aloud in the
 phone's own voices from the page on the screen, with the sentence marked and the page following,
@@ -499,8 +502,12 @@ Tablets and e-ink come in slices, each released on its own:
 - **EPUB to MOBI, the rest:** CSS beyond the tags it maps, such as a paragraph's indent, small caps and a font's weight; tables as tables,
   where their cells run on; a picture's size and a drawing's
   (SVG) own markup, of which only an `image` inside is kept; fonts; a server's EPUBs, as for every
-  conversion; and a try on a real Kindle, which has never been done. AZW3 stays on hold, as
-  slice 4 of converting says.
+  conversion; and a try on a real Kindle, which has never been done.
+- **EPUB to AZW3, the rest:** the guide index that says where the book starts and where its
+  contents page is; the TBS trailing entries real books have, which the wiki doesn't describe; a
+  fixed-layout book's layout; WOFF fonts, which a Kindle doesn't show, as TrueType; audio and video;
+  a server's EPUBs, as for every conversion; and a try on a real Kindle, which has never been
+  done.
 - **Converting a PDF locked with a password** says it's locked, as the reader asked for the
   password only to open it and didn't keep it, and a job can start again after a restart with no
   one there to ask. Asking as the job starts, and keeping the password only in memory while it

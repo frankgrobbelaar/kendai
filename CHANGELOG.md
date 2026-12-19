@@ -30,6 +30,12 @@ Converting: more for Kindles.
   of many big pictures converts on a phone with little memory.
 - A MOBI has its contents as a Kindle looks for them, so Go to lists its chapters, nested as the
   book nests them.
+- Convert to AZW3, beside Convert to MOBI in the actions for an EPUB, makes an AZW3 for Kindles
+  since 2012, which keeps the book's own look: its styles, fonts, pictures, cover, links and
+  contents. It runs as a job and saves as a MOBI does. Convert to MOBI is still the one for any
+  Kindle, older ones too.
+- Neither has been tried on a Kindle yet, as there's none to hand: kendai reads back what it writes
+  to check it.
 
 ## 0.38.1 - 2026-12-19
 

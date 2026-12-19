@@ -1064,6 +1064,9 @@
     <string name="action_fix_details">Fix the details</string>
     <string name="action_fix_details_detail">Title, author, series and cover</string>
     <string name="action_convert_guide_detail">Choose the encoding it was written in</string>
+    <!-- Beside Convert to MOBI and Convert to AZW3: which Kindles each suits. -->
+    <string name="action_convert_mobi_detail">For any Kindle</string>
+    <string name="action_convert_azw3_detail">Kindles since 2012, keeps its look</string>
     <plurals name="action_convert_detail">
         <item quantity="one">%1$d %2$s book</item>
         <item quantity="other">%1$d %2$s books</item>

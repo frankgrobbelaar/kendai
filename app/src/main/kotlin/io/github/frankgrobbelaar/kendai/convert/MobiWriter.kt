@@ -6,20 +6,32 @@ import java.io.File
 import java.io.RandomAccessFile
 
 /**
- * Writes a MOBI 6 file, the Palm database every Kindle reads when a book is sideloaded: a header
- * and the list of its records, then record 0 (the PalmDOC and MOBI headers and the EXTH details),
- * the text in records of 4,096 bytes before compression, the index of the contents, the pictures,
- * and the FLIS, FCIS and end-of-file records. Written from the format's documentation on the
- * MobileRead wiki.
+ * Writes a MOBI file, the Palm database every Kindle reads when a book is sideloaded: a header and
+ * the list of its records, then record 0 (the PalmDOC and MOBI headers and the EXTH details), the
+ * text in records of 4,096 bytes before compression, the indexes, the pictures and fonts, and the
+ * FLIS, FCIS and end-of-file records. A MOBI 6 book's is written from the format's documentation on
+ * the MobileRead wiki. A KF8 book ([Kf8Parts]) is a MOBI of version 8 with more: its text is flows,
+ * which an FDST record divides, and it has indexes of its files' skeletons and fragments; those,
+ * and the fields of its header the wiki doesn't give, are as real books have them.
  *
  * A text record ends with the multibyte entry the extra-data flags say each has: the bytes of the
  * character that carries over into the next record, as many as it has there, and their number.
  */
 internal object MobiWriter {
     /**
+     * What a KF8 book has that a MOBI 6 doesn't: where each flow of its text ends ([flowEnds]), and
+     * the records of its indexes of fragments and skeletons.
+     */
+    class Kf8Parts(
+        val flowEnds: List<Int>,
+        val fragments: List<ByteArray>,
+        val skeletons: List<ByteArray>,
+    )
+
+    /**
      * Writes the book [text], in UTF-8, with the records of its [contents] index, if it has one,
-     * its [images] and [details] to [to], telling [progress] how far it got. [seconds] is the time,
-     * as the Palm database's dates are.
+     * its [images] and [details] to [to], as a KF8 book if it has [kf8] parts, telling [progress]
+     * how far it got. [seconds] is the time, as the Palm database's dates are.
      */
     fun write(
         text: ByteArray,
@@ -27,14 +39,17 @@ internal object MobiWriter {
         images: MobiImages,
         details: EpubDetails,
         to: File,
+        kf8: Kf8Parts? = null,
         seconds: Long = System.currentTimeMillis() / MILLIS,
         progress: (Float) -> Unit = {},
     ) {
         val textRecords = (text.size + RECORD_TEXT - 1) / RECORD_TEXT
         val pictures = images.count
-        val count = 1 + textRecords + contents.size + pictures + TAIL_RECORDS
+        val indexes = kf8?.let { it.fragments + it.skeletons }.orEmpty() + contents
+        val tail = if (kf8 != null) TAIL_RECORDS + 1 else TAIL_RECORDS
+        val count = 1 + textRecords + indexes.size + pictures + tail
         if (count > MAX_RECORDS) throw ConvertException(ConvertFailure.TooBig)
-        val layout = Layout(textRecords, contents.size, pictures, text.size)
+        val layout = Layout(textRecords, indexes.size, contents.size, pictures, text.size, kf8)
         val recordZero = recordZero(details, images, layout)
         val offsets = LongArray(count)
         RandomAccessFile(to, "rw").use { file ->
@@ -52,14 +67,15 @@ internal object MobiWriter {
                 record(textRecord(text, i))
                 progress((i + 1f) / textRecords * TEXT_SHARE)
             }
-            contents.forEach(::record)
+            indexes.forEach(::record)
             for (i in 0 until pictures) {
                 // Read back one at a time, so only one is in memory.
                 record(images.bytesOf(i))
                 progress(TEXT_SHARE + (1 - TEXT_SHARE) * (i + 1f) / pictures)
             }
+            kf8?.let { record(fdst(it.flowEnds)) }
             record(FLIS)
-            record(fcis(text.size))
+            record(fcis(text.size, kf8 != null))
             record(END_OF_FILE)
             check(index == count)
             file.seek(0)
@@ -70,17 +86,27 @@ internal object MobiWriter {
     /** Where the records are, and how many: what record 0 says about the rest. */
     private class Layout(
         val textRecords: Int,
-        val contents: Int,
+        indexRecords: Int,
+        contentsRecords: Int,
         val pictures: Int,
         val textLength: Int,
+        val kf8: Kf8Parts?,
     ) {
         val firstNonText = textRecords + 1
-        val firstPicture = firstNonText + contents
-        val flis = firstPicture + pictures
+        val firstPicture = firstNonText + indexRecords
+        val fdst = firstPicture + pictures
+        val flis = if (kf8 != null) fdst + 1 else fdst
         val fcis = flis + 1
+
+        /** The contents' index, the last before the pictures, or none. */
+        val contents = if (contentsRecords > 0) firstPicture - contentsRecords else NONE
 
         /** The last picture's record, or the last text record's if there are none. */
         val lastContent = if (pictures > 0) firstPicture + pictures - 1 else textRecords
+
+        /** A KF8 book's index of fragments, which comes first, and of skeletons. */
+        val fragments = firstNonText
+        val skeletons = firstNonText + (kf8?.fragments?.size ?: 0)
     }
 
     /** The Palm database's header, with the list of where each of the [offsets] record starts. */
@@ -116,8 +142,11 @@ internal object MobiWriter {
 
     /** Record 0: the PalmDOC header, the MOBI header, the EXTH records and the title. */
     private fun recordZero(details: EpubDetails, images: MobiImages, layout: Layout): ByteArray {
-        val exth = exth(details, images)
+        val kf8 = layout.kf8 != null
+        val exth = exth(details, images, kf8)
         val name = details.title.toByteArray()
+        val version = if (kf8) KF8_VERSION else VERSION
+        val headers = if (kf8) KF8_RECORD_ZERO_HEADERS else RECORD_ZERO_HEADERS
         return build {
             // PalmDOC header.
             writeShort(PALMDOC)
@@ -128,18 +157,18 @@ internal object MobiWriter {
             writeInt(0)
             // MOBI header, from byte 16.
             writeBytes("MOBI")
-            writeInt(MOBI_HEADER)
+            writeInt(headers - PALMDOC_HEADER)
             writeInt(BOOK_TYPE)
             writeInt(UTF_8)
             writeInt(details.title.hashCode() xor layout.textLength)
-            writeInt(VERSION)
+            writeInt(version)
             repeat(INDEXES) { writeInt(NONE) }
             writeInt(layout.firstNonText)
-            writeInt(RECORD_ZERO_HEADERS + exth.size)
+            writeInt(headers + exth.size)
             writeInt(name.size)
             writeInt(localeOf(details.language))
             repeat(INPUT_OUTPUT_LANGUAGES) { writeInt(0) }
-            writeInt(VERSION)
+            writeInt(version)
             writeInt(if (layout.pictures > 0) layout.firstPicture else NONE)
             repeat(HUFFMAN_FIELDS) { writeInt(0) }
             writeInt(EXTH_PRESENT)
@@ -147,26 +176,49 @@ internal object MobiWriter {
             writeInt(NONE)
             writeInt(NONE)
             write(ByteArray(DRM_FIELDS))
-            writeShort(1)
-            writeShort(layout.lastContent)
-            writeInt(1)
-            writeInt(layout.fcis)
-            writeInt(1)
-            writeInt(layout.flis)
-            writeInt(1)
-            writeLong(0)
-            writeInt(NONE)
-            writeInt(0)
-            writeInt(NONE)
-            writeInt(NONE)
-            writeShort(0)
-            writeShort(MULTIBYTE_ENTRY)
-            writeInt(if (layout.contents > 0) layout.firstNonText else NONE)
-            check(size() == RECORD_ZERO_HEADERS)
+            writePlaces(layout)
+            check(size() == headers)
             write(exth)
             write(name)
             // At least two zero bytes after the title, and the record a whole number of words.
             write(ByteArray(PADDING + (WORD - (size() + PADDING) % WORD) % WORD))
+        }
+    }
+
+    /** The rest of the MOBI header: where the content, the FCIS and FLIS, and the indexes are. */
+    private fun DataOutputStream.writePlaces(layout: Layout) {
+        val kf8 = layout.kf8
+        if (kf8 != null) {
+            // Where MOBI 6 says which records hold the content, KF8 says where its FDST is.
+            writeInt(layout.fdst)
+            writeInt(kf8.flowEnds.size)
+        } else {
+            writeShort(1)
+            writeShort(layout.lastContent)
+            writeInt(1)
+        }
+        writeInt(layout.fcis)
+        writeInt(1)
+        writeInt(layout.flis)
+        writeInt(1)
+        writeLong(0)
+        writeInt(NONE)
+        writeInt(0)
+        writeInt(NONE)
+        writeInt(NONE)
+        writeShort(0)
+        writeShort(MULTIBYTE_ENTRY)
+        writeInt(layout.contents)
+        if (kf8 != null) {
+            writeInt(layout.fragments)
+            writeInt(layout.skeletons)
+            // No DATP record and no guide; then what real books have.
+            writeInt(NONE)
+            writeInt(NONE)
+            writeInt(NONE)
+            writeInt(0)
+            writeInt(NONE)
+            writeInt(0)
         }
     }
 
@@ -177,8 +229,11 @@ internal object MobiWriter {
     private fun localeOf(language: String): Int =
         LOCALES[language.substringBefore('-').substringBefore('_').lowercase()] ?: 0
 
-    /** The EXTH records: what the book says about itself. */
-    private fun exth(details: EpubDetails, images: MobiImages): ByteArray {
+    /**
+     * The EXTH records: what the book says about itself; a KF8 book also how many resources it has
+     * and the address of its cover.
+     */
+    private fun exth(details: EpubDetails, images: MobiImages, kf8: Boolean): ByteArray {
         val records = mutableListOf<Pair<Int, ByteArray>>()
         fun text(type: Int, value: String) {
             if (value.isNotBlank()) records += type to value.trim().toByteArray()
@@ -193,6 +248,10 @@ internal object MobiWriter {
         text(DATE, details.date)
         number(COVER, images.cover)
         number(THUMBNAIL, images.thumbnail)
+        if (kf8) {
+            images.cover?.let { text(COVER_ADDRESS, Kf8Address.embed(it + 1)) }
+            number(RESOURCES, images.count)
+        }
         text(TITLE, details.title)
         text(LANGUAGE, details.language)
         if (details.rightToLeft) text(DIRECTION, "rtl")
@@ -232,19 +291,39 @@ internal object MobiWriter {
 
     private fun isContinuation(byte: Byte) = byte.toInt() and CONTINUATION_MASK == CONTINUATION
 
-    private fun fcis(textLength: Int): ByteArray = build {
+    /** The FCIS record, a KF8 book's with the fields real ones have. */
+    private fun fcis(textLength: Int, kf8: Boolean): ByteArray = build {
         writeBytes("FCIS")
         writeInt(FCIS_HEADER)
         writeInt(FCIS_FIELDS)
-        writeInt(1)
+        writeInt(if (kf8) 2 else 1)
         writeInt(0)
         writeInt(textLength)
         writeInt(0)
-        writeInt(FCIS_SIZE)
+        if (kf8) {
+            writeInt(KF8_FCIS_SIZE)
+            writeInt(0)
+            writeInt(KF8_FCIS_SIZE)
+        } else {
+            writeInt(FCIS_SIZE)
+        }
         writeInt(FCIS_FLAGS)
         writeShort(1)
         writeShort(1)
         writeInt(0)
+    }
+
+    /** The FDST record: where each of a KF8 book's flows starts and ends in its text. */
+    private fun fdst(ends: List<Int>): ByteArray = build {
+        writeBytes("FDST")
+        writeInt(FDST_TABLE)
+        writeInt(ends.size)
+        var start = 0
+        for (end in ends) {
+            writeInt(start)
+            writeInt(end)
+            start = end
+        }
     }
 
     private fun build(write: DataOutputStream.() -> Unit): ByteArray {
@@ -313,8 +392,10 @@ internal object MobiWriter {
     private const val TAIL_RECORDS = 3
     private const val TEXT_SHARE = 0.7f
     private const val PALMDOC = 2
-    private const val MOBI_HEADER = 232
-    private const val RECORD_ZERO_HEADERS = 16 + MOBI_HEADER
+    private const val PALMDOC_HEADER = 16
+    private const val RECORD_ZERO_HEADERS = PALMDOC_HEADER + 232
+    private const val KF8_RECORD_ZERO_HEADERS = PALMDOC_HEADER + 264
+    private const val KF8_VERSION = 8
     private const val BOOK_TYPE = 2
     private const val UTF_8 = 65001
     private const val VERSION = 6
@@ -341,12 +422,16 @@ internal object MobiWriter {
     private const val DATE = 106
     private const val COVER = 201
     private const val THUMBNAIL = 202
+    private const val RESOURCES = 125
+    private const val COVER_ADDRESS = 129
     private const val TITLE = 503
     private const val LANGUAGE = 524
     private const val DIRECTION = 527
     private const val FCIS_HEADER = 0x14
     private const val FCIS_FIELDS = 0x10
     private const val FCIS_SIZE = 0x20
+    private const val KF8_FCIS_SIZE = 0x28
+    private const val FDST_TABLE = 12
     private const val FCIS_FLAGS = 8
     private const val FLIS_HEADER = 8
     private const val FLIS_VERSION = 0x41

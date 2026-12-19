@@ -2697,10 +2697,8 @@ asks for a language, and fixing details.
   no smaller, as it isn't all that changed.
 
 The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
-EPUB, described with the formats above, EPUBs into MOBI, comics into CBZ, and guides into UTF-8.
-EPUB to AZW3, writing KF8, the newer Kindle format, is on hold: the documentation the Kindle reader
-follows leaves out parts a Kindle needs, so what kendai writes would have to be tried on a Kindle or
-in Amazon's Kindle Previewer, and neither is at hand.
+EPUB, described with the formats above, EPUBs into MOBI and AZW3, comics into CBZ, and guides into
+UTF-8.
 
 - **EPUB to MOBI** (`EpubToMobi`): Convert to MOBI, in the library's actions for an EPUB on the
   device, writes MOBI 6, the PalmDOC-compressed format every Kindle reads when a book is sideloaded.
@@ -2763,6 +2761,54 @@ in Amazon's Kindle Previewer, and neither is at hand.
     65,535 records is too big, and a picture over 16 MB, which the ZIP reader refuses, is left out
     like a missing one. The text goes out a record at a time, then the pictures from their file,
     and the header is written last, once every record has its place.
+
+- **EPUB to AZW3** (`EpubToAzw3`): Convert to AZW3, beside Convert to MOBI, writes KF8 alone, as
+  Kindles since 2012 read it, keeping the book's own pages, styles, fonts and pictures. It shares
+  `EpubSource`, `MobiImages`, `ContentsIndex`, `IndexRecords` and `MobiWriter` with EPUB to MOBI.
+  The MobileRead wiki gives KF8's header and EXTH but not the rest, so the rest is written as two
+  real AZW3s from Project Gutenberg have it, read byte by byte while it was built and not kept, and
+  as kendai's own KF8 reader reads it, which the tests read it back through: the FDST record, the
+  indexes of skeletons and fragments, KF8's NCX tags, the `kindle:` addresses, the font records and
+  the header's fields the wiki doesn't give. No other writer's code was looked at. It has never been
+  tried on a Kindle.
+  - `Kf8Markup` reads each chapter as XML (jsoup) and makes it a file of the book. Scripts go. Each
+    style sheet a page links to, and each of its own `<style>` blocks, becomes a flow (`Kf8Flows`),
+    linked as `kindle:flow:NNNN?mime=text/css`, its `@import`s other flows and its `url()`s fonts
+    and pictures; a picture is `kindle:embed:NNNN?mime=…`, and an SVG file shown as one is a flow
+    of its own; a link to a place in the book is `kindle:pos:fid:FFFF:off:OOOOOOOOOO`, a fragment
+    and how far into it, in base 32 (`Kf8Address`); a link to a file outside the book keeps only
+    its text. Every element in the body that can hold something gets an `aid`, as real books'
+    do. What the body holds, or what the one `<div>`, `<section>`, `<article>` or `<main>` it holds
+    does, is cut between its children into fragments of about 8 KB; what's left is the file's
+    skeleton, and the fragments go back in at the start of that element, which each fragment's
+    selector (`P-//*[@aid='…']`) names.
+  - `Kf8Text` lays the text out as KF8 has it: each file's skeleton and then its fragments, file
+    after file, which is the first flow, and then the style sheets and SVG pictures, a flow each,
+    which the FDST record lists. Links are filled in once every place is known, as for MOBI 6: the
+    places ids name are marked, the marks taken out as the text becomes bytes, and each link's
+    placeholder, as wide as its address, replaced; a place in a skeleton counts as its first
+    fragment's start. The index of skeletons gives each file's place and length and how many
+    fragments it has, each twice, as real books do, labelled `SKEL0000000000` on; the index of
+    fragments gives each its place in the whole flow (its label, ten digits), its selector among
+    the index's strings, its file, its number, and its place and length in its element. The
+    contents' index adds to MOBI 6's tags the parent and children (21 to 23, always) and tag 6, the
+    fragment and how far into it; its tag 1 is the place in the whole flow.
+  - `MobiImages` keeps a KF8 book's pictures as `MobiPictures.fitForKf8` fits them, a JPEG, PNG or
+    GIF of at most 256 KB as it is, else drawn again as MOBI 6's are, and its fonts: TrueType and
+    OpenType ones (a Kindle shows no others), each in a FONT record, a 24-byte header (`FONT`, the
+    font's size, flags 1 for zlib, where the font starts, no key) and the font compressed with
+    zlib. A font the EPUB obfuscated is undone as it's read (`FontKey`): as the IDPF's 2008 font
+    embedding says, its first 1,040 bytes mixed with the SHA-1 of the book's unique identifier
+    without its spaces, or as Adobe's says, its first 1,024 with the 16 bytes of the book's UUID.
+  - `MobiWriter` writes it as a MOBI 6, with what KF8 has more: version 8 in a 264-byte header,
+    the FDST's record and how many flows there are where MOBI 6 says which records hold content,
+    the indexes of fragments and of skeletons after the text and before the contents' (their
+    first records at 0xF8 and 0xFC), no guide or DATP, the FDST before the FLIS, KF8's 52-byte
+    FCIS, and the EXTH records for how many resources there are (125) and the cover's address
+    (129). Its extra-data flags are 1, the multibyte entry, as for MOBI 6: real books also have the
+    trailing entry the wiki calls TBS but doesn't describe, so it isn't written. Real books also
+    have a guide index, naming the contents page, and a record of a zero byte or two after the
+    text; kendai's have neither.
 
 - **Comics to CBZ** (`ComicConverter`): Convert to CBZ, in the library's actions for CBR, CB7 and
   CBT comics on the device, reads a comic as the reader does (`ComicArchives`), libarchive's pages

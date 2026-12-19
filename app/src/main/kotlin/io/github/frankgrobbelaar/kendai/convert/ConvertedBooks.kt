@@ -25,7 +25,7 @@ class ConvertedBooks(
 
     /** Whether books in [format] open as EPUBs converted from them: not PDFs, read as pages. */
     fun converts(format: BookFormat): Boolean =
-        format != BookFormat.Pdf && converter.targetOf(format) == BookFormat.Epub
+        format != BookFormat.Pdf && BookFormat.Epub in converter.targetsOf(format)
 
     /**
      * [file], with that [fingerprint], as an EPUB: the one kept, or one converted now, telling

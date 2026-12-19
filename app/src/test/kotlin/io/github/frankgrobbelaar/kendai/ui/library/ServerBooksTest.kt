@@ -38,7 +38,7 @@ class ServerBooksTest {
         val onServer = book("server:nas/Books/Moby-Dick.epub")
         val state = LibraryUiState(recent = listOf(onDevice, onServer))
 
-        val chosen = state.choosing(setOf(onDevice.path, onServer.path)) { BookFormat.Azw3 }
+        val chosen = state.choosing(setOf(onDevice.path, onServer.path)) { listOf(BookFormat.Azw3) }
 
         assertEquals(listOf(onDevice), chosen.conversions.single().books)
         assertEquals(2, chosen.chosen.size)
@@ -52,11 +52,11 @@ class ServerBooksTest {
         val novel = book("/storage/emulated/0/Books/Moby-Dick.epub")
         val state = LibraryUiState(recent = listOf(scan, comic, rar, novel))
 
-        assertEquals(scan, state.choosing(setOf(scan.path)) { null }.cleanUp)
-        assertEquals(rar, state.choosing(setOf(rar.path)) { null }.cleanUp)
-        assertNull(state.choosing(setOf(comic.path)) { null }.cleanUp)
-        assertNull(state.choosing(setOf(novel.path)) { null }.cleanUp)
-        assertNull(state.choosing(setOf(scan.path, rar.path)) { null }.cleanUp)
+        assertEquals(scan, state.choosing(setOf(scan.path)) { emptyList() }.cleanUp)
+        assertEquals(rar, state.choosing(setOf(rar.path)) { emptyList() }.cleanUp)
+        assertNull(state.choosing(setOf(comic.path)) { emptyList() }.cleanUp)
+        assertNull(state.choosing(setOf(novel.path)) { emptyList() }.cleanUp)
+        assertNull(state.choosing(setOf(scan.path, rar.path)) { emptyList() }.cleanUp)
     }
 
     @Test
@@ -71,12 +71,12 @@ class ServerBooksTest {
         val state = LibraryUiState(recent = listOf(scan, comic, novel, story, rar, kindle, served))
 
         for (fixed in listOf(scan, comic, novel, story)) {
-            assertEquals(fixed, state.choosing(setOf(fixed.path)) { null }.fixDetails)
+            assertEquals(fixed, state.choosing(setOf(fixed.path)) { emptyList() }.fixDetails)
         }
         for (unfixed in listOf(rar, kindle, served)) {
-            assertNull(state.choosing(setOf(unfixed.path)) { null }.fixDetails)
+            assertNull(state.choosing(setOf(unfixed.path)) { emptyList() }.fixDetails)
         }
-        assertNull(state.choosing(setOf(scan.path, novel.path)) { null }.fixDetails)
+        assertNull(state.choosing(setOf(scan.path, novel.path)) { emptyList() }.fixDetails)
     }
 
     @Test
@@ -87,9 +87,9 @@ class ServerBooksTest {
         val novel = book("/storage/emulated/0/Books/Moby-Dick.epub")
         val state = LibraryUiState(recent = listOf(guide, other, served, novel))
 
-        assertEquals(guide, state.choosing(setOf(guide.path)) { null }.convertGuide)
-        assertNull(state.choosing(setOf(served.path)) { null }.convertGuide)
-        assertNull(state.choosing(setOf(novel.path)) { null }.convertGuide)
-        assertNull(state.choosing(setOf(guide.path, other.path)) { null }.convertGuide)
+        assertEquals(guide, state.choosing(setOf(guide.path)) { emptyList() }.convertGuide)
+        assertNull(state.choosing(setOf(served.path)) { emptyList() }.convertGuide)
+        assertNull(state.choosing(setOf(novel.path)) { emptyList() }.convertGuide)
+        assertNull(state.choosing(setOf(guide.path, other.path)) { emptyList() }.convertGuide)
     }
 }

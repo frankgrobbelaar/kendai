@@ -578,14 +578,19 @@ private fun keepingDetail(offline: OfflineChoice): String {
         )
 }
 
-/** "1 FB2 book", or how many books when they're in different formats. */
+/**
+ * "1 FB2 book", or how many books when they're in different formats; for a Kindle's format, which
+ * Kindles it suits, which says more.
+ */
 @Composable
 private fun detailOf(conversion: Conversion): String {
     val count = conversion.books.size
     val from = conversion.from
-    return if (from != null) {
-        pluralStringResource(R.plurals.action_convert_detail, count, count, from.label)
-    } else {
-        pluralStringResource(R.plurals.count_books, count, count)
+    return when {
+        conversion.into == BookFormat.Mobi -> stringResource(R.string.action_convert_mobi_detail)
+        conversion.into == BookFormat.Azw3 -> stringResource(R.string.action_convert_azw3_detail)
+        from != null ->
+            pluralStringResource(R.plurals.action_convert_detail, count, count, from.label)
+        else -> pluralStringResource(R.plurals.count_books, count, count)
     }
 }

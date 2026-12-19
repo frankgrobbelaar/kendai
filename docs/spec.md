@@ -143,7 +143,7 @@ view, so a filter and select-all make a bulk action.
 | Open with… | Opens the file in another app | one |
 | Show in folder | Opens the folder view where the file lives | one |
 | Clean up | Opens Clean up | one, or many to give several scans a text layer |
-| Convert | MOBI, FB2 and PDF to EPUB, and EPUB to MOBI for copying to a Kindle by cable | many |
+| Convert | MOBI, FB2 and PDF to EPUB, and EPUB to MOBI or AZW3 for copying to a Kindle by cable | many |
 
 Edited details are kept in kendai, so they work for every format and on read-only servers. For
 EPUB, PDF, FB2 and comics, they can also be written into the file. Everything that changes a real
@@ -160,7 +160,8 @@ file asks once, saying what, how much and where.
    - Shrink: recompress oversized scans at a sensible resolution.
    - Details: fix the title, author, series and cover inside the file.
    - Convert: MOBI and FB2 to EPUB; a PDF to EPUB, roughly, with its text but not its layout; EPUB
-     to MOBI, for copying to a Kindle by cable; CBR to CBZ; garbled text guides to UTF-8.
+     to MOBI or AZW3, for copying to a Kindle by cable (AZW3 for Kindles since 2012, keeping the
+     book's look; MOBI for any Kindle); CBR to CBZ; garbled text guides to UTF-8.
 2. Preview the result on any page, before and after.
 3. It runs as a job, with progress, pause and cancel.
 4. Save it as a new file, next to the original or anywhere on the device or a server, or replace

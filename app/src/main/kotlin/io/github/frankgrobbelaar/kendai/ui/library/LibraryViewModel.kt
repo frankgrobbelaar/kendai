@@ -954,7 +954,7 @@ class LibraryViewModel(
                 (books, shelved, tallies) ->
                 val chosen =
                     state
-                        .choosing(books.keysIn(state.listed, state::keyOf), jobs::targetOf)
+                        .choosing(books.keysIn(state.listed, state::keyOf), jobs::targetsOf)
                         .withFiles(shelved, organised::item)
                 val fingerprints = chosen.chosen.map { it.fingerprint }.distinct()
                 chosen.copy(
@@ -1600,12 +1600,12 @@ class LibraryViewModel(
 
 /**
  * This state with its [selection] of the view's books, by their keys ([LibraryUiState.keyOf]), and
- * what [targetOf] says they can be converted into. Books chosen that the view no longer shows drop
- * out.
+ * what [targetsOf] says they can be converted into, one conversion for each. Books chosen that the
+ * view no longer shows drop out.
  */
 internal fun LibraryUiState.choosing(
     selection: Set<String>,
-    targetOf: (BookFormat) -> BookFormat?,
+    targetsOf: (BookFormat) -> List<BookFormat>,
 ): LibraryUiState {
     if (selection.isEmpty()) return this
     val chosen = books.filter { keyOf(it) in selection }
@@ -1613,11 +1613,10 @@ internal fun LibraryUiState.choosing(
     val conversions =
         chosen
             .filter { serverIdOf(it.path) == null }
-            .groupBy { targetOf(it.format) }
-            .mapNotNull { (into, books) ->
-                into?.let {
-                    Conversion(it, books, books.map { it.format }.distinct().singleOrNull())
-                }
+            .flatMap { book -> targetsOf(book.format).map { it to book } }
+            .groupBy({ it.first }, { it.second })
+            .map { (into, books) ->
+                Conversion(into, books, books.map { it.format }.distinct().singleOrNull())
             }
     // Clean up mends one PDF or comic at a time, Fix the details writes one book's details, and
     // Convert to UTF-8 writes one guide again, on the device: a server's are left for later.

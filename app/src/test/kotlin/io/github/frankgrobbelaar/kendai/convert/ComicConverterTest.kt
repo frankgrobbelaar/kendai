@@ -13,7 +13,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -44,9 +43,9 @@ class ComicConverterTest {
     @Test
     fun `comics in other archives become CBZs, and a CBZ nothing`() {
         for (format in listOf(BookFormat.Cbr, BookFormat.Cb7, BookFormat.Cbt)) {
-            assertEquals(BookFormat.Cbz, converter.targetOf(format))
+            assertEquals(listOf(BookFormat.Cbz), converter.targetsOf(format))
         }
-        assertNull(converter.targetOf(BookFormat.Cbz))
+        assertEquals(emptyList<BookFormat>(), converter.targetsOf(BookFormat.Cbz))
     }
 
     @Test

@@ -8,6 +8,7 @@ import io.github.frankgrobbelaar.kendai.library.textOf
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
@@ -38,8 +39,8 @@ internal class ContentsEntry(
 /**
  * An EPUB read for converting: its details, its chapters in reading order (as paths in the ZIP),
  * the contents its navigation gives and the path of its cover. Its files are read as they're asked
- * for. One locked with DRM, or whose structure is damaged, is refused as the other converters
- * refuse theirs.
+ * for, a font's obfuscation undone ([FontKey]). One locked with DRM, or whose structure is damaged,
+ * is refused as the other converters refuse theirs.
  */
 internal class EpubSource
 private constructor(
@@ -48,9 +49,17 @@ private constructor(
     val chapters: List<String>,
     val contents: List<ContentsEntry>,
     val cover: String?,
+    private val fonts: Map<String, FontKey?>,
 ) : Closeable {
-    /** The file at [path] in the EPUB, or null if there's none. */
-    fun bytesOf(path: String): ByteArray? = zip.bytesOf(path)
+    /**
+     * The file at [path] in the EPUB, or null if there's none, or it's a font whose obfuscation
+     * can't be undone.
+     */
+    fun bytesOf(path: String): ByteArray? {
+        if (path !in fonts) return zip.bytesOf(path)
+        val key = fonts.getValue(path) ?: return null
+        return zip.bytesOf(path)?.also(key::unmix)
+    }
 
     override fun close() = zip.close()
 
@@ -120,7 +129,28 @@ private constructor(
                     ?.takeIf { it.attr("media-type").startsWith("image/") }
                     ?.let(pathOf)
             val rtl = spine.attr("page-progression-direction").equals("rtl", ignoreCase = true)
-            return EpubSource(zip, detailsOf(opf, rtl, fallbackTitle), chapters, contents, cover)
+            val details = detailsOf(opf, rtl, fallbackTitle)
+            return EpubSource(zip, details, chapters, contents, cover, fontsOf(zip, opf))
+        }
+
+        /**
+         * The fonts the EPUB obfuscated, by path, with the key that undoes it, or null for one that
+         * can't be.
+         */
+        private fun fontsOf(zip: Zip, opf: Element): Map<String, FontKey?> {
+            val encryption = zip.textOf(ENCRYPTION) ?: return emptyMap()
+            val unique = opf.byLocal("package").firstOrNull()?.attr("unique-identifier").orEmpty()
+            // The unique identifier first, then the others.
+            val identifiers =
+                opf.byLocal("identifier")
+                    .sortedBy { it.attr("id") != unique }
+                    .map { it.text().trim() }
+            return xml(encryption).byLocal("encrypteddata").associate { data ->
+                val algorithm =
+                    data.byLocal("encryptionmethod").firstOrNull()?.attr("Algorithm").orEmpty()
+                val uri = data.byLocal("cipherreference").firstOrNull()?.attr("URI").orEmpty()
+                Epub.percentDecoded(uri) to FontKey.of(algorithm, identifiers)
+            }
         }
 
         private fun detailsOf(
@@ -237,3 +267,54 @@ private fun Element.byLocal(name: String): List<Element> = allElements.filter {
 /** The value of the attribute called [name] whatever its namespace prefix, or "". */
 private fun Element.attributeNamed(name: String): String =
     attributes().firstOrNull { local(it.key) == name }?.value.orEmpty()
+
+/**
+ * What undoes a font's obfuscation in an EPUB, which hides nothing from a reader: its first
+ * [length] bytes mixed with [key]. As the IDPF's 2008 font embedding gives it, the key is the SHA-1
+ * of the book's unique identifier without its spaces, over 1,040 bytes; as Adobe's gives it, the 16
+ * bytes of the book's UUID, over 1,024.
+ */
+internal class FontKey private constructor(private val key: ByteArray, private val length: Int) {
+    /** Undoes the obfuscation of [font], in place. */
+    fun unmix(font: ByteArray) {
+        for (i in 0 until minOf(length, font.size)) {
+            font[i] = (font[i].toInt() xor key[i % key.size].toInt()).toByte()
+        }
+    }
+
+    companion object {
+        /**
+         * The key for fonts obfuscated by [algorithm] in a book with these [identifiers], its
+         * unique identifier first; null if it can't be made.
+         */
+        fun of(algorithm: String, identifiers: List<String>): FontKey? =
+            when (algorithm) {
+                IDPF -> {
+                    val bare = identifiers.firstOrNull().orEmpty().filterNot { it in IDPF_SPACES }
+                    val digest = MessageDigest.getInstance("SHA-1").digest(bare.toByteArray())
+                    FontKey(digest, IDPF_LENGTH)
+                }
+                ADOBE ->
+                    identifiers.firstNotNullOfOrNull(::uuidBytes)?.let { FontKey(it, ADOBE_LENGTH) }
+                else -> null
+            }
+
+        /** The 16 bytes of [uuid], a `urn:uuid:` with its hex digits, or null if it isn't one. */
+        private fun uuidBytes(uuid: String): ByteArray? {
+            val hex = uuid.removePrefix(UUID_URN).replace("-", "")
+            if (hex.length != UUID_DIGITS || !hex.all { Character.digit(it, HEX) >= 0 }) return null
+            return ByteArray(hex.length / 2) {
+                hex.substring(it * 2, it * 2 + 2).toInt(HEX).toByte()
+            }
+        }
+
+        private const val UUID_URN = "urn:uuid:"
+        private const val IDPF = "http://www.idpf.org/2008/embedding"
+        private const val ADOBE = "http://ns.adobe.com/pdf/enc#RC"
+        private const val IDPF_SPACES = " \t\r\n"
+        private const val IDPF_LENGTH = 1040
+        private const val ADOBE_LENGTH = 1024
+        private const val UUID_DIGITS = 32
+        private const val HEX = 16
+    }
+}

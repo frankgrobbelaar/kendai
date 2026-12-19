@@ -587,12 +587,12 @@ class EpubToMobiTest {
     }
 
     @Test
-    fun `EPUBs, and only they, convert into MOBIs`() {
+    fun `EPUBs, and only they, convert into MOBIs and AZW3s`() {
         val converter = BookConverter()
 
-        assertEquals(BookFormat.Mobi, converter.targetOf(BookFormat.Epub))
-        assertEquals(BookFormat.Epub, converter.targetOf(BookFormat.Mobi))
-        assertNull(converter.targetOf(BookFormat.Cbz))
+        assertEquals(listOf(BookFormat.Mobi, BookFormat.Azw3), converter.targetsOf(BookFormat.Epub))
+        assertEquals(listOf(BookFormat.Epub), converter.targetsOf(BookFormat.Mobi))
+        assertEquals(emptyList<BookFormat>(), converter.targetsOf(BookFormat.Cbz))
     }
 
     private companion object {

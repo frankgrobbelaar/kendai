@@ -13,11 +13,18 @@ import kotlin.math.roundToInt
 
 /**
  * Pictures as a MOBI holds them: baseline JPEGs and GIFs, the only kinds every Kindle shows, each
- * small enough for the older readers, which don't take one over [LIMIT] bytes.
+ * small enough for the older readers, which don't take one over [LIMIT] bytes. A KF8 book's take
+ * PNGs too, and bigger ones ([fitForKf8]).
  */
 internal object MobiPictures {
     /** The most bytes a picture can have: what Amazon's guidelines for Kindle books allow. */
     const val LIMIT = 127 * 1024
+
+    /**
+     * The most bytes a KF8 picture is kept at: KF8 takes bigger ones, and this keeps one quick to
+     * show on the readers of 2012.
+     */
+    const val KF8_LIMIT = 256 * 1024
 
     /**
      * [bytes] as a picture a MOBI can hold: as it is if it's a JPEG or a GIF that's small enough,
@@ -31,6 +38,22 @@ internal object MobiPictures {
         // A picture that can't be drawn again goes as it is if it's small enough: one the Kindle
         // may not show right is still better than none.
         return jpegWithin(bytes, LIMIT) ?: bytes.takeIf { type == "image/jpeg" && it.size <= LIMIT }
+    }
+
+    /**
+     * [bytes] as a picture a KF8 book can hold: a JPEG, PNG or GIF as it is if it's no more than
+     * [KF8_LIMIT] bytes, else drawn again as a JPEG that is, as [fit] draws them. Null if it isn't
+     * a picture Android can read.
+     */
+    fun fitForKf8(bytes: ByteArray): ByteArray? {
+        val type = pictureTypeOf(bytes) ?: return null
+        val plain =
+            type == "image/gif" ||
+                type == "image/png" ||
+                type == "image/jpeg" && !JpegLook.needsRedrawing(bytes)
+        if (plain && bytes.size <= KF8_LIMIT) return bytes
+        return jpegWithin(bytes, KF8_LIMIT)
+            ?: bytes.takeIf { type == "image/jpeg" && it.size <= KF8_LIMIT }
     }
 
     /** A small JPEG of [bytes], for the library's grid; null if it can't be read. */

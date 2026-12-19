@@ -10,8 +10,8 @@ import java.util.zip.ZipOutputStream
 
 /** EPUBs made for the tests that turn them into MOBIs: as small as a book can be. */
 internal object EpubSamples {
-    /** A chapter's [file] in the book, and what goes in its `<body>`. */
-    class Page(val file: String, val body: String)
+    /** A chapter's [file] in the book, what goes in its `<body>`, and what more in its `<head>`. */
+    class Page(val file: String, val body: String, val head: String = "")
 
     /**
      * Writes an EPUB to [to]: [chapters] in reading order, [pictures] by their names under
@@ -42,7 +42,7 @@ internal object EpubSamples {
                 "OEBPS/content.opf",
                 opf(chapters, pictures, cover, contents, metadata, spine, title).toByteArray(),
             )
-            chapters.forEach { add("OEBPS/${it.file}", page(it.body).toByteArray()) }
+            chapters.forEach { add("OEBPS/${it.file}", page(it).toByteArray()) }
             pictures.forEach { (name, bytes) -> add("OEBPS/images/$name", bytes) }
             if (contents != null) add("OEBPS/nav.xhtml", navigation(contents).toByteArray())
             files.forEach { (name, bytes) -> add(name, bytes) }
@@ -91,9 +91,9 @@ internal object EpubSamples {
             </package>"""
     }
 
-    private fun page(body: String) =
+    private fun page(page: Page) =
         """<?xml version="1.0" encoding="UTF-8"?>
-            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head><body>$body</body></html>"""
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title>${page.head}</head><body>${page.body}</body></html>"""
 
     private fun navigation(contents: String) =
         """<?xml version="1.0" encoding="UTF-8"?>

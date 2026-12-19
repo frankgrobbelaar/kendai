@@ -6,10 +6,13 @@ import io.github.frankgrobbelaar.kendai.library.KindleHeaders
 import io.github.frankgrobbelaar.kendai.library.readingRecords
 import io.github.frankgrobbelaar.kendai.library.startsWith
 import io.github.frankgrobbelaar.kendai.library.u32
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.DataFormatException
+import java.util.zip.Deflater
 import java.util.zip.Inflater
 
 /**
@@ -126,9 +129,38 @@ internal class KindleResources(private val kindle: KindleFile, private val first
 
 /**
  * A KF8 font record: a header, then the font, compressed with zlib and, to keep it from being
- * lifted, with its first bytes mixed with a key the header points at.
+ * lifted, with its first bytes mixed with a key the header points at. Kendai writes them compressed
+ * and not mixed, which the header's flags say.
  */
 internal object KindleFont {
+    /** [font] as a font record: the header, then the font compressed with zlib. */
+    fun encode(font: ByteArray): ByteArray {
+        val deflater = Deflater()
+        val packed = ByteArrayOutputStream()
+        try {
+            deflater.setInput(font)
+            deflater.finish()
+            val buffer = ByteArray(BUFFER)
+            while (!deflater.finished()) packed.write(buffer, 0, deflater.deflate(buffer))
+        } finally {
+            deflater.end()
+        }
+        val header =
+            ByteBuffer.allocate(HEADER)
+                .put(MAGIC)
+                .putInt(font.size)
+                .putInt(ZLIB.toInt())
+                .putInt(HEADER)
+                // No key, as nothing's mixed.
+                .putInt(0)
+                .putInt(0)
+                .array()
+        return header + packed.toByteArray()
+    }
+
+    /** Whether [bytes] are a TrueType or OpenType font, the kinds a Kindle shows. */
+    fun isKindleFont(bytes: ByteArray): Boolean = KINDLE_FONTS.any { bytes.startsWith(it) }
+
     fun decode(record: ByteArray): ByteArray =
         try {
             readingRecords("A damaged font") { unpack(record) }
@@ -175,6 +207,15 @@ internal object KindleFont {
     private const val MIXED = 2L
     private const val MIXED_BYTES = 1040
     private const val MAX_FONT = 32L * 1024 * 1024
+    private const val HEADER = 24
+    private const val BUFFER = 8192
+    private val MAGIC = "FONT".toByteArray(Charsets.ISO_8859_1)
+    private val KINDLE_FONTS =
+        listOf(
+            byteArrayOf(0, 1, 0, 0),
+            "OTTO".toByteArray(Charsets.ISO_8859_1),
+            "true".toByteArray(Charsets.ISO_8859_1),
+        )
 }
 
 /**

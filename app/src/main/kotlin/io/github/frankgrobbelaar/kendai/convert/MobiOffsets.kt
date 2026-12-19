@@ -3,8 +3,8 @@ package io.github.frankgrobbelaar.kendai.convert
 /** A link in the text that points at [key]'s place, or at [fallback]'s if the book has no [key]. */
 internal class MobiLink(val key: String, val fallback: String)
 
-/** A MOBI's text as bytes, and where each place a link can point at fell in them. */
-internal class MobiText(val bytes: ByteArray, private val places: Map<String, Int>) {
+/** A MOBI's text as bytes, and where each place a link can point at fell in them, by key. */
+internal class MobiText(val bytes: ByteArray, val places: Map<String, Int>) {
     /** The byte [link] points at: its place, else its fallback's, else the start. */
     fun placeOf(link: MobiLink): Int = places[link.key] ?: places[link.fallback] ?: 0
 }
@@ -23,6 +23,9 @@ internal object MobiOffsets {
 
     /** The mark for a place called [key]. */
     fun anchor(key: String): String = "$ANCHOR_START${withoutMarks(key)}$ANCHOR_END"
+
+    /** Whether [text] starts with an anchor's mark. */
+    fun isAnchor(text: String): Boolean = text.startsWith(ANCHOR_START)
 
     /** The mark for the link at [index] among the links. */
     fun link(index: Int): String = "$LINK${index.toString().padStart(DIGITS, '0')}"

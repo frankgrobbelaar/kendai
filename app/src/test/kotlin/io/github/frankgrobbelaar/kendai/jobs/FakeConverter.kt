@@ -22,8 +22,8 @@ internal class FakeConverter : Converter {
         hold.complete(Unit)
     }
 
-    override fun targetOf(format: BookFormat): BookFormat? =
-        if (format == BookFormat.Fb2) BookFormat.Epub else null
+    override fun targetsOf(format: BookFormat): List<BookFormat> =
+        if (format == BookFormat.Fb2) listOf(BookFormat.Epub) else emptyList()
 
     override suspend fun convert(
         source: File,
