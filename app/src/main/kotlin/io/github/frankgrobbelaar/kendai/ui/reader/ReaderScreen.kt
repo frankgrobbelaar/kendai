@@ -78,6 +78,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.guide.GuideRoute
 import io.github.frankgrobbelaar.kendai.ui.reader.pages.PagesRoute
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -759,7 +760,7 @@ private fun BoxWithConstraintsScope.Page(
         // A tap or a swipe on the page is the reader's own move.
         modifier =
             Modifier.padding(bottom = room)
-                .onTouchDown(keeper) { keeper?.letGo() }
+                .ownTouches(keeper, turned = !state.scrolling, eink = state.eink, screen = screen)
                 .pageActions(pageActionLabels(), { keeper?.move { turn(it) } }, taps.toggle)
                 .then(highlighter.taps.placing),
         windowInsets = pageInsets(readingAloud = room > 0.dp, scrolling = state.scrolling, kept),
@@ -1154,12 +1155,30 @@ internal suspend fun OverflowController.turn(turn: PageTurn) =
         PageTurn.Right -> moveRight()
     }
 
-/** Calls [onDown] as a finger touches down, before what's under it takes the touch. */
-private fun Modifier.onTouchDown(key: Any?, onDown: () -> Unit): Modifier =
-    pointerInput(key) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            onDown()
+/**
+ * The reader's own touches on the page. As a finger touches down, before what's under it takes the
+ * touch, the [keeper] lets go of the place it keeps; and once every finger is up, a page of
+ * [turned] pages is settled on a [screen], should Readium have left it between two
+ * ([PageSettling]), as scrolling text rests anywhere.
+ */
+private fun Modifier.ownTouches(
+    keeper: PlaceKeeper?,
+    turned: Boolean,
+    eink: Boolean,
+    screen: View,
+): Modifier =
+    pointerInput(keeper, turned, eink, screen) {
+        coroutineScope {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                keeper?.letGo()
+                if (turned) {
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                    } while (event.changes.any { it.pressed })
+                    launch { PageSettling.settle(screen, eink) }
+                }
+            }
         }
     }
 

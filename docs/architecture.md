@@ -1510,7 +1510,12 @@ Reading defaults lets them. Android spends the first page key or arrow pressed a
 giving focus to the first thing on the screen that takes it, if anything does, so the way back at
 the foot of the page, as Start again, takes none, and the key turns the page (`BackChip`). While a
 book of a kind Settings keeps the screen on for is open, the reader's view keeps the screen on
-(`KeepScreenOn`), and the page bar says so.
+(`KeepScreenOn`), and the page bar says so. Readium 3.4 lets the first chapter turn back only
+while it's more than half a screen from its start, and the last chapter turn on only while it's
+more than half a screen from its end, so a swipe there past the middle of the screen would leave
+the page between two screens. So once the finger is up and the page has stayed put a moment, a page
+of turned pages resting between two screens slides to the nearer (`PageSettling`), or goes there at
+once in e-ink.
 
 A reflowed book's page bar says how long the rest of the chapter takes to read: Readium's pages
 left, about a thousand characters each, at the reader's own pace (`Pace`). That starts as an

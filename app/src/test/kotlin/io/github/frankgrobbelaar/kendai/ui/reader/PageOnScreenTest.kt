@@ -70,6 +70,19 @@ class PageOnScreenTest {
     }
 
     @Test
+    fun `a page left between two screens settles on the nearer`() {
+        with(PageSettling) {
+            assertEquals(0, nearestScreen(scrollX = 400, width = 1080))
+            assertEquals(1080, nearestScreen(scrollX = 700, width = 1080))
+            assertEquals(4320, nearestScreen(scrollX = 4320, width = 1080))
+            // A book read right to left scrolls the other way.
+            assertEquals(-2160, nearestScreen(scrollX = -1700, width = 1080))
+            // A page not laid out yet stays where it is.
+            assertEquals(300, nearestScreen(scrollX = 300, width = 0))
+        }
+    }
+
+    @Test
     fun `anything else a page answers for where a selection is, is nowhere`() {
         val odd =
             listOf(

@@ -536,12 +536,6 @@ Tablets and e-ink come in slices, each released on its own:
   changed there; they always scroll, so there's no choice of pages or scrolling for them. A PDF
   can't be set to pages or scrolling on its own, as a reflowed book can, and comics only turn
   pages. Iteration 7.
-- **Swiping to a book's very first or last screen** can leave the page between two screens when
-  the drag goes past the middle of the screen, until the next swipe. Readium 3.4 only lets the
-  first chapter turn back while it's more than half a screen from its start, and the last chapter
-  on while it's more than half a screen from its end. Books that open with a one-screen cover
-  aren't affected at the start. A fix belongs in Readium; kendai could settle the page itself
-  with polish.
 - **Share, open with, show in folder, clear reading data and export, beyond the spec:**
   - A book on a server is fetched for Share and Open with while the library waits, with its
     progress and Cancel, as the reader fetches one, not as a job in Jobs: it's wanted only while

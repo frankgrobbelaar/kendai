@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
+import android.animation.ValueAnimator
 import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
@@ -15,6 +16,7 @@ import androidx.core.view.drawToBitmap
 import io.github.frankgrobbelaar.kendai.speech.CSS_SELECTOR
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -179,6 +181,49 @@ private fun numbersOf(answer: String?, count: Int): List<Double>? {
         }
     if (array == null || array.length() != count) return null
     return List(count, array::optDouble).takeIf { numbers -> numbers.all(Double::isFinite) }
+}
+
+/**
+ * Settles a page a swipe left resting between two of its screens, as Readium 3.4.0 can at either
+ * end of a book: it lets the first chapter turn back only while it's more than half a screen from
+ * its start, and the last chapter turn on only while it's more than half a screen from its end, so
+ * a drag past the middle of the screen there stays where the finger left it.
+ */
+internal object PageSettling {
+    /**
+     * Settles the page on the [screen] at the nearest of its screens. A page still moving is
+     * Readium's to settle, so it's watched till it stays put a moment. It slides to its screen, or
+     * in [eink] goes at once.
+     */
+    suspend fun settle(screen: View, eink: Boolean) {
+        val page = screen.pageOnScreen() ?: return
+        var resting = page.scrollX
+        repeat(MOST_LOOKS) {
+            delay(STILL_MILLIS)
+            val now = page.scrollX
+            if (now == resting) {
+                val nearest = nearestScreen(now, page.width)
+                if (nearest != now) page.settleAt(nearest, slide = !eink)
+                return
+            }
+            resting = now
+        }
+    }
+
+    /** Where the screen nearest [scrollX] starts, on a page whose screens are [width] wide. */
+    fun nearestScreen(scrollX: Int, width: Int): Int =
+        if (width <= 0) scrollX else (scrollX.toFloat() / width).roundToInt() * width
+
+    /** Scrolls across to [x], sliding there as a page turns, if it may [slide], or else at once. */
+    private fun WebView.settleAt(x: Int, slide: Boolean) {
+        if (!slide) return scrollTo(x, scrollY)
+        ValueAnimator.ofInt(scrollX, x)
+            .apply {
+                duration = SLIDE_MILLIS
+                addUpdateListener { scrollTo(it.animatedValue as Int, scrollY) }
+            }
+            .start()
+    }
 }
 
 /** A picture of the page as it was on the screen, and where it was from the screen's corner. */
@@ -542,6 +587,13 @@ private val SELECTION_LETTERS =
     })()
     """
         .trimIndent()
+
+/** How long a page has to stay put to have settled, and how many times it's looked at, at most. */
+private const val STILL_MILLIS = 150L
+private const val MOST_LOOKS = 10
+
+/** How long a page takes to slide to its screen as it settles. */
+private const val SLIDE_MILLIS = 200L
 
 /** How long the page has to answer: it may have the whole chapter to look through, but no more. */
 private const val ANSWER_MILLIS = 1_000L
