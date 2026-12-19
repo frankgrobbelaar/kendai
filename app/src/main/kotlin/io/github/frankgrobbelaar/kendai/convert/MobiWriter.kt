@@ -8,19 +8,22 @@ import java.io.RandomAccessFile
 /**
  * Writes a MOBI 6 file, the Palm database every Kindle reads when a book is sideloaded: a header
  * and the list of its records, then record 0 (the PalmDOC and MOBI headers and the EXTH details),
- * the text in records of 4,096 bytes before compression, the pictures, and the FLIS, FCIS and
- * end-of-file records. Written from the format's documentation on the MobileRead wiki.
+ * the text in records of 4,096 bytes before compression, the index of the contents, the pictures,
+ * and the FLIS, FCIS and end-of-file records. Written from the format's documentation on the
+ * MobileRead wiki.
  *
  * A text record ends with the multibyte entry the extra-data flags say each has: the bytes of the
  * character that carries over into the next record, as many as it has there, and their number.
  */
 internal object MobiWriter {
     /**
-     * Writes the book [text], in UTF-8, with its [images] and [details] to [to], telling [progress]
-     * how far it got. [seconds] is the time, as the Palm database's dates are.
+     * Writes the book [text], in UTF-8, with the records of its [contents] index, if it has one,
+     * its [images] and [details] to [to], telling [progress] how far it got. [seconds] is the time,
+     * as the Palm database's dates are.
      */
     fun write(
         text: ByteArray,
+        contents: List<ByteArray>,
         images: MobiImages,
         details: EpubDetails,
         to: File,
@@ -29,9 +32,9 @@ internal object MobiWriter {
     ) {
         val textRecords = (text.size + RECORD_TEXT - 1) / RECORD_TEXT
         val pictures = images.count
-        val count = 1 + textRecords + pictures + TAIL_RECORDS
+        val count = 1 + textRecords + contents.size + pictures + TAIL_RECORDS
         if (count > MAX_RECORDS) throw ConvertException(ConvertFailure.TooBig)
-        val layout = Layout(textRecords, pictures, text.size)
+        val layout = Layout(textRecords, contents.size, pictures, text.size)
         val recordZero = recordZero(details, images, layout)
         val offsets = LongArray(count)
         RandomAccessFile(to, "rw").use { file ->
@@ -49,6 +52,7 @@ internal object MobiWriter {
                 record(textRecord(text, i))
                 progress((i + 1f) / textRecords * TEXT_SHARE)
             }
+            contents.forEach(::record)
             for (i in 0 until pictures) {
                 // Read back one at a time, so only one is in memory.
                 record(images.bytesOf(i))
@@ -64,10 +68,19 @@ internal object MobiWriter {
     }
 
     /** Where the records are, and how many: what record 0 says about the rest. */
-    private class Layout(val textRecords: Int, val pictures: Int, val textLength: Int) {
-        val firstPicture = textRecords + 1
+    private class Layout(
+        val textRecords: Int,
+        val contents: Int,
+        val pictures: Int,
+        val textLength: Int,
+    ) {
+        val firstNonText = textRecords + 1
+        val firstPicture = firstNonText + contents
         val flis = firstPicture + pictures
         val fcis = flis + 1
+
+        /** The last picture's record, or the last text record's if there are none. */
+        val lastContent = if (pictures > 0) firstPicture + pictures - 1 else textRecords
     }
 
     /** The Palm database's header, with the list of where each of the [offsets] record starts. */
@@ -105,7 +118,6 @@ internal object MobiWriter {
     private fun recordZero(details: EpubDetails, images: MobiImages, layout: Layout): ByteArray {
         val exth = exth(details, images)
         val name = details.title.toByteArray()
-        val last = layout.textRecords + layout.pictures
         return build {
             // PalmDOC header.
             writeShort(PALMDOC)
@@ -122,7 +134,7 @@ internal object MobiWriter {
             writeInt(details.title.hashCode() xor layout.textLength)
             writeInt(VERSION)
             repeat(INDEXES) { writeInt(NONE) }
-            writeInt(layout.firstPicture)
+            writeInt(layout.firstNonText)
             writeInt(RECORD_ZERO_HEADERS + exth.size)
             writeInt(name.size)
             writeInt(localeOf(details.language))
@@ -136,7 +148,7 @@ internal object MobiWriter {
             writeInt(NONE)
             write(ByteArray(DRM_FIELDS))
             writeShort(1)
-            writeShort(last)
+            writeShort(layout.lastContent)
             writeInt(1)
             writeInt(layout.fcis)
             writeInt(1)
@@ -149,7 +161,7 @@ internal object MobiWriter {
             writeInt(NONE)
             writeShort(0)
             writeShort(MULTIBYTE_ENTRY)
-            writeInt(NONE)
+            writeInt(if (layout.contents > 0) layout.firstNonText else NONE)
             check(size() == RECORD_ZERO_HEADERS)
             write(exth)
             write(name)

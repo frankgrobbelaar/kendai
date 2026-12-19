@@ -2726,6 +2726,19 @@ in Amazon's Kindle Previewer, and neither is at hand.
     `MobiOffsets` then turns the text into UTF-8 bytes, taking the marks out and noting where each
     anchor fell, and fills in each link, so nothing moves after. A link to an id the book doesn't
     have lands at its chapter's start; one to a file outside the book shows only its text.
+  - The contents are also an index, the NCX, which a Kindle's Go to menu and its marks for the
+    chapters read (`ContentsIndex`): a line for each of the contents page's, with its title, its
+    depth, the byte it starts at, from where its link landed, and how far it runs, to the next
+    line not under it, the last to the end of the body. `IndexRecords` writes it as INDX records,
+    as the wiki's MOBI page describes them: a first record with the TAGX table of the tags each
+    entry has (1 its start, 2 its length, 3 its title among the strings, 4 its depth, and when the
+    contents nest, 21, 22 and 23, its parent and its first and last child) and, for each record of
+    entries, its last label and how many it holds, listed by an IDXT table; the records of entries,
+    at most 32 KB each, with their own IDXT tables; and the records of strings (CNCX), 64 KB each,
+    which the titles point into. Nested lines go a level at a time, so a line's children come
+    together, and labels count the lines in hexadecimal, all as wide, as real books' do; the INDX
+    header's fields the wiki leaves unknown are as real books have them. A flat book's index has
+    only the first four tags, as an older MOBI's has.
   - `MobiImages` numbers the pictures as `recindex` counts them, each once, the cover first and its
     thumbnail after it. `MobiPictures` keeps a JPEG or GIF of at most 127 KB, the limit in Amazon's
     guidelines for the older readers, and draws any other picture, a bigger one, and a JPEG that
@@ -2739,8 +2752,9 @@ in Amazon's Kindle Previewer, and neither is at hand.
     PalmDOC header, a 232-byte MOBI header for version 6 in UTF-8, EXTH, and the title), the text in
     records of 4,096 bytes before compression, each packed by `PalmDocPacker` (LZ77 with copies of
     three to ten bytes from up to 2,047 back, a space folded into the next letter, and runs of the
-    bytes that can't stand for themselves), the pictures, and the FLIS, FCIS and end-of-file
-    records. Each text record ends with the multibyte entry the extra-data flags (1) ask for: the
+    bytes that can't stand for themselves), the contents' index, the pictures, and the FLIS, FCIS
+    and end-of-file records; the header's first record after the book's text, and its NCX, are the
+    index's first. Each text record ends with the multibyte entry the extra-data flags (1) ask for: the
     bytes of the character that carries over into the next record, up to three, and their number,
     so a character split between records reads right. The MOBI header's locale is the Windows
     number of the book's language for the common ones (English is 9), else 0. EXTH holds the authors (100), publisher

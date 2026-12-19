@@ -3,6 +3,12 @@ package io.github.frankgrobbelaar.kendai.convert
 /** A link in the text that points at [key]'s place, or at [fallback]'s if the book has no [key]. */
 internal class MobiLink(val key: String, val fallback: String)
 
+/** A MOBI's text as bytes, and where each place a link can point at fell in them. */
+internal class MobiText(val bytes: ByteArray, private val places: Map<String, Int>) {
+    /** The byte [link] points at: its place, else its fallback's, else the start. */
+    fun placeOf(link: MobiLink): Int = places[link.key] ?: places[link.fallback] ?: 0
+}
+
 /**
  * The marks a MOBI's text has before it's written, and what they come to once every byte has its
  * place. An anchor mark ([anchor]) says where a link can point; a link mark ([link]) stands in
@@ -31,7 +37,7 @@ internal object MobiOffsets {
      * [text] as bytes, its anchors taken out and each link's `filepos` filled in with where its
      * anchor fell, counted in bytes of UTF-8 from the start.
      */
-    fun resolve(text: String, links: List<MobiLink>, tick: () -> Unit = {}): ByteArray {
+    fun resolve(text: String, links: List<MobiLink>, tick: () -> Unit = {}): MobiText {
         val out = Bytes(text.length + text.length / 2)
         val places = mutableMapOf<String, Int>()
         val patches = mutableListOf<Pair<Int, Int>>()
@@ -54,12 +60,11 @@ internal object MobiOffsets {
                 at = next + 1 + DIGITS
             }
         }
-        val bytes = out.toByteArray()
+        val resolved = MobiText(out.toByteArray(), places)
         for ((position, index) in patches) {
-            val link = links[index]
-            val place = places[link.key] ?: places[link.fallback] ?: 0
-            place.toString().padStart(DIGITS, '0').toByteArray().copyInto(bytes, position)
+            val place = resolved.placeOf(links[index])
+            place.toString().padStart(DIGITS, '0').toByteArray().copyInto(resolved.bytes, position)
         }
-        return bytes
+        return resolved
     }
 }

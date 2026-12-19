@@ -28,6 +28,8 @@ Converting: more for Kindles.
 
 - Convert to MOBI keeps a book's pictures in a file as it goes, rather than all in memory, so a book
   of many big pictures converts on a phone with little memory.
+- A MOBI has its contents as a Kindle looks for them, so Go to lists its chapters, nested as the
+  book nests them.
 
 ## 0.38.1 - 2026-12-19
 

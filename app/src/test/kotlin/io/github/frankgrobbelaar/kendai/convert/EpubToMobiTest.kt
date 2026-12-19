@@ -55,6 +55,16 @@ class EpubToMobiTest {
 
     private fun textOf(chapter: Chapter) = Jsoup.parse(chapter.body).text()
 
+    /** The contents as lines of their titles, indented under the line they're in. */
+    private fun outline(lines: List<ContentsLine>, depth: Int = 0): List<String> = lines.flatMap {
+        listOf("  ".repeat(depth) + it.title) + outline(it.children, depth + 1)
+    }
+
+    /** Every line of the contents, each before the lines under it. */
+    private fun flat(lines: List<ContentsLine>): List<ContentsLine> = lines.flatMap {
+        listOf(it) + flat(it.children)
+    }
+
     private fun WebBook.text(): String = chapters.joinToString(" ") { textOf(it) }
 
     private fun WebBook.pictureOf(chapter: Chapter): List<ByteArray> =
@@ -165,11 +175,79 @@ class EpubToMobiTest {
         assertEquals("https://example.com/x?a=1&b=2", links.getValue("outside"))
         assertFalse(links.toString(), "nowhere" in links)
         assertTrue(one.text().contains("nowhere."))
-        // The contents say the same, each line landing at its own place.
-        assertEquals(listOf("One", "Note", "Deep"), book.contents.map { it.title })
+        // The contents say the same, each line landing at its own place, nested as they were.
+        assertEquals(listOf("One", "  Note", "Deep"), outline(book.contents))
         assertEquals(
             listOf(1 to "One", 1 to "A note.", 2 to "The Deep"),
-            book.contents.map { landing(book, it.href) }.map { it.first to it.second },
+            flat(book.contents).map { landing(book, it.href) },
+        )
+    }
+
+    @Test
+    fun `the contents are indexed for a Kindle's Go to menu, nested as the book nests them`() {
+        val epub =
+            EpubSamples.write(
+                file("Nested.epub"),
+                chapters =
+                    listOf(
+                        Page(
+                            "one.xhtml",
+                            "<h1>Part One</h1><h2 id='a'>Chapter A</h2><p>A.</p>" +
+                                "<h3 id='a1'>A scene</h3><p>Still A.</p>",
+                        ),
+                        Page("two.xhtml", "<h2>Chapter B</h2><p>B.</p>"),
+                        Page("three.xhtml", "<h1>Part Two</h1><p>C.</p>"),
+                    ),
+                contents =
+                    "<li><a href='one.xhtml'>Part One</a><ol>" +
+                        "<li><a href='one.xhtml#a'>Chapter A</a>" +
+                        "<ol><li><a href='one.xhtml#a1'>A scene</a></li></ol></li>" +
+                        "<li><a href='two.xhtml'>Chapter B</a></li></ol></li>" +
+                        "<li><a href='three.xhtml'>Part Two</a></li>",
+            )
+
+        val index =
+            KindleFile.open(mobiOf(epub)).use { kindle ->
+                KindleIndex.read(kindle, checkNotNull(kindle.first.ncx), kindle.first.encoding)
+            }
+        val book = readBack(epub)
+
+        // A level at a time, so each line's children come together, as its first and last child
+        // say: the parts, then their chapters, then the scene.
+        val entries = index.entries
+        assertEquals(
+            listOf("Part One", "Part Two", "Chapter A", "Chapter B", "A scene"),
+            entries.map { index.string(it.value(LABEL)) },
+        )
+        assertEquals(listOf("00", "01", "02", "03", "04"), entries.map { it.label })
+        assertEquals(listOf(0, 0, 1, 1, 2), entries.map { it.value(DEPTH) })
+        assertEquals(listOf(null, null, 0, 0, 2), entries.map { it.value(PARENT) })
+        assertEquals(listOf(2, null, 4, null, null), entries.map { it.value(FIRST_CHILD) })
+        assertEquals(listOf(3, null, 4, null, null), entries.map { it.value(LAST_CHILD) })
+        // Each runs on over the lines under it, to the next that isn't: a part to the next part.
+        val (one, two, a, b, scene) = entries.map { checkNotNull(it.value(START)) }
+        val lengths = entries.map { checkNotNull(it.value(LENGTH)) }
+        val (partOne, partTwo, chapterA, chapterB, aScene) = lengths
+        assertEquals(
+            listOf(two - one, b - a, two - b, b - scene),
+            listOf(partOne, chapterA, chapterB, aScene),
+        )
+        // The last runs to the end of the book.
+        assertTrue(partTwo > 0)
+        // Read back, the contents are nested as they were, each line where it pointed.
+        assertEquals(
+            listOf("Part One", "  Chapter A", "    A scene", "  Chapter B", "Part Two"),
+            outline(book.contents),
+        )
+        assertEquals(
+            listOf(
+                1 to "Part One",
+                1 to "Chapter A",
+                1 to "A scene",
+                2 to "Chapter B",
+                3 to "Part Two",
+            ),
+            flat(book.contents).map { landing(book, it.href) },
         )
     }
 
@@ -519,5 +597,12 @@ class EpubToMobiTest {
 
     private companion object {
         const val ENCRYPTION = "META-INF/encryption.xml"
+        const val START = 1
+        const val LENGTH = 2
+        const val LABEL = 3
+        const val DEPTH = 4
+        const val PARENT = 21
+        const val FIRST_CHILD = 22
+        const val LAST_CHILD = 23
     }
 }

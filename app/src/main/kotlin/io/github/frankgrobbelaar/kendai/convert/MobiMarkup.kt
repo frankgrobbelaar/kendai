@@ -34,6 +34,9 @@ internal class MobiMarkup(
     /** The links made so far, as the link marks number them. */
     val links = mutableListOf<MobiLink>()
 
+    /** The lines of the contents page, once it's written, each with the link to its place. */
+    val contents = mutableListOf<Pair<ContentsEntry, MobiLink>>()
+
     /** The text of the whole book: its contents, then each chapter, with its marks in. */
     fun write(): String {
         epub.chapters.forEachIndexed { i, chapter ->
@@ -41,7 +44,7 @@ internal class MobiMarkup(
             chapter(chapter)
         }
         val contents = contentsPage()
-        return head(contents.isNotEmpty()) + contents + out + "</body></html>"
+        return head(contents.isNotEmpty()) + contents + out + MOBI_END
     }
 
     /** The head, with the guide that says where the contents and the start of the book are. */
@@ -89,9 +92,9 @@ internal class MobiMarkup(
         if (entries.isEmpty()) return ""
         val page = StringBuilder(MobiOffsets.anchor(TOC)).append("<h2>Contents</h2>")
         for (entry in entries) {
-            val target =
-                MobiOffsets.link(link(key(entry.path, entry.fragment), key(entry.path, "")))
-            val line = "<p><a filepos=$target>${escaped(entry.title)}</a></p>"
+            val index = link(key(entry.path, entry.fragment), key(entry.path, ""))
+            contents += entry to links[index]
+            val line = "<p><a filepos=${MobiOffsets.link(index)}>${escaped(entry.title)}</a></p>"
             page.append("<blockquote>".repeat(entry.depth)).append(line)
             page.append("</blockquote>".repeat(entry.depth))
         }
@@ -321,3 +324,6 @@ internal class MobiMarkup(
         val CELLS = setOf("td", "th")
     }
 }
+
+/** How a MOBI's text ends, after its last chapter. */
+internal const val MOBI_END = "</body></html>"

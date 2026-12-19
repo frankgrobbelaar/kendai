@@ -17,7 +17,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The file a conversion writes, read byte by byte as the MobileRead wiki's pages on the Palm
- * database, the MOBI header, EXTH and PalmDOC describe it, not through kendai's own reader.
+ * database, the MOBI header, EXTH, PalmDOC and indexes describe it, not through kendai's own
+ * reader.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -29,7 +30,7 @@ class MobiFileTest {
 
     /**
      * A book whose first chapter is 3-byte characters, so a record of 4,096 bytes ends inside one,
-     * with a cover and a picture.
+     * with a cover and a picture, and its headings for contents.
      */
     private val mobi: ByteArray by lazy {
         val epub =
@@ -123,9 +124,9 @@ class MobiFileTest {
         // English is Windows language 9.
         assertEquals(9L, zero.u32(92))
         assertTrue((40 until 80 step 4).all { zero.u32(it) == 0xFFFFFFFFL })
-        val firstImage = textRecords + 1L
-        assertEquals(firstImage, zero.u32(80))
-        assertEquals(firstImage, zero.u32(108))
+        // After the text come the three records of the contents index, then the pictures.
+        assertEquals(textRecords + 1L, zero.u32(80))
+        assertEquals(textRecords + 4L, zero.u32(108))
         assertEquals(6L, zero.u32(104))
         // No Huffman compression; EXTH present; no DRM.
         assertTrue((112 until 128 step 4).all { zero.u32(it) == 0L })
@@ -133,22 +134,22 @@ class MobiFileTest {
         assertEquals(0xFFFFFFFFL, zero.u32(168))
         // Content is records 1 to the last picture, with the cover, its thumbnail and the plate.
         assertEquals(1, zero.u16(192))
-        assertEquals(textRecords + 3, zero.u16(194))
+        assertEquals(textRecords + 6, zero.u16(194))
         // FLIS and FCIS follow the pictures, the end of file last, and one multibyte entry a
-        // record.
-        assertEquals(textRecords + 4L, zero.u32(208))
-        assertEquals(textRecords + 5L, zero.u32(200))
+        // record; the contents index starts after the text.
+        assertEquals(textRecords + 7L, zero.u32(208))
+        assertEquals(textRecords + 8L, zero.u32(200))
         assertEquals(1L, zero.u32(204))
         assertEquals(1L, zero.u32(212))
         assertEquals(1, zero.u16(242))
-        assertEquals(textRecords + 6 + 1, count)
-        assertEquals(0xFFFFFFFFL, zero.u32(244))
-        assertEquals("FLIS", String(record(textRecords + 4), 0, 4))
-        val fcis = record(textRecords + 5)
+        assertEquals(textRecords + 9 + 1, count)
+        assertEquals(textRecords + 1L, zero.u32(244))
+        assertEquals("FLIS", String(record(textRecords + 7), 0, 4))
+        val fcis = record(textRecords + 8)
         assertEquals("FCIS", String(fcis, 0, 4))
         assertEquals(textLength.toLong(), fcis.u32(20))
         assertEquals(44, fcis.size)
-        assertEquals(36, record(textRecords + 4).size)
+        assertEquals(36, record(textRecords + 7).size)
     }
 
     @Test
@@ -210,11 +211,77 @@ class MobiFileTest {
     }
 
     @Test
-    fun `the pictures are records after the text, the cover first`() {
+    fun `the pictures are records after the text and its contents, the cover first`() {
         val textRecords = zero.u16(8)
 
-        assertArrayEquals(cover, record(textRecords + 1))
-        assertEquals(0xFF.toByte(), record(textRecords + 2)[0])
-        assertArrayEquals(plate, record(textRecords + 3))
+        assertArrayEquals(cover, record(textRecords + 4))
+        assertEquals(0xFF.toByte(), record(textRecords + 5)[0])
+        assertArrayEquals(plate, record(textRecords + 6))
+    }
+
+    @Test
+    fun `the contents are indexed in INDX records after the text, as the wiki describes`() {
+        val textRecords = zero.u16(8)
+        val text = textRecords().fold(ByteArray(0)) { all, (bytes, _) -> all + bytes }
+        val (main, entries, strings) = (1..3).map { record(textRecords + it) }
+
+        // The header: where its TAGX and IDXT tables are, one record of entries, two entries in
+        // all, in UTF-8, and one record of the strings they point at.
+        assertEquals("INDX", String(main, 0, 4))
+        assertEquals(192L, main.u32(4))
+        assertEquals(1L, main.u32(24))
+        assertEquals(65001L, main.u32(28))
+        assertEquals(2L, main.u32(36))
+        assertEquals(1L, main.u32(52))
+        assertEquals(192L, main.u32(180))
+        // TAGX: each entry's place, length, title and depth, a value each, under a bit each of
+        // one control byte.
+        assertEquals("TAGX", String(main, 192, 4))
+        assertEquals(32L, main.u32(196))
+        assertEquals(1L, main.u32(200))
+        assertArrayEquals(
+            byteArrayOf(1, 1, 1, 0, 2, 1, 2, 0, 3, 1, 4, 0, 4, 1, 8, 0, 0, 0, 0, 1),
+            main.copyOfRange(204, 224),
+        )
+        // Listed by its IDXT table: the record of entries' last label, and how many it holds.
+        val idxt = main.u32(20).toInt()
+        assertEquals("IDXT", String(main, idxt, 4))
+        val last = main.u16(idxt + 4)
+        assertEquals("01", String(main, last + 1, main[last].toInt()))
+        assertEquals(2, main.u16(last + 3))
+        // Each entry, where its own IDXT table says: its label, its control byte, its values.
+        assertEquals("INDX", String(entries, 0, 4))
+        assertEquals(2L, entries.u32(24))
+        val table = entries.u32(20).toInt()
+        assertEquals("IDXT", String(entries, table, 4))
+        val (one, two) =
+            (0 until 2).map { i ->
+                val at = entries.u16(table + 4 + 2 * i)
+                assertEquals("0$i", String(entries, at + 1, entries[at].toInt()))
+                assertEquals(0x0F, entries[at + 3].toInt())
+                forwards(entries, at + 4, 4)
+            }
+        // A chapter's place is its heading, and it runs to the next one or the end of the body.
+        assertTrue(String(text, one[0], 7) == "<h1>One")
+        assertTrue(String(text, two[0], 7) == "<h1>Two")
+        assertEquals(two[0] - one[0], one[1])
+        assertEquals(text.size - "</body></html>".length - two[0], two[1])
+        // Its title is in the strings' record, its length and then its text; its depth is 0.
+        assertEquals("One", String(strings, one[2] + 1, strings[one[2]].toInt() and 0x7F))
+        assertEquals("Two", String(strings, two[2] + 1, strings[two[2]].toInt() and 0x7F))
+        assertEquals(listOf(0, 0), listOf(one[3], two[3]))
+    }
+
+    /** [count] numbers written forwards from [from]: 7 bits a byte, the last byte marked. */
+    private fun forwards(bytes: ByteArray, from: Int, count: Int): List<Int> {
+        var at = from
+        return List(count) {
+            var value = 0
+            do {
+                val byte = bytes[at++].toInt() and 0xFF
+                value = (value shl 7) or (byte and 0x7F)
+            } while (byte and 0x80 == 0)
+            value
+        }
     }
 }

@@ -6,11 +6,11 @@ import java.io.File
 /**
  * Converts an EPUB into a MOBI 6 book, the older Kindle format, for a Kindle to read from its
  * storage. The chapters are flattened into one page of Mobipocket's HTML ([MobiMarkup]), the links
- * given their places ([MobiOffsets]), and the file is written record by record ([MobiWriter]). A
- * book locked with DRM says so.
+ * given their places ([MobiOffsets]), the contents indexed for the Kindle's Go to menu
+ * ([ContentsIndex]), and the file is written record by record ([MobiWriter]). A book locked with
+ * DRM says so.
  *
- * Left out: the book's styles, beyond what its tags say, and the index of the contents (the NCX)
- * that newer Kindles use; the contents page it writes does the same job.
+ * Left out: the book's styles, beyond what its tags say.
  */
 internal object EpubToMobi {
     /**
@@ -40,7 +40,13 @@ internal object EpubToMobi {
         val marked = markup.write()
         progress(MARKUP)
         val text = MobiOffsets.resolve(marked, markup.links) { progress(MARKUP) }
-        MobiWriter.write(text, images, epub.details, to) {
+        val lines =
+            markup.contents.map { (entry, link) ->
+                ContentsIndex.Line(entry.title, entry.depth, text.placeOf(link))
+            }
+        val end = text.bytes.size - MOBI_END.length
+        val contents = if (lines.isEmpty()) emptyList() else ContentsIndex.records(lines, end)
+        MobiWriter.write(text.bytes, contents, images, epub.details, to) {
             progress(RESOLVED + (1 - RESOLVED) * it)
         }
     }
