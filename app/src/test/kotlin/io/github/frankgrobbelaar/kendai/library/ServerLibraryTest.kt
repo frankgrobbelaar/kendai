@@ -72,6 +72,7 @@ class ServerLibraryTest {
 
     private fun TestScope.library(
         scope: CoroutineScope = backgroundScope,
+        oldShares: File? = null,
         serverOf: suspend (String) -> Server? = { id -> server.takeIf { it.id == id } },
     ) =
         Library(
@@ -87,6 +88,7 @@ class ServerLibraryTest {
                 kept -= it
                 freed += it
             },
+            oldShares = oldShares,
         )
 
     private fun book(path: String, title: String = "Moby-Dick", modified: Long = 1L) {
@@ -689,6 +691,32 @@ class ServerLibraryTest {
 
             assertEquals(listOf(books.getValue("Emma")), freed)
             assertEquals(setOf(books.getValue("Moby-Dick")), kept)
+        }
+
+    @Test
+    fun `books kept offline from an old share wait for the new one, after a restart too`() =
+        runTest {
+            val moby = Samples.epub(File(folder.newFolder(), "book.epub")).readBytes()
+            nas.put("/Books/Moby-Dick.epub", moby, 1L)
+            book("/Books/Emma.epub", title = "Emma")
+            val written = File(folder.root, "old-shares.json")
+            val library = library(oldShares = written)
+            library.addFolders(listOf("server:nas/Books"))
+            library.lookSoon(setOf("nas")).await()
+            val books = library.shelved.first().associate { it.book.title to it.book.fingerprint }
+            kept += books.values
+            library.changeShare("nas")
+
+            // Android ends kendai before a look at the new share, which has Moby-Dick elsewhere.
+            nas.put("/Shelf/Moby-Dick.epub", moby, 1L)
+            val after = library(oldShares = written)
+            assertEquals(2, after.heldOn("nas").kept)
+            after.addFolders(listOf("server:nas/Shelf"))
+            after.lookSoon(setOf("nas")).await()
+
+            assertEquals(listOf(books.getValue("Emma")), freed)
+            assertEquals(setOf(books.getValue("Moby-Dick")), kept)
+            assertEquals(emptySet<String>(), KeptFromOldShares(written, Dispatchers.IO).of("nas"))
         }
 
     @Test

@@ -627,7 +627,7 @@ class JobsTest {
         id = jobs.keepOffline(listOf(nemo), from = "NAS")
         advanceUntilIdle()
         assertEquals(Job.Status.Paused, jobs.job(id).status)
-        assertEquals(2L * MB, jobs.job(id).downloaded)
+        assertEquals(mapOf(nemo.path to 2L * MB), jobs.job(id).partlyDownloaded)
 
         val after = jobs()
         advanceUntilIdle()
@@ -677,7 +677,7 @@ class JobsTest {
             val after = jobs()
             advanceUntilIdle()
             assertEquals(Job.Status.Paused, after.job(id).status)
-            assertEquals(2L * MB, after.job(id).downloaded)
+            assertEquals(mapOf(nemo.path to 2L * MB), after.job(id).partlyDownloaded)
             after.resume(id)
             advanceUntilIdle()
 
@@ -696,7 +696,7 @@ class JobsTest {
         val id = jobs.keepOffline(listOf(nemo), from = "NAS")
         advanceUntilIdle()
         assertEquals(Job.Status.Stopped, jobs.job(id).status)
-        assertEquals(MB.toLong(), jobs.job(id).downloaded)
+        assertEquals(mapOf(nemo.path to MB.toLong()), jobs.job(id).partlyDownloaded)
 
         val before = nas.read
         jobs.retry(id)

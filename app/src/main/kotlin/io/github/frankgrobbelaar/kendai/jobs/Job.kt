@@ -44,10 +44,11 @@ data class Job(
     /** The server whose books it keeps offline, by name as it was when it began. */
     val from: String = "",
     /**
-     * How many bytes of the book it's keeping offline are safely on the phone, for a download
-     * carried on later to start from.
+     * How many bytes of each book it's keeping offline that's part-way down are safely on the
+     * phone, by its path, for its download carried on later to start from, whichever book comes
+     * first then.
      */
-    val downloaded: Long = 0,
+    val partlyDownloaded: Map<String, Long> = emptyMap(),
     /** What cleaning up its one book does, for a Clean up job. */
     val cleanup: Cleanup? = null,
     /** The encoding its one guide was written in, for a job writing it again in UTF-8. */
@@ -106,6 +107,10 @@ data class Job(
     /** The converted or kept books' size, in bytes. */
     val madeBytes: Long
         get() = made.values.sumOf { it.size }
+
+    /** How much of its books a job keeping them offline has on the phone, in bytes. */
+    val keptBytes: Long
+        get() = madeBytes + partlyDownloaded.values.sum()
 
     /** Its books' size, in bytes, as the library knew it. */
     val bytes: Long

@@ -80,9 +80,10 @@ internal class ProgressClock(job: Job, private val clock: () -> Long) {
 
     /** How much of the first book left a job had downloaded before, as a share of it. */
     private fun carriedOn(job: Job): Float {
-        val size = job.left.firstOrNull()?.size ?: 0
-        return if (!job.keepsOffline || size <= 0) 0f
-        else (job.downloaded.toFloat() / size).coerceIn(0f, 1f)
+        val first = job.left.firstOrNull() ?: return 0f
+        val carried = job.partlyDownloaded[first.path] ?: 0
+        return if (!job.keepsOffline || first.size <= 0) 0f
+        else (carried.toFloat() / first.size).coerceIn(0f, 1f)
     }
 
     private fun weightsOf(job: Job): List<Float> {

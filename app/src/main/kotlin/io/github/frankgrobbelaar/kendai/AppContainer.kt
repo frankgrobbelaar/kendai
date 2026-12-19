@@ -158,7 +158,6 @@ data class JobRequest(val id: Long?)
 /** Kendai's parts on a real device. */
 fun deviceContainer(application: Application): AppContainer {
     val files = DeviceFileSystem()
-    val root = deviceStorageRoot()
     val database = Room.databaseBuilder(application, LibraryDatabase::class.java, "library").build()
     val scope = reportingScope()
     // What keeps going for as long as kendai does, out of the handler's reach: should it fail,
@@ -179,7 +178,7 @@ fun deviceContainer(application: Application): AppContainer {
     val openBooks = OpenBooks()
     val einkScreen = EinkScreen.detect()
     val onPhone = booksOnPhone(application, locations, scope)
-    val library = libraryFor(database, locations, covers, lasting, root, openPdfs, onPhone.offline)
+    val library = libraryFor(application, database, locations, covers, lasting, openPdfs, onPhone)
     // Kept in kendai's own files.
     val languages = Languages(File(application.filesDir, "tesseract"), scope)
     return AppContainer(
@@ -191,7 +190,7 @@ fun deviceContainer(application: Application): AppContainer {
         groups = kept.groups,
         states = kept.states,
         edits = kept.edits,
-        suggestions = FolderSuggestions(files, root),
+        suggestions = FolderSuggestions(files, deviceStorageRoot()),
         opener = opener,
         guides = Guides(File(application.cacheDir, "guides")),
         places = kept.places,
@@ -243,27 +242,28 @@ private fun syncFor(
 
 /**
  * The library of the books in kendai's folders, read through [files], looking through them in
- * [scope], with the device's storage at [root]. It frees the room of the books kept [offline] whose
- * servers leave it.
+ * [scope]. It frees the room of the books kept offline [onPhone] whose servers leave it, those from
+ * a server's old share waiting, written down in kendai's own files, for a look at its new one.
  */
 private fun libraryFor(
+    application: Application,
     database: LibraryDatabase,
     files: FileSystem,
     covers: Covers,
     scope: CoroutineScope,
-    root: String,
     openPdfs: OpenPdfs,
-    offline: FetchedBooks,
+    onPhone: BooksOnPhone,
 ) =
     Library(
         dao = database.library(),
         files = files,
         covers = covers,
         scope = scope,
-        storageRoot = root,
+        storageRoot = deviceStorageRoot(),
         openPdfs = openPdfs,
-        keptOffline = { offline.fingerprints.value },
-        freeOffline = offline::remove,
+        keptOffline = { onPhone.offline.fingerprints.value },
+        freeOffline = onPhone.offline::remove,
+        oldShares = File(application.filesDir, "old-shares.json"),
     )
 
 /**

@@ -257,7 +257,7 @@ private fun Progress(job: Job) {
             ProgressLine(
                 fraction =
                     if (job.keepsOffline && job.bytes > 0) {
-                        (job.madeBytes + job.downloaded).toFloat() / job.bytes
+                        job.keptBytes.toFloat() / job.bytes
                     } else {
                         job.made.size.toFloat() / job.books.size
                     },

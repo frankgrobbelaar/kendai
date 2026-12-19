@@ -137,7 +137,7 @@ object JobWords {
             job.keepsOffline && job.bytes > 0 ->
                 resources.getString(
                     R.string.job_paused_at,
-                    partOf(job.madeBytes + job.downloaded, job.bytes, resources),
+                    partOf(job.keptBytes, job.bytes, resources),
                 )
             job.made.isEmpty() || job.books.size == 1 -> resources.getString(R.string.job_paused)
             else ->

@@ -105,7 +105,14 @@ class JobsScreenTest {
         val kokoro = JobBook("server:nas/Kokoro.epub", "Kokoro", "k", size = 640_000)
         val next = Job(1, null, listOf(nemo), from = "NAS")
         val paused =
-            Job(2, null, listOf(nemo), Job.Status.Paused, from = "NAS", downloaded = 18_000_000)
+            Job(
+                2,
+                null,
+                listOf(nemo),
+                Job.Status.Paused,
+                from = "NAS",
+                partlyDownloaded = mapOf(nemo.path to 18_000_000L),
+            )
         val kept =
             Job(
                 3,

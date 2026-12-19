@@ -12,7 +12,11 @@ class ProgressClockTest {
     fun `a download carried on guesses the time left from this run's pace`() {
         var time = 0L
         val book = JobBook("server:nas/a", "A", "1", size = 100)
-        val clock = ProgressClock(Job(1, null, listOf(book), downloaded = 50), clock = { time })
+        val clock =
+            ProgressClock(
+                Job(1, null, listOf(book), partlyDownloaded = mapOf(book.path to 50L)),
+                clock = { time },
+            )
 
         assertEquals(Progress(0, 0.5f, null), clock.at(0, 0.5f))
         time = 10_000

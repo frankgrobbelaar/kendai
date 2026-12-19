@@ -656,8 +656,15 @@ class Jobs(
             val partial = File(own, "${index + 1}$PARTIAL")
             val why = fetchFailureOf {
                 val made =
-                    downloadOne(job, index, partial, progress) { job = job.copy(downloaded = it) }
-                job = job.copy(made = job.made + (book.path to made), downloaded = 0)
+                    downloadOne(job, index, partial, progress) { bytes ->
+                        job =
+                            job.copy(partlyDownloaded = job.partlyDownloaded + (book.path to bytes))
+                    }
+                job =
+                    job.copy(
+                        made = job.made + (book.path to made),
+                        partlyDownloaded = job.partlyDownloaded - book.path,
+                    )
             }
             if (why != null) {
                 job = job.copy(notKept = job.notKept + (book.path to why))
@@ -669,7 +676,7 @@ class Jobs(
                     )
                 }
                 partial.delete()
-                job = job.copy(downloaded = 0)
+                job = job.copy(partlyDownloaded = job.partlyDownloaded - book.path)
             }
             val done = job.copy(progress = progress.done(index))
             show(start.id) { done }
@@ -680,9 +687,9 @@ class Jobs(
     }
 
     /**
-     * Downloads [job]'s book at [index] into [partial] to keep, carrying on from what's
-     * [Job.downloaded], and shows how far it's got: what it's kept as. [synced] is told how much is
-     * safely on the phone, as is the journal.
+     * Downloads [job]'s book at [index] into [partial] to keep, carrying on from what of it's
+     * [Job.partlyDownloaded], and shows how far it's got: what it's kept as. [synced] is told how
+     * much is safely on the phone, as is the journal.
      */
     private suspend fun downloadOne(
         job: Job,
@@ -690,12 +697,13 @@ class Jobs(
         partial: File,
         progress: ProgressClock,
         synced: (Long) -> Unit,
-    ): Made =
-        offline
+    ): Made {
+        val path = job.books[index].path
+        return offline
             .download(
-                job.books[index].path,
+                path,
                 partial,
-                from = job.downloaded,
+                from = job.partlyDownloaded[path] ?: 0,
                 fingerprint = job.books[index].fingerprint,
                 size = job.books[index].size,
                 modified = job.books[index].modified,
@@ -707,7 +715,9 @@ class Jobs(
                 },
                 synced = { bytes ->
                     synced(bytes)
-                    change(job.id) { it.copy(downloaded = bytes) }
+                    change(job.id) {
+                        it.copy(partlyDownloaded = it.partlyDownloaded + (path to bytes))
+                    }
                 },
             )
             .use { copy ->
@@ -717,6 +727,7 @@ class Jobs(
                 if (copy.fingerprint != book.fingerprint) serverIdOf(book.path)?.let(onChanged)
                 Made(copy.file.path, copy.file.length())
             }
+    }
 
     /**
      * Converts [job]'s book at [index] [into] [made], or a guide from the older encoding it was

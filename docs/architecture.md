@@ -1819,15 +1819,16 @@ moving and copying books' files run as jobs.
   added, so it's there however long the job waits. A pause starts it again from its first page.
 - **Keeping books offline** is a job for one server's books (`Job.into` is null, `Job.from` names
   the server). Each book downloads into a partial file in the job's folder and is kept as soon as
-  it's whole, so cancelling stops what's left and keeps what's kept. How much of the book on its way
-  is safely on the phone (`Job.downloaded`) goes in the journal every 16 MB and as it stops, so a
-  pause, Try again or a job brought back after a restart carries on from there, and the time left is
-  guessed from this run's pace. Pause and Cancel take effect at once, even on a link that's gone
+  it's whole, so cancelling stops what's left and keeps what's kept. How much of each book on its
+  way is safely on the phone (`Job.partlyDownloaded`, by the book's path) goes in the journal every
+  16 MB and as it stops, so a pause, Try again or a job brought back after a restart carries each
+  book on from there, whichever comes first then, as when Try again starts with a book that was
+  passed over before, and the time left is guessed from this run's pace. Pause and Cancel take effect at once, even on a link that's gone
   bad, where a server can take until its timeout to answer: `FetchedBooks.download` copies in the
   background while the job waits for it, so the job can stop waiting. The copy it lets go of stops
   as soon as the server answers, closing the file it opened, and keeps no book once it's let go of,
   even if that answer was its last bytes: they're left in the partial file, all safely on the phone
-  as `Job.downloaded` says, for a paused job to keep as it carries on, while a cancelled job's go
+  as `Job.partlyDownloaded` says, for a paused job to keep as it carries on, while a cancelled job's go
   with its folder. A download carried on into the same partial file waits for it to stop first. A
   book that's gone from the server, or that it can't read or won't let kendai read, is passed over;
   anything else, such as the server out of reach or removed, or the phone out of room or its storage
@@ -1891,6 +1892,10 @@ moving and copying books' files run as jobs.
   stopped jobs are kept for a week, but for one with a file still under a hidden name, which stays
   until that's undone; files no job owns are cleared away before any job starts. Jobs are numbered
   by the clock, so a number is never given twice, even across restarts, nor one a leftover has.
+  Each job is read on its own, so one this kendai can't read, as one an older kendai kept
+  differently, is left out, not all of them. Enums and kinds of change are written by name, so a
+  test (`JobsJournalTest`) holds every name the journal has written: one renamed keeps its old name
+  with `@SerialName`, or the jobs written with it couldn't be read.
 - **`JobService`**, a data sync foreground service as in tansu, keeps kendai running while a job
   runs, waits or is being saved, with the progress of the job running, the one started first when
   one runs in each lane, in a notification with Pause (but for a file change) and Cancel, changed at
@@ -3218,6 +3223,7 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
   (`Library.changeShare`) for the first look that reaches the new share, as it may have them too,
   such as a share renamed on the NAS with the same files: they stay kept if it finds them, by their
   fingerprints, and what it doesn't find on any server leaves the device then. A look that can't
-  reach the server, or can't finish, leaves them waiting for the next. They wait in memory: should
-  Android close kendai first, they stay on the device, kept again if a look finds them, and out of
-  sight if none does.
+  reach the server, or can't finish, leaves them waiting for the next. They wait in kendai's own
+  files (`KeptFromOldShares`, `old-shares.json`), written down whole on each change, until the look
+  that settles them is done, so they still wait should Android end kendai first, even in the middle
+  of that look.

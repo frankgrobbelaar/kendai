@@ -379,11 +379,6 @@ Tablets and e-ink come in slices, each released on its own:
 - **Covers for server PDFs over 16 MB** come once they're opened, with their titles and authors,
   which until then are their files' names; FPDFAvail-style progressive loading could give them
   sooner, reading only what PDFium says it needs.
-- **Keeping books offline, the small things**, from the review of slice 4: a job keeps one
-  `Job.downloaded`, for the book on its way; the journal saves its enums by name, so renaming one
-  loses the jobs that use it; and the books kept offline from a server's old share wait in memory
-  for a look at its new one, so if Android ends kendai first, those the new share doesn't have stay
-  on the device, out of sight. Keeping that wait in the database would need a migration.
 - **Clean up, the small things**, from slice 1. A paused job starts again from its first page.
   Pages are turned, moved a place at a time and removed with tools, not dragged; the crop can't be
   moved by hand, and a page's fixes can't differ from the rest. A PDF with text whose pages are

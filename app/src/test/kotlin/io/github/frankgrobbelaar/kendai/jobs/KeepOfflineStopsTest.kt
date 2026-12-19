@@ -131,6 +131,35 @@ class KeepOfflineStopsTest {
             assertEquals(emptySet<String>(), offline.fingerprints.value)
         }
 
+    @Test
+    fun `Try again carries each book on from its own bytes, whichever comes first`() = runTest {
+        answer.complete(Unit)
+        val jobs = jobs()
+        val kokoro = onNas("Kokoro.epub", MB)
+        val nemo = onNas("Little Nemo.cbz", 3 * MB)
+        // Kokoro is gone from the server for a while, so Little Nemo starts first, and stops a
+        // byte past its first megabyte, however often the connection's made again.
+        val bytes = Random("Kokoro.epub".hashCode()).nextBytes(MB)
+        nas.remove("/Books/Kokoro.epub")
+        repeat(3) { nas.drops += MB + 1L }
+
+        val id = jobs.keepOffline(listOf(kokoro, nemo), from = "NAS")
+        advanceUntilIdle()
+        assertEquals(Job.Status.Stopped, jobs.job(id).status)
+        assertEquals(mapOf(nemo.path to MB.toLong()), jobs.job(id).partlyDownloaded)
+
+        nas.put("/Books/Kokoro.epub", bytes)
+        val before = nas.read
+        jobs.retry(id)
+        advanceUntilIdle()
+
+        assertEquals(Job.Status.Saved, jobs.job(id).status)
+        // Kokoro whole, then only what Little Nemo had left.
+        assertEquals(3L * MB, nas.read - before)
+        assertEquals(setOf(kokoro.fingerprint, nemo.fingerprint), offline.fingerprints.value)
+        assertEquals(emptyMap<String, Long>(), jobs.job(id).partlyDownloaded)
+    }
+
     private companion object {
         const val MB = 1024 * 1024
     }

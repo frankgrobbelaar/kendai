@@ -87,6 +87,11 @@ class Library(
     private val keptOffline: () -> Set<String> = ::emptySet,
     /** Frees the room a book kept offline takes, by its fingerprint. */
     private val freeOffline: suspend (String) -> Unit = {},
+    /**
+     * Where the books kept offline from servers' old shares are written down as they wait for a
+     * look at the new ones, or nowhere.
+     */
+    oldShares: File? = null,
 ) : ServerLibrary {
     val folders: Flow<List<String>> = dao.folders()
 
@@ -130,18 +135,13 @@ class Library(
 
     private val asks = LookAsks()
 
-    // Guards what's shared between the loop and the callers: when each server was last looked at,
-    // and the books kept offline from a server's old share.
+    // Guards what's shared between the loop and the callers: when each server was last looked at.
     private val lock = Any()
 
     /** When a look at each server last finished. */
     private val looked = mutableMapOf<String, Long>()
 
-    /**
-     * The books kept offline from each server whose share changed, on no other server, until a look
-     * at the new share: those it doesn't find again leave the device then.
-     */
-    private val keptFromOldShares = mutableMapOf<String, Set<String>>()
+    private val keptFromOldShares = KeptFromOldShares(oldShares, io)
 
     /** The servers whose PDFs waited for the reader to close its own. */
     private val pdfsWaiting = MutableStateFlow(emptySet<String>())
@@ -155,8 +155,8 @@ class Library(
                 // as it's done, in the same change, so it's never done with what went wrong before
                 // it.
                 state.update { it.copy(finding = Finding(0, 0)) }
-                // Taken before the look reads the library's folders, so it's one at the new shares.
-                val kept = keptFrom(servers)
+                // Asked before the look reads the library's folders, so it's one at the new shares.
+                val kept = keptFromOldShares.waitingFor(servers)
                 try {
                     val look = look(servers)
                     note(look, servers)
@@ -400,7 +400,7 @@ class Library(
      * books kept offline that are on no other server free their room, as they'd be out of sight.
      */
     override suspend fun removeServer(serverId: String) {
-        val waited = keptFrom(setOf(serverId)).values.flatten().toSet()
+        val waited = keptFromOldShares.forget(serverId)
         val leaving = withContext(io) { removeFoldersOn(serverId, waited) }
         forgetUnheld()
         lookSoon()
@@ -414,7 +414,7 @@ class Library(
      */
     override suspend fun changeShare(serverId: String) {
         val leaving = withContext(io) { removeFoldersOn(serverId) }
-        synchronized(lock) { keptFromOldShares.merge(serverId, leaving, Set<String>::plus) }
+        keptFromOldShares.add(mapOf(serverId to leaving))
         forgetUnheld()
         lookSoon()
     }
@@ -450,26 +450,16 @@ class Library(
     }
 
     /** The books kept offline from the old share of the server [serverId], waiting for a look. */
-    private fun keptFor(serverId: String): Set<String> =
-        synchronized(lock) { keptFromOldShares[serverId].orEmpty() }
-
-    /**
-     * Takes the books kept offline from the [servers]' old shares, for a look at their new ones.
-     */
-    private fun keptFrom(servers: Set<String>): Map<String, Set<String>> =
-        synchronized(lock) {
-            keptFromOldShares.filterKeys { it in servers }.also { keptFromOldShares -= servers }
-        }
+    private suspend fun keptFor(serverId: String): Set<String> = keptFromOldShares.of(serverId)
 
     /**
      * Frees the room of the books [kept] offline from servers' old shares that the [look] at their
-     * new ones didn't find again, on any server. Those from a server it couldn't reach, or all of
-     * them if it couldn't finish, wait for the next look; as do those it couldn't free, which is
-     * logged.
+     * new ones didn't find again, on any server, and they wait no more. Those from a server it
+     * couldn't reach, or all of them if it couldn't finish, wait for the next look; as do those it
+     * couldn't free, which is logged.
      */
     private suspend fun settle(kept: Map<String, Set<String>>, look: Look?) {
         val reached = if (look == null) emptyMap() else kept.filterKeys { it !in look.outOfReach }
-        keepWaiting(kept - reached.keys)
         if (reached.isEmpty()) return
         try {
             val found =
@@ -477,20 +467,11 @@ class Library(
                     .filter { serverIdOf(it.path) != null }
                     .mapTo(mutableSetOf()) { it.fingerprint }
             (reached.values.flatten().toSet() - found).forEach { freeOffline(it) }
+            keptFromOldShares.done(reached)
         } catch (expected: Exception) {
             // Kendai itself is closing: let it.
             currentCoroutineContext().ensureActive()
             Log.e(TAG, "Couldn't free the books kept offline from an old share", expected)
-            keepWaiting(reached)
-        }
-    }
-
-    /** Puts the books [kept] offline from servers' old shares back, to wait for another look. */
-    private fun keepWaiting(kept: Map<String, Set<String>>) {
-        synchronized(lock) {
-            kept.forEach { (serverId, books) ->
-                keptFromOldShares.merge(serverId, books, Set<String>::plus)
-            }
         }
     }
 

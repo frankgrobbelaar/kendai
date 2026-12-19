@@ -37,6 +37,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
   got, or uses its copy kept offline, and saves the new book next to it on the server, in its place,
   or on the phone. A server that stops answering as a book is saved leaves nothing half-written, and
   Save tries again; a book that changed on the server meanwhile isn't replaced.
+- Keeping books offline: Try again carries on each book from where it stopped, even when another
+  book comes first. Books kept offline from a server's old share still wait for a look at its new
+  one if Android closes kendai meanwhile, rather than staying on the phone out of sight. A job kendai
+  can't read after an update is left out, rather than all the jobs with it.
 
 ## 0.39.1 - 2026-12-19
 
