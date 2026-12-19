@@ -500,8 +500,7 @@ Tablets and e-ink come in slices, each released on its own:
   the tags it maps, such as a paragraph's indent, small caps and a font's weight; tables as tables,
   where their cells run on; a picture's size and a drawing's
   (SVG) own markup, of which only an `image` inside is kept; fonts; a server's EPUBs, as for every
-  conversion; and a try on a real Kindle, which has never been done. The pictures are kept in
-  memory until written, which a book of a thousand big ones would feel. AZW3 stays on hold, as
+  conversion; and a try on a real Kindle, which has never been done. AZW3 stays on hold, as
   slice 4 of converting says.
 - **Converting a PDF locked with a password** says it's locked, as the reader asked for the
   password only to open it and didn't keep it, and a job can start again after a restart with no

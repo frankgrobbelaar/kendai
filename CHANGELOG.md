@@ -24,6 +24,11 @@ Polish: more of the small things a reader would notice.
   few folders at once, and in none twice, so going back up a folder, or ticking one, shows the
   books in it straight away.
 
+Converting: more for Kindles.
+
+- Convert to MOBI keeps a book's pictures in a file as it goes, rather than all in memory, so a book
+  of many big pictures converts on a phone with little memory.
+
 ## 0.38.1 - 2026-12-19
 
 Fixes: unticking a server's folders, and Sepia's contrast.

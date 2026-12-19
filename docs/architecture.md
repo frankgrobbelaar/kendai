@@ -2731,7 +2731,10 @@ in Amazon's Kindle Previewer, and neither is at hand.
     guidelines for the older readers, and draws any other picture, a bigger one, and a JPEG that
     is progressive, CMYK or turned by its EXIF orientation (`JpegLook`; Kindles ignore it) again
     as a baseline JPEG: at most 1,600 pixels a side, on white where it was clear, at lower quality and then a
-    quarter smaller each time until it fits. One Android can't read is left out.
+    quarter smaller each time until it fits. One Android can't read is left out. Each goes into a
+    file beside the book, in the job's folder, as it's fitted (`RecordSpool`), and is read back one
+    at a time as the book is written, so a book of a thousand big pictures needs the memory of one;
+    the file goes once the book is written, or the job stops.
   - `MobiWriter` writes the file: the Palm database header and its record list, record 0 (the
     PalmDOC header, a 232-byte MOBI header for version 6 in UTF-8, EXTH, and the title), the text in
     records of 4,096 bytes before compression, each packed by `PalmDocPacker` (LZ77 with copies of
@@ -2744,8 +2747,8 @@ in Amazon's Kindle Previewer, and neither is at hand.
     (101), description (103), ISBN (104), date (106), cover and thumbnail offsets (201, 202), title
     (503), language (524) and, for a book that turns right to left, its direction (527). More than
     65,535 records is too big, and a picture over 16 MB, which the ZIP reader refuses, is left out
-    like a missing one. The pictures are kept in memory until they're written; the text goes
-    out a record at a time and the header is written last, once every record has its place.
+    like a missing one. The text goes out a record at a time, then the pictures from their file,
+    and the header is written last, once every record has its place.
 
 - **Comics to CBZ** (`ComicConverter`): Convert to CBZ, in the library's actions for CBR, CB7 and
   CBT comics on the device, reads a comic as the reader does (`ComicArchives`), libarchive's pages

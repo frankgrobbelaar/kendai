@@ -13,20 +13,40 @@ import java.io.File
  * that newer Kindles use; the contents page it writes does the same job.
  */
 internal object EpubToMobi {
-    /** Writes [source] as a MOBI to [to], telling [progress] how far it got, from 0 to 1. */
+    /**
+     * Writes [source] as a MOBI to [to], telling [progress] how far it got, from 0 to 1. The
+     * pictures wait in a file beside [to] until they're written ([spoolFor]), which goes after.
+     */
     fun write(source: File, to: File, progress: (Float) -> Unit) {
-        EpubSource.open(source, BookDetails.titleFromName(source.name)).use { epub ->
-            val images = MobiImages(epub)
-            images.addCover()
-            val markup = MobiMarkup(epub, images) { progress(it * MARKUP) }
-            val marked = markup.write()
-            progress(MARKUP)
-            val text = MobiOffsets.resolve(marked, markup.links) { progress(MARKUP) }
-            MobiWriter.write(text, images, epub.details, to) {
-                progress(RESOLVED + (1 - RESOLVED) * it)
+        val spool = spoolFor(to)
+        try {
+            EpubSource.open(source, BookDetails.titleFromName(source.name)).use { epub ->
+                RecordSpool(spool).use { pictures -> write(epub, pictures, to, progress) }
             }
+        } finally {
+            spool.delete()
         }
     }
+
+    private fun write(
+        epub: EpubSource,
+        pictures: RecordSpool,
+        to: File,
+        progress: (Float) -> Unit,
+    ) {
+        val images = MobiImages(epub, pictures)
+        images.addCover()
+        val markup = MobiMarkup(epub, images) { progress(it * MARKUP) }
+        val marked = markup.write()
+        progress(MARKUP)
+        val text = MobiOffsets.resolve(marked, markup.links) { progress(MARKUP) }
+        MobiWriter.write(text, images, epub.details, to) {
+            progress(RESOLVED + (1 - RESOLVED) * it)
+        }
+    }
+
+    /** The file the pictures of a book written to [to] wait in, in the same folder. */
+    fun spoolFor(to: File): File = File(to.absoluteFile.parentFile, "${to.name}.pictures")
 
     /** How much of the work turning the chapters into the book's text is; writing is the rest. */
     private const val MARKUP = 0.5f

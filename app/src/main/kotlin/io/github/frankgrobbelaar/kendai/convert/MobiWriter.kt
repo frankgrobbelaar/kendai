@@ -28,10 +28,10 @@ internal object MobiWriter {
         progress: (Float) -> Unit = {},
     ) {
         val textRecords = (text.size + RECORD_TEXT - 1) / RECORD_TEXT
-        val pictures = images.all
-        val count = 1 + textRecords + pictures.size + TAIL_RECORDS
+        val pictures = images.count
+        val count = 1 + textRecords + pictures + TAIL_RECORDS
         if (count > MAX_RECORDS) throw ConvertException(ConvertFailure.TooBig)
-        val layout = Layout(textRecords, pictures.size, text.size)
+        val layout = Layout(textRecords, pictures, text.size)
         val recordZero = recordZero(details, images, layout)
         val offsets = LongArray(count)
         RandomAccessFile(to, "rw").use { file ->
@@ -49,9 +49,10 @@ internal object MobiWriter {
                 record(textRecord(text, i))
                 progress((i + 1f) / textRecords * TEXT_SHARE)
             }
-            pictures.forEachIndexed { i, picture ->
-                record(picture)
-                progress(TEXT_SHARE + (1 - TEXT_SHARE) * (i + 1f) / pictures.size)
+            for (i in 0 until pictures) {
+                // Read back one at a time, so only one is in memory.
+                record(images.bytesOf(i))
+                progress(TEXT_SHARE + (1 - TEXT_SHARE) * (i + 1f) / pictures)
             }
             record(FLIS)
             record(fcis(text.size))

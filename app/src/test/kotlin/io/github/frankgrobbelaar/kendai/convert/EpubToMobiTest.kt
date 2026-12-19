@@ -259,6 +259,25 @@ class EpubToMobiTest {
     }
 
     @Test
+    fun `the pictures wait in a file beside the book as it's written, and it goes after`() {
+        val pictures =
+            (0 until 20).associate { "p$it.jpg" to EpubSamples.jpeg(Color.rgb(it * 10, 0, 0)) }
+        val body = pictures.keys.joinToString("") { "<p><img src='images/$it'/></p>" }
+        val epub =
+            EpubSamples.write(file("Spooled.epub"), listOf(Page("one.xhtml", body)), pictures)
+        val to = file("Spooled.mobi")
+        val spool = EpubToMobi.spoolFor(to)
+        var spooled = 0L
+
+        EpubToMobi.write(epub, to) { spooled = maxOf(spooled, spool.length()) }
+
+        // Every picture was in the file, not in memory, until the book was written.
+        assertEquals(pictures.values.sumOf { it.size }.toLong(), spooled)
+        assertFalse(spool.exists())
+        assertEquals(setOf("Spooled.epub", "Spooled.mobi"), folder.root.list().orEmpty().toSet())
+    }
+
+    @Test
     fun `a picture over the size limit is drawn again smaller, as a JPEG`() {
         val big = EpubSamples.noise(900)
         assertTrue(big.size > MobiPictures.LIMIT)
@@ -486,6 +505,7 @@ class EpubToMobiTest {
 
         assertTrue(stopped)
         assertFalse(to.exists())
+        assertFalse(EpubToMobi.spoolFor(to).exists())
     }
 
     @Test
