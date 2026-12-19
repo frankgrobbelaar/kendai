@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -144,7 +145,11 @@ private fun Heading(book: BookItem, onRead: (BookItem) -> Unit, modifier: Modifi
             Modifier.weight(1f).heightIn(min = 168.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(text = book.title, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = book.title,
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() },
+            )
             if (book.author.isNotBlank()) {
                 Text(
                     text = book.author,

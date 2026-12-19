@@ -2971,7 +2971,8 @@ mode; the pass of 2026-12-18 brought the rest of the app up to them.
 - **Rows** that act as one control are `clickable` (which merges what's in them) with a `Role`;
   choices are `selectable` or `toggleable`, so TalkBack says whether they're chosen or on.
 - **Section titles are headings** (`semantics { heading() }`): a screen's or sheet's title, a
-  dialog's, an empty page's, and `Overline`. TalkBack can jump between them.
+  dialog's, an empty page's, `Overline`, and the book's title on Details. TalkBack can jump between
+  them.
 - **Progress** is a `progressBarRangeInfo` (`ProgressLine`). What changes on its own, such as a
   server's answer or a search's count, is a polite `liveRegion`, on a line that's already on the
   screen, as TalkBack doesn't hear a region as it appears.

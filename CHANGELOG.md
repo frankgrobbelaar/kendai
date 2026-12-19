@@ -49,6 +49,10 @@ Converting: more for Kindles.
 - Neither has been tried on a Kindle yet, as there's none to hand: kendai reads back what it writes
   to check it.
 
+Accessibility: more of kendai works with TalkBack and large text.
+
+- A book's title on its details is a heading, so TalkBack can jump to it, as to the other titles.
+
 ## 0.38.1 - 2026-12-19
 
 Fixes: unticking a server's folders, and Sepia's contrast.

@@ -31,6 +31,11 @@ detekt is on a 2.0 alpha because compose-rules needs it and the 1.x line predate
 to 2.0 stable when it ships. compose-rules allows one composition local, `LocalEink`, which says
 whether e-ink mode is on.
 
+Run `spotlessApply` on its own, not in the same command as `detekt`. Gradle runs the two side by
+side, as they're in different projects, so detekt reads the files while Spotless rewrites them: it
+reports on the code as it was before it was formatted, or fails on a file Spotless changed with "No
+receiver found in qualified expression", which isn't a fault in the code.
+
 The Samba tests start a container with Testcontainers. CI always has Docker; on a PC without it,
 those tests are skipped and the rest still run.
 

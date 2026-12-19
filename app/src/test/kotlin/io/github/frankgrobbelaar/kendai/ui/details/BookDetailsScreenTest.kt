@@ -1,5 +1,8 @@
 package io.github.frankgrobbelaar.kendai.ui.details
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,6 +25,8 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w360dp-h780dp")
 class BookDetailsScreenTest {
     @get:Rule val compose = createComposeRule()
+
+    private val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
 
     private val book =
         BookItem(
@@ -86,6 +91,23 @@ class BookDetailsScreenTest {
 
         assertEquals(listOf(book), read)
         assertEquals(1, edits)
+    }
+
+    @Test
+    fun `the book's title is a heading, for TalkBack to jump to, and its author isn't`() {
+        compose.setContent {
+            KendaiTheme {
+                BookDetailsScreen(
+                    state = BookDetailsUiState(shown),
+                    onRead = {},
+                    onEdit = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("A Study in Scarlet").assert(heading)
+        compose.onNodeWithText("Arthur Conan Doyle").assert(heading.not())
     }
 
     @Test
