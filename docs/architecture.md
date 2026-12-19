@@ -124,7 +124,8 @@ second `FetchedBooks`), until the user frees its room.
   its copy is, and a book converted to read is converted from the copy. It stays open until the
   reader is left, so it isn't dropped to make room. A book the library knows only in part, as there
   was too much of it to read on its server, is completed from the copy before the reader has it
-  (`Library.complete`): a PDF over 16 MB gets its title, author and cover then.
+  (`Library.complete`): a PDF whose first page took more than 16 MB gets its title, author and
+  cover then.
 - **When it can't come:** a server out of reach, or a connection that kept dropping, says so in the
   words of the design's board 10.3, with Try again and Edit server, which opens the server's form in
   Settings; a server that turns kendai away says why in Settings' words, with Edit server; a file
@@ -950,7 +951,17 @@ second `FetchedBooks`), until the user frees its room.
   which can't be caught. A PDF on the device is read where it is, and one on a server is read whole
   into memory first (`ReadAhead.whole`), within the 16 MB its details may ask of the server, so
   PDFium, which serves one call at a time across kendai, never waits on the network either. A bigger
-  one isn't handed to PDFium at all: it's known by its file's name, without a cover, cut short
+  one is handed to PDFium in the pieces it reads (`PdfPieces`, a `PdfiumSource`), as PDFium's
+  FPDFAvail functions, which PdfiumAndroidKt doesn't reach, would hand it them: 16 KB pieces read
+  from the server so far, starting with the file's start, its last 64 KB, and the table of where its
+  objects are that its end points to (to the end, if that's within 4 MB of it). Where PDFium reads a
+  piece that isn't, it reads `>`, which can't start anything it reads, so it gives up on that at
+  once, as on a damaged PDF; zeros, which a PDF takes for spaces, kept it on one of 9 MB for over 40
+  seconds. The first read it was short of is read from the server, further ahead each time
+  one carries on from the last, up to 1 MB, and PDFium reads the PDF again, its title, author and
+  first page, until a reading is short of nothing, so they're the PDF's own: two or three readings,
+  up to eight with its objects shuffled about, in a probe with desktop PDFium. One that takes more
+  than 12 readings, or more than the 16 MB, is known by its file's name, without a cover, cut short
   (`ReadAhead.TooMuch`), until a copy of it is read whole, as the one it first opens from is. While
   the page reader has a PDF open (`OpenPdfs`), the look leaves server PDFs alone, and one waiter
   looks at their servers again once it's closed, however many looks they waited through.

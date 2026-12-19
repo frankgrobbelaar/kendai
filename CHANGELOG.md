@@ -45,6 +45,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   is now the next time, rather than as it was. Two copies of a book under different names, as a ZIP
   and a CBZ, each open as what their names say. A CBR, CB7 or CBT comic from a server still reads
   if Android clears kendai's copies of books while it's open.
+- PDFs over 16 MB on a server have their covers, titles and authors in the library once kendai has
+  looked through the server, rather than once they're opened: kendai reads only the parts of them
+  it needs for those.
 
 ## 0.39.1 - 2026-12-19
 

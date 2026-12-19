@@ -63,15 +63,25 @@ class ReadAhead(
         return count
     }
 
+    /** Whether [whole] can read the whole file within [limitBytes] asked of the server in all. */
+    val fitsWhole: Boolean
+        @Synchronized get() = size <= limitBytes - asked
+
     /**
      * The whole file, read into memory, within [limitBytes] asked of the server in all, as any read
      * is: a file that would take more fails with [TooMuch] at once, before anything more is asked.
      */
     @Synchronized
     fun whole(): ByteArray {
-        if (size > limitBytes - asked) throw tooMuch()
+        if (!fitsWhole) throw tooMuch()
         return ByteArray(size.toInt()).also { readFully(0, it) }
     }
+
+    /**
+     * Stops reading, as reading on would take more than a book's details are worth: fails with
+     * [TooMuch], noted as a read past the limit is.
+     */
+    @Synchronized fun enough(): Nothing = throw tooMuch()
 
     /**
      * Closes the server's file, once however often it's asked, as a reader may close it too. A

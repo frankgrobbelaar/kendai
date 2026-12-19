@@ -372,9 +372,6 @@ Tablets and e-ink come in slices, each released on its own:
   server's failures, builds its crumbs from a server's path, and looks through that server alone
   once folders are added. The device would need words of its own on a screen the boards drew for
   servers, and the first run's Add another folder feeds its suggestions, so it's more than polish.
-- **Covers for server PDFs over 16 MB** come once they're opened, with their titles and authors,
-  which until then are their files' names; FPDFAvail-style progressive loading could give them
-  sooner, reading only what PDFium says it needs.
 - **Clean up, the small things**, from slice 1. A paused job starts again from its first page.
   Pages are turned, moved a place at a time and removed with tools, not dragged; the crop can't be
   moved by hand, and a page's fixes can't differ from the rest. A PDF with text whose pages are

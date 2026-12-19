@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.files.FileSource
 import io.github.frankgrobbelaar.kendai.files.ReadAhead
 import io.github.frankgrobbelaar.kendai.files.Source
 import java.io.File
+import java.io.IOException
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -64,15 +65,54 @@ class PdfDetailsTest {
     }
 
     @Test
-    fun `a PDF on a server over the limit never reaches PDFium, and is cut short`() {
+    fun `a PDF on a server over the limit is read in the pieces PDFium reads, and only those`() {
+        val ahead = ReadAhead(LongPdf(474L * MB, mapOf(TABLE to "page $PAGE", PAGE to "Atlas")))
+
+        val found = PdfDetails.read(ahead, fallback, pdfium = ::firstPage)
+
+        assertEquals("Atlas", found.details.title)
+        // Short of the page the first time, as it was yet to be read.
+        assertEquals(2, handed.size)
+        assertNull(ahead.failure)
+        // Its start, its end, the table its end points to, and the page the table points to.
+        assertEquals((16L + 64 + 16 + 16) * 1024, ahead.asked)
+    }
+
+    @Test
+    fun `a PDF on a server that PDFium reads a piece at a time is read further ahead each time`() {
         val ahead = ReadAhead(LongPdf(474L * MB))
 
-        assertThrows(ReadAhead.TooMuch::class.java) { read(ahead) }
+        PdfDetails.read(ahead, fallback) { input ->
+            handed += input
+            // A long run, as of a table of where a big PDF's objects are.
+            val pieces = (input as PdfInput.InPieces).pieces
+            for (at in 0 until MB step 16 * 1024) pieces.read(TABLE + at, ByteArray(10), 10)
+            Found(fallback)
+        }
 
-        assertEquals(emptyList<PdfInput>(), handed)
+        // The table's first piece, read with the end, then 2 more, 4, 8, 16, 32 and 64: seven
+        // readings, rather than one a piece.
+        assertEquals(7, handed.size)
+        assertNull(ahead.failure)
+    }
+
+    @Test
+    fun `a PDF on a server whose pieces take too many readings is cut short`() {
+        val ahead = ReadAhead(LongPdf(474L * MB))
+
+        assertThrows(ReadAhead.TooMuch::class.java) {
+            PdfDetails.read(ahead, fallback) { input ->
+                handed += input
+                // Pieces far apart, each needed only once the one before it is read.
+                val pieces = (input as PdfInput.InPieces).pieces
+                var at = TABLE
+                while (pieces.whole) pieces.read(at, ByteArray(10), 10).also { at += 10L * MB }
+                throw IOException("Damaged, for want of a piece")
+            }
+        }
+
+        assertEquals(PdfDetails.MOST_READINGS, handed.size)
         assertTrue(ahead.failure is ReadAhead.TooMuch)
-        // Only its start was asked for, which says it's a PDF.
-        assertEquals(16L * 1024, ahead.asked)
     }
 
     @Test
@@ -90,14 +130,39 @@ class PdfDetailsTest {
         assertSame(lost, ahead.dropped)
     }
 
-    /** A PDF [size] bytes long on a pretend server: its first line, then spaces. */
-    private class LongPdf(override val size: Long) : Source {
+    /**
+     * As PDFium reads a PDF's first page: from its table of where things are, which its end says
+     * where to find, as PDFium reads it, a word saying where the page is, then the page.
+     */
+    private fun firstPage(input: PdfInput): Found {
+        handed += input
+        val pieces = (input as PdfInput.InPieces).pieces
+        val end = ByteArray(END.length).also { pieces.read(pieces.length - it.size, it, it.size) }
+        val table = String(end).substringAfter("startxref").trim().substringBefore('\n').toLong()
+        val word = ByteArray(20).also { pieces.read(table, it, it.size) }
+        val page =
+            String(word).substringAfter("page ").trim().toLongOrNull() ?: return Found(fallback)
+        val title = ByteArray(5).also { pieces.read(page, it, it.size) }
+        return Found(fallback.copy(title = String(title)))
+    }
+
+    /**
+     * A PDF [size] bytes long on a pretend server: its first line, [words] where they're put, and
+     * an end saying where its table is, with spaces between.
+     */
+    private class LongPdf(override val size: Long, words: Map<Long, String> = emptyMap()) : Source {
+        private val written = words + mapOf(0L to HEADER.decodeToString(), size - END.length to END)
+
         override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
             if (position >= size) return -1
             val count = minOf(length.toLong(), size - position).toInt()
-            for (index in 0 until count) {
-                val here = position + index
-                into[at + index] = if (here < HEADER.size) HEADER[here.toInt()] else SPACE
+            into.fill(SPACE, at, at + count)
+            for ((where, word) in written) {
+                for (index in word.indices) {
+                    val inRead = where + index - position
+                    if (inRead in 0 until count)
+                        into[at + inRead.toInt()] = word[index].code.toByte()
+                }
             }
             return count
         }
@@ -109,5 +174,12 @@ class PdfDetailsTest {
         const val MB = 1024 * 1024
         const val SPACE = ' '.code.toByte()
         val HEADER = "%PDF-1.7\n".toByteArray()
+
+        /** Where a long PDF's table is, which its end points to, and its first page. */
+        const val TABLE = 200L * MB
+        const val PAGE = 300L * MB
+
+        /** A long PDF's end, pointing to its table. */
+        val END = listOf("startxref", "$TABLE", "%%EOF", "").joinToString("\n")
     }
 }
