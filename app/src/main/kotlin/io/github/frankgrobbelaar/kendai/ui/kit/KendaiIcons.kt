@@ -440,6 +440,12 @@ object KendaiIcons {
 
     private val twoPages = line("two-pages", "M3.5 5.5h7.5v13H3.5zM13 5.5h7.5v13H13z")
 
+    /** Pages one under another, as they scroll: two pages side by side, stood on end. */
+    val Scrolling: ImageVector
+        @Composable @ReadOnlyComposable get() = scrolling.drawn
+
+    private val scrolling = line("scrolling", "M5.5 3.5h13v7.5h-13zM5.5 13h13v7.5h-13z")
+
     val RightToLeft: ImageVector
         @Composable @ReadOnlyComposable get() = rightToLeft.drawn
 

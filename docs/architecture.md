@@ -760,7 +760,9 @@ second `FetchedBooks`), until the user frees its room.
   a choice of its own starts as Settings › Reading defaults has its kind (`ReadingDefaults`, in
   DataStore): books turn pages and PDFs scroll unless that's changed there, and guides keep the
   screen on. A guide always scrolls, a screen at a time in e-ink, so it has no choice of pages or
-  scrolling. A PDF has no choice of its own yet, so it follows the default as it opens.
+  scrolling. A PDF's is its own too, set by a toggle in its page bar beside fit to width and two
+  pages, as no appearance sheet of its own holds its choices; in e-ink every page turns, so the
+  toggle goes.
 - **Bookmarks** are kept in Room by the book's fingerprint (`Marks`), each with an id of its own
   for sync to go by, the locator, how far through the book it is (to list them in reading order),
   the first words on its page (read off the page Readium shows; a fixed-layout book's from its

@@ -135,6 +135,7 @@ fun PagesRoute(
                 unlock = viewModel::unlock,
                 onMove = viewModel::onMove,
                 setFit = viewModel::setFit,
+                setScroll = viewModel::setScroll,
                 setTwoPages = viewModel::setTwoPages,
                 setRightToLeft = viewModel::setRightToLeft,
                 bookmark = viewModel::bookmark,
@@ -721,6 +722,15 @@ private fun BoxScope.Bars(
                             state.readAloud is ReadAloudUi.On,
                     onToggle = { on -> if (on) onReadAloud() else actions.readAloud.stop() },
                 )
+                // In e-ink every page turns.
+                if (!state.eink) {
+                    BarToggle(
+                        icon = KendaiIcons.Scrolling,
+                        label = stringResource(R.string.reader_scrolling),
+                        on = state.scrolling,
+                        onToggle = actions.setScroll,
+                    )
+                }
                 // A page turned whole fits the screen, as in e-ink.
                 if (state.scrolling) {
                     BarToggle(

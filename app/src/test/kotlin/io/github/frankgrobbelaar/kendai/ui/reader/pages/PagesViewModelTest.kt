@@ -563,6 +563,22 @@ class PagesViewModelTest {
         }
 
     @Test
+    fun `a PDF set to turn pages turns them from then on, whatever Settings says for PDFs`() =
+        readingTest {
+            val file = File(folder.root, "Moby-Dick.pdf")
+            fun pdf() = openAt(FakePdf(List(3) { listOf(line("A page.", row = 0)) }))
+            val reader = reader(file, openPages = pdf())
+            assertTrue(reader.reading().scroll)
+
+            reader.setScroll(false)
+            assertFalse(reader.now.scroll)
+            readers.leave()
+
+            savedSoon { places.scrollOf("fingerprint") == false }
+            assertFalse(reader(file, openPages = pdf()).reading().scroll)
+        }
+
+    @Test
     fun `the screen stays on and the volume keys turn pages as Settings says for the kind`() =
         readingTest {
             settings.setScreenOn(ReadingKind.Pdfs, true)

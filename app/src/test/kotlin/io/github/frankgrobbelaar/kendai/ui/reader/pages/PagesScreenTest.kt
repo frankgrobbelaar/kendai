@@ -10,6 +10,8 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
@@ -102,6 +104,27 @@ class PagesScreenTest : PagesScreenHarness() {
         assertFalse(pdf.copy(scroll = true, eink = true).scrolling)
         assertFalse(comic().copy(scroll = true).scrolling)
         assertEquals(Fit.Page, pdf.copy(scroll = false).fit)
+    }
+
+    @Test
+    fun `a PDF's bar turns its scrolling off and on, but not in e-ink, and a comic has none`() {
+        var reading by mutableStateOf(scrollingPdf())
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+
+        showBars()
+        compose.onNodeWithContentDescription("Scrolling").assertIsOn().performClick()
+        reading = reading.copy(scroll = false)
+        compose.onNodeWithContentDescription("Scrolling").assertIsOff().performClick()
+        assertEquals(listOf(false, true), scrolls)
+
+        reading = reading.copy(eink = true)
+        compose.onNodeWithContentDescription("Scrolling").assertDoesNotExist()
+        reading = comic()
+        compose.onNodeWithContentDescription("Scrolling").assertDoesNotExist()
     }
 
     @Test

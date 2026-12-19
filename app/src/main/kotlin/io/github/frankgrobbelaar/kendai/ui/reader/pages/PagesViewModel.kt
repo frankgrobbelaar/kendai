@@ -207,7 +207,10 @@ sealed interface PagesUiState {
         val jumps: Jumps<PagePlace> = Jumps(),
         /** The search through a PDF's text; a comic has none. */
         val search: SearchUi<PdfFound> = SearchUi(),
-        /** Whether a PDF scrolls down the screen, as Settings chose for PDFs, or turns pages. */
+        /**
+         * Whether a PDF scrolls down the screen or turns pages, as chosen for it, or else as
+         * Settings chose for PDFs.
+         */
         val scroll: Boolean = false,
         /** Whether the screen stays on while the book is open, as Settings chose for its kind. */
         val screenOn: Boolean = false,
@@ -230,8 +233,8 @@ sealed interface PagesUiState {
             get() = shown.first
 
         /**
-         * A PDF scrolls down the screen unless Settings chose pages for PDFs; a comic turns a page
-         * at a time, as everything does in e-ink.
+         * A PDF scrolls down the screen unless pages were chosen for it, or for PDFs in Settings; a
+         * comic turns a page at a time, as everything does in e-ink.
          */
         val scrolling: Boolean
             get() = kind == PagesKind.Pdf && scroll && !eink
@@ -283,6 +286,8 @@ class PagesActions(
     val unlock: (password: String) -> Unit,
     val onMove: (place: PagePlace, showing: IntRange) -> Unit,
     val setFit: (Fit) -> Unit,
+    /** A PDF scrolls down the screen, or turns pages. */
+    val setScroll: (Boolean) -> Unit,
     val setTwoPages: (Boolean) -> Unit,
     val setRightToLeft: (Boolean) -> Unit,
     /** Marks the page being read. */
@@ -409,6 +414,8 @@ class PagesViewModel(
     private val moves = Moves<PagePlace>(turns)
     private val saveLayout =
         LatestSave<PageLayout>(appScope) { places.setPageLayout(book.fingerprint, it) }
+    private val saveScroll =
+        LatestSave<Boolean>(appScope) { places.setScroll(book.fingerprint, it) }
 
     /** Read-aloud starting, or why it couldn't, until it's reading the PDF. */
     private val readAloudTrouble = MutableStateFlow<ReadAloudUi?>(null)
@@ -668,7 +675,9 @@ class PagesViewModel(
                     eink = choices.einkMode.isOn(einkScreen),
                     // Back still goes back after Android stopped kendai in the background.
                     jumps = jumpsKept(savedState[KEPT_JUMPS]) { locatorOf(it)?.toPagePlace() },
-                    scroll = readingKind in choices.defaults.scrolling,
+                    scroll =
+                        places.scrollOf(book.fingerprint)
+                            ?: (readingKind in choices.defaults.scrolling),
                 )
                 .following(choices.defaults)
         offerFurther(here, ::placeOf)
@@ -968,6 +977,13 @@ class PagesViewModel(
     }
 
     fun setFit(fit: Fit) = setLayout { it.copy(fit = fit) }
+
+    /** A PDF scrolls down the screen from now on, or turns pages, whatever Settings says. */
+    fun setScroll(scroll: Boolean) {
+        if (mutableState.value !is PagesUiState.Reading) return
+        reading { it.copy(scroll = scroll) }
+        saveScroll(scroll)
+    }
 
     fun setTwoPages(twoPages: Boolean) = setLayout { it.copy(twoPages = twoPages) }
 

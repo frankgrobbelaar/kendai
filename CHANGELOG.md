@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- A PDF can scroll or turn pages on its own, whatever Settings says for PDFs: a toggle in its page
+  bar switches it, beside Fit to width and Two pages.
 - A book marked finished, or new, by hand keeps that status when it's laid out anew while it's
   open, as in another size, turned, or with two pages side by side, as long as the screen still
   shows where it was.

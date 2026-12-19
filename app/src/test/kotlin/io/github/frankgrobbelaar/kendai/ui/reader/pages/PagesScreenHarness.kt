@@ -50,6 +50,9 @@ open class PagesScreenHarness {
     /** What the read-aloud controls were asked to do. */
     protected val readAloud = mutableListOf<String>()
 
+    /** Whether a PDF was set to scroll, or to turn pages, in order. */
+    protected val scrolls = mutableListOf<Boolean>()
+
     /** Where the pages said they were, in order. */
     protected val moves = mutableListOf<PagePlace>()
 
@@ -61,6 +64,7 @@ open class PagesScreenHarness {
             unlock = {},
             onMove = { place, _ -> moves += place },
             setFit = {},
+            setScroll = { scrolls += it },
             setTwoPages = {},
             setRightToLeft = {},
             bookmark = {},
