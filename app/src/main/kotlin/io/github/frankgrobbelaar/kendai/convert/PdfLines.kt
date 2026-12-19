@@ -13,14 +13,17 @@ import kotlin.math.min
  * The converter reads a PDF's pages this way, and read-aloud the pages it reads, so both find the
  * same paragraphs ([PdfParagraphs]). It's called while the page is open, in PDFium's turn.
  */
-internal fun pdfLinesOf(text: PdfTextPage, width: Float, height: Float): List<PdfLine> {
+internal fun pdfLinesOf(text: PdfTextPage, width: Float, height: Float): List<PdfLine> =
+    laidOut(drawnLinesOf(text, height), width)
+
+/** The lines PDFium has in a page's [text], the page [height] points tall, as they're drawn. */
+internal fun drawnLinesOf(text: PdfTextPage, height: Float): List<DrawnLine> {
     val count = text.textPageCountChars()
     if (count <= 0) return emptyList()
     val chars = PdfiumText.of(text, count)
-    val lines = buildList {
+    return buildList {
         LINE.forEachIn(chars.text) { line -> lineOf(text, chars, line.range, height)?.let(::add) }
     }
-    return laidOut(lines, width)
 }
 
 /**
@@ -30,12 +33,23 @@ internal fun pdfLinesOf(text: PdfTextPage, width: Float, height: Float): List<Pd
  * up or down a page written across, as a chart's labels or a margin's note do, aren't the text, nor
  * is what runs across a page written down, as its page numbers do.
  */
-internal fun laidOut(lines: List<DrawnLine>, width: Float): List<PdfLine> {
+internal fun laidOut(lines: List<DrawnLine>, width: Float): List<PdfLine> =
+    if (readDown(lines)) {
+        turned(lines.filter { it.upright && writtenDown(it.line.text) }.map { it.line }, width)
+    } else {
+        lines.filterNot { it.upright }.map { it.line }
+    }
+
+/**
+ * Whether a page of [lines] is mostly written top to bottom: more of its letters are in columns of
+ * Chinese, Japanese or Korean than run across it.
+ */
+internal fun readDown(lines: List<DrawnLine>): Boolean {
     val (down, across) = lines.partition { it.upright }
-    val columns = down.filter { writtenDown(it.line.text) }.map { it.line }
-    val written = { all: List<PdfLine> -> all.sumOf { it.text.count { c -> !c.isWhitespace() } } }
-    return if (written(columns) > written(across.map { it.line })) turned(columns, width)
-    else across.map { it.line }
+    val written = { all: List<DrawnLine> ->
+        all.sumOf { drawn -> drawn.line.text.count { !it.isWhitespace() } }
+    }
+    return written(down.filter { writtenDown(it.line.text) }) > written(across)
 }
 
 /**

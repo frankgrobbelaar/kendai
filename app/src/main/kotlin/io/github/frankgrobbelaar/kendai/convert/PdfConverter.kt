@@ -1,7 +1,9 @@
 package io.github.frankgrobbelaar.kendai.convert
 
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.ParcelFileDescriptor
+import androidx.core.graphics.createBitmap
 import io.github.frankgrobbelaar.kendai.books.Container
 import io.github.frankgrobbelaar.kendai.books.pdfOutlineOf
 import io.github.frankgrobbelaar.kendai.books.pdfTitleOf
@@ -9,14 +11,19 @@ import io.github.frankgrobbelaar.kendai.library.BookDetails
 import io.github.frankgrobbelaar.kendai.library.drawPdfPage
 import io.github.frankgrobbelaar.kendai.library.pdfPageJpeg
 import io.legere.pdfiumandroid.PdfDocument
+import io.legere.pdfiumandroid.PdfPage
 import io.legere.pdfiumandroid.PdfiumCore
 import io.legere.pdfiumandroid.api.PdfPasswordException
 import io.legere.pdfiumandroid.core.unlocked.PdfiumCoreU
+import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
+import kotlin.math.ceil
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Converts a PDF into an EPUB, roughly, as its text without its layout: paragraphs and headings in
@@ -34,12 +41,12 @@ internal object PdfConverter {
         if (Container.of(source) != Container.Pdf) throw IOException("Not a PDF")
         PdfPages.open(source, password).use { pdf ->
             val count = pdf.pageCount
-            val lines =
+            val pages =
                 (0 until count).map { page ->
-                    pdf.linesOf(page).also { progress(READING * (page + 1) / count) }
+                    pdf.read(page).also { progress(READING * (page + 1) / count) }
                 }
             val parts =
-                PdfParagraphs(lines) { page ->
+                PdfParagraphs(pages.map { it.lines }, figures = pages.map { it.figures }) { page ->
                         pdf.shows(page).also { progress(READING + LOOKING * (page + 1) / count) }
                     }
                     .parts
@@ -48,8 +55,11 @@ internal object PdfConverter {
             val layout = PdfLayout(parts, count, pdfOutlineOf(source, count, password), title)
             val cover = pdf.cover(COVER_WIDTH)?.let { Resource(COVER, JPEG, it) }
             val pictures =
-                layout.pictures.map { page ->
-                    Resource(PdfLayout.pictureName(page), JPEG) { pdf.picture(page, PICTURE_WIDTH) }
+                layout.pictures.map { (name, part) ->
+                    Resource(name, JPEG) {
+                        if (part is PdfPart.Figure) pdf.figure(part.page, part.box)
+                        else pdf.picture(part.page, PICTURE_WIDTH)
+                    }
                 }
             val book =
                 WebBook(
@@ -90,6 +100,9 @@ internal object PdfConverter {
     private const val PICTURE_WIDTH = 1200
 }
 
+/** A page's lines of text, and where its figures are. */
+private class PageRead(val lines: List<PdfLine>, val figures: List<PdfBox>)
+
 /**
  * A PDF opened with PDFium for its pages' lines of text, and pictures of them. PDFium takes one
  * call at a time across kendai, so another PDF being read waits its turn.
@@ -101,20 +114,66 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
     val author: String? = meta.author
 
     /**
-     * [page]'s lines of text, measured from its top left corner. PdfiumAndroidKt doesn't take
+     * [page]'s lines of text, measured from its top left corner, and its figures, their labels no
+     * longer among the lines; a page written top to bottom has none. PdfiumAndroidKt doesn't take
      * PDFium's turn for everything that reads text, so the page takes it for all its reading.
      */
-    fun linesOf(page: Int): List<PdfLine> =
+    fun read(page: Int): PageRead =
         PdfiumCoreU.lock.withLockBlocking {
-            document
-                .openPage(page)
-                ?.use { opened ->
-                    val width = opened.getPageWidthPoint().toFloat()
-                    val height = opened.getPageHeightPoint().toFloat()
-                    opened.openTextPage().use { text -> pdfLinesOf(text, width, height) }
-                }
-                .orEmpty()
+            document.openPage(page)?.use { opened ->
+                val width = opened.getPageWidthPoint().toFloat()
+                val height = opened.getPageHeightPoint().toFloat()
+                val drawn = opened.openTextPage().use { text -> drawnLinesOf(text, height) }
+                val lines = laidOut(drawn, width)
+                val figures =
+                    if (lines.isEmpty() || readDown(drawn)) emptyList()
+                    else figuresOn(inkOf(opened, width), lines, textSizeOf(lines))
+                val labels = figures.flatMap { it.labels }.toSet()
+                PageRead(lines.filter { it !in labels }, figures.map { it.box })
+            } ?: PageRead(emptyList(), emptyList())
         }
+
+    /** [page], [width] points wide, drawn small, as which of its cells are inked. */
+    private fun inkOf(page: PdfPage, width: Float): PdfInk {
+        val picture = drawPdfPage(page, ceil(width / INK_CELL).toInt().coerceAtLeast(1))
+        try {
+            val pixels = IntArray(picture.width * picture.height)
+            picture.getPixels(pixels, 0, picture.width, 0, 0, picture.width, picture.height)
+            val inked = BooleanArray(pixels.size) { inked(pixels[it]) }
+            return PdfInk(picture.width, picture.height, width / picture.width, inked)
+        } finally {
+            picture.recycle()
+        }
+    }
+
+    /** What's in [box] on [page], drawn to show its detail, as a JPEG. */
+    fun figure(page: Int, box: PdfBox): ByteArray {
+        val opened = document.openPage(page) ?: throw IOException("A page that can't be drawn")
+        return opened.use {
+            val scale = min(FIGURE_SCALE, FIGURE_WIDTH / box.width.coerceAtLeast(1f))
+            val picture =
+                createBitmap(
+                    (box.width * scale).roundToInt().coerceAtLeast(1),
+                    (box.height * scale).roundToInt().coerceAtLeast(1),
+                )
+            try {
+                picture.eraseColor(Color.WHITE)
+                it.renderPageBitmap(
+                    picture,
+                    startX = -(box.left * scale).roundToInt(),
+                    startY = -(box.top * scale).roundToInt(),
+                    drawSizeX = (it.getPageWidthPoint() * scale).roundToInt(),
+                    drawSizeY = (it.getPageHeightPoint() * scale).roundToInt(),
+                    renderAnnot = true,
+                )
+                val jpeg = ByteArrayOutputStream()
+                picture.compress(Bitmap.CompressFormat.JPEG, FIGURE_QUALITY, jpeg)
+                jpeg.toByteArray()
+            } finally {
+                picture.recycle()
+            }
+        }
+    }
 
     /** Whether [page] shows anything between its margins, drawn small: not if it's blank. */
     fun shows(page: Int): Boolean {
@@ -174,6 +233,14 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
         }
 
         private const val PROBE_WIDTH = 48
+
+        /** How many points square a cell of a page drawn to find its figures is. */
+        private const val INK_CELL = 3f
+
+        /** How many pixels a figure is drawn to a point, and how wide it's drawn, at most. */
+        private const val FIGURE_SCALE = 2.5f
+        private const val FIGURE_WIDTH = 1600f
+        private const val FIGURE_QUALITY = 85
         private const val MARGIN = 0.1f
 
         /** How much of a page has to be inked to show anything. */

@@ -61,6 +61,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   longer runs into the next word.
 - A PDF's table becomes a table in the converted book when its cells line up in columns, and
   read-aloud reads it a row at a time.
+- A PDF's figures, such as charts, diagrams and photos beside the text, are pictures in the
+  converted book, with their labels, rather than lost, and an equation set on its own is a picture
+  of it, which read-aloud still reads.
 
 ## 0.39.1 - 2026-12-19
 

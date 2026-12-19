@@ -249,8 +249,23 @@ second `FetchedBooks`), until the user frees its room.
     afterwards says the PDF it hadn't converted is locked, as a job can't ask, with no one there;
     converting it again asks. The password opens the PDF and its outline, as in the reader, and
     isn't logged.
-  - Equations and a figure's labels come out as pieces of text, and so does a table whose cells
-    run over two lines, or with fewer than two rows full.
+  - **Figures and equations** are pictures in the book. Each page with text is drawn small, a cell
+    to 3 points, and ink that isn't its lines' letters, in groups of marks at most two cells apart
+    and at least 48 points across and down, is a figure (`figuresOn`), as a chart, a diagram or a
+    photo is: grown to take in its labels, the lines on and around it in smaller print than the
+    page's text or shorter than half the figure is wide, which then aren't the text. Ink with more
+    than labels in it, as a frame round a note, a ruled table (its rows a table, or three lines as
+    long as half of it) or a tinted page has, isn't a figure, nor is a rule or an ornament, and a
+    page written top to bottom isn't looked at. A figure goes before the first paragraph below it
+    and beside it, and after a paragraph carried on from the page before. Lines
+    of mathematics, a sign such as "=" or "∑" among letters that are names more than words
+    (`isMathematics`), set in from both edges of the paragraph beside them, or ending in their
+    number, are a displayed equation, its lines together, as a fraction's are; it's a picture of
+    them, described by their words, which read-aloud says. Figures are drawn 2.5 pixels to a point,
+    1,600 pixels wide at most.
+  - A table whose cells run over two lines, or with fewer than two rows full, comes out as pieces
+    of text, as does mathematics within a paragraph, and a drop cap drawn as a picture loses its
+    letter.
 - **Markdown** becomes HTML through commonmark as GitHub writes it, with its tables, struck words,
   bare links, task lists and footnotes, and **HTML** is parsed by jsoup as the HTML standard says,
   as a browser with scripts turned off would (`DocumentConverter`). XHTML is too, once the elements

@@ -536,6 +536,7 @@ internal class SpokenPages(
             is PdfPart.Text -> listOf(part.text)
             is PdfPart.Table ->
                 part.rows.map { row -> row.filter { it.isNotEmpty() }.joinToString(", ") }
+            is PdfPart.Figure -> listOf(part.said).filter { it.isNotEmpty() }
             is PdfPart.Picture -> emptyList()
         }
 

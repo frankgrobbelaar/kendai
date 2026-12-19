@@ -491,9 +491,10 @@ Tablets and e-ink come in slices, each released on its own:
   fixed-layout book's layout; WOFF fonts, which a Kindle doesn't show, as TrueType; audio and video;
   a server's EPUBs, as for every conversion; and a try on a real Kindle, which has never been
   done.
-- **Converting PDFs, the hard parts:** equations and a figure's labels come out as pieces of text,
-  as does a table whose cells run over two lines, and a drop cap drawn as a picture loses its
-  letter. Polish, if real books need it.
+- **Converting PDFs, the hard parts:** a table whose cells run over two lines, or with fewer than
+  two rows full, comes out as pieces of text, as does mathematics within a paragraph; and a drop
+  cap drawn as a picture loses its letter, as only text says what a letter is (reading it would
+  take OCR). Polish, if real books need it.
 - **A comic's double pages**, a page at a time, are shown as one picture, as big as fits, which
   on an upright phone is small; two by two, each has a spread of its own. Splitting one into its
   halves would change what a page is for places, bookmarks and the page count, so it's the

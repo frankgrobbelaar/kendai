@@ -28,6 +28,7 @@ class PdfParagraphsTest {
                 is PdfPart.Picture -> "picture of page ${part.page}"
                 is PdfPart.Table ->
                     "table " + part.rows.joinToString(" / ") { it.joinToString(" | ") }
+                is PdfPart.Figure -> "figure on page ${part.page}: ${part.said}".trimEnd(':', ' ')
             }
         }
 

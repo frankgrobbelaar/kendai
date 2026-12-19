@@ -40,8 +40,13 @@ internal class PdfLayout(
             parts.indices.filter { levelOf(parts[it]) in contentsLevels() }.toSet()
         }
 
-    /** The pages shown as pictures, each named as [pictureName] says. */
-    val pictures: List<Int> = parts.filterIsInstance<PdfPart.Picture>().map { it.page }
+    /**
+     * The pictures the book shows, by their names: pages without text, named as [pictureName] says,
+     * and figures from pages, as [figureName] does.
+     */
+    val pictures: List<Pair<String, PdfPart>> = parts.mapIndexedNotNull { i, part ->
+        pictureNameOf(i, part)?.let { it to part }
+    }
 
     val chapters: List<Chapter> = ranges.mapIndexed { i, range ->
         Chapter(chapterName(i), titleOf(range), bodyOf(range))
@@ -120,6 +125,12 @@ internal class PdfLayout(
                     append(
                         """<div class="image"$id><img src="${pictureName(part.page)}" alt=""/></div>"""
                     )
+                is PdfPart.Figure -> {
+                    val alt = escape(part.said)
+                    append(
+                        """<div class="image"$id><img src="${figureName(i)}" alt="$alt"/></div>"""
+                    )
+                }
                 is PdfPart.Text -> {
                     val tag = if (part.level == 0) "p" else "h${part.level}"
                     append("<$tag$id>").append(escape(part.text)).append("</$tag>")
@@ -185,6 +196,17 @@ internal class PdfLayout(
         fun pictureName(page: Int): String =
             "images/page-${(page + 1).toString().padStart(PAGE_DIGITS, '0')}.jpg"
 
+        /** The name of the figure that's the book's part [part], counted from 0. */
+        fun figureName(part: Int): String =
+            "images/figure-${(part + 1).toString().padStart(PAGE_DIGITS, '0')}.jpg"
+
+        private fun pictureNameOf(i: Int, part: PdfPart): String? =
+            when (part) {
+                is PdfPart.Picture -> pictureName(part.page)
+                is PdfPart.Figure -> figureName(i)
+                else -> null
+            }
+
         private fun levelOf(part: PdfPart): Int = (part as? PdfPart.Text)?.level ?: 0
 
         /** How much [part] counts towards a chapter's length. */
@@ -192,7 +214,8 @@ internal class PdfLayout(
             when (part) {
                 is PdfPart.Text -> part.text.length
                 is PdfPart.Table -> part.rows.sumOf { row -> row.sumOf { it.length } }
-                is PdfPart.Picture -> PICTURE_LENGTH
+                is PdfPart.Picture,
+                is PdfPart.Figure -> PICTURE_LENGTH
             }
 
         private fun anchorOf(part: Int): String = "part-${part + 1}"

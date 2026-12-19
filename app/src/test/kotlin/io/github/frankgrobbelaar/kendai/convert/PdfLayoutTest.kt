@@ -202,12 +202,30 @@ class PdfLayoutTest {
     }
 
     @Test
+    fun `a figure is a picture of its own, which an equation's words describe`() {
+        val parts =
+            listOf(text(0, "It says:"), PdfPart.Figure(0, PdfBox(100f, 200f, 300f, 230f), "a < b"))
+
+        val layout = PdfLayout(parts, 1, emptyList(), "Fallback")
+
+        assertEquals(listOf("images/figure-0002.jpg"), layout.pictures.map { it.first })
+        assertEquals(
+            """
+            <p>It says:</p>
+            <div class="image"><img src="images/figure-0002.jpg" alt="a &lt; b"/></div>
+            """
+                .trimIndent() + "\n",
+            layout.chapters.single().body,
+        )
+    }
+
+    @Test
     fun `a page shown as a picture is one, and text is made safe`() {
         val parts = listOf(text(0, "Fish & <chips>"), PdfPart.Picture(5))
 
         val layout = PdfLayout(parts, 6, emptyList(), "Fallback")
 
-        assertEquals(listOf(5), layout.pictures)
+        assertEquals(listOf("images/page-0006.jpg"), layout.pictures.map { it.first })
         assertEquals(
             """
             <p>Fish &amp; &lt;chips&gt;</p>

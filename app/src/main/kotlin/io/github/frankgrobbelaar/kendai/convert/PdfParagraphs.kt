@@ -36,6 +36,12 @@ internal sealed interface PdfPart {
 
     /** A table's [rows] of cells, a cell empty where its row has nothing in its column. */
     data class Table(override val page: Int, val rows: List<List<String>>) : PdfPart
+
+    /**
+     * What's in [box] on the page, which the book shows as a picture: a figure, or an equation,
+     * which [said] in words, for read-aloud and to say what the picture is.
+     */
+    data class Figure(override val page: Int, val box: PdfBox, val said: String = "") : PdfPart
 }
 
 /**
@@ -44,15 +50,17 @@ internal sealed interface PdfPart {
  * are, and the one before ran on to the end; a paragraph carries on over a page or into the next
  * column unless the next starts a new one. Words broken at the end of a line are made whole, and
  * running heads, feet, page numbers and tiny print such as a chart's labels are left out. Headings
- * are told by their size, and lines whose cells line up in columns are a table ([tablesIn]).
- * [pages] are each page's lines, in the order PDFium reads them; a page with none is a picture if
- * it [shows] anything, as a scanned page or a drawing does. Read aloud, the paragraphs don't carry
- * on [acrossPages]: one is split where its page ends, so each part of it is on the page it's read
- * from.
+ * are told by their size, lines whose cells line up in columns are a table ([tablesIn]), and lines
+ * of mathematics set apart are an equation, shown as a picture of it. [pages] are each page's
+ * lines, in the order PDFium reads them, and [figures] where each page's figures are, each shown
+ * before the paragraph below it; a page with no lines is a picture if it [shows] anything, as a
+ * scanned page or a drawing does. Read aloud, the paragraphs don't carry on [acrossPages]: one is
+ * split where its page ends, so each part of it is on the page it's read from.
  */
 internal class PdfParagraphs(
     pages: List<List<PdfLine>>,
     private val acrossPages: Boolean = true,
+    private val figures: List<List<PdfBox>> = emptyList(),
     private val shows: (page: Int) -> Boolean,
 ) {
     private val tidied = pages.map { lines -> lines.mapNotNull(::tidied) }
@@ -106,7 +114,8 @@ internal class PdfParagraphs(
         ) ?: (height * USUAL_PITCH)
     // A PDF without text, as a scan is, has nothing to convert, so its pages aren't looked at.
     private val blocks =
-        if (kept.all { it.isEmpty() }) emptyList() else joined(kept.flatMapIndexed(::blocksOf))
+        if (kept.all { it.isEmpty() }) emptyList()
+        else withEquations(joined(kept.flatMapIndexed(::blocksOf)))
     /**
      * The sizes headings start at, biggest first, a heading level each: a heading about the size of
      * a bigger one is at its level, as a size measured from how tall letters are drawn differs a
@@ -219,7 +228,26 @@ internal class PdfParagraphs(
             from = table.last + 1
         }
         blocks += paragraphsOf(page, lines, columns, from until lines.size)
-        return withDropCaps(blocks)
+        return withFigures(page, withDropCaps(blocks))
+    }
+
+    /**
+     * A page's [blocks] with its figures among them, each before the first paragraph that starts
+     * below its top and beside it, or else at the page's end.
+     */
+    private fun withFigures(page: Int, blocks: List<Block>): List<Block> {
+        val out = blocks.toMutableList()
+        for (box in figures.getOrNull(page).orEmpty().sortedBy { it.top }) {
+            val below = out.indexOfFirst { block ->
+                val first = (block as? Lines)?.lines?.first()
+                first != null &&
+                    first.top >= box.top &&
+                    first.left < box.right &&
+                    first.right > box.left
+            }
+            out.add(if (below < 0) out.size else below, Figure(page, box))
+        }
+        return out
     }
 
     /**
@@ -328,7 +356,8 @@ internal class PdfParagraphs(
     private fun joined(blocks: List<Block>): List<Block> {
         val out = mutableListOf<Block>()
         for (block in blocks) {
-            val last = out.lastOrNull()
+            // A figure waits for the paragraph it's in the middle of, as a book's does.
+            val last = out.lastOrNull { it !is Figure }
             when {
                 block !is Lines || last !is Lines -> out += block
                 !acrossPages && block.page != last.page -> out += block
@@ -437,6 +466,18 @@ internal class PdfParagraphs(
         when (block) {
             is Picture -> PdfPart.Picture(block.page)
             is Table -> PdfPart.Table(block.page, block.rows)
+            is Figure -> PdfPart.Figure(block.page, block.box)
+            is Equation -> {
+                val lines = block.lines
+                val left = lines.minOf { it.left }
+                val right = lines.maxOf { it.right }
+                val box = PdfBox(left, lines.minOf { it.top }, right, lines.maxOf { it.bottom })
+                PdfPart.Figure(
+                    block.page,
+                    box.grown(lines.first().size * EQUATION_MARGIN),
+                    textOf(lines),
+                )
+            }
             is Lines -> {
                 val level =
                     if (isHeading(block)) {
@@ -448,6 +489,48 @@ internal class PdfParagraphs(
                 PdfPart.Text(block.page, textOf(block.lines), level)
             }
         }
+
+    /**
+     * [blocks] with each displayed equation an [Equation]: lines of mathematics ([isMathematics])
+     * set in from the edges of the paragraph beside them, as an equation is in the middle of its
+     * column, rather than at an edge, as code or a list is, though its number may be at the right
+     * edge. An equation's lines go together, as a fraction's above and below its line do.
+     */
+    private fun withEquations(blocks: List<Block>): List<Block> {
+        val out = mutableListOf<Block>()
+        for ((i, block) in blocks.withIndex()) {
+            val last = out.lastOrNull()
+            when {
+                block !is Lines || !isEquation(block, textBeside(blocks, i)) -> out += block
+                last is Equation && last.page == block.page && below(last.lines, block) ->
+                    last.lines += block.lines
+                else -> out += Equation(block.page, block.lines)
+            }
+        }
+        return out
+    }
+
+    /** Whether [block] starts less than a line below [lines] end. */
+    private fun below(lines: List<PdfLine>, block: Lines): Boolean =
+        block.lines.first().top - lines.last().bottom < height
+
+    private fun isEquation(block: Lines, text: Lines?): Boolean {
+        if (text == null || !block.lines.all { isMathematics(it.text) }) return false
+        val numbered = NUMBERED.containsMatchIn(block.lines.last().text)
+        return block.left > text.left + height && (block.right < text.right - height || numbered)
+    }
+
+    /** The paragraph nearest [blocks]' [i]th on its page, before it or else after it. */
+    private fun textBeside(blocks: List<Block>, i: Int): Lines? {
+        val page = (blocks[i] as? Lines)?.page
+        val text = { block: Block ->
+            (block as? Lines)?.takeIf { lines ->
+                lines.page == page && !lines.lines.all { isMathematics(it.text) }
+            }
+        }
+        return (i - 1 downTo 0).firstNotNullOfOrNull { text(blocks[it]) }
+            ?: (i + 1 until blocks.size).firstNotNullOfOrNull { text(blocks[it]) }
+    }
 
     /** [lines] as one paragraph's text, the words broken at the end of a line made whole. */
     private fun textOf(lines: List<PdfLine>): String {
@@ -477,6 +560,12 @@ internal class PdfParagraphs(
     private class Picture(val page: Int) : Block
 
     private class Table(val page: Int, val rows: List<List<String>>) : Block
+
+    /** A figure, where it is on its page. */
+    private class Figure(val page: Int, val box: PdfBox) : Block
+
+    /** A displayed equation's lines, which the book shows as a picture of them. */
+    private class Equation(val page: Int, val lines: MutableList<PdfLine>) : Block
 
     /** Lines of a paragraph or heading; one that [carries] starts a page or a column. */
     private class Lines(val page: Int, val lines: MutableList<PdfLine>, val carries: Boolean) :
@@ -605,6 +694,12 @@ internal class PdfParagraphs(
 
         /** How far apart a table's rows are, at most, in lines' heights. */
         const val ROW_GAP = 2f
+
+        /** An equation's number, at the end of its line. */
+        val NUMBERED = Regex("""\(\d+(\.\d+)?\)$""")
+
+        /** How far round an equation's lines its picture goes, by their size, for its signs. */
+        const val EQUATION_MARGIN = 0.4f
         val ROMAN_ENDS = Regex("""^$ROMAN\b|\b$ROMAN$""")
 
         /** How many lines at a page's top or bottom may be running heads or feet. */
