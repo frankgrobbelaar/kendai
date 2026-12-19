@@ -41,6 +41,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
   book comes first. Books kept offline from a server's old share still wait for a look at its new
   one if Android closes kendai meanwhile, rather than staying on the phone out of sight. A job kendai
   can't read after an update is left out, rather than all the jobs with it.
+- A book on a server rewritten with the same size and date, as some tools write files, opens as it
+  is now the next time, rather than as it was. Two copies of a book under different names, as a ZIP
+  and a CBZ, each open as what their names say. A CBR, CB7 or CBT comic from a server still reads
+  if Android clears kendai's copies of books while it's open.
 
 ## 0.39.1 - 2026-12-19
 

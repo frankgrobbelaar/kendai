@@ -6,6 +6,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -61,6 +63,29 @@ class LibarchiveComicTest {
             assertEquals(listOf("3", "4", "5", "6", "7"), cache.list()?.sorted())
             comic.close()
         }
+
+    @Test
+    fun `a comic lets go of the file it holds open once it's closed`() = runTest {
+        val archive = backwards(3)
+        var held = true
+        val comic =
+            LibarchiveComic.of(
+                "Nemo.cbr",
+                archive.size,
+                folder.newFolder(),
+                {},
+                { true },
+                held = AutoCloseable { held = false },
+            ) {
+                archive.open()
+            }
+        comic.bytes(0)
+        assertTrue(held)
+
+        comic.close()
+
+        assertFalse(held)
+    }
 
     @Test
     fun `listing an archive says how far it's got, a percent at a time`() = runTest {

@@ -99,7 +99,13 @@ second `FetchedBooks`), until the user frees its room.
   without asking the server, so a book opened lately opens even when its server is out of reach: the
   library reads a file's fingerprint again whenever its size or date changes, so that copy is the
   file as it was when the library last looked, and a file changed since then opens as it was until
-  the next look. Otherwise the book's fetched. Its screen shows only the book's title and Back for a
+  the next look. A copy is one with the file's own extension (`FetchedBooks.kept` with its name), as
+  twins byte for byte, such as a ZIP and a CBZ, each open as what their names say they are. Once it's
+  open, the server's asked whether the file was written again at the same size, as a tool that keeps
+  a file's date may write it, which a look going by size and date doesn't notice: its fingerprint's
+  samples are read (`FetchedBooks.rewritten`), and one that differs is forgotten by the library
+  (`Library.filesChanged`), so the look it's then told to take reads it again, and it opens as it is
+  now next time. The book open meanwhile is the copy. Otherwise the book's fetched. Its screen shows only the book's title and Back for a
   second, so a book that comes quickly shows nothing more, then that it's getting the book from the
   server, said by a screen reader, how far it's got in bytes and as a share, and Cancel, which
   leaves as Back does and stops the fetch. The fetch is the reader's, as the book's only wanted
@@ -487,7 +493,10 @@ second `FetchedBooks`), until the user frees its room.
   until it's asked for, so it doesn't stop the one that was. Opening lists the archive first, saying
   how far it's got by where libarchive's reads of the file have got to (`ArchiveEntries.position`),
   from the second entry on, as a 7z's list of its entries is at its end, and the reader shows it as
-  a book getting ready does; leaving the reader stops the listing. Each comic's folder goes when it
+  a book getting ready does; leaving the reader stops the listing. The comic holds its file open
+  while it's open, and libarchive opens it again through that (`/proc/self/fd`), so a copy fetched
+  from a server that Android clears from the cache meanwhile still reads; by its name only should
+  that fail. Each comic's folder goes when it
   closes, and what a run that was stopped left goes when kendai next starts. Commons Compress was
   the first plan; it can't read RAR, and libarchive reads every format with one reader.
 - **Native code** (PDFium and libarchive) is only reached for a file whose first bytes say it's a

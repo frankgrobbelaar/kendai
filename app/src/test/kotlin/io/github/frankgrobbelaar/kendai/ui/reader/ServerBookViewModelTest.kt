@@ -25,6 +25,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -88,6 +89,7 @@ class ServerBookViewModelTest {
 
     private fun opening(
         book: ReadBook,
+        rewritten: suspend () -> Unit = {},
         complete: suspend (FetchedCopy) -> Unit = {},
     ): ServerBookViewModel {
         val factory = viewModelFactory {
@@ -101,6 +103,7 @@ class ServerBookViewModelTest {
                     einkScreen = false,
                     onChanged = { changed += it },
                     complete = complete,
+                    onRewritten = rewritten,
                 )
             }
         }
@@ -338,6 +341,24 @@ class ServerBookViewModelTest {
             val ready = opening(ReadBook("before", "server:nas/Books/Kokoro.epub")).ready()
 
             assertEquals(now, ready.book.fingerprint)
+            assertEquals(listOf("nas"), changed)
+        }
+
+    @Test
+    fun `a copy of a file written again at the same size and date opens, and it's read again`() =
+        bookTest {
+            val bytes = put("/Books/Kokoro.epub")
+            val book = ReadBook(fingerprintOf(bytes), "server:nas/Books/Kokoro.epub", "Kokoro")
+            opening(book).ready()
+            readers.leave()
+            // As a tool that keeps a file's date may write it.
+            nas.put("/Books/Kokoro.epub", Random(7).nextBytes(bytes.size))
+            val told = CompletableDeferred<Unit>()
+
+            val ready = opening(book, rewritten = { told.complete(Unit) }).ready()
+            told.await()
+
+            assertEquals(book.fingerprint, ready.book.fingerprint)
             assertEquals(listOf("nas"), changed)
         }
 

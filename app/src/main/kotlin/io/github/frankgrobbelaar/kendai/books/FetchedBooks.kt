@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.files.cutToBytes
+import io.github.frankgrobbelaar.kendai.files.extensionOf
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import java.io.Closeable
@@ -120,8 +121,13 @@ class FetchedBooks(
      */
     val fingerprints: StateFlow<Set<String>> = keptNow.asStateFlow()
 
-    /** The copy of the book with [fingerprint], opened, if one is kept and isn't being removed. */
-    suspend fun kept(fingerprint: String): FetchedCopy? =
+    /**
+     * The copy of the book with [fingerprint], opened, if one is kept and isn't being removed: the
+     * one opened last, or given the [name] of the file it's to be of, one with its extension, as
+     * twins byte for byte under other extensions, such as a ZIP and a CBZ, each open as what its
+     * name says it is. Null if there's none, so the file's fetched under its own name.
+     */
+    suspend fun kept(fingerprint: String, name: String? = null): FetchedCopy? =
         withContext(io) {
             requireFingerprint(fingerprint)
             synchronized(open) {
@@ -129,7 +135,30 @@ class FetchedBooks(
                 // Being removed, in this run or one Android ended first.
                 if (fingerprint in removing || File(kept, REMOVED).exists())
                     return@synchronized null
-                copiesIn(kept).maxByOrNull { it.lastModified() }?.let { opened(it, fingerprint) }
+                copiesIn(kept)
+                    .filter { name == null || sameExtension(it.name, name) }
+                    .maxByOrNull { it.lastModified() }
+                    ?.let { opened(it, fingerprint) }
+            }
+        }
+
+    /**
+     * Whether the server's file at [location] was written again since [copy] was kept of it, at the
+     * same size, which a look, going by size and date, doesn't notice if its date was kept too:
+     * told by the samples its fingerprint reads. False if it can't be told, as with the server out
+     * of reach, and if its size changed, as a look sees to that.
+     */
+    suspend fun rewritten(location: String, copy: FetchedCopy): Boolean =
+        withContext(io) {
+            try {
+                val now = files.find(location)
+                now != null &&
+                    now.size == copy.file.length() &&
+                    files.open(location).use { Fingerprint.of(it) } != copy.fingerprint
+            } catch (_: FileSystemException) {
+                false
+            } catch (_: IOException) {
+                false
             }
         }
 
@@ -896,6 +925,10 @@ internal constructor(
         if (closed.compareAndSet(false, true)) onClose()
     }
 }
+
+/** Whether files called [one] and [other] have the same extension, whatever its case. */
+private fun sameExtension(one: String, other: String): Boolean =
+    extensionOf(one).equals(extensionOf(other), ignoreCase = true)
 
 /** There's no room on the phone for a book of [size] bytes, even with older copies dropped. */
 class NoRoom(val size: Long, cause: Throwable? = null) :

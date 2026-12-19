@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.books.failureOf
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import java.io.File
 import java.io.IOException
@@ -39,8 +40,8 @@ internal class ServerCopies(
         val serverId = serverIdOf(book.path) ?: return block(File(book.path))
         val copy =
             try {
-                offline.kept(book.fingerprint)
-                    ?: fetched.kept(book.fingerprint)
+                offline.kept(book.fingerprint, nameOf(book.path))
+                    ?: fetched.kept(book.fingerprint, nameOf(book.path))
                     ?: fetched.download(
                         book.path,
                         partial,

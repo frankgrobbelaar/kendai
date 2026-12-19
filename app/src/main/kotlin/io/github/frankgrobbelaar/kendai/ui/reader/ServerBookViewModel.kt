@@ -105,6 +105,12 @@ class ServerBookViewModel(
      * knows it only in part, as there was too much of it to read on its server.
      */
     private val complete: suspend (FetchedCopy) -> Unit = {},
+    /**
+     * Told the book's file on its server was written again since its copy was kept, at the same
+     * size and date, which a look, going by them, wouldn't notice: the library forgets the file, so
+     * the look it's then told to take ([onChanged]) reads it again.
+     */
+    private val onRewritten: suspend () -> Unit = {},
 ) : ViewModel() {
     private val serverId = checkNotNull(serverIdOf(book.path)) { "${book.path} isn't on a server" }
 
@@ -144,9 +150,18 @@ class ServerBookViewModel(
         // Opened even if the reader is left meanwhile, so it can be closed again.
         val kept =
             withContext(NonCancellable) {
-                offline.kept(book.fingerprint) ?: fetched.kept(book.fingerprint)
+                offline.kept(book.fingerprint, book.name)
+                    ?: fetched.kept(book.fingerprint, book.name)
             }
-        if (kept != null) return ready(kept)
+        if (kept != null) {
+            ready(kept)
+            // Once it's open, asked of the server if it answers: the copy is read meanwhile.
+            if (fetched.rewritten(book.path, kept)) {
+                onRewritten()
+                onChanged(serverId)
+            }
+            return
+        }
         val server = serverOf(serverId) ?: return fail(FetchFailure.ServerGone, server = null)
         mutableState.update {
             ServerBookUiState.Fetching(title, server.name, look = it.look, eink = it.eink)
@@ -223,6 +238,13 @@ class ServerBookViewModel(
                     einkScreen = container.einkScreen,
                     onChanged = { container.library.lookSoon(setOf(it)) },
                     complete = { container.library.complete(it.fingerprint, it.file) },
+                    onRewritten = {
+                        container.library.filesChanged(
+                            book.fingerprint,
+                            from = book.path,
+                            to = null,
+                        )
+                    },
                 )
             }
         }

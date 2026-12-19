@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import android.os.ParcelFileDescriptor
 import android.system.OsConstants
 import io.github.frankgrobbelaar.kendai.files.FileSource
 import io.github.frankgrobbelaar.kendai.files.Source
@@ -151,6 +152,8 @@ private constructor(
     override val comicInfo: ByteArray?,
     /** The most bytes of pictures kept out of order. */
     private val mostKept: Long,
+    /** What it holds open while it's open, if anything: its file. */
+    private val held: AutoCloseable?,
     /** Opens the archive at its start. */
     private val reading: () -> ArchiveEntries,
 ) : ComicArchive {
@@ -304,6 +307,7 @@ private constructor(
             turns.withLock {
                 closed = true
                 forgetReader()
+                held?.close()
                 cache.deleteRecursively()
             }
         }
@@ -329,8 +333,18 @@ private constructor(
             cache: File,
             listed: (Float) -> Unit,
             wanted: () -> Boolean,
-        ): LibarchiveComic =
-            of(file.name, file.length(), cache, listed, wanted) { Libarchive.Reader(file) }
+        ): LibarchiveComic {
+            val held = HeldFile(file)
+            var opened = false
+            try {
+                return of(file.name, file.length(), cache, listed, wanted, held = held) {
+                        held.reader()
+                    }
+                    .also { opened = true }
+            } finally {
+                if (!opened) held.close()
+            }
+        }
 
         /**
          * As [open], for the archive called [name], [size] bytes long, that [reading] opens at its
@@ -343,6 +357,7 @@ private constructor(
             listed: (Float) -> Unit,
             wanted: () -> Boolean,
             mostKept: Long = MOST_KEPT_BYTES,
+            held: AutoCloseable? = null,
             reading: () -> ArchiveEntries,
         ): LibarchiveComic {
             if (!cache.mkdirs() && !cache.isDirectory) throw IOException("Can't make $cache")
@@ -377,10 +392,31 @@ private constructor(
                 positions = IntArray(pictures.size) { positionOf.getValue(pictures[it]) },
                 comicInfo = comicInfo,
                 mostKept = mostKept,
+                held = held,
                 reading = reading,
             )
         }
     }
+}
+
+/**
+ * [file], held open while a comic read from it is, so libarchive, which opens the archive again to
+ * go back, opens it through what's held, even once the file's gone from its folder, as a copy
+ * fetched from a server may go from the cache, which Android clears when it's short of room.
+ */
+private class HeldFile(private val file: File) : AutoCloseable {
+    private val held = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+
+    /** The archive, opened at its start. */
+    fun reader(): Libarchive.Reader =
+        try {
+            Libarchive.Reader(File("/proc/self/fd/${held.fd}"))
+        } catch (_: ArchiveException) {
+            // By its name, should the phone not open what's held again.
+            Libarchive.Reader(file)
+        }
+
+    override fun close() = held.close()
 }
 
 /** The most of a ComicInfo.xml kendai reads: far more than one ever holds. */

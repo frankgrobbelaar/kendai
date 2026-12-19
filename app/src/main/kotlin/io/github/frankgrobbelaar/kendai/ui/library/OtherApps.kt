@@ -231,7 +231,9 @@ class OtherAppsViewModel(
         // Held even if the library stops waiting meanwhile, so it's closed again.
         val kept =
             withContext(NonCancellable) {
-                (offline.kept(book.fingerprint) ?: fetched.kept(book.fingerprint))?.also(held::add)
+                val name = nameOf(book.path)
+                (offline.kept(book.fingerprint, name) ?: fetched.kept(book.fingerprint, name))
+                    ?.also(held::add)
             }
         return kept?.file
     }

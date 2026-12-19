@@ -324,7 +324,7 @@ private fun offlineBooks(
             files,
             storage::allocateBytes,
             cap = Long.MAX_VALUE,
-            cached = fetched::kept,
+            cached = { fetched.kept(it) },
         )
         .also { scope.launch { it.clearLeftovers() } }
 }
