@@ -124,6 +124,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   or on the phone. A server that stops answering as a book is saved leaves no half-written book, and
   Save tries again; a book that changed on the server meanwhile, even as the new one was copied
   there, isn't replaced, and a book saved in place of one that's gone since is saved all the same.
+  A book converted after it changed on its server, before kendai looked again, is converted as it
+  is now, and saved in its place.
 - Keeping books offline: Try again carries on each book from where it stopped, even when another
   book comes first. Books kept offline from a server's old share still wait for a look at its new
   one if Android closes kendai meanwhile, rather than staying on the phone out of sight. A job kendai

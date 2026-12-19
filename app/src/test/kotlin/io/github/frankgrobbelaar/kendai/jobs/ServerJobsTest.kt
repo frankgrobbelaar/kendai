@@ -461,6 +461,23 @@ class ServerJobsTest {
         }
 
     @Test
+    fun `a book changed on its server since the library looked is the book it replaces`() =
+        runTest {
+            val jobs = jobs()
+            val kokoro = onNas("Kokoro.fb2").copy(fingerprint = "0123")
+            val id = jobs.convert(listOf(kokoro), BookFormat.Epub)
+            advanceUntilIdle()
+
+            val outcome = jobs.save(id, Saving.Replace)
+
+            assertEquals(listOf("server:nas/Books/Kokoro.epub"), outcome.savedAs)
+            assertEquals(setOf("/Books/Kokoro.epub"), nas.paths)
+            // Its places come from the book as it was converted.
+            val now = Fingerprint.of(CountingSource("Kokoro.fb2".toByteArray()))
+            assertEquals(now, shelved.single().first.fingerprint)
+        }
+
+    @Test
     fun `a pause as a server's book comes stops at once, and it comes again as the job resumes`() =
         runTest {
             lateinit var jobs: Jobs

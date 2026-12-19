@@ -2090,7 +2090,10 @@ moving and copying books' files run as jobs.
   take effect at once; it starts again from its start when the job carries on. While it comes, the job stays where
   the book starts and says how much of it has come ("Getting it from its server · 45%",
   `Progress.fetched`). The copy stays open while the job reads it, so the cache can't drop it. One
-  changed on its server since the library looked is done as it is now, and the library looks again.
+  changed on its server since the library looked is done as it is now, and the library looks again;
+  the job knows it by the fingerprint of the book it converted or cleaned up, as Clean up's and
+  Convert to UTF-8's screens do, so saving it in its place replaces that book, and its places come
+  from it.
   A book that can't be fetched fails, saying why: gone, no room on the phone, or its server out of
   reach or turning kendai away ("Couldn't get it from its server", `ConvertFailure.NotFetched`).
 - **Cleaning up** is a job for one book (`Job.cleanup`: the fixes, the pages in their

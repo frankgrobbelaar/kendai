@@ -24,20 +24,21 @@ internal class ServerCopies(
     private val onChanged: (serverId: String) -> Unit,
 ) {
     /**
-     * Does [block] with [book]'s file on the phone: its own, or a server's book's copy, fetched
-     * through [partial] if it must be, telling [fetching] how much of it has come. A pause or
-     * cancel stops a fetch at once, even on a link that's gone bad, and it starts again from its
-     * start when the job carries on. The copy stays open meanwhile, so the cache can't drop it. One
-     * that isn't the book the library knew is done as it is now. A book that can't be fetched fails
-     * with a [ConvertException], saying why.
+     * Does [block] with [book]'s file on the phone, and the fingerprint of the book it holds: its
+     * own, or a server's book's copy, fetched through [partial] if it must be, telling [fetching]
+     * how much of it has come. A pause or cancel stops a fetch at once, even on a link that's gone
+     * bad, and it starts again from its start when the job carries on. The copy stays open
+     * meanwhile, so the cache can't drop it. One that isn't the book the library knew is done as it
+     * is now, its own fingerprint handed on. A book that can't be fetched fails with a
+     * [ConvertException], saying why.
      */
     suspend fun <T> onDevice(
         book: JobBook,
         partial: File,
         fetching: (Float) -> Unit,
-        block: suspend (File) -> T,
+        block: suspend (file: File, fingerprint: String) -> T,
     ): T {
-        val serverId = serverIdOf(book.path) ?: return block(File(book.path))
+        val serverId = serverIdOf(book.path) ?: return block(File(book.path), book.fingerprint)
         val copy =
             try {
                 offline.kept(book.fingerprint, nameOf(book.path))
@@ -59,7 +60,7 @@ internal class ServerCopies(
                 throw ConvertException(failureOf(e).asConvertFailure, e)
             }
         if (copy.fingerprint != book.fingerprint) onChanged(serverId)
-        return copy.use { block(it.file) }
+        return copy.use { block(it.file, it.fingerprint) }
     }
 
     /**

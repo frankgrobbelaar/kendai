@@ -586,18 +586,22 @@ class Jobs(
         val progress = ProgressClock(start, clock)
         val format = BookFormat.of(book.path) ?: into
         return try {
-            val pages =
-                onDevice(start, 0, progress) { file ->
-                    cleaner.clean(file, format, cleanup, made) { step ->
-                        progress.at(0, step.done, step.reading)?.let { now ->
-                            show(start.id) { it.copy(progress = now) }
+            val (pages, fingerprint) =
+                onDevice(start, 0, progress) { file, fingerprint ->
+                    val pages =
+                        cleaner.clean(file, format, cleanup, made) { step ->
+                            progress.at(0, step.done, step.reading)?.let { now ->
+                                show(start.id) { it.copy(progress = now) }
+                            }
                         }
-                    }
+                    pages to fingerprint
                 }
             // On the disk before the journal says it's there, so a crash can't leave half a book.
             FileOutputStream(made, true).use { it.fd.sync() }
             start.copy(
                 status = Job.Status.Ready,
+                // The book as it was cleaned up, should it have changed since the library looked.
+                books = listOf(book.copy(fingerprint = fingerprint)),
                 made = mapOf(book.path to Made(made.path, made.length())),
                 cleanup = cleanup.copy(made = pages),
                 finishedAt = clock(),
@@ -605,12 +609,9 @@ class Jobs(
             )
         } catch (e: IOException) {
             made.delete()
-            val why =
-                (e as? ConvertException)?.why
-                    ?: if (e.noSpace) ConvertFailure.NoSpace else ConvertFailure.Damaged
             start.copy(
                 status = Job.Status.Stopped,
-                failures = mapOf(book.path to why),
+                failures = mapOf(book.path to whyConvertingFailed(e)),
                 finishedAt = clock(),
                 progress = Progress(),
             )
@@ -625,18 +626,11 @@ class Jobs(
         for (book in start.left) {
             val index = job.books.indexOf(book)
             val made = File(own, "${index + 1}.${into.extensions.first()}")
-            val failure =
-                convertOne(start, index, into, made, progress) { fraction ->
+            job =
+                convertOne(job, index, into, made, progress) { fraction ->
                     progress.at(index, fraction)?.let { now ->
                         show(start.id) { it.copy(progress = now) }
                     }
-                }
-            job =
-                if (failure == null) {
-                    passwords.used(start.id, book.path)
-                    job.copy(made = job.made + (book.path to Made(made.path, made.length())))
-                } else {
-                    job.copy(failures = job.failures + (book.path to failure))
                 }
             val done = job.copy(progress = progress.done(index))
             show(start.id) { done }
@@ -739,7 +733,9 @@ class Jobs(
     /**
      * Converts [job]'s book at [index] [into] [made], with its password if it's a PDF locked with
      * one, or a guide from the older encoding it was written in, as [clock] goes, telling
-     * [converted] how far it's got: null if that went well, else why it didn't.
+     * [converted] how far it's got: [job] with the book made, and known by the fingerprint of the
+     * book it was made from, should that have changed since the library looked, so it's that book a
+     * save replaces; or with why it couldn't be.
      */
     private suspend fun convertOne(
         job: Job,
@@ -748,33 +744,41 @@ class Jobs(
         made: File,
         clock: ProgressClock,
         converted: (Float) -> Unit,
-    ): ConvertFailure? =
-        try {
+    ): Job {
+        val book = job.books[index]
+        return try {
             val encoding = job.encoding
-            onDevice(job, index, clock) { file ->
-                val password = passwords.of(job, index, file, ::show)
-                if (encoding != null) converter.recode(file, encoding, made, converted)
-                else converter.convert(file, into, made, password, converted)
-            }
+            val fingerprint =
+                onDevice(job, index, clock) { file, fingerprint ->
+                    val password = passwords.of(job, index, file, ::show)
+                    if (encoding != null) converter.recode(file, encoding, made, converted)
+                    else converter.convert(file, into, made, password, converted)
+                    fingerprint
+                }
             // On the disk before the journal says it's there, so a crash can't leave half a book.
             FileOutputStream(made, true).use { it.fd.sync() }
-            null
+            passwords.used(job.id, book.path)
+            job.copy(
+                books =
+                    job.books.map { if (it == book) it.copy(fingerprint = fingerprint) else it },
+                made = job.made + (book.path to Made(made.path, made.length())),
+            )
         } catch (e: IOException) {
             made.delete()
-            (e as? ConvertException)?.why
-                ?: if (e.noSpace) ConvertFailure.NoSpace else ConvertFailure.Damaged
+            job.copy(failures = job.failures + (book.path to whyConvertingFailed(e)))
         }
+    }
 
     /**
-     * Does [block] with the file of [job]'s book at [index] on the phone, a server's book fetched
-     * first if it must be, through a partial file in the job's folder, the job saying how far
-     * that's got as [progress] goes.
+     * Does [block] with the file of [job]'s book at [index] on the phone, and the fingerprint of
+     * the book it holds, a server's book fetched first if it must be, through a partial file in the
+     * job's folder, the job saying how far that's got as [progress] goes.
      */
     private suspend fun <T> onDevice(
         job: Job,
         index: Int,
         progress: ProgressClock,
-        block: suspend (File) -> T,
+        block: suspend (file: File, fingerprint: String) -> T,
     ): T =
         copies.onDevice(
             job.books[index],
@@ -943,6 +947,11 @@ private enum class Stop {
     Pause,
     Cancel,
 }
+
+/** Why converting or cleaning up a book failed with [e]. */
+private fun whyConvertingFailed(e: IOException): ConvertFailure =
+    (e as? ConvertException)?.why
+        ?: if (e.noSpace) ConvertFailure.NoSpace else ConvertFailure.Damaged
 
 /**
  * Where a job runs. Each lane runs one job at a time, in the order they were started, but for one
