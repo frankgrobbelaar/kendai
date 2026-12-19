@@ -295,13 +295,27 @@ abstract class LibraryDao : FoldersDao() {
     @Upsert protected abstract suspend fun upsertCopy(copy: CopyEntity)
 
     /**
-     * Marks the book of each of the files [gone], which a look found gone from where the library
-     * looks, missing, with where that file was, unless it has a file left.
+     * Takes the files a look found [gone] out of the library, but those changed since it started,
+     * as when kendai deleted, moved or renamed one, and those in a folder the look didn't go
+     * through, as it wasn't one it [looked] through then, that's back where the library looks, as
+     * when Undo put it back. Each that was its book's last leaves that book missing, with where it
+     * was, if it's gone from where the library still looks: not one kendai let go, its folder taken
+     * out or left out. In one go, so a book missing is never seen with no file before it's missing.
      */
     @Transaction
-    open suspend fun markMissing(gone: List<CopyEntity>) {
-        gone.distinctBy { it.fingerprint }.forEach { markOneMissing(it.fingerprint, it.path) }
+    open suspend fun dropGone(gone: List<CopyEntity>, looked: Set<String>) {
+        val tree = treeNow()
+        val still = gone.chunked(BATCH).flatMapTo(mutableSetOf()) { copiesAt(it.map { it.path }) }
+        val dropped = gone.filter { it in still && (it.folder in looked || !tree.holds(it.path)) }
+        dropped.map { it.path }.chunked(BATCH).forEach { removeCopies(it) }
+        dropped
+            .filter { it.folder in tree.folders && tree.holds(it.path) }
+            .distinctBy { it.fingerprint }
+            .forEach { markOneMissing(it.fingerprint, it.path) }
     }
+
+    @Query("SELECT * FROM copies WHERE path IN (:paths)")
+    protected abstract suspend fun copiesAt(paths: List<String>): List<CopyEntity>
 
     @Query(
         "INSERT OR REPLACE INTO missing (fingerprint, path) SELECT :fingerprint, :path " +
@@ -326,14 +340,22 @@ abstract class LibraryDao : FoldersDao() {
     abstract fun missing(): Flow<List<ShelvedBook>>
 
     /**
-     * Puts the copy [copyIn] makes, from the library's folders as they are, in the place of the
-     * copy at [from], either of them if given, in one go: read apart, a folder that gives way
-     * between would leave the copy naming a folder that's gone.
+     * Puts the copy of the book [fingerprint] that [copyIn] makes, from the library's folders as
+     * they are, in the place of its copy at [from], either of them if given, in one go: read apart,
+     * a folder that gives way between would leave the copy naming a folder that's gone. A book
+     * whose file kendai took away isn't missing, though a look found it gone just before.
      */
     @Transaction
-    open suspend fun replaceCopy(from: String?, copyIn: (FolderTree) -> CopyEntity?) {
+    open suspend fun replaceCopy(
+        fingerprint: String,
+        from: String?,
+        copyIn: (FolderTree) -> CopyEntity?,
+    ) {
         val copy = copyIn(treeNow())
-        from?.let { removeCopies(listOf(it)) }
+        if (from != null) {
+            removeCopies(listOf(from))
+            forgetMissing(fingerprint)
+        }
         copy?.let { putCopy(it) }
     }
 

@@ -1225,11 +1225,17 @@ second `FetchedBooks`), until the user frees its room.
   are, the device or their server, where Home's say their folder. A request a sheet left open over
   an older tree could make, a name of only spaces or a group moved inside itself, does nothing.
   A book is **missing** when a look finds its last file gone from a folder the library still looks
-  in, as when it was deleted or moved away outside kendai (`LibraryDao.markMissing`, with the
-  file's path): not when kendai let it go, deleting or moving it, writing a cleaned-up or converted
-  copy over it, or with its folder taken or left out of the library, nor while its server is out of
-  reach, as a look keeps a server's files then. A file of it put in the library again, by a look or
-  by kendai, finds it (`putCopy`). A group lists its own books missing after its others, by title,
+  in, as when it was deleted or moved away outside kendai (`LibraryDao.dropGone`, with the file's
+  path): not when kendai let it go, deleting or moving it, replacing it with a cleaned-up or
+  converted copy, even one of another name, as in another format (the job tells the library the
+  original's gone, `FileShelf.deleted`), or with its folder taken or left out of the library, nor
+  while its server is out of reach, as a look keeps a server's files then. A look takes the files
+  it found gone out, and marks their books, in one transaction, by the library as it is then, not as
+  it was when the look started: a file kendai deleted, moved or renamed meanwhile was taken care of
+  then, and one in a folder the look didn't go through, put back meanwhile, as by Undo, waits for
+  the next look. A book whose file kendai takes away isn't missing, though a look found it gone just
+  before (`replaceCopy`). A file of it put in the library again, by a look or by kendai, finds it
+  (`putCopy`). A group lists its own books missing after its others, by title,
   dimmed with a Missing badge and not counted, as on the design's board 10.5 (`MissingBooks.kt`);
   in e-ink they aren't dimmed, as a grey ghosts, and the badge has a rule round it. A tap opens
   its sheet: where it was last seen, named as Details names a place (`foldersOf`), Find it, which

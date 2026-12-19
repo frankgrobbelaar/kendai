@@ -170,7 +170,7 @@ abstract class FoldersDao : DetailsDao() {
     @Query("DELETE FROM copies WHERE path IN (:paths)")
     abstract suspend fun removeCopies(paths: List<String>)
 
-    private companion object {
+    protected companion object {
         /** Within the most values SQLite takes in one statement. */
         const val BATCH = 500
     }

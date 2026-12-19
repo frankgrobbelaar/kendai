@@ -214,10 +214,10 @@ class Library(
      * Takes note at once that the book [fingerprint] has lost its file at [from], deleted or moved
      * away, and has one at [to], moved, renamed or copied there, as the next look would find: one
      * where the library doesn't look, in none of its folders or in one left out of them, isn't one
-     * of its files.
+     * of its files. A book kendai took the last file of away isn't missing.
      */
     suspend fun filesChanged(fingerprint: String, from: String?, to: Entry?) {
-        dao.replaceCopy(from) { tree ->
+        dao.replaceCopy(fingerprint, from) { tree ->
             to?.let { file ->
                 tree.holderOf(file.path)?.let {
                     CopyEntity(file.path, fingerprint, it, file.size, file.modified)
@@ -584,11 +584,8 @@ class Library(
                 copy.path !in look.seen &&
                     (copy.folder !in folders || look.unread.none { copy.path.startsWith(it) })
             }
-        // In batches, within the most values SQLite takes in one statement.
-        gone.map { it.path }.chunked(BATCH).forEach { dao.removeCopies(it) }
-        // A file gone from where the library looks leaves its book missing, if it was its last: not
-        // one in a folder taken out or left out of the library meanwhile, which kendai let go.
-        dao.markMissing(gone.filter { it.folder in tree.folders && tree.holds(it.path) })
+        // As the library is when it's done, not when it started: kendai may have changed it since.
+        dao.dropGone(gone, looked = tree.folders)
         return look
     }
 

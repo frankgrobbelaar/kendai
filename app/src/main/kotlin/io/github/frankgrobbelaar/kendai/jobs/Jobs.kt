@@ -903,6 +903,13 @@ class Jobs(
                 // A book whose pages Clean up doesn't change keeps its places as they are.
                 val moves = job.cleanup?.takeIf { it.made.isNotEmpty() }?.let(::PageMoves)
                 shelf.saved(book, saved, moves, job.cleanup?.details)
+                // An original on the device replaced by a file of another name, as one in another
+                // format is, has gone too, so the library doesn't take its book for one deleted
+                // outside kendai.
+                val onDevice = original?.takeIf { serverIdOf(it) == null }
+                if (onDevice != null && File(onDevice).absoluteFile != File(at).absoluteFile) {
+                    filed.deleted(book)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

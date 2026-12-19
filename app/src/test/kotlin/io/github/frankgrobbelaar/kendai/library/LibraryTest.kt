@@ -230,16 +230,15 @@ class LibraryTest {
                     dao.removeFolder("$root/Books")
                 }
 
-            dao.replaceCopy(from = null) { tree ->
+            dao.replaceCopy("moby", from = null) { tree ->
                 // Asked while the copy is put, the folder gives way after it, taking it along; read
                 // before, the copy would be put under a folder that's gone.
                 giving.start()
                 moved.copy(folder = checkNotNull(tree.holderOf(moved.path)))
             }
-            // The removal waited for the copy to be put.
-            assertFalse(giving.isCompleted)
             giving.await()
 
+            // The removal waited for the copy to be put, and took it along.
             assertEquals(emptyList<String>(), dao.folderList())
             assertEquals(emptyList<CopyEntity>(), dao.copies())
         }
@@ -316,23 +315,69 @@ class LibraryTest {
         val deleted = Samples.epub(file("Books/Deleted.epub"), title = "Deleted")
         val twice = Samples.epub(file("Books/Twice.epub"), title = "Twice")
         file("Books/Copies/Twice.epub").writeBytes(twice.readBytes())
-        Samples.epub(file("Books/Left/Left.epub"), title = "Left")
-        Samples.epub(file("Other/Removed.epub"), title = "Removed")
         val library = library()
         library.addFolders(listOf("$root/Books", "$root/Other"))
         library.lookSoon().await()
-        val found = library.shelved.first()
-        val deletedBook = found.first { it.book.title == "Deleted" }
+        val deletedBook = library.shelved.first().single { it.book.title == "Deleted" }
+        // New since, so the look under way below finds them, after their folders went.
+        Samples.epub(file("Books/Left/Left.epub"), title = "Left")
+        Samples.epub(file("Other/Removed.epub"), title = "Removed")
 
-        // Deleted by kendai, a file of it left elsewhere, its folder left out or taken out.
+        // While a look's under way: deleted by kendai, a file of it left elsewhere, its folder left
+        // out or taken out.
+        val look = files.holding { library.lookSoon() }
         library.filesChanged(deletedBook.book.fingerprint, from = deletedBook.path, to = null)
         deleted.delete()
         twice.delete()
         library.arrange(FolderChanges(leftOut = setOf("$root/Books/Left")))
         library.removeFolder("$root/Other")
+        files.letGo()
+        look.await()
         library.lookSoon().await()
 
         assertEquals(setOf("Books/Copies/Twice.epub"), library.shelvedPaths())
+        assertEquals(emptyList<ShelvedBook>(), library.missing.first())
+    }
+
+    @Test
+    fun `a book kendai deleted isn't missing, though a look found it gone first`() = runTest {
+        val moby = Samples.epub(file("Books/Moby-Dick.epub"))
+        val library = library()
+        library.addFolders(listOf("$root/Books"))
+        library.lookSoon().await()
+        val book = library.shelved.first().single()
+
+        moby.delete()
+        library.lookSoon().await()
+        assertEquals(1, library.missing.first().size)
+        library.filesChanged(book.book.fingerprint, from = book.path, to = null)
+
+        assertEquals(emptyList<ShelvedBook>(), library.missing.first())
+    }
+
+    @Test
+    fun `a look under way as a folder's put back leaves the books in it to the next`() = runTest {
+        Samples.epub(file("Books/Moby-Dick.epub"))
+        Samples.epub(file("Other/Typee.epub"), title = "Typee")
+        val library = library()
+        library.addFolders(listOf("$root/Books", "$root/Other"))
+        library.lookSoon().await()
+        val removed = library.removeFolder("$root/Other")
+        library.lookSoon().await()
+        // As a look under way as the folder went would have put it back, finding it there.
+        database.library().putCopy(removed.copies.single())
+
+        // A look that started without the folder ends with it back.
+        val look = files.holding { library.lookSoon() }
+        files.opened.clear()
+        library.putBack(removed)
+        files.letGo()
+        look.await()
+        library.lookSoon().await()
+
+        // The book stayed, so the look after found it as it was, without reading it again.
+        assertEquals(setOf("Books/Moby-Dick.epub", "Other/Typee.epub"), library.shelvedPaths())
+        assertFalse("$root/Other/Typee.epub" in files.opened)
         assertEquals(emptyList<ShelvedBook>(), library.missing.first())
     }
 

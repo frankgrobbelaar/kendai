@@ -16,6 +16,7 @@ import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.Locations
@@ -72,6 +73,9 @@ class JobsTest {
     }
     private val shelved = mutableListOf<Pair<JobBook, File>>()
     private val moves = mutableListOf<PlaceMove?>()
+
+    /** The paths of the books a job said it deleted the files of. */
+    private val deleted = mutableListOf<String>()
     private val gone = mutableListOf<Long>()
     private var busy = 0
     private var now = 1_000_000L
@@ -164,6 +168,16 @@ class JobsTest {
             onChanged = { changed += it },
             io = io,
             clock = { now },
+            filed =
+                object : FileShelf {
+                    override suspend fun deleted(book: JobBook) {
+                        deleted += book.path
+                    }
+
+                    override suspend fun placed(book: JobBook, to: Entry, copied: Boolean) = Unit
+
+                    override fun done(paths: Collection<String>) = Unit
+                },
         )
     }
 
@@ -254,6 +268,8 @@ class JobsTest {
             assertEquals(listOf(saved), shelved.map { it.second })
             assertTrue(moves.single() is PageMoves)
             assertTrue(books.list()!!.none { it.startsWith(".") })
+            // Its file's still there, as the book it was.
+            assertEquals(emptyList<String>(), deleted)
         }
 
     @Test
@@ -498,6 +514,8 @@ class JobsTest {
         assertEquals(listOf(File(books, "Kokoro.epub").path), outcome.savedAs)
         assertFalse(File(books, "Kokoro.fb2").exists())
         assertEquals(kokoro.fingerprint, shelved.single().first.fingerprint)
+        // The library's told the original's gone, as kendai deleted it.
+        assertEquals(listOf(kokoro.path), deleted)
         assertEquals(listOf(id), gone)
         // Saved once, it can't be saved again.
         assertEquals(SaveOutcome.Failed(SaveFailure.Gone), jobs.save(id, Saving.Replace))
