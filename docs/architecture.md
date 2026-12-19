@@ -1313,10 +1313,12 @@ second `FetchedBooks`), until the user frees its room.
   series' and the kinds' pages, one choice for all of a view's pages; Continue reading's and
   Recently added's See all pages; and the search. `KendaiSettings` keeps them in DataStore, the
   folder view's under the keys it had before, so they outlive kendai; a sort a list doesn't offer,
-  or a finished book hidden where its sheet has no such choice, is never kept. Lists start by
-  title, as a list, but a series' pages in its reading order (`SortBy.SeriesOrder`, which only they
-  offer), and See all's pages as covers: Continue reading's by last read, Recently added's by date
-  added. Titles and authors go in the order people look them up, in their language's order of
+  or a finished book hidden where its sheet has no such choice, is never kept. Lists start as the
+  default sort and view, set from Settings › Library in the same sheet (`BookList.Default`, kept as
+  a list is), by title and as a list until it's changed; a series' pages in its reading order
+  (`SortBy.SeriesOrder`, which only they offer), laid out as the default says; and See all's pages
+  as covers, as Home shows them: Continue reading's by last read, Recently added's by date added.
+  The default changes only what a list hasn't been given of its own (`BookList.startFrom`). Titles and authors go in the order people look them up, in their language's order of
   letters, accents and case aside, so "Éloge" is with the E's, and numbers by their value
   (`alphabetical`), as the views by author and series order theirs. Author is by the name a book's
   first author is sorted by, "Doyle, Arthur Conan", as the view by author orders them, so an

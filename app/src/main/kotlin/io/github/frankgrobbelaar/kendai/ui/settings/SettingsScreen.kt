@@ -16,6 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.frankgrobbelaar.kendai.BookList
 import io.github.frankgrobbelaar.kendai.EinkMode
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.Theme
@@ -36,6 +40,10 @@ import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.Segmented
 import io.github.frankgrobbelaar.kendai.ui.kit.dayOf
+import io.github.frankgrobbelaar.kendai.ui.library.SortActions
+import io.github.frankgrobbelaar.kendai.ui.library.SortSheet
+import io.github.frankgrobbelaar.kendai.ui.library.layoutName
+import io.github.frankgrobbelaar.kendai.ui.library.sortName
 import io.github.frankgrobbelaar.kendai.ui.sync.syncFolderLabel
 import io.github.frankgrobbelaar.kendai.updates.Update
 
@@ -78,6 +86,12 @@ fun SettingsRoute(
                 onCancelDownload = viewModel::cancelDownload,
                 onInstall = viewModel::install,
                 onLicences = onLicences,
+                sorting =
+                    SortActions(
+                        onSort = viewModel::setSort,
+                        onLayout = viewModel::setLayout,
+                        onShowFinished = viewModel::setShowFinished,
+                    ),
             ),
         modifier = modifier,
     )
@@ -101,12 +115,14 @@ class SettingsActions(
     val onCancelDownload: () -> Unit,
     val onInstall: () -> Unit,
     val onLicences: () -> Unit,
+    /** What the default sort and view's sheet sets, for [BookList.Default]. */
+    val sorting: SortActions = SortActions(),
 )
 
 /**
- * Settings: how kendai looks, how books are read, the library's folders, its servers, sync, the
- * languages Clean up reads text in, and About, with its version, updates and licences. More
- * sections join as their features land.
+ * Settings: how kendai looks, how books are read, the library's folders and the sort and view its
+ * lists start as, its servers, sync, the languages Clean up reads text in, and About, with its
+ * version, updates and licences. More sections join as their features land.
  */
 @Composable
 fun SettingsScreen(
@@ -139,19 +155,7 @@ fun SettingsScreen(
             onClick = actions.onReadingDefaults,
         )
         Overline(stringResource(R.string.settings_library), SECTION)
-        LinkSetting(
-            label = stringResource(R.string.settings_folders),
-            value = state.folders.toString(),
-            onClick = actions.onLibraryFolders,
-        )
-        // Hidden books and folders wait in Library folders, ready to come back.
-        if (state.hidden != HiddenCount()) {
-            LinkSetting(
-                label = stringResource(R.string.settings_hidden),
-                value = hiddenLabel(state.hidden),
-                onClick = actions.onLibraryFolders,
-            )
-        }
+        LibrarySettings(state, actions)
         Overline(stringResource(R.string.settings_servers), SECTION)
         Servers(state.servers, onServer = actions.onServer, onAdd = actions.onAddServer)
         Overline(stringResource(R.string.settings_sync), SECTION)
@@ -173,6 +177,48 @@ fun SettingsScreen(
         )
         Overline(stringResource(R.string.settings_about), SECTION)
         About(state, actions)
+    }
+}
+
+/**
+ * The library's folders, the books and folders hidden from it, if any, and the sort and view its
+ * lists start as, which opens their Sort and view sheet.
+ */
+@Composable
+private fun LibrarySettings(
+    state: SettingsUiState,
+    actions: SettingsActions,
+    modifier: Modifier = Modifier,
+) {
+    var sorting by rememberSaveable { mutableStateOf(false) }
+    val start = state.choices.lists.getValue(BookList.Default)
+    Column(modifier) {
+        LinkSetting(
+            label = stringResource(R.string.settings_folders),
+            value = state.folders.toString(),
+            onClick = actions.onLibraryFolders,
+        )
+        // Hidden books and folders wait in Library folders, ready to come back.
+        if (state.hidden != HiddenCount()) {
+            LinkSetting(
+                label = stringResource(R.string.settings_hidden),
+                value = hiddenLabel(state.hidden),
+                onClick = actions.onLibraryFolders,
+            )
+        }
+        LinkSetting(
+            label = stringResource(R.string.settings_sort_and_view),
+            value =
+                stringResource(
+                    R.string.settings_sort_and_view_value,
+                    sortName(start.sort),
+                    layoutName(start.layout),
+                ),
+            onClick = { sorting = true },
+        )
+    }
+    if (sorting) {
+        SortSheet(BookList.Default, start, actions.sorting, onDismiss = { sorting = false })
     }
 }
 

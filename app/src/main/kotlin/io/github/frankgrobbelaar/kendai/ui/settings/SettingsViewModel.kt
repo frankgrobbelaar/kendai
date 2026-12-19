@@ -7,10 +7,13 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.frankgrobbelaar.kendai.BookList
 import io.github.frankgrobbelaar.kendai.Choices
 import io.github.frankgrobbelaar.kendai.EinkMode
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
+import io.github.frankgrobbelaar.kendai.Layout
+import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.Theme
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.recognition.installedOf
@@ -122,6 +125,19 @@ class SettingsViewModel(
 
     fun setEinkMode(mode: EinkMode) {
         viewModelScope.launch { settings.setEinkMode(mode) }
+    }
+
+    /** Orders the books of [list], here the lists' default ([BookList.Default]), by [sort]. */
+    fun setSort(list: BookList, sort: SortBy) {
+        viewModelScope.launch { settings.setSort(list, sort) }
+    }
+
+    fun setLayout(list: BookList, layout: Layout) {
+        viewModelScope.launch { settings.setLayout(list, layout) }
+    }
+
+    fun setShowFinished(list: BookList, show: Boolean) {
+        viewModelScope.launch { settings.setShowFinished(list, show) }
     }
 
     fun setCheckUpdates(on: Boolean) {

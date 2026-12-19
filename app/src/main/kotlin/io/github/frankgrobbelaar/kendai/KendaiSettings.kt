@@ -61,7 +61,8 @@ data class SortAndView(
 /**
  * The lists of books that each keep their own sort and view: a group's books, a folder's, an
  * author's, a series' and a kind's, Home's lists on the pages See all opens, and what the search
- * finds. Each starts out as [default], kept under its [key].
+ * finds, each kept under its [key]. Each starts out as the default sort and view Settings sets
+ * ([Default]), or as it starts of its own ([startFrom]).
  */
 enum class BookList(internal val key: String, val default: SortAndView = SortAndView()) {
     Groups("groups"),
@@ -72,7 +73,25 @@ enum class BookList(internal val key: String, val default: SortAndView = SortAnd
     Kinds("kinds"),
     ContinueReading("continue_reading", SortAndView(SortBy.LastRead, Layout.Covers)),
     RecentlyAdded("recently_added", SortAndView(SortBy.Added, Layout.Covers)),
-    Search("search");
+    Search("search"),
+    /**
+     * No list of its own, but the sort and view the others start as, as Settings › Library sets.
+     */
+    Default("default");
+
+    /**
+     * Where it starts out, given where the lists start ([lists], as [Default] is set): Home's
+     * lists' pages as Home lists them, and a series' page in the series' order, laid out as the
+     * others.
+     */
+    internal fun startFrom(lists: SortAndView): SortAndView =
+        when (this) {
+            ContinueReading,
+            RecentlyAdded,
+            Default -> default
+            Series -> lists.copy(sort = SortBy.SeriesOrder)
+            else -> lists
+        }
 
     /** The orders its sheet offers: a series' own on a series' page alone. */
     val sorts: List<SortBy>
@@ -189,7 +208,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
                     dynamicColor = prefs[DYNAMIC_COLOR] ?: false,
                     einkMode =
                         EinkMode.entries.find { it.name == prefs[EINK_MODE] } ?: EinkMode.Automatic,
-                    lists = BookList.entries.associateWith { sortAndViewOf(prefs, it) },
+                    lists = listsOf(prefs),
                     reading = readingOf(prefs),
                     defaults = defaultsOf(prefs),
                     readAloud = readAloudOf(prefs),
@@ -358,17 +377,21 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { if (release == null) it.remove(OFFER) else it[OFFER] = release }
     }
 
-    /** [list]'s sort and view: as it was chosen, or else its default. */
-    private fun sortAndViewOf(prefs: Preferences, list: BookList): SortAndView {
-        val default = list.default
-        return SortAndView(
-            sort =
-                enumOf(prefs[sortKeyOf(list)], default.sort).takeIf { it in list.sorts }
-                    ?: default.sort,
-            layout = enumOf(prefs[layoutKeyOf(list)], default.layout),
-            finished = !list.hidesFinished || (prefs[finishedKeyOf(list)] ?: default.finished),
-        )
+    /** Each list's sort and view, the default first, which the others start from. */
+    private fun listsOf(prefs: Preferences): Map<BookList, SortAndView> {
+        val default = sortAndViewOf(prefs, BookList.Default, BookList.Default.default)
+        return BookList.entries.associateWith { sortAndViewOf(prefs, it, it.startFrom(default)) }
     }
+
+    /** [list]'s sort and view: as it was chosen, or else as it starts, [start]. */
+    private fun sortAndViewOf(prefs: Preferences, list: BookList, start: SortAndView): SortAndView =
+        SortAndView(
+            sort =
+                enumOf(prefs[sortKeyOf(list)], start.sort).takeIf { it in list.sorts }
+                    ?: start.sort,
+            layout = enumOf(prefs[layoutKeyOf(list)], start.layout),
+            finished = !list.hidesFinished || (prefs[finishedKeyOf(list)] ?: start.finished),
+        )
 
     private fun readingOf(prefs: Preferences): ReadingLook {
         val default = ReadingLook()

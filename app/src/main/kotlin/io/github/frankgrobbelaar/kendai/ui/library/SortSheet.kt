@@ -62,8 +62,7 @@ fun SortSheet(
     modifier: Modifier = Modifier,
 ) {
     val layouts = listOf(Layout.Covers, Layout.List)
-    val layoutLabels =
-        listOf(stringResource(R.string.view_covers), stringResource(R.string.view_list))
+    val layoutLabels = layouts.map { layoutName(it) }
     KendaiSheet(onDismiss = onDismiss, modifier = modifier) {
         Column(
             Modifier.fillMaxWidth()
@@ -125,6 +124,16 @@ private fun CheckRow(
         TickBox(checked)
     }
 }
+
+/** What [layout] is called, as Sort and view offers it. */
+@Composable
+internal fun layoutName(layout: Layout): String =
+    stringResource(
+        when (layout) {
+            Layout.Covers -> R.string.view_covers
+            Layout.List -> R.string.view_list
+        }
+    )
 
 /** What [sort] is called, as Sort and view offers it. */
 @Composable

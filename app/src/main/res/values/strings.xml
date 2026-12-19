@@ -512,6 +512,9 @@
     <string name="settings_library">Library</string>
     <string name="settings_folders">Folders</string>
     <string name="settings_hidden">Hidden</string>
+    <string name="settings_sort_and_view">Default sort and view</string>
+    <!-- The sort and view the library's lists start as: its order, then covers or a list. -->
+    <string name="settings_sort_and_view_value">%1$s · %2$s</string>
     <string name="folders_title">Library folders</string>
     <string name="folders_note">Removing a folder never deletes a file.</string>
     <string name="folders_remove">Remove</string>

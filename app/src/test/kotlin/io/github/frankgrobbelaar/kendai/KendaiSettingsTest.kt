@@ -70,6 +70,31 @@ class KendaiSettingsTest {
     }
 
     @Test
+    fun `the lists start as the default sort and view, but Home's and those given their own`() =
+        runTest {
+            val settings = KendaiSettings(MemoryStore())
+            settings.setSort(BookList.Groups, SortBy.Progress)
+
+            settings.setSort(BookList.Default, SortBy.Author)
+            settings.setLayout(BookList.Default, Layout.Covers)
+            settings.setShowFinished(BookList.Default, false)
+
+            val lists = settings.choices.first().lists
+            val default = SortAndView(SortBy.Author, Layout.Covers, finished = false)
+            assertEquals(default, lists[BookList.Default])
+            assertEquals(default, lists[BookList.Authors])
+            assertEquals(default.copy(sort = SortBy.Progress), lists[BookList.Groups])
+            // A series' page stays in its own order, and the search's status filter hides books.
+            assertEquals(default.copy(sort = SortBy.SeriesOrder), lists[BookList.Series])
+            assertEquals(default.copy(finished = true), lists[BookList.Search])
+            assertEquals(
+                SortAndView(SortBy.LastRead, Layout.Covers),
+                lists[BookList.ContinueReading],
+            )
+            assertEquals(SortAndView(SortBy.Added, Layout.Covers), lists[BookList.RecentlyAdded])
+        }
+
+    @Test
     fun `a list keeps only what its sheet offers`() = runTest {
         val settings = KendaiSettings(MemoryStore())
 

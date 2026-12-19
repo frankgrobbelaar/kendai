@@ -29,6 +29,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   as "Doyle, Arthur Conan", stays one author.
 - A series' books numbered in other scripts' digits, as fullwidth "３" or Arabic-Indic "٣", are put
   in order by their number's value, among those numbered in 0 to 9.
+- Settings › Library has a default sort and view, set in the same sheet as a list's: every list
+  of books starts out as it says, until it's given its own, but Continue reading's and Recently
+  added's pages, as Home shows them, and a series', in the series' order.
 
 ## 0.39.1 - 2026-12-19
 

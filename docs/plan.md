@@ -670,8 +670,11 @@ Tablets and e-ink come in slices, each released on its own:
     draws them; elsewhere a cover has only its title under it, as the board's grid has. A server's
     books kept offline while it's out of reach stay rows, and all show, finished or not, as the
     card says they still open.
-  - Settings has no default view and sort, though the spec names one: each list keeps its own,
-    set from its own sheet, and the design's Settings board (11.1) has no row for it.
+  - Settings › Library has the default sort and view the spec names, which the design's Settings
+    board (11.1) has no row for: a row in Settings' own pattern, "Default sort and view", saying
+    what it is, "Title · List", opens the same sheet. Each list starts as it says until it's given
+    its own, but a series' pages, in their own order, and See all's, as Home shows them. For the
+    owner to check.
   - A book just read moves in a list by last read or progress as you leave its reader, which saves
     its place as it closes (`onCleared`): it moves while the reader covers the list, and you come
     back expecting it on top. The list stays scrolled where it was. Decided with the owner on
