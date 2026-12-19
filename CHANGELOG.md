@@ -64,6 +64,8 @@ Performance: a big library is quicker to search and sort.
   out, and so are the rows it shows.
 - A comic's pages, and folders and groups, are put in order quicker, as names numbered like
   "page2" and "page10" are compared without cutting them up.
+- Looking for books counts what it's found a few times a second, rather than after every file, so
+  the library has less to redraw while it looks.
 
 ## 0.38.1 - 2026-12-19
 

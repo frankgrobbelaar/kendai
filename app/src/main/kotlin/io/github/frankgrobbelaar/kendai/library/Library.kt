@@ -567,6 +567,7 @@ class Library(
                 look.unread += "$folder/"
             }
         }
+        tellHowFar(look, done = true)
         // A folder that couldn't be read keeps what was found in it before.
         val gone =
             known.values.filter { copy ->
@@ -674,6 +675,20 @@ class Library(
                 read(entry, format, look) { readAgain(it, entry.name, format, copy.fingerprint) }
             }
         }
+        tellHowFar(look)
+    }
+
+    /**
+     * Says how far [look] has got: at most a few times a second while it's going, as it can find
+     * files far quicker than a count can be read, and each time it says, the library's screens work
+     * out what they show again; and once it's [done].
+     */
+    private fun tellHowFar(look: Look, done: Boolean = false) {
+        val now = clock()
+        val last = look.toldAt
+        // Said again a moment later, or at once should the clock have gone back.
+        if (!done && last != null && now - last in 0 until TELL_EVERY_MILLIS) return
+        look.toldAt = now
         state.update { it.copy(finding = Finding(look.seen.size, look.new)) }
     }
 
@@ -829,6 +844,9 @@ class Library(
         val unread = mutableSetOf<String>()
         var new = 0
 
+        /** When it last said how far it had got ([tellHowFar]), or null if it hasn't yet. */
+        var toldAt: Long? = null
+
         /**
          * Servers out of reach or stopped answering, and why, whose other folders and books wait.
          */
@@ -842,6 +860,9 @@ class Library(
         const val RECENT = 20
         const val BATCH = 500
         const val FRESH_MILLIS = 5 * 60_000L
+
+        /** How often at most a look says how far it's got: four times a second. */
+        const val TELL_EVERY_MILLIS = 250L
     }
 }
 

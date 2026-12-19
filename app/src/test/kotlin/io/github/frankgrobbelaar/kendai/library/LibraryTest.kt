@@ -12,7 +12,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -88,6 +90,28 @@ class LibraryTest {
         val moby = library.shelved.first().single { it.path.endsWith("Moby-Dick.epub") }.book
         assertEquals("Herman Melville", moby.author)
         assertEquals(BookKind.Book, moby.kind)
+    }
+
+    @Test
+    fun `a look says how far it's got a few times a second, and once it's done`() = runTest {
+        repeat(4) { Samples.text(file("Books/Guide $it.txt"), "GUIDE $it") }
+        var now = 0L
+        var step = 0L
+        val library = library(clock = { now.also { now += step } })
+        library.addFolders(listOf("$root/Books"))
+        val said = mutableListOf<Finding>()
+        backgroundScope.launch(Dispatchers.Unconfined) {
+            library.finding.filterNotNull().collect { said += it }
+        }
+
+        // Found in one moment, the first is said at once, and the rest once they all are.
+        library.lookSoon().await()
+        assertEquals(listOf(Finding(0, 0), Finding(1, 1), Finding(4, 4)), said)
+        // A tenth of a second apart, unchanged, the fourth is said 300 ms after the first.
+        said.clear()
+        step = 100
+        library.lookSoon().await()
+        assertEquals(listOf(Finding(0, 0), Finding(1, 0), Finding(4, 0)), said)
     }
 
     @Test
