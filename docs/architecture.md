@@ -1455,7 +1455,8 @@ saved with the actions for the books chosen (`FileQuestion`, and `ReadingQuestio
 Clear reading data), so it goes once they're no longer chosen, as when kendai comes back without
 them, as it does to more than it keeps or to books on a server out of reach: it's never asked of
 the next books chosen. Each of the sheet's rows is at least 48 dp tall.
-Move or copy (`ui/move`) reads the books as the library shows them (`Library.shelvedAt`) and opens
+Move or copy (`ui/move`) reads the books as the library shows them (`Library.shelvedAt`, only the
+files chosen, a batch at a time, rather than every book's) and opens
 where the first is, with a tab for the device and each server, as the Folders view has them, from
 the top of the device's storage, or where kendai starts on a server: each folder in the one open
 with the books it holds, counted as Choose folders counts them, and the way back up, each step at

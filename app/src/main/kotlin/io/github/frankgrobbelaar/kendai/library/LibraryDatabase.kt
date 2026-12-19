@@ -342,6 +342,14 @@ abstract class LibraryDao : FoldersDao() {
             "JOIN books b ON b.fingerprint = c.fingerprint $EDITED WHERE $SHOWN"
     )
     abstract fun shelved(): Flow<List<ShelvedBook>>
+
+    /** The files at [paths], each with its book, as [shelved] has them. */
+    @Query(
+        "SELECT $EDITED_BOOK, c.path AS path FROM copies c " +
+            "JOIN books b ON b.fingerprint = c.fingerprint $EDITED " +
+            "WHERE c.path IN (:paths) AND $SHOWN"
+    )
+    abstract suspend fun shelvedAt(paths: List<String>): List<ShelvedBook>
 }
 
 @Database(

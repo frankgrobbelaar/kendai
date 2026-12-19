@@ -231,12 +231,16 @@ class Library(
 
     /**
      * The books with files at [paths], as the library shows them, each with that file, in the order
-     * of [paths]; none for a file the library doesn't have, or hides.
+     * of [paths]; none for a file the library doesn't have, or hides. Only those files are read,
+     * not every book's.
      */
-    suspend fun shelvedAt(paths: List<String>): List<ShelvedBook> {
-        val found = shelved.first().associateBy { it.path }
-        return paths.distinct().mapNotNull(found::get)
-    }
+    suspend fun shelvedAt(paths: List<String>): List<ShelvedBook> =
+        withContext(io) {
+            val asked = paths.distinct()
+            // In batches, within the most values SQLite takes in one statement.
+            val found = asked.chunked(BATCH).flatMap { dao.shelvedAt(it) }.associateBy { it.path }
+            asked.mapNotNull(found::get)
+        }
 
     /** The authors of the books with [fingerprints], as their files name them, by fingerprint. */
     suspend fun ownAuthorsOf(fingerprints: List<String>): Map<String, List<String>> =

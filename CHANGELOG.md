@@ -66,6 +66,7 @@ Performance: a big library is quicker to search and sort.
   "page2" and "page10" are compared without cutting them up.
 - Looking for books counts what it's found a few times a second, rather than after every file, so
   the library has less to redraw while it looks.
+- Move or copy opens quicker in a big library, as it reads only the books you chose.
 
 ## 0.38.1 - 2026-12-19
 

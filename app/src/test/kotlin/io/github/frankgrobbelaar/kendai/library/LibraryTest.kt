@@ -141,6 +141,61 @@ class LibraryTest {
         }
 
     @Test
+    fun `books are read at the paths asked alone, in their order, each once, but those hidden`() =
+        runTest {
+            val dao = database.library()
+            val states = BookStates(database.states())
+            dao.changeFolders(gone = emptyList(), added = listOf(FolderEntity("/Books", 1)))
+            for (title in listOf("Moby", "Typee", "Omoo", "Mardi")) {
+                dao.putBook(
+                    BookEntity(
+                        title,
+                        title,
+                        "",
+                        "",
+                        null,
+                        BookFormat.Epub,
+                        BookKind.Book,
+                        1,
+                        1,
+                        false,
+                        "",
+                    ),
+                    authors = emptyList(),
+                )
+            }
+            for ((path, title) in
+                listOf(
+                    "Moby.epub" to "Moby",
+                    "Typee.epub" to "Typee",
+                    "Hidden/Omoo.epub" to "Omoo",
+                    "Mardi.epub" to "Mardi",
+                )) {
+                dao.putCopy(CopyEntity("/Books/$path", title, "/Books", 1, 1))
+            }
+            states.hide(listOf("Mardi"))
+            states.hideFolder("/Books/Hidden")
+            // More than one batch of them.
+            val gone = List(1_000) { "/Books/Gone $it.epub" }
+
+            val found =
+                library()
+                    .shelvedAt(
+                        gone +
+                            listOf(
+                                "/Books/Typee.epub",
+                                "/Books/Moby.epub",
+                                "/Books/Typee.epub",
+                                "/Books/Hidden/Omoo.epub",
+                                "/Books/Mardi.epub",
+                            )
+                    )
+
+            assertEquals(listOf("/Books/Typee.epub", "/Books/Moby.epub"), found.map { it.path })
+            assertEquals(listOf("Typee", "Moby"), found.map { it.book.title })
+        }
+
+    @Test
     fun `a copy is put under the folders as they are as it's put, though one gives way`() =
         runTest {
             val dao = database.library()
