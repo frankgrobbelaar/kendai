@@ -18,6 +18,7 @@ import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.convert.noSpace
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.places.PlaceMove
@@ -369,6 +370,8 @@ class Jobs(
                 }
             }
         forgotten?.let(::clearAway)
+        // A job in the other lane may have been waiting for this one.
+        wakeAll()
     }
 
     /**
@@ -423,50 +426,58 @@ class Jobs(
     /** Runs the jobs waiting in [lane], each as it can start, one at a time, until none can. */
     private suspend fun work(lane: Lane) {
         while (true) {
-            val all = jobs.value
-            val next =
-                all.firstOrNull {
-                    it.status == Job.Status.Queued && Lane.of(it) == lane && it.free(all)
-                } ?: return
-            execute(next)
+            val (job, work) = synchronized(lock) { startNext(lane) } ?: return
+            execute(job, work)
         }
+    }
+
+    /**
+     * Starts the first job waiting in [lane] that can start, with its work, as the lock's held, so
+     * one paused or cancelled meanwhile, or one the other lane has started since, can't start too:
+     * null if none can.
+     */
+    private fun startNext(lane: Lane): Pair<Job, Deferred<Job>>? {
+        val all = jobs.value
+        val next =
+            all.firstOrNull {
+                it.status == Job.Status.Queued && Lane.of(it) == lane && it.free(all)
+            } ?: return null
+        val work = scope.async(io, start = CoroutineStart.LAZY) { runOrStop(next) }
+        running[next.id] = work
+        change(next.id) { it.copy(status = Job.Status.Running, progress = Progress()) }
+        return next to work
     }
 
     /**
      * Whether this job can start, with [all] the jobs as they are: not while a job is running on
      * one of its books' files, nor while one started before it is waiting to, so two jobs never
-     * change one book's file at once, and take turns with it in the order they were started.
+     * change one book's file at once, and take turns with it in the order they were started; nor
+     * while one is running that puts files in a folder this one puts files in, as two picking a
+     * free name there at once could pick the same one.
      */
     private fun Job.free(all: List<Job>): Boolean {
         val paths = books.mapTo(HashSet()) { it.path }
+        val folders = placesIn
         val shares = { other: Job -> other.id != id && other.books.any { it.path in paths } }
+        val crowds = { other: Job -> other.id != id && other.placesIn.any { it in folders } }
         val before = all.takeWhile { it.id != id }
-        return all.none { it.status == Job.Status.Running && shares(it) } &&
+        return all.none { it.status == Job.Status.Running && (shares(it) || crowds(it)) } &&
             before.none { it.status == Job.Status.Queued && shares(it) }
     }
 
-    private suspend fun execute(job: Job) {
-        val work = scope.async(io, start = CoroutineStart.LAZY) { runOrStop(job) }
-        val started =
-            synchronized(lock) {
-                // Paused or cancelled just as it was about to start, or another job started on one
-                // of its books meanwhile, in the other lane: that stands.
-                val all = jobs.value
-                val ready =
-                    all.any { it.id == job.id && it.status == Job.Status.Queued } && job.free(all)
-                if (ready) {
-                    running[job.id] = work
-                    change(job.id) { it.copy(status = Job.Status.Running, progress = Progress()) }
-                }
-                ready
+    /** The folders this job puts files in: a rename's books' own, or where a move puts them. */
+    private val Job.placesIn: Set<String>
+        get() =
+            when (val change = change) {
+                is FileChange.Rename -> books.mapTo(HashSet()) { parentOf(it.path) }
+                is FileChange.Move -> setOf(change.into.trimEnd('/'))
+                else -> emptySet()
             }
+
+    private suspend fun execute(job: Job, work: Deferred<Job>) {
         try {
-            if (started) {
-                val done = work.await()
-                change(job.id) { done }
-            } else {
-                work.cancel()
-            }
+            val done = work.await()
+            change(job.id) { done }
         } catch (_: CancellationException) {
             settle(job.id, stops[job.id])
             // Kendai itself is closing: let it.
@@ -476,7 +487,7 @@ class Jobs(
             stops.remove(job.id)
             synchronized(lock) { running -= job.id }
             // A job waiting for it, in either lane, may start now.
-            if (started) wakeAll()
+            wakeAll()
         }
     }
 
@@ -883,9 +894,10 @@ class Jobs(
     }
 
     /**
-     * Where a job runs. Each lane runs one job at a time, in the order they were started: deleting
-     * and renaming files on the device, which take a moment, in a lane of their own, so they never
-     * wait behind a long job, such as a Clean up; every other job in the main one.
+     * Where a job runs. Each lane runs one job at a time, in the order they were started, but for
+     * one waiting for a job in the other lane: deleting and renaming files on the device, which
+     * take a moment, in a lane of their own, so they never wait behind a long job, such as a Clean
+     * up; every other job in the main one.
      */
     private enum class Lane {
         Main,

@@ -1686,13 +1686,15 @@ moving and copying books' files run as jobs.
   offline (see Opening a book), but for deleting and renaming files on the device, which take a
   moment and run in a lane of their own beside the rest, so they never wait behind a long job, such
   as a Clean up. Two jobs never change one book's file at once: a job waits while another is running
-  on one of its books' files, or one started before it is waiting to. A job can be paused, resumed
-  and cancelled, and one that stopped can be tried again; each book that failed says why. A book
-  paused halfway is converted again from its start, and cancelling throws away what the job made; a
-  pause tapped after a cancel, while the job stops, doesn't take the cancel back. Anything a job
-  trips over that nobody foresaw, as far as a page tree looping until the stack runs out, stops that
-  job, its books left counting as damaged, or too big for the memory Android gives kendai, and the
-  jobs after it still run.
+  on one of its books' files, or one started before it is waiting to. Nor do two put files in one
+  folder at once, as two picking a free name there could pick the same one: a rename waits while a
+  move or copy into its folder runs, and the other way round. A job paused or cancelled lets one
+  waiting for it start at once. A job can be paused, resumed and cancelled, and one that stopped can
+  be tried again; each book that failed says why. A book paused halfway is converted again from its
+  start, and cancelling throws away what the job made; a pause tapped after a cancel, while the job
+  stops, doesn't take the cancel back. Anything a job trips over that nobody foresaw, as far as a
+  page tree looping until the stack runs out, stops that job, its books left counting as damaged, or
+  too big for the memory Android gives kendai, and the jobs after it still run.
 - **Converting a guide to UTF-8** is a conversion into TXT that says the encoding the guide was
   written in (`Job.encoding`), which the journal keeps, so `Jobs` has the converter write it again
   (`Converter.recode`) rather than convert it. Its title says "to UTF-8", and the save sheet names
@@ -1778,15 +1780,16 @@ moving and copying books' files run as jobs.
   until that's undone; files no job owns are cleared away before any job starts. Jobs are numbered
   by the clock, so a number is never given twice, even across restarts, nor one a leftover has.
 - **`JobService`**, a data sync foreground service as in tansu, keeps kendai running while a job
-  runs, waits or is being saved, with the running job's progress in a notification with Pause (but
-  for a file change) and Cancel, changed at most once a second; and while a book comes from its
-  server to be opened, with its progress, when no job is running. It stops once nothing is left to
-  do, leaving a notification saying how the last job ended, unless kendai is on the screen; there,
-  the Jobs tab's badge counts every job that isn't saved yet. Each job's notification opens that
-  job, and goes once the job is saved or thrown away. A job started just as the service stops keeps
-  it going. Android won't start the service while kendai is off the screen, as when a save waiting
-  its turn starts after the user leaves; the work carries on anyway. Android 15 caps a day's data
-  sync: when it's reached, the jobs pause, to be resumed by hand.
+  runs, waits or is being saved, with the progress of the job running, the one started first when
+  one runs in each lane, in a notification with Pause (but for a file change) and Cancel, changed at
+  most once a second; and while a book comes from its server to be opened, with its progress, when
+  no job is running. It stops once nothing is left to do, leaving a notification saying how the last
+  job ended, unless kendai is on the screen; there, the Jobs tab's badge counts every job that isn't
+  saved yet. Each job's notification opens that job, and goes once the job is saved or thrown away.
+  A job started just as the service stops keeps it going. Android won't start the service while
+  kendai is off the screen, as when a save waiting its turn starts after the user leaves; the work
+  carries on anyway. Android 15 caps a day's data sync: when it's reached, the jobs pause, to be
+  resumed by hand.
 - **Saving** (`SavedFiles`) first checks where each book goes: a name asked for must be free, and
   the others take their originals' names with the new extension, made free with a number
   ("Kokoro (1).epub"). Each file is copied under a hidden name, synced to the disk and given its
@@ -2391,17 +2394,18 @@ asks for a language, and fixing details.
   which reads models in native code, never reads one that isn't the one pinned. Downloads run in the
   app's scope, so they go on when the screen that asked goes, each with its progress at every whole
   percent and Cancel; a Cancel too late to stop one, its model in its place, leaves it installed. A
-  download isn't a job: jobs run one at a time, first in, first out, so a language would wait behind
-  the Clean up that needs it, and they're about books, with a save at the end; a language is one
-  small file, fetched while the user waits on the screen that asked, as an update's APK is. Language
-  downloads and updates share `httpGet`, each naming only kendai in its User-Agent. Settings › Text
-  recognition (`ui/settings/TextRecognitionScreen`), as on the design's board 11.4, lists those
-  installed, each with Remove, as the board's tick would leave no way to take one off, then the
-  rest, the device's own language first and three until More languages, though one downloading or
-  failed is always listed; each says its size, then how far it's got, with Cancel. A language
-  available says its own name too, tagged with its locale (`Language.tag`), Chinese's with its
-  script, so it's drawn in its own shapes, as Chinese, Japanese and Korean draw some of the same
-  characters differently. Settings' Languages row names those installed.
+  download isn't a job: jobs but for deleting and renaming on the device run one at a time, in the
+  order they were started, so a language would wait behind the Clean up that needs it, and they're
+  about books, with a save at the end; a language is one small file, fetched while the user waits on
+  the screen that asked, as an update's APK is. Language downloads and updates share `httpGet`, each
+  naming only kendai in its User-Agent. Settings › Text recognition
+  (`ui/settings/TextRecognitionScreen`), as on the design's board 11.4, lists those installed, each
+  with Remove, as the board's tick would leave no way to take one off, then the rest, the device's
+  own language first and three until More languages, though one downloading or failed is always
+  listed; each says its size, then how far it's got, with Cancel. A language available says its own
+  name too, tagged with its locale (`Language.tag`), Chinese's with its script, so it's drawn in its
+  own shapes, as Chinese, Japanese and Korean draw some of the same characters differently.
+  Settings' Languages row names those installed.
 - **The text layer** (`TextLayers`): the words read on a page are laid over it as invisible text,
   render mode 3, as Tesseract's own PDFs do, so search, selection, highlights and read-aloud, which
   read PDFium's text, find each word over its picture. The font is Tesseract's GlyphLessFont, the

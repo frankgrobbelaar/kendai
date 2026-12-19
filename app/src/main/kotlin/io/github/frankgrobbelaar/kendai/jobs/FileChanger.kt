@@ -18,10 +18,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Changes books' files through [files], one at a time: deletes, renames, moves or copies them. It
- * never writes over a file: a name that's taken gets a number, as "Kokoro (1).epub". A copy is
- * written under a hidden name first, checked to be the same as the file, and only then given its
- * own; a move deletes the original only after that. Nothing it does loses a file, however it fails.
+ * Changes each job's books' files through [files], one at a time: deletes, renames, moves or copies
+ * them. It never writes over a file: a name that's taken gets a number, as "Kokoro (1).epub", and
+ * [Jobs] never runs two jobs putting files in one folder at once, as both could pick one name. A
+ * copy is written under a hidden name first, checked to be the same as the file, and only then
+ * given its own; a move deletes the original only after that. Nothing it does loses a file, however
+ * it fails.
  */
 class FileChanger(
     private val files: FileSystem,
