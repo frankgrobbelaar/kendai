@@ -1103,6 +1103,9 @@
     <string name="fix_recognise_none">Makes the text searchable</string>
     <string name="fix_recognise_downloading">Downloading %1$s · %2$d%%</string>
     <string name="fix_recognise_failed">%s didn\'t download. Try again.</string>
+    <string name="clean_up_languages">Languages</string>
+    <string name="clean_up_languages_title">Read text in</string>
+    <string name="clean_up_languages_body">Reading in fewer is faster, and often more accurate. The next Clean up reads in these too.</string>
     <string name="clean_up_language_title">Download %s?</string>
     <string name="clean_up_language_body">Recognising text needs a language. %1$s is %2$s, from Tesseract\'s repository on GitHub, and stays until you remove it in Settings › Text recognition.</string>
     <string name="clean_up_waiting_language">Downloading %s to recognise the text…</string>

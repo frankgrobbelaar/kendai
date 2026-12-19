@@ -2449,8 +2449,12 @@ asks for a language, and fixing details.
   as Android closes kendai, turns it off again, saying so on the switch and by the job's button,
   which then starts the job without it. Turned off while the download it asked for is on its way, it
   cancels it, though not one asked for in Settings. The job reads text in every language installed,
-  the device's first, the order the switch lists them in. A PDF a password protects from changes is
-  told its copy won't be, as neither way of writing a PDF keeps the password. Turn, move or remove
+  the device's first, the order the switch lists them in, but those left out: with more than one
+  installed, Languages, under the switch, ticks those it reads in, at least one, and those left
+  unticked are kept in the settings (`KendaiSettings.languagesLeftOut`), so the next job leaves them
+  out too, while one downloaded later is read in, as every one is at first. If those it reads in are
+  all removed, it reads in every one again. A PDF a password protects from changes is told its copy
+  won't be, as neither way of writing a PDF keeps the password. Turn, move or remove
   pages shows the pages small: those tapped are turned, moved a place together, removed or put back,
   a page removed staying where it was, dimmed. While blank pages are left out or scans split, the
   screen looks through the pages as the job will, one at a time, each drawn about 1,600 pixels long:
@@ -2541,7 +2545,7 @@ asks for a language, and fixing details.
     leaves of the job's progress, all of it if nothing looks at them, and stops after any picture
     when the job is paused or cancelled.
   - With Recognise text, a scan's pages have their text read in the languages installed when the job
-    was started, every one of them (`Cleanup.languages`), the device's first, as Tesseract lays a
+    was started, but those left out (`Cleanup.languages`), the device's first, as Tesseract lays a
     page out in the first it's given (with English first, a Japanese page's title was once read as
     Latin), by one Tesseract for the whole job, opened when the first page is read and closed once
     the last is, so its native memory is free for shrinking pictures and writing the PDF on an e-ink

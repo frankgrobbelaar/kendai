@@ -36,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -145,6 +146,7 @@ class CleanUpViewModelTest {
         rightToLeft: Boolean? = null,
         languages: Languages = languages(),
         suggested: Language = english,
+        leftOut: MutableStateFlow<Set<String>> = MutableStateFlow(emptySet()),
     ) =
         CleanUpViewModel(
                 book,
@@ -155,6 +157,8 @@ class CleanUpViewModelTest {
                 keepPicture = { PickedCover.Refused(PictureProblem.Unreadable) },
                 appScope = scope,
                 saved = saved,
+                leftOut = leftOut,
+                keepLeftOut = { leftOut.value = it },
                 suggested = suggested,
                 io = background,
                 compute = background,
@@ -238,6 +242,29 @@ class CleanUpViewModelTest {
 
             // Tesseract's main language, which it lays the page out in, as it's the first.
             assertEquals(listOf("jpn", "eng"), jobs.all.value.single().cleanup?.languages)
+        }
+
+    @Test
+    fun `languages left out aren't read in, by this job or the next, but one always is`() =
+        runTest {
+            val both = languages(installed = true, offered = listOf(english, japanese))
+            val leftOut = MutableStateFlow(emptySet<String>())
+            val screen = viewModel(languages = both, suggested = japanese, leftOut = leftOut)
+            screen.state.first { it.open && it.recognition.ready }
+
+            screen.leaveOutLanguages(setOf("jpn"))
+            assertEquals(listOf(english), screen.state.value.recognition.reads)
+            // Not in none.
+            screen.leaveOutLanguages(setOf("jpn", "eng"))
+            assertEquals(listOf(english), screen.state.value.recognition.reads)
+            screen.start()
+            screen.state.first { it.started }
+
+            assertEquals(listOf("eng"), jobs.all.value.single().cleanup?.languages)
+            assertEquals(setOf("jpn"), leftOut.first { it.isNotEmpty() })
+            val next = viewModel(languages = both, suggested = japanese, leftOut = leftOut)
+            val opened = next.state.first { it.open && it.recognition.ready }
+            assertEquals(listOf(english), opened.recognition.reads)
         }
 
     @Test

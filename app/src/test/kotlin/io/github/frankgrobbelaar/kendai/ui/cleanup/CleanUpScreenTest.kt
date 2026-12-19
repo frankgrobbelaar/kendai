@@ -6,6 +6,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -56,6 +58,7 @@ class CleanUpScreenTest {
             recognise = { asked += "recognise $it" },
             downloadLanguage = { asked += "download" },
             dismissLanguage = { asked += "not now" },
+            leaveOutLanguages = { asked += "leave out $it" },
             details =
                 DetailsActions(
                     type = { asked += "type $it" },
@@ -229,6 +232,27 @@ class CleanUpScreenTest {
         recognise.performClick()
 
         assertEquals(listOf("recognise false"), asked)
+    }
+
+    @Test
+    fun `with two languages, Recognise text reads in those chosen, but always one`() {
+        val japanese = english.copy(code = "jpn", name = "Japanese")
+        val both = Recognition(installed = persistentListOf(japanese, english))
+        val on = Fixes.forScans.copy(recognise = true)
+        show(manual.copy(fixes = on, recognition = both.copy(leftOut = persistentSetOf("jpn"))))
+        compose.onNodeWithText("English · makes the text searchable").assertExists()
+
+        compose.onNodeWithText("Languages").performScrollTo().performClick()
+        compose.onNodeWithText("Read text in").assertExists()
+        compose.onNode(hasText("English") and isToggleable()).performClick()
+        compose.onNodeWithText("Done").assertIsNotEnabled()
+        compose.onNode(hasText("Japanese") and isToggleable()).performClick()
+        compose.onNodeWithText("Done").performClick()
+        assertEquals(listOf("leave out [eng]"), asked)
+
+        // With one, there's none to choose from, as on the board.
+        show(manual.copy(fixes = on, recognition = Recognition(persistentListOf(english))))
+        compose.onNodeWithText("Languages").assertDoesNotExist()
     }
 
     @Test

@@ -17,6 +17,16 @@ class KendaiSettingsTest {
     }
 
     @Test
+    fun `the languages Clean up left out are kept for the next, none at first`() = runTest {
+        val settings = KendaiSettings(MemoryStore())
+        assertEquals(emptySet<String>(), settings.languagesLeftOut.first())
+
+        settings.setLanguagesLeftOut(setOf("jpn"))
+
+        assertEquals(setOf("jpn"), settings.languagesLeftOut.first())
+    }
+
+    @Test
     fun `keeps each choice`() = runTest {
         val settings = KendaiSettings(MemoryStore())
 

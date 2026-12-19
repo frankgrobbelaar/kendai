@@ -324,6 +324,18 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { it[LAST_UPDATE_CHECK] = at }
     }
 
+    /**
+     * The languages installed that Clean up was last told not to read a scan's text in, by their
+     * codes, so the next job doesn't either; one downloaded later is read in, as every one is at
+     * first.
+     */
+    val languagesLeftOut: Flow<Set<String>> =
+        store.data.map { it[LANGUAGES_LEFT_OUT].orEmpty() }.distinctUntilChanged()
+
+    suspend fun setLanguagesLeftOut(codes: Set<String>) {
+        store.edit { it[LANGUAGES_LEFT_OUT] = codes }
+    }
+
     /** The newer release the last check found, as the updater keeps it; null when there's none. */
     val offer: Flow<String?> = store.data.map { it[OFFER] }.distinctUntilChanged()
 
@@ -409,6 +421,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         val TAP_ZONES_SEEN = booleanPreferencesKey("tap_zones_seen")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val OFFER = stringPreferencesKey("update_offer")
+        val LANGUAGES_LEFT_OUT = stringSetPreferencesKey("recognition_left_out")
 
         /** Where each list's choices are kept: the folder view's as they always were. */
         fun sortKeyOf(list: BookList) = stringPreferencesKey("${list.key}_sort")

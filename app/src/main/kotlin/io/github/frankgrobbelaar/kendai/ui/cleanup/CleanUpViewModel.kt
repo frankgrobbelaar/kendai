@@ -65,11 +65,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -137,14 +139,16 @@ data class PreviewPage(
 )
 
 /**
- * Recognise text's languages: those [installed], which it reads text in, every one, in this order;
- * or, with none, the one it [offers] to download, where that [stands], whether Clean up is [asking]
- * to download it, and whether Recognise text was turned off as it [lost] the language it was
- * waiting for: a download failed or cancelled, or one lost with kendai as Android closed it.
+ * Recognise text's languages: those [installed], in the order it reads text in them, but for those
+ * [leftOut], by their codes; or, with none, the one it [offers] to download, where that [stands],
+ * whether Clean up is [asking] to download it, and whether Recognise text was turned off as it
+ * [lost] the language it was waiting for: a download failed or cancelled, or one lost with kendai
+ * as Android closed it.
  */
 @Immutable
 data class Recognition(
     val installed: ImmutableList<Language> = persistentListOf(),
+    val leftOut: ImmutableSet<String> = persistentSetOf(),
     val offers: Language? = null,
     val stands: LanguageState = LanguageState.Available,
     val asking: Boolean = false,
@@ -153,6 +157,13 @@ data class Recognition(
     /** Whether there's a language to read text in. */
     val ready: Boolean
         get() = installed.isNotEmpty()
+
+    /**
+     * The languages it reads text in, in order: those installed but those left out, or every one,
+     * if that would leave none, as when those it read in were removed.
+     */
+    val reads: List<Language>
+        get() = installed.filterNot { it.code in leftOut }.ifEmpty { installed }
 
     /** Whether the language offered is on its way, with none installed. */
     val downloading: Boolean
@@ -318,6 +329,8 @@ internal class CleanUpActions(
     val downloadLanguage: () -> Unit,
     /** Leaves the language offered, and Recognise text off. */
     val dismissLanguage: () -> Unit,
+    /** Reads text in the languages installed but those with these codes, from this job on. */
+    val leaveOutLanguages: (codes: Set<String>) -> Unit,
     /** The details form's. */
     val details: DetailsActions,
     /** Chooses an original's page as the comic's cover. */
@@ -330,10 +343,11 @@ internal class CleanUpActions(
  * [jobs]. The book's pages come from [openPages], drawn one at a time, and are let go of in
  * [appScope] once the screen's gone. It's read right to left if [chosenRightToLeft] says the reader
  * was set so for it, or if it says nothing and the book says so. A scan's text is recognised in the
- * [languages] installed, or, with none, Clean up offers the one [suggested] to download. Its
- * details are read from its file, and a picture picked to be its cover is kept by [keepPicture]
- * until the job has it. What's chosen and typed outlives Android closing kendai behind it. The
- * book's file is read on [io], and its pages are looked at and fixed on [compute].
+ * [languages] installed, but those the last job [leftOut], which [keepLeftOut] keeps for the next,
+ * or, with none, Clean up offers the one [suggested] to download. Its details are read from its
+ * file, and a picture picked to be its cover is kept by [keepPicture] until the job has it. What's
+ * chosen and typed outlives Android closing kendai behind it. The book's file is read on [io], and
+ * its pages are looked at and fixed on [compute].
  */
 internal class CleanUpViewModel(
     private val book: CleanUpBook,
@@ -344,6 +358,8 @@ internal class CleanUpViewModel(
     private val keepPicture: (picked: String) -> PickedCover,
     private val appScope: CoroutineScope,
     private val saved: SavedStateHandle,
+    private val leftOut: Flow<Set<String>> = flowOf(emptySet()),
+    private val keepLeftOut: suspend (Set<String>) -> Unit = {},
     private val suggested: Language =
         Languages.suggestedFor(Locale.getDefault(), languages.offered),
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -412,6 +428,12 @@ internal class CleanUpViewModel(
                 if (_state.value.fixes != before) keep()
             }
         }
+        viewModelScope.launch { leftOut.collect(::leaveOut) }
+    }
+
+    /** Reads text in the languages installed but those with these [codes]. */
+    private fun leaveOut(codes: Set<String>) = _state.update {
+        it.copy(recognition = it.recognition.copy(leftOut = codes.toImmutableSet()))
     }
 
     private suspend fun open() {
@@ -533,6 +555,16 @@ internal class CleanUpViewModel(
             it.copy(recognition = recognitionNow(it.recognition).copy(asking = false, lost = false))
         }
         change { it.copy(fixes = it.fixes.copy(recognise = true)) }
+    }
+
+    /**
+     * Reads text in the languages installed but those with these [codes], from this job on, kept
+     * for the next even if the screen goes at once; never in none.
+     */
+    fun leaveOutLanguages(codes: Set<String>) {
+        if (_state.value.recognition.installed.all { it.code in codes }) return
+        leaveOut(codes)
+        appScope.launch { keepLeftOut(codes) }
     }
 
     /** Leaves the language offered, and Recognise text off. */
@@ -878,8 +910,8 @@ internal class CleanUpViewModel(
 
     /**
      * Starts the job that cleans the book up, with the fixes and pages chosen, its text recognised
-     * in every language installed, once there's one, and the details changed; or only the details,
-     * if that's all it does.
+     * in the languages installed it reads in, once there's one, and the details changed; or only
+     * the details, if that's all it does.
      */
     fun start() {
         val now = _state.value
@@ -917,8 +949,7 @@ internal class CleanUpViewModel(
                 now.fixes.copy(recognise = recognises),
                 planned,
                 now.rightToLeft,
-                languages =
-                    if (recognises) now.recognition.installed.map { it.code } else emptyList(),
+                languages = if (recognises) now.recognition.reads.map { it.code } else emptyList(),
                 details = now.details?.changes,
                 count = now.count,
             )
@@ -1048,6 +1079,8 @@ internal class CleanUpViewModel(
                     },
                     appScope = container.scope,
                     saved = createSavedStateHandle(),
+                    leftOut = container.settings.languagesLeftOut,
+                    keepLeftOut = container.settings::setLanguagesLeftOut,
                 )
             }
         }

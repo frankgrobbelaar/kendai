@@ -100,6 +100,7 @@ internal fun CleanUpRoute(
                 recognise = viewModel::recognise,
                 downloadLanguage = viewModel::downloadLanguage,
                 dismissLanguage = viewModel::dismissLanguage,
+                leaveOutLanguages = viewModel::leaveOutLanguages,
                 details =
                     DetailsActions(
                         type = viewModel::typeDetails,
@@ -286,7 +287,7 @@ private fun FixSwitches(
 
 /**
  * The switches under Text and size, as the board has them: Recognise text, for a scan, saying the
- * languages it reads, and Shrink.
+ * languages it reads, which can be chosen once there's more than one, and Shrink.
  */
 @Composable
 private fun SizeSwitches(
@@ -307,6 +308,9 @@ private fun SizeSwitches(
                 onChange = actions.recognise,
                 body = recognitionBody(state.recognition),
             )
+            if (fixes.recognise && state.recognition.installed.size > 1) {
+                RecognitionLanguages(state.recognition, actions.leaveOutLanguages)
+            }
         }
         SwitchSetting(
             label = stringResource(R.string.fix_shrink),
@@ -328,7 +332,7 @@ private fun recognitionBody(recognition: Recognition): String {
         recognition.ready ->
             stringResource(
                 R.string.fix_recognise_body,
-                languagesValue(recognition.installed.map { it.name }),
+                languagesValue(recognition.reads.map { it.name }),
             )
         language == null -> stringResource(R.string.fix_recognise_none)
         stands is LanguageState.Downloading ->

@@ -412,10 +412,8 @@ Tablets and e-ink come in slices, each released on its own:
     25, and the layer lays words along level lines. Polish, or a slice if vertical scans matter.
   - A page scanned at under 200 dpi is read as it is, though Tesseract reads such a page better
     scaled up to 300 dpi. Polish.
-  - Every language installed is used for every scan, slower than one and sometimes less accurate;
-    a choice of languages for each job would mend both. The device's language goes first, as
-    Tesseract lays a page out in the first, but the book's own would suit it better, once kendai
-    reads a PDF's. Polish.
+  - The device's language goes first among those a job reads in, as Tesseract lays a page out in
+    the first, but the book's own would suit it better, once kendai reads a PDF's. Polish.
   - Words are laid along level boxes, so on a page kept as it is that's skewed, a highlight sits a
     little off its slanting line; Straighten draws the page level first. Polish.
   - A paused Clean up draws its book's pages again from the first, though the text Recognise text
