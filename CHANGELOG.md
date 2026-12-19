@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.39.0 - 2026-12-19
+
 Polish: more of the small things a reader would notice.
 
 - Pause and Cancel on a job keeping books offline take effect at once, even when the server has
