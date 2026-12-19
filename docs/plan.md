@@ -783,3 +783,12 @@ Tablets and e-ink come in slices, each released on its own:
   until it plays. Polish.
 - **Play pressed while Readium's speech reader is still parsing a jump's target** can start its
   first sentence twice. Polish.
+- **The small things from 0.39.0's and 0.39.1's reviews.** Choose folders lists the folder that's
+  open, and asks what identifies it, besides the four things at once it asks a server while it
+  counts, so a server can be asked up to six things at once. Two jobs that end within 0.2 s of each
+  other are said as one, the later: the words wait 200 ms, and words that come meanwhile take their
+  place. Convert to CBZ and Clean up read a comic over 100 MB whose pictures aren't stored in their
+  pages' order two or three times through. A comic's page or a folder whose name starts with a mark
+  that shows nothing, as a direction mark, sorts after the letters, as `NaturalOrder` compares the
+  mark itself, where titles now leave such marks out. And Pause and Cancel on a server that has
+  stopped answering are tried by unit tests only, as the emulator can't stall a connection. Polish.
