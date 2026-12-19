@@ -73,14 +73,14 @@ internal fun AppearanceSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SheetTitle(stringResource(R.string.reader_appearance))
-            if (!eink) Themes(look.theme, actions.setTheme)
-            Fonts(look.font, actions.setFont)
-            Size(look.size, actions.stepSize)
+            if (!eink) Themes(look.theme, actions.look.setTheme)
+            Fonts(look.font, actions.look.setFont)
+            Size(look.size, actions.look.stepSize)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SpacingChoice(look.spacing, actions.setSpacing, Modifier.weight(1f))
-                MarginsChoice(look.margins, actions.setMargins, Modifier.weight(1f))
+                SpacingChoice(look.spacing, actions.look.setSpacing, Modifier.weight(1f))
+                MarginsChoice(look.margins, actions.look.setMargins, Modifier.weight(1f))
             }
-            Justify(look.justify, actions.setJustify)
+            Justify(look.justify, actions.look.setJustify)
             if (!eink) Layout(scroll, actions.setScroll)
         }
     }

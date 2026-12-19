@@ -61,11 +61,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
-import io.github.frankgrobbelaar.kendai.Margins
 import io.github.frankgrobbelaar.kendai.R
-import io.github.frankgrobbelaar.kendai.ReadingFont
 import io.github.frankgrobbelaar.kendai.ReadingTheme
-import io.github.frankgrobbelaar.kendai.Spacing
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -145,14 +142,9 @@ class ReaderActions(
     val onLocation: (Locator) -> Unit,
     /** Where a page that far through the book starts. */
     val locatorAt: (Double) -> Locator?,
-    val setTheme: (ReadingTheme) -> Unit,
+    /** The look of every reflowed book, as the Appearance sheet sets it. */
+    val look: LookActions,
     val toggleNight: () -> Unit,
-    val setFont: (ReadingFont) -> Unit,
-    /** The text a size larger, or smaller for a negative step. */
-    val stepSize: (Int) -> Unit,
-    val setSpacing: (Spacing) -> Unit,
-    val setMargins: (Margins) -> Unit,
-    val setJustify: (Boolean) -> Unit,
     val setScroll: (Boolean) -> Unit,
     /** Two pages side by side in a fixed-layout book, or one. */
     val setTwoPages: (Boolean) -> Unit,
@@ -293,13 +285,8 @@ private fun ReaderViewModel.actions(): ReaderActions =
     ReaderActions(
         onLocation = ::onLocation,
         locatorAt = ::locatorAt,
-        setTheme = ::setTheme,
-        toggleNight = ::toggleNight,
-        setFont = ::setFont,
-        stepSize = ::stepSize,
-        setSpacing = ::setSpacing,
-        setMargins = ::setMargins,
-        setJustify = ::setJustify,
+        look = look.actions,
+        toggleNight = look::toggleNight,
         setScroll = ::setScroll,
         setTwoPages = ::setTwoPages,
         setRightToLeft = ::setRightToLeft,

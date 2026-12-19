@@ -10,7 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingKind
-import io.github.frankgrobbelaar.kendai.ui.settings.LookActions
+import io.github.frankgrobbelaar.kendai.ui.reader.LookActions
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsScreen
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsUiState
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme

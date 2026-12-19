@@ -15,13 +15,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.Choices
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
-import io.github.frankgrobbelaar.kendai.Margins
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
-import io.github.frankgrobbelaar.kendai.ReadingFont
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
-import io.github.frankgrobbelaar.kendai.ReadingTheme
-import io.github.frankgrobbelaar.kendai.Spacing
 import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.BookSearch
 import io.github.frankgrobbelaar.kendai.books.Found
@@ -742,20 +738,8 @@ class ReaderViewModel(
     /** Where a page that far through the book starts, to jump there. */
     fun locatorAt(progression: Double): Locator? = pages?.locatorAt(progression)
 
-    fun setTheme(theme: ReadingTheme) = change { settings.setReadingTheme(theme) }
-
-    fun toggleNight() = change { settings.toggleNight() }
-
-    fun setFont(font: ReadingFont) = change { settings.setReadingFont(font) }
-
-    /** The text a size larger, or smaller for a negative [steps]. */
-    fun stepSize(steps: Int) = change { settings.stepReadingSize(steps) }
-
-    fun setSpacing(spacing: Spacing) = change { settings.setReadingSpacing(spacing) }
-
-    fun setMargins(margins: Margins) = change { settings.setReadingMargins(margins) }
-
-    fun setJustify(justify: Boolean) = change { settings.setReadingJustify(justify) }
+    /** The look of every reflowed book, as the Appearance sheet sets it. */
+    val look = LookChoices(settings, viewModelScope)
 
     /** Reads the book aloud from [page], the page on the screen, or from the place it was left. */
     fun startReadingAloud(page: PageInView?) {
@@ -860,10 +844,6 @@ class ReaderViewModel(
         val layout = change(fixed.layout)
         reading { it.copy(rendition = fixed.copy(layout = layout)) }
         savePageLayout(layout)
-    }
-
-    private fun change(block: suspend () -> Unit) {
-        viewModelScope.launch { block() }
     }
 
     private suspend fun save(place: Locator) {

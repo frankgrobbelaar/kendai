@@ -9,14 +9,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.Choices
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
-import io.github.frankgrobbelaar.kendai.Margins
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
-import io.github.frankgrobbelaar.kendai.ReadingFont
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
-import io.github.frankgrobbelaar.kendai.ReadingTheme
-import io.github.frankgrobbelaar.kendai.Spacing
 import io.github.frankgrobbelaar.kendai.isOn
+import io.github.frankgrobbelaar.kendai.ui.reader.LookChoices
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -63,29 +60,8 @@ class ReadingDefaultsViewModel(private val settings: KendaiSettings, einkScreen:
         viewModelScope.launch { settings.setScreenOn(kind, on) }
     }
 
-    fun setTheme(theme: ReadingTheme) {
-        viewModelScope.launch { settings.setReadingTheme(theme) }
-    }
-
-    fun setFont(font: ReadingFont) {
-        viewModelScope.launch { settings.setReadingFont(font) }
-    }
-
-    fun stepSize(steps: Int) {
-        viewModelScope.launch { settings.stepReadingSize(steps) }
-    }
-
-    fun setSpacing(spacing: Spacing) {
-        viewModelScope.launch { settings.setReadingSpacing(spacing) }
-    }
-
-    fun setMargins(margins: Margins) {
-        viewModelScope.launch { settings.setReadingMargins(margins) }
-    }
-
-    fun setJustify(justify: Boolean) {
-        viewModelScope.launch { settings.setReadingJustify(justify) }
-    }
+    /** The look of every reflowed book, which the Appearance sheet sets too. */
+    val look = LookChoices(settings, viewModelScope)
 
     companion object {
         /** Kept alive this long after the screen goes, so turning the device doesn't restart it. */

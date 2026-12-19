@@ -20,10 +20,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,13 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.frankgrobbelaar.kendai.Margins
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingFont
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
-import io.github.frankgrobbelaar.kendai.ReadingTheme
-import io.github.frankgrobbelaar.kendai.Spacing
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
@@ -56,6 +51,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Menu
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.reader.Justify
 import io.github.frankgrobbelaar.kendai.ui.reader.Label
+import io.github.frankgrobbelaar.kendai.ui.reader.LookActions
 import io.github.frankgrobbelaar.kendai.ui.reader.MarginsChoice
 import io.github.frankgrobbelaar.kendai.ui.reader.SpacingChoice
 import io.github.frankgrobbelaar.kendai.ui.reader.ThemeTiles
@@ -76,31 +72,10 @@ fun ReadingDefaultsRoute(
         onScrolling = viewModel::setScrolling,
         onVolumeTurnsPages = viewModel::setVolumeTurnsPages,
         onScreenOn = viewModel::setScreenOn,
-        lookActions =
-            remember(viewModel) {
-                LookActions(
-                    setTheme = viewModel::setTheme,
-                    setFont = viewModel::setFont,
-                    stepSize = viewModel::stepSize,
-                    setSpacing = viewModel::setSpacing,
-                    setMargins = viewModel::setMargins,
-                    setJustify = viewModel::setJustify,
-                )
-            },
+        lookActions = viewModel.look.actions,
         modifier = modifier,
     )
 }
-
-/** What the look's controls change: the look of every reflowed book. */
-@Immutable
-class LookActions(
-    val setTheme: (ReadingTheme) -> Unit,
-    val setFont: (ReadingFont) -> Unit,
-    val stepSize: (Int) -> Unit,
-    val setSpacing: (Spacing) -> Unit,
-    val setMargins: (Margins) -> Unit,
-    val setJustify: (Boolean) -> Unit,
-)
 
 /**
  * Settings › Reading defaults, as on the design's settings board: the look of every reflowed book,

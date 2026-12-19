@@ -53,12 +53,12 @@ class ReadingDefaultsViewModelTest {
         val page = ReadingDefaultsViewModel(settings, einkScreen = false)
         backgroundScope.launch { page.state.collect {} }
 
-        page.setTheme(ReadingTheme.Sepia)
-        page.setFont(ReadingFont.AtkinsonHyperlegible)
-        page.stepSize(1)
-        page.setSpacing(Spacing.Loose)
-        page.setMargins(Margins.Wide)
-        page.setJustify(false)
+        page.look.setTheme(ReadingTheme.Sepia)
+        page.look.setFont(ReadingFont.AtkinsonHyperlegible)
+        page.look.stepSize(1)
+        page.look.setSpacing(Spacing.Loose)
+        page.look.setMargins(Margins.Wide)
+        page.look.setJustify(false)
 
         val look = page.state.first { !it.look.justify }.look
         assertEquals(look, settings.choices.first().reading)
