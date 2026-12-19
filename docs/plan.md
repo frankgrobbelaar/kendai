@@ -627,8 +627,6 @@ Tablets and e-ink come in slices, each released on its own:
   also offers Mark reading, Mark new and Remove from favourites there, each only when it would
   change a book chosen, and hides a folder from a long press on it in Folders, which no board
   shows. The canvas can catch up with polish.
-- **Favourites show only in the actions sheet,** as Remove from favourites, and in the search,
-  whose Favourites filter finds them, as the boards show no star elsewhere.
 - **The views by author, series and kind,** beyond the design's series board:
   - Kinds is a view of its own, a chip after Series, as no board draws one; its rows, and the
     authors', are drawn as the board draws a series, as they're shelves of the same sort, and a
