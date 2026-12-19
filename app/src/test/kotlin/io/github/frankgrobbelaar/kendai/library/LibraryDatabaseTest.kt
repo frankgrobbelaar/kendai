@@ -402,6 +402,29 @@ class LibraryDatabaseTest {
         }
     }
 
+    @Test
+    fun `0_39_1's database keeps its books' files, with none missing yet`() = runTest {
+        databaseAt(version = 14).use { old ->
+            old.execSQL("INSERT INTO folders (path, addedAt) VALUES ('/Books', 4)")
+            old.execSQL(
+                "INSERT INTO copies (path, fingerprint, folder, size, modified) " +
+                    "VALUES ('/Books/Moby-Dick.epub', 'moby', '/Books', 1, 2)"
+            )
+        }
+
+        val database = Room.databaseBuilder(application, LibraryDatabase::class.java, NAME).build()
+        try {
+            val library = database.library()
+            assertEquals(
+                listOf(CopyEntity("/Books/Moby-Dick.epub", "moby", "/Books", 1, 2)),
+                library.copies(),
+            )
+            assertEquals(emptyList<ShelvedBook>(), library.missing().first())
+        } finally {
+            database.close()
+        }
+    }
+
     /**
      * An empty database as the kendai with database [version] made it, from the schema Room wrote
      * for that version, which is what Room's own MigrationTestHelper reads.

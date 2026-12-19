@@ -33,6 +33,13 @@ data class GroupItem(
 @Immutable data class GroupLine(val group: GroupItem, val depth: Int)
 
 /**
+ * A [book] in a group whose every file has gone, as on the design's board 10.5: it stays there,
+ * marked missing, until a file of it turns up or it's removed. It was last seen in the folder
+ * [lastSeen] names, "Device › Books", or nowhere kendai knows, if that's empty.
+ */
+@Immutable data class MissingBook(val book: BookItem, val lastSeen: String)
+
+/**
  * What the groups view shows: at the top, the groups pinned to Home and the others there; inside a
  * group, the groups in it and its own books.
  */
@@ -48,6 +55,8 @@ data class GroupShelf(
     val groups: List<GroupItem> = emptyList(),
     /** The open group's own books, by title, until the groups' Sort and view arranges them. */
     val books: List<BookItem> = emptyList(),
+    /** The open group's own books that are missing, by title, after the others. */
+    val missing: List<MissingBook> = emptyList(),
     /**
      * How many books of its own the open group has, those [books] leaves out too: they're without
      * those finished while the groups' Sort and view hides them.
@@ -58,7 +67,15 @@ data class GroupShelf(
      * the choice, as they're arranged again; null before they are.
      */
     val sortedBy: SortBy? = null,
-)
+) {
+    /** Whether the open group's own books are there, but all finished, and hidden. */
+    val finishedHidden: Boolean
+        get() = books.isEmpty() && ownCount > 0
+
+    /** Whether the open group lists nothing: no groups, and no books, shown or missing. */
+    val bare: Boolean
+        get() = groups.isEmpty() && books.isEmpty() && missing.isEmpty()
+}
 
 /**
  * The library's groups, each with what's in it. Only books in the library count, each once in a
@@ -73,6 +90,8 @@ internal constructor(
     private val own: Map<String, List<BookItem>>,
     /** The groups each book is in, by its fingerprint. */
     private val memberships: Map<String, Set<String>>,
+    /** Each group's own books that are missing, by its id, in order of title. */
+    private val missing: Map<String, List<MissingBook>> = emptyMap(),
 ) {
     /** Every group, each after the group it's in, those in one group in order of name. */
     val lines: List<GroupLine> by lazy {
@@ -111,6 +130,7 @@ internal constructor(
             crumbs = crumbs.reversed(),
             groups = inside[group.id].orEmpty(),
             books = own[group.id].orEmpty(),
+            missing = missing[group.id].orEmpty(),
         )
     }
 
@@ -125,13 +145,15 @@ internal constructor(
 
 /**
  * The [groups], each with the books in it by [members], out of the library's [books] by their
- * fingerprints, each with its status by [statusOf]. A group whose own group is gone is at the top.
+ * fingerprints, each with its status by [statusOf], and those [missing], which are listed but not
+ * counted. A group whose own group is gone is at the top.
  */
 internal fun groupTreeOf(
     groups: List<GroupEntity>,
     members: List<GroupBookEntity>,
     books: Map<String, BookItem>,
     statusOf: (fingerprint: String) -> ReadingStatus? = { null },
+    missing: Map<String, MissingBook> = emptyMap(),
 ): GroupTree {
     val ids = groups.mapTo(mutableSetOf()) { it.id }
     val parentOf = groups.associate { it.id to it.parent?.takeIf(ids::contains) }
@@ -141,6 +163,14 @@ internal fun groupTreeOf(
         members.groupBy({ it.groupId }, { books[it.fingerprint] }).mapValues { (_, books) ->
             books.filterNotNull().sortedWith(byTitle)
         }
+    // A book the library has isn't missing, whatever's left of it from before.
+    val gone =
+        members
+            .filter { it.fingerprint !in books }
+            .groupBy({ it.groupId }, { missing[it.fingerprint] })
+            .mapValues { (_, gone) ->
+                gone.filterNotNull().sortedWith(compareBy(alphabetical()) { it.book.title })
+            }
     // Each group's books and the books of the groups in it, at any depth. A loop, which kendai
     // never makes, is followed only once round.
     val deep = mutableMapOf<String, Set<BookItem>>()
@@ -176,6 +206,7 @@ internal fun groupTreeOf(
         own = own,
         memberships =
             members.groupBy({ it.fingerprint }, { it.groupId }).mapValues { it.value.toSet() },
+        missing = gone,
     )
 }
 

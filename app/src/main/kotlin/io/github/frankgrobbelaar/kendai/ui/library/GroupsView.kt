@@ -21,6 +21,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -29,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.frankgrobbelaar.kendai.Layout
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.BookTile
@@ -43,7 +48,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
  * The groups view, as on the design's Organise board: at its top, the groups pinned to Home and the
  * others there, then New group; inside a group, the way down to it, its groups and its own books,
  * as a group's sort and view lays them out, with [onShowFinishedBooks] when they're all finished
- * and hidden, under its groups if it has any.
+ * and hidden, under its groups if it has any, then those of its own books that are missing.
  */
 @Composable
 internal fun GroupsView(
@@ -62,13 +67,12 @@ internal fun GroupsView(
         val tapsOn = { book: BookItem ->
             Modifier.taps(taps, book, state.selectionOf(book), select)
         }
+        // The missing book whose sheet is open, by its fingerprint.
+        var missing by rememberSaveable { mutableStateOf<String?>(null) }
         Column(modifier.fillMaxSize()) {
             GroupCrumbs(shelf.crumbs, groupTaps.onOpen)
             BookGrid(sortedBy = shelf.sortedBy) {
-                // Its books are there, but finished, and hidden.
-                val hidden = shelf.books.isEmpty() && shelf.ownCount > 0
-                val none = shelf.groups.isEmpty() && shelf.books.isEmpty()
-                if (none && !hidden) {
+                if (shelf.bare && !shelf.finishedHidden) {
                     wide(key = "empty") {
                         EmptyState(
                             icon = KendaiIcons.Folder,
@@ -88,27 +92,49 @@ internal fun GroupsView(
                         GroupRow(it, groupTaps)
                     }
                 }
-                // Its books, or why none show, under its groups if it has any.
-                if (shelf.books.isNotEmpty() || (hidden && !none)) {
-                    wide(key = "books") {
-                        GroupOverline(
-                            text = stringResource(R.string.groups_in, group.name),
-                            modifier =
-                                if (shelf.groups.isEmpty()) Modifier
-                                else Modifier.padding(top = 10.dp),
-                        )
-                    }
-                }
-                if (hidden) allFinished(onShowFinishedBooks, top = if (none) 48.dp else 16.dp)
-                bookItems(
-                    books = shelf.books,
+                ownBooks(
+                    shelf = shelf,
                     layout = state.sortAndView.layout,
-                    cover = { BookTile(it, tapsOn(it), state.selectionOf(it)) },
+                    tile = { BookTile(it, tapsOn(it), state.selectionOf(it)) },
                     row = { BookRow(it, tapsOn(it), state.selectionOf(it)) },
+                    onShowFinishedBooks = onShowFinishedBooks,
+                    onMissing = { missing = it.book.fingerprint },
                 )
             }
         }
+        missing?.let { open ->
+            MissingQuestion(open, shelf, state.seeking, groupTaps.missing) { missing = null }
+        }
     }
+}
+
+/**
+ * The open group's own books, under its groups if it has any, as [layout] lays them out, as [tile]s
+ * or [row]s, saying when they're all finished and hidden ([onShowFinishedBooks]), then those
+ * missing, each of which opens its sheet ([onMissing]).
+ */
+private fun LazyGridScope.ownBooks(
+    shelf: GroupShelf,
+    layout: Layout,
+    tile: @Composable (BookItem) -> Unit,
+    row: @Composable (BookItem) -> Unit,
+    onShowFinishedBooks: () -> Unit,
+    onMissing: (MissingBook) -> Unit,
+) {
+    val group = shelf.group ?: return
+    val hidden = shelf.finishedHidden
+    val listed = shelf.books.isNotEmpty() || shelf.missing.isNotEmpty()
+    if (listed || (hidden && !shelf.bare)) {
+        wide(key = "books") {
+            GroupOverline(
+                text = stringResource(R.string.groups_in, group.name),
+                modifier = if (shelf.groups.isEmpty()) Modifier else Modifier.padding(top = 10.dp),
+            )
+        }
+    }
+    if (hidden) allFinished(onShowFinishedBooks, top = if (shelf.bare) 48.dp else 16.dp)
+    bookItems(books = shelf.books, layout = layout, cover = tile, row = row)
+    missingItems(shelf.missing, layout, afterBooks = shelf.books.isNotEmpty(), onOpen = onMissing)
 }
 
 /** An item across the whole of a [BookGrid]. */
@@ -123,6 +149,8 @@ internal class GroupTaps(
     val onMenu: (String) -> Unit,
     /** Asks for a new group's name. */
     val onNew: () -> Unit,
+    /** What's done about a book missing from the group open. */
+    val missing: MissingActions = MissingActions(),
 )
 
 /** The groups view's top: the groups pinned to Home, the others there, and New group. */

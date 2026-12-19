@@ -16,6 +16,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - The time left in a chapter, under a book's page, learns how fast you read as you turn its pages,
   rather than going by an average reader's pace. Skimming, jumping about and pages read aloud don't
   count.
+- A book whose file was deleted or moved away outside kendai stays in its groups, dimmed and marked
+  Missing, rather than vanishing from them. Tap it to see where it was last seen, look for it
+  through the library's folders and servers, or remove it from the library. Found again, anywhere
+  kendai looks, it's back in its groups with its place and highlights.
 
 ## 0.39.1 - 2026-12-19
 

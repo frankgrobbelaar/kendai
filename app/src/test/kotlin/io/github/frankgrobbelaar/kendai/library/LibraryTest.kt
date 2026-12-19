@@ -285,6 +285,58 @@ class LibraryTest {
     }
 
     @Test
+    fun `a book whose last file a look finds gone is missing, where it was, until it turns up`() =
+        runTest {
+            val moby = Samples.epub(file("Books/Classics/Moby-Dick.epub"))
+            val bytes = moby.readBytes()
+            val library = library()
+            library.addFolders(listOf("$root/Books"))
+            library.lookSoon().await()
+            val fingerprint = library.shelved.first().single().book.fingerprint
+
+            moby.delete()
+            library.lookSoon().await()
+
+            val missing = library.missing.first().single()
+            assertEquals(fingerprint, missing.book.fingerprint)
+            assertEquals("$root/Books/Classics/Moby-Dick.epub", missing.path)
+            // Hidden, it's left out, as everywhere.
+            val states = BookStates(database.states())
+            states.hide(listOf(fingerprint))
+            assertEquals(emptyList<ShelvedBook>(), library.missing.first())
+            states.unhide(fingerprint)
+            // Found anywhere the library looks, it's no longer missing.
+            file("Books/Found/Moby-Dick.epub").writeBytes(bytes)
+            library.lookSoon().await()
+            assertEquals(emptyList<ShelvedBook>(), library.missing.first())
+        }
+
+    @Test
+    fun `a book kendai let go, or with a file left, isn't missing`() = runTest {
+        val deleted = Samples.epub(file("Books/Deleted.epub"), title = "Deleted")
+        val twice = Samples.epub(file("Books/Twice.epub"), title = "Twice")
+        file("Books/Copies/Twice.epub").writeBytes(twice.readBytes())
+        Samples.epub(file("Books/Left/Left.epub"), title = "Left")
+        Samples.epub(file("Other/Removed.epub"), title = "Removed")
+        val library = library()
+        library.addFolders(listOf("$root/Books", "$root/Other"))
+        library.lookSoon().await()
+        val found = library.shelved.first()
+        val deletedBook = found.first { it.book.title == "Deleted" }
+
+        // Deleted by kendai, a file of it left elsewhere, its folder left out or taken out.
+        library.filesChanged(deletedBook.book.fingerprint, from = deletedBook.path, to = null)
+        deleted.delete()
+        twice.delete()
+        library.arrange(FolderChanges(leftOut = setOf("$root/Books/Left")))
+        library.removeFolder("$root/Other")
+        library.lookSoon().await()
+
+        assertEquals(setOf("Books/Copies/Twice.epub"), library.shelvedPaths())
+        assertEquals(emptyList<ShelvedBook>(), library.missing.first())
+    }
+
+    @Test
     fun `a book written again keeps when it was found`() = runTest {
         var now = 1_000L
         val library = library(clock = { now })

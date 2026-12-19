@@ -174,6 +174,12 @@ abstract class GroupsDao : StampsDao() {
         }
     }
 
+    /** Takes the book [fingerprint] out of every group it's in at [at], as [remove] does. */
+    @Transaction
+    open suspend fun removeEverywhere(fingerprint: String, at: Long) {
+        groupsOf(fingerprint).forEach { remove(it, listOf(fingerprint), at) }
+    }
+
     /**
      * Moves the books with these [fingerprints] out of the group [from] into the group [to] at
      * [at]; with no [from], they're only put in [to].
@@ -253,6 +259,10 @@ class Groups(
     /** Takes the books with these [fingerprints] out of the group [id]. */
     suspend fun remove(id: String, fingerprints: List<String>) =
         withContext(io) { dao.remove(id, fingerprints, clock()) }
+
+    /** Takes the book [fingerprint] out of every group it's in. */
+    suspend fun removeEverywhere(fingerprint: String) =
+        withContext(io) { dao.removeEverywhere(fingerprint, clock()) }
 
     /**
      * Puts the book [to], converted or cleaned up from the book [from], in every group [from] is

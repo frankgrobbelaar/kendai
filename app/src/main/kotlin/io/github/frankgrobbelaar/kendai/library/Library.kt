@@ -78,7 +78,7 @@ class Library(
      */
     private val scope: CoroutineScope,
     /** The top of the device's storage, whose Android folder holds apps' data, not books. */
-    private val storageRoot: String,
+    val storageRoot: String,
     /** The PDFs open in the reader, which a server's PDFs wait for. */
     private val openPdfs: OpenPdfs = OpenPdfs(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -110,6 +110,12 @@ class Library(
         combine(dao.authors(), dao.editedAuthors().distinctUntilChanged(), ::authorsWith)
 
     val shelved: Flow<List<ShelvedBook>> = dao.shelved()
+
+    /**
+     * The books missing, whose last files a look found gone from where the library looks, each with
+     * where its last file was, as they change; not those hidden.
+     */
+    val missing: Flow<List<ShelvedBook>> = dao.missing()
 
     private val state = MutableStateFlow(Looks())
 
@@ -175,6 +181,13 @@ class Library(
 
     /** The cover called [name]: a book's own, by its fingerprint, or one kept in kendai for it. */
     fun coverOf(name: String): File = covers.fileOf(name)
+
+    /**
+     * Stops the book [fingerprint] being missing, as it's taken out of the library: it's no longer
+     * looked for, though it's still found if a file of it turns up.
+     */
+    suspend fun forgetMissing(fingerprint: String) =
+        withContext(io) { dao.forgetMissing(fingerprint) }
 
     /**
      * The book [fingerprint] as the library shows it, for where it's shown outside the library, as
@@ -580,6 +593,9 @@ class Library(
             }
         // In batches, within the most values SQLite takes in one statement.
         gone.map { it.path }.chunked(BATCH).forEach { dao.removeCopies(it) }
+        // A file gone from where the library looks leaves its book missing, if it was its last: not
+        // one in a folder taken out or left out of the library meanwhile, which kendai let go.
+        dao.markMissing(gone.filter { it.folder in tree.folders && tree.holds(it.path) })
         return look
     }
 

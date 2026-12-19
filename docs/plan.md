@@ -717,10 +717,6 @@ Tablets and e-ink come in slices, each released on its own:
   reader's `shown`, the guide's `Moved.last`). Polish.
 - **A book row's More button**, on the design's boards, isn't there yet: a long press chooses a
   book, and More in the selecting bar acts on it. Manage books, iteration 10.
-- **A missing book,** one whose every file has gone, stays in its groups, by its fingerprint, but
-  isn't shown or counted there until a file of it turns up again. The design's Missing rows and
-  sheet, with Find it and Remove from library, come with Manage books, iteration 10, when a book
-  can be removed from the library.
 - **A PDF read aloud shows no cover on the phone.** Read-aloud hands Media3 the cover the library
   keeps, the first page drawn small, as a picture on what's read (`SentencePlayer`), yet none
   reaches the media session, though an EPUB's does. Whether the cover's file is there, and kendai's

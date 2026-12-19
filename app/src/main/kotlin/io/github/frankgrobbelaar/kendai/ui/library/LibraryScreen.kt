@@ -319,6 +319,12 @@ private fun organiseActionsOf(viewModel: LibraryViewModel) =
                 onLayout = viewModel.sorting::layout,
                 onShowFinished = viewModel.sorting::showFinished,
             ),
+        missing =
+            MissingActions(
+                onFind = viewModel.missing::find,
+                onForget = viewModel.missing::forget,
+                onRemove = viewModel.missing::remove,
+            ),
     )
 
 /**
@@ -598,8 +604,8 @@ class SortActions(
  * What can be done with groups and Home's lists from the library: going up from a page of Home's, a
  * group or an author's, a series' or a kind's page, opening one, making, pinning, renaming, moving
  * and deleting groups, and putting the books chosen in groups or taking them out; then [marking]
- * the books chosen, hiding a folder ([onHideFolder]), the [search], and [sorting] each list of
- * books.
+ * the books chosen, hiding a folder ([onHideFolder]), the [search], [sorting] each list of books,
+ * and what's done about a book [missing] from its groups.
  */
 class OrganiseActions(
     val onUp: () -> Unit = {},
@@ -620,6 +626,17 @@ class OrganiseActions(
     val onHideFolder: (path: String) -> Unit = {},
     val search: LibrarySearchActions = LibrarySearchActions(),
     val sorting: SortActions = SortActions(),
+    val missing: MissingActions = MissingActions(),
+)
+
+/**
+ * What's done about a book missing from its groups, by its fingerprint: [onFind] looks for it,
+ * [onForget] stops saying how that went, and [onRemove] takes it out of its groups.
+ */
+class MissingActions(
+    val onFind: (String) -> Unit = {},
+    val onForget: () -> Unit = {},
+    val onRemove: (String) -> Unit = {},
 )
 
 /**
@@ -839,6 +856,7 @@ private fun Shelves(
                         onOpen = organise.onOpenGroup,
                         onMenu = { onAsk(Asking.Menu(it)) },
                         onNew = { onAsk(Asking.NewGroup(state.group?.id)) },
+                        missing = organise.missing,
                     ),
                 servers = servers,
                 organise = organise,

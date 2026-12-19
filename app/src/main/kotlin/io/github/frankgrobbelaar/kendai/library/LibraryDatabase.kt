@@ -115,6 +115,13 @@ data class CopyEntity(
 data class FolderEntity(@PrimaryKey val path: String, val addedAt: Long)
 
 /**
+ * A book whose last file a look found gone from where the library looks, as when it was deleted or
+ * moved away outside kendai, with where that file was. It's missing until a file of it turns up.
+ */
+@Entity(tableName = "missing")
+data class MissingEntity(@PrimaryKey val fingerprint: String, val path: String)
+
+/**
  * A book, as the library shows it ([EDITED_BOOK]), with where one of its files is, and the name of
  * the cover kendai keeps for it ([EditEntity.cover]), if it was given one.
  */
@@ -278,7 +285,45 @@ abstract class LibraryDao : FoldersDao() {
     @Update(entity = BookEntity::class)
     protected abstract suspend fun completeBook(book: CompletedBook)
 
-    @Upsert abstract suspend fun putCopy(copy: CopyEntity)
+    /** Puts [copy] in the library, so its book, if it was missing, is found again. */
+    @Transaction
+    open suspend fun putCopy(copy: CopyEntity) {
+        upsertCopy(copy)
+        forgetMissing(copy.fingerprint)
+    }
+
+    @Upsert protected abstract suspend fun upsertCopy(copy: CopyEntity)
+
+    /**
+     * Marks the book of each of the files [gone], which a look found gone from where the library
+     * looks, missing, with where that file was, unless it has a file left.
+     */
+    @Transaction
+    open suspend fun markMissing(gone: List<CopyEntity>) {
+        gone.distinctBy { it.fingerprint }.forEach { markOneMissing(it.fingerprint, it.path) }
+    }
+
+    @Query(
+        "INSERT OR REPLACE INTO missing (fingerprint, path) SELECT :fingerprint, :path " +
+            "WHERE NOT EXISTS (SELECT 1 FROM copies WHERE fingerprint = :fingerprint)"
+    )
+    protected abstract suspend fun markOneMissing(fingerprint: String, path: String)
+
+    /** Stops the book [fingerprint] being missing, as it's found, or taken out of the library. */
+    @Query("DELETE FROM missing WHERE fingerprint = :fingerprint")
+    abstract suspend fun forgetMissing(fingerprint: String)
+
+    /**
+     * The books missing, each with where its last file was, as the library shows them, leaving out
+     * those hidden.
+     */
+    @Query(
+        "SELECT $EDITED_BOOK, m.path AS path FROM missing m " +
+            "JOIN books b ON b.fingerprint = m.fingerprint $EDITED " +
+            "WHERE b.fingerprint NOT IN (SELECT fingerprint FROM hidden_books) " +
+            "AND NOT EXISTS (SELECT 1 FROM copies c WHERE c.fingerprint = b.fingerprint)"
+    )
+    abstract fun missing(): Flow<List<ShelvedBook>>
 
     /**
      * Puts the copy [copyIn] makes, from the library's folders as they are, in the place of the
@@ -376,8 +421,9 @@ abstract class LibraryDao : FoldersDao() {
             RemovalEntity::class,
             DevicePlaceEntity::class,
             SyncFileEntity::class,
+            MissingEntity::class,
         ],
-    version = 14,
+    version = 15,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
@@ -407,6 +453,8 @@ abstract class LibraryDao : FoldersDao() {
             AutoMigration(from = 12, to = 13),
             // 14: the folders left out of the library's folders.
             AutoMigration(from = 13, to = 14),
+            // 15: the books missing, whose last files went from where the library looks.
+            AutoMigration(from = 14, to = 15),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {

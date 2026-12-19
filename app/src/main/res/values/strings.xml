@@ -1345,6 +1345,15 @@
     <string name="groups_in">In %s</string>
     <string name="group_empty_title">Nothing in %s yet</string>
     <string name="group_empty_body">Long-press books anywhere in the library to choose them, then add them to this group from More.</string>
+    <!-- Board 10.5: a book in a group whose every file has gone. -->
+    <string name="missing">Missing</string>
+    <string name="missing_title">%s is missing</string>
+    <string name="missing_body">%s isn\'t where it was. It keeps its place and groups until it turns up again.</string>
+    <string name="missing_last_seen">Last seen in %s</string>
+    <string name="missing_find">Find it</string>
+    <string name="missing_finding">Looking for it…</string>
+    <string name="missing_not_found">It isn\'t in any of the library\'s folders. If it\'s somewhere else, add that folder in Settings › Library folders.</string>
+    <string name="missing_remove">Remove from library</string>
     <string name="group_options">Pin, rename, move or delete</string>
     <string name="group_pin">Pin to home</string>
     <string name="group_pin_body">Shown under Pinned groups</string>

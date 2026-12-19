@@ -845,10 +845,13 @@ second `FetchedBooks`), until the user frees its room.
   device left each book (`PlaceEntity.spot`, see [Sync](#sync)), migrated to from 0.30.0's version
   12 by Room's automatic migration, which adds the column. Version 14 brought the folders left out
   of the library's folders (`LeftOutFolderEntity`, see Folders, below), migrated to from 0.33.0's
-  version 13 by Room's automatic migration, which adds their table. Each version of the schema is
-  kept in `app/schemas`, so later ones can be migrated to; the migrations from 0.21.0's, 0.22.0's,
-  0.23.0's, 0.26.0's, 0.29.0's, 0.30.0's and 0.33.0's are tested on databases made as they were
-  (`LibraryDatabaseTest`).
+  version 13 by Room's automatic migration, which adds their table. Version 15 brought the books
+  missing, with where each was last seen (`MissingEntity`, see Groups, below), migrated to from
+  0.39.1's version 14 by Room's automatic migration, which adds their table, with none missing: a
+  book whose files went before it can't be told from one kendai let go. Each version of the schema
+  is kept in `app/schemas`, so later ones can be migrated to; the migrations from 0.21.0's,
+  0.22.0's, 0.23.0's, 0.26.0's, 0.29.0's, 0.30.0's, 0.33.0's and 0.39.1's are tested on databases
+  made as they were (`LibraryDatabaseTest`).
 - **Finding books:** `Library` walks the device's folders with `java.nio` each time kendai opens and
   when the list is pulled down, skipping hidden folders, the storage's `Android` folder and the
   folders left out of the library's (`Library.goesInto`), and going at most 32 folders deep. A link
@@ -1121,6 +1124,21 @@ second `FetchedBooks`), until the user frees its room.
   the deepest keeps 200 dp of its row for its name (`treeIndent`). A group's books say where they
   are, the device or their server, where Home's say their folder. A request a sheet left open over
   an older tree could make, a name of only spaces or a group moved inside itself, does nothing.
+  A book is **missing** when a look finds its last file gone from a folder the library still looks
+  in, as when it was deleted or moved away outside kendai (`LibraryDao.markMissing`, with the
+  file's path): not when kendai let it go, deleting or moving it, writing a cleaned-up or converted
+  copy over it, or with its folder taken or left out of the library, nor while its server is out of
+  reach, as a look keeps a server's files then. A file of it put in the library again, by a look or
+  by kendai, finds it (`putCopy`). A group lists its own books missing after its others, by title,
+  dimmed with a Missing badge and not counted, as on the design's board 10.5 (`MissingBooks.kt`);
+  in e-ink they aren't dimmed, as a grey ghosts, and the badge has a rule round it. A tap opens
+  its sheet: where it was last seen, named as Details names a place (`foldersOf`), Find it, which
+  looks through the device and every server as a pull does, saying so on its button and, when the
+  look's done and it's still missing, that it isn't in the library's folders; and Remove from
+  library, which takes it out of every group (`GroupsDao.removeEverywhere`, so sync takes it out
+  on other devices too) and forgets it's missing, keeping its reading data, so it's back where it
+  was if it turns up. A book found closes its sheet. Missing books show nowhere else: every other
+  view shows the library's files.
 - **Statuses:** a book is new, being read or finished (`ReadingStatus`). Reading sets it: a book
   with no place is new, one whose reader counted its last screen or page is finished, any other is
   being read (`readingStatusOf`). A status marked by hand comes first, kept with when it was marked,

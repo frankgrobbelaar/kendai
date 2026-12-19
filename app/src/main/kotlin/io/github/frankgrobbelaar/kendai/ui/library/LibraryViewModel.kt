@@ -22,6 +22,7 @@ import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.isServerTop
 import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
+import io.github.frankgrobbelaar.kendai.files.serverPathOf
 import io.github.frankgrobbelaar.kendai.jobs.FileChange
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
@@ -45,8 +46,10 @@ import io.github.frankgrobbelaar.kendai.places.ReadingData
 import io.github.frankgrobbelaar.kendai.places.ReadingTally
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.servers.Servers
+import io.github.frankgrobbelaar.kendai.ui.details.foldersOf
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,6 +60,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
@@ -197,6 +201,8 @@ data class LibraryUiState(
     val unreached: Unreached? = null,
     /** The library's search, over the view, while it's open, or null. */
     val search: SearchShelf? = null,
+    /** The missing book Find it looked for, while its sheet says how that went, or null. */
+    val seeking: Seeking? = null,
     /**
      * Whether the library's state has come, with the books chosen: not yet as the screen opens, as
      * when kendai comes back after Android closed it behind its back.
@@ -395,6 +401,12 @@ private fun LibraryUiState.reaching(reach: Reach): LibraryUiState {
 /** The server called [name], just added, with the [books] found on it so far. */
 @Immutable data class ServerAdded(val name: String, val books: Int)
 
+/**
+ * The missing book [fingerprint], which Find it looks for through every folder of the library's,
+ * and whether that look's [done], which, with the book still missing, didn't find it.
+ */
+@Immutable data class Seeking(val fingerprint: String, val done: Boolean = false)
+
 /** Something that went wrong looking for books, as Home says it, with Try again. */
 @Immutable
 sealed interface LookFailed {
@@ -442,7 +454,8 @@ private class Placed(val places: List<Place>, val shown: Place)
 /**
  * The library's [books], with every one of their [authors], and its groups, from which Home, the
  * groups view, the views by author, series and kind, and the search are worked out, each book said
- * to be where the [servers] say: off the main thread, as they go through every book.
+ * to be where the [servers] say: off the main thread, as they go through every book. The books
+ * [missing] are listed only in their groups.
  */
 private class Organised(
     private val books: List<LibraryBook>,
@@ -453,6 +466,9 @@ private class Organised(
     private val coverOf: (String) -> File,
     /** What the device is called, as the lines of a group's books say it. */
     private val device: String,
+    missing: List<ShelvedBook> = emptyList(),
+    /** The top of the device's storage, where the folders a missing book was last seen in start. */
+    private val storageRoot: String = "",
 ) {
     private val byFingerprint = books.associateBy { it.book.fingerprint }
 
@@ -471,7 +487,32 @@ private class Organised(
                     val where = serverNameOf(book.path, servers) ?: device
                     book.book.fingerprint to itemOf(book, coverOf, where, authorKey = keyOf(book))
                 }
-        groupTreeOf(groups, members, items) { byFingerprint[it]?.status }
+        val gone =
+            missing
+                .filter { it.book.fingerprint in held }
+                .associate { it.book.fingerprint to missingOf(it) }
+        groupTreeOf(groups, members, items, { byFingerprint[it]?.status }, gone)
+    }
+
+    /**
+     * [shelved], a book missing, as its group lists it, as on the design's board 10.5: its author
+     * and format, and where its last file was, as Details names a place, "Device › Books".
+     */
+    private fun missingOf(shelved: ShelvedBook): MissingBook {
+        val book = shelved.book
+        val meta = listOf(book.author, book.format.label).filter { it.isNotBlank() }
+        val item = itemOf(shelved, coverOf, where = null).copy(meta = meta.joinToString(" · "))
+        val folder = parentOf(shelved.path)
+        val serverId = serverIdOf(shelved.path)
+        val (place, folders) =
+            if (serverId == null) {
+                device to foldersOf(folder, storageRoot)
+            } else {
+                serverNameOf(shelved.path, servers) to foldersOf(serverPathOf(folder), "/")
+            }
+        // A server removed since has no name to give.
+        val lastSeen = listOfNotNull(place?.ifEmpty { null }) + folders
+        return MissingBook(item, lastSeen.joinToString(" › "))
     }
 
     /**
@@ -586,6 +627,84 @@ private class GroupsShown(val organised: Organised, val shelf: GroupShelf?) {
 @Immutable
 data class Conversion(val into: BookFormat, val books: List<BookItem>, val from: BookFormat?)
 
+/**
+ * The library's books, those missing, and their authors, the [groups] and what's in them, and the
+ * [servers], organised as the library's views need them, as each changes.
+ */
+private fun organisedFrom(
+    library: Library,
+    groups: Groups,
+    servers: Flow<List<Server>>,
+    device: String,
+): Flow<Organised> =
+    combine(
+        combine(library.books, library.missing, ::Pair),
+        library.authors,
+        groups.all,
+        groups.members,
+        servers,
+    ) { (books, missing), authors, all, members, servers ->
+        Organised(
+            books = books,
+            authors = authors,
+            groups = all,
+            members = members,
+            servers = servers,
+            coverOf = library::coverOf,
+            device = device,
+            missing = missing,
+            storageRoot = library.storageRoot,
+        )
+    }
+
+/**
+ * The books missing from their groups, as on the design's board 10.5: Find it looks for one, and
+ * Remove from library takes it out of its groups.
+ */
+class MissingFinder
+internal constructor(
+    private val scope: CoroutineScope,
+    private val library: Library,
+    private val groups: Groups,
+    /** Looks through the device and every server, as a pull does, done once the look is. */
+    private val look: () -> Deferred<Unit>,
+) {
+    private val looking = MutableStateFlow<Seeking?>(null)
+
+    /** The missing book Find it is looking for, and whether the look it asked for is done. */
+    internal val seeking: StateFlow<Seeking?> = looking.asStateFlow()
+
+    /**
+     * Looks through the device and every server for the missing book [fingerprint], then says the
+     * look's done ([seeking]): it found the book if it's no longer missing.
+     */
+    fun find(fingerprint: String) {
+        looking.value = Seeking(fingerprint)
+        val asked = look()
+        scope.launch {
+            asked.await()
+            looking.update { if (it?.fingerprint == fingerprint) it.copy(done = true) else it }
+        }
+    }
+
+    /** Stops saying how Find it went, as its sheet closes. */
+    fun forget() {
+        looking.value = null
+    }
+
+    /**
+     * Takes the missing book [fingerprint] out of every group it's in, the only places it shows,
+     * and stops it being missing. Its place, bookmarks and highlights stay, should it turn up.
+     */
+    fun remove(fingerprint: String) {
+        forget()
+        scope.launch {
+            groups.removeEverywhere(fingerprint)
+            library.forgetMissing(fingerprint)
+        }
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class LibraryViewModel(
     private val library: Library,
@@ -618,6 +737,10 @@ class LibraryViewModel(
     private val group = saved.getStateFlow<String?>(GROUP, null)
     private val access = MutableStateFlow(storageAccess.granted())
     private val refreshing = MutableStateFlow(false)
+
+    /** Looks for the books missing from their groups, or takes them out. */
+    val missing = MissingFinder(viewModelScope, library, groups) { askShowing(everyServer()) }
+
     // The books chosen, in memory, and in the saved state as far as it takes them.
     private val choice = Choosing(saved)
 
@@ -669,14 +792,7 @@ class LibraryViewModel(
 
     // Shared by Home and the groups view, so the books are read once for both.
     private val organised =
-        combine(library.books, library.authors, groups.all, groups.members, serverList) {
-                books,
-                authors,
-                all,
-                members,
-                servers ->
-                Organised(books, authors, all, members, servers, library::coverOf, deviceName)
-            }
+        organisedFrom(library, groups, serverList, deviceName)
             .flowOn(compute)
             .shareIn(viewModelScope, SharingStarted.WhileSubscribed(), replay = 1)
 
@@ -970,6 +1086,7 @@ class LibraryViewModel(
             }
             .combine(placed) { state, placed -> state.copy(places = placed.places) }
             .combine(choice.pointed) { state, pointed -> state.copy(pointed = pointed) }
+            .combine(missing.seeking) { state, seeking -> state.copy(seeking = seeking) }
             .combine(keeping) { state, (kept, coming) -> state.withOffline(kept, coming) }
             .flowOn(compute)
             .stateIn(
@@ -1499,20 +1616,25 @@ class LibraryViewModel(
      */
     fun refresh() {
         // A pull looks through the servers too, unlike a look when kendai opens.
-        askShowing(rootsRead.value.orEmpty().mapNotNull(::serverIdOf).toSet())
+        askShowing(everyServer())
         syncSoon()
     }
+
+    /** The servers the library has folders on. */
+    private fun everyServer(): Set<String> =
+        rootsRead.value.orEmpty().mapNotNull(::serverIdOf).toSet()
 
     /**
      * Asks for a look through the [servers], showing it under way, as a pull does, until it's done.
      */
-    private fun askShowing(servers: Set<String>) {
+    private fun askShowing(servers: Set<String>): Deferred<Unit> {
         refreshing.value = true
         val asked = ask(servers)
         viewModelScope.launch {
             asked.await()
             refreshing.value = false
         }
+        return asked
     }
 
     /**
