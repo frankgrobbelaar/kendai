@@ -1109,11 +1109,15 @@ second `FetchedBooks`), until the user frees its room.
   seconds. The first read it was short of is read from the server, further ahead each time
   one carries on from the last, up to 1 MB, and PDFium reads the PDF again, its title, author and
   first page, until a reading is short of nothing, so they're the PDF's own: two or three readings,
-  up to eight with its objects shuffled about, in a probe with desktop PDFium. One that takes more
-  than 12 readings, or more than the 16 MB, is known by its file's name, without a cover, cut short
-  (`ReadAhead.TooMuch`), until a copy of it is read whole, as the one it first opens from is. While
-  the page reader has a PDF open (`OpenPdfs`), the look leaves server PDFs alone, and one waiter
-  looks at their servers again once it's closed, however many looks they waited through.
+  up to eight with its objects shuffled about, in a probe with desktop PDFium. Pieces more than
+  what's left of the 16 MB aren't even made room for (`ReadAhead.affords`), as a picture hundreds of
+  megabytes big would take more memory than there is. One that takes more than 12 readings, or more
+  than the 16 MB, is known by its file's name, without a cover, cut short (`ReadAhead.TooMuch`),
+  until a copy of it is read whole, as the one it first opens from is; but one short of no more
+  than its cover, as a reading draws it only once it's read the rest whole, keeps its title and
+  author meanwhile. While the page reader has a PDF open (`OpenPdfs`), the look leaves server PDFs
+  alone, and one waiter looks at their servers again once it's closed, however many looks they
+  waited through.
 - **Details and covers** are read once per fingerprint: the EPUB package, FB2's description and
   binary cover, a comic's `ComicInfo.xml`, in the encoding it declares, or else, if it isn't text in
   that or Android doesn't know it, in UTF-8 if it's text in that, or else as Windows writes Western

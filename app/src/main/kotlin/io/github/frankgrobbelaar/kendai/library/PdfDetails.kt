@@ -69,23 +69,31 @@ internal object PdfDetails {
      * ([PdfPieces]), read again with those it was short of, until a reading is short of none, so
      * they're the PDF's own. A PDF that takes more than [MOST_READINGS] readings, or more than its
      * details may ask of the server, is cut short ([ReadAhead.TooMuch]), as before, to be completed
-     * from a copy of it read whole.
+     * from a copy of it read whole: but for its title and author, if a reading was short of no more
+     * than its cover, which go without it. A reading draws the cover only once it's read the rest
+     * whole ([found]).
      */
     private fun inPieces(file: ReadAhead, pdfium: (PdfInput) -> Found): Found {
         val pieces = PdfPieces(file)
-        repeat(MOST_READINGS) {
-            val found =
-                try {
-                    pdfium(PdfInput.InPieces(pieces))
-                } catch (expected: Exception) {
-                    // A PDF short of a piece can look damaged to PDFium when it isn't.
-                    if (pieces.whole) throw expected
-                    null
-                }
-            if (found != null && pieces.whole) return found
-            pieces.readMissed()
+        var withoutCover: Found? = null
+        return try {
+            repeat(MOST_READINGS) {
+                val found =
+                    try {
+                        pdfium(PdfInput.InPieces(pieces))
+                    } catch (expected: Exception) {
+                        // A PDF short of a piece can look damaged to PDFium when it isn't.
+                        if (pieces.whole) throw expected
+                        null
+                    }
+                if (found != null && pieces.whole) return found
+                if (found?.cover != null) withoutCover = Found(found.details)
+                pieces.readMissed()
+            }
+            file.enough()
+        } catch (e: ReadAhead.TooMuch) {
+            withoutCover ?: throw e
         }
-        file.enough()
     }
 
     private fun found(input: PdfInput, fallback: Details, cover: Boolean): Found =

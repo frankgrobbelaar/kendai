@@ -117,6 +117,28 @@ class PdfDetailsTest {
     }
 
     @Test
+    fun `a PDF on a server whose cover is too big to read keeps its title and author, without it`() {
+        val ahead = ReadAhead(LongPdf(474L * MB, mapOf(TABLE to "page $PAGE", PAGE to "Atlas")))
+
+        val found =
+            PdfDetails.read(ahead, fallback) { input ->
+                val details = firstPage(input)
+                // Drawn as PDFium draws a cover, once the rest was read whole: from a picture more
+                // than a book's details may ask of the server.
+                val pieces = (input as PdfInput.InPieces).pieces
+                if (!pieces.whole) return@read details
+                pieces.read(COVER, ByteArray(COVER_SIZE), COVER_SIZE)
+                Found(details.details, cover = ByteArray(1))
+            }
+
+        assertEquals("Atlas", found.details.title)
+        assertNull(found.cover)
+        assertTrue(ahead.failure is ReadAhead.TooMuch)
+        // Not one piece of the picture asked for.
+        assertTrue(ahead.asked < MB)
+    }
+
+    @Test
     fun `a PDF on a server whose reads fail part-way through never reaches PDFium`() {
         val server = CountingSource(pdf(MB * 3 / 2))
         val ahead = ReadAhead(server)
@@ -203,6 +225,10 @@ class PdfDetailsTest {
         /** Where a long PDF's table is, which its end points to, and its first page. */
         const val TABLE = 200L * MB
         const val PAGE = 300L * MB
+
+        /** Where a long PDF's cover picture is, and how big it is. */
+        const val COVER = 400L * MB
+        const val COVER_SIZE = 20 * MB
 
         /** A long PDF's end, pointing to its table. */
         val END = listOf("startxref", "$TABLE", "%%EOF", "").joinToString("\n")

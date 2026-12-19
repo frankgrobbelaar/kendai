@@ -79,7 +79,11 @@ internal class PdfPieces(private val file: ReadAhead) : PdfiumSource {
     /** Kept as each reading's document closes it, for the next reading. */
     override fun close() = Unit
 
-    /** Reads [pieces] from the server, but those held already at either end. */
+    /**
+     * Reads [pieces] from the server, but those held already at either end; or, if they're more
+     * than the server may still be asked for, fails with [ReadAhead.TooMuch] before even making
+     * room for them, as a picture hundreds of megabytes big would take more memory than there is.
+     */
     private fun fetch(pieces: LongRange) {
         var first = pieces.first
         var last = pieces.last
@@ -87,7 +91,9 @@ internal class PdfPieces(private val file: ReadAhead) : PdfiumSource {
         while (last >= first && last in held) last--
         if (first > last) return
         val start = first * PIECE
-        val bytes = ByteArray((minOf((last + 1) * PIECE, length) - start).toInt())
+        val count = minOf((last + 1) * PIECE, length) - start
+        if (!file.affords(count)) file.enough()
+        val bytes = ByteArray(count.toInt())
         file.readFully(start, bytes)
         for (piece in first..last) {
             val from = ((piece - first) * PIECE).toInt()

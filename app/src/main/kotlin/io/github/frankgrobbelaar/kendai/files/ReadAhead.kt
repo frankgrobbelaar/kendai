@@ -65,7 +65,10 @@ class ReadAhead(
 
     /** Whether [whole] can read the whole file within [limitBytes] asked of the server in all. */
     val fitsWhole: Boolean
-        @Synchronized get() = size <= limitBytes - asked
+        @Synchronized get() = affords(size)
+
+    /** Whether [length] more bytes can be asked of the server, within [limitBytes] in all. */
+    @Synchronized fun affords(length: Long): Boolean = length <= limitBytes - asked
 
     /**
      * The whole file, read into memory, within [limitBytes] asked of the server in all, as any read

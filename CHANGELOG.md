@@ -137,7 +137,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   if Android clears kendai's copies of books while it's open.
 - PDFs over 16 MB on a server have their covers, titles and authors in the library once kendai has
   looked through the server, rather than once they're opened: kendai reads only the parts of them
-  it needs for those.
+  it needs for those. One whose cover is too big to read that way has its title and author all the
+  same.
 - Moving a book to a folder on another of an SFTP server's disks works: kendai copies it there,
   then deletes the original, as it does on an SMB share over two disks.
 - Sync: the same place bookmarked on two devices before they synced is one bookmark after it,
