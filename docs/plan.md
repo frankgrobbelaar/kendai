@@ -347,13 +347,13 @@ Tablets and e-ink come in slices, each released on its own:
   freezes an app soon after it goes into the background, which can cut short the sync that starts
   then; kendai has no WorkManager, so that waits till something else needs one. A device
   reinstalled syncs under a new id, so it's listed twice, by the same name, for 30 days; and a
-  foldable flips between phone and tablet, writing its entry in the devices' file again each time. A
-  device with no place of its own stamps its first opening after the newest place elsewhere, so
-  opening a book there makes its place the newest everywhere, on the same page as the others' or one
-  before. Board 10.2's "On the %s" reads oddly with a possessive name, as "On the Alex's Pixel". A
-  page turned within three seconds of the book opening, or the phone turning, counts as where it's
-  laid out, so if it's the only one, it isn't kept, and an offer can still come after it; a layout
-  slower than that, as a long chapter's in e-ink, counts as reading on.
+  foldable flips between phone and tablet, writing its entry in the devices' file again each time,
+  which wants a foldable to choose and try what it should say it is. A device with no place of its
+  own stamps its first opening after the newest place elsewhere, so opening a book there makes its
+  place the newest everywhere, on the same page as the others' or one before. A page turned within
+  three seconds of the book opening, or the phone turning, counts as where it's laid out, so if it's
+  the only one, it isn't kept, and an offer can still come after it; a layout slower than that, as a
+  long chapter's in e-ink, counts as reading on.
 - **The panel beside the page, the small things**, from the review of the Tablets slice. Back hides
   it at once, with no predictive back gesture showing it going, as the sheets over the page have; it
   would want the panel's look as it goes, which no board has. A PDF scrolled in rows of two pages
