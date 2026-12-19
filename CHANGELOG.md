@@ -53,6 +53,9 @@ Accessibility: more of kendai works with TalkBack and large text.
 
 - A book's title on its details is a heading, so TalkBack can jump to it, as to the other titles.
 - TalkBack says each of a book's bookmarks is a button, as it says of its contents and highlights.
+- TalkBack says when a job ends while kendai is open, once and briefly: "Converted Kokoro to
+  EPUB", or "Converting Kokoro to EPUB stopped". A job that ends while you're away still leaves a
+  notification.
 
 ## 0.38.1 - 2026-12-19
 

@@ -56,6 +56,7 @@ import io.github.frankgrobbelaar.kendai.ui.details.BookDetailsRoute
 import io.github.frankgrobbelaar.kendai.ui.details.EditBooks
 import io.github.frankgrobbelaar.kendai.ui.details.EditBooksRoute
 import io.github.frankgrobbelaar.kendai.ui.folders.ChooseFoldersRoute
+import io.github.frankgrobbelaar.kendai.ui.jobs.JobEndings
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobsRoute
 import io.github.frankgrobbelaar.kendai.ui.jobs.jobsToSeeTo
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiNavigationBar
@@ -181,7 +182,7 @@ fun KendaiApp(modifier: Modifier = Modifier) {
 /**
  * The places' bar along the bottom, or rail down the side when the window is wide, while
  * [placesShown], and the [screens] beside them, kept clear of Android's bars unless they're
- * [edgeToEdge].
+ * [edgeToEdge]; over them, how each job ends, for TalkBack ([JobEndings]).
  */
 @Composable
 private fun Frame(
@@ -237,6 +238,8 @@ private fun Frame(
                 }
             }
         }
+        // Over the screens, so TalkBack hears it whichever is shown, a book too.
+        JobEndings(appContainer().jobs.all)
     }
 }
 

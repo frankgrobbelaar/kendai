@@ -1793,11 +1793,11 @@ moving and copying books' files run as jobs.
   most once a second; and while a book comes from its server to be opened, with its progress, when
   no job is running. It stops once nothing is left to do, leaving a notification saying how the last
   job ended, unless kendai is on the screen; there, the Jobs tab's badge counts every job that isn't
-  saved yet. Each job's notification opens that job, and goes once the job is saved or thrown away.
-  A job started just as the service stops keeps it going. Android won't start the service while
-  kendai is off the screen, as when a save waiting its turn starts after the user leaves; the work
-  carries on anyway. Android 15 caps a day's data sync: when it's reached, the jobs pause, to be
-  resumed by hand.
+  saved yet, and TalkBack says how each job ended as it ends (`JobEndings`). Each job's notification
+  opens that job, and goes once the job is saved or thrown away. A job started just as the service
+  stops keeps it going. Android won't start the service while kendai is off the screen, as when a
+  save waiting its turn starts after the user leaves; the work carries on anyway. Android 15 caps a
+  day's data sync: when it's reached, the jobs pause, to be resumed by hand.
 - **Saving** (`SavedFiles`) first checks where each book goes: a name asked for must be free, and
   the others take their originals' names with the new extension, made free with a number
   ("Kokoro (1).epub"). Each file is copied under a hidden name, synced to the disk and given its
@@ -2975,7 +2975,13 @@ mode; the pass of 2026-12-18 brought the rest of the app up to them.
   them.
 - **Progress** is a `progressBarRangeInfo` (`ProgressLine`). What changes on its own, such as a
   server's answer or a search's count, is a polite `liveRegion`, on a line that's already on the
-  screen, as TalkBack doesn't hear a region as it appears.
+  screen, as TalkBack doesn't hear a region as it appears. A job that ends while kendai is on the
+  screen is said once, in a few words ("Converted Kokoro to EPUB", "Converting Kokoro to EPUB
+  stopped"), by `JobEndings`: a polite region over every screen, a dot that draws nothing, as
+  TalkBack leaves out a node with no size or one under another, whose words go after five seconds.
+  Android 16 deprecated `announceForAccessibility`, so a region is the way. Jobs that ended while
+  kendai was away, which their notification told of, aren't said as it comes back, nor a cancelled
+  one, nor a save the user made.
 - **The reader's touches have actions.** A tap at a side, a tap in the middle and a pinch are
   `pageActions`, custom actions on a book's page, a PDF's or a comic's: next page, previous page,
   show or hide the bars, and for a PDF or comic zoom in or out. A guide's lines offer the same,
