@@ -24,7 +24,15 @@ internal class EpubDetails(
     val date: String,
     /** Whether its pages turn from right to left. */
     val rightToLeft: Boolean,
+    /** How its pages were made, if they're fixed, as a picture book's are; null if it reflows. */
+    val fixed: FixedPages? = null,
 )
+
+/**
+ * A fixed-layout book's pages: the size they were made at, as "1072x1448", empty if it doesn't say,
+ * and which way they lock the screen: "portrait", "landscape" or "none".
+ */
+internal class FixedPages(val resolution: String, val orientation: String)
 
 /**
  * A line of an EPUB's contents: its [title], the file and [fragment] it points at, and its depth.
@@ -129,7 +137,7 @@ private constructor(
                     ?.takeIf { it.attr("media-type").startsWith("image/") }
                     ?.let(pathOf)
             val rtl = spine.attr("page-progression-direction").equals("rtl", ignoreCase = true)
-            val details = detailsOf(opf, rtl, fallbackTitle)
+            val details = detailsOf(opf, rtl, fallbackTitle, fixedPagesOf(opf, zip, chapters[0]))
             return EpubSource(zip, details, chapters, contents, cover, fontsOf(zip, opf))
         }
 
@@ -157,6 +165,7 @@ private constructor(
             opf: Element,
             rightToLeft: Boolean,
             fallbackTitle: String,
+            fixed: FixedPages?,
         ): EpubDetails {
             fun first(name: String) = opf.byLocal(name).firstOrNull()?.text()?.trim().orEmpty()
             val creators = opf.byLocal("creator")
@@ -177,7 +186,45 @@ private constructor(
                 isbn = opf.byLocal("identifier").firstNotNullOfOrNull(::isbnOf).orEmpty(),
                 date = first("date"),
                 rightToLeft = rightToLeft,
+                fixed = fixed,
             )
+        }
+
+        /**
+         * How a fixed-layout book's pages were made, as its package document says, EPUB 3's way or
+         * Amazon's, or else as its [first] page's viewport does; null for a book that reflows.
+         */
+        private fun fixedPagesOf(opf: Element, zip: Zip, first: String): FixedPages? {
+            val metas = opf.byLocal("meta")
+            fun property(name: String) =
+                metas.firstOrNull { it.attr("property") == name }?.text()?.trim().orEmpty()
+            fun named(name: String) =
+                metas.firstOrNull { it.attr("name") == name }?.attr("content")?.trim().orEmpty()
+            val fixed =
+                property("rendition:layout") == "pre-paginated" ||
+                    named("fixed-layout").equals("true", ignoreCase = true)
+            if (!fixed) return null
+            val resolution =
+                named("original-resolution").takeIf { RESOLUTION.matches(it) }
+                    ?: sizeOf(property("rendition:viewport"))
+                    ?: zip.textOf(first)
+                        ?.let { page ->
+                            Jsoup.parse(page).selectFirst("meta[name=viewport]")?.attr("content")
+                        }
+                        ?.let(::sizeOf)
+            val orientation =
+                property("rendition:orientation").ifEmpty { named("orientation-lock") }
+            return FixedPages(
+                resolution.orEmpty(),
+                orientation.takeIf { it in ORIENTATIONS } ?: "none",
+            )
+        }
+
+        /** The size a viewport's [content] gives, "width=1072, height=1448", as "1072x1448". */
+        private fun sizeOf(content: String): String? {
+            val width = WIDTH.find(content)?.groupValues?.get(1) ?: return null
+            val height = HEIGHT.find(content)?.groupValues?.get(1)
+            return height?.let { "${width}x$it" }
         }
 
         /** The ISBN [identifier] holds, in any of the ways books give it, or null. */
@@ -254,6 +301,10 @@ private constructor(
         private val ISBN_LENGTHS = 10..13
         private val LABELS = setOf("a", "span")
         private val PAGES = setOf("application/xhtml+xml", "text/html")
+        private val RESOLUTION = Regex("""\d+x\d+""")
+        private val WIDTH = Regex("""width\s*=\s*(\d+)""")
+        private val HEIGHT = Regex("""height\s*=\s*(\d+)""")
+        private val ORIENTATIONS = setOf("portrait", "landscape")
         private val FONT_OBFUSCATION =
             setOf("http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC")
     }

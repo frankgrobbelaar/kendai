@@ -486,10 +486,11 @@ Tablets and e-ink come in slices, each released on its own:
   Kindle may not take well; a server's EPUBs, as for every conversion; and a try on a real Kindle,
   which has never been done.
 - **EPUB to AZW3, the rest:** the guide index that says where the book starts and where its
-  contents page is; the TBS trailing entries real books have, which the wiki doesn't describe; a
-  fixed-layout book's layout; WOFF fonts, which a Kindle doesn't show, as TrueType; audio and video;
-  a server's EPUBs, as for every conversion; and a try on a real Kindle, which has never been
-  done.
+  contents page is, the TBS trailing entries real books have, and audio and video, none of which
+  the wiki describes; WOFF 2 fonts, compressed with Brotli, which Android can't undo without a
+  library; a fixed-layout book's spreads, and the side of one each page goes on, which the wiki
+  doesn't describe either; a server's EPUBs, as for every conversion; and a try on a real Kindle,
+  which has never been done.
 - **Converting PDFs, the hard parts:** a table whose cells run over two lines, or with fewer than
   two rows full, comes out as pieces of text, as does mathematics within a paragraph; and a drop
   cap drawn as a picture loses its letter, as only text says what a letter is (reading it would

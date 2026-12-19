@@ -3043,15 +3043,25 @@ UTF-8.
     zlib. A font the EPUB obfuscated is undone as it's read (`FontKey`): as the IDPF's 2008 font
     embedding says, its first 1,040 bytes mixed with the SHA-1 of the book's unique identifier
     without its spaces, or as Adobe's says, its first 1,024 with the 16 bytes of the book's UUID.
+    A WOFF font is made the TrueType or OpenType font it holds again (`Woff`), as the W3C's WOFF
+    1.0 says: each table inflated with zlib where it's smaller than it was, the tables laid out as
+    the font's, in their tags' order on 4-byte bounds, and the `head` table's checksum adjustment
+    worked out again; a sheet's `format()` after a font goes, as it says WOFF. A WOFF 2 font,
+    compressed with Brotli, which Android can't undo, is left out, as any font a Kindle can't show
+    is.
   - `MobiWriter` writes it as a MOBI 6, with what KF8 has more: version 8 in a 264-byte header,
     the FDST's record and how many flows there are where MOBI 6 says which records hold content,
     the indexes of fragments and of skeletons after the text and before the contents' (their
     first records at 0xF8 and 0xFC), no guide or DATP, the FDST before the FLIS, KF8's 52-byte
     FCIS, and the EXTH records for how many resources there are (125) and the cover's address
-    (129). Its extra-data flags are 1, the multibyte entry, as for MOBI 6: real books also have the
-    trailing entry the wiki calls TBS but doesn't describe, so it isn't written. Real books also
-    have a guide index, naming the contents page, and a record of a zero byte or two after the
-    text; kendai's have neither.
+    (129). A fixed-layout book, `pre-paginated` in its package document or with Amazon's
+    `fixed-layout` meta, says so (122, `true`), with the way it locks the screen (124, `portrait`,
+    `landscape` or `none`) and the size its pages were made at (126, as `1072x1448`, from Amazon's
+    `original-resolution` meta, else `rendition:viewport`, else the first page's viewport), the
+    records the wiki gives for them. Its extra-data flags are 1, the multibyte entry, as for
+    MOBI 6: real books also have the trailing entry the wiki calls TBS but doesn't describe, so it
+    isn't written. Real books also have a guide index, naming the contents page, and a record of a
+    zero byte or two after the text; kendai's have neither.
 
 - **Comics to CBZ** (`ComicConverter`): Convert to CBZ, in the library's actions for CBR, CB7 and
   CBT comics, reads a comic as the reader does (`ComicArchives`), libarchive's pages

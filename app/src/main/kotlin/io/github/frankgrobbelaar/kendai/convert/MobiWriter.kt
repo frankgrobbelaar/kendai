@@ -251,6 +251,11 @@ internal object MobiWriter {
         if (kf8) {
             images.cover?.let { text(COVER_ADDRESS, Kf8Address.embed(it + 1)) }
             number(RESOURCES, images.count)
+            details.fixed?.let { pages ->
+                text(FIXED_LAYOUT, "true")
+                text(ORIENTATION_LOCK, pages.orientation)
+                text(ORIGINAL_RESOLUTION, pages.resolution)
+            }
         }
         text(TITLE, details.title)
         text(LANGUAGE, details.language)
@@ -423,6 +428,9 @@ internal object MobiWriter {
     private const val COVER = 201
     private const val THUMBNAIL = 202
     private const val RESOURCES = 125
+    private const val FIXED_LAYOUT = 122
+    private const val ORIENTATION_LOCK = 124
+    private const val ORIGINAL_RESOLUTION = 126
     private const val COVER_ADDRESS = 129
     private const val TITLE = 503
     private const val LANGUAGE = 524

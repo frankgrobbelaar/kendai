@@ -57,11 +57,12 @@ internal class MobiImages(
 
     /**
      * The number of the font at [path] in the EPUB, as a KF8 book holds it, or null if it's missing
-     * or isn't a font a Kindle can show: TrueType or OpenType.
+     * or isn't a font a Kindle can show: TrueType or OpenType, or a WOFF font made the one it
+     * holds.
      */
     fun fontNumberOf(path: String): Int? {
         if (path in fonts) return fonts.getValue(path)
-        val font = read(path)?.takeIf(KindleFont::isKindleFont)
+        val font = read(path)?.let { Woff.fontOf(it) ?: it }?.takeIf(KindleFont::isKindleFont)
         val number = font?.let { spool.add(KindleFont.encode(it)) + 1 }
         fonts[path] = number
         return number

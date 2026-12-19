@@ -368,6 +368,47 @@ class EpubToAzw3Test {
 
     private val otf = "OTTO".toByteArray() + ByteArray(1500).also { Random(9).nextBytes(it) }
 
+    @Test
+    fun `a WOFF font is the TrueType font it holds, and the sheet no longer says it's WOFF`() {
+        val tables = mapOf("head" to ByteArray(54) { it.toByte() }, "name" to ByteArray(80) { 1 })
+        val woff = woffOf(tables, packed = setOf("name"))
+        val face = "@font-face { src: url(fonts/k.woff) format('woff'), url(k.woff2); }"
+        val epub =
+            EpubSamples.write(
+                file("Woff.epub"),
+                listOf(Page("one.xhtml", "<p>Words.</p>", head = "<style>$face</style>")),
+                files = mapOf("OEBPS/fonts/k.woff" to woff),
+            )
+
+        val book = readBack(epub)
+
+        val own = book.stylesOf(book.chapters.single()).single()
+        val fontName = checkNotNull(Regex("""url\(([^)]*)\)""").find(own)).groupValues[1]
+        assertArrayEquals(Woff.fontOf(woff), book.resource(fontName).read())
+        assertFalse(own, own.contains("format"))
+    }
+
+    @Test
+    fun `a fixed-layout book says so, with the size its pages were made at and its orientation`() {
+        val viewport = """<meta name="viewport" content="width=1072, height=1448"/>"""
+        val epub =
+            EpubSamples.write(
+                file("Fixed.epub"),
+                listOf(Page("one.xhtml", "<p>A page.</p>", head = viewport)),
+                metadata =
+                    """<meta property="rendition:layout">pre-paginated</meta>""" +
+                        """<meta property="rendition:orientation">portrait</meta>""",
+            )
+
+        KindleFile.open(azw3Of(epub)).use { kindle ->
+            val exth = checkNotNull(kindle.kf8).exth
+            assertEquals("true", exth.text(122))
+            assertEquals("portrait", exth.text(124))
+            assertEquals("1072x1448", exth.text(126))
+        }
+        assertTrue(readBack(epub).details.fixedLayout)
+    }
+
     /** [font] obfuscated as the IDPF says, for a book whose unique identifier is [id]. */
     private fun idpfObfuscated(font: ByteArray, id: String): ByteArray {
         val key = MessageDigest.getInstance("SHA-1").digest(id.toByteArray())

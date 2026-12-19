@@ -56,10 +56,12 @@ internal class Kf8Flows(private val epub: EpubSource, private val resources: Mob
             }
         return URL.replace(imported) { match ->
             val target = targetOf(match.groupValues[2], path)
-            val address = target?.let {
-                resources.fontNumberOf(it)?.let { font -> Kf8Address.embed(font) } ?: pictureOf(it)
-            }
-            address?.let { "url($it)" } ?: match.value
+            val font = target?.let(resources::fontNumberOf)
+            when {
+                // What the sheet says of a font's format goes, as a WOFF font is made TrueType.
+                font != null -> "url(${Kf8Address.embed(font)})"
+                else -> target?.let(::pictureOf)?.let { "url($it)${match.groupValues[FORMAT]}" }
+            } ?: match.value
         }
     }
 
@@ -123,7 +125,11 @@ internal class Kf8Flows(private val epub: EpubSource, private val resources: Mob
         const val SVG = "image/svg+xml"
         val EXTERNAL = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
         val IMPORT = Regex("""@import\s+(?:url\(\s*(['"]?)([^'")]*)\1\s*\)|(['"])([^'"]*)\3)""")
-        val URL = Regex("""url\(\s*(['"]?)([^'")]*)\1\s*\)""")
+        /** A link in a sheet, and what a font's source says of its format after it. */
+        val URL = Regex("""url\(\s*(['"]?)([^'")]*)\1\s*\)(\s*format\(\s*(['"]?)[^'")]*\4\s*\))?""")
+
+        /** The group of [URL] that holds what a font's source says of its format. */
+        const val FORMAT = 3
     }
 }
 

@@ -68,6 +68,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - An EPUB converted to MOBI keeps more of its look: styles for a paragraph after another, a list's
   first item and the like apply, small capitals show as capitals a size smaller, and what the book
   hides stays hidden.
+- An EPUB converted to AZW3 keeps its WOFF fonts, as the TrueType fonts a Kindle shows, and a
+  fixed-layout book, such as a picture book, says so in the AZW3, with the size its pages were made
+  at.
 
 ## 0.39.1 - 2026-12-19
 
