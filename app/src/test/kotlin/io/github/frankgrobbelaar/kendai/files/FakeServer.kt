@@ -76,6 +76,22 @@ class FakeServer(private val host: String = "nas") : FileSystem {
      */
     val writeDrops: Queue<Long> = ConcurrentLinkedQueue()
 
+    /**
+     * Whether a file the connection dropped in the middle of writing stays open, as an SMB server
+     * holds one for hours: it can't be deleted or renamed meanwhile.
+     */
+    @Volatile var holdsDropped = false
+
+    /** The files held open, as [holdsDropped] has them. */
+    private val held = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * The paths whose changes go through with their answers lost, one change for each, as when the
+     * connection drops just after: a delete of one, or a rename from or to one, fails as if out of
+     * reach.
+     */
+    val answersLost: MutableList<String> = CopyOnWriteArrayList()
+
     /** The files deleted so far, in order. */
     val deleted = CopyOnWriteArrayList<String>()
 
@@ -211,6 +227,7 @@ class FakeServer(private val host: String = "nas") : FileSystem {
 
             override fun write(from: ByteArray, at: Int, length: Int) {
                 if (!reachable || (drop != null && out.size() + length > drop)) {
+                    if (holdsDropped) held += path
                     throw FileSystemException.Unreachable(host)
                 }
                 room?.let { left ->
@@ -246,6 +263,7 @@ class FakeServer(private val host: String = "nas") : FileSystem {
         making(to)
         files -= from
         files[to] = file
+        answering(from, to)
         return true
     }
 
@@ -253,14 +271,29 @@ class FakeServer(private val host: String = "nas") : FileSystem {
         changing(path)
         files.remove(path) ?: throw FileSystemException.NotFound(path)
         deleted += path
+        answering(path)
     }
 
-    /** Fails as changing [path] would on a server that's out of reach, or read-only. */
+    /**
+     * Fails as changing [path] would on a server that's out of reach, or read-only, or that holds
+     * it open.
+     */
     private fun changing(path: String) {
         if (!reachable) throw FileSystemException.Unreachable(host)
-        if (!writable) {
-            throw FileSystemException.Unwritable(path, FileSystemException.Unwritable.Why.ReadOnly)
-        }
+        val why =
+            when {
+                !writable -> FileSystemException.Unwritable.Why.ReadOnly
+                path in held -> FileSystemException.Unwritable.Why.Other
+                else -> return
+            }
+        throw FileSystemException.Unwritable(path, why)
+    }
+
+    /** Fails as if out of reach after a change to [paths] whose answer is lost ([answersLost]). */
+    private fun answering(vararg paths: String) {
+        val lost = answersLost.firstOrNull { it in paths } ?: return
+        answersLost.remove(lost)
+        throw FileSystemException.Unreachable(host)
     }
 
     /** Fails as making something at [path] would where something's there, or no folder is. */

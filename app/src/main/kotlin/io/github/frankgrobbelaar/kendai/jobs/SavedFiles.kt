@@ -18,6 +18,7 @@ import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import kotlin.random.Random
 
 /** Where a job's converted books go. */
 sealed interface Saving {
@@ -90,9 +91,12 @@ internal sealed interface Written {
 
 /**
  * Where converted books are saved, and saving them there: on the device, or on a server through
- * [files], as a server's book is saved next to it or in its place.
+ * [files], as a server's book is saved next to it or in its place. [clock] says when it is.
  */
-internal class SavedFiles(private val files: FileSystem) {
+internal class SavedFiles(
+    private val files: FileSystem,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
     /**
      * Where each of [books], converted or cleaned up [into] a format, goes for [saving]: a name
      * asked for must be free, and the others take their originals' names with the new extension,
@@ -162,24 +166,26 @@ internal class SavedFiles(private val files: FileSystem) {
     }
 
     /**
-     * Saves [made] as [place], in place of what it's [replacing], if anything: where it was saved,
-     * or why it couldn't be, leaving things as they were. On a server, where a name can be taken
-     * between planning and saving, the name may then take a number, unless the user [asked] for it.
+     * Saves [made] as [place], in place of the book it's [replacing], if any, for a job saving
+     * [byItself] or not ([plan]): where it was saved, or why it couldn't be, leaving things as they
+     * were. On a server, where a name can be taken between planning and saving, the name may then
+     * take a number, unless the user [asked] for it.
      */
     suspend fun write(
         made: File,
         place: String,
-        replacing: String?,
+        replacing: JobBook?,
         asked: Boolean = false,
+        byItself: Boolean = false,
     ): Written {
         if (serverIdOf(place) != null) {
             return try {
-                Written.At(writeOnServer(made, place, replacing, numbered = !asked))
+                Written.At(writeOnServer(made, place, replacing, byItself, numbered = !asked))
             } catch (e: SaveException) {
                 Written.Failed(e.why)
             }
         }
-        val why = writeOnDevice(made, File(place), replacing?.let(::File))
+        val why = writeOnDevice(made, File(place), replacing?.let { File(it.path) })
         return if (why == null) Written.At(place) else Written.Failed(why)
     }
 
@@ -235,52 +241,118 @@ internal class SavedFiles(private val files: FileSystem) {
     }
 
     /**
-     * Saves [made] on a server as [place]: copied under a hidden name, checked to be whole there,
-     * and given its name, or if that's been taken meanwhile and it can be [numbered], the first
-     * numbered one free. Then what it's [replacing] is removed, and if it can't be, the new file
-     * goes again. A book taking the place of one in its own format is saved under a numbered name
+     * Saves [made] on a server as [place]: copied under a hidden name of this try's own, checked to
+     * be whole there, and given its name, or if that's been taken meanwhile and it can be
+     * [numbered], the first numbered one free. The book it's [replacing], for a job saving
+     * [byItself] or not, is checked again just before, as an upload can take minutes ([plan]), and
+     * then removed. A book taking the place of one in its own format is saved under a numbered name
      * first, as a server can't rename over a file, and takes the original's name once that's gone:
      * so the book is never under a hidden name alone, and if the name can't be taken back, it stays
-     * numbered. Where it was saved.
+     * numbered. One whose original has gone meanwhile takes its name at once. Where it was saved.
      */
     private suspend fun writeOnServer(
         made: File,
         place: String,
-        replacing: String?,
+        replacing: JobBook?,
+        byItself: Boolean,
         numbered: Boolean,
     ): String {
         val folder = parentOf(place)
-        val part = join(folder, PART)
+        clearLeftParts(folder)
+        val part = join(folder, partName())
         val saved =
             try {
-                onServer {
-                    clear(part)
-                    upload(made, part)
-                    placed(folder, nameOf(place), numbered || replacing == place)
-                }
+                onServer { upload(made, part) }
+                replacing?.let { replaceFailure(it, byItself) }?.let { throw SaveException(it) }
+                onServer { placed(part, nameOf(place), numbered || replacing?.path == place) }
             } finally {
                 clearQuietly(part)
             }
-        if (replacing == null) return saved
+        // In its place already, as the original had gone, and left its name free.
+        if (replacing == null || saved == replacing.path) return saved
+        removeOriginal(replacing.path, saved)
+        return if (replacing.path == place) takenBack(saved, place) else saved
+    }
+
+    /**
+     * Gives the book [saved] on a server under a numbered name the name of the original it
+     * replaced, its [place], now that's gone: where it is then, which is where it was if it can't.
+     */
+    private suspend fun takenBack(saved: String, place: String): String =
         try {
-            onServer {
-                try {
-                    files.delete(replacing)
-                } catch (_: FileSystemException.NotFound) {
-                    // Gone already: the new file is in its place all the same.
-                }
-            }
-        } catch (e: SaveException) {
-            clearQuietly(saved)
-            throw e
-        }
-        if (replacing != place) return saved
-        return try {
-            onServer { if (files.rename(saved, place)) place else saved }
+            onServer { if (renamed(saved, place)) place else saved }
         } catch (_: SaveException) {
             // Saved all the same, under its number.
             saved
         }
+
+    /**
+     * Deletes the [original] that the book [saved] on its server replaces. If that fails, the new
+     * file goes again, so the book isn't there twice, but only once the original's found still
+     * there: one that's gone was deleted, its answer lost on the way. One that can't be found out
+     * about stays, with the new file, and the save fails.
+     */
+    private suspend fun removeOriginal(original: String, saved: String) {
+        try {
+            onServer { clear(original) }
+        } catch (e: SaveException) {
+            when (foundThere(original)) {
+                false -> return
+                true -> clearQuietly(saved)
+                null -> Unit
+            }
+            throw e
+        }
+    }
+
+    /** Whether there's a file at [path] on its server, or null if that can't be found out. */
+    private suspend fun foundThere(path: String): Boolean? =
+        try {
+            files.find(path) != null
+        } catch (_: FileSystemException) {
+            null
+        } catch (_: IOException) {
+            null
+        }
+
+    /**
+     * Renames [from] to [to] on its server, as [FileSystem.rename] does, and once more should the
+     * server's answer be lost on the way, unless the first went through, leaving [from] gone and
+     * [to] there: so a book isn't left under a name no job knows, for the next save to make
+     * another.
+     */
+    private suspend fun renamed(from: String, to: String): Boolean =
+        try {
+            files.rename(from, to)
+        } catch (e: FileSystemException.Unreachable) {
+            when {
+                files.find(from) != null -> files.rename(from, to)
+                files.find(to) != null -> true
+                else -> throw e
+            }
+        }
+
+    /**
+     * Clears the hidden copies that saves cut short left in [folder] a day or more ago, as none
+     * still being written, on this device or another, is that old. One a server still holds open,
+     * as an SMB server does for hours once a connection drops, goes with a later save, as does any
+     * that can't be cleared now.
+     */
+    private suspend fun clearLeftParts(folder: String) {
+        val since = clock() - LEFT_FOR
+        val left =
+            try {
+                files.list(folder).filter {
+                    !it.isFolder &&
+                        it.name.startsWith(PART_START) &&
+                        it.name.endsWith(PART_END) &&
+                        it.modified < since
+                }
+            } catch (_: FileSystemException) {
+                // The save itself says what's wrong.
+                return
+            }
+        left.forEach { clearQuietly(it.path) }
     }
 
     /** Copies [made] to [part] on its server, and checks it's there whole: as big, and the same. */
@@ -303,11 +375,11 @@ internal class SavedFiles(private val files: FileSystem) {
     }
 
     /**
-     * Gives the hidden [part] in [folder] its [name], or, if it's [numbered], the first numbered
+     * Gives the hidden [part] its [name] in its folder, or, if it's [numbered], the first numbered
      * one free, should that be taken: where it now is.
      */
-    private suspend fun placed(folder: String, name: String, numbered: Boolean): String {
-        val part = join(folder, PART)
+    private suspend fun placed(part: String, name: String, numbered: Boolean): String {
+        val folder = parentOf(part)
         // A name asked for is tried as it is: the server says if it's taken, as renaming never
         // replaces a file.
         var taken: Set<String> =
@@ -315,7 +387,7 @@ internal class SavedFiles(private val files: FileSystem) {
         repeat(if (numbered) TRIES else 1) {
             val target = join(folder, freeName(name, taken))
             try {
-                check(files.rename(part, target)) { "A part is in the folder its file is for" }
+                check(renamed(part, target)) { "A part is in the folder its file is for" }
                 return target
             } catch (e: FileSystemException.Unwritable) {
                 if (e.why != FileSystemException.Unwritable.Why.NameTaken) throw e
@@ -326,12 +398,12 @@ internal class SavedFiles(private val files: FileSystem) {
         throw SaveException(SaveFailure.NameTaken)
     }
 
-    /** Deletes [part], left by a save that was stopped, if it's there. */
-    private suspend fun clear(part: String) {
+    /** Deletes [path], if it's there: one that's gone is deleted enough. */
+    private suspend fun clear(path: String) {
         try {
-            files.delete(part)
+            files.delete(path)
         } catch (_: FileSystemException.NotFound) {
-            // Nothing left.
+            // Gone already.
         }
     }
 
@@ -421,13 +493,27 @@ internal class SavedFiles(private val files: FileSystem) {
     private companion object {
         /** The longest name, in bytes, that Android's file systems take. */
         const val LONGEST_NAME = 255
-        const val PART = ".kendai-saving.part"
+        const val PART_START = ".kendai-saving"
+        const val PART_END = ".part"
+        const val PART = "$PART_START$PART_END"
+
+        /** How long a hidden copy a save cut short left on a server stays there: a day. */
+        const val LEFT_FOR = 24 * 60 * 60 * 1000L
+        const val HEX = 16
 
         /** How much is written to a server at a time. */
         const val PIECE = 256 * 1024
 
         /** How many names are tried before giving up on finding one free. */
         const val TRIES = 100
+
+        /**
+         * The hidden name a try's copy is written under on a server: its own, as a server can hold
+         * one a try cut short left open for hours, as an SMB server does once a connection drops,
+         * so it can't be written again or taken away till then; and as another device can be saving
+         * in the same folder.
+         */
+        fun partName(): String = "$PART_START.${Random.nextInt().toUInt().toString(HEX)}$PART_END"
 
         /** The folder the book at [path] is in. */
         fun folderOf(path: String): String =

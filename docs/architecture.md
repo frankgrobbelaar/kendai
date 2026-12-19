@@ -2204,21 +2204,30 @@ moving and copying books' files run as jobs.
   library that can't take note, as when the device is full, doesn't undo the save. A job being
   saved can't be cancelled or discarded, and saves run one at a time.
 - **Saving on a server**, next to a server's book or in its place, goes through `Locations`: the
-  names in its folder are listed to pick a free one, in any case, and the book is copied to the
-  hidden `.kendai-saving.part` there, checked to be as big as the book and to have its fingerprint,
-  and renamed, taking a number if the name was taken meanwhile, unless the user typed it. A part an
-  earlier save left is deleted first, and one a failure leaves is deleted after it, if the server
-  answers. An original replaced is deleted only then, one already gone counting as deleted, and if
-  it can't be, the new file goes again. As a server can't rename over a file, a book replacing one in
-  its own format is saved under a numbered name first, "Scan (1).pdf", and takes the original's
-  name once that's deleted: never under a hidden name alone, and if the name can't be taken back,
-  it stays numbered. An original is checked unchanged by its fingerprint, read on the server; one
-  that can't be read to tell isn't replaced. A server out of reach, or dropping, fails the save,
-  saying so, with nothing half-written left behind, and saving again starts again. The book saved
-  stays on the phone, offline if its original was kept so, or else with the books fetched to be
-  read (`ServerCopies.keep`, `FetchedBooks.keepSaved`), so it opens without being fetched back, and
-  the library looks through its server. The save sheet names a
-  server's folder as "NAS › Books".
+  names in its folder are listed to pick a free one, in any case, and the book is copied to a
+  hidden name of that try's own there, `.kendai-saving.<random>.part`, checked to be as big as the
+  book and to have its fingerprint, and renamed, taking a number if the name was taken meanwhile,
+  unless the user typed it. Each try has its own, as an SMB server holds a file that a dropped
+  connection was writing open for hours, so it can't be written again or deleted till then, and as
+  another phone can be saving in the same folder. One a failure leaves is deleted after it, if the
+  server answers, and any left there a day or more ago go with the next save in that folder, as
+  none still being written is that old. An original replaced is checked unchanged again once its
+  book is uploaded, as that can take minutes, and deleted only once the book has its name, one
+  already gone counting as deleted. If the delete fails, the new file goes again, but only once
+  the original's found still there: one that's gone was deleted, its answer lost on the way, and
+  one that can't be found out about stays with the new file, and the save fails. A rename whose
+  answer is lost is tried once more, unless it went through. As a server can't rename over a file,
+  a book replacing one in its own format is saved under a numbered name first, "Scan (1).pdf", and
+  takes the original's name once that's deleted: never under a hidden name alone, and if the name
+  can't be taken back, it stays numbered. One whose original has gone takes its name at once, as a
+  book saved by hand in place of one deleted meanwhile is saved all the same; a job saving by
+  itself doesn't bring a book back. An original is checked unchanged by its fingerprint, read on
+  the server; one that can't be read to tell isn't replaced. A server out of reach, or dropping,
+  fails the save, saying so, with no half-written book left behind, and saving again starts again.
+  The book saved stays on the phone, offline if its original was kept so, or else with the books
+  fetched to be read (`ServerCopies.keep`, `FetchedBooks.keepSaved`), so it opens without being
+  fetched back, and the library looks through its server. The save sheet names a server's folder
+  as "NAS › Books".
 
 ## Read-aloud
 

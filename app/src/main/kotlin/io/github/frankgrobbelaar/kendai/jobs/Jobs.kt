@@ -96,7 +96,7 @@ class Jobs(
     val passwords: JobPasswords = JobPasswords(),
 ) {
     private val journal = JobsJournal(File(folder, JOURNAL))
-    private val savedFiles = SavedFiles(files)
+    private val savedFiles = SavedFiles(files, clock)
     private val copies = ServerCopies(offline, fetched, onChanged)
     private val jobs = MutableStateFlow(emptyList<Job>())
 
@@ -881,9 +881,9 @@ class Jobs(
                 } catch (_: IOException) {
                     return SaveOutcome.Failed(SaveFailure.NotAllowed)
                 }
-            val original = book.path.takeIf { saving == Saving.Replace }
+            val original = book.takeIf { saving == Saving.Replace }
             val at =
-                when (val written = savedFiles.write(made, place, original, asked)) {
+                when (val written = savedFiles.write(made, place, original, asked, job.replaces)) {
                     is Written.Failed -> return SaveOutcome.Failed(written.why)
                     is Written.At -> written.place
                 }
@@ -899,12 +899,12 @@ class Jobs(
             // convert the book again.
             writeDown()
             copies.keep(made, at, book)
-            val saved = SavedBook(at, fingerprint, replaced = original)
+            val saved = SavedBook(at, fingerprint, replaced = original?.path)
             // The original replaced has gone from its server, or from the device for a file of
             // another name, as one in another format is: said first, so the library doesn't take
             // its book for one deleted outside kendai, even should what follows fail, and the look
             // that follows finds the new book.
-            if (original != null && goneFor(original, at)) tell { filed.deleted(book) }
+            if (original != null && goneFor(original.path, at)) tell { filed.deleted(book) }
             // A book whose pages Clean up doesn't change keeps its places as they are.
             val moves = job.cleanup?.takeIf { it.made.isNotEmpty() }?.let(::PageMoves)
             tell { shelf.saved(book, saved, moves, job.cleanup?.details) }

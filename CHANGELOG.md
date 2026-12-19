@@ -121,8 +121,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Books on a server can be converted, cleaned up, have their details fixed and guides converted to
   UTF-8, as books on the phone can. Kendai gets the book from its server first, saying how far it's
   got, or uses its copy kept offline, and saves the new book next to it on the server, in its place,
-  or on the phone. A server that stops answering as a book is saved leaves nothing half-written, and
-  Save tries again; a book that changed on the server meanwhile isn't replaced.
+  or on the phone. A server that stops answering as a book is saved leaves no half-written book, and
+  Save tries again; a book that changed on the server meanwhile, even as the new one was copied
+  there, isn't replaced, and a book saved in place of one that's gone since is saved all the same.
 - Keeping books offline: Try again carries on each book from where it stopped, even when another
   book comes first. Books kept offline from a server's old share still wait for a look at its new
   one if Android closes kendai meanwhile, rather than staying on the phone out of sight. A job kendai

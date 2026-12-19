@@ -14,6 +14,7 @@ import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.Locations
+import io.github.frankgrobbelaar.kendai.files.Sink
 import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
@@ -282,6 +283,119 @@ class ServerJobsTest {
         assertEquals(listOf("server:nas/Books/Kokoro.epub"), outcome.savedAs)
         assertEquals(setOf("/Books/Kokoro.epub"), nas.paths)
     }
+
+    @Test
+    fun `a cleaned-up server book whose original has gone is saved in its place all the same`() =
+        runTest {
+            val jobs = jobs()
+            val scan = onNas("Scan.pdf")
+            val cleanup = Cleanup(Fixes(), pages = listOf(PlannedPage(0)))
+            val id = jobs.cleanUp(scan, cleanup, BookFormat.Pdf)
+            advanceUntilIdle()
+            nas.remove("/Books/Scan.pdf")
+
+            val outcome = jobs.save(id, Saving.Replace)
+
+            assertEquals(listOf("server:nas/Books/Scan.pdf"), outcome.savedAs)
+            assertEquals(setOf("/Books/Scan.pdf"), nas.paths)
+            assertEquals("Cleaned up Scan.pdf", text("/Books/Scan.pdf"))
+        }
+
+    @Test
+    fun `a server's book that changes as its new file is copied there isn't replaced`() = runTest {
+        val kokoro = onNas("Kokoro.fb2")
+        nasFiles =
+            object : FileSystem by nas {
+                override suspend fun create(path: String): Sink {
+                    nas.put("/Books/Kokoro.fb2", "Kokoro, revised".toByteArray())
+                    return nas.create(path)
+                }
+            }
+        val jobs = jobs()
+        val id = jobs.convert(listOf(kokoro), BookFormat.Epub)
+        advanceUntilIdle()
+
+        val outcome = jobs.save(id, Saving.Replace)
+
+        assertEquals(SaveOutcome.Failed(SaveFailure.Changed), outcome)
+        assertEquals(setOf("/Books/Kokoro.fb2"), nas.paths)
+        assertEquals("Kokoro, revised", text("/Books/Kokoro.fb2"))
+    }
+
+    @Test
+    fun `an original deleted with its answer lost on the way leaves the new book saved`() =
+        runTest {
+            val jobs = jobs()
+            val kokoro = onNas("Kokoro.fb2")
+            val id = jobs.convert(listOf(kokoro), BookFormat.Epub)
+            advanceUntilIdle()
+            nas.answersLost += "/Books/Kokoro.fb2"
+
+            val outcome = jobs.save(id, Saving.Replace)
+
+            assertEquals(listOf("server:nas/Books/Kokoro.epub"), outcome.savedAs)
+            assertEquals(setOf("/Books/Kokoro.epub"), nas.paths)
+        }
+
+    @Test
+    fun `a book given its name with the answer lost on the way is saved under that name`() =
+        runTest {
+            val jobs = jobs()
+            val scan = onNas("Scan.pdf")
+            val cleanup = Cleanup(Fixes(), pages = listOf(PlannedPage(0)))
+            val id = jobs.cleanUp(scan, cleanup, BookFormat.Pdf)
+            advanceUntilIdle()
+            // The copy given a numbered name, the original deleted, and the copy given its name.
+            nas.answersLost += listOf("/Books/Scan (1).pdf", "/Books/Scan.pdf", "/Books/Scan.pdf")
+
+            val outcome = jobs.save(id, Saving.Replace)
+
+            assertEquals(listOf("server:nas/Books/Scan.pdf"), outcome.savedAs)
+            assertEquals(setOf("/Books/Scan.pdf"), nas.paths)
+            assertEquals("Cleaned up Scan.pdf", text("/Books/Scan.pdf"))
+            assertTrue(nas.answersLost.isEmpty())
+        }
+
+    @Test
+    fun `a copy a dropped connection left held open doesn't stop the book being saved again`() =
+        runTest {
+            val jobs = jobs()
+            val kokoro = onNas("Kokoro.fb2")
+            val id = jobs.convert(listOf(kokoro), BookFormat.Epub)
+            advanceUntilIdle()
+            // As an SMB server holds it, for hours.
+            nas.holdsDropped = true
+            nas.writeDrops += 4
+
+            assertEquals(
+                SaveOutcome.Failed(SaveFailure.OutOfReach),
+                jobs.save(id, Saving.NewFiles()),
+            )
+            val held = nas.paths - "/Books/Kokoro.fb2"
+            assertEquals(1, held.size)
+
+            val outcome = jobs.save(id, Saving.NewFiles())
+
+            assertEquals(listOf("server:nas/Books/Kokoro.epub"), outcome.savedAs)
+            assertEquals(setOf("/Books/Kokoro.fb2", "/Books/Kokoro.epub") + held, nas.paths)
+        }
+
+    @Test
+    fun `copies that saves cut short left a day or more ago go as a book is saved there`() =
+        runTest {
+            val jobs = jobs()
+            val kokoro = onNas("Kokoro.fb2")
+            // One an older kendai left, and one another device is writing.
+            nas.put("/Books/.kendai-saving.part", ByteArray(3))
+            val writing = "/Books/.kendai-saving.0a1b2c3d.part"
+            nas.put(writing, ByteArray(3), modified = System.currentTimeMillis())
+            val id = jobs.convert(listOf(kokoro), BookFormat.Epub)
+            advanceUntilIdle()
+
+            jobs.save(id, Saving.NewFiles())
+
+            assertEquals(setOf("/Books/Kokoro.fb2", "/Books/Kokoro.epub", writing), nas.paths)
+        }
 
     @Test
     fun `a name taken on the server is numbered, and one asked for that's taken is refused`() =
