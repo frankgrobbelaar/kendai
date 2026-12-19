@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.readium.navigator.web.reflowable.ReflowableWebGoLocation
+import org.readium.navigator.web.reflowable.ReflowableWebLocation
 import org.readium.navigator.web.reflowable.ReflowableWebRenditionController
 import org.readium.navigator.web.reflowable.preferences.ReflowableWebPreferences
 import org.readium.navigator.web.reflowable.resource.ReflowableWebViewport
@@ -40,14 +41,19 @@ internal fun rememberPlaceKeeper(
     preferences: ReflowableWebPreferences,
     leaving: Boolean,
     openedAt: Locator?,
-    onLocation: (Locator) -> Unit,
+    onLocation: (Locator, (Locator) -> Boolean) -> Unit,
 ): PlaceKeeper {
     val scope = rememberCoroutineScope()
     val screen = LocalView.current
     val keeper = remember(controller) { PlaceKeeper(controller, screen, scope, openedAt) }
     val report by rememberUpdatedState(onLocation)
     val isLeaving by rememberUpdatedState(leaving)
-    LaunchedEffect(keeper) { keeper.reportMoves(leaving = { isLeaving }, report = { report(it) }) }
+    LaunchedEffect(keeper) {
+        keeper.reportMoves(
+            leaving = { isLeaving },
+            report = { place, shows -> report(place, shows) },
+        )
+    }
     LaunchedEffect(keeper, preferences) { keeper.show(preferences) }
     return keeper
 }
@@ -104,12 +110,18 @@ internal class PlaceKeeper(
      * Reports where the reader moves to, unless the book is [leaving]; the book's last screen
      * counts as read to its end, as a fixed-layout book's last page does. Laid out again, the
      * reader's screen can become the last, or stop being it, so their place is said again once the
-     * page has settled back at it after a new look.
+     * page has settled back at it after a new look. Each place goes with whether a place is on the
+     * screen there, as it is then.
      */
-    suspend fun reportMoves(leaving: () -> Boolean, report: (Locator) -> Unit) = coroutineScope {
+    suspend fun reportMoves(
+        leaving: () -> Boolean,
+        report: (Locator, (Locator) -> Boolean) -> Unit,
+    ) = coroutineScope {
         launch(start = CoroutineStart.UNDISPATCHED) {
             settled.collect {
-                if (!leaving()) report(place.readToTheEnd(last = !controller.canMoveForward))
+                if (!leaving()) {
+                    report(place.readToTheEnd(last = !controller.canMoveForward), screenNow())
+                }
             }
         }
         // Where the book opened is where the reader is, till they move.
@@ -123,7 +135,7 @@ internal class PlaceKeeper(
             .collect { (location, more) ->
                 if (settling?.isActive != true && !leaving()) {
                     place = location.toLocator()
-                    report(place.readToTheEnd(last = !more))
+                    report(place.readToTheEnd(last = !more), screenNow())
                 }
             }
     }
@@ -213,6 +225,29 @@ internal class PlaceKeeper(
         }
         return back
     }
+
+    /** Whether a place is on the screen, as the screen is now. */
+    private fun screenNow(): (Locator) -> Boolean {
+        val viewport = controller.viewport
+        val here = controller.location
+        return { viewport.shows(it, here) }
+    }
+}
+
+/**
+ * Whether [locator] is on the screen: in a chapter it shows, where [onScreen] says. The screen
+ * starts where Readium's location ([here]) says, when that's in the chapter, and holds as much of
+ * it as the viewport says a screen does: the viewport can lag behind a page turned back in a book
+ * read right to left, and the location doesn't.
+ */
+internal fun ReflowableWebViewport.shows(locator: Locator, here: ReflowableWebLocation): Boolean {
+    val range =
+        progressions.entries.firstOrNull { it.key.isEquivalent(locator.href) }?.value
+            ?: return false
+    val screen = range.endInclusive.value - range.start.value
+    val start =
+        here.progression.value.takeIf { here.href.isEquivalent(locator.href) } ?: range.start.value
+    return onScreen(locator.locations.progression ?: 0.0, start, start + screen)
 }
 
 /**

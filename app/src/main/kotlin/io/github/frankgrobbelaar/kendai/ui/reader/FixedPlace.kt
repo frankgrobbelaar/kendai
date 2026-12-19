@@ -31,10 +31,20 @@ internal class FixedPlace(private val pages: List<Url>, private val spreads: Lis
      */
     fun moveTo(location: Locator, two: Boolean): Locator {
         val page = pageOf(location.href)
-        val shown = spreads.takeIf { two }?.firstOrNull { page in it } ?: (page..page)
+        val shown = shownWith(page, two)
         val beside = at?.takeIf { pageOf(it.href).let { kept -> kept != page && kept in shown } }
         return (beside ?: location).also { at = it }
     }
+
+    /** Whether a place is on the screen as Readium shows [location], [two] pages side by side. */
+    fun screenOf(location: Locator, two: Boolean): (Locator) -> Boolean {
+        val shown = shownWith(pageOf(location.href), two)
+        return { pageOf(it.href) in shown }
+    }
+
+    /** The pages on the screen with [page], [two] side by side or alone. */
+    private fun shownWith(page: Int, two: Boolean): IntRange =
+        spreads.takeIf { two }?.firstOrNull { page in it } ?: (page..page)
 
     private fun pageOf(href: Url): Int = pages.indexOfFirst { it.isEquivalent(href) }
 }

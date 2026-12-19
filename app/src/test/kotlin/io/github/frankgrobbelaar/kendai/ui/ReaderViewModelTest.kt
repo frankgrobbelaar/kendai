@@ -563,6 +563,26 @@ class ReaderViewModelTest : ReaderTests() {
         }
 
     @Test
+    fun `a status marked by hand holds while a book laid out anew still shows the place kept`() =
+        readingTest {
+            val reader = reader(Samples.epub(File(folder.root, "Moby-Dick.epub")))
+            reader.reading()
+            val left = checkNotNull(reader.locatorAt(0.0))
+            reader.onLocation(left)
+            reader.onLocation(left.onPage(3))
+            savedSoon { places.of("fingerprint")?.locations?.position == 3 }
+            database.states().mark(listOf("fingerprint"), ReadingStatus.Finished, now = 1L)
+
+            // In a larger size, the screen starts a page before, and shows the place still.
+            reader.onLocation(left.onPage(2)) { it.locations.position == 3 }
+            savedSoon { places.of("fingerprint")?.locations?.position == 2 }
+            assertEquals(ReadingStatus.Finished, database.places().marked("fingerprint"))
+
+            reader.onLocation(left.onPage(5))
+            savedSoon { database.places().marked("fingerprint") == null }
+        }
+
+    @Test
     fun `a book marked finished that opens at its start has nothing to start again`() =
         readingTest {
             database.states().mark(listOf("fingerprint"), ReadingStatus.Finished, now = 1L)

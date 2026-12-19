@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.places
 
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
+import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -138,6 +139,24 @@ class PlacesTest {
             assertTrue(dao.keep(place(213, at = 3_000L)))
             assertEquals(3_000L, dao.place("fingerprint")?.savedAt)
         }
+
+    @Test
+    fun `a status marked by hand holds while the screen still shows the place kept before`() =
+        runTest {
+            places.keep("fingerprint", chapter41)
+            database.states().mark(listOf("fingerprint"), ReadingStatus.Finished, now)
+
+            // Laid out anew in a larger size, the screen starts a page before, showing it still.
+            places.keep("fingerprint", chapter41.onPage(213)) { it.locations.position == 214 }
+            assertEquals(ReadingStatus.Finished, database.places().marked("fingerprint"))
+            assertEquals(213, places.of("fingerprint")?.locations?.position)
+
+            places.keep("fingerprint", chapter41.onPage(216))
+            assertNull(database.places().marked("fingerprint"))
+        }
+
+    private fun Locator.onPage(position: Int) =
+        copy(locations = locations.copy(position = position))
 
     @Test
     fun `a book never opened has no place`() = runTest {

@@ -5,6 +5,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- A book marked finished, or new, by hand keeps that status when it's laid out anew while it's
+  open, as in another size, turned, or with two pages side by side, as long as the screen still
+  shows where it was.
 - Settings › Reading defaults sets the look of every book too, as the Appearance sheet does: the
   theme, font, size, line spacing, margins and justifying.
 - With two pages side by side, a comic's double page, or any page wider than it's tall, has the

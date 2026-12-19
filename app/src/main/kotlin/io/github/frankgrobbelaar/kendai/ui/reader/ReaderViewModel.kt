@@ -301,6 +301,9 @@ class ReaderViewModel(
     private var resources = emptyList<Url>()
     private val latest = MutableStateFlow<Locator?>(null)
 
+    /** The place last reported, with whether a place is on its screen. */
+    @Volatile private var screen: Pair<Locator, (Locator) -> Boolean>? = null
+
     /** Whether the reader has said where the book is yet: the first place says if it's the end. */
     private var located = false
 
@@ -640,11 +643,12 @@ class ReaderViewModel(
      * start again, until the reader is somewhere else; so does one marked finished, anywhere but
      * its first page, until the reader moves on from there.
      */
-    fun onLocation(location: Locator) {
+    fun onLocation(location: Locator, shows: (Locator) -> Boolean = { false }) {
         val bookPages = pages ?: return
         val opening = !located
         located = true
         keep(location)
+        screen = location to shows
         val page = bookPages.pageOf(location, resources) ?: 1
         val move = moves.on(page, location)
         gauge.on(page, move, aloud = (state.value as? ReaderUiState.Reading)?.readAloud != null)
@@ -848,7 +852,8 @@ class ReaderViewModel(
 
     private suspend fun save(place: Locator) {
         if (standIn != null) return
-        places.keep(book.fingerprint, place, opening = moves.laidOut(place))
+        val shows: (Locator) -> Boolean = screen?.takeIf { it.first == place }?.second ?: { false }
+        places.keep(book.fingerprint, place, opening = moves.laidOut(place), shows = shows)
     }
 
     /**

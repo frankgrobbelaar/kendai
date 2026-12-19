@@ -1,6 +1,8 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.readium.r2.shared.publication.Locator
@@ -25,6 +27,17 @@ class FixedPlaceTest {
         // Readium says it's at the first of the two.
         assertEquals(page(5), place.moveTo(page(4), two = true))
         assertEquals(page(5), place.at)
+    }
+
+    @Test
+    fun `the screen shows the page Readium shows, and the one beside it in a spread`() {
+        val spread = place.screenOf(page(4), two = true)
+        assertTrue(spread(page(5)))
+        assertFalse(spread(page(6)))
+
+        val alone = place.screenOf(page(4), two = false)
+        assertTrue(alone(page(4)))
+        assertFalse(alone(page(5)))
     }
 
     @Test

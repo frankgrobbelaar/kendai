@@ -677,13 +677,6 @@ Tablets and e-ink come in slices, each released on its own:
     series, as the spec doesn't say how.
   - **Keyboard on turning,** polish: turning the phone while typing still puts the keyboard away.
     The search keeps that it was up, but it doesn't come back on the emulator; find out why.
-- **Reading on after a book is laid out again:** the first place a reader saves after a book opens
-  never counts as reading on, but a book laid out again while it's open can land a page away and
-  count, ending a status marked by hand: a reflowed book turned the other way up or given another
-  font size, a PDF or comic shown as spreads or not, or a guide whose lines wrap anew. A sturdier
-  rule: a status marked by hand holds while the place saved before is still on the screen, each
-  place saved with where its screen ends too (Readium's `viewport.progressions`, the pages
-  reader's `shown`, the guide's `Moved.last`). Polish.
 - **A PDF read aloud shows no cover on the phone.** Read-aloud hands Media3 the cover the library
   keeps, the first page drawn small, as a picture on what's read (`SentencePlayer`), yet none
   reaches the media session, though an EPUB's does. Whether the cover's file is there, and kendai's

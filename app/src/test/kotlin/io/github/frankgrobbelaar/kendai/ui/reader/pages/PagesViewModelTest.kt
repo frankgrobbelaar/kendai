@@ -542,6 +542,26 @@ class PagesViewModelTest {
         }
 
     @Test
+    fun `a status marked by hand holds while pages laid out anew still show the place kept`() =
+        readingTest {
+            val pdf = FakePdf(List(6) { listOf(line("A page.", row = 0)) })
+            val reader = reader(File(folder.root, "Moby-Dick.pdf"), openPages = openAt(pdf))
+            reader.reading()
+            reader.onMove(PagePlace(page = 0), showing = 0..0)
+            reader.onMove(PagePlace(page = 3), showing = 3..3)
+            savedSoon { places.of("fingerprint")?.toPagePlace() == PagePlace(page = 3) }
+            database.states().mark(listOf("fingerprint"), ReadingStatus.Finished, now = 1L)
+
+            // Two side by side, the spread starts a page before, and shows it still.
+            reader.onMove(PagePlace(page = 2), showing = 2..3)
+            savedSoon { places.of("fingerprint")?.toPagePlace() == PagePlace(page = 2) }
+            assertEquals(ReadingStatus.Finished, database.places().marked("fingerprint"))
+
+            reader.onMove(PagePlace(page = 4), showing = 4..5)
+            savedSoon { database.places().marked("fingerprint") == null }
+        }
+
+    @Test
     fun `the screen stays on and the volume keys turn pages as Settings says for the kind`() =
         readingTest {
             settings.setScreenOn(ReadingKind.Pdfs, true)

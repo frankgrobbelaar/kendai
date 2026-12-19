@@ -110,10 +110,16 @@ abstract class PlacesDao : StampsDao() {
      * the book at, and after the book's reading data was cleared ([stampAfter]). A device with no
      * place of its own opens the book at the latest of the others' ([PLACES]), so this one, read on
      * from theirs, has to come after them whatever the clocks say. On another page than the place
-     * kept before it, the reader has moved on, so a status marked by hand gives way to reading's.
+     * kept before it, the reader has moved on, so a status marked by hand gives way to reading's;
+     * unless the screen at [place] still [shows] that place, as a book laid out anew, in another
+     * size, turned or shown as spreads, can start a page from it.
      */
     @Transaction
-    open suspend fun keep(place: PlaceEntity, opening: Boolean = false): Boolean {
+    open suspend fun keep(
+        place: PlaceEntity,
+        opening: Boolean = false,
+        shows: (PlaceEntity) -> Boolean = { false },
+    ): Boolean {
         val before = place(place.fingerprint)
         val samePage = before?.let(place::samePageAs)
         if (before != null && opening) return false
@@ -130,7 +136,7 @@ abstract class PlacesDao : StampsDao() {
                 clearedAt(place.fingerprint),
             )
         upsert(place.copy(savedAt = savedAt, spot = null))
-        if (samePage == false) {
+        if (before != null && samePage == false && !shows(before)) {
             val marked = markedAt(place.fingerprint) ?: return true
             unmark(place.fingerprint)
             // Remembered as it goes, so sync takes the mark away on the other devices too.
@@ -264,9 +270,15 @@ class Places(
     /**
      * Keeps [locator] as where the book was left, if the reader has read on, or else as where on
      * its page they are ([PlacesDao.keep]); [opening] for where the book is laid out as it opens,
-     * or again as the phone turns, which only says where it is.
+     * or again as the phone turns, which only says where it is. While the screen at [locator] still
+     * [shows] the place kept before, a status marked by hand holds.
      */
-    suspend fun keep(fingerprint: String, locator: Locator, opening: Boolean = false) {
+    suspend fun keep(
+        fingerprint: String,
+        locator: Locator,
+        opening: Boolean = false,
+        shows: (Locator) -> Boolean = { false },
+    ) {
         val kept =
             withContext(io) {
                 dao.keep(
@@ -277,7 +289,9 @@ class Places(
                         savedAt = clock(),
                     ),
                     opening,
-                )
+                ) { before ->
+                    locatorOf(before.locator)?.let(shows) == true
+                }
             }
         if (kept) keeping.tryEmit(Unit)
     }

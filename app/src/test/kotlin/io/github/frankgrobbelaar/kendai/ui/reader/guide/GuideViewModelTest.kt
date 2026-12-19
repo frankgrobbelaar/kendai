@@ -240,6 +240,25 @@ class GuideViewModelTest {
         }
 
     @Test
+    fun `a status marked by hand holds while lines wrapped anew still show the place kept`() =
+        readingTest {
+            val reader = reader(longFile())
+            reader.reading()
+            reader.onMove(GuidePlace(line = 0), shown = 0..40)
+            reader.onMove(GuidePlace(line = 100), shown = 100..140)
+            savedSoon { places.of("fingerprint")?.toGuidePlace()?.line == 100 }
+            database.states().mark(listOf("fingerprint"), ReadingStatus.Finished, now = 1L)
+
+            // Zoomed out, the lines wrap anew, and the screen starts a line before, showing it.
+            reader.onMove(GuidePlace(line = 99, size = 10f), shown = 99..160)
+            savedSoon { places.of("fingerprint")?.toGuidePlace()?.line == 99 }
+            assertEquals(ReadingStatus.Finished, database.places().marked("fingerprint"))
+
+            reader.onMove(GuidePlace(line = 161, size = 10f), shown = 161..220)
+            savedSoon { database.places().marked("fingerprint") == null }
+        }
+
+    @Test
     fun `leaving the guide saves where it was, and it opens there next time`() = readingTest {
         val file = starfallFile()
         val reader = reader(file)

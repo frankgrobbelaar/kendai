@@ -39,6 +39,7 @@ import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.locatorOf
+import io.github.frankgrobbelaar.kendai.places.pageNumber
 import io.github.frankgrobbelaar.kendai.places.toLocator
 import io.github.frankgrobbelaar.kendai.places.toPagePlace
 import io.github.frankgrobbelaar.kendai.speech.PdfSentence
@@ -985,7 +986,9 @@ class PagesViewModel(
         // though the book opens again at the place kept: the top row's page, or a spread's first.
         val last = reading.pages - 1 in reading.shown
         val locator = place.toLocator(reading.pages, mediaType).readThrough(reading.pages, last)
-        places.keep(book.fingerprint, locator, opening = moves.laidOut(place))
+        places.keep(book.fingerprint, locator, opening = moves.laidOut(place)) { kept ->
+            kept.pageNumber()?.let { it - 1 in reading.shown } == true
+        }
     }
 
     /** What Readium would call the book's type, for its locators. */

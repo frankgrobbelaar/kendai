@@ -780,11 +780,14 @@ class GuideViewModel(
     private suspend fun save(moved: Moved) {
         val reading = mutableState.value as? GuideUiState.Reading ?: return
         val total = reading.total
+        val shown = moved.place.line..moved.last
         places.keep(
             book.fingerprint,
-            moved.place.toLocator(total, through = readOf(moved.place.line..moved.last, total)),
+            moved.place.toLocator(total, through = readOf(shown, total)),
             opening = moves.laidOut(moved),
-        )
+        ) { kept ->
+            kept.toGuidePlace()?.line?.let { it in shown } == true
+        }
     }
 
     private inline fun reading(transform: (GuideUiState.Reading) -> GuideUiState.Reading) {

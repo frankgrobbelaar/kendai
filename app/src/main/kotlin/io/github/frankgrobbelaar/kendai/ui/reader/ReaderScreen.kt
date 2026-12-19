@@ -139,7 +139,8 @@ private val PAGED =
 /** What the reader's screen asks for: moves are reported, choices are made. */
 @Immutable
 class ReaderActions(
-    val onLocation: (Locator) -> Unit,
+    /** Where the reader is, and whether a place is on the screen there. */
+    val onLocation: (Locator, (Locator) -> Boolean) -> Unit,
     /** Where a page that far through the book starts. */
     val locatorAt: (Double) -> Locator?,
     /** The look of every reflowed book, as the Appearance sheet sets it. */
@@ -629,7 +630,7 @@ private fun rememberBookmarksOnScreen(
     remember(controller, bookmarks) {
         derivedStateOf {
             if (controller == null) emptyList()
-            else bookmarks.filter { controller.shows(it.locator) }
+            else bookmarks.filter { controller.viewport.shows(it.locator, controller.location) }
         }
     }
 
@@ -1205,23 +1206,6 @@ internal suspend fun NavigationController<*, *>.settle() {
                 withTimeoutOrNull(STILL_MILLIS) { snapshotFlow { location }.first { it != here } }
         } while (moved != null)
     }
-}
-
-/**
- * Whether [locator] is on the screen: in a chapter it shows, where [onScreen] says. The screen
- * starts where Readium's location says, when that's in the chapter, and holds as much of it as
- * Readium's viewport says a screen does: the viewport can lag behind a page turned back in a book
- * read right to left, and the location doesn't.
- */
-private fun ReflowableWebRenditionController.shows(locator: Locator): Boolean {
-    val range =
-        viewport.progressions.entries.firstOrNull { it.key.isEquivalent(locator.href) }?.value
-            ?: return false
-    val screen = range.endInclusive.value - range.start.value
-    val here = location
-    val start =
-        here.progression.value.takeIf { here.href.isEquivalent(locator.href) } ?: range.start.value
-    return onScreen(locator.locations.progression ?: 0.0, start, start + screen)
 }
 
 /**

@@ -534,7 +534,7 @@ private fun ReportMoves(
     place: FixedPlace,
     pages: Int,
     leaving: Boolean,
-    onLocation: (Locator) -> Unit,
+    onLocation: (Locator, (Locator) -> Boolean) -> Unit,
 ) {
     val report by rememberUpdatedState(onLocation)
     val isLeaving by rememberUpdatedState(leaving)
@@ -542,8 +542,10 @@ private fun ReportMoves(
         snapshotFlow { Triple(controller.location, controller.canMoveForward, place.layingOut) }
             .collect { (location, more, layingOut) ->
                 if (layingOut || isLeaving) return@collect
-                val at = place.moveTo(location.toLocator(), two = controller.settings.spreads)
-                report(at.readThrough(pages, last = !more))
+                val here = location.toLocator()
+                val two = controller.settings.spreads
+                val at = place.moveTo(here, two)
+                report(at.readThrough(pages, last = !more), place.screenOf(here, two))
             }
     }
 }
