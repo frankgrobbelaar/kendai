@@ -641,10 +641,7 @@ Tablets and e-ink come in slices, each released on its own:
   - A book's kind is kendai's guess from its format, until Edit details changes it.
   - Names are matched however they're spaced or capitalised, but not otherwise: "A. C. Doyle" and
     "Arthur Conan Doyle" are two authors, until Edit details gives their books one name.
-  - A PDF's authors are parted by semicolons only, as its commas often part a surname from the
-    rest of a name; one that parts them with commas or "and" names one author. Polish.
-  - A series number in words ("Annual"), or in digits other than 0 to 9, comes after its numbered
-    books, in the order of their words.
+  - A series number in words ("Annual") comes after its numbered books, in the order of its words.
   - An EPUB's creators whose role isn't author, such as its translators and illustrators, aren't
     among its authors; an EPUB that names none as its author has every creator as one.
   - A book on a server known from before the update shows its first author only, and its number

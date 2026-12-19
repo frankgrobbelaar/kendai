@@ -848,7 +848,8 @@ second `FetchedBooks`), until the user frees its room.
   version 13 by Room's automatic migration, which adds their table. Version 15 brought the books
   missing, with where each was last seen (`MissingEntity`, see Groups, below), migrated to from
   0.39.1's version 14 by Room's automatic migration, which adds their table, with none missing: a
-  book whose files went before it can't be told from one kendai let go. Each version of the schema
+  book whose files went before it can't be told from one kendai let go. The migration also parts
+  each PDF's authors listed with commas or "and" (`PartPdfAuthors`), as a PDF read now is. Each version of the schema
   is kept in `app/schemas`, so later ones can be migrated to; the migrations from 0.21.0's,
   0.22.0's, 0.23.0's, 0.26.0's, 0.29.0's, 0.30.0's, 0.33.0's and 0.39.1's are tested on databases
   made as they were (`LibraryDatabaseTest`).
@@ -973,8 +974,11 @@ second `FetchedBooks`), until the user frees its room.
   ("Doyle, Arthur Conan") where they have one, or known by their nickname if that's all they have;
   a Kindle book's EXTH author records; a comic's `ComicInfo.xml` writers, parted by commas, as
   ComicInfo parts them; and a PDF's author, parted by semicolons, as its commas often part a
-  surname from the rest of a name. Each is kept once, however it's spaced or cased, with its spaces
-  tidied. The author a book's line shows stays the first it names, or a comic's or PDF's whole
+  surname from the rest of a name, or without any, by its commas and "and" (or "&") where each
+  name they part is a person's whole name, two words or more, each starting with a capital, the
+  last no initial: "Neil Gaiman and Terry Pratchett" are two, "Le Guin, Ursula K.", "Simon and
+  Garfunkel" and "Department of Health and Social Care" one each. Each is kept once, however it's
+  spaced or cased, with its spaces tidied. The author a book's line shows stays the first it names, or a comic's or PDF's whole
   line, as Fix the details edits it. A series number is kept as the book writes it, "1A" or "1.5",
   but a whole number written with decimals, as Calibre writes every number ("5.0"), is kept as the
   whole number it is ("5"), as the numbers kept before were (`seriesNumberOf`).
@@ -1224,8 +1228,8 @@ second `FetchedBooks`), until the user frees its room.
   language's order of letters (`Collator`), accents and case aside, so "Émile" is with the E's,
   numbers by their value. A series is matched as an
   author is, its books in reading order (`SeriesPlace`): those with a number first, by its value,
-  "1" before "1A" before "1.5", a decimal comma read as a point and "½" a half; then those numbered
-  in words, such as "Annual", and those whose digits aren't 0 to 9; then those with none, each by
+  whichever script its digits are in, "1" before "1A" before "1.5", a decimal comma read as a point
+  and "½" a half; then those numbered in words, such as "Annual"; then those with none, each by
   title; series are in order of their names, as authors are. Kinds are kendai's four, guessed from
   the formats, in that order. Each row, as the
   design's series board draws a series, has its first three books' covers, the first in front, how

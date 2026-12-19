@@ -24,6 +24,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
   as it was, with its books, the folders hidden in it and those left out of it.
 - Each book in a list now ends with a More button, as in the design, which opens the actions sheet
   for that book alone. Closing the sheet, or cancelling what it asked, leaves no books chosen.
+- A PDF whose author line lists its authors with commas or "and", as "Neil Gaiman and Terry
+  Pratchett", is now under each of them in the view by author, while a name written surname first,
+  as "Doyle, Arthur Conan", stays one author.
+- A series' books numbered in other scripts' digits, as fullwidth "３" or Arabic-Indic "٣", are put
+  in order by their number's value, among those numbered in 0 to 9.
 
 ## 0.39.1 - 2026-12-19
 

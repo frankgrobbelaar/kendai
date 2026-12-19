@@ -453,8 +453,9 @@ abstract class LibraryDao : FoldersDao() {
             AutoMigration(from = 12, to = 13),
             // 14: the folders left out of the library's folders.
             AutoMigration(from = 13, to = 14),
-            // 15: the books missing, whose last files went from where the library looks.
-            AutoMigration(from = 14, to = 15),
+            // 15: the books missing, whose last files went from where the library looks; and each
+            // author a PDF lists with commas or "and" is one of their own.
+            AutoMigration(from = 14, to = 15, spec = LibraryDatabase.PartPdfAuthors::class),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -543,9 +544,6 @@ abstract class LibraryDatabase : RoomDatabase() {
         }
 
         private companion object {
-            const val ADD_AUTHOR =
-                "INSERT INTO authors (fingerprint, position, name, sortName) VALUES (?, ?, ?, '')"
-
             /** The formats that can name more authors than kendai kept, and sort names. */
             const val MORE_AUTHORS = "'Epub', 'Fb2', 'Mobi', 'Azw', 'Azw3'"
 
@@ -553,4 +551,36 @@ abstract class LibraryDatabase : RoomDatabase() {
             const val NUMBERED = "'Epub', 'Fb2', 'Cbz', 'Cbr', 'Cb7', 'Cbt'"
         }
     }
+
+    /**
+     * A PDF's Author that lists its authors with commas or "and", as "Neil Gaiman and Terry
+     * Pratchett", named one author until now: each is one of their own ([authorsIn]), as the next
+     * PDF read is.
+     */
+    class PartPdfAuthors : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            db.query(LISTING).use { rows ->
+                while (rows.moveToNext()) {
+                    val fingerprint = rows.getString(0)
+                    val authors = authorsIn(rows.getString(1), PDF_AUTHORS)
+                    if (authors.size < 2) continue
+                    db.execSQL("DELETE FROM authors WHERE fingerprint = ?", arrayOf(fingerprint))
+                    authors.forEachIndexed { i, author ->
+                        db.execSQL(ADD_AUTHOR, arrayOf<Any>(fingerprint, i, author.name))
+                    }
+                }
+            }
+        }
+
+        private companion object {
+            /** The PDFs whose Author has no semicolon, so may list its authors otherwise. */
+            const val LISTING =
+                "SELECT fingerprint, author FROM books WHERE format = 'Pdf' AND author != '' " +
+                    "AND instr(author, ';') = 0"
+        }
+    }
 }
+
+/** A book's author, as the migrations that part a book's authors add each, with no sort name. */
+private const val ADD_AUTHOR =
+    "INSERT INTO authors (fingerprint, position, name, sortName) VALUES (?, ?, ?, '')"

@@ -425,6 +425,50 @@ class LibraryDatabaseTest {
         }
     }
 
+    @Test
+    fun `a PDF that listed its authors with commas or and has each of them after 0_39_1`() =
+        runTest {
+            databaseAt(version = 14).use { old ->
+                val omens = "Neil Gaiman and Terry Pratchett"
+                old.addPdf("omens", omens, omens)
+                old.addPdf("doyle", "Doyle, Arthur Conan", "Doyle, Arthur Conan")
+                old.addPdf(
+                    "pair",
+                    "Gaiman, Neil; Pratchett, Terry",
+                    "Gaiman, Neil",
+                    "Pratchett, Terry",
+                )
+            }
+
+            val database =
+                Room.databaseBuilder(application, LibraryDatabase::class.java, NAME).build()
+            try {
+                val authors =
+                    database.library().authors().first().groupBy({ it.fingerprint }) { it.name }
+                assertEquals(listOf("Neil Gaiman", "Terry Pratchett"), authors["omens"])
+                assertEquals(listOf("Doyle, Arthur Conan"), authors["doyle"])
+                assertEquals(listOf("Gaiman, Neil", "Pratchett, Terry"), authors["pair"])
+            } finally {
+                database.close()
+            }
+        }
+
+    /** A PDF whose Author is [author], which kendai kept as [authors]. */
+    private fun SQLiteDatabase.addPdf(fingerprint: String, author: String, vararg authors: String) {
+        execSQL(
+            "INSERT INTO books (fingerprint, title, author, series, seriesIndex, format, kind, " +
+                "size, addedAt, hasCover, excerpt) VALUES (?, 'A PDF', ?, '', NULL, 'Pdf', " +
+                "'Book', 1000, 2, 0, '')",
+            arrayOf(fingerprint, author),
+        )
+        authors.forEachIndexed { i, name ->
+            execSQL(
+                "INSERT INTO authors (fingerprint, position, name, sortName) VALUES (?, ?, ?, '')",
+                arrayOf<Any>(fingerprint, i, name),
+            )
+        }
+    }
+
     /**
      * An empty database as the kendai with database [version] made it, from the schema Room wrote
      * for that version, which is what Room's own MigrationTestHelper reads.

@@ -83,7 +83,7 @@ internal const val COMIC_AUTHORS = ','
 
 /**
  * A PDF's Author parts its authors, by habit, with semicolons: its commas often part a surname from
- * the rest of a name, as in "Doyle, Arthur Conan".
+ * the rest of a name, as in "Doyle, Arthur Conan". Without one, it can list them ([listedIn]).
  */
 internal const val PDF_AUTHORS = ';'
 
@@ -105,8 +105,42 @@ internal fun authorSeparatorOf(format: BookFormat): Char? =
  * The authors named in [line], parted by [separator] where the book's format parts them so: each
  * once, however its name is spaced or cased, with its spaces tidied.
  */
-internal fun authorsIn(line: String, separator: Char? = null): List<Author> =
-    tidied((if (separator == null) listOf(line) else line.split(separator)).map(::Author))
+internal fun authorsIn(line: String, separator: Char? = null): List<Author> {
+    val names =
+        when {
+            separator == null -> listOf(line)
+            separator == PDF_AUTHORS && separator !in line -> listedIn(line) ?: listOf(line)
+            else -> line.split(separator)
+        }
+    return tidied(names.map(::Author))
+}
+
+/**
+ * The names a PDF's Author lists with commas or "and", as in "Neil Gaiman and Terry Pratchett", if
+ * each is a person's whole name: two words or more, each starting with a capital, the last no
+ * initial. Else null, as a comma there more often parts a surname from the rest of one name, as in
+ * "Doyle, Arthur Conan" and "Le Guin, Ursula K.", and "and" joins a name as often, as in "Simon and
+ * Garfunkel" and "Department of Health and Social Care".
+ */
+private fun listedIn(line: String): List<String>? =
+    line
+        .split(LISTED)
+        .map(::tidy)
+        .filter { it.isNotEmpty() }
+        .takeIf { names -> names.size > 1 && names.all(::wholeName) }
+
+private fun wholeName(name: String): Boolean {
+    val words = name.split(' ')
+    return words.size > 1 &&
+        words.all { it.first().isUpperCase() } &&
+        !INITIAL.matches(words.last())
+}
+
+/** What a list of names parts them with: a comma, "and" or "&", or a comma and either. */
+private val LISTED = Regex("""\s*,\s*(?:(?:and|&)\s+)?|\s+(?:and|&)\s+""", RegexOption.IGNORE_CASE)
+
+/** An initial: a letter on its own, with or without its full stop. */
+private val INITIAL = Regex("""\p{L}\.?""")
 
 /**
  * [authors] with their spaces tidied, each once however its name is spaced or cased, leaving out

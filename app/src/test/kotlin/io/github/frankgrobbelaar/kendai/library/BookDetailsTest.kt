@@ -245,6 +245,33 @@ class BookDetailsTest {
     }
 
     @Test
+    fun `a PDF's authors listed with commas or and are each one, if each is a whole name`() {
+        fun authors(line: String) = authorsIn(line, PDF_AUTHORS).map { it.name }
+
+        assertEquals(
+            listOf("Neil Gaiman", "Terry Pratchett"),
+            authors("Neil Gaiman and Terry Pratchett"),
+        )
+        assertEquals(
+            listOf("Jane Austen", "Charlotte Brontë", "Emily Brontë"),
+            authors("Jane Austen, Charlotte Brontë, & Emily Brontë"),
+        )
+        // A surname before the rest of a name, and names that hold "and", are one author.
+        assertEquals(listOf("Doyle, Arthur Conan"), authors("Doyle, Arthur Conan"))
+        assertEquals(listOf("Le Guin, Ursula K."), authors("Le Guin, Ursula K."))
+        assertEquals(listOf("Simon and Garfunkel"), authors("Simon and Garfunkel"))
+        assertEquals(
+            listOf("Department of Health and Social Care"),
+            authors("Department of Health and Social Care"),
+        )
+        // Semicolons part them as ever, commas or not.
+        assertEquals(
+            listOf("Gaiman, Neil", "Pratchett, Terry"),
+            authors("Gaiman, Neil; Pratchett, Terry"),
+        )
+    }
+
+    @Test
     fun `a book read again gives its details alone, or nothing where it can't be read`() {
         val epub = Samples.epub(file("moby.epub"))
         val broken = Samples.text(file("Broken.epub"), "this is not a zip")

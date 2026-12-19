@@ -280,8 +280,8 @@ private const val COVERS = 3
 /**
  * Where a book comes in its series, from its number as the book writes it: first the books with a
  * number, in its order, "1" before "1A" and "1A" before "1.5", whether its decimals follow a point
- * or a comma, and "½" a half; then those numbered in words, such as "Annual"; then those with no
- * number.
+ * or a comma, whichever script its digits are in, as fullwidth "３" or Arabic-Indic "٣", and "½" a
+ * half; then those numbered in words, such as "Annual"; then those with no number.
  */
 internal class SeriesPlace
 private constructor(private val rank: Int, private val value: Double, private val rest: String) :
@@ -293,7 +293,7 @@ private constructor(private val rank: Int, private val value: Double, private va
 
     companion object {
         fun of(number: String): SeriesPlace {
-            val written = number.trim()
+            val written = inAsciiDigits(number.trim())
             if (written.isEmpty()) return SeriesPlace(NONE, 0.0, "")
             if (written == HALF) return SeriesPlace(NUMBERED, HALF_VALUE, "")
             val numbered = NUMBER.matchEntire(written)
@@ -313,8 +313,19 @@ private constructor(private val rank: Int, private val value: Double, private va
 
         /**
          * A number, whole or with decimals, and whatever follows it, such as the "A" of "1A". Its
-         * digits are 0 to 9 only: Android's \d is any script's, which a Double can't be read from.
+         * digits are 0 to 9 only, as a Double is read from those, so any other script's are made
+         * those first ([inAsciiDigits]): Android's \d is any script's.
          */
         private val NUMBER = Regex("""(-?[0-9]+(?:[.,][0-9]+)?)\s*(.*)""")
+
+        /** [text] with each digit, whichever script it's in, as the 0 to 9 it is: "٣" is "3". */
+        private fun inAsciiDigits(text: String): String = buildString {
+            text.codePoints().forEach { c ->
+                if (Character.isDigit(c)) append('0' + Character.digit(c, RADIX))
+                else appendCodePoint(c)
+            }
+        }
+
+        private const val RADIX = 10
     }
 }

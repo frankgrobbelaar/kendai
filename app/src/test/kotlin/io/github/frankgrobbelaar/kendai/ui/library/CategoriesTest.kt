@@ -154,17 +154,19 @@ class CategoriesTest {
     }
 
     @Test
-    fun `a number in another script's digits is put with those in words, and never fails`() {
+    fun `a number in another script's digits is put by its value, and never fails`() {
         // Android's \d is any script's digit, which a Double can't be read from.
         val books =
-            listOf("１", "٣", "1٣", "2").map {
+            listOf("1٣", "٣", "2", "１", "𝟐A").map {
                 book("Volume $it", series = "Series", number = it)
             }
 
         val page = shelf(LibraryView.Series, books, open = "series").books
 
-        assertEquals(listOf("Volume 1٣", "Volume 2"), page.take(2).map { it.title })
-        assertEquals(4, page.size)
+        assertEquals(
+            listOf("Volume １", "Volume 2", "Volume 𝟐A", "Volume ٣", "Volume 1٣"),
+            page.map { it.title },
+        )
     }
 
     @Test
