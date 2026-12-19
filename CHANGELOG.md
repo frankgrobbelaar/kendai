@@ -71,6 +71,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - An EPUB converted to AZW3 keeps its WOFF fonts, as the TrueType fonts a Kindle shows, and a
   fixed-layout book, such as a picture book, says so in the AZW3, with the size its pages were made
   at.
+- An EPUB converted from a PDF names the authors the library lists the PDF under, so a PDF by "Neil
+  Gaiman and Terry Pratchett" has two authors in both.
 
 ## 0.39.1 - 2026-12-19
 

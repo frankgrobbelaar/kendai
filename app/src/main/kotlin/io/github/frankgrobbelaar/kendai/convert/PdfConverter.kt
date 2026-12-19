@@ -8,6 +8,8 @@ import io.github.frankgrobbelaar.kendai.books.Container
 import io.github.frankgrobbelaar.kendai.books.pdfOutlineOf
 import io.github.frankgrobbelaar.kendai.books.pdfTitleOf
 import io.github.frankgrobbelaar.kendai.library.BookDetails
+import io.github.frankgrobbelaar.kendai.library.PDF_AUTHORS
+import io.github.frankgrobbelaar.kendai.library.authorsIn
 import io.github.frankgrobbelaar.kendai.library.drawPdfPage
 import io.github.frankgrobbelaar.kendai.library.pdfPageJpeg
 import io.legere.pdfiumandroid.PdfDocument
@@ -75,15 +77,18 @@ internal object PdfConverter {
         }
     }
 
-    /** What the PDF says about itself, and an id made from its text, the same each time. */
-    private fun detailsOf(title: String, author: String?, parts: List<PdfPart>): WebDetails {
+    /**
+     * What the PDF says about itself, and an id made from its text, the same each time. Its authors
+     * are those the library lists it under, so the book it becomes is under the same ones.
+     */
+    internal fun detailsOf(title: String, author: String?, parts: List<PdfPart>): WebDetails {
         val digest = MessageDigest.getInstance("SHA-256")
         parts.filterIsInstance<PdfPart.Text>().forEach { digest.update(it.text.toByteArray()) }
         return WebDetails(
             title = title,
             identifier = "urn:uuid:${UUID.nameUUIDFromBytes(digest.digest())}",
             language = "und",
-            authors = author.orEmpty().split(';').map { it.trim() }.filter { it.isNotEmpty() },
+            authors = authorsIn(author.orEmpty(), PDF_AUTHORS).map { it.name },
         )
     }
 

@@ -235,8 +235,9 @@ second `FetchedBooks`), until the user frees its room.
     each line pointing at the heading it names on its page, or else at the page's first paragraph;
     without one, the headings.
   - A page without text that shows something, as a drawing does, is a picture in the book, and the
-    first page is the cover. The PDF's title and author are the book's details. A PDF without any
-    text, as a scan is, stops at once, saying it has nothing to convert.
+    first page is the cover. The PDF's title and authors are the book's details, its authors those
+    the library lists it under (`authorsIn`). A PDF without any text, as a scan is, stops at once,
+    saying it has nothing to convert.
   - **A PDF locked with a password** has it asked for as its conversion starts (`Converting`, in
     the library): Convert to EPUB opens each PDF chosen through PDFium first (`PdfLocks`), and asks
     for the password of each locked one, a book at a time, in the reader's sheet, its words saying
