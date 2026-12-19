@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.convert
 import io.github.frankgrobbelaar.kendai.library.Epub
 import io.github.frankgrobbelaar.kendai.library.local
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Comment
 import org.jsoup.nodes.DataNode
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -10,6 +11,7 @@ import org.jsoup.nodes.Entities
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import org.jsoup.nodes.XmlDeclaration
+import org.jsoup.parser.ParseSettings
 import org.jsoup.parser.Parser
 import org.jsoup.select.NodeFilter
 
@@ -46,21 +48,11 @@ internal class Kf8Markup(
         return Kf8Text(files, targets, anchors, flows.all, contentsOf(files))
     }
 
-    /** The chapter at [path], numbered [chapter], as a file; null if it's missing or no page. */
+    /** The chapter at [path], numbered [chapter], as a file; null if it's missing. */
     private fun file(chapter: Int, path: String): Kf8File? {
-        val bytes = epub.bytesOf(path) ?: return null
-        // A book never means the characters the marks are made of.
-        val document = Jsoup.parse(MobiOffsets.withoutMarks(textOf(bytes)), "", Parser.xmlParser())
-        withoutMarks(document)
-        document
-            .outputSettings()
-            .prettyPrint(false)
-            .syntax(Document.OutputSettings.Syntax.xml)
-            .escapeMode(Entities.EscapeMode.xhtml)
-            .charset(Charsets.UTF_8)
-        val body = document.selectFirst("body") ?: return null
+        val document = pageOf(epub.bytesOf(path) ?: return null)
+        val body = checkNotNull(document.selectFirst("body"))
         val head = document.selectFirst("head") ?: Element("head").also { body.before(it) }
-        document.childNodes().filterIsInstance<XmlDeclaration>().forEach(Node::remove)
         document.select("script").remove()
         styles(document, head, path)
         body.select("img[src]").forEach { picture(it, "src", path) }
@@ -84,6 +76,35 @@ internal class Kf8Markup(
         val (before, after) =
             (XML_DECLARATION + document.outerHtml()).split(MobiOffsets.anchor(INSERT), limit = 2)
         return Kf8File(chapter, before, after, fragments, container.attr(AID), heading)
+    }
+
+    /**
+     * The page [bytes] hold, read as XML if it's XHTML a reader can read, else as a browser reads
+     * HTML, as kendai's own KF8 reader does ([Xhtml.asHtml]): a page can be HTML, or XHTML with a
+     * mistake in it, where XML would take the words after a `<br>` to be in the `<br>`. It's
+     * written as XHTML, without its XML declaration, which the file gets again.
+     */
+    private fun pageOf(bytes: ByteArray): Document {
+        // A book never means the characters the marks are made of.
+        val text = MobiOffsets.withoutMarks(textOf(bytes))
+        val xml =
+            Jsoup.parse(text, "", Parser.xmlParser()).takeIf {
+                it.selectFirst("body") != null && Xhtml.isXml(text)
+            }
+        val page = xml ?: Jsoup.parse(Xhtml.asHtml(text), "", Parser.htmlParser().settings(HTML))
+        page
+            .outputSettings()
+            .prettyPrint(false)
+            .syntax(Document.OutputSettings.Syntax.xml)
+            .escapeMode(Entities.EscapeMode.xhtml)
+            .charset(Charsets.UTF_8)
+        page
+            .childNodes()
+            .filter { it is XmlDeclaration || it is Comment && it.isXmlDeclaration }
+            .forEach(Node::remove)
+        page.selectFirst("html")?.takeIf { !it.hasAttr("xmlns") }?.attr("xmlns", XHTML)
+        withoutMarks(page)
+        return page
     }
 
     /** Takes the marks' characters out of [page]'s words, which character references can make. */
@@ -115,7 +136,8 @@ internal class Kf8Markup(
                 Element("link")
                     .attr("rel", "stylesheet")
                     .attr("type", "text/css")
-                    .attr("href", flows.styles(style.wholeText(), path))
+                    // HTML holds a style sheet as data, XML as text.
+                    .attr("href", flows.styles(style.wholeText().ifEmpty { style.data() }, path))
             if (style.parent() == head) style.replaceWith(link)
             else {
                 head.appendChild(link)
@@ -257,6 +279,10 @@ internal class Kf8Markup(
         const val AID = "aid"
         const val INSERT = "fragments"
         const val XML_DECLARATION = """<?xml version="1.0" encoding="UTF-8"?>""" + "\n"
+        const val XHTML = "http://www.w3.org/1999/xhtml"
+
+        /** HTML's tag names in lower case, as HTML's are; attributes as written, as SVG's need. */
+        val HTML = ParseSettings(false, true)
         val EXTERNAL = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
         val WRAPPERS = setOf("div", "section", "article", "main")
         val FOREIGN = setOf("svg", "math")

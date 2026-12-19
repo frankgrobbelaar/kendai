@@ -10,8 +10,11 @@ import java.util.zip.ZipOutputStream
 
 /** EPUBs made for the tests that turn them into MOBIs: as small as a book can be. */
 internal object EpubSamples {
-    /** A chapter's [file] in the book, what goes in its `<body>`, and what more in its `<head>`. */
-    class Page(val file: String, val body: String, val head: String = "")
+    /**
+     * A chapter's [file] in the book, what goes in its `<body>`, and what more in its `<head>`; or,
+     * if it has [html], that whole page as it's written, an HTML page rather than XHTML.
+     */
+    class Page(val file: String, val body: String, val head: String = "", val html: String? = null)
 
     /**
      * Writes an EPUB to [to]: [chapters] in reading order, [pictures] by their names under
@@ -61,7 +64,8 @@ internal object EpubSamples {
     ): String {
         val items =
             chapters.mapIndexed { i, chapter ->
-                """<item id="c$i" href="${chapter.file}" media-type="application/xhtml+xml"/>"""
+                val type = if (chapter.html == null) "application/xhtml+xml" else "text/html"
+                """<item id="c$i" href="${chapter.file}" media-type="$type"/>"""
             } +
                 pictures.keys.mapIndexed { i, name ->
                     val type = if (name.endsWith(".png")) "image/png" else "image/jpeg"
@@ -92,7 +96,8 @@ internal object EpubSamples {
     }
 
     private fun page(page: Page) =
-        """<?xml version="1.0" encoding="UTF-8"?>
+        page.html
+            ?: """<?xml version="1.0" encoding="UTF-8"?>
             <html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title>${page.head}</head><body>${page.body}</body></html>"""
 
     private fun navigation(contents: String) =

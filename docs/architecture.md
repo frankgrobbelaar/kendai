@@ -2802,7 +2802,10 @@ UTF-8.
   indexes of skeletons and fragments, KF8's NCX tags, the `kindle:` addresses, the font records and
   the header's fields the wiki doesn't give. No other writer's code was looked at. It has never been
   tried on a Kindle.
-  - `Kf8Markup` reads each chapter as XML (jsoup) and makes it a file of the book. Scripts go. Each
+  - `Kf8Markup` reads each chapter with jsoup, as XML if it's XHTML a reader can read and has a
+    body (`Xhtml.isXml`), else as a browser reads HTML, as kendai's own KF8 reader does
+    (`Xhtml.asHtml`), as a page can be HTML or have a mistake in it; and it makes it a file of the
+    book, written as XHTML, in XHTML's namespace if the page didn't say. Scripts go. Each
     style sheet a page links to, and each of its own `<style>` blocks, becomes a flow (`Kf8Flows`),
     linked as `kindle:flow:NNNN?mime=text/css`, its `@import`s other flows and its `url()`s fonts
     and pictures; a picture is `kindle:embed:NNNN?mime=…`, and an SVG file shown as one is a flow

@@ -199,6 +199,42 @@ class EpubToAzw3Test {
     }
 
     @Test
+    fun `a chapter that's HTML is read as HTML, and one without a body keeps its words`() {
+        val epub =
+            EpubSamples.write(
+                file("Html.epub"),
+                chapters =
+                    listOf(
+                        Page(
+                            "one.html",
+                            "",
+                            html =
+                                "<!DOCTYPE html><html><head><title>One</title></head><body>" +
+                                    "<p>a<br>b</p><p>x<img src='missing.jpg'>rest</p></body></html>",
+                        ),
+                        Page("two.html", "", html = "<html><p>No body.</p></html>"),
+                    ),
+            )
+
+        val book = readBack(epub)
+        val text =
+            KindleFile.open(file("Html.azw3")).use {
+                String(KindleText.read(it, checkNotNull(it.kf8)))
+            }
+
+        // The words after a line break are after it, not in it, and those after a picture the
+        // book doesn't have stay when the picture goes.
+        val one = Jsoup.parse(book.chapters[0].body)
+        assertEquals(0, checkNotNull(one.selectFirst("br")).childNodeSize())
+        assertEquals("a b xrest", one.text())
+        assertEquals("No body.", textOf(book.chapters[1]))
+        // Each page is written as XHTML, in its namespace.
+        val pages = Regex("<html[^>]*>").findAll(text).map { it.value }.toList()
+        assertEquals(2, pages.size)
+        assertTrue(pages.toString(), pages.all { "xmlns=\"http://www.w3.org/1999/xhtml\"" in it })
+    }
+
+    @Test
     fun `a long chapter is cut into fragments a Kindle puts back in place`() {
         val paragraphs = (1..400).map { "Paragraph $it, “with quotes” and café, ünïcode too." }
         val body = "<div class='chapter'>" + paragraphs.joinToString("") { "<p>$it</p>" } + "</div>"
