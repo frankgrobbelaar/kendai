@@ -17,6 +17,8 @@ import io.github.frankgrobbelaar.kendai.books.Guides
 import io.github.frankgrobbelaar.kendai.books.OfflineWebViews
 import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
+import io.github.frankgrobbelaar.kendai.books.Opening
+import io.github.frankgrobbelaar.kendai.books.WordMoves
 import io.github.frankgrobbelaar.kendai.cleanup.BookCleaner
 import io.github.frankgrobbelaar.kendai.cleanup.mostPixelsFor
 import io.github.frankgrobbelaar.kendai.convert.BookConverter
@@ -30,11 +32,13 @@ import io.github.frankgrobbelaar.kendai.files.SftpFileSystem
 import io.github.frankgrobbelaar.kendai.files.SmbFileSystem
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.deviceStorageRoot
+import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.jobs.FileShelf
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.JobService
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
+import io.github.frankgrobbelaar.kendai.jobs.SavedBook
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.Covers
@@ -44,6 +48,7 @@ import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.places.Marks
+import io.github.frankgrobbelaar.kendai.places.PlaceMove
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.ReadingData
 import io.github.frankgrobbelaar.kendai.recognition.Languages
@@ -370,6 +375,40 @@ private fun booksOnPhone(application: Application, files: FileSystem, scope: Cor
     }
 
 /**
+ * Where [book]'s highlights go in the book it was converted into, [saved]: a PDF's to their words
+ * in its EPUB ([WordMoves]), opened for this, from its copy kept [onPhone] if it was saved on a
+ * server; any other book's, or one without highlights, stay as they are.
+ */
+private suspend fun wordMoves(
+    book: JobBook,
+    saved: SavedBook,
+    marks: Marks,
+    application: Application,
+    onPhone: BooksOnPhone,
+): PlaceMove? {
+    val pdfIntoEpub =
+        BookFormat.of(book.path) == BookFormat.Pdf && BookFormat.of(saved.path) == BookFormat.Epub
+    if (!pdfIntoEpub || marks.highlights(book.fingerprint).first().isEmpty()) return null
+    if (serverIdOf(saved.path) == null) return wordMovesIn(File(saved.path), application)
+    val name = nameOf(saved.path)
+    val copy =
+        onPhone.offline.kept(saved.fingerprint, name)
+            ?: onPhone.fetched.kept(saved.fingerprint, name)
+    return copy?.use { wordMovesIn(it.file, application) }
+}
+
+/** Where a PDF's highlights go in [epub], converted from it: opened for this, then closed. */
+private suspend fun wordMovesIn(epub: File, application: Application): PlaceMove? {
+    val opening = BookOpener(application).open(epub.path)
+    val publication = (opening as? Opening.Ready)?.book ?: return null
+    return try {
+        WordMoves.of(publication)
+    } finally {
+        publication.close()
+    }
+}
+
+/**
  * Converting books and keeping books offline, one job at a time, in the foreground service while
  * there's one to do, reading a scan's text in the [languages] downloaded. A server's book is
  * converted or cleaned up from its copy [onPhone], and saved through [locations].
@@ -390,7 +429,8 @@ private fun jobsFor(
         converter = BookConverter(),
         // A saved book takes its original's place, bookmarks, highlights, groups, status, star and
         // edited details with it, less those written into it, and the library finds it, as the
-        // book it was, found when that was, looking through its server for one saved on one.
+        // book it was, found when that was, looking through its server for one saved on one. A
+        // PDF's highlights go to their words in its EPUB.
         shelf = { book, saved, move, written ->
             val fingerprint = saved.fingerprint
             library.carryOver(from = book.fingerprint, to = fingerprint)
@@ -400,7 +440,11 @@ private fun jobsFor(
                 move = move,
                 samePages = samePages(BookFormat.of(book.path), BookFormat.of(saved.path)),
             )
-            kept.marks.carryOver(from = book.fingerprint, to = fingerprint, move = move)
+            kept.marks.carryOver(
+                from = book.fingerprint,
+                to = fingerprint,
+                move = move ?: wordMoves(book, saved, kept.marks, application, onPhone),
+            )
             kept.groups.carryOver(from = book.fingerprint, to = fingerprint)
             kept.states.carryOver(from = book.fingerprint, to = fingerprint, path = saved.path)
             val format = BookFormat.of(saved.path)

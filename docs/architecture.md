@@ -855,7 +855,8 @@ second `FetchedBooks`), until the user frees its room.
   original later doesn't take it; a file the same as its original changes nothing. A PDF's place
   is a page, which its EPUB doesn't have, so the EPUB opens as far through the book as the top of
   the screen was
-  (`Locator.startProgression`), and its bookmarks are placed the same way. A comic converted to a
+  (`Locator.startProgression`), and its bookmarks are placed the same way; its highlights go to
+  their words in the EPUB's chapters (`WordMoves`). A comic converted to a
   CBZ has the same pages, one for one, so it keeps its page layout too, as a book whose details
   alone were written does (`samePages`), and a guide converted to UTF-8 has the same lines, so its
   place and bookmarks keep their lines.
@@ -2489,8 +2490,12 @@ have no highlights, no menu for them and no Highlights tab in their Sections she
     stay crisp, and underlined in seal if there's a note; underlined in black in e-ink, where the
     words selected are outlined in black and their handles are black. They zoom with the page, in
     pages and scrolling and in spreads; the handles stay as big whatever the zoom.
-  - **Converting** a PDF to EPUB carries its highlights over, but they're on the PDF's pages,
-    which the EPUB doesn't have, so they don't show there.
+  - **Converting** a PDF to EPUB carries its highlights over to their words in the EPUB's
+    chapters (`WordMoves`), found as search finds them, whatever their case and accents; words
+    found more than once go to the find nearest as far through the book as their page was. Each is
+    then kept by its chapter and the letters it takes there, as one made in the EPUB is. An EPUB
+    saved on a server is read from its copy kept on the phone. Words the EPUB doesn't have, as a
+    figure's labels, which are in its picture, stay on their page, which the EPUB doesn't show.
 
 ## Clean up
 

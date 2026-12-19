@@ -399,6 +399,29 @@ class MarksTest {
     }
 
     @Test
+    fun `a highlight moved into a chapter is kept by that chapter, with its letters there`() =
+        runTest {
+            val page = PagePlace(1).toLocator(3, MediaType.PDF)
+            val words = Locator.Text(highlight = "the whale")
+            marks.highlight("pdf", page.copy(text = words), HighlightColour.Sage, letters = 4..12)
+            val move =
+                object : PlaceMove {
+                    override fun place(locator: Locator) = locator
+
+                    override fun highlight(locator: Locator) = chapter(2, 0.4).copy(text = words)
+
+                    override fun letters(locator: Locator, were: IntRange?) = 30..37
+                }
+
+            marks.carryOver(from = "pdf", to = "epub", move = move)
+
+            val highlight = database.marks().highlightList("epub").single()
+            assertEquals("OEBPS/ch2.xhtml", highlight.chapter)
+            assertEquals(30 to 38, highlight.startsAt to highlight.endsAt)
+            assertEquals(0.4, highlight.progression, 1e-9)
+        }
+
+    @Test
     fun `bookmarks that land on one place are one, keeping a name`() = runTest {
         fun page(number: Int) = PagePlace(number).toLocator(3, MediaType.PDF)
         marks.bookmark("original", page(1))

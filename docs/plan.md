@@ -499,9 +499,6 @@ Tablets and e-ink come in slices, each released on its own:
   on an upright phone is small; two by two, each has a spread of its own. Splitting one into its
   halves would change what a page is for places, bookmarks and the page count, so it's the
   owner's call whether an upright phone should.
-- **A PDF's highlights in its EPUB:** converting a PDF carries its highlights over, but they're
-  on the PDF's pages, which the EPUB doesn't have, so they don't show there. Finding their words
-  in the EPUB's chapters can come with polish, if they're wanted there.
 - **Selecting a PDF's text with TalkBack** selects the page's text whole, as there are no handles
   to drag. Choosing words a line or a sentence at a time can come with iteration 13.
 - **A PDF's link to a place on a page** goes to the top of that page, as PDFium says only which

@@ -466,9 +466,12 @@ class Marks(
 
     private fun moved(highlight: HighlightEntity, move: PlaceMove): HighlightEntity? {
         val locator = locatorOf(highlight.locator)?.let(move::highlight) ?: return null
+        val letters = move.letters(locator, highlight.letters)
         return highlight.copy(
             locator = locator.toJSON().toString(),
-            chapter = locator.pageAddress() ?: highlight.chapter,
+            chapter = locator.chapter,
+            startsAt = letters?.first,
+            endsAt = letters?.let { it.last + 1 },
             progression = locator.locations.totalProgression ?: highlight.progression,
         )
     }
@@ -479,10 +482,12 @@ private fun BookmarkEntity.toBookmark(): Bookmark? =
     locatorOf(locator)?.let { Bookmark(id, it, excerpt, name) }
 
 /** The highlight this row holds, or null if its place can't be read back. */
-private fun HighlightEntity.toHighlight(): Highlight? {
-    val letters = if (startsAt != null && endsAt != null) startsAt until endsAt else null
-    return locatorOf(locator)?.let { Highlight(id, it, colour, note, letters) }
-}
+private fun HighlightEntity.toHighlight(): Highlight? =
+    locatorOf(locator)?.let { Highlight(id, it, colour, note, letters) }
+
+/** The letters of its chapter's text the highlight takes, if they're known. */
+private val HighlightEntity.letters: IntRange?
+    get() = if (startsAt != null && endsAt != null) startsAt until endsAt else null
 
 /**
  * The chapter the words at this place are in, as highlights are kept by: its address in the book,

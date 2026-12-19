@@ -64,6 +64,7 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - A PDF's figures, such as charts, diagrams and photos beside the text, are pictures in the
   converted book, with their labels, rather than lost, and an equation set on its own is a picture
   of it, which read-aloud still reads.
+- A PDF's highlights show in the EPUB converted from it, on the same words.
 
 ## 0.39.1 - 2026-12-19
 
