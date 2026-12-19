@@ -62,7 +62,8 @@ class ConvertException(val why: ConvertFailure, cause: Throwable? = null) :
 
 /**
  * Converts books from one format into another: into EPUB from formats Readium doesn't read, so they
- * open in the reader and can be saved as EPUBs, and comics into CBZ, whose details can be fixed.
+ * open in the reader and can be saved as EPUBs, comics into CBZ, whose details can be fixed, and
+ * EPUBs into MOBI, to copy to a Kindle.
  */
 interface Converter {
     /** What a book in [format] can become, or null for nothing. */

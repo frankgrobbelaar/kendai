@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -44,11 +45,9 @@ internal object MobiPictures {
             // Smaller still, in steps: drawing again loses less than a picture too big to show.
             if (bitmap.width <= SMALLEST_SIDE || bitmap.height <= SMALLEST_SIDE) return jpeg
             val smaller =
-                Bitmap.createScaledBitmap(
-                    bitmap,
+                bitmap.scale(
                     (bitmap.width * SHRINK).roundToInt(),
                     (bitmap.height * SHRINK).roundToInt(),
-                    true,
                 )
             bitmap.recycle()
             bitmap = smaller
