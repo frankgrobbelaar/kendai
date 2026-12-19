@@ -297,6 +297,11 @@ internal class Bytes(capacity: Int) {
 
     fun toByteArray(): ByteArray = bytes.copyOf(size)
 
+    /** Forgets what's been added, keeping the room. */
+    fun clear() {
+        size = 0
+    }
+
     private companion object {
         const val MIN_CAPACITY = 16
     }
