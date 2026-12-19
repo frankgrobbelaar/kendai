@@ -70,20 +70,24 @@ second `FetchedBooks`), until the user frees its room.
   32 KB at a time, which every server sends whole. From an SMB server, smbj asks for a megabyte at
   once, as much as it reads at a time by default.
 - **A download to keep** writes to a partial file its job owns, syncing it every 16 MB and as it
-  stops, and carries on from the last byte synced, if the partial is still as long as the server's
-  file: a download paused, broken off or stopped with kendai picks up where it was, and one whose
-  file changed size starts again. One carried on whose copy doesn't end as the book the library
-  knows began as the file before it changed at the same size: that copy goes, and it starts once
-  more from the start. A fetch or download is done, its partial deleted and its copy kept and
-  opened, before whatever asked hears of it, so a copy kept is always handed over to be closed, even
-  if the reader's left just then. A book fetched to be read already, whose copy the cache still has
-  for the fingerprint the library knows, is copied from the cache instead, rather than downloaded
-  again, its copy there held open meanwhile, so it isn't dropped to make room (`cached`). The
-  server's asked for the file first: the cache's copy is used while the file's still the one the
-  library last found, of the same size and changed at the same time (`JobBook.modified`), and while
-  the server's out of reach, as it's as good as it gets; one changed since is downloaded as it is
-  now. A server that's gone, or any other trouble asking, fails the download as it would without the
-  cache's copy, so nothing is kept from it.
+  stops, and carries on from the last byte synced, if the server's file is still as long and
+  changed at the same time as when those bytes came, as a record kept beside it as they're synced
+  says, as a fetch's does (`FetchedBooks.carriedOn`): a download paused, broken off or stopped with
+  kendai picks up where it was, and one whose file changed starts again, as the bytes of a file
+  rewritten at the same size, where no fingerprint looks, would make a book of two. A server out of
+  reach fails it as it is, record and all, for Try again, unless the book comes whole from the
+  cache's copy meanwhile. One carried on whose copy doesn't end as the book the library knows began
+  as the file before it changed at the same size and time: that copy goes, with its record, and it
+  starts once more from the start. A fetch or download is done, its partial deleted and its copy
+  kept and opened, before whatever asked hears of it, so a copy kept is always handed over to be
+  closed, even if the reader's left just then. A book fetched to be read already, whose copy the
+  cache still has for the fingerprint the library knows, is copied from the cache instead, rather
+  than downloaded again, its copy there held open meanwhile, so it isn't dropped to make room
+  (`cached`). The server's asked for the file first: the cache's copy is used while the file's still
+  the one the library last found, of the same size and changed at the same time
+  (`JobBook.modified`), and while the server's out of reach, as it's as good as it gets; one changed
+  since is downloaded as it is now. A server that's gone, or any other trouble asking, fails the
+  download as it would without the cache's copy, so nothing is kept from it.
 - **A dropped connection** is made again, and the fetch carries on from the byte it got to, for as
   long as each new connection gets somewhere: two in a row that get nowhere fail it. Every call
   has the backends' timeouts (see Files).

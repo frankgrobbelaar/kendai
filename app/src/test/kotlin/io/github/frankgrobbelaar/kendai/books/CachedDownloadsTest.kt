@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import io.github.frankgrobbelaar.kendai.files.ConnectionLost
 import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FakeServer
@@ -120,17 +121,29 @@ class CachedDownloadsTest {
     fun `a download carried on once its book is in the cache carries on from the cache`() =
         runTest {
             val bytes = put("/Books/Little Nemo.cbz", 3 * MB)
-            // Paused a megabyte in, with that much safely on the phone.
+            // Broken off a megabyte in, with that much safely on the phone.
             val partial = File(temporary.newFolder(), "1.partial")
-            RandomAccessFile(partial, "rw").use {
-                it.setLength(bytes.size.toLong())
-                it.write(bytes, 0, MB)
+            repeat(3) { nas.drops += MB + 1L }
+            var synced = 0L
+            assertThrows(ConnectionLost::class.java) {
+                runBlocking {
+                    offline.download(
+                        NEMO,
+                        partial,
+                        from = 0,
+                        fingerprintOf(bytes),
+                        size = 3L * MB,
+                        modified = 1,
+                        synced = { synced = it },
+                    )
+                }
             }
+            nas.drops.clear()
             cache.fetch(NEMO).close()
             val read = nas.read
             val told = mutableListOf<Long>()
 
-            val copy = keep(fingerprintOf(bytes), MB.toLong(), partial) { done, _ -> told += done }
+            val copy = keep(fingerprintOf(bytes), synced, partial) { done, _ -> told += done }
 
             copy.use { assertArrayEquals(bytes, it.file.readBytes()) }
             assertEquals(MB.toLong(), told.first())

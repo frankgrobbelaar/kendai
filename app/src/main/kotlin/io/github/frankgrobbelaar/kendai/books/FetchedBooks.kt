@@ -295,7 +295,9 @@ class FetchedBooks(
             null
         }
 
-    /** The record of what's safely written into a fetch's [partial] file, beside it. */
+    /**
+     * The record of what's safely written into a fetch's or download's [partial] file, beside it.
+     */
     private fun recordOf(partial: File) = File("${partial.path}$SYNCED")
 
     /** What [record] says its partial file holds, or null if there's none, or it can't be read. */
@@ -353,14 +355,15 @@ class FetchedBooks(
 
     /**
      * Downloads the book at [location] to keep, as [fetch] does, into [partial], whoever's file
-     * that is, carrying on from its first [from] bytes if it holds them of a file as long as this
-     * one: a download paused, or broken off, picks up where it was. One carried on that doesn't end
-     * as the book with [fingerprint] began as another file, changed since at the same size, so it
-     * starts once more from the start. [synced] is told how many bytes are safely on the disk,
-     * every few megabytes and as it stops, for a download carried on later to start from. A
-     * download that stops part-way leaves [partial] as it is. A book fetched to be read already is
-     * copied from the cache's copy ([cached]) instead, while the server's file is still the one the
-     * library last found, of [size] bytes changed at [modified], or while it's out of reach.
+     * that is, carrying on from its first [from] bytes if they're of the server's file as it is
+     * now, as the record kept beside [partial] says ([carriedOn]): a download paused, or broken
+     * off, picks up where it was. One carried on that doesn't end as the book with [fingerprint]
+     * began as another file, changed since at the same size, so it starts once more from the start.
+     * [synced] is told how many bytes are safely on the disk, every few megabytes and as it stops,
+     * for a download carried on later to start from. A download that stops part-way leaves
+     * [partial] as it is. A book fetched to be read already is copied from the cache's copy
+     * ([cached]) instead, while the server's file is still the one the library last found, of
+     * [size] bytes changed at [modified], or while it's out of reach.
      *
      * It's done in the background while whatever asked waits for it, so whatever asked can stop
      * waiting at once, as a job paused or cancelled does, even on a link that's gone bad, where a
@@ -387,18 +390,25 @@ class FetchedBooks(
         val work = background.async {
             // Open while it's copied, so the cache doesn't drop it to make room meanwhile.
             cachedFor(location, fingerprint, size, modified).use { there ->
+                val (start, kept) = carriedOn(location, partial, from, cached = there != null)
+                val record = recordOf(partial)
                 copy(
-                    location,
-                    partial,
-                    from,
-                    progress,
-                    synced,
-                    fingerprint,
-                    there?.file,
-                    onlyWanted = true,
-                ) {
-                    asking.isActive
-                }
+                        location,
+                        partial,
+                        start,
+                        progress,
+                        { bytes ->
+                            kept(bytes)
+                            synced(bytes)
+                        },
+                        fingerprint,
+                        there?.file,
+                        record,
+                        onlyWanted = true,
+                    ) {
+                        asking.isActive
+                    }
+                    .also { withContext(io) { record.delete() } }
             }
         }
         downloads[partial] = work
@@ -421,6 +431,43 @@ class FetchedBooks(
             makeRoom(file.length())
             keep(file, fitted(nameOf(location))).close()
         }
+    }
+
+    /**
+     * Where a download of [location] into [partial] carries on from, and what it's told as more of
+     * it is safely written, as a fetch's [carryOn] is: its first [from] bytes, if the record beside
+     * it says they're of the server's file as it is now, as long and changed at the same time; or
+     * else the start, as bytes of a file rewritten since at the same size, where no fingerprint
+     * looks, would make a book of two. A server out of reach fails the download as it is, keeping
+     * the record for later, but for a book coming whole from the cache's copy ([cached]) meanwhile,
+     * of which no record's kept.
+     */
+    private suspend fun carriedOn(
+        location: String,
+        partial: File,
+        from: Long,
+        cached: Boolean,
+    ): Pair<Long, suspend (Long) -> Unit> {
+        val record = recordOf(partial)
+        val held = withContext(io) { heldIn(record) }
+        val found =
+            try {
+                files.find(location)
+            } catch (e: FileSystemException) {
+                if (!cached) throw e
+                null
+            }
+        val same =
+            held != null &&
+                found != null &&
+                held.size == found.size &&
+                held.modified == found.modified
+        // Starting again, what it had is no longer safely written.
+        if (!same) withContext(io) { record.delete() }
+        return (if (same) from else 0) to
+            { synced ->
+                found?.let { keepRecord(record, Held(it.size, it.modified, synced)) }
+            }
     }
 
     /**
@@ -452,13 +499,13 @@ class FetchedBooks(
     /**
      * Copies the book at [location] into [partial], from [from] on if that's still the file's, and
      * keeps it, while whatever asked waits; once more from the start if it carried on and didn't
-     * end as the book with [fingerprint]. A fetch's partial, with a [record] of what's safely in
-     * it, goes as it stops, but waits for Try again to carry on from it if it fails with a record
-     * to carry on from. It's read from [cachedCopy], the book's copy in the cache, if there's one.
-     * It's all done before whatever asked hears of it, so a copy kept is always handed over, to be
-     * closed. It stops as soon as it isn't [wanted] any more, and [progress] isn't told after that;
-     * a copy that's whole by then is kept all the same, but for one kept [onlyWanted], which is
-     * left whole in [partial], [synced] told so, to carry on from.
+     * end as the book with [fingerprint], its [record] of what's safely in [partial] going first. A
+     * fetch's partial, with its record, goes as it stops, but waits for Try again to carry on from
+     * it if it fails with a record to carry on from. It's read from [cachedCopy], the book's copy
+     * in the cache, if there's one. It's all done before whatever asked hears of it, so a copy kept
+     * is always handed over, to be closed. It stops as soon as it isn't [wanted] any more, and
+     * [progress] isn't told after that; a copy that's whole by then is kept all the same, but for
+     * one kept [onlyWanted], which is left whole in [partial], [synced] told so, to carry on from.
      */
     private suspend fun copy(
         location: String,
@@ -511,8 +558,8 @@ class FetchedBooks(
                 } finally {
                     // A fetch's is gone already once it's kept, and its record goes with it; one
                     // stopped starts again; one that failed waits for Try again, if it has a record
-                    // of what's safely written. A download's waits to carry on.
-                    val waits = !kept && wanted() && record?.isFile == true
+                    // of what's safely written. A download's waits to carry on, with its record.
+                    val waits = onlyWanted || !kept && wanted() && record?.isFile == true
                     if (record != null && !waits) {
                         partial.delete()
                         record.delete()

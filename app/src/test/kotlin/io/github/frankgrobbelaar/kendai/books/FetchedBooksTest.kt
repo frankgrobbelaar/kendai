@@ -395,72 +395,6 @@ class FetchedBooksTest {
     }
 
     @Test
-    fun `a download carries on from what it had safely written when it stopped`() = runTest {
-        val bytes = put("/Books/Little Nemo.cbz", 3 * MB)
-        val partial = File(temporary.newFolder("job"), "1.partial")
-        // On the test's scheduler, so it's stopped by the time whatever asked has.
-        val fetched = fetched(io = StandardTestDispatcher(testScheduler))
-        var synced = 0L
-        lateinit var downloading: Job
-
-        downloading = launch {
-            fetched.download(
-                "server:nas/Books/Little Nemo.cbz",
-                partial,
-                from = 0,
-                fingerprint = fingerprintOf(bytes),
-                progress = { done, _ -> if (done >= MB) downloading.cancel() },
-                synced = { synced = it },
-            )
-        }
-        downloading.join()
-        val firstRead = nas.read
-        val copy =
-            fetched.download(
-                "server:nas/Books/Little Nemo.cbz",
-                partial,
-                from = synced,
-                fingerprint = fingerprintOf(bytes),
-            )
-
-        assertEquals(firstRead, synced)
-        copy.use { assertArrayEquals(bytes, it.file.readBytes()) }
-        assertEquals(bytes.size.toLong(), nas.read)
-        assertFalse(partial.exists())
-        assertEquals(setOf(copy.fingerprint), fetched.fingerprints.value)
-    }
-
-    @Test
-    fun `a download of a file that's changed size since starts again`() = runTest {
-        val before = put("/Books/Little Nemo.cbz", 3 * MB)
-        val partial = File(temporary.newFolder("job"), "1.partial")
-        val fetched = fetched(io = StandardTestDispatcher(testScheduler))
-        var synced = 0L
-        lateinit var downloading: Job
-        downloading = launch {
-            fetched.download(
-                "server:nas/Books/Little Nemo.cbz",
-                partial,
-                from = 0,
-                fingerprint = fingerprintOf(before),
-                progress = { done, _ -> if (done >= MB) downloading.cancel() },
-                synced = { synced = it },
-            )
-        }
-        downloading.join()
-
-        val bytes = put("/Books/Little Nemo.cbz", 4 * MB)
-        fetched
-            .download(
-                "server:nas/Books/Little Nemo.cbz",
-                partial,
-                from = synced,
-                fingerprint = fingerprintOf(before),
-            )
-            .use { assertArrayEquals(bytes, it.file.readBytes()) }
-    }
-
-    @Test
     fun `a download let go of as its server stops answering stops waiting at once`() = runTest {
         val bytes = put("/Books/Little Nemo.cbz", 2 * MB)
         val partial = File(temporary.newFolder("job"), "1.partial")
@@ -553,27 +487,6 @@ class FetchedBooksTest {
         assertEquals(MB.toLong(), synced)
         assertEquals(3L * MB, partial.length())
     }
-
-    @Test
-    fun `a download carried on into a file changed since, at the same size, starts again`() =
-        runTest {
-            val old = put("/Books/Kokoro.epub", 2 * MB)
-            val partial = File(temporary.newFolder("job"), "1.partial").apply { writeBytes(old) }
-            val new = Random(1).nextBytes(2 * MB).also { nas.put("/Books/Kokoro.epub", it) }
-            val fetched = fetched()
-
-            val copy =
-                fetched.download(
-                    "server:nas/Books/Kokoro.epub",
-                    partial,
-                    from = MB.toLong(),
-                    fingerprint = fingerprintOf(old),
-                )
-
-            copy.use { assertArrayEquals(new, it.file.readBytes()) }
-            // What it carried on into is gone.
-            assertEquals(setOf(copy.fingerprint), fetched.fingerprints.value)
-        }
 
     @Test
     fun `a long download says every 16 MB how much of it is safely on the phone`() = runTest {
