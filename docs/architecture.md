@@ -1958,7 +1958,9 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   into one inside it, on two devices before either synced, makes a loop: the group of it moved
   last goes to the top, as if moved just after. The same place bookmarked on two devices before
   either synced is one bookmark: the one made first stays, and the other is taken away a moment
-  after it last changed, on every device (`withoutTwins`).
+  after it last changed, on every device (`withoutTwins`). The one that stays takes the name the
+  twin changed last was given, if either was, a moment after the last of them changed, so a name
+  given or changed on one device before it synced isn't lost.
 - **Clocks:** each change is stamped after the one it replaces, and anything new in a book after its
   reading data was cleared, a millisecond after if this device's clock is behind them (`stampAfter`,
   in `Stamps.kt`), so a change made to what a device has from another wins, whatever either clock

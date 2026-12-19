@@ -137,7 +137,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   it needs for those.
 - Moving a book to a folder on another of an SFTP server's disks works: kendai copies it there,
   then deletes the original, as it does on an SMB share over two disks.
-- Sync: the same place bookmarked on two devices before they synced is one bookmark after it.
+- Sync: the same place bookmarked on two devices before they synced is one bookmark after it,
+  keeping the name either was given, the newer if both were.
   Groups holding too many books to sync are said to, rather than counted as a book too big.
 - Converting a PDF locked with a password asks for its password, as the reader does to open it,
   and tries it before the PDF is converted: as you start, for a PDF on the phone, or once its job

@@ -46,22 +46,39 @@ internal fun mergedBook(book: String, files: List<BookFile>): BookFile {
 
 /**
  * [bookmarks] with one at each place: the same place bookmarked on two devices before they synced
- * keeps the bookmark made first, the other taken away a moment after it last changed, so that's
- * newer wherever the two meet, and every device does the same. One that doesn't say its place, as
+ * keeps the bookmark made first, the others taken away a moment after each last changed, so that's
+ * newer wherever they meet, and every device does the same. The one kept takes the name the twin
+ * changed last was given, if any was, as one may be named or renamed on one device before it syncs:
+ * a moment after the last of them changed, so that's newer too. One that doesn't say its place, as
  * none kendai makes does, is left as it is.
  */
 internal fun withoutTwins(bookmarks: List<SyncedBookmark>): List<SyncedBookmark> {
-    val twins =
-        bookmarks
-            .filter { !it.removed && it.locator.isNotEmpty() }
-            .groupBy { it.locator }
-            .values
-            .flatMap { same -> same.sortedWith(compareBy({ it.madeAt }, { it.id })).drop(1) }
-            .mapTo(HashSet()) { it.id }
-    return bookmarks.map {
-        if (it.id in twins) SyncedBookmark(it.id, momentAfter(it.at), it.device, removed = true)
-        else it
-    }
+    val merged = HashMap<String, SyncedBookmark>()
+    bookmarks
+        .filter { !it.removed && it.locator.isNotEmpty() }
+        .groupBy { it.locator }
+        .values
+        .filter { it.size > 1 }
+        .forEach { same ->
+            val kept = same.minWith(compareBy({ it.madeAt }, { it.id }))
+            val name = same.filter { it.name.isNotEmpty() }.maxWithOrNull(NEWEST)?.name ?: kept.name
+            for (twin in same) {
+                merged[twin.id] =
+                    when {
+                        twin.id != kept.id ->
+                            SyncedBookmark(
+                                twin.id,
+                                momentAfter(twin.at),
+                                twin.device,
+                                removed = true,
+                            )
+                        twin.name != name ->
+                            twin.copy(at = momentAfter(same.maxOf { it.at }), name = name)
+                        else -> twin
+                    }
+            }
+        }
+    return bookmarks.map { merged[it.id] ?: it }
 }
 
 /**

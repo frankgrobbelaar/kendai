@@ -169,6 +169,37 @@ class MergingTest {
         assertEquals(merged, mergedBook(BOOK, listOf(merged, tablet, phone)))
     }
 
+    @Test
+    fun `twin bookmarks keep the name the one changed last was given, if either was`() {
+        val page = """{"page":10}"""
+        val unnamed = mark("a", 3, "phone").copy(locator = page, madeAt = 3)
+        val named = mark("b", 4, "tablet").copy(locator = page, madeAt = 4, name = "Boss route")
+        val phone = book(bookmarks = listOf(unnamed))
+        val tablet = book(bookmarks = listOf(named))
+
+        val merged = mergedBook(BOOK, listOf(phone, tablet))
+
+        assertEquals(
+            listOf(
+                unnamed.copy(at = 5, name = "Boss route"),
+                SyncedBookmark("b", 5, "tablet", removed = true),
+            ),
+            merged.bookmarks,
+        )
+        assertEquals(merged, mergedBook(BOOK, listOf(merged, tablet, phone)))
+        // Renamed on the phone after the tablet named its own: the newer name stays.
+        val renamed = book(bookmarks = listOf(unnamed.copy(at = 6, name = "Pier")))
+        assertEquals(
+            listOf("Pier"),
+            mergedBook(BOOK, listOf(renamed, tablet))
+                .bookmarks
+                .filterNot { it.removed }
+                .map {
+                    it.name
+                },
+        )
+    }
+
     /** A bookmark of its own place. */
     private fun mark(id: String, at: Long, device: String) =
         SyncedBookmark(id, at, device, locator = """{"mark":"$id"}""", excerpt = id)
