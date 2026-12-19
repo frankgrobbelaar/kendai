@@ -10,7 +10,8 @@ import kotlinx.coroutines.CompletableDeferred
 
 /**
  * Converts FB2 books to EPUB, and guides to UTF-8, by writing a line, says a file that reads "bad"
- * is damaged, and can hold on one book until it's let go.
+ * is damaged, and one that reads "locked:" and a password is locked with it, and can hold on one
+ * book until it's let go.
  */
 internal class FakeConverter : Converter {
     var holdOn: String? = null
@@ -29,10 +30,19 @@ internal class FakeConverter : Converter {
         source: File,
         into: BookFormat,
         to: File,
+        password: String?,
         progress: (Float) -> Unit,
     ) {
-        if (!source.isFile) throw ConvertException(ConvertFailure.Missing)
-        if (source.readText() == "bad") throw ConvertException(ConvertFailure.Damaged)
+        val text = source.takeIf { it.isFile }?.readText()
+        val failure =
+            when {
+                text == null -> ConvertFailure.Missing
+                text == "bad" -> ConvertFailure.Damaged
+                text.startsWith(LOCKED) && text.removePrefix(LOCKED) != password ->
+                    ConvertFailure.Password
+                else -> null
+            }
+        if (failure != null) throw ConvertException(failure)
         progress(0.5f)
         if (source.name == holdOn) hold.await()
         to.writeText("EPUB of ${source.name}")
@@ -50,5 +60,10 @@ internal class FakeConverter : Converter {
         to.writeText("UTF-8 of ${source.name}, from ${from.label}")
         converted += source.name
         progress(1f)
+    }
+
+    companion object {
+        /** What a locked book reads, before its password. */
+        const val LOCKED = "locked:"
     }
 }

@@ -41,7 +41,11 @@ class PasswordFormTest {
 
     private lateinit var view: View
 
-    private fun show(wrong: Boolean = false, trying: Boolean = false) {
+    private fun show(
+        wrong: Boolean = false,
+        trying: Boolean = false,
+        purpose: PasswordFor = PasswordFor.Reading,
+    ) {
         compose.setContent {
             view = LocalView.current
             KendaiTheme {
@@ -51,9 +55,23 @@ class PasswordFormTest {
                     trying = trying,
                     onOpen = { asked += it },
                     onBack = { asked += "back" },
+                    purpose = purpose,
                 )
             }
         }
+    }
+
+    @Test
+    fun `a locked PDF to convert asks for its password to convert it`() {
+        show(purpose = PasswordFor.Converting)
+
+        compose
+            .onNodeWithText("Taxes.pdf is locked with a password. Type it to convert the PDF.")
+            .assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput("open sesame")
+        compose.onNodeWithText("Convert").assertIsEnabled().performClick()
+
+        assertEquals(listOf("open sesame"), asked)
     }
 
     @Test

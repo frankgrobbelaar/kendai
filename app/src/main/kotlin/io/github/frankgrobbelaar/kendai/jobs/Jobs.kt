@@ -113,6 +113,7 @@ class Jobs(
     private val writes = Channel<Unit>(Channel.CONFLATED)
     private val stops = ConcurrentHashMap<Long, Stop>()
     private val saver = Saver()
+    private val passwords = JobPasswords()
 
     private val changes =
         ChangeJobs(
@@ -186,11 +187,11 @@ class Jobs(
 
     /**
      * Converts [books] [into] another format, after the jobs before it, once the jobs kendai had
-     * are back.
+     * are back, a PDF locked with a password opening with its own among the [passwords].
      */
-    suspend fun convert(books: List<JobBook>, into: BookFormat): Long {
+    suspend fun convert(books: List<JobBook>, into: BookFormat, passwords: Passwords = NONE): Long {
         require(books.isNotEmpty()) { "A job converts at least one book" }
-        return add { id -> Job(id, into, books) }
+        return add { id -> Job(id, into, books).also { this.passwords.give(id, passwords) } }
     }
 
     /**
@@ -417,6 +418,7 @@ class Jobs(
      */
     private fun clearAway(forgotten: Job) {
         onGone(forgotten.id)
+        passwords.forget(forgotten.id)
         scope.launch(io) {
             if (changes.undo(forgotten) == null) forgetLeftover(forgotten.id)
             filesOf(forgotten.id).deleteRecursively()
@@ -629,6 +631,7 @@ class Jobs(
                 }
             job =
                 if (failure == null) {
+                    passwords.used(start.id, book.path)
                     job.copy(made = job.made + (book.path to Made(made.path, made.length())))
                 } else {
                     job.copy(failures = job.failures + (book.path to failure))
@@ -730,9 +733,9 @@ class Jobs(
     }
 
     /**
-     * Converts [job]'s book at [index] [into] [made], or a guide from the older encoding it was
-     * written in, as [clock] goes, telling [converted] how far it's got: null if that went well,
-     * else why it didn't.
+     * Converts [job]'s book at [index] [into] [made], with its password if it's a PDF locked with
+     * one, or a guide from the older encoding it was written in, as [clock] goes, telling
+     * [converted] how far it's got: null if that went well, else why it didn't.
      */
     private suspend fun convertOne(
         job: Job,
@@ -746,7 +749,7 @@ class Jobs(
             val encoding = job.encoding
             onDevice(job, index, clock) { file ->
                 if (encoding != null) converter.recode(file, encoding, made, converted)
-                else converter.convert(file, into, made, converted)
+                else converter.convert(file, into, made, passwords.of(job, index), converted)
             }
             // On the disk before the journal says it's there, so a crash can't leave half a book.
             FileOutputStream(made, true).use { it.fd.sync() }
@@ -973,6 +976,9 @@ private fun Job.replacesNow(open: Map<String, Int>): Boolean =
 
 /** How long a finished job is kept. */
 private const val KEPT_MILLIS = 7 * 24 * 60 * 60 * 1000L
+
+/** The passwords of a conversion none of whose books is a PDF locked with one. */
+private val NONE: Passwords = emptyMap()
 
 /**
  * The jobs [written] down when kendai last ran. One it was converting comes back paused, for the

@@ -221,8 +221,19 @@ second `FetchedBooks`), until the user frees its room.
     without one, the headings.
   - A page without text that shows something, as a drawing does, is a picture in the book, and the
     first page is the cover. The PDF's title and author are the book's details. A PDF without any
-    text, as a scan is, stops at once, saying it has nothing to convert, and one locked with a
-    password says so, as a job can't ask for it (see the page reader below).
+    text, as a scan is, stops at once, saying it has nothing to convert.
+  - **A PDF locked with a password** has it asked for as its conversion starts (`Converting`, in
+    the library): Convert to EPUB opens each PDF chosen through PDFium first (`PdfLocks`), and asks
+    for the password of each locked one, a book at a time, in the reader's sheet, its words saying
+    it's to convert the PDF and its button Convert (`PasswordFor`). Each password is tried before
+    the next is asked for, and one that isn't it says so, as in the reader; Back leaves that PDF
+    out, and a conversion left with no books doesn't start. The job is handed the passwords by
+    their books' paths, and `Jobs` keeps them in memory only (`JobPasswords`), never in its
+    journal: each goes once its book is converted, and the rest once the job is forgotten, so a
+    stopped job keeps them for Try again. Kendai closed meanwhile forgets them, so a job carried on
+    afterwards says the PDF it hadn't converted is locked, as a job can't ask, with no one there;
+    converting it again asks. The password opens the PDF and its outline, as in the reader, and
+    isn't logged.
   - Tables, equations and a figure's labels come out as pieces of text, and text set vertically, as
     Japanese often is, isn't read.
 - **Markdown** becomes HTML through commonmark as GitHub writes it, with its tables, struck words,
@@ -444,8 +455,7 @@ second `FetchedBooks`), until the user frees its room.
   either, so it's empty again whenever the screen is made anew, as when the phone turns or Android
   stops kendai. Once the PDF is open nothing needs the password again: its pages, text, thumbnails,
   search and read-aloud all come from the document PDFium has open, so reopening the PDF asks again.
-  Converting a locked PDF still says it's locked: a job is kept in Jobs's journal and can start
-  again after a restart, with no one there to ask.
+  Converting a locked PDF asks for its password too, before its job starts (see A PDF, above).
 - **Why kendai's own page reader:** Readium's PDF and image navigators are fragments, which the
   single Compose activity can't host cleanly (see below); the PDF one shows no spreads and can't
   keep the zoom and the spot on the page, and its PDFium adapter comes from JitPack. Drawing pages

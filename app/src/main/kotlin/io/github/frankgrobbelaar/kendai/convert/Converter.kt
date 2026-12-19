@@ -30,7 +30,10 @@ enum class ConvertFailure {
     /** The book is locked with DRM, which kendai doesn't open. */
     Locked,
 
-    /** The PDF is locked with a password, which kendai doesn't ask for. */
+    /**
+     * The PDF is locked with a password that wasn't given, as when the job carries on after kendai
+     * was closed, which forgets it.
+     */
     Password,
 
     /** The PDF has no text to convert, only pictures of its pages, as a scan has. */
@@ -76,11 +79,17 @@ interface Converter {
     fun targetsOf(format: BookFormat): List<BookFormat>
 
     /**
-     * Writes [source] as a book in [into] to [to], telling [progress] how far it got, from 0 to 1.
-     * Stops with a CancellationException soon after it's cancelled, and throws a ConvertException
-     * saying why when it can't.
+     * Writes [source] as a book in [into] to [to], telling [progress] how far it got, from 0 to 1;
+     * a PDF locked with a password is opened with [password]. Stops with a CancellationException
+     * soon after it's cancelled, and throws a ConvertException saying why when it can't.
      */
-    suspend fun convert(source: File, into: BookFormat, to: File, progress: (Float) -> Unit = {})
+    suspend fun convert(
+        source: File,
+        into: BookFormat,
+        to: File,
+        password: String? = null,
+        progress: (Float) -> Unit = {},
+    )
 
     /**
      * Writes [source], a plain-text guide written [from] an older encoding, in UTF-8 to [to], as
@@ -115,6 +124,7 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
         source: File,
         into: BookFormat,
         to: File,
+        password: String?,
         progress: (Float) -> Unit,
     ) {
         val format = BookFormat.of(source.name)
@@ -128,7 +138,7 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
                 BookFormat.Markdown ->
                     pack(DocumentConverter.readMarkdown(source, reading), to, report)
                 BookFormat.Html -> pack(DocumentConverter.readHtml(source, reading), to, report)
-                BookFormat.Pdf -> PdfConverter.write(source, to, report)
+                BookFormat.Pdf -> PdfConverter.write(source, to, password, report)
                 BookFormat.Epub ->
                     if (into == BookFormat.Azw3) EpubToAzw3.write(source, to, report)
                     else EpubToMobi.write(source, to, report)

@@ -50,8 +50,8 @@ import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
 /**
- * A PDF locked with a password asks for it in a sheet over its desk, as [PasswordForm] has it.
- * Putting the sheet away leaves the PDF, as Back does.
+ * A PDF locked with a password asks for it in a sheet over its desk, or over the library to convert
+ * it, as [PasswordForm] has it. Putting the sheet away leaves the PDF, as Back does.
  */
 @Composable
 internal fun PasswordSheet(
@@ -61,19 +61,20 @@ internal fun PasswordSheet(
     onOpen: (password: String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    purpose: PasswordFor = PasswordFor.Reading,
 ) {
     KendaiSheet(onDismiss = onBack, modifier = modifier) {
-        PasswordForm(name, wrong, trying, onOpen, onBack)
+        PasswordForm(name, wrong, trying, onOpen, onBack, purpose = purpose)
     }
 }
 
 /**
  * Asks for the password of the PDF named [name], in a sheet in kendai's look: a lock, what's
- * wanted, and the field, as the design's add-server board has one, with the keyboard up for it at
- * once; then Open, or Back, which leaves the PDF. It says so if the last password tried was
- * [wrong], and while one is [trying], waits for it. The password typed is kept in the field only,
- * never saved: not even as Android stops kendai in the background, so the field is empty again
- * then.
+ * wanted, for the [purpose] it says, and the field, as the design's add-server board has one, with
+ * the keyboard up for it at once; then the button that tries it, Open or Convert, or Back, which
+ * leaves the PDF. It says so if the last password tried was [wrong], and while one is [trying],
+ * waits for it. The password typed is kept in the field only, never saved: not even as Android
+ * stops kendai in the background, so the field is empty again then.
  */
 @Composable
 internal fun PasswordForm(
@@ -83,6 +84,7 @@ internal fun PasswordForm(
     onOpen: (password: String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    purpose: PasswordFor = PasswordFor.Reading,
 ) {
     val colors = MaterialTheme.colorScheme
     val password = remember { TextFieldState() }
@@ -108,7 +110,7 @@ internal fun PasswordForm(
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                text = stringResource(R.string.reader_password_ask, name),
+                text = stringResource(purpose.ask, name),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -122,7 +124,7 @@ internal fun PasswordForm(
             )
         }
         InkButton(
-            text = stringResource(R.string.reader_password_open),
+            text = stringResource(purpose.action),
             onClick = open,
             enabled = ready,
             modifier = Modifier.fillMaxWidth(),

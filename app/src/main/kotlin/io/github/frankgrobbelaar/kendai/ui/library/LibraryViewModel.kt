@@ -18,6 +18,7 @@ import io.github.frankgrobbelaar.kendai.SortBy
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.cleanup.DetailsOffer
+import io.github.frankgrobbelaar.kendai.convert.PdfiumLocks
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.isServerTop
 import io.github.frankgrobbelaar.kendai.files.parentOf
@@ -1326,6 +1327,8 @@ class LibraryViewModel(
     /** Sorts and lays out each list of books. */
     val sorting = Sorting()
 
+    val converting = Converting(viewModelScope, PdfiumLocks, jobs::convert)
+
     /**
      * Each list of books' sort and view, as its Sort and view sheet sets them, kept in the settings
      * so they outlive kendai.
@@ -1527,9 +1530,8 @@ class LibraryViewModel(
     /** Converts the chosen books that can become [into], as a job, and stops choosing. */
     fun convert(into: BookFormat) {
         val books = state.value.conversions.find { it.into == into }?.books ?: return
-        val asked = books.map { JobBook(it.path, it.title, it.fingerprint, it.size) }
         clearSelection()
-        viewModelScope.launch { jobs.convert(asked, into) }
+        converting.convert(books.map { JobBook(it.path, it.title, it.fingerprint, it.size) }, into)
     }
 
     /**

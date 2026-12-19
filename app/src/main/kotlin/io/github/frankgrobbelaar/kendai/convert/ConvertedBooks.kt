@@ -43,7 +43,7 @@ class ConvertedBooks(
                 folder.mkdirs()
                 val part = File(folder, "$fingerprint.part")
                 try {
-                    converter.convert(file, BookFormat.Epub, part, progress)
+                    converter.convert(file, BookFormat.Epub, part, progress = progress)
                     Files.move(part.toPath(), epub.toPath(), StandardCopyOption.REPLACE_EXISTING)
                     epub.setLastModified(clock())
                 } finally {

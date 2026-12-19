@@ -95,6 +95,8 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
 import io.github.frankgrobbelaar.kendai.ui.kit.windowAtLeast
+import io.github.frankgrobbelaar.kendai.ui.reader.pages.PasswordFor
+import io.github.frankgrobbelaar.kendai.ui.reader.pages.PasswordSheet
 import io.github.frankgrobbelaar.kendai.ui.servers.TryAgainOrEdit
 import io.github.frankgrobbelaar.kendai.ui.servers.refusalOf
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
@@ -131,6 +133,7 @@ fun LibraryRoute(
         onEditServer = onEditServer,
         onHandedOver = otherApps::handedOver,
     )
+    ConvertPasswords(viewModel.converting)
     // Android's settings are another app: look again whenever kendai comes back.
     LifecycleResumeEffect(viewModel) {
         viewModel.recheckAccess()
@@ -186,6 +189,20 @@ fun LibraryRoute(
  * Does [act] with what's [asked] from another screen, once it's asked, then says it's done
  * ([onDone]), so it's done once.
  */
+/** Asks for the password of each PDF locked with one, in turn, that [converting] is to convert. */
+@Composable
+private fun ConvertPasswords(converting: Converting) {
+    val asked = converting.password.collectAsStateWithLifecycle().value ?: return
+    PasswordSheet(
+        name = asked.title,
+        wrong = asked.wrong,
+        trying = asked.trying,
+        onOpen = converting::unlock,
+        onBack = converting::skip,
+        purpose = PasswordFor.Converting,
+    )
+}
+
 @Composable
 private fun <T : Any> WhenAsked(asked: T?, act: (T) -> Unit, onDone: () -> Unit) {
     val acting by rememberUpdatedState(act)

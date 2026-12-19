@@ -491,10 +491,6 @@ Tablets and e-ink come in slices, each released on its own:
   fixed-layout book's layout; WOFF fonts, which a Kindle doesn't show, as TrueType; audio and video;
   a server's EPUBs, as for every conversion; and a try on a real Kindle, which has never been
   done.
-- **Converting a PDF locked with a password** says it's locked, as the reader asked for the
-  password only to open it and didn't keep it, and a job can start again after a restart with no
-  one there to ask. Asking as the job starts, and keeping the password only in memory while it
-  runs, can come with polish, if locked PDFs need converting.
 - **Converting PDFs, the hard parts:** tables, equations and a figure's labels come out as pieces
   of text; text set vertically, as Japanese often is, isn't read, so a PDF of only that says it
   has no text; a drop cap drawn as a picture loses its letter, and one that's a word of its own,

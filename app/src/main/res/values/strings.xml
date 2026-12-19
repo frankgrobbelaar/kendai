@@ -1089,6 +1089,9 @@
         <item quantity="one">%1$d %2$s book</item>
         <item quantity="other">%1$d %2$s books</item>
     </plurals>
+    <!-- Converting a PDF locked with a password: asked for under "This PDF is locked". -->
+    <string name="convert_password_ask">%s is locked with a password. Type it to convert the PDF.</string>
+    <string name="convert_password_action">Convert</string>
     <!-- Convert to UTF-8, for a guide written in an older encoding. -->
     <string name="convert_guide_written_in">Written in</string>
     <!-- "Japanese · Shift-JIS": what an encoding was for, and its name. -->

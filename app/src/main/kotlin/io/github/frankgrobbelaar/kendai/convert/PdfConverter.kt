@@ -25,11 +25,14 @@ import java.util.UUID
  * is, has nothing to convert.
  */
 internal object PdfConverter {
-    /** Writes [source] as an EPUB to [to], telling [progress] how far it got, from 0 to 1. */
-    fun write(source: File, to: File, progress: (Float) -> Unit) {
+    /**
+     * Writes [source] as an EPUB to [to], telling [progress] how far it got, from 0 to 1. One
+     * locked with a password is opened with [password], which isn't kept.
+     */
+    fun write(source: File, to: File, password: String?, progress: (Float) -> Unit) {
         // PDFium is only asked about what really is a PDF.
         if (Container.of(source) != Container.Pdf) throw IOException("Not a PDF")
-        PdfPages.open(source).use { pdf ->
+        PdfPages.open(source, password).use { pdf ->
             val count = pdf.pageCount
             val lines =
                 (0 until count).map { page ->
@@ -42,7 +45,7 @@ internal object PdfConverter {
                     .parts
             if (parts.none { it is PdfPart.Text }) throw ConvertException(ConvertFailure.NoText)
             val title = pdfTitleOf(pdf.title) ?: BookDetails.titleFromName(source.name)
-            val layout = PdfLayout(parts, count, pdfOutlineOf(source, count), title)
+            val layout = PdfLayout(parts, count, pdfOutlineOf(source, count, password), title)
             val cover = pdf.cover(COVER_WIDTH)?.let { Resource(COVER, JPEG, it) }
             val pictures =
                 layout.pictures.map { page ->
@@ -148,13 +151,16 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
     override fun close() = document.close()
 
     companion object {
-        /** Opens [file]; a PDF locked with a password says so, and one without pages is damaged. */
-        fun open(file: File): PdfPages {
+        /**
+         * Opens [file], with [password] if it's locked with one; a PDF locked with another says so,
+         * and one without pages is damaged.
+         */
+        fun open(file: File, password: String?): PdfPages {
             val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             var document: PdfDocument? = null
             var pages: PdfPages? = null
             try {
-                document = PdfiumCore().newDocument(descriptor)
+                document = PdfiumCore().newDocument(descriptor, password)
                 if (document.getPageCount() == 0) throw ConvertException(ConvertFailure.Damaged)
                 pages = PdfPages(document)
                 return pages
