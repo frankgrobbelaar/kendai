@@ -20,11 +20,12 @@ private val FONT_PIXELS = intArrayOf(10, 13, 16, 18, 24, 32, 48)
 
 /**
  * What a chapter's CSS says of its elements, as far as a MOBI can show it ([MobiStyle]). It follows
- * the CSS a book commonly uses: rules whose selectors are element names, classes and ids, alone or
- * joined (`p.note`, `div.letter p`, `ol > li`, `h1, h2`), weighed and ordered as CSS weighs and
- * orders them, and each element's own `style`. Other selectors, and at-rules such as `@media`, are
- * passed over. HTML's own attributes and tags for a look count as the CSS they stand for, below any
- * of the book's rules, as CSS has them; books made from MOBIs are full of them.
+ * the rules whose selectors pick elements, as jsoup reads them (`p.note`, `div.letter p`, `ol >
+ * li`, `p + p`, `li:first-child`, `[lang]`, `h1, h2`), weighed and ordered as CSS weighs and orders
+ * them, and each element's own `style`. A pseudo-element, such as `::first-line`, a state, such as
+ * `:hover`, and at-rules such as `@media` are passed over. HTML's own attributes and tags for a
+ * look count as the CSS they stand for, below any of the book's rules, as CSS has them; books made
+ * from MOBIs are full of them.
  */
 internal class MobiStyles(private val sheets: List<MobiSheet>) {
     private val styles = IdentityHashMap<Element, MobiStyle>()
@@ -113,7 +114,7 @@ internal class MobiStyles(private val sheets: List<MobiSheet>) {
     }
 }
 
-/** A style sheet's rules, with only the selectors [MobiStyles] follows. */
+/** A style sheet's rules, with only the selectors [MobiStyles] follows ([evaluatorOf]). */
 internal class MobiSheet(css: String) {
     class Rule(val selector: Evaluator, val specificity: Int, val declarations: List<Declaration>)
 
@@ -124,11 +125,10 @@ internal class MobiSheet(css: String) {
             // An at-rule's block, as `@media` or `@font-face` has, holds no rules for elements.
             if (prelude.startsWith("@")) return@flatMap emptyList()
             val declarations = declarationsIn(body)
-            prelude
-                .split(',')
-                .map { it.trim() }
-                .filter { SELECTOR.matches(it) }
-                .map { Rule(Selector.evaluatorOf(it), specificityOf(it), declarations) }
+            prelude.split(',').mapNotNull { part ->
+                val selector = part.trim()
+                evaluatorOf(selector)?.let { Rule(it, specificityOf(selector), declarations) }
+            }
         }
 
     companion object {
@@ -219,11 +219,38 @@ internal class MobiSheet(css: String) {
             return text.length
         }
 
-        /** How much [selector] weighs: ids above classes, classes above element names. */
-        private fun specificityOf(selector: String): Int =
-            selector.count { it == '#' } * ID +
-                selector.count { it == '.' } * CLASS +
-                ELEMENT.findAll(selector).count()
+        /**
+         * What [selector] picks, as jsoup reads it, or null if it picks nothing on a page, as a
+         * pseudo-element, such as `::first-line` or `:before`, or a state, such as `:hover`, which
+         * jsoup doesn't read, and a selector it can't read at all.
+         */
+        private fun evaluatorOf(selector: String): Evaluator? =
+            if (selector.isEmpty() || "::" in selector) {
+                null
+            } else {
+                try {
+                    Selector.evaluatorOf(selector)
+                } catch (_: Selector.SelectorParseException) {
+                    null
+                } catch (_: IllegalArgumentException) {
+                    // A part left empty, as in `p:not()`, which jsoup checks for as it reads.
+                    null
+                }
+            }
+
+        /**
+         * How much [selector] weighs, as CSS weighs it: ids above classes, attributes and
+         * pseudo-classes, and those above element names; `:not` weighs as what it holds.
+         */
+        private fun specificityOf(selector: String): Int {
+            val unquoted = QUOTED.replace(selector, "")
+            val attributes = ATTRIBUTE.findAll(unquoted).count()
+            val pseudo = PSEUDO.findAll(ATTRIBUTE.replace(unquoted, "")).count()
+            val rest = PSEUDO.replace(ATTRIBUTE.replace(unquoted, ""), "").replace(":not(", "(")
+            return rest.count { it == '#' } * ID +
+                (rest.count { it == '.' } + attributes + pseudo) * CLASS +
+                ELEMENT.findAll(rest).count()
+        }
 
         private const val ID = 10_000
         private const val CLASS = 100
@@ -245,10 +272,10 @@ internal class MobiSheet(css: String) {
                 "inset",
                 "outset",
             )
-        private const val NAME = """-?[a-zA-Z_][\w-]*"""
-        private const val COMPOUND = """(?:(?:[a-zA-Z][\w-]*|\*)(?:[.#]$NAME)*|(?:[.#]$NAME)+)"""
-        private val SELECTOR = Regex("""$COMPOUND(?:\s*>\s*$COMPOUND|\s+$COMPOUND)*""")
-        private val ELEMENT = Regex("""(?:^|[\s>])[a-zA-Z]""")
+        private val QUOTED = Regex(""""[^"]*"|'[^']*'""")
+        private val ATTRIBUTE = Regex("""\[[^\]]*]""")
+        private val PSEUDO = Regex(""":(?!not\()[\w-]+(?:\([^)]*\))?""")
+        private val ELEMENT = Regex("""(?:^|[\s>+~(])[a-zA-Z]""")
     }
 }
 
@@ -286,6 +313,10 @@ internal data class MobiStyle(
     /** A table cell's place in its row: top, middle or bottom. */
     val valign: String? = null,
     val border: Boolean = false,
+    /** Its small letters shown as capitals, a size smaller, as small capitals are. */
+    val smallCaps: Boolean = false,
+    /** How CSS shows it, if it says: `none` leaves it out, and `block` makes it a block. */
+    val display: String? = null,
 ) {
     /** The size of a `font` tag for this text: 1 to 7, 3 being the size CSS starts from. */
     val fontSize: Int
@@ -307,7 +338,17 @@ internal data class MobiStyle(
      * `rem` against [rem].
      */
     fun inside(tag: String, declarations: Map<String, String>, rem: Float): MobiStyle =
-        MobiStyle(bold, italic, underline, strike, scale, align, indent, listStyle)
+        MobiStyle(
+                bold,
+                italic,
+                underline,
+                strike,
+                scale,
+                align,
+                indent,
+                listStyle,
+                smallCaps = smallCaps,
+            )
             .byTag(tag)
             .withText(declarations, tag, rem)
             .withBox(declarations)
@@ -320,6 +361,7 @@ internal data class MobiStyle(
             underline = underline || style.underline,
             strike = strike || style.strike,
             scale = style.scale,
+            smallCaps = style.smallCaps,
         )
 
     /**
@@ -349,6 +391,8 @@ internal data class MobiStyle(
             align = d.read("text-align", ALIGNMENTS::get) ?: align,
             indent = d.read("text-indent", ::emsOf) ?: indent,
             listStyle = d["list-style-type"] ?: listStyle,
+            smallCaps =
+                (d["font-variant-caps"] ?: d["font-variant"])?.let(::isSmallCaps) ?: smallCaps,
         )
     }
 
@@ -363,6 +407,7 @@ internal data class MobiStyle(
             breakAfter = d["break-after"] in BREAKS,
             valign = d["vertical-align"]?.takeIf { it in VERTICAL },
             border = d.read("border-style", ::hasBorder) ?: false,
+            display = d["display"],
         )
 
     private companion object {
@@ -433,6 +478,8 @@ internal data class MobiStyle(
             this[name]?.let(parse)
 
         fun isItalic(style: String) = style == "italic" || style == "oblique"
+
+        fun isSmallCaps(variant: String) = variant.split(' ').any { it == "small-caps" }
 
         /** Whether [lines] draw [line], or, if they say nothing, whether the tag does [byTag]. */
         fun drawn(lines: String?, line: String, byTag: Boolean) = lines?.contains(line) ?: byTag

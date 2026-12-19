@@ -2917,12 +2917,13 @@ UTF-8.
     names it and the start.
   - What the tags and the book's CSS say of an element, as far as MOBI 6 can show it, is its
     `MobiStyle`, which `MobiStyles` works out for each chapter from the style sheets it links to,
-    its own `<style>`s and each element's `style`, keeping only the CSS books commonly use:
-    selectors of element names, classes and ids, alone or joined by a space or `>`, weighed and
-    ordered as CSS does, with `!important`. Other selectors and at-rules' blocks, `@media`'s
-    included, are passed over. A shorthand (`margin`, `padding`, `list-style`, `text-decoration`,
-    `border` and the older `page-break-before` and `-after`) is read as the longhands it sets, so
-    whichever declaration CSS picks wins. HTML's own attributes and tags for a look count as the
+    its own `<style>`s and each element's `style`: the rules whose selectors pick elements, as
+    jsoup reads them, `p + p`, `li:first-child` and `[lang]` as well as element names, classes and
+    ids, weighed and ordered as CSS does, with `!important`. A pseudo-element, such as
+    `::first-line`, a state, such as `:hover`, and at-rules' blocks, `@media`'s included, are
+    passed over. A shorthand (`margin`, `padding`, `list-style`, `text-decoration`, `border` and
+    the older `page-break-before` and `-after`) is read as the longhands it sets, so whichever
+    declaration CSS picks wins. HTML's own attributes and tags for a look count as the
     CSS they stand for, below the book's rules and an element's `style`, as CSS 2.1 counts them:
     `align` on a paragraph, a `div` or a heading as `text-align`, `<center>` as a centred block,
     `<font size>` (1 to 7, or `+N` and `-N` from 3) as the size browsers give it, and `<big>` and
@@ -2944,7 +2945,10 @@ UTF-8.
     `<mbp:pagebreak/>`, the marks for where links land after the break before it, so a link lands
     on its page. An ordered list keeps its `start`, and its `type` from its `list-style-type`, else
     from the list's `type`, which CSS's rules outweigh; a list item keeps its `value`. A list CSS
-    shows without markers, `list-style-type: none`, is written as plain blocks. A table is a
+    shows without markers, `list-style-type: none`, is written as plain blocks. An element CSS
+    hides, `display: none`, is left out, though a link to it lands where it was, and one CSS shows
+    as a block, `display: block`, is a block. Small capitals, `font-variant: small-caps`, are
+    written as capitals, the small letters' a font size smaller, as MOBI 6 has none. A table is a
     table, its caption a paragraph before it, its rows from its head, body and foot, and each cell,
     empty ones too, with its `colspan`, `rowspan`, `align` and `valign`; one with a border has
     `border="1"`. A table in another's cell, which a MOBI can't show, has its cells run on with a

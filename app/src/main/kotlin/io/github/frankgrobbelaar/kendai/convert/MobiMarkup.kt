@@ -154,6 +154,11 @@ internal class MobiMarkup(
             return
         }
         val style = styles.of(element)
+        // An element CSS doesn't show is left out, but a link to it still lands where it was.
+        if (style.display == HIDDEN) {
+            marks(element)
+            return
+        }
         // The element starts after the break before it, so a link to it lands on its page.
         pageBreakIf(style.breakBefore)
         marks(element)
@@ -186,13 +191,15 @@ internal class MobiMarkup(
      * [element], a tag of text's formatting or layout, as the MOBI has it, or just its children.
      */
     private fun formatted(tag: String, element: Element, style: MobiStyle) {
-        when (tag) {
-            in KEPT_BLOCKS ->
+        when {
+            tag in KEPT_BLOCKS ->
                 // A list CSS shows without markers, as a contents page's often is, is plain blocks.
                 if (tag in LISTS && style.listStyle == NO_MARKERS) plainBlock(element, style)
                 else block(tag, element, style, hasBlock(element))
-            in BLOCKS -> plainBlock(element, style)
-            in KEPT_INLINES -> inline("<$tag>", "</$tag>", element, style)
+            tag in BLOCKS -> plainBlock(element, style)
+            // A line of a poem, say, that CSS shows as a block of its own.
+            style.display == BLOCK -> plainBlock(element, style)
+            tag in KEPT_INLINES -> inline("<$tag>", "</$tag>", element, style)
             else -> {
                 // The cells of a table in another's run on, a space between.
                 if (tag in CELLS) spaceWaiting = !lineStart
@@ -286,7 +293,7 @@ internal class MobiMarkup(
      */
     private fun inline(open: String, close: String, element: Element, style: MobiStyle) {
         val tags = tagsFor(style, shown)
-        if (open.isEmpty() && tags.isEmpty()) {
+        if (open.isEmpty() && tags.isEmpty() && style.smallCaps == shown.smallCaps) {
             element.childNodes().forEach(::node)
             return
         }
@@ -415,7 +422,9 @@ internal class MobiMarkup(
     }
 
     private fun hasBlock(element: Element): Boolean =
-        element.getAllElements().any { it !== element && it.normalName() in ALL_BLOCKS }
+        element.getAllElements().any {
+            it !== element && (it.normalName() in ALL_BLOCKS || styles.of(it).display == BLOCK)
+        }
 
     /** A `pre`'s lines are kept as lines. */
     private fun preformatted(element: Element) {
@@ -424,7 +433,12 @@ internal class MobiMarkup(
         preformatted = false
     }
 
+    /**
+     * [raw] text, its spaces as HTML shows them; in small capitals, its small letters as capitals
+     * in type a size smaller.
+     */
     private fun text(raw: String) {
+        var small = false
         for (c in MobiOffsets.withoutMarks(raw)) {
             when {
                 c == '\n' && preformatted -> lineBreak()
@@ -433,12 +447,19 @@ internal class MobiMarkup(
                 else -> {
                     if (spaceWaiting) out.append(' ')
                     spaceWaiting = false
-                    out.append(escaped(c))
+                    val lower = shown.smallCaps && c.isLowerCase()
+                    if (lower != small) out.append(if (lower) smaller() else "</font>")
+                    small = lower
+                    out.append(escaped(if (lower) c.uppercaseChar() else c))
                     shown()
                 }
             }
         }
+        if (small) out.append("</font>")
     }
+
+    /** A `font` tag for type a size smaller than the text's, as small capitals' is. */
+    private fun smaller() = "<font size=\"${(shown.fontSize - 1).coerceAtLeast(1)}\">"
 
     private fun shown() {
         lineStart = false
@@ -550,6 +571,8 @@ internal class MobiMarkup(
         val LISTS = setOf("ol", "ul", "li")
         val INDENTED = setOf("ol", "ul", "blockquote")
         const val NO_MARKERS = "none"
+        const val HIDDEN = "none"
+        const val BLOCK = "block"
         val KEPT_INLINES = setOf("sup", "sub")
         val CELLS = setOf("td", "th")
         val ROW_GROUPS = setOf("thead", "tbody", "tfoot")

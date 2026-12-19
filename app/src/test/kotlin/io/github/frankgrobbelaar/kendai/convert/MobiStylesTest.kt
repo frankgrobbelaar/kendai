@@ -38,7 +38,7 @@ class MobiStylesTest {
         ol.roman { list-style-type: upper-roman; }
         td.num { text-align: right; }
         table { border: 1px solid black; }
-        a:hover, p + p { font-weight: bold; }
+        a:hover, p::first-line { font-weight: bold; }
         @media amzn-kf8 { p { font-weight: bold; } }
         """
             .trimIndent()
@@ -107,9 +107,40 @@ class MobiStylesTest {
                 """<th colspan="2" align="justify">Head</th></tr><tr><td align="justify">a</td>""" +
                 """<td align="right">1</td></tr></table>"""
         assertTrue(text, text.contains(table))
-        // Rules for a link's hover, for the paragraph after another and for other media: none.
+        // Rules for a link's hover, for a paragraph's first line and for other media: none.
         assertFalse(text, text.contains("<b>Small"))
         assertFalse(text, text.contains("<b>Dear"))
+    }
+
+    @Test
+    fun `siblings, first children and attributes pick elements, hidden ones go, small capitals shrink`() {
+        val css =
+            """
+            p { text-indent: 0; margin: 0; }
+            p + p { text-indent: 1em; }
+            li:first-child { font-weight: bold; }
+            [lang] { font-style: italic; }
+            .sc { font-variant: small-caps; }
+            .hidden { display: none; }
+            span.line { display: block; }
+            """
+                .trimIndent()
+        val body =
+            "<p>First.</p><p>Second.</p><ol><li>One</li><li>Two</li></ol>" +
+                "<p lang='fr'>Bonjour.</p><p><span class='sc'>It was</span> a night.</p>" +
+                "<p class='hidden'>Never shown.</p>" +
+                "<div><span class='line'>A line,</span><span class='line'>another.</span></div>"
+
+        val text = textOf(mobiOf(body, css))
+
+        val paragraphs =
+            """<p height="0pt" width="0pt">First.</p><p height="0pt" width="1em">Second.</p>"""
+        assertTrue(text, text.contains(paragraphs))
+        assertTrue(text, text.contains("<li><b>One</b></li><li>Two</li>"))
+        assertTrue(text, text.contains("<i>Bonjour.</i>"))
+        assertTrue(text, text.contains("""I<font size="2">T WAS</font> a night."""))
+        assertFalse(text, text.contains("Never shown"))
+        assertTrue(text, text.contains("<p>A line,</p><p>another.</p>"))
     }
 
     @Test

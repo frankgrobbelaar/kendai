@@ -478,10 +478,9 @@ Tablets and e-ink come in slices, each released on its own:
   book marks as reflowed among fixed ones, or fixed among reflowed ones, is shown as the rest of
   the book is; and a lone page shows on its own side of the spine, where a comic's is centred.
   Polish, if real books need it.
-- **EPUB to MOBI, the rest:** CSS that MOBI 6 can't show, such as small caps, colours and
-  `display`, and selectors beyond element names, classes and ids, such as `p + p` and
-  `:first-child`; a table in another's cell, which runs on; a picture's size and a drawing's
-  (SVG) own markup, of which only an `image` inside is kept; fonts; the TBS trailing entries that
+- **EPUB to MOBI, the rest:** what MOBI 6 can't show, or the format pages don't say how it
+  would: colours, fonts, a picture's size, a drawing's (SVG) own markup, of which only an `image`
+  inside is kept, and a table in another's cell, which runs on; the TBS trailing entries that
   real books with an NCX have (their extra-data flags are 3), which the wiki doesn't describe, so
   kendai's text records have only the multibyte entry (flags 1), though they have an NCX, which a
   Kindle may not take well; a server's EPUBs, as for every conversion; and a try on a real Kindle,
