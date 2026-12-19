@@ -5,10 +5,12 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingKind
+import io.github.frankgrobbelaar.kendai.ui.settings.LookActions
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsScreen
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsUiState
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
@@ -35,6 +37,15 @@ class ReadingDefaultsScreenTest {
                     onScrolling = { kind, scroll -> asked += "$kind scroll $scroll" },
                     onVolumeTurnsPages = { asked += "volume $it" },
                     onScreenOn = { kind, on -> asked += "$kind screen on $on" },
+                    lookActions =
+                        LookActions(
+                            setTheme = { asked += "theme $it" },
+                            setFont = { asked += "font $it" },
+                            stepSize = { asked += "size $it" },
+                            setSpacing = { asked += "spacing $it" },
+                            setMargins = { asked += "margins $it" },
+                            setJustify = { asked += "justify $it" },
+                        ),
                 )
             }
         }
@@ -50,6 +61,41 @@ class ReadingDefaultsScreenTest {
         compose.onNode(hasText("Pages") and hasAnyAncestor(isPopup())).performClick()
 
         assertEquals(listOf("Books scroll true", "Pdfs scroll false"), asked)
+    }
+
+    @Test
+    fun `the look set here, theme, font, size, spacing, margins and justifying, is every book's`() {
+        show(ReadingDefaultsUiState())
+
+        compose.onNodeWithText("Sepia").performClick()
+        compose.onNodeWithContentDescription("Font, Literata").performClick()
+        compose
+            .onNode(hasText("Atkinson Hyperlegible") and hasAnyAncestor(isPopup()))
+            .performClick()
+        compose.onNodeWithContentDescription("Larger text").performClick()
+        compose.onNodeWithContentDescription("Loose").performClick()
+        compose.onNodeWithContentDescription("Wide").performClick()
+        compose.onNodeWithText("Justify text").assertIsOn().performClick()
+
+        assertEquals(
+            listOf(
+                "theme Sepia",
+                "font AtkinsonHyperlegible",
+                "size 1",
+                "spacing Loose",
+                "margins Wide",
+                "justify false",
+            ),
+            asked,
+        )
+    }
+
+    @Test
+    fun `in e-ink mode, which is black on white, there are no themes to choose`() {
+        show(ReadingDefaultsUiState(einkOn = true))
+
+        compose.onNodeWithText("Sepia").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Font, Literata").assertExists()
     }
 
     @Test

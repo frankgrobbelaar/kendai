@@ -92,6 +92,19 @@ private fun Themes(
     onTheme: (ReadingTheme) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Overline(stringResource(R.string.reader_theme))
+        ThemeTiles(theme, onTheme)
+    }
+}
+
+/** The themes side by side, each a tile of its own page and text, the [theme] chosen marked. */
+@Composable
+internal fun ThemeTiles(
+    theme: ReadingTheme,
+    onTheme: (ReadingTheme) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val names =
         listOf(
             stringResource(R.string.reader_theme_paper),
@@ -99,18 +112,15 @@ private fun Themes(
             stringResource(R.string.reader_theme_dusk),
             stringResource(R.string.reader_theme_night),
         )
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Overline(stringResource(R.string.reader_theme))
-        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ReadingTheme.entries.forEachIndexed { index, each ->
-                ThemeTile(
-                    theme = each,
-                    name = names[index],
-                    selected = each == theme,
-                    onClick = { onTheme(each) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
+    Row(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ReadingTheme.entries.forEachIndexed { index, each ->
+            ThemeTile(
+                theme = each,
+                name = names[index],
+                selected = each == theme,
+                onClick = { onTheme(each) },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -222,7 +232,7 @@ private fun SizeStep(
 }
 
 @Composable
-private fun SpacingChoice(
+internal fun SpacingChoice(
     spacing: Spacing,
     onSpacing: (Spacing) -> Unit,
     modifier: Modifier = Modifier,
@@ -248,7 +258,7 @@ private fun SpacingChoice(
 }
 
 @Composable
-private fun MarginsChoice(
+internal fun MarginsChoice(
     margins: Margins,
     onMargins: (Margins) -> Unit,
     modifier: Modifier = Modifier,
@@ -273,8 +283,14 @@ private fun MarginsChoice(
     }
 }
 
+/** Justifying the text, a switch [label]led as the sheet or Settings has it. */
 @Composable
-private fun Justify(justify: Boolean, onJustify: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+internal fun Justify(
+    justify: Boolean,
+    onJustify: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = stringResource(R.string.reader_justify),
+) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier =
@@ -285,7 +301,7 @@ private fun Justify(justify: Boolean, onJustify: (Boolean) -> Unit, modifier: Mo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.reader_justify),
+            text = label,
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f),
         )
@@ -325,7 +341,7 @@ private fun Layout(scroll: Boolean, onScroll: (Boolean) -> Unit, modifier: Modif
 
 /** A small label over a control, in ink 2. */
 @Composable
-private fun Label(text: String, modifier: Modifier = Modifier) {
+internal fun Label(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,

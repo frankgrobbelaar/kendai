@@ -494,6 +494,9 @@
     <string name="settings_reading">Reading</string>
     <string name="settings_reading_defaults">Defaults</string>
     <string name="defaults_title">Reading defaults</string>
+    <string name="defaults_look">Look</string>
+    <string name="defaults_justify">Justify text</string>
+    <string name="defaults_font">Font, %s</string>
     <string name="defaults_pages_or_scrolling">Pages or scrolling</string>
     <string name="defaults_books">Books</string>
     <string name="defaults_comics">Comics</string>

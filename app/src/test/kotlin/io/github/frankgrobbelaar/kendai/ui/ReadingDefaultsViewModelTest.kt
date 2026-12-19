@@ -3,9 +3,14 @@ package io.github.frankgrobbelaar.kendai.ui
 import io.github.frankgrobbelaar.kendai.EinkMode
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
+import io.github.frankgrobbelaar.kendai.Margins
 import io.github.frankgrobbelaar.kendai.MemoryStore
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
+import io.github.frankgrobbelaar.kendai.ReadingFont
 import io.github.frankgrobbelaar.kendai.ReadingKind
+import io.github.frankgrobbelaar.kendai.ReadingLook
+import io.github.frankgrobbelaar.kendai.ReadingTheme
+import io.github.frankgrobbelaar.kendai.Spacing
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -40,6 +45,34 @@ class ReadingDefaultsViewModelTest {
                 volumeTurnsPages = false,
             ),
             changed,
+        )
+    }
+
+    @Test
+    fun `the look set here is every book's, as the Appearance sheet sets it`() = runTest {
+        val page = ReadingDefaultsViewModel(settings, einkScreen = false)
+        backgroundScope.launch { page.state.collect {} }
+
+        page.setTheme(ReadingTheme.Sepia)
+        page.setFont(ReadingFont.AtkinsonHyperlegible)
+        page.stepSize(1)
+        page.setSpacing(Spacing.Loose)
+        page.setMargins(Margins.Wide)
+        page.setJustify(false)
+
+        val look = page.state.first { !it.look.justify }.look
+        assertEquals(look, settings.choices.first().reading)
+        assertEquals(
+            ReadingLook(
+                theme = ReadingTheme.Sepia,
+                dayTheme = ReadingTheme.Sepia,
+                font = ReadingFont.AtkinsonHyperlegible,
+                size = 18,
+                spacing = Spacing.Loose,
+                margins = Margins.Wide,
+                justify = false,
+            ),
+            look,
         )
     }
 

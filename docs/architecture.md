@@ -696,15 +696,17 @@ second `FetchedBooks`), until the user frees its room.
   read aloud, each sentence is the place too, as the page doesn't follow the voice while kendai is
   out of sight; its locator holds the sentence's text, so the book opens on its page. A PDF's place
   is the sentence's page, unless it's on that page already.
-- **Pages or scrolling** is kept for each book in Room beside its place, and so are a
-  fixed-layout book's two pages and right to left; the look (theme, font, size, spacing, margins,
-  justifying) is one for every book, in DataStore. Such a choice is saved in the app's scope, one
-  save at a time and each with the latest choice (`LatestSave`), so two made in quick succession
-  can't be saved out of order. A book without a choice of its own starts as Settings › Reading
-  defaults has its kind (`ReadingDefaults`, in DataStore): books turn pages and PDFs scroll unless
-  that's changed there, and guides keep the screen on. A guide always scrolls, a screen at a time
-  in e-ink, so it has no choice of pages or scrolling. A PDF has no choice of its own yet, so it
-  follows the default as it opens.
+- **Pages or scrolling** is kept for each book in Room beside its place, and so are a fixed-layout
+  book's two pages and right to left; the look (theme, font, size, spacing, margins, justifying) is
+  one for every book, in DataStore, set in the reader's Appearance sheet or in Settings › Reading
+  defaults, which share its controls (`ThemeTiles`, `SpacingChoice`, `MarginsChoice`, `Justify`);
+  Settings lays them out as its board does, the font a menu beside the size. Such a choice is saved
+  in the app's scope, one save at a time and each with the latest choice (`LatestSave`), so two made
+  in quick succession can't be saved out of order. A book without a choice of its own starts as
+  Settings › Reading defaults has its kind (`ReadingDefaults`, in DataStore): books turn pages and
+  PDFs scroll unless that's changed there, and guides keep the screen on. A guide always scrolls, a
+  screen at a time in e-ink, so it has no choice of pages or scrolling. A PDF has no choice of its
+  own yet, so it follows the default as it opens.
 - **Bookmarks** are kept in Room by the book's fingerprint (`Marks`), each with an id of its own
   for sync to go by, the locator, how far through the book it is (to list them in reading order),
   the first words on its page (read off the page Readium shows; a fixed-layout book's from its
