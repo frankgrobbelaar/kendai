@@ -1718,14 +1718,16 @@ moving and copying books' files run as jobs.
   guessed from this run's pace. Pause and Cancel take effect at once, even on a link that's gone
   bad, where a server can take until its timeout to answer: `FetchedBooks.download` copies in the
   background while the job waits for it, so the job can stop waiting. The copy it lets go of stops
-  as soon as the server answers, closing the file it opened; a book it keeps all the same is closed,
-  and a download carried on into the same partial file waits for it to stop first. A book that's
-  gone from the server, or that it can't read or won't let kendai read, is passed over; anything
-  else, such as the server out of reach or removed, or the phone out of room or its storage failing,
-  stops the job, saying why, as the rest would fail the same way. A job that kept some books ends as
-  Saved, saying how many couldn't be kept. A book changed on the server since the library looked is
-  kept as it is now, even with its old copy in the cache, and the library looks through the server
-  again, as opening one does, so it knows the book by its new fingerprint.
+  as soon as the server answers, closing the file it opened, and keeps no book once it's let go of,
+  even if that answer was its last bytes: they're left in the partial file, all safely on the phone
+  as `Job.downloaded` says, for a paused job to keep as it carries on, while a cancelled job's go
+  with its folder. A download carried on into the same partial file waits for it to stop first. A
+  book that's gone from the server, or that it can't read or won't let kendai read, is passed over;
+  anything else, such as the server out of reach or removed, or the phone out of room or its storage
+  failing, stops the job, saying why, as the rest would fail the same way. A job that kept some
+  books ends as Saved, saying how many couldn't be kept. A book changed on the server since the
+  library looked is kept as it is now, even with its old copy in the cache, and the library looks
+  through the server again, as opening one does, so it knows the book by its new fingerprint.
 - **Changing files** is a job for any books' files, on the device and servers alike (`Job.change`:
   delete, rename with each file's new name, or move or copy into a folder; `Job.from` names the
   servers it reaches). Which files a chosen book means is the library's choice

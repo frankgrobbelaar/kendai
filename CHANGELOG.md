@@ -8,7 +8,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 Polish: more of the small things a reader would notice.
 
 - Pause and Cancel on a job keeping books offline take effect at once, even when the server has
-  stopped answering, rather than waiting for it to give up.
+  stopped answering, rather than waiting for it to give up. A book cancelled as its last bytes come
+  isn't kept, and one paused then is kept as the job carries on, without downloading it again.
 - Deleting or renaming books on the phone happens at once, rather than waiting behind a long job
   such as a Clean up. A book a job is busy with still waits for that job, and so does a rename in a
   folder a job is moving or copying books into.

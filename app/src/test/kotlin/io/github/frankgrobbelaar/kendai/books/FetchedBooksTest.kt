@@ -494,28 +494,41 @@ class FetchedBooksTest {
     }
 
     @Test
-    fun `a download kept just as whatever asked stops waiting is closed, to make room`() = runTest {
-        val kokoro = put("/Books/Kokoro.epub", 2 * MB)
-        put("/Books/Little Nemo.cbz", 2 * MB)
-        val fetched = fetched(cap = 3L * MB, io = StandardTestDispatcher(testScheduler))
-        lateinit var downloading: Job
+    fun `a download let go of as its last bytes come leaves them to carry on from, not kept`() =
+        runTest {
+            val kokoro = put("/Books/Kokoro.epub", 2 * MB)
+            val partial = File(temporary.newFolder("job"), "1.partial")
+            val fetched = fetched(io = StandardTestDispatcher(testScheduler))
+            var synced = 0L
+            lateinit var downloading: Job
 
-        downloading = launch {
-            fetched.download(
-                "server:nas/Books/Kokoro.epub",
-                File(temporary.newFolder("job"), "1.partial"),
-                from = 0,
-                fingerprint = fingerprintOf(kokoro),
-                progress = { done, size -> if (done == size) downloading.cancel() },
-            )
+            downloading = launch {
+                fetched.download(
+                    "server:nas/Books/Kokoro.epub",
+                    partial,
+                    from = 0,
+                    fingerprint = fingerprintOf(kokoro),
+                    progress = { done, size -> if (done == size) downloading.cancel() },
+                    synced = { synced = it },
+                )
+            }
+            downloading.join()
+            testScheduler.advanceUntilIdle()
+
+            // Not kept, as a job cancelled then keeps nothing more, but all there for one paused.
+            assertEquals(emptySet<String>(), fetched.fingerprints.value)
+            assertEquals(2L * MB, synced)
+            fetched
+                .download(
+                    "server:nas/Books/Kokoro.epub",
+                    partial,
+                    from = synced,
+                    fingerprint = fingerprintOf(kokoro),
+                )
+                .use { assertArrayEquals(kokoro, it.file.readBytes()) }
+            // Kept as it carried on, reading none of it again.
+            assertEquals(2L * MB, nas.read)
         }
-        downloading.join()
-
-        // Kept, but closed, so it goes to make room as it couldn't while it was open.
-        assertEquals(setOf(fingerprintOf(kokoro)), fetched.fingerprints.value)
-        fetched.fetchAndClose("/Books/Little Nemo.cbz")
-        assertNull(fetched.kept(fingerprintOf(kokoro)))
-    }
 
     @Test
     fun `a download that fails keeps what it had for later`() = runTest {

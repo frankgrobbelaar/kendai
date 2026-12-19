@@ -336,8 +336,9 @@ class FetchedBooks(
      * It's done in the background while whatever asked waits for it, so whatever asked can stop
      * waiting at once, as a job paused or cancelled does, even on a link that's gone bad, where a
      * server can take until its timeout to answer. The download, let go of, stops as soon as the
-     * server answers, closing what it opened, and a copy it keeps all the same is closed. One
-     * carried on into the same [partial] waits for it to stop first.
+     * server answers, closing what it opened, and doesn't keep the book even if that answer was its
+     * last bytes: they're left whole in [partial], [synced] told so, for one carried on to keep.
+     * One carried on into the same [partial] waits for it to stop first.
      */
     // Deferred.getCompleted, for a copy kept as whatever asked stopped waiting.
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -357,7 +358,16 @@ class FetchedBooks(
         val work = background.async {
             // Open while it's copied, so the cache doesn't drop it to make room meanwhile.
             cachedFor(location, fingerprint, size, modified).use { there ->
-                copy(location, partial, from, progress, synced, fingerprint, there?.file) {
+                copy(
+                    location,
+                    partial,
+                    from,
+                    progress,
+                    synced,
+                    fingerprint,
+                    there?.file,
+                    onlyWanted = true,
+                ) {
                     asking.isActive
                 }
             }
@@ -406,7 +416,9 @@ class FetchedBooks(
      * it, goes as it stops, but waits for Try again to carry on from it if it fails with a record
      * to carry on from. It's read from [cachedCopy], the book's copy in the cache, if there's one.
      * It's all done before whatever asked hears of it, so a copy kept is always handed over, to be
-     * closed. It stops as soon as it isn't [wanted] any more, and [progress] isn't told after that.
+     * closed. It stops as soon as it isn't [wanted] any more, and [progress] isn't told after that;
+     * a copy that's whole by then is kept all the same, but for one kept [onlyWanted], which is
+     * left whole in [partial], [synced] told so, to carry on from.
      */
     private suspend fun copy(
         location: String,
@@ -417,6 +429,7 @@ class FetchedBooks(
         fingerprint: String? = null,
         cachedCopy: File? = null,
         record: File? = null,
+        onlyWanted: Boolean = false,
         wanted: () -> Boolean,
     ): FetchedCopy {
         val told = { done: Long, size: Long -> if (wanted()) progress(done, size) }
@@ -425,7 +438,16 @@ class FetchedBooks(
                 var kept = false
                 try {
                     val (copy, start) =
-                        copyOnce(location, partial, from, wanted, told, synced, cachedCopy)
+                        copyOnce(
+                            location,
+                            partial,
+                            from,
+                            wanted,
+                            told,
+                            synced,
+                            cachedCopy,
+                            onlyWanted,
+                        )
                     if (start == 0L || fingerprint == null || copy.fingerprint == fingerprint) {
                             copy
                         } else {
@@ -433,7 +455,17 @@ class FetchedBooks(
                             copy.close()
                             remove(copy.fingerprint)
                             record?.delete()
-                            copyOnce(location, partial, 0, wanted, told, synced, cachedCopy).first
+                            copyOnce(
+                                    location,
+                                    partial,
+                                    0,
+                                    wanted,
+                                    told,
+                                    synced,
+                                    cachedCopy,
+                                    onlyWanted,
+                                )
+                                .first
                         }
                         .also { kept = true }
                 } finally {
@@ -453,7 +485,8 @@ class FetchedBooks(
     /**
      * Copies the book at [location] into [partial] once, from [from] on if that's still the file's,
      * and keeps it: the copy, and where it started. It's read from [cachedCopy], if there's one
-     * that still opens, rather than from its server.
+     * that still opens, rather than from its server. One kept [onlyWanted] isn't kept once it isn't
+     * [wanted], even whole.
      */
     private suspend fun copyOnce(
         location: String,
@@ -463,6 +496,7 @@ class FetchedBooks(
         progress: (done: Long, size: Long) -> Unit,
         synced: suspend (Long) -> Unit,
         cachedCopy: File?,
+        onlyWanted: Boolean,
     ): Pair<FetchedCopy, Long> {
         val fromCache = cachedCopy?.let(::sourceOrNull)
         val source = fromCache ?: files.open(location)
@@ -472,6 +506,11 @@ class FetchedBooks(
         // No server's asked for a copy from the cache's, so any trouble is the phone's.
         if (fromCache == null) fetch.use { it.into(partial, progress, synced) }
         else onPhone(size) { fetch.use { it.into(partial, progress, synced) } }
+        if (onlyWanted && !wanted()) {
+            // Let go of as its last bytes came: they're all on the disk, to carry on from.
+            synced(size)
+            throw CancellationException("Nothing's waiting for $location")
+        }
         return onPhone(size) { keep(partial, fitted(nameOf(location))) } to start
     }
 
