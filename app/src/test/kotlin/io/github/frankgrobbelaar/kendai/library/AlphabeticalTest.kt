@@ -9,7 +9,7 @@ import org.junit.Test
 class AlphabeticalTest {
     /** The order before it kept anything: each name cut up and collated at every compare. */
     private val unkept =
-        naturalOrderBy(Collator.getInstance().apply { strength = Collator.PRIMARY })
+        orderByCutting(Collator.getInstance().apply { strength = Collator.PRIMARY })
             .then(NaturalOrder)
 
     private val names =

@@ -145,10 +145,48 @@ private const val CHUNK = 64 * 1024
 
 /**
  * Names in the order people number things: `page2` before `page10`. Digits compare by value, the
- * rest by letter, ignoring case.
+ * rest by letter, ignoring case. Two names are read side by side, a run of digits or of anything
+ * else at a time, and only as far as the first runs that differ, as a sort compares each name many
+ * times: cutting each up whole by a regular expression at every compare took most of a sort's time.
+ * It keeps nothing, so it can be shared.
  */
-internal val NaturalOrder: Comparator<String> = naturalOrderBy { a, b ->
-    a.compareTo(b, ignoreCase = true)
+internal val NaturalOrder: Comparator<String> = Comparator { a, b ->
+    var i = 0
+    var j = 0
+    while (i < a.length && j < b.length) {
+        val x = a.substring(i, runEnd(a, i))
+        val y = b.substring(j, runEnd(b, j))
+        val order =
+            if (x[0].isDigit() && y[0].isDigit()) {
+                compareValuesBy(x, y, { it.trimStart('0').length }, { it.trimStart('0') })
+            } else {
+                x.compareTo(y, ignoreCase = true)
+            }
+        if (order != 0) return@Comparator order
+        i += x.length
+        j += y.length
+    }
+    // Alike as far as one goes: the one with fewer runs comes first.
+    runsFrom(a, i) - runsFrom(b, j)
+}
+
+/** Where the run of digits, or of anything else, that starts at [start] in [name] ends. */
+private fun runEnd(name: String, start: Int): Int {
+    val digits = name[start].isDigit()
+    var end = start + 1
+    while (end < name.length && name[end].isDigit() == digits) end++
+    return end
+}
+
+/** How many runs of digits, or of anything else, [name] has from [start]. */
+private fun runsFrom(name: String, start: Int): Int {
+    var runs = 0
+    var at = start
+    while (at < name.length) {
+        at = runEnd(name, at)
+        runs++
+    }
+    return runs
 }
 
 /**
@@ -200,25 +238,4 @@ private class Alphabetical : Comparator<String> {
     }
 }
 
-/** Names in the order people number things, as [NaturalOrder], the rest by [letters]. */
-internal fun naturalOrderBy(letters: Comparator<in String>): Comparator<String> =
-    Comparator { a, b ->
-        val left = chunksOf(a)
-        val right = chunksOf(b)
-        for (i in 0 until minOf(left.size, right.size)) {
-            val x = left[i]
-            val y = right[i]
-            val order =
-                if (x.first().isDigit() && y.first().isDigit()) {
-                    compareValuesBy(x, y, { it.trimStart('0').length }, { it.trimStart('0') })
-                } else {
-                    letters.compare(x, y)
-                }
-            if (order != 0) return@Comparator order
-        }
-        left.size - right.size
-    }
-
 private val CHUNKS = Regex("\\d+|\\D+")
-
-private fun chunksOf(name: String): List<String> = CHUNKS.findAll(name).map { it.value }.toList()

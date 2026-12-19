@@ -1048,7 +1048,10 @@ second `FetchedBooks`), until the user frees its room.
   sort, which cuts each name into its chunks and works out the keys its letters are collated by once
   and keeps them for the sort: at 5,000 books that is what makes a sort take tens of milliseconds
   rather than hundreds, so sort names with it, not with a comparator that works them out at each of
-  the thousands of compares. The
+  the thousands of compares. `NaturalOrder`, for a comic's pages and the names of folders and
+  groups, keeps nothing, so it's shared: it reads two names side by side, a run of digits or of
+  anything else at a time, only as far as the first runs that differ, where cutting each up whole by
+  a regular expression at every compare took most of a sort's time. The
   folder view has a tab for each place the library has folders on (`Place`): the device, then each
   server in the order it was added, named as it is now. Each holds only its own folders and counts
   only their books, each once however many copies of it there are, as every count of books does, and

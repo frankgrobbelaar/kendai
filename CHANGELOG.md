@@ -62,6 +62,8 @@ Performance: a big library is quicker to search and sort.
 
 - Search gets ready quicker in a big library, as what it searches each book by is quicker to work
   out, and so are the rows it shows.
+- A comic's pages, and folders and groups, are put in order quicker, as names numbered like
+  "page2" and "page10" are compared without cutting them up.
 
 ## 0.38.1 - 2026-12-19
 
