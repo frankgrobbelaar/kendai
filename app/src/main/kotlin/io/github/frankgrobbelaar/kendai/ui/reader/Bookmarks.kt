@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -216,21 +218,14 @@ private fun BookmarkItem(
         )
     val byNumber = bookmark.name.isBlank() && bookmark.excerpt.isBlank()
     val title = if (byNumber) page else bookmark.name
-    val where =
-        when {
-            byNumber -> bookmark.chapter
-            bookmark.chapter != null ->
-                stringResource(
-                    if (bookmark.countsLines) R.string.reader_section_line
-                    else R.string.reader_chapter_page,
-                    bookmark.chapter,
-                    bookmark.page,
-                )
-            else -> page
-        }
+    val where = whereOf(bookmark, page, byNumber)
     Row(
         modifier =
-            modifier.fillMaxWidth().ruleUnder().clickable(onClick = onGo).heightIn(min = 56.dp),
+            modifier
+                .fillMaxWidth()
+                .ruleUnder()
+                .clickable(role = Role.Button, onClick = onGo)
+                .heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -267,6 +262,25 @@ private fun BookmarkItem(
         BookmarkMenu(onRename = onRename, onRemove = onRemove)
     }
 }
+
+/**
+ * Where a bookmark is: its chapter and [page], or a guide's section and line; for one that goes
+ * [byNumber], its chapter alone, if it has one.
+ */
+@Composable
+@ReadOnlyComposable
+private fun whereOf(bookmark: BookmarkRow, page: String, byNumber: Boolean): String? =
+    when {
+        byNumber -> bookmark.chapter
+        bookmark.chapter != null ->
+            stringResource(
+                if (bookmark.countsLines) R.string.reader_section_line
+                else R.string.reader_chapter_page,
+                bookmark.chapter,
+                bookmark.page,
+            )
+        else -> page
+    }
 
 /** More, for a bookmark: rename it or remove it. */
 @Composable
