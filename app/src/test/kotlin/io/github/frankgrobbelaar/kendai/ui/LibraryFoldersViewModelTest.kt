@@ -1,5 +1,9 @@
 package io.github.frankgrobbelaar.kendai.ui
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.MemoryStore
@@ -29,7 +33,9 @@ import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersViewModel
 import io.github.frankgrobbelaar.kendai.ui.settings.RemovedItem
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -52,6 +58,10 @@ class LibraryFoldersViewModelTest {
 
     private lateinit var database: LibraryDatabase
     private lateinit var library: Library
+
+    /** The books kept offline, by fingerprint, and those the library freed the room of. */
+    private val kept = mutableSetOf<String>()
+    private val freed = MutableStateFlow(emptyList<String>())
 
     private val servers =
         Servers(ServerStore(MemoryStore()), StoredSecrets(MemoryStore(), ReversingCipher()))
@@ -88,6 +98,8 @@ class LibraryFoldersViewModelTest {
                 covers = Covers(File(folder.root, ".covers")),
                 scope = backgroundScope,
                 storageRoot = root,
+                keptOffline = { kept.toSet() },
+                freeOffline = { book -> freed.update { it + book } },
             )
         library.addFolders(folders.toList())
         val screen =
@@ -212,7 +224,7 @@ class LibraryFoldersViewModelTest {
 
             screen.remove("$root/Books")
             val removed = screen.state.first { it.removed != null && books(it) == null }
-            assertEquals(RemovedItem("$root/Books", "Books"), removed.removed)
+            assertEquals(RemovedItem("$root/Books", "Books", id = 1), removed.removed)
             screen.undo()
             screen.state.first { it.removed == null && books(it)?.count?.books == 1 }
 
@@ -226,6 +238,32 @@ class LibraryFoldersViewModelTest {
             library.lookSoon().await()
             assertEquals(listOf("$root/Books"), library.folders.first())
             assertEquals(null, screen.state.value.removed)
+        }
+
+    @Test
+    fun `a folder removed keeps its books offline until it's let go, so Undo puts them back kept`() =
+        runTest {
+            val screen = foldersScreen("server:nas/Comics", "server:nas/Films")
+            shelve("Nemo", "server:nas/Comics/Nemo.cbz", "server:nas/Comics", BookFormat.Cbz)
+            shelve("Typee", "server:nas/Films/Typee.epub", "server:nas/Films")
+            kept += listOf("Nemo", "Typee")
+
+            screen.remove("server:nas/Comics")
+            screen.state.first { it.removed?.path == "server:nas/Comics" }
+            screen.undo()
+            library.folders.first { "server:nas/Comics" in it }
+            assertEquals(emptyList<String>(), freed.value)
+            // Taken out again, it's let go once Undo isn't offered, as when another's taken out.
+            screen.remove("server:nas/Comics")
+            screen.remove("server:nas/Films")
+            freed.first { it == listOf("Nemo") }
+            // The last taken out is let go as the screen closes.
+            ViewModelStore().apply {
+                ViewModelProvider.create(this, viewModelFactory { initializer { screen } })[
+                        LibraryFoldersViewModel::class]
+                clear()
+            }
+            freed.first { it == listOf("Nemo", "Typee") }
         }
 
     /** Puts a book called [title] in the library, with a file at [path] in its [folder]. */

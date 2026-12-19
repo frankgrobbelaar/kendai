@@ -44,7 +44,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   leaves it in its groups on your other devices. Found again, anywhere kendai looks, it's back in
   its groups with its place and highlights.
 - Removing a folder in Settings › Library folders offers Undo for a few seconds, which puts it back
-  as it was, with its books, the folders hidden in it and those left out of it.
+  as it was, with its books, the folders hidden in it and those left out of it, and its books kept
+  offline still kept.
 - Each book in a list now ends with a More button, as in the design, which opens the actions sheet
   for that book alone. Closing the sheet, or cancelling what it asked, leaves no books chosen.
 - A PDF whose author line lists its authors with commas or "and", as "Neil Gaiman and Terry

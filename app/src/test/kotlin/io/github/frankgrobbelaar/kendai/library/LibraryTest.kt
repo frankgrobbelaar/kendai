@@ -299,14 +299,24 @@ class LibraryTest {
             val missing = library.missing.first().single()
             assertEquals(fingerprint, missing.book.fingerprint)
             assertEquals("$root/Books/Classics/Moby-Dick.epub", missing.path)
-            // Hidden, it's left out, as everywhere.
+            // Hidden, or last seen in a hidden folder, it's left out, as everywhere.
             val states = BookStates(database.states())
             states.hide(listOf(fingerprint))
             assertEquals(emptyList<ShelvedBook>(), library.missing.first())
             states.unhide(fingerprint)
+            states.hideFolder("$root/Books/Classics")
+            assertEquals(emptyList<ShelvedBook>(), library.missing.first())
+            states.unhideFolder("$root/Books/Classics")
+            assertEquals(1, library.missing.first().size)
             // Found anywhere the library looks, it's no longer missing.
             file("Books/Found/Moby-Dick.epub").writeBytes(bytes)
             library.lookSoon().await()
+            assertEquals(emptyList<ShelvedBook>(), library.missing.first())
+            // Nor is one last seen where the library no longer looks, as it isn't looked for there.
+            File(folder.root, "Books/Found/Moby-Dick.epub").delete()
+            library.lookSoon().await()
+            assertEquals(1, library.missing.first().size)
+            library.arrange(FolderChanges(leftOut = setOf("$root/Books/Found")))
             assertEquals(emptyList<ShelvedBook>(), library.missing.first())
         }
 
@@ -387,12 +397,16 @@ class LibraryTest {
             Samples.epub(file("Books/Moby-Dick.epub"), title = "Moby-Dick")
             Samples.epub(file("Books/Old/Typee.epub"), title = "Typee")
             Samples.epub(file("Books/Skip/Omoo.epub"), title = "Omoo")
+            val mardi = Samples.epub(file("Books/Mardi.epub"), title = "Mardi")
             val library = library()
             val states = BookStates(database.states())
             library.addFolders(listOf("$root/Books"))
             library.arrange(FolderChanges(leftOut = setOf("$root/Books/Skip")))
             library.lookSoon().await()
             states.hideFolder("$root/Books/Old")
+            mardi.delete()
+            library.lookSoon().await()
+            assertEquals(listOf("Mardi"), library.missing.first().map { it.book.title })
             suspend fun copies() =
                 database.library().copies().map { it.path.removePrefix("$root/") }.toSet()
 
@@ -400,6 +414,8 @@ class LibraryTest {
             assertEquals(emptySet<String>(), copies())
             assertEquals(FolderTree(emptySet()), library.tree.first())
             assertEquals(emptyList<String>(), states.hiddenFolderPaths.first())
+            // Not looked for where the library doesn't look, it isn't missing.
+            assertEquals(emptyList<ShelvedBook>(), library.missing.first())
 
             library.putBack(removed)
 
@@ -410,6 +426,7 @@ class LibraryTest {
                 library.tree.first(),
             )
             assertEquals(listOf("$root/Books/Old"), states.hiddenFolderPaths.first())
+            assertEquals(listOf("Mardi"), library.missing.first().map { it.book.title })
             library.lookSoon().await()
             assertEquals(setOf("Books/Moby-Dick.epub"), library.shelvedPaths())
         }

@@ -14,9 +14,9 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * One of the library's folders taken out of it ([FoldersDao.removeFolder]), as it was: its [path],
- * the files found in it ([copies]), and the folders [hidden] in it and [leftOut] of it that went
- * with it, to put back ([FoldersDao.putBack]); and the books [leaving] with it, whose files on
- * servers all went, by their fingerprints.
+ * the files found in it ([copies]), the folders [hidden] in it and [leftOut] of it that went with
+ * it, and the books [missing] that were last seen in it, to put back ([FoldersDao.putBack]); and
+ * the books [leaving] with it, whose files on servers all went, by their fingerprints.
  */
 data class RemovedFolder(
     val path: String,
@@ -24,6 +24,7 @@ data class RemovedFolder(
     val hidden: List<String> = emptyList(),
     val leftOut: List<String> = emptyList(),
     val leaving: Set<String> = emptySet(),
+    val missing: List<MissingEntity> = emptyList(),
 )
 
 /**
@@ -54,8 +55,9 @@ abstract class FoldersDao : DetailsDao() {
      * only those that make a difference ([FolderTree.tidied]). The files found where the library
      * doesn't look any more go, as they would with their folder; those in a folder of the library's
      * that gives way to one it's in stay, found through that one, as a look would find them. A
-     * folder taken out forgets the folders hidden in it, as [removeFolder] does. The books whose
-     * files on servers all went, by their fingerprints.
+     * folder taken out forgets the folders hidden in it, and a book missing from where the library
+     * doesn't look any more isn't missing, as [removeFolder] has it. The books whose files on
+     * servers all went, by their fingerprints.
      */
     @Transaction
     open suspend fun arrange(changes: FolderChanges, now: Long): Set<String> {
@@ -72,13 +74,15 @@ abstract class FoldersDao : DetailsDao() {
         val (unheld, held) = copies().partition { before.holds(it.path) && !after.holds(it.path) }
         unheld.map { it.path }.chunked(BATCH).forEach { removeCopies(it) }
         gone.forEach { folder -> after.holderOf(folder)?.let { moveCopies(folder, to = it) } }
+        forgetMissingOutside(after)
         return offServers(unheld, left = held)
     }
 
     /**
      * Takes [folder] out of the library, with the files found in it, and the folders hidden in it
-     * and left out of it, unless they're in another of the library's folders: what went, to put
-     * back.
+     * and left out of it, unless they're in another of the library's folders; the books missing
+     * that were last seen in it aren't missing any more, as they're not looked for there. What
+     * went, to put back.
      */
     @Transaction
     open suspend fun removeFolder(folder: String): RemovedFolder {
@@ -90,13 +94,15 @@ abstract class FoldersDao : DetailsDao() {
         forgetHidden(hidden)
         val leftOut = (tree.leftOut - tree.tidied().leftOut).toList()
         forgetLeftOut(leftOut)
-        return RemovedFolder(folder, found, hidden, leftOut, offServers(found, left))
+        val missing = forgetMissingOutside(tree)
+        return RemovedFolder(folder, found, hidden, leftOut, offServers(found, left), missing)
     }
 
     /**
      * Puts the folder [removed] took out back in the library, as of [now], as adding it would
-     * ([arrange]), with the folders hidden in it and left out of it, and the files found in it as
-     * they were, so its books are back at once; the look that follows checks them.
+     * ([arrange]), with the folders hidden in it and left out of it, the files found in it as they
+     * were, so its books are back at once, and the books missing from it, but those found since;
+     * the look that follows checks them.
      */
     @Transaction
     open suspend fun putBack(removed: RemovedFolder, now: Long) {
@@ -109,6 +115,19 @@ abstract class FoldersDao : DetailsDao() {
                 tree.holderOf(copy.path)?.let { copy.copy(folder = it) }
             }
         )
+        removed.missing
+            .filter { tree.holds(it.path) }
+            .forEach { markMissingAgain(it.fingerprint, it.path) }
+    }
+
+    /**
+     * Forgets the books missing that were last seen where the library doesn't look, as [tree] has
+     * it, so none is said to be missing from a place kendai doesn't look in: those forgotten.
+     */
+    private suspend fun forgetMissingOutside(tree: FolderTree): List<MissingEntity> {
+        val outside = missingList().filterNot { tree.holds(it.path) }
+        outside.map { it.fingerprint }.chunked(BATCH).forEach { forgetMissingOf(it) }
+        return outside
     }
 
     /** The books with files on servers among those [gone], but none among those [left]. */
@@ -164,6 +183,22 @@ abstract class FoldersDao : DetailsDao() {
 
     @Query("DELETE FROM hidden_folders WHERE path IN (:paths)")
     protected abstract suspend fun forgetHidden(paths: List<String>)
+
+    @Query("SELECT * FROM missing")
+    protected abstract suspend fun missingList(): List<MissingEntity>
+
+    @Query("DELETE FROM missing WHERE fingerprint IN (:fingerprints)")
+    protected abstract suspend fun forgetMissingOf(fingerprints: List<String>)
+
+    /**
+     * Marks the book [fingerprint] missing again, last seen at [path], unless a file of it has been
+     * found since, or it's been found missing from somewhere else.
+     */
+    @Query(
+        "INSERT OR IGNORE INTO missing (fingerprint, path) SELECT :fingerprint, :path " +
+            "WHERE NOT EXISTS (SELECT 1 FROM copies WHERE fingerprint = :fingerprint)"
+    )
+    protected abstract suspend fun markMissingAgain(fingerprint: String, path: String)
 
     @Query("SELECT * FROM copies") abstract suspend fun copies(): List<CopyEntity>
 

@@ -1235,22 +1235,24 @@ second `FetchedBooks`), until the user frees its room.
   then, and one in a folder the look didn't go through, put back meanwhile, as by Undo, waits for
   the next look. A book whose file kendai takes away isn't missing, though a look found it gone just
   before (`replaceCopy`). A file of it put in the library again, by a look or by kendai, finds it
-  (`putCopy`). A group lists its own books missing after its others, by title, dimmed with a Missing
-  badge and not counted, as on the design's board 10.5 (`MissingBooks.kt`); in e-ink they aren't
-  dimmed, as a grey ghosts, and the badge has a rule round it. A row keeps the badge's room, so a
-  long title ends before it, though the badge is drawn over the row, as it isn't dimmed. A tap,
-  which TalkBack says finds it or removes it, opens its sheet: where it was last seen, named as
-  Details names a place (`foldersOf`); Find it, which looks through the device and every server as a
-  pull does, saying so on its button, then, by the books missing as they are once the look's done,
-  read afresh, as the group may not have caught up with it, that it found the book, whose sheet
-  closes as its group shows it found, or that it isn't in the folders kendai could look in, naming
-  the server it couldn't reach, where the book may be, or saying the look couldn't finish
-  (`MissingFinder`, `Sought`), in words TalkBack reads out as they show; and Remove from library,
-  which stops showing it as missing on this device alone, if it still is
-  (`LibraryDao.removeMissing`): nothing else of it goes, not even from its groups, which sync shares
-  with the user's other devices, where its file may still be, so it's back in them, with its reading
-  data, if a file of it turns up. Missing books show nowhere else: every other view shows the
-  library's files.
+  (`putCopy`). One last seen where the library doesn't look any more, its folder taken out or left
+  out, as with its server, isn't missing, as it isn't looked for there
+  (`FoldersDao.forgetMissingOutside`); one last seen in a hidden folder is hidden with it. A group
+  lists its own books missing after its others, by title, dimmed with a Missing badge and not
+  counted, as on the design's board 10.5 (`MissingBooks.kt`); in e-ink they aren't dimmed, as a grey
+  ghosts, and the badge has a rule round it. A row keeps the badge's room, so a long title ends
+  before it, though the badge is drawn over the row, as it isn't dimmed. A tap, which TalkBack says
+  finds it or removes it, opens its sheet: where it was last seen, named as Details names a place
+  (`foldersOf`); Find it, which looks through the device and every server as a pull does, saying so
+  on its button, then, by the books missing as they are once the look's done, read afresh, as the
+  group may not have caught up with it, that it found the book, whose sheet closes as its group
+  shows it found, or that it isn't in the folders kendai could look in, naming the server it
+  couldn't reach, where the book may be, or saying the look couldn't finish (`MissingFinder`,
+  `Sought`), in words TalkBack reads out as they show; and Remove from library, which stops showing
+  it as missing on this device alone, if it still is (`LibraryDao.removeMissing`): nothing else of
+  it goes, not even from its groups, which sync shares with the user's other devices, where its file
+  may still be, so it's back in them, with its reading data, if a file of it turns up. Missing books
+  show nowhere else: every other view shows the library's files.
 - **Statuses:** a book is new, being read or finished (`ReadingStatus`). Reading sets it: a book
   with no place is new, one whose reader counted its last screen or page is finished, any other is
   being read (`readingStatusOf`). A status marked by hand comes first, kept with when it was marked,
@@ -1550,16 +1552,18 @@ second `FetchedBooks`), until the user frees its room.
   way when the changes are made may still find books in a folder just left out, so the look that
   follows clears them out. A folder taken out of the library takes the folders left out of it with
   it, but for those another of the library's folders still needs (`FoldersDao.removeFolder`), and
-  frees the room of its books kept offline that are on no other server, as removing a server does,
-  and folders are left out on each device, as the library's folders are. Remove in Settings ›
-  Library folders says so in the Kit's snackbar, "Books removed", with Undo, for ten seconds, or as
-  long as the phone's accessibility settings ask for (`RemovedSnackbar`); Undo puts the folder back
-  as it was, with the folders hidden in it and left out of it, and the files found in it, so its
-  books are back at once, even with its server out of reach, and the look that follows checks them
-  (`RemovedFolder`, `FoldersDao.putBack`). One put back inside a folder added meanwhile gives way to
-  it, as one added would. Its books kept offline whose room went aren't kept again; they're read
-  from their server, as when a folder's put back. Removing another folder offers to undo only that
-  one. Settings › Library folders
+  folders are left out on each device, as the library's folders are. Remove in Settings › Library
+  folders says so in the Kit's snackbar, "Books removed", with Undo, for ten seconds, or as long as
+  the phone's accessibility settings ask for (`RemovedSnackbar`), each removal for its own while,
+  even the same folder's, added back between (`RemovedItem.id`); Undo puts the folder back as it
+  was, with the folders hidden in it and left out of it, the files found in it, so its books are
+  back at once, even with its server out of reach, and the look that follows checks them, and the
+  books missing from it (`RemovedFolder`, `FoldersDao.putBack`). One put back inside a folder added
+  meanwhile gives way to it, as one added would. Its books kept offline that are on no other server
+  keep their room until it's let go, so Undo puts them back still kept: once Undo isn't offered, as
+  another folder's taken out, or the screen closes, they free it (`Library.letGo`, in the library's
+  own scope, as the screen may be closing), but those found on a server the library looks through
+  again by then. Removing another folder offers to undo only that one. Settings › Library folders
   lists the folders left out of each of the library's under it, saying which folder each is left out
   of, with Put back. It opens after a new server is saved, or one moves to a new share, from Choose
   folders on a server's edit screen, which asks to save what's typed first if it would reach the

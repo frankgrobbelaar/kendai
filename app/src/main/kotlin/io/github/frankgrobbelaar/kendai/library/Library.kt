@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -345,26 +346,38 @@ class Library(
     }
 
     /**
-     * Takes [path] out of the library ([freeKept]): what went with it, to put back. Its files stay
-     * where they are. A look under way may still find books there, so another follows to clear them
-     * out.
+     * Takes [path] out of the library: what went with it, to put back. Its files stay where they
+     * are, and its books kept offline keep their room until it's let go ([letGo]), so it's put back
+     * as it was. A look under way may still find books there, so another follows to clear them out.
      */
     suspend fun removeFolder(path: String): RemovedFolder {
         val removed = withContext(io) { dao.removeFolder(path) }
         forgetUnheld()
         lookSoon()
-        freeKept(removed.leaving)
         return removed
     }
 
     /**
      * Puts the folder [removed] took out back in the library as it was, with its books at once, and
-     * looks through it, as its files may have changed meanwhile. The books kept offline whose room
-     * went with it are read from their server, until kept offline again.
+     * looks through it, as its files may have changed meanwhile.
      */
     suspend fun putBack(removed: RemovedFolder) {
         withContext(io) { dao.putBack(removed, clock()) }
         lookSoon(setOfNotNull(serverIdOf(removed.path)))
+    }
+
+    /**
+     * Lets the folder taken out go once [removed], as it's no longer to be put back: its books kept
+     * offline free their room ([freeKept]), but those on a server the library looks through again
+     * by then. In the library's own scope, as the screen that took it out may be closing.
+     */
+    fun letGo(removed: Deferred<RemovedFolder>): Job = scope.launch {
+        val leaving = removed.await().leaving
+        val onServers =
+            withContext(io) { dao.copies() }
+                .filter { serverIdOf(it.path) != null }
+                .mapTo(mutableSetOf()) { it.fingerprint }
+        freeKept(leaving - onServers)
     }
 
     /**

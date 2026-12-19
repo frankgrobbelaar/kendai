@@ -338,12 +338,14 @@ abstract class LibraryDao : FoldersDao() {
 
     /**
      * The books missing, each with where its last file was, as the library shows them, leaving out
-     * those hidden.
+     * those hidden, or last seen in a hidden folder.
      */
     @Query(
         "SELECT $EDITED_BOOK, m.path AS path FROM missing m " +
             "JOIN books b ON b.fingerprint = m.fingerprint $EDITED " +
-            "WHERE b.fingerprint NOT IN (SELECT fingerprint FROM hidden_books) " +
+            "WHERE b.fingerprint NOT IN (SELECT fingerprint FROM hidden_books) AND NOT EXISTS " +
+            "(SELECT 1 FROM hidden_folders h " +
+            "WHERE substr(m.path, 1, length(h.path) + 1) = h.path || '/') " +
             "AND NOT EXISTS (SELECT 1 FROM copies c WHERE c.fingerprint = b.fingerprint)"
     )
     abstract fun missing(): Flow<List<ShelvedBook>>

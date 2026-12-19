@@ -9,6 +9,7 @@ import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -233,7 +234,7 @@ class LeftOutFoldersTest {
         }
 
     @Test
-    fun `books kept offline free their room as their last file is left out or taken out`() =
+    fun `books kept offline free their room as their last file is left out, or taken out for good`() =
         runTest {
             book("/Books/Moby-Dick.epub", "Moby-Dick")
             book("/Books/Comics/Nemo.epub", "Little Nemo")
@@ -250,8 +251,28 @@ class LeftOutFoldersTest {
             // Typee is in Films too, and Moby-Dick isn't in Comics.
             assertEquals(listOf(books.getValue("Little Nemo")), freed)
 
-            library.removeFolder("server:nas/Films")
+            // Taken out, they keep it while it can be put back, as Undo would.
+            val films = library.removeFolder("server:nas/Films")
+            assertEquals(listOf(books.getValue("Little Nemo")), freed)
+            library.letGo(CompletableDeferred(films)).join()
             assertEquals(listOf("Little Nemo", "Typee").map(books::getValue), freed)
+        }
+
+    @Test
+    fun `books kept offline from a folder taken out keep their room if it's added back first`() =
+        runTest {
+            book("/Films/Typee.epub", "Typee")
+            val library = library()
+            library.addFolders(listOf("server:nas/Films"))
+            library.lookSoon(setOf("nas")).await()
+            kept += library.shelved.first().map { it.book.fingerprint }
+
+            val films = library.removeFolder("server:nas/Films")
+            library.addFolders(listOf("server:nas/Films"))
+            library.lookSoon(setOf("nas")).await()
+            library.letGo(CompletableDeferred(films)).join()
+
+            assertEquals(emptyList<String>(), freed)
         }
 
     @Test

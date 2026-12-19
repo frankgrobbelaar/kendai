@@ -1,5 +1,8 @@
 package io.github.frankgrobbelaar.kendai.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -45,10 +48,15 @@ class LibraryFoldersScreenTest {
     private val added = mutableListOf<String>()
 
     private fun show(state: LibraryFoldersUiState) {
+        show { state }
+    }
+
+    /** The screen, as [state] says it is each time it's drawn. */
+    private fun show(state: () -> LibraryFoldersUiState) {
         compose.setContent {
             KendaiTheme {
                 LibraryFoldersScreen(
-                    state = state,
+                    state = state(),
                     onBack = {},
                     onAdd = { added += "device" },
                     onAddOn = { added += it },
@@ -75,6 +83,24 @@ class LibraryFoldersScreenTest {
         assertEquals(listOf("undo"), removed)
         compose.mainClock.advanceTimeBy(11_000)
         assertEquals(listOf("undo", "gone"), removed)
+    }
+
+    @Test
+    fun `a folder removed again, added back between, says so for a while of its own`() {
+        val books = "/storage/emulated/0/Books"
+        var removal by mutableStateOf(RemovedItem(books, "Books", id = 1))
+        show { LibraryFoldersUiState(places = emptyList(), removed = removal) }
+        compose.mainClock.autoAdvance = false
+
+        compose.mainClock.advanceTimeBy(6_000)
+        removal = RemovedItem(books, "Books", id = 2)
+        // Compose hears of the change once the test is idle, and shows it on the next frame.
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeBy(6_000)
+        assertEquals(emptyList<String>(), removed)
+        compose.mainClock.advanceTimeBy(5_000)
+        assertEquals(listOf("gone"), removed)
     }
 
     @Test

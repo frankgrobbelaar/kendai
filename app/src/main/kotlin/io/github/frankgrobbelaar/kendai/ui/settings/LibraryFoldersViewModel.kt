@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -61,8 +62,11 @@ data class LibraryFoldersUiState(
     val removed: RemovedItem? = null,
 )
 
-/** A folder at [path] just taken out of the library, by its [name]. */
-@Immutable data class RemovedItem(val path: String, val name: String)
+/**
+ * A folder at [path] just taken out of the library, by its [name]: the [id]th the screen took out,
+ * as the same folder can be taken out again, added back between, each time for Undo of its own.
+ */
+@Immutable data class RemovedItem(val path: String, val name: String, val id: Int = 0)
 
 /**
  * The library's [folders] on [place], which of them are [hidden], and the folders [leftOut] of
@@ -108,6 +112,9 @@ class LibraryFoldersViewModel(
 
     /** The folder just taken out, with what went with it once it's gone. */
     private val removal = MutableStateFlow<Removal?>(null)
+
+    /** How many folders the screen's taken out. */
+    private var removals = 0
 
     private class Removal(val item: RemovedItem, val folder: CompletableDeferred<RemovedFolder>)
 
@@ -181,7 +188,7 @@ class LibraryFoldersViewModel(
 
     /**
      * Takes [path] out of the library; its files stay where they are. Until [forgetRemoved], [undo]
-     * puts it back.
+     * puts it back, and the folder taken out before it is let go.
      */
     fun remove(path: String) {
         notOnDevice.update { false }
@@ -189,20 +196,30 @@ class LibraryFoldersViewModel(
             state.value.places.orEmpty().flatMap { it.folders }.find { it.path == path }?.name
                 ?: nameOf(path)
         val folder = CompletableDeferred<RemovedFolder>()
-        removal.value = Removal(RemovedItem(path, name), folder)
+        val removed = Removal(RemovedItem(path, name, ++removals), folder)
+        removal.getAndUpdate { removed }?.let(::letGo)
         viewModelScope.launch { folder.complete(library.removeFolder(path)) }
     }
 
     /** Puts the folder just taken out back in the library, as it was. */
     fun undo() {
-        val undone = removal.value ?: return
-        removal.value = null
+        val undone = removal.getAndUpdate { null } ?: return
         viewModelScope.launch { library.putBack(undone.folder.await()) }
     }
 
     /** Lets the folder just taken out go, as Undo is no longer offered. */
     fun forgetRemoved() {
-        removal.value = null
+        removal.getAndUpdate { null }?.let(::letGo)
+    }
+
+    /** Lets the folder just taken out go as the screen closes, as Undo isn't offered after. */
+    override fun onCleared() {
+        removal.value?.let(::letGo)
+    }
+
+    /** Lets the folder [removal] took out go, freeing the room of its books kept offline. */
+    private fun letGo(removal: Removal) {
+        library.letGo(removal.folder)
     }
 
     /** Puts the folder left out at [path] back into the library, to be looked through. */
