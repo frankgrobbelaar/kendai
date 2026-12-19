@@ -1641,7 +1641,10 @@ says, is gone to a read or a delete, but to anything else it's a file in use. A 
 server saying so), either of those, as OpenSSH says no more of them than that it failed, or
 something else. A rename says when its target is on another volume, as the SD card is from the
 device's own storage, or another server, which only a copy reaches, and says a file that isn't there
-is gone, whatever's at its new name. On the device a rename is `java.nio`'s move in one step, looked
+is gone, whatever's at its new name. Another of a server's disks is one too: SMB says so
+(`STATUS_NOT_SAME_DEVICE`), but OpenSSH says no more than that the move failed, so an SFTP rename
+into another folder that fails so is taken for one. A copy to a folder that can't be written in
+then fails as it's made, as the rename would have. On the device a rename is `java.nio`'s move in one step, looked
 for first, as java.nio does for a move that mustn't replace; SMB renames with the server told not to
 replace; SFTP makes and renames without replacing, and as OpenSSH says no more than that it failed
 for a name taken too, a name either fails on is looked up to tell it from the rest. SFTP sends a
@@ -1871,8 +1874,8 @@ moving and copying books' files run as jobs.
   file: a name that's taken, in any case, gets a number ("Kokoro (1).epub"). A rename whose new name
   differs from the old only in case passes through a hidden name, as storage that doesn't tell cases
   apart takes one for the other. A file moved or copied keeps its name, made one any storage takes
-  (`portableName`), as a renamed one's is. A move within one file system is a rename; anything else
-  is copied to a hidden part file in the folder it's going to (`.kendai-<job>.part`), checked to be
+  (`portableName`), as a renamed one's is. A move within one volume is a rename; anything else,
+  including a move to another of a server's disks, is copied to a hidden part file in the folder it's going to (`.kendai-<job>.part`), checked to be
   as big as the original and to have its fingerprint, and given its name. Only then, for a move, is
   the original deleted, once it's found as it was when the copy began: one that changed meanwhile,
   in size or when it was changed, is kept, and so is the copy, the book saying so. A delete that

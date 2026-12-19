@@ -570,8 +570,6 @@ Tablets and e-ink come in slices, each released on its own:
   - A copy made just as kendai is killed, before the journal says it was, is made again when the
     job carries on, as "Kokoro (1).epub" beside the first; a move's original is deleted all the
     same. Writing it down first and checking for it would save it. Polish.
-  - An SFTP rename between two disks of one server fails, as OpenSSH can't move a file across
-    them, and isn't tried as a copy, which it would need. Polish, if a server's set up so.
 - **Details, beyond the design's board:**
   - Its bar has Edit details but no More: what's done to the book is in the actions sheet.
   - Kind and Language rows are added, as Edit details edits them.

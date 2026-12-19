@@ -125,12 +125,23 @@ class SftpFileSystem(
             }
         }
 
+    // OpenSSH can't move a file to another of the server's disks, and says no more than that it
+    // failed: a move to another folder that fails so is left to a copy, as SMB's to another disk
+    // is. One to a folder that can't be written in then fails as the copy's made.
     override suspend fun rename(from: String, to: String): Boolean =
         withContext(io) {
             sessions.use(retry = false) { session ->
                 mapErrors(from, writing = true) {
-                    taking(to, session.sftp) { session.sftp.rename(from, to) }
-                    true
+                    try {
+                        taking(to, session.sftp) { session.sftp.rename(from, to) }
+                        true
+                    } catch (e: SFTPException) {
+                        val anotherDisk =
+                            e.statusCode == Response.StatusCode.FAILURE &&
+                                parentOf(from) != parentOf(to)
+                        if (!anotherDisk) throw e
+                        false
+                    }
                 }
             }
         }

@@ -7,10 +7,13 @@ import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FilterOutputStream
+import java.io.IOException
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.Socket
 import java.net.SocketException
+import java.nio.file.CopyOption
+import java.nio.file.Path
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.util.Base64
@@ -67,6 +70,9 @@ class SftpFileSystemTest {
     /** How it drops the connection: it hangs up, unless a test breaks it some other way. */
     @Volatile private var drops: (ServerSession) -> Unit = { it.close(true) }
 
+    /** Whether every move fails, as OpenSSH's do on a disk that can only be read. */
+    @Volatile private var movesFail = false
+
     /** The extensions to SFTP the server was asked for, by name, in turn. */
     private val extensions = CopyOnWriteArrayList<String>()
 
@@ -101,6 +107,7 @@ class SftpFileSystemTest {
                 listOf(
                     SftpSubsystemFactory().apply {
                         addSftpEventListener(Serving(served, dropsAt, extensions) { drops(it) })
+                        addSftpEventListener(Disks { movesFail })
                     }
                 )
             fileSystemFactory = VirtualFileSystemFactory(folder.root.toPath())
@@ -266,6 +273,29 @@ class SftpFileSystemTest {
             refusal<FileSystemException.NotFound>(files, "/Books/new.epub") { delete(it) }
             assertNull(runBlocking { files.find("/Books/new.epub") })
         }
+    }
+
+    @Test
+    fun `a move OpenSSH won't make to another of the server's disks is left to a copy`() {
+        File(folder.root, OTHER_DISK).mkdir()
+        File(folder.root, "Books/Kokoro.epub").writeText("Kokoro")
+        sftp().use { files ->
+            runBlocking {
+                assertFalse(files.rename("/Books/Kokoro.epub", "/$OTHER_DISK/Kokoro.epub"))
+                // To another folder on its own disk, it moves.
+                assertTrue(files.rename("/Books/Kokoro.epub", "/Kokoro.epub"))
+            }
+
+            // Within its folder it crosses no disk, so it failed.
+            movesFail = true
+            val failed =
+                refusal<FileSystemException.Unwritable>(files, "/Kokoro.epub") {
+                    rename(it, "/Kokoro (1).epub")
+                }
+            assertEquals(FileSystemException.Unwritable.Why.FullOrReadOnly, failed.why)
+        }
+        assertEquals("Kokoro", File(folder.root, "Kokoro.epub").readText())
+        assertFalse(File(folder.root, "$OTHER_DISK/Kokoro.epub").exists())
     }
 
     @Test
@@ -438,6 +468,23 @@ class SftpFileSystemTest {
      * connection, as [drop] does, once they reach [dropsAt]. The [extensions] it's asked for are
      * noted.
      */
+    /**
+     * Fails moves as OpenSSH does, saying no more than that they failed: one into or out of the
+     * folder [OTHER_DISK], as if it were on another of the server's disks, and every one if [all].
+     */
+    private class Disks(private val all: () -> Boolean) : SftpEventListener {
+        override fun moving(
+            session: ServerSession,
+            srcPath: Path,
+            dstPath: Path,
+            opts: Collection<CopyOption>,
+        ) {
+            if (all() || onOtherDisk(srcPath) != onOtherDisk(dstPath)) throw IOException("Failure")
+        }
+
+        private fun onOtherDisk(path: Path) = path.parent?.fileName?.toString() == OTHER_DISK
+    }
+
     private class Serving(
         private val served: AtomicLong,
         private val dropsAt: AtomicLong,
@@ -531,6 +578,9 @@ class SftpFileSystemTest {
     private companion object {
         const val BIG = 300 * 1024
         const val NEVER = -1L
+
+        /** A folder on the server as if on another of its disks. */
+        const val OTHER_DISK = "Archive"
         const val MEGABYTE = 1024 * 1024
 
         /** Three megabytes and a little, so the last piece the server sends is a short one. */
