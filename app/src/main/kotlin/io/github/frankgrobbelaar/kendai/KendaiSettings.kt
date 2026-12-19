@@ -327,13 +327,18 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
     /**
      * The languages installed that Clean up was last told not to read a scan's text in, by their
      * codes, so the next job doesn't either; one downloaded later is read in, as every one is at
-     * first.
+     * first, even one left out before it was removed ([forgetLeftOut]).
      */
     val languagesLeftOut: Flow<Set<String>> =
         store.data.map { it[LANGUAGES_LEFT_OUT].orEmpty() }.distinctUntilChanged()
 
     suspend fun setLanguagesLeftOut(codes: Set<String>) {
         store.edit { it[LANGUAGES_LEFT_OUT] = codes }
+    }
+
+    /** Forgets the language with [code] was left out, as it's removed. */
+    suspend fun forgetLeftOut(code: String) {
+        store.edit { it[LANGUAGES_LEFT_OUT] = it[LANGUAGES_LEFT_OUT].orEmpty() - code }
     }
 
     /** The newer release the last check found, as the updater keeps it; null when there's none. */

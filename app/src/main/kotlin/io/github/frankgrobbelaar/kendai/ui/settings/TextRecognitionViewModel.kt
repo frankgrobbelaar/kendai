@@ -12,10 +12,12 @@ import io.github.frankgrobbelaar.kendai.recognition.Language
 import io.github.frankgrobbelaar.kendai.recognition.LanguageState
 import io.github.frankgrobbelaar.kendai.recognition.Languages
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** A language as Settings › Text recognition lists it, with where it stands. */
 @Immutable data class LanguageItem(val language: Language, val state: LanguageState)
@@ -69,10 +71,18 @@ internal fun languagesNeededBy(jobs: List<Job>): Set<String> =
         .mapNotNull { it.cleanup?.takeIf { cleanup -> cleanup.fixes.recognise } }
         .flatMapTo(mutableSetOf()) { it.languages }
 
+/**
+ * Settings › Text recognition: the [languages] offered, with the device's own language, [first], at
+ * the top of those available, and those the [jobs] waiting need. A language removed is forgotten as
+ * left out of Clean up's ([forgetLeftOut]), even if the screen goes at once ([appScope]), so,
+ * downloaded again, it's read in, as every one is at first.
+ */
 class TextRecognitionViewModel(
     private val languages: Languages,
     jobs: StateFlow<List<Job>>,
     first: String,
+    private val appScope: CoroutineScope,
+    private val forgetLeftOut: suspend (String) -> Unit,
 ) : ViewModel() {
     val state: StateFlow<TextRecognitionUiState> =
         combine(languages.states, jobs) { states, all ->
@@ -93,7 +103,10 @@ class TextRecognitionViewModel(
 
     fun cancel(code: String) = languages.cancel(code)
 
-    fun remove(code: String) = languages.remove(code)
+    fun remove(code: String) {
+        languages.remove(code)
+        appScope.launch { forgetLeftOut(code) }
+    }
 
     companion object {
         /** Kept alive this long after the screen goes, so turning the device doesn't restart it. */
@@ -106,6 +119,8 @@ class TextRecognitionViewModel(
                     languages = container.languages,
                     jobs = container.jobs.all,
                     first = Languages.suggestedFor(Locale.getDefault()).code,
+                    appScope = container.scope,
+                    forgetLeftOut = container.settings::forgetLeftOut,
                 )
             }
         }
