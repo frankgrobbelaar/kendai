@@ -131,7 +131,7 @@ class ServerBooksReadTest {
                 PagesViewModel(
                     book = copy,
                     application = app,
-                    openPages = { path, _, _ ->
+                    openPages = { path, _, _, _ ->
                         asked += path
                         Opening.Ready(FakePdf(listOf(emptyList<PdfLine>())))
                     },

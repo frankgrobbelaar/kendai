@@ -131,10 +131,16 @@ sealed interface PagesUiState {
     val look: ReadingLook
     val eink: Boolean
 
+    /**
+     * The book called [title] opening: a comic read through first, as one in a RAR is, says how far
+     * it's [listed].
+     */
     data class Opening(
         override val kind: PagesKind,
         override val look: ReadingLook = ReadingLook(),
         override val eink: Boolean = false,
+        val title: String = "",
+        val listed: Float? = null,
     ) : PagesUiState
 
     /** The book couldn't be opened: why, by its [title] in the library, naming its file, [name]. */
@@ -308,11 +314,16 @@ class PagesViewModel(
     private val application: Application,
     /**
      * Opens the book's file as its pages, as [io.github.frankgrobbelaar.kendai.books.BookOpener]
-     * does, a comic's first read stopping once the reader no longer wants it, and a PDF locked with
-     * a password opening with the password given, if it's that one.
+     * does, a comic's first read saying how far it's got and stopping once the reader no longer
+     * wants it, and a PDF locked with a password opening with the password given, if it's that one.
      */
     private val openPages:
-        suspend (path: String, wanted: () -> Boolean, password: String?) -> Opening<PagedBook>,
+        suspend (
+            path: String,
+            wanted: () -> Boolean,
+            password: String?,
+            listed: (Float) -> Unit,
+        ) -> Opening<PagedBook>,
     private val places: Places,
     private val marks: Marks,
     private val settings: KendaiSettings,
@@ -347,7 +358,8 @@ class PagesViewModel(
      */
     private val title = book.title.ifBlank { book.name }
 
-    private val mutableState = MutableStateFlow<PagesUiState>(PagesUiState.Opening(kind))
+    private val mutableState =
+        MutableStateFlow<PagesUiState>(PagesUiState.Opening(kind, title = title))
     val state: StateFlow<PagesUiState> = mutableState.asStateFlow()
 
     /** Offers where another of the user's devices got further in the book, as it opens. */
@@ -579,7 +591,9 @@ class PagesViewModel(
         // comic's long first read through its archive stops early.
         val reader = currentCoroutineContext().job
         val opening =
-            withContext(NonCancellable) { openPages(book.path, reader::isActive, password) }
+            withContext(NonCancellable) {
+                openPages(book.path, reader::isActive, password, ::listed)
+            }
         if (!currentCoroutineContext().isActive) {
             (opening as? Opening.Ready)?.book?.close()
             return
@@ -602,6 +616,11 @@ class PagesViewModel(
                     }
                 }
         }
+    }
+
+    /** How far a comic's first read through its archive has got, while it opens. */
+    private fun listed(far: Float) = mutableState.update {
+        if (it is PagesUiState.Opening) it.copy(listed = far) else it
     }
 
     /**

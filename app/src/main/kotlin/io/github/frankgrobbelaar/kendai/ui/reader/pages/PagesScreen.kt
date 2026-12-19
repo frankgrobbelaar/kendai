@@ -80,6 +80,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ImmersiveBars
 import io.github.frankgrobbelaar.kendai.ui.reader.KeepScreenOn
 import io.github.frankgrobbelaar.kendai.ui.reader.NoteSheetFor
 import io.github.frankgrobbelaar.kendai.ui.reader.Noting
+import io.github.frankgrobbelaar.kendai.ui.reader.OpeningBook
 import io.github.frankgrobbelaar.kendai.ui.reader.PageBar
 import io.github.frankgrobbelaar.kendai.ui.reader.PageKeys
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
@@ -204,7 +205,11 @@ fun PagesScreen(
         }
     ReaderTheme(colors) {
         when (state) {
-            is PagesUiState.Opening -> Box(modifier.fillMaxSize().background(deskOf(state)))
+            is PagesUiState.Opening ->
+                Box(modifier.fillMaxSize().background(deskOf(state))) {
+                    // A comic read through first, as a solid RAR is, can take a while.
+                    state.listed?.let { OpeningBook(state.title, it, false, state.eink, onBack) }
+                }
             is PagesUiState.Failed ->
                 Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     Failed(state.why, state.title, state.name, onBack)

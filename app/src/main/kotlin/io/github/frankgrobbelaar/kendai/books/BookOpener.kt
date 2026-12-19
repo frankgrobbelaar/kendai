@@ -147,12 +147,14 @@ class BookOpener(
     /**
      * Opens a PDF or a comic as its pages: a PDF locked with a password with [password], which is
      * only needed to open it. A comic's first read through its archive, which can take a while,
-     * stops with a CancellationException once the book is no longer [wanted].
+     * says how far it's got ([listed]), and stops with a CancellationException once the book is no
+     * longer [wanted].
      */
     suspend fun openPages(
         path: String,
         wanted: () -> Boolean = { true },
         password: String? = null,
+        listed: (Float) -> Unit = {},
     ): Opening<PagedBook> =
         withContext(io) {
             val file = File(path)
@@ -160,7 +162,7 @@ class BookOpener(
             when {
                 !file.isFile -> Opening.Failed(OpenFailure.Missing)
                 format == BookFormat.Pdf -> openPdf(file, password)
-                format in COMICS -> openComic(file, wanted)
+                format in COMICS -> openComic(file, wanted, listed)
                 else -> Opening.Failed(OpenFailure.NotYet)
             }
         }
@@ -239,11 +241,15 @@ class BookOpener(
         return ready(book)
     }
 
-    private suspend fun openComic(file: File, wanted: () -> Boolean): Opening<PagedBook> {
+    private suspend fun openComic(
+        file: File,
+        wanted: () -> Boolean,
+        listed: (Float) -> Unit,
+    ): Opening<PagedBook> {
         val cache = File(pagesCache, "$run-${comicsOpened.incrementAndGet()}")
         var archive: ComicArchive? = null
         try {
-            archive = ComicArchives.open(file, cache, wanted)
+            archive = ComicArchives.open(file, cache, listed, wanted)
         } catch (_: IOException) {
             return Opening.Failed(OpenFailure.Damaged)
         } finally {

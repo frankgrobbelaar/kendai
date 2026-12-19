@@ -28,10 +28,16 @@ import me.zhanghai.android.libarchive.ArchiveException
 internal object ComicArchives {
     /**
      * Opens [file], keeping what's read from an archive that can only be read front to back in
-     * [cache]. Throws an IOException if it isn't an archive or can't be read, and stops with a
-     * CancellationException once it's no longer [wanted].
+     * [cache], which is first read through, saying how far it's got ([listed]). Throws an
+     * IOException if it isn't an archive or can't be read, and stops with a CancellationException
+     * once it's no longer [wanted].
      */
-    fun open(file: File, cache: File, wanted: () -> Boolean): ComicArchive =
+    fun open(
+        file: File,
+        cache: File,
+        listed: (Float) -> Unit = {},
+        wanted: () -> Boolean,
+    ): ComicArchive =
         when (Container.of(file)) {
             Container.Zip ->
                 try {
@@ -39,16 +45,16 @@ internal object ComicArchives {
                 } catch (_: IllegalArgumentException) {
                     // Java reads a ZIP's names as UTF-8, and old ones made on Windows often
                     // aren't; libarchive reads them whatever they are.
-                    LibarchiveComic.open(file, cache, wanted)
+                    LibarchiveComic.open(file, cache, listed, wanted)
                 } catch (_: ZipException) {
                     // Android refuses a ZIP with names such as "../page.jpg", or pictures packed
                     // in ways Java can't unpack; libarchive reads them, and kendai never unpacks a
                     // file by its name.
-                    LibarchiveComic.open(file, cache, wanted)
+                    LibarchiveComic.open(file, cache, listed, wanted)
                 }
             Container.Rar,
             Container.SevenZip,
-            Container.Tar -> LibarchiveComic.open(file, cache, wanted)
+            Container.Tar -> LibarchiveComic.open(file, cache, listed, wanted)
             Container.Pdf,
             null -> throw IOException("${file.name} isn't a comic's archive")
         }
@@ -127,16 +133,22 @@ internal class ZipComicArchive(file: File) : ComicArchive {
  * A comic in an archive libarchive reads, such as RAR, 7z or tar. These can only be read front to
  * back, and in a solid archive reaching a picture means unpacking every one before it. So the
  * archive stays open where it got to, the pictures near the one asked for are kept in [cache] on
- * the way past, and only going back to one that isn't kept starts again from the beginning.
+ * the way past, and only going back to one that isn't kept starts again from the beginning. In an
+ * archive whose pictures aren't stored in their pages' order, the pages near one can be anywhere in
+ * it, so every picture is kept on the way past, and none is let go of while the comic's open: it's
+ * read through once, however its pages are turned.
  */
 internal class LibarchiveComic
 private constructor(
-    private val file: File,
+    /** The archive's name, for saying what went wrong. */
+    private val name: String,
     private val cache: File,
     override val pictures: List<String>,
     /** Where each picture is in the archive, counting its entries from 0. */
     private val positions: IntArray,
     override val comicInfo: ByteArray?,
+    /** Opens the archive at its start. */
+    private val reading: () -> ArchiveEntries,
 ) : ComicArchive {
     private val turns = Mutex()
     private var closed = false
@@ -144,8 +156,11 @@ private constructor(
     /** The picture at each position in the archive. */
     private val pictureAt = positions.withIndex().associate { (picture, at) -> at to picture }
 
+    /** Whether the pictures are stored in their pages' order, as most archives' are. */
+    private val inOrder = (1 until positions.size).all { positions[it - 1] < positions[it] }
+
     /** The open archive, where it got to; null until a picture's read, or after an error. */
-    private var reader: Libarchive.Reader? = null
+    private var reader: ArchiveEntries? = null
 
     /** Pictures that couldn't be kept on the way past; they're read when they're asked for. */
     private val unkept = mutableSetOf<Int>()
@@ -157,7 +172,8 @@ private constructor(
             withContext(Dispatchers.IO) {
                 val kept = keptFile(index)
                 if (!kept.exists()) readOnTo(index)
-                forgetFarFrom(index)
+                // Out of order, any picture kept could be the next asked for.
+                if (inOrder) forgetFarFrom(index)
                 kept.readBytes()
             }
         }
@@ -167,11 +183,11 @@ private constructor(
     private suspend fun readOnTo(index: Int) {
         val target = positions[index]
         val open = reader?.takeIf { it.read <= target } ?: restart()
-        val near = index - NEAR..index + NEAR
+        val near = if (inOrder) index - NEAR..index + NEAR else pictures.indices
         try {
             while (open.read <= target) {
                 currentCoroutineContext().ensureActive()
-                if (!open.next()) throw IOException("${file.name} ended before ${pictures[index]}")
+                if (!open.next()) throw IOException("$name ended before ${pictures[index]}")
                 val picture = pictureAt[open.read - 1] ?: continue
                 if (picture == index) {
                     keep(open, picture)
@@ -186,7 +202,7 @@ private constructor(
         }
     }
 
-    private fun keep(open: Libarchive.Reader, picture: Int) {
+    private fun keep(open: ArchiveEntries, picture: Int) {
         val part = File(cache, "$picture.part")
         try {
             part.outputStream().use { open.copyTo(it, MAX_PICTURE_BYTES) }
@@ -202,7 +218,7 @@ private constructor(
      * Keeps [picture], which is only near the one asked for. One that's too big or damaged is left
      * behind, so it doesn't stop the one asked for; it fails when it's asked for itself.
      */
-    private fun keepNear(open: Libarchive.Reader, picture: Int) {
+    private fun keepNear(open: ArchiveEntries, picture: Int) {
         if (open.size !in 1..MAX_PICTURE_BYTES) return
         try {
             keep(open, picture)
@@ -219,9 +235,9 @@ private constructor(
         }
     }
 
-    private fun restart(): Libarchive.Reader {
+    private fun restart(): ArchiveEntries {
         forgetReader()
-        return Libarchive.Reader(file).also { reader = it }
+        return reading().also { reader = it }
     }
 
     private fun forgetReader() {
@@ -237,7 +253,7 @@ private constructor(
         turns.withLock {
             if (closed) throw IOException("The comic was closed")
             withContext(Dispatchers.IO) {
-                Libarchive.Reader(file).use { reader ->
+                reading().use { reader ->
                     while (reader.next()) {
                         ensureActive()
                         val path = reader.name
@@ -263,17 +279,48 @@ private constructor(
         /** How many pictures either side of the one asked for are kept. */
         private const val NEAR = 8
 
+        /** The most times listing an archive says how far it's got: once a percent. */
+        private const val SAID = 100
+
         /**
          * Lists [file]'s pictures and reads its ComicInfo.xml, going through it once. In a big
-         * solid archive that takes a while, so it stops once the comic is no longer [wanted].
+         * solid archive that takes a while, so it says how far it's got as it goes ([listed]), and
+         * stops once the comic is no longer [wanted].
          */
-        fun open(file: File, cache: File, wanted: () -> Boolean): LibarchiveComic {
+        fun open(
+            file: File,
+            cache: File,
+            listed: (Float) -> Unit,
+            wanted: () -> Boolean,
+        ): LibarchiveComic =
+            of(file.name, file.length(), cache, listed, wanted) { Libarchive.Reader(file) }
+
+        /**
+         * As [open], for the archive called [name], [size] bytes long, that [reading] opens at its
+         * start.
+         */
+        internal fun of(
+            name: String,
+            size: Long,
+            cache: File,
+            listed: (Float) -> Unit,
+            wanted: () -> Boolean,
+            reading: () -> ArchiveEntries,
+        ): LibarchiveComic {
             if (!cache.mkdirs() && !cache.isDirectory) throw IOException("Can't make $cache")
             val positionOf = mutableMapOf<String, Int>()
             var comicInfo: ByteArray? = null
-            Libarchive.Reader(file).use { reader ->
+            var said = 0
+            reading().use { reader ->
                 while (reader.next()) {
-                    if (!wanted()) throw CancellationException("${file.name} was left")
+                    if (!wanted()) throw CancellationException("$name was left")
+                    // From the second entry on, as a 7z's list of its entries is at its end, and
+                    // read with its first.
+                    val far = (reader.position * SAID / size.coerceAtLeast(1)).toInt()
+                    if (reader.read > 1 && far > said) {
+                        said = far.coerceAtMost(SAID)
+                        listed(said / SAID.toFloat())
+                    }
                     if (!reader.isFile) continue
                     val name = reader.name
                     positionOf.putIfAbsent(name, reader.read - 1)
@@ -286,11 +333,12 @@ private constructor(
             }
             val pictures = comicPagesOf(positionOf.keys.toList())
             return LibarchiveComic(
-                file = file,
+                name = name,
                 cache = cache,
                 pictures = pictures,
                 positions = IntArray(pictures.size) { positionOf.getValue(pictures[it]) },
                 comicInfo = comicInfo,
+                reading = reading,
             )
         }
     }
@@ -299,13 +347,36 @@ private constructor(
 /** The most of a ComicInfo.xml kendai reads: far more than one ever holds. */
 private const val MAX_INFO_BYTES = 1024L * 1024
 
+/** An archive read front to back, one entry after another, as libarchive reads one. */
+internal interface ArchiveEntries : AutoCloseable {
+    /** How many entries [next] has moved on to: the current one is `read - 1`. */
+    val read: Int
+
+    /** How far into the archive's file it's read, in bytes. */
+    val position: Long
+
+    /** The current entry's path inside the archive. */
+    val name: String
+
+    val isFile: Boolean
+
+    /** The current entry's size, as its header gives it; 0 if it doesn't. */
+    val size: Long
+
+    /** Moves on to the archive's next entry; false at its end. */
+    fun next(): Boolean
+
+    /** Copies the current entry's contents to [to], refusing more than [max] bytes of them. */
+    fun copyTo(to: OutputStream, max: Int)
+}
+
 /** libarchive, reading an archive front to back. */
 internal object Libarchive {
     /**
      * An archive open for reading, one entry after another. Not safe to share between threads: its
      * owner takes turns with it.
      */
-    class Reader private constructor(private val feed: Feed?) : AutoCloseable {
+    class Reader private constructor(private val feed: Feed?) : ArchiveEntries {
         /** Opens [file] on the device. */
         constructor(file: File) : this(feed = null) {
             open { Archive.readOpenFileName(it, file.path.toByteArray(), BLOCK_SIZE) }
@@ -314,9 +385,12 @@ internal object Libarchive {
         private val archive = Archive.readNew()
         private var entry = 0L
 
-        /** How many entries [next] has moved on to: the current one is `read - 1`. */
-        var read = 0
+        override var read = 0
             private set
+
+        // Where libarchive's reads of the file itself have got to, its last filter's.
+        override val position: Long
+            get() = Archive.filterBytes(archive, -1)
 
         init {
             if (feed != null) open(feed::attach)
@@ -335,29 +409,25 @@ internal object Libarchive {
             }
         }
 
-        /** Moves on to the archive's next entry; false at its end. */
-        fun next(): Boolean {
+        override fun next(): Boolean {
             entry = Archive.readNextHeader(archive)
             if (entry == 0L) return false
             read++
             return true
         }
 
-        /** The current entry's path inside the archive. */
-        val name: String
+        override val name: String
             get() =
                 ArchiveEntry.pathnameUtf8(entry)
                     ?: ArchiveEntry.pathname(entry)?.toString(Charsets.ISO_8859_1).orEmpty()
 
-        val isFile: Boolean
+        override val isFile: Boolean
             get() = ArchiveEntry.filetype(entry) == ArchiveEntry.AE_IFREG
 
-        /** The current entry's size, as its header gives it; 0 if it doesn't. */
-        val size: Long
+        override val size: Long
             get() = ArchiveEntry.size(entry)
 
-        /** Copies the current entry's contents to [to], refusing more than [max] bytes of them. */
-        fun copyTo(to: OutputStream, max: Int) {
+        override fun copyTo(to: OutputStream, max: Int) {
             val buffer = ByteBuffer.allocate(CHUNK)
             var copied = 0
             while (true) {

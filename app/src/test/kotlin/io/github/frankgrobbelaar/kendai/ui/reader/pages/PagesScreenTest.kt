@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasNoClickAction
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -53,6 +55,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h780dp")
 class PagesScreenTest : PagesScreenHarness() {
+    @Test
+    fun `a comic read through first says it's getting ready, and how far it's got`() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(
+                    state = PagesUiState.Opening(PagesKind.Comic, title = "Nemo", listed = 0.4f),
+                    actions = actions,
+                    leaving = false,
+                    onBack = {},
+                )
+            }
+        }
+        compose.mainClock.advanceTimeBy(GETTING_READY_MILLIS)
+
+        compose.onNodeWithText("Nemo").assertExists()
+        compose.onNodeWithText("Getting ready…").assertExists()
+        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.4f, 0f..1f))).assertExists()
+    }
+
     @Test
     fun `a comic keeps the screen on while Settings says comics do`() {
         var reading by mutableStateOf(comic(screenOn = true))
@@ -554,6 +576,9 @@ class PagesScreenTest : PagesScreenHarness() {
     private companion object {
         /** Longer than a double tap's zoom takes. */
         const val ZOOM_MILLIS = 1_000L
+
+        /** Past the moment a book opening waits before it says it's getting ready. */
+        const val GETTING_READY_MILLIS = 400L
 
         const val SCROLLING_PAGES = 10
 

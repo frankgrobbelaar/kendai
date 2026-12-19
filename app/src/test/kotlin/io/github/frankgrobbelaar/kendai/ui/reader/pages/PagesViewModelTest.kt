@@ -35,6 +35,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.Further
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchProgress
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -118,7 +119,7 @@ class PagesViewModelTest {
         file: File,
         savedState: SavedStateHandle = SavedStateHandle(),
         title: String = "",
-        openPages: suspend (String, () -> Boolean, String?) -> Opening<PagedBook> =
+        openPages: suspend (String, () -> Boolean, String?, (Float) -> Unit) -> Opening<PagedBook> =
             opener::openPages,
         elsewhere: Flow<Elsewhere?> = flowOf(null),
         cameBack: Flow<Unit> = emptyFlow(),
@@ -669,12 +670,37 @@ class PagesViewModelTest {
             )
         }
 
+    @Test
+    fun `a comic says how far its first read through its archive has got as it opens`() =
+        readingTest {
+            val listing = CompletableDeferred<Unit>()
+            val reader =
+                reader(
+                    File(folder.root, "Nemo.cbr"),
+                    title = "Little Nemo",
+                    openPages = { _, _, _, listed ->
+                        listed(0.4f)
+                        listing.await()
+                        Opening.Failed(OpenFailure.Damaged)
+                    },
+                )
+
+            val opening =
+                reader.state.first { (it as? PagesUiState.Opening)?.listed != null }
+                    as PagesUiState.Opening
+            assertEquals(0.4f, opening.listed)
+            assertEquals("Little Nemo", opening.title)
+            listing.complete(Unit)
+            reader.state.first { it is PagesUiState.Failed }
+        }
+
     /** Opens [pdf], as PDFium would. */
     private fun openAt(
         pdf: FakePdf
-    ): suspend (String, () -> Boolean, String?) -> Opening<PagedBook> = { _, _, _ ->
-        Opening.Ready(pdf)
-    }
+    ): suspend (String, () -> Boolean, String?, (Float) -> Unit) -> Opening<PagedBook> =
+        { _, _, _, _ ->
+            Opening.Ready(pdf)
+        }
 
     /** Opens a PDF of two pages, locked with [PASSWORD], as PDFium would. */
     @Suppress("RedundantSuspendModifier", "UnusedParameter")
@@ -682,6 +708,7 @@ class PagesViewModelTest {
         path: String,
         wanted: () -> Boolean,
         password: String?,
+        listed: (Float) -> Unit,
     ): Opening<PagedBook> =
         if (password == PASSWORD) {
             Opening.Ready(FakePdf(listOf(listOf(line("Income", 0)), listOf(line("Tax", 0)))))

@@ -25,6 +25,8 @@ Polish: more of the small things a reader would notice.
   were on, saying what changed: "Router manual is searchable now · 18 MB to 4.1 MB".
 - With more than one text recognition language downloaded, Clean up's Languages chooses which to
   read a scan's text in: fewer is faster, and often more accurate. The next Clean up remembers.
+- A comic in a RAR or 7z whose pages aren't stored in order turns its pages without unpacking the
+  archive from its start again, and one that takes a while to open says how far it's got.
 
 ## 0.38.0 - 2026-12-19
 

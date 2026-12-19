@@ -470,12 +470,17 @@ second `FetchedBooks`), until the user frees its room.
   such as BZip2, which Android 13 and older only find out about when reading them. RAR (4 and 5),
   7z and tar go through libarchive,
   which reads front to back: the archive stays open where it got to, the pictures within 8 of the
-  one asked for are kept on the way past in `cache/pages/<run>-<n>`, and only going back to one
-  that isn't kept starts again from the beginning, so a solid archive isn't unpacked for every
-  page. A picture on the way that can't be kept, too big or damaged, is left until it's asked
-  for, so it doesn't stop the one that was. Opening lists the archive first, and leaving the
-  reader stops the listing. Each comic's folder goes when it closes, and what a run that was
-  stopped left goes when kendai next starts. Commons Compress was the first plan; it can't read
+  one asked for are kept on the way past in `cache/pages/<run>-<n>`, and only going back to one that
+  isn't kept starts again from the beginning, so a solid archive isn't unpacked for every page. In
+  an archive whose pictures aren't stored in their pages' order, where the pages near one can be
+  anywhere, every picture is kept on the way past and none let go of while the comic's open, so it's
+  read through once however its pages are turned, for the room its pictures take while it's open. A
+  picture on the way that can't be kept, too big or damaged, is left until it's asked for, so it
+  doesn't stop the one that was. Opening lists the archive first, saying how far it's got by where
+  libarchive's reads of the file have got to (`ArchiveEntries.position`), from the second entry on,
+  as a 7z's list of its entries is at its end, and the reader shows it as a book getting ready does;
+  leaving the reader stops the listing. Each comic's folder goes when it closes, and what a run that
+  was stopped left goes when kendai next starts. Commons Compress was the first plan; it can't read
   RAR, and libarchive reads every format with one reader.
 - **Native code** (PDFium and libarchive) is only reached for a file whose first bytes say it's a
   PDF or an archive, which also keeps it away from the unit tests' stand-in files. libarchive can't
