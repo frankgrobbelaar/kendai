@@ -185,10 +185,6 @@ fun LibraryRoute(
     )
 }
 
-/**
- * Does [act] with what's [asked] from another screen, once it's asked, then says it's done
- * ([onDone]), so it's done once.
- */
 /** Asks for the password of each PDF locked with one, in turn, that [converting] is to convert. */
 @Composable
 private fun ConvertPasswords(converting: Converting) {
@@ -203,6 +199,10 @@ private fun ConvertPasswords(converting: Converting) {
     )
 }
 
+/**
+ * Does [act] with what's [asked] from another screen, once it's asked, then says it's done
+ * ([onDone]), so it's done once.
+ */
 @Composable
 private fun <T : Any> WhenAsked(asked: T?, act: (T) -> Unit, onDone: () -> Unit) {
     val acting by rememberUpdatedState(act)
