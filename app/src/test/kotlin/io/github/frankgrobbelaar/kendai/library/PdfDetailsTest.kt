@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.FileSource
 import io.github.frankgrobbelaar.kendai.files.ReadAhead
 import io.github.frankgrobbelaar.kendai.files.Source
+import io.legere.pdfiumandroid.api.Meta
 import java.io.File
 import java.io.IOException
 import kotlin.random.Random
@@ -128,6 +129,30 @@ class PdfDetailsTest {
         assertTrue("${server.read} after $sampled", server.read > sampled)
         assertEquals(emptyList<PdfInput>(), handed)
         assertSame(lost, ahead.dropped)
+    }
+
+    @Test
+    fun `a PDF's Subject is what it's about, and PDFium counts its pages`() {
+        assertEquals(
+            About("Maps of the world.", pages = 12),
+            PdfDetails.aboutOf(Meta(subject = " Maps of the world. "), 12),
+        )
+        assertEquals(About(), PdfDetails.aboutOf(Meta(), 0))
+    }
+
+    @Test
+    fun `what a PDF says of itself is read on the device alone, not read whole from a server`() {
+        val file = File(folder.root, "Atlas.pdf").apply { writeBytes(pdf(MB)) }
+        fun about(source: Source) =
+            PdfDetails.aboutOf(source) { input ->
+                handed += input
+                About(pages = 3)
+            }
+
+        assertEquals(About(pages = 3), FileSource(file).use(::about))
+        assertEquals(file, (handed.single() as PdfInput.OnDevice).file)
+        assertEquals(About(), ReadAhead(CountingSource(pdf(MB))).use(::about))
+        assertEquals(1, handed.size)
     }
 
     /**

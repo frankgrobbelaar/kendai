@@ -184,6 +184,17 @@ class BookDetailsViewModelTest {
     }
 
     @Test
+    fun `a PDF's or a comic's pages never opened are those its file counts`() = runTest {
+        val comic = LibraryBook(entity(BookFormat.Cbz), path, null, null, null)
+        val screen = details(comic, about = About(pages = 24))
+        backgroundScope.launch { screen.state.collect {} }
+
+        val shown = screen.state.first { it.shown?.pages != null }.shown
+
+        assertEquals(PageCount(24, exact = true), shown?.pages)
+    }
+
+    @Test
     fun `a reflowed book's pages are about as many, once it's far enough in`() {
         // Halfway through its 120th page of 240.
         val far = opened(page = 120, through = 119.5 / 240)

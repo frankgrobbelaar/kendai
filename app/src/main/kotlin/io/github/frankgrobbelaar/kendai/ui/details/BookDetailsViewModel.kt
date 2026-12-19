@@ -41,7 +41,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class BookDetailsPage(val fingerprint: String, val path: String) : NavKey
 
 /**
- * How many pages a book has, as its reader counted them: [exact]ly, in a PDF or comic, or about.
+ * How many pages a book has, as its reader counted them, or its file says: [exact]ly, in a PDF or
+ * comic, or about.
  */
 @Immutable data class PageCount(val count: Int, val exact: Boolean)
 
@@ -59,7 +60,9 @@ data class ShownDetails(
     val series: String,
     val seriesNumber: String,
     val kind: BookKind,
-    /** How many pages it has, if its reader has counted them. */
+    /**
+     * How many pages it has, if its reader has counted them, or, for a PDF or comic, its file says.
+     */
     val pages: PageCount?,
     /** Where each of its files in the library is. */
     val copies: List<CopyPlace>,
@@ -157,7 +160,7 @@ class BookDetailsViewModel(
                 series = book.book.series,
                 seriesNumber = book.book.seriesNumber,
                 kind = book.book.kind,
-                pages = pageCountOf(book),
+                pages = pageCountOf(book) ?: about?.pages?.let { PageCount(it, exact = true) },
                 copies = copies.map(::placeOf),
                 groups = groups,
                 language = edit?.language ?: about?.language.orEmpty(),

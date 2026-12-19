@@ -8,6 +8,7 @@ import io.github.frankgrobbelaar.kendai.books.comicPagesOf
 import io.github.frankgrobbelaar.kendai.books.comicTitleOf
 import io.github.frankgrobbelaar.kendai.books.isComicInfo
 import io.github.frankgrobbelaar.kendai.books.isComicPage
+import io.github.frankgrobbelaar.kendai.files.FileSource
 import io.github.frankgrobbelaar.kendai.files.Source
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -42,6 +43,37 @@ internal object ComicDetails {
             Container.Pdf,
             null -> Found(fallback)
         }
+
+    /**
+     * How many pages the comic [source] reads has, as its reader counts them, by its pictures: a
+     * ZIP's from its list of files, wherever it is; an archive read front to back's by going
+     * through it, on the device alone, as a server's would be read whole for it, each time.
+     */
+    fun pagesOf(source: Source): Int? =
+        when (Container.of(source)) {
+            Container.Zip ->
+                try {
+                    Zip.of(source).use { comicPagesOf(it.names).size }
+                } catch (_: IllegalArgumentException) {
+                    archivePagesOf(source)
+                } catch (_: ZipException) {
+                    archivePagesOf(source)
+                }
+            Container.Rar,
+            Container.SevenZip,
+            Container.Tar -> archivePagesOf(source)
+            Container.Pdf,
+            null -> null
+        }
+
+    private fun archivePagesOf(source: Source): Int? {
+        if (source !is FileSource) return null
+        var pages = 0
+        Libarchive.Reader.of(source).use { reader ->
+            while (reader.next()) if (reader.isFile && isComicPage(reader.name)) pages++
+        }
+        return pages
+    }
 
     /** A ZIP's comic, its cover the page ComicInfo.xml marks as its front cover, or its first. */
     private fun fromZip(zip: Zip, fallback: Details, cover: Boolean): Found {

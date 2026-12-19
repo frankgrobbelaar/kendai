@@ -540,15 +540,15 @@ Tablets and e-ink come in slices, each released on its own:
     job carries on, as "Kokoro (1).epub" beside the first; a move's original is deleted all the
     same. Writing its name down before it's given it, and looking for it as the job carries on,
     would save it. Polish.
-- **Details, beyond the design's board:**
-  - Its bar has Edit details but no More: what's done to the book is in the actions sheet.
-  - Kind and Language rows are added, as Edit details edits them.
-  - Pages show once the book's been opened, counted from where its reader left it: exactly for a
-    PDF or a comic, and about, for a reflowed book, once it's ten pages in. Counting them from the
-    file can come with polish.
+- **Details, the rest:**
   - A book's description and language are read from its file each time Details or Edit details
-    opens, not kept: a book on a server out of reach shows neither, and kendai reads neither from
-    a PDF. Polish.
+    opens, not kept: a book on a server out of reach shows neither, and a PDF on a server no
+    description, as it would be read for it each time. A PDF's language isn't read, as
+    PDFium, as kendai has it, doesn't read the catalog's `Lang`. Keeping them with the book would
+    answer both. Polish.
+  - A reflowed book's pages show once it's ten pages in, as counting them means laying it out as
+    its reader does; a PDF's on a server, or a RAR, 7z or tar comic's, once it's opened, as
+    counting them would read the file, whole or in pieces, each time. Polish.
 - **Edit details, beyond the design's board:**
   - Title, number, description and cover are one book's; several books share author, series,
     language and kind. The board's three books have no Kind, which the spec asks for.
@@ -587,6 +587,8 @@ Tablets and e-ink come in slices, each released on its own:
     long press on it in Folders.
   - Rename, a dialog, as Edit details' question is; and Delete's and Rename's row for each of a
     book's files, with its place, where the boards show one place a book.
+  - Details' Kind and Language rows, which Edit details edits, and its bar's Edit details without
+    a More, as the actions sheet holds what's done to a book.
 - **Keyboard on turning,** polish: turning the phone while typing in the library's search still puts
   the keyboard away. The search keeps that it was up, but it doesn't come back on the emulator; find
   out why.

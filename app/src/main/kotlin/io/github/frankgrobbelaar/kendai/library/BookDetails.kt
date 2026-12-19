@@ -202,10 +202,34 @@ object BookDetails {
     fun readAgain(source: Source, name: String, format: BookFormat): Details? =
         readOrNull(source, name, format, cover = false)?.details
 
-    @Suppress("TooGenericExceptionCaught")
+    /**
+     * What the book called [name] that [source] reads says of itself beyond what the library keeps
+     * ([About]): its description and language, and a PDF's or a comic's pages, counted as its
+     * reader counts them, unless that takes reading a server's file whole. A PDF's description is
+     * its Subject, as XMP's description is written to it. Null where it can't be read, as from a
+     * damaged file.
+     */
+    fun aboutOf(source: Source, name: String, format: BookFormat): About? =
+        guarded(name) {
+            if (format == BookFormat.Pdf) {
+                PdfDetails.aboutOf(source)
+            } else {
+                val fallback = Details(title = titleFromName(name))
+                val details = readAs(format, source, name, fallback, cover = false).details
+                val pages =
+                    if (format.kind == BookKind.Comic) ComicDetails.pagesOf(source) else null
+                About(details.description, details.language, pages)
+            }
+        }
+
     private fun readOrNull(source: Source, name: String, format: BookFormat, cover: Boolean) =
+        guarded(name) { readAs(format, source, name, Details(title = titleFromName(name)), cover) }
+
+    /** What [read] reads of the book called [name], or null where it can't be read. */
+    @Suppress("TooGenericExceptionCaught")
+    private inline fun <T> guarded(name: String, read: () -> T): T? =
         try {
-            readAs(format, source, name, Details(title = titleFromName(name)), cover)
+            read()
         } catch (_: IOException) {
             null
         } catch (_: XmlPullParserException) {

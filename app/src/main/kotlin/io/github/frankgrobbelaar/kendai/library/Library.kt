@@ -38,8 +38,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** What a book's file says of it beyond what the library keeps: its description and language. */
-data class About(val description: String = "", val language: String = "")
+/**
+ * What a book's file says of it beyond what the library keeps: its description and language, and,
+ * for a PDF or a comic, how many [pages] it has, as its reader counts them, if they've been
+ * counted.
+ */
+data class About(val description: String = "", val language: String = "", val pages: Int? = null)
 
 /**
  * A book as the library shows it: by [author], blank if it doesn't know who, with the [cover] it
@@ -276,20 +280,17 @@ class Library(
         withContext(io) { if (from != to) dao.carryOver(from, to) }
 
     /**
-     * What the file at [path] says of its book beyond what the library keeps, read again: its
-     * description and language, on a server a part at a time. Nothing, from a PDF, which says
-     * neither, or a file that can't be read now, as on a server out of reach, which is for another
-     * time.
+     * What the file at [path] says of its book beyond what the library keeps, read again
+     * ([BookDetails.aboutOf]): on a server a part at a time. Nothing from a file that can't be read
+     * now, as on a server out of reach, which is for another time.
      */
     suspend fun aboutOf(path: String): About =
         withContext(io) {
-            val format = BookFormat.of(path)
-            if (format == null || format == BookFormat.Pdf) return@withContext About()
+            val format = BookFormat.of(path) ?: return@withContext About()
             try {
                 val opened = files.open(path)
                 val source = if (serverIdOf(path) == null) opened else ReadAhead(opened)
-                val details = source.use { BookDetails.readAgain(it, nameOf(path), format) }
-                About(details?.description.orEmpty(), details?.language.orEmpty())
+                source.use { BookDetails.aboutOf(it, nameOf(path), format) } ?: About()
             } catch (e: IOException) {
                 Log.w(TAG, "Couldn't read a book's description again", e)
                 About()

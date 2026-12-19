@@ -1,7 +1,9 @@
 package io.github.frankgrobbelaar.kendai.library
 
 import io.github.frankgrobbelaar.kendai.books.pdfTitleOf
+import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.FileSource
+import io.github.frankgrobbelaar.kendai.files.ReadAhead
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -289,6 +291,31 @@ class BookDetailsTest {
 
         assertEquals(BookDetails.read(epub, BookFormat.Epub).details, again)
         assertNull(none)
+    }
+
+    @Test
+    fun `what a book says of itself has its description, language and a comic's pages`() {
+        val epub = Samples.epub(file("moby.epub"), description = "A whale.")
+        val comic =
+            Samples.cbz(
+                file("nemo.cbz"),
+                more = "<Summary>Dreams.</Summary><LanguageISO>en</LanguageISO>",
+            )
+        val broken = Samples.text(file("Broken.epub"), "this is not a zip")
+
+        fun about(book: File, format: BookFormat) =
+            FileSource(book).use { BookDetails.aboutOf(it, book.name, format) }
+
+        assertEquals(About("A whale.", "en"), about(epub, BookFormat.Epub))
+        // Its pictures, but for a Mac's leftovers, as its reader counts them.
+        assertEquals(About("Dreams.", "en", pages = 2), about(comic, BookFormat.Cbz))
+        // A ZIP's pages are counted from its list of files, wherever it is, a server's too.
+        val onServer =
+            ReadAhead(CountingSource(comic.readBytes())).use {
+                BookDetails.aboutOf(it, comic.name, BookFormat.Cbz)
+            }
+        assertEquals(2, onServer?.pages)
+        assertNull(about(broken, BookFormat.Epub))
     }
 
     @Test

@@ -48,6 +48,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   offline still kept.
 - Each book in a list now ends with a More button, as in the design, which opens the actions sheet
   for that book alone. Closing the sheet, or cancelling what it asked, leaves no books chosen.
+- Details shows how many pages a PDF or a comic has before it's ever opened, counted from its file,
+  and a PDF's description, from its subject. On a server, only a CBZ's pages are counted, as the
+  rest would be downloaded each time.
 - A PDF whose author line lists its authors with "and", as "Neil Gaiman and Terry Pratchett", or
   with commas between three or more, is now under each of them in the view by author, while a name
   with one comma, as "Le Guin, Ursula Kroeber" or "Jane Doe, Product Manager", stays one author.

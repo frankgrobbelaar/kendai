@@ -1059,11 +1059,16 @@ second `FetchedBooks`), until the user frees its room.
   book's description and language (`Details.description`, `Details.language`) are read with the
   rest, but not kept: Details and Edit details read them again from the file when they open
   (`Library.aboutOf`, on a server a part at a time): an EPUB's `dc:description` and `dc:language`,
-  an FB2's annotation and `lang`, a comic's `Summary` and `LanguageISO`, and a Kindle book's EXTH
-  description and language. A PDF has neither. A description written in HTML, as Calibre writes
-  them, is read for its text, its paragraphs and line breaks each starting a paragraph
-  (`descriptionOf`), and one with HTML's elements in it, which an EPUB's package shouldn't have, is
-  read whole rather than failing the book.
+  an FB2's annotation and `lang`, a comic's `Summary` and `LanguageISO`, a Kindle book's EXTH
+  description and language, and a PDF's Subject, as XMP's `dc:description` is written to it, with no
+  language, as PDFium as kendai has it doesn't read the catalog's `Lang`; with a PDF's and a comic's
+  pages, counted as their reader counts them, PDFium's pages and a comic's pictures (`About.pages`,
+  `ComicDetails.pagesOf`): a ZIP's from its list of files, wherever it is, but a PDF's, or a RAR, 7z
+  or tar comic's, on the device alone, as on a server it'd be read for them, whole or in pieces,
+  each time. A description written in HTML, as Calibre writes them, is read for its text, its
+  paragraphs and line breaks each starting a paragraph (`descriptionOf`), and one with HTML's
+  elements in it, which an EPUB's package shouldn't have, is read whole rather than failing the
+  book.
 - **Authors:** every author a book names is kept, in its order (`Details.authors`): an EPUB's
   creators who wrote it, those whose role (EPUB 2's `opf:role`, EPUB 3's `role` refinements) is
   `aut` or who have none, not its translators, illustrators and the rest, or every creator if none
@@ -1102,42 +1107,44 @@ second `FetchedBooks`), until the user frees its room.
   as they're saved. A book saved from another, by Convert or Clean up, takes its edits with the
   rest (`Edits.carryOver`), sharing its cover until both let it go, less those written into its
   file (`NewDetails.leftOf`), as kept they'd hide what a later Fix the details writes.
-- **Details and Edit details** (`ui/details`) each have a view model of their own. Details reads
-  the one book as the library lists it (`LibraryDao.book`, hidden or not), each of its files in the
+- **Details and Edit details** (`ui/details`) each have a view model of their own. Details reads the
+  one book as the library lists it (`LibraryDao.book`, hidden or not), each of its files in the
   library's folders (`copiesOf`), its groups and its edits, and its description and language from
   its file once as it opens (`Library.aboutOf`). How many pages it has comes from where its reader
   left it (`pageCountOf`): a PDF's or comic's place is a page, read to its end, so its position over
   how far through says exactly; a reflowed book's place is somewhere on one of Readium's pages, so
-  that says only about, once it's ten in. Once no file in the library is the book's, as when its
-  details were written into it, Details shows the book whose file is at its path now
-  (`fingerprintAt`). Edit details is opened with the paths of the books chosen
-  (`EditBooks`), and reads them as their files have them (`ownBooksAt`) with their edits
-  (`EditedBook`); the form (`EditForm`) keeps the fields as they started and as they're typed
-  (`EditFields`, in the saved state as JSON), and works out each book's edits after saving
-  (`editsAfter`): a field changed changes every book, to what's typed or, emptied, back to its
-  file's own (a series emptied is taken away, with its number: kept as `""`, never written into a
-  file), and one typed as the file has it is no edit. One book's form shows at once and takes
-  the description and language its file has when they're read, into the fields not typed in yet.
-  Its cover can be a page, drawn by Clean up's `PageSource` for a PDF or comic on the device
-  (`BookPages`, which keeps a few small pages, and what a comic's archive needs in a folder of the
-  screen's own, gone as it closes, or, left by a run of kendai stopped meanwhile, as the next
-  opens), or a picture, kept as Clean up keeps one
-  (`CoverPictures`); saving keeps it with the book's covers (`Edits.keepCover`). Writing into the
-  files (`EditForm.written`) gives each book on the device in a format Fix the details writes the
-  details it will show where they differ from its file's, as far as the format has room
-  (`DetailsOffer`): an EPUB's or FB2's first author, as the one kendai shows, and the rest as its
-  others (`NewDetails.others`). Saving asks once, then keeps the edits and adds a Clean up job for
-  each file with only details to write (`Cleanup.detailsAlone`, its pages unplanned), in place of
-  any such job for the file not done yet, in kendai's own scope, so the screen can close at once;
-  if keeping them fails, as when the device is full, the screen says so, to save again or leave.
-  Such a job replaces its book once it's ready (`Job.replaces`), as the user said so already, but
-  not while the reader has the book open (`OpenBooks`), as the reader keeps its place, bookmarks
-  and highlights by the old file's fingerprint until it closes: a watcher of the jobs and the books
-  open saves it as soon as both allow, off the jobs' loop, as the reader closes the book or kendai
-  starts again. A save that fails, as when the file changed, moved or went meanwhile
-  (`SavedFiles.plan`), leaves it ready in Jobs to be saved by hand; one that fails in a way nobody
-  foresaw stops it, saying the book wasn't saved (`ConvertFailure.NotSaved`), for Try again. The
-  new file's book takes the edits with the rest, as any book saved from another does.
+  that says only about, once it's ten in. A PDF or comic never opened has the pages its file counts,
+  where it's read for them. Its bar has Edit details but no More, as what's done to the book is in
+  the actions sheet, and it has Kind and Language rows, which the design's board doesn't, as Edit
+  details edits them. Once no file in the library is the book's, as when its details were written
+  into it, Details shows the book whose file is at its path now (`fingerprintAt`). Edit details is
+  opened with the paths of the books chosen (`EditBooks`), and reads them as their files have them
+  (`ownBooksAt`) with their edits (`EditedBook`); the form (`EditForm`) keeps the fields as they
+  started and as they're typed (`EditFields`, in the saved state as JSON), and works out each book's
+  edits after saving (`editsAfter`): a field changed changes every book, to what's typed or,
+  emptied, back to its file's own (a series emptied is taken away, with its number: kept as `""`,
+  never written into a file), and one typed as the file has it is no edit. One book's form shows at
+  once and takes the description and language its file has when they're read, into the fields not
+  typed in yet. Its cover can be a page, drawn by Clean up's `PageSource` for a PDF or comic on the
+  device (`BookPages`, which keeps a few small pages, and what a comic's archive needs in a folder
+  of the screen's own, gone as it closes, or, left by a run of kendai stopped meanwhile, as the next
+  opens), or a picture, kept as Clean up keeps one (`CoverPictures`); saving keeps it with the
+  book's covers (`Edits.keepCover`). Writing into the files (`EditForm.written`) gives each book on
+  the device in a format Fix the details writes the details it will show where they differ from its
+  file's, as far as the format has room (`DetailsOffer`): an EPUB's or FB2's first author, as the
+  one kendai shows, and the rest as its others (`NewDetails.others`). Saving asks once, then keeps
+  the edits and adds a Clean up job for each file with only details to write
+  (`Cleanup.detailsAlone`, its pages unplanned), in place of any such job for the file not done yet,
+  in kendai's own scope, so the screen can close at once; if keeping them fails, as when the device
+  is full, the screen says so, to save again or leave. Such a job replaces its book once it's ready
+  (`Job.replaces`), as the user said so already, but not while the reader has the book open
+  (`OpenBooks`), as the reader keeps its place, bookmarks and highlights by the old file's
+  fingerprint until it closes: a watcher of the jobs and the books open saves it as soon as both
+  allow, off the jobs' loop, as the reader closes the book or kendai starts again. A save that
+  fails, as when the file changed, moved or went meanwhile (`SavedFiles.plan`), leaves it ready in
+  Jobs to be saved by hand; one that fails in a way nobody foresaw stops it, saying the book wasn't
+  saved (`ConvertFailure.NotSaved`), for Try again. The new file's book takes the edits with the
+  rest, as any book saved from another does.
 - **Reading details again:** 0.23.0 kept a book's first author only, or a comic's or PDF's one
   line of them, and its series number only as the number it was. Its database's migration
   (`LibraryDatabase.ReadDetailsAgain`) writes each book's number as the number it was ("2", "2.5")

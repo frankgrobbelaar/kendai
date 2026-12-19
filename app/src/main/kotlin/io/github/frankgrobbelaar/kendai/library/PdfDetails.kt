@@ -12,6 +12,7 @@ import io.github.frankgrobbelaar.kendai.files.Source
 import io.legere.pdfiumandroid.PdfDocument
 import io.legere.pdfiumandroid.PdfPage
 import io.legere.pdfiumandroid.PdfiumCore
+import io.legere.pdfiumandroid.api.Meta
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.roundToInt
@@ -44,6 +45,24 @@ internal object PdfDetails {
         if (file.fitsWhole) return pdfium(PdfInput.InMemory(file.whole()))
         return inPieces(file, pdfium)
     }
+
+    /**
+     * What the PDF [source] reads says of itself beyond what the library keeps, as [pdfium] reads
+     * it: what its Subject says it's about, and how many pages it has. Nothing from a PDF on a
+     * server, which would be read for it, whole or in pieces, each time; once it's opened, its
+     * reader counts its pages.
+     */
+    fun aboutOf(source: Source, pdfium: (PdfInput) -> About = ::aboutIn): About {
+        if (source !is FileSource || Container.of(source) != Container.Pdf) return About()
+        return pdfium(PdfInput.OnDevice(source.file))
+    }
+
+    private fun aboutIn(input: PdfInput): About =
+        open(input).use { pdf -> aboutOf(pdf.getDocumentMeta(), pdf.getPageCount()) }
+
+    /** What a PDF's [meta] says it's about, and its [pages], if it has any. */
+    internal fun aboutOf(meta: Meta, pages: Int): About =
+        About(description = descriptionOf(meta.subject.orEmpty()), pages = pages.takeIf { it > 0 })
 
     /**
      * The details [pdfium] reads of the PDF [file] from the pieces of it read from the server
