@@ -159,7 +159,8 @@ enum class ReadingKind {
 
 /**
  * How books start out and are read, as Settings › Reading defaults chooses: which kinds scroll and
- * which keep the screen on, and whether the volume keys turn pages.
+ * which keep the screen on, what a tap at each side of the page does, and whether the volume keys
+ * turn pages.
  */
 data class ReadingDefaults(
     /** The kinds that scroll rather than turn pages, unless a book is set otherwise. */
@@ -168,7 +169,21 @@ data class ReadingDefaults(
     val screenOn: Set<ReadingKind> = setOf(ReadingKind.Guides),
     /** The volume keys turn pages, as an e-ink reader's page-turn buttons do. */
     val volumeTurnsPages: Boolean = true,
+    /** What a tap at each side of the page does, in every reader. */
+    val tapSides: TapSides = TapSides.Sides,
 )
+
+/** What a tap at each side of the page does; a tap in the middle shows the bars. */
+enum class TapSides {
+    /** Each side turns the page its way: in a book read left to right, the left goes back. */
+    Sides,
+    /** Each side turns the page the other way: in a book read left to right, the left goes on. */
+    Reversed,
+    /** Either side goes on, for reading with one hand; a swipe still goes back. */
+    BothOn,
+    /** Neither turns: a tap anywhere shows the bars, and swipes and keys turn pages. */
+    Neither,
+}
 
 /**
  * How books are read aloud: the speed, 1 being the voice's own, and the voice chosen for each
@@ -303,6 +318,10 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { it[VOLUME_TURNS_PAGES] = on }
     }
 
+    suspend fun setTapSides(sides: TapSides) {
+        store.edit { it[TAP_SIDES] = sides.name }
+    }
+
     /** Puts [kind] in the kinds kept under [key], which start out as [default], or takes it out. */
     private suspend fun choose(
         key: Preferences.Key<Set<String>>,
@@ -416,6 +435,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
             scrolling = prefs[READING_SCROLLING]?.let(::kindsOf) ?: default.scrolling,
             screenOn = prefs[READING_SCREEN_ON]?.let(::kindsOf) ?: default.screenOn,
             volumeTurnsPages = prefs[VOLUME_TURNS_PAGES] ?: default.volumeTurnsPages,
+            tapSides = enumOf(prefs[TAP_SIDES], default.tapSides),
         )
     }
 
@@ -454,6 +474,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         val READING_SCROLLING = stringSetPreferencesKey("reading_scrolling")
         val READING_SCREEN_ON = stringSetPreferencesKey("reading_screen_on")
         val VOLUME_TURNS_PAGES = booleanPreferencesKey("volume_turns_pages")
+        val TAP_SIDES = stringPreferencesKey("tap_sides")
         val READ_ALOUD_SPEED = doublePreferencesKey("read_aloud_speed")
         val READING_PACE = doublePreferencesKey("reading_pace")
 

@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui
 
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
@@ -8,8 +9,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingKind
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.ui.reader.LookActions
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsScreen
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsUiState
@@ -35,6 +38,7 @@ class ReadingDefaultsScreenTest {
                     state = state,
                     onBack = { asked += "back" },
                     onScrolling = { kind, scroll -> asked += "$kind scroll $scroll" },
+                    onTapSides = { asked += "taps $it" },
                     onVolumeTurnsPages = { asked += "volume $it" },
                     onScreenOn = { kind, on -> asked += "$kind screen on $on" },
                     lookActions =
@@ -99,6 +103,29 @@ class ReadingDefaultsScreenTest {
     }
 
     @Test
+    fun `tap zones say what each side does, and Change chooses another way, ticked`() {
+        show(ReadingDefaultsUiState())
+
+        compose
+            .onNodeWithText("Left goes back, right goes on, and the middle shows the bars.")
+            .assertExists()
+        compose.onNodeWithContentDescription("Change tap zones").performClick()
+        compose.onNode(hasText("Left goes back") and hasAnyAncestor(isPopup())).assertIsSelected()
+        compose.onNode(hasText("Both sides go on") and hasAnyAncestor(isPopup())).performClick()
+
+        assertEquals(listOf("taps BothOn"), asked)
+    }
+
+    @Test
+    fun `with neither side turning, the row says how pages turn`() {
+        show(ReadingDefaultsUiState(defaults = ReadingDefaults(tapSides = TapSides.Neither)))
+
+        compose
+            .onNodeWithText("A tap anywhere shows the bars; swipe or use the keys to turn pages.")
+            .assertExists()
+    }
+
+    @Test
     fun `the volume keys turn pages until they're switched off`() {
         show(ReadingDefaultsUiState())
 
@@ -113,7 +140,7 @@ class ReadingDefaultsScreenTest {
         show(ReadingDefaultsUiState())
         compose.onNodeWithText("Guides only").assertExists()
 
-        compose.onNodeWithText("Keep the screen on").performClick()
+        compose.onNodeWithText("Keep the screen on").performScrollTo().performClick()
         compose.onNodeWithText("Comics").performClick()
 
         assertEquals(listOf("Comics screen on true"), asked)

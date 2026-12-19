@@ -461,6 +461,10 @@ object KendaiIcons {
 
     private val spacingNormal = line("spacing-normal", "M5 7h14M5 12h14M5 17h14")
 
+    /** The reader's bars, which a tap in the middle of the page shows: three lines. */
+    val Bars: ImageVector
+        @Composable @ReadOnlyComposable get() = spacingNormal.drawn
+
     val SpacingLoose: ImageVector
         @Composable @ReadOnlyComposable get() = spacingLoose.drawn
 

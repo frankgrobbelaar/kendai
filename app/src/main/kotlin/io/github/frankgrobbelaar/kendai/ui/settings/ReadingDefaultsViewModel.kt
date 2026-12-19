@@ -12,6 +12,7 @@ import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.isOn
 import io.github.frankgrobbelaar.kendai.ui.reader.LookChoices
 import kotlinx.coroutines.flow.SharingStarted
@@ -54,6 +55,10 @@ class ReadingDefaultsViewModel(private val settings: KendaiSettings, einkScreen:
 
     fun setVolumeTurnsPages(on: Boolean) {
         viewModelScope.launch { settings.setVolumeTurnsPages(on) }
+    }
+
+    fun setTapSides(sides: TapSides) {
+        viewModelScope.launch { settings.setTapSides(sides) }
     }
 
     fun setScreenOn(kind: ReadingKind, on: Boolean) {

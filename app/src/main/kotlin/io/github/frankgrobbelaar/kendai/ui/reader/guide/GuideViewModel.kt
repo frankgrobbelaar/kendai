@@ -14,6 +14,7 @@ import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.books.Guide
 import io.github.frankgrobbelaar.kendai.books.GuideFound
 import io.github.frankgrobbelaar.kendai.books.GuideSearch
@@ -156,6 +157,8 @@ sealed interface GuideUiState {
         val screenOn: Boolean = false,
         /** Whether the volume keys turn a screen, as Settings chose. */
         val volumeTurnsPages: Boolean = true,
+        /** What a tap at each side of the guide does, as Settings chose. */
+        val tapSides: TapSides = TapSides.Sides,
         /** Reading the guide aloud, while it's starting, reading, or can't start. */
         val readAloud: ReadAloudUi? = null,
         /** The sentence read aloud last, which the guide follows and marks. */
@@ -805,12 +808,14 @@ class GuideViewModel(
     }
 
     /**
-     * Keeping the screen on, and the volume keys turning a screen, as [defaults] has for guides.
+     * Keeping the screen on, the volume keys turning a screen and the taps at the sides, as
+     * [defaults] has for guides.
      */
     private fun GuideUiState.Reading.following(defaults: ReadingDefaults) =
         copy(
             screenOn = ReadingKind.Guides in defaults.screenOn,
             volumeTurnsPages = defaults.volumeTurnsPages,
+            tapSides = defaults.tapSides,
         )
 
     override fun onCleared() {

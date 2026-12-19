@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.books.fitted
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
@@ -51,6 +52,7 @@ internal fun TurningPages(
     pictures: PagePictures,
     eink: Boolean,
     comic: Boolean,
+    sides: TapSides,
     overlay: PageOverlay,
     onMove: (place: PagePlace, showing: IntRange) -> Unit,
     onTap: (PageTurn?) -> Unit,
@@ -84,7 +86,7 @@ internal fun TurningPages(
                 .onSizeChanged { state.box = it }
                 .pinchToZoom(state)
                 .dragToPan(state, canPan, state::panBy)
-                .pageTaps(state, onTap, swipe)
+                .pageTaps(state, sides, onTap, swipe)
                 .pageActions(
                     pageActionLabels(),
                     state::turn,

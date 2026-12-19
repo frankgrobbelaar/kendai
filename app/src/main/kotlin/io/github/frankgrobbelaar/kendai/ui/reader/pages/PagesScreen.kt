@@ -56,6 +56,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingTheme
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.places.Fit
@@ -176,6 +177,7 @@ fun PagesRoute(
         // Not before the first page is drawn, or the card would be over a bare screen.
         reading = reading?.pictures?.drawnOne == true,
         rightToLeft = reading?.rightToLeft == true,
+        sides = reading?.tapSides ?: TapSides.Sides,
         modifier = modifier,
     ) {
         PagesScreen(state = state, actions = actions, leaving = leaving, onBack = onBack)
@@ -660,6 +662,7 @@ private fun MovingPages(
                 twoPages = twoPages,
                 pictures = state.pictures,
                 shadows = !state.look.theme.isDark,
+                sides = state.tapSides,
                 overlay = overlay,
                 onMove = onMove,
                 onTap = onTap,
@@ -674,6 +677,7 @@ private fun MovingPages(
                 pictures = state.pictures,
                 eink = state.eink,
                 comic = state.kind == PagesKind.Comic,
+                sides = state.tapSides,
                 overlay = overlay,
                 onMove = onMove,
                 onTap = onTap,

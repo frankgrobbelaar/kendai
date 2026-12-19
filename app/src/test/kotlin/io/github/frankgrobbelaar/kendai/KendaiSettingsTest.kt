@@ -184,6 +184,7 @@ class KendaiSettingsTest {
             assertEquals(setOf(ReadingKind.Pdfs), defaults.scrolling)
             assertEquals(setOf(ReadingKind.Guides), defaults.screenOn)
             assertEquals(true, defaults.volumeTurnsPages)
+            assertEquals(TapSides.Sides, defaults.tapSides)
         }
 
     @Test
@@ -197,12 +198,14 @@ class KendaiSettingsTest {
         settings.setScreenOn(ReadingKind.Comics, false)
         settings.setScreenOn(ReadingKind.Guides, false)
         settings.setVolumeTurnsPages(false)
+        settings.setTapSides(TapSides.BothOn)
 
         assertEquals(
             ReadingDefaults(
                 scrolling = setOf(ReadingKind.Books),
                 screenOn = setOf(ReadingKind.Pdfs),
                 volumeTurnsPages = false,
+                tapSides = TapSides.BothOn,
             ),
             settings.choices.first().defaults,
         )

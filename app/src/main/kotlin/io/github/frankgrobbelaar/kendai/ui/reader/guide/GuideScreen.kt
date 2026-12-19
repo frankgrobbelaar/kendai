@@ -55,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingTheme
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.books.GuideFound
 import io.github.frankgrobbelaar.kendai.books.GuideSection
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
@@ -167,6 +168,7 @@ fun GuideRoute(
     // clear of them.
     TapZonesOnce(
         reading = state is GuideUiState.Reading,
+        sides = (state as? GuideUiState.Reading)?.tapSides ?: TapSides.Sides,
         modifier = modifier,
         room = PaddingValues(top = TOP_BAR_HEIGHT, bottom = footStripRoom()),
     ) {
@@ -465,7 +467,10 @@ private fun GuideText(
             marked?.let { FoundWords(it.line, it.column, it.endLine, it.endColumn) }
         }
     Box(
-        modifier.fillMaxWidth().touchedFor(follower).guideTaps(scroll.list, zoom, state.eink, onTap)
+        modifier
+            .fillMaxWidth()
+            .touchedFor(follower)
+            .guideTaps(scroll.list, zoom, state.eink, state.tapSides, onTap)
     ) {
         BoxWithConstraints(
             Modifier.fillMaxSize()

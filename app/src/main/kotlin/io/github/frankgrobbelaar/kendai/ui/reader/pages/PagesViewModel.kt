@@ -16,6 +16,7 @@ import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.books.OpenBooks
 import io.github.frankgrobbelaar.kendai.books.OpenFailure
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
@@ -216,6 +217,8 @@ sealed interface PagesUiState {
         val screenOn: Boolean = false,
         /** Whether the volume keys turn pages, as Settings chose. */
         val volumeTurnsPages: Boolean = true,
+        /** What a tap at each side of the page does, as Settings chose. */
+        val tapSides: TapSides = TapSides.Sides,
         /**
          * Whether the book is finished, as it opened at its end, or marked finished, and the reader
          * is still there: it offers to start again.
@@ -1039,6 +1042,7 @@ class PagesViewModel(
         copy(
             screenOn = readingKind in defaults.screenOn,
             volumeTurnsPages = defaults.volumeTurnsPages,
+            tapSides = defaults.tapSides,
         )
 
     override fun onCleared() {

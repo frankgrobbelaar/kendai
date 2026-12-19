@@ -5,6 +5,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Settings › Reading defaults chooses what a tap at each side of the page does, in every kind of
+  book: left back and right on, the other way round, both sides on for reading with one hand, or
+  neither, so a tap anywhere only shows the bars.
 - A PDF can scroll or turn pages on its own, whatever Settings says for PDFs: a toggle in its page
   bar switches it, beside Fit to width and Two pages.
 - A book marked finished, or new, by hand keeps that status when it's laid out anew while it's

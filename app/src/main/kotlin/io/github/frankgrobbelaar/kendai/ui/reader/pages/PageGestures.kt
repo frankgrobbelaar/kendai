@@ -22,10 +22,11 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
-import io.github.frankgrobbelaar.kendai.ui.reader.SIDE_SHARE
+import io.github.frankgrobbelaar.kendai.ui.reader.turnAt
 import kotlin.math.abs
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -114,17 +115,19 @@ internal fun Modifier.pinchToZoom(pages: Pinchable): Modifier =
     }
 
 /**
- * Taps on the pages: at the sides, the third nearest each edge, a tap turns the page that way at
- * once; in the middle, it shows or hides the bars ([onTap] with no turn), unless a second tap soon
- * after makes it a double tap, which zooms. A touch that scrolls, turns or pinches isn't a tap. A
- * swipe nothing else takes, as in e-ink where pages don't slide, turns the page with [onSwipe].
+ * Taps on the pages: at the sides, the share nearest each edge, a tap turns the page at once as
+ * [sides] has it; in the middle, or at a side that doesn't turn, it shows or hides the bars
+ * ([onTap] with no turn), unless a second tap soon after makes it a double tap, which zooms. A
+ * touch that scrolls, turns or pinches isn't a tap. A swipe nothing else takes, as in e-ink where
+ * pages don't slide, turns the page with [onSwipe].
  */
 internal fun Modifier.pageTaps(
     pages: Zoomable,
+    sides: TapSides,
     onTap: (PageTurn?) -> Unit,
     onSwipe: ((PageTurn) -> Unit)? = null,
 ): Modifier =
-    pointerInput(pages, onTap, onSwipe) {
+    pointerInput(pages, sides, onTap, onSwipe) {
         awaitEachGesture {
             val down = awaitFirstDown()
             val up = waitForUpOrCancellation() ?: return@awaitEachGesture
@@ -136,21 +139,17 @@ internal fun Modifier.pageTaps(
                 }
                 return@awaitEachGesture
             }
-            val x = up.position.x / size.width
-            when {
-                x < SIDE_SHARE -> onTap(PageTurn.Left)
-                x > 1 - SIDE_SHARE -> onTap(PageTurn.Right)
-                else -> {
-                    val again =
-                        withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
-                            awaitFirstDown()
-                        }
-                    if (again == null) {
-                        onTap(null)
-                    } else {
-                        val secondUp = waitForUpOrCancellation()
-                        if (secondUp != null) pages.toggleZoom(secondUp.position)
-                    }
+            val turn = sides.turnAt(up.position.x / size.width)
+            if (turn != null) {
+                onTap(turn)
+            } else {
+                val again =
+                    withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown() }
+                if (again == null) {
+                    onTap(null)
+                } else {
+                    val secondUp = waitForUpOrCancellation()
+                    if (secondUp != null) pages.toggleZoom(secondUp.position)
                 }
             }
         }

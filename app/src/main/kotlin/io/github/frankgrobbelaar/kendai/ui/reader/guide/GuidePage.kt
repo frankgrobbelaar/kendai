@@ -55,15 +55,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.books.GuideFound
 import io.github.frankgrobbelaar.kendai.books.GuideIndex
 import io.github.frankgrobbelaar.kendai.books.GuideSection
 import io.github.frankgrobbelaar.kendai.books.hasWords
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
-import io.github.frankgrobbelaar.kendai.ui.reader.SIDE_SHARE
 import io.github.frankgrobbelaar.kendai.ui.reader.foundMark
+import io.github.frankgrobbelaar.kendai.ui.reader.isForward
 import io.github.frankgrobbelaar.kendai.ui.reader.pages.Pinchable
 import io.github.frankgrobbelaar.kendai.ui.reader.pages.pinchToZoom
+import io.github.frankgrobbelaar.kendai.ui.reader.turnAt
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiText
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -451,19 +453,21 @@ private fun shownLine(
 }
 
 /**
- * Taps on the guide: at the sides, the share nearest each edge, a tap turns a screen that way at
- * once; in the middle, it shows or hides the bar under the guide ([onTap] with no turn). A touch
- * that stops the [list] scrolling isn't a tap, nor is one a link takes, or one that scrolls. In
- * [eink], where the guide doesn't scroll, a swipe turns a screen: up or to the left goes on; across
- * a guide zoomed wider than the screen, it pans most of a screen.
+ * Taps on the guide: at the sides, the share nearest each edge, a tap turns a screen at once as
+ * [sides] has it, a guide being read left to right; in the middle, or at a side that doesn't turn,
+ * it shows or hides the bar under the guide ([onTap] with no turn). A touch that stops the [list]
+ * scrolling isn't a tap, nor is one a link takes, or one that scrolls. In [eink], where the guide
+ * doesn't scroll, a swipe turns a screen: up or to the left goes on; across a guide zoomed wider
+ * than the screen, it pans most of a screen.
  */
 internal fun Modifier.guideTaps(
     list: LazyListState,
     zoom: GuideZoom,
     eink: Boolean,
+    sides: TapSides,
     onTap: (PageTurn?) -> Unit,
 ): Modifier =
-    pointerInput(list, zoom, eink, onTap) {
+    pointerInput(list, zoom, eink, sides, onTap) {
         awaitEachGesture {
             // Seen before the list sees it, which stops scrolling.
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -480,12 +484,10 @@ internal fun Modifier.guideTaps(
                 return@awaitEachGesture
             }
             up.consume()
-            val x = up.position.x / size.width
+            val turn = sides.turnAt(up.position.x / size.width)
             onTap(
-                when {
-                    x < SIDE_SHARE -> PageTurn.Backward
-                    x > 1 - SIDE_SHARE -> PageTurn.Forward
-                    else -> null
+                turn?.let {
+                    if (it.isForward(rightToLeft = false)) PageTurn.Forward else PageTurn.Backward
                 }
             )
         }

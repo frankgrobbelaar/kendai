@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
@@ -51,6 +52,7 @@ internal fun ScrollingPages(
     twoPages: Boolean,
     pictures: PagePictures,
     shadows: Boolean,
+    sides: TapSides,
     overlay: PageOverlay,
     onMove: (place: PagePlace, showing: IntRange) -> Unit,
     onTap: (PageTurn?) -> Unit,
@@ -65,7 +67,7 @@ internal fun ScrollingPages(
             .clipToBounds()
             .pinchToZoom(state)
             .scrollable2D(state.drag)
-            .pageTaps(state, onTap)
+            .pageTaps(state, sides, onTap)
             .pageActions(pageActionLabels(), state::turn, { onTap(null) }, state::zoomAtMiddle)
     ) {
         val width = constraints.maxWidth.toFloat()

@@ -63,6 +63,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingTheme
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -275,6 +276,7 @@ private fun ReadiumRoute(
     TapZonesOnce(
         reading = reading?.onPage == true,
         rightToLeft = reading?.rightToLeft == true,
+        sides = reading?.tapSides ?: TapSides.Sides,
         modifier = modifier,
     ) {
         ReaderScreen(state = state, actions = actions, leaving = leaving, onBack = onBack)
@@ -727,7 +729,7 @@ private fun BoxWithConstraintsScope.Page(
     var picture by remember { mutableStateOf<PagePicture?>(null) }
     val screen = LocalView.current
     val kept = keptBars()
-    val highlighter = rememberHighlighter(rendition.controller, taps, links)
+    val highlighter = rememberHighlighter(rendition.controller, taps, links, state.tapSides)
     LaunchedEffect(keeper, wanted, state.scrolling) {
         if (wanted == room) return@LaunchedEffect
         val pages = keeper?.takeUnless { state.scrolling }

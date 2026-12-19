@@ -18,6 +18,7 @@ import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.books.BookOpener
 import io.github.frankgrobbelaar.kendai.books.BookSearch
 import io.github.frankgrobbelaar.kendai.books.Found
@@ -144,6 +145,8 @@ sealed interface ReaderUiState {
         val screenOn: Boolean = false,
         /** Whether the volume keys turn pages, as Settings chose. */
         val volumeTurnsPages: Boolean = true,
+        /** What a tap at each side of the page does, as Settings chose. */
+        val tapSides: TapSides = TapSides.Sides,
         /**
          * Whether the book is finished, as it opened at its end, or marked finished, and the reader
          * is still there: it offers to start again.
@@ -917,11 +920,15 @@ class ReaderViewModel(
         }
     }
 
-    /** Keeping the screen on, and the volume keys turning pages, as [defaults] has for books. */
+    /**
+     * Keeping the screen on, the volume keys turning pages and the taps at the sides, as [defaults]
+     * has for books.
+     */
     private fun ReaderUiState.Reading.following(defaults: ReadingDefaults) =
         copy(
             screenOn = ReadingKind.Books in defaults.screenOn,
             volumeTurnsPages = defaults.volumeTurnsPages,
+            tapSides = defaults.tapSides,
         )
 
     override fun onCleared() {

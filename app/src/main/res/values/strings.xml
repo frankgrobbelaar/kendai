@@ -293,6 +293,8 @@
     <!-- Where to tap to turn pages, shown once in e-ink, as on the E-ink reader board. -->
     <string name="tap_zones_title">Turning pages</string>
     <string name="tap_zones_body">Tap the sides to turn the page and the middle for the menu. The page-turn buttons work too.</string>
+    <string name="tap_zones_body_menu">Tap anywhere for the menu. Swipe or use the page-turn buttons to turn the page.</string>
+    <string name="tap_zones_page_said">Menu: a tap anywhere brings the menu</string>
     <string name="tap_zones_back">Back</string>
     <string name="tap_zones_menu">Menu</string>
     <string name="tap_zones_next">Next</string>
@@ -504,6 +506,17 @@
     <string name="defaults_guides">Guides</string>
     <string name="defaults_pdfs">PDFs</string>
     <string name="defaults_turning_pages">Turning pages</string>
+    <string name="defaults_tap_zones">Tap zones</string>
+    <string name="defaults_change">Change</string>
+    <string name="defaults_tap_zones_change">Change tap zones</string>
+    <string name="defaults_taps_sides">Left goes back, right goes on, and the middle shows the bars.</string>
+    <string name="defaults_taps_reversed">Left goes on, right goes back, and the middle shows the bars.</string>
+    <string name="defaults_taps_both_on">Either side goes on, and the middle shows the bars.</string>
+    <string name="defaults_taps_neither">A tap anywhere shows the bars; swipe or use the keys to turn pages.</string>
+    <string name="defaults_taps_sides_choice">Left goes back</string>
+    <string name="defaults_taps_reversed_choice">Right goes back</string>
+    <string name="defaults_taps_both_on_choice">Both sides go on</string>
+    <string name="defaults_taps_neither_choice">Taps don\'t turn</string>
     <string name="defaults_volume_keys">Volume keys turn pages</string>
     <string name="defaults_screen_on">Keep the screen on</string>
     <string name="defaults_screen_on_body">While a book of each kind is open, the screen doesn\'t turn itself off.</string>

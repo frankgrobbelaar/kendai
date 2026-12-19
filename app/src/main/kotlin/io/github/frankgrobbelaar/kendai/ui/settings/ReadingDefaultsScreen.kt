@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -27,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -44,17 +47,24 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingFont
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
+import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Menu
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
+import io.github.frankgrobbelaar.kendai.ui.kit.dashedRule
 import io.github.frankgrobbelaar.kendai.ui.reader.Justify
 import io.github.frankgrobbelaar.kendai.ui.reader.Label
 import io.github.frankgrobbelaar.kendai.ui.reader.LookActions
 import io.github.frankgrobbelaar.kendai.ui.reader.MarginsChoice
+import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import io.github.frankgrobbelaar.kendai.ui.reader.SpacingChoice
 import io.github.frankgrobbelaar.kendai.ui.reader.ThemeTiles
+import io.github.frankgrobbelaar.kendai.ui.reader.isForward
+import io.github.frankgrobbelaar.kendai.ui.reader.left
+import io.github.frankgrobbelaar.kendai.ui.reader.right
 import io.github.frankgrobbelaar.kendai.ui.theme.Literata
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
@@ -70,6 +80,7 @@ fun ReadingDefaultsRoute(
         state = state,
         onBack = onBack,
         onScrolling = viewModel::setScrolling,
+        onTapSides = viewModel::setTapSides,
         onVolumeTurnsPages = viewModel::setVolumeTurnsPages,
         onScreenOn = viewModel::setScreenOn,
         lookActions = viewModel.look.actions,
@@ -80,15 +91,16 @@ fun ReadingDefaultsRoute(
 /**
  * Settings › Reading defaults, as on the design's settings board: the look of every reflowed book,
  * which the Appearance sheet sets too; pages or scrolling for books and PDFs, which a book can
- * still change on its own; the volume keys turning pages; and the kinds of book that keep the
- * screen on. In e-ink mode, which is black on white, every book turns pages, so there are no themes
- * or scrolling to choose.
+ * still change on its own; what a tap at each side of the page does; the volume keys turning pages;
+ * and the kinds of book that keep the screen on. In e-ink mode, which is black on white, every book
+ * turns pages, so there are no themes or scrolling to choose.
  */
 @Composable
 fun ReadingDefaultsScreen(
     state: ReadingDefaultsUiState,
     onBack: () -> Unit,
     onScrolling: (ReadingKind, Boolean) -> Unit,
+    onTapSides: (TapSides) -> Unit,
     onVolumeTurnsPages: (Boolean) -> Unit,
     onScreenOn: (ReadingKind, Boolean) -> Unit,
     lookActions: LookActions,
@@ -113,6 +125,7 @@ fun ReadingDefaultsScreen(
                 stringResource(R.string.defaults_turning_pages),
                 Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 2.dp),
             )
+            TapZonesSetting(defaults.tapSides, onTapSides)
             SwitchSetting(
                 label = stringResource(R.string.defaults_volume_keys),
                 checked = defaults.volumeTurnsPages,
@@ -376,6 +389,131 @@ private fun LayoutChoice(scroll: Boolean, chosen: Boolean, onClick: () -> Unit) 
         onClick = onClick,
     )
 }
+
+/**
+ * What a tap at each side of the page does, as on the design's Reading defaults board: a picture of
+ * the page's zones, the name with Change, whose menu ticks the way chosen, and what that way does.
+ */
+@Composable
+private fun TapZonesSetting(
+    sides: TapSides,
+    onSides: (TapSides) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Row(
+        modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        TapZonesPicture(sides)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.defaults_tap_zones),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Box {
+                    LinkButton(
+                        text = stringResource(R.string.defaults_change),
+                        onClick = { open = true },
+                        description = stringResource(R.string.defaults_tap_zones_change),
+                    )
+                    Menu(expanded = open, onDismissRequest = { open = false }) {
+                        TapSides.entries.forEach { each ->
+                            Choice(
+                                label = stringResource(choiceOf(each)),
+                                chosen = each == sides,
+                                onClick = {
+                                    open = false
+                                    onSides(each)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                text = stringResource(saidOf(sides)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * The page's tap zones as [sides] has them, as on the board: the sides, which go back or on or show
+ * the bars, either side of the middle, which shows them. It only pictures what's said beside it, so
+ * TalkBack passes over it.
+ */
+@Composable
+private fun TapZonesPicture(sides: TapSides, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .size(width = 80.dp, height = 96.dp)
+            .border(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(12.dp))
+            .padding(5.dp)
+            .clearAndSetSemantics {},
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        PictureZone(sides.left?.let { arrowOf(it) }, Modifier.weight(3f))
+        PictureZone(KendaiIcons.Bars, Modifier.weight(4f), turns = false)
+        PictureZone(sides.right?.let { arrowOf(it) }, Modifier.weight(3f))
+    }
+}
+
+/** A zone of the picture, with its [icon]; one that [turns] the page is in the accent. */
+@Composable
+private fun PictureZone(
+    icon: ImageVector?,
+    modifier: Modifier = Modifier,
+    turns: Boolean = icon != null,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(4.dp)
+    Box(
+        modifier
+            .fillMaxHeight()
+            .background(if (turns) colors.primaryContainer else colors.surfaceContainer, shape)
+            .dashedRule(1.dp, if (turns) colors.primary else colors.outlineVariant, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (icon != null) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (turns) colors.primary else colors.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+/** The arrow for a side that makes [turn], in a book read left to right, as the board has it. */
+@Composable
+private fun arrowOf(turn: PageTurn): ImageVector =
+    if (turn.isForward(rightToLeft = false)) KendaiIcons.Chevron else KendaiIcons.ChevronBack
+
+/** What [sides] does, said in full. */
+private fun saidOf(sides: TapSides): Int =
+    when (sides) {
+        TapSides.Sides -> R.string.defaults_taps_sides
+        TapSides.Reversed -> R.string.defaults_taps_reversed
+        TapSides.BothOn -> R.string.defaults_taps_both_on
+        TapSides.Neither -> R.string.defaults_taps_neither
+    }
+
+/** What [sides] is called in the menu. */
+private fun choiceOf(sides: TapSides): Int =
+    when (sides) {
+        TapSides.Sides -> R.string.defaults_taps_sides_choice
+        TapSides.Reversed -> R.string.defaults_taps_reversed_choice
+        TapSides.BothOn -> R.string.defaults_taps_both_on_choice
+        TapSides.Neither -> R.string.defaults_taps_neither_choice
+    }
 
 /** A choice in a tile's menu, ticked if it's the one [chosen]. */
 @Composable

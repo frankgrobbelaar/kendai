@@ -4,11 +4,15 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import io.github.frankgrobbelaar.kendai.TapSides
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -46,6 +50,7 @@ class PageTapsTest {
     private var now = 0L
     private val selection = TextSelection(clock = { now })
     private lateinit var taps: PageTaps
+    private var sides by mutableStateOf(TapSides.Sides)
 
     /** Pages that turn either way, as in the middle of a book. */
     private val pages =
@@ -99,6 +104,7 @@ class PageTapsTest {
                     links = links,
                     selection = selection,
                     onHold = { putAway++ },
+                    sides = sides,
                     onHighlight = { opened += it },
                 )
             taps = pageTaps
@@ -115,6 +121,21 @@ class PageTapsTest {
         assertEquals(listOf("mark-1", "mark-2"), opened)
         assertEquals(listOf("backward"), turned)
         assertEquals(emptyList<DpOffset>(), onPage)
+    }
+
+    @Test
+    fun `the sides turn as Settings has them, and a side that doesn't turn is a tap on the page`() {
+        sides = TapSides.BothOn
+        tap(side)
+        tap(otherSide)
+        sides = TapSides.Reversed
+        tap(side)
+        tap(otherSide)
+        sides = TapSides.Neither
+        tap(side)
+
+        assertEquals(listOf("forward", "forward", "forward", "backward"), turned)
+        assertEquals(listOf(side), onPage)
     }
 
     @Test

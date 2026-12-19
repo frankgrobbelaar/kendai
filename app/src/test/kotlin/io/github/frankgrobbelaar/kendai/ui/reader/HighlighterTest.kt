@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.places.Highlight
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import org.junit.Assert.assertEquals
@@ -42,7 +43,8 @@ class HighlighterTest {
             back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             // Back leaves the book, as the reader's screen has it.
             BackHandler { left++ }
-            highlighter = rememberHighlighter(page, taps = BarsToggle {}, links = links)
+            highlighter =
+                rememberHighlighter(page, taps = BarsToggle {}, links = links, TapSides.Sides)
         }
 
         compose.runOnIdle { highlighter.selection.onCreateActionMode(null, null) }
@@ -62,7 +64,8 @@ class HighlighterTest {
         var look: SelectionLook<String>? = SelectionLook(Rect(100f, 400f, 300f, 440f), "Ishmael")
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            highlighter = rememberHighlighter(page, taps = BarsToggle {}, links = links)
+            highlighter =
+                rememberHighlighter(page, taps = BarsToggle {}, links = links, TapSides.Sides)
             SelectionMenu(
                 selecting = highlighter.selection.selecting,
                 lookAt = { look },

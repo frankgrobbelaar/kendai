@@ -762,7 +762,11 @@ second `FetchedBooks`), until the user frees its room.
   screen on. A guide always scrolls, a screen at a time in e-ink, so it has no choice of pages or
   scrolling. A PDF's is its own too, set by a toggle in its page bar beside fit to width and two
   pages, as no appearance sheet of its own holds its choices; in e-ink every page turns, so the
-  toggle goes.
+  toggle goes. A tap at each side of the page does what Settings › Reading defaults says, in every
+  reader (`TapSides`): each side turns the page its way, as the board has it, the other way, both go
+  on, for one hand, or neither turns, and a tap anywhere shows the bars; a book read right to left
+  swaps the sides. Readium's books take taps through kendai's own listener for it (`SideTaps`),
+  which keeps Readium's least of 80 dp for a side; the e-ink tap zones show the sides as they are.
 - **Bookmarks** are kept in Room by the book's fingerprint (`Marks`), each with an id of its own
   for sync to go by, the locator, how far through the book it is (to list them in reading order),
   the first words on its page (read off the page Readium shows; a fixed-layout book's from its
@@ -3180,17 +3184,19 @@ UTF-8.
   black rather than shadowed. A button that can't be used yet is ink on paper inside a dotted rule,
   as the E-ink library board's Previous page is; its usual colours would both be black
   (`InkButton`); `LinkButton` and `RuleButton` get one too, menus have a rule in place of a shadow
-  (`Menu`), and `SelectionMark`'s empty circle is paper in an ink rule. The first time a book is read in e-ink, the reader shows where to tap, as on the
-  E-ink reader board: the zones for back, the menu and next, in the 30%, 40% and 30% of the width
-  every reader's taps go by (`SIDE_SHARE`) and clear of its bars, swapped for a book read right to
-  left, though not for a language written so, under a card saying so, until Got it or Back. The card waits for the first page to be drawn (`PagePictures.drawnOne`), in a PDF or comic. Taps go
-  no further meanwhile, and TalkBack reads only the card and the zones, each saying what a tap there
-  does. It's kept in settings as seen (`TapZones`), and each reader's route holds two state holders:
-  its reader's view model, and `TapZonesViewModel`, which says only whether the zones show. E-ink
-  mode is switched on for known e-ink makers (Onyx, Bigme, Meebook and others), with a setting to
-  override. Page-turn buttons arrive as page and volume key events. The library's lists still
-  scroll, there's no full refresh yet, and a swipe still slides a book's page across, as Readium's
-  pager follows the finger; see the plan's Left for later.
+  (`Menu`), and `SelectionMark`'s empty circle is paper in an ink rule. The first time a book is
+  read in e-ink, the reader shows where to tap, as on the E-ink reader board: the zones for back,
+  the menu and next, as Settings has the sides, in the 30%, 40% and 30% of the width every reader's
+  taps go by (`SIDE_SHARE`) and clear of its bars, swapped for a book read right to left, though not
+  for a language written so, under a card saying so, until Got it or Back. The card waits for the
+  first page to be drawn (`PagePictures.drawnOne`), in a PDF or comic. Taps go no further meanwhile,
+  and TalkBack reads only the card and the zones, each saying what a tap there does. It's kept in
+  settings as seen (`TapZones`), and each reader's route holds two state holders: its reader's view
+  model, and `TapZonesViewModel`, which says only whether the zones show. E-ink mode is switched on
+  for known e-ink makers (Onyx, Bigme, Meebook and others), with a setting to override. Page-turn
+  buttons arrive as page and volume key events. The library's lists still scroll, there's no full
+  refresh yet, and a swipe still slides a book's page across, as Readium's pager follows the finger;
+  see the plan's Left for later.
 
 ## Accessibility
 

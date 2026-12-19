@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import org.readium.navigator.common.HyperlinkListener
 import org.readium.navigator.common.InputListener
@@ -35,16 +36,18 @@ internal class Highlighter(
 }
 
 /**
- * Highlighting on the page [controller] shows, as [Highlighter] has it: a tap that isn't a page
- * turn, a link or on a highlight goes to [taps], and a link to [links]; one on a highlight opens
- * its note. While text is selected, a tap only puts it away, and so does Back, rather than leaving
- * the book or going back from a jump. Putting it away clears it from every page Readium has loaded.
+ * Highlighting on the page [controller] shows, as [Highlighter] has it: a tap at a side turns the
+ * page as [sides] has it; a tap that isn't a page turn, a link or on a highlight goes to [taps],
+ * and a link to [links]; one on a highlight opens its note. While text is selected, a tap only puts
+ * it away, and so does Back, rather than leaving the book or going back from a jump. Putting it
+ * away clears it from every page Readium has loaded.
  */
 @Composable
 internal fun <C> rememberHighlighter(
     controller: C?,
     taps: InputListener,
     links: HyperlinkListener,
+    sides: TapSides,
 ): Highlighter where C : OverflowController, C : SelectionController<*> {
     val noting = rememberSaveable(stateSaver = NotingSaver) { mutableStateOf<Noting?>(null) }
     val selection = remember { TextSelection() }
@@ -57,7 +60,7 @@ internal fun <C> rememberHighlighter(
             }
         }
     val pageTaps =
-        rememberPageTaps(controller, taps, links, selection, onHold = putAway) {
+        rememberPageTaps(controller, taps, links, selection, onHold = putAway, sides) {
             noting.value = Noting.Highlighted(it)
         }
     val highlighter =

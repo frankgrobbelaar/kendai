@@ -372,7 +372,7 @@ private fun BoxWithConstraintsScope.FixedPage(
     var barHeight by remember { mutableStateOf(0.dp) }
     val scope = rememberCoroutineScope()
     val controller = rendition.state.controller
-    val highlighter = rememberHighlighter(controller, taps, jumps.links)
+    val highlighter = rememberHighlighter(controller, taps, jumps.links, state.tapSides)
     val kept = keptBars()
     val foot = pagesFootRoom(readAloud = speech != null, barHeight, kept)
     // Laid out again, Readium leaves the pages it has shown where they were, so after one page or

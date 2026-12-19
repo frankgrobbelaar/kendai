@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toSize
+import io.github.frankgrobbelaar.kendai.TapSides
 import org.readium.navigator.common.DecorationListener
 import org.readium.navigator.common.DecorationLocation
 import org.readium.navigator.common.HyperlinkListener
@@ -25,7 +27,6 @@ import org.readium.navigator.common.LinkContext
 import org.readium.navigator.common.OverflowController
 import org.readium.navigator.common.TapContext
 import org.readium.navigator.common.TapEvent
-import org.readium.navigator.common.defaultInputListener
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.Url
@@ -115,11 +116,11 @@ internal class PageTaps(
 }
 
 /**
- * The taps on a page [controller] turns, as [PageTaps] has them: a tap that isn't a page turn, a
- * link or on a highlight goes to [taps], and a link to [links]; one on a highlight to
- * [onHighlight], with its id. While the [selection] holds taps, a tap only puts it away, by
- * [onHold]. They stay the same taps as the controller comes, so Readium never keeps hold of old
- * ones.
+ * The taps on a page [controller] turns, as [PageTaps] has them: one at a side turns the page as
+ * [sides] has it; a tap that isn't a page turn, a link or on a highlight goes to [taps], and a link
+ * to [links]; one on a highlight to [onHighlight], with its id. While the [selection] holds taps, a
+ * tap only puts it away, by [onHold]. They stay the same taps as the controller comes, so Readium
+ * never keeps hold of old ones.
  */
 @Composable
 internal fun rememberPageTaps(
@@ -128,19 +129,14 @@ internal fun rememberPageTaps(
     links: HyperlinkListener,
     selection: TextSelection,
     onHold: () -> Unit,
+    sides: TapSides,
     onHighlight: (String) -> Unit,
 ): PageTaps {
     val open by rememberUpdatedState(onHighlight)
     val hold by rememberUpdatedState(onHold)
-    // Readium's own sides are 30% too; kendai's every reader shares one.
-    val input by
-        rememberUpdatedState(
-            defaultInputListener(
-                controller,
-                fallbackListener = taps,
-                horizontalEdgeThresholdPercent = SIDE_SHARE.toDouble(),
-            )
-        )
+    // The sides take taps as Settings has them, in every reader.
+    val scope = rememberCoroutineScope()
+    val input by rememberUpdatedState(SideTaps(controller, sides, fallback = taps, scope))
     val jumps by rememberUpdatedState(links)
     val density = LocalDensity.current
     return remember(selection, density) {

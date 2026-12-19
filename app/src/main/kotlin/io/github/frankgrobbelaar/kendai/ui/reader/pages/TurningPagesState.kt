@@ -20,6 +20,7 @@ import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.places.MAX_ZOOM
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
+import io.github.frankgrobbelaar.kendai.ui.reader.isForward
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
@@ -98,14 +99,7 @@ internal class TurningPagesState(
     }
 
     override fun turn(turn: PageTurn) {
-        val forward =
-            when (turn) {
-                PageTurn.Forward -> true
-                PageTurn.Backward -> false
-                PageTurn.Right -> !rightToLeft
-                PageTurn.Left -> rightToLeft
-            }
-        val target = pager.currentPage + if (forward) 1 else -1
+        val target = pager.currentPage + if (turn.isForward(rightToLeft)) 1 else -1
         if (target !in 0 until pager.pageCount) return
         scope.launch {
             if (eink) pager.scrollToPage(target) else pager.animateScrollToPage(target)

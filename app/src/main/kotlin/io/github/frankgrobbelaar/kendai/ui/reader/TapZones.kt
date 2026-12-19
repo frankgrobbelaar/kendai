@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.ui.kit.SealButton
 import io.github.frankgrobbelaar.kendai.ui.kit.dashedRule
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
@@ -48,14 +49,15 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 /**
  * The reader's [content], with where to tap to turn pages shown over it once the book's being
  * [reading], the first time a book is read in e-ink, clear of the [room] the reader keeps for its
- * bars. The sides swap for a book read [rightToLeft]. While they're over the page, TalkBack reads
- * only them, as a tap reaches only them.
+ * bars. The sides are as Settings has them ([sides]), and swap for a book read [rightToLeft]. While
+ * they're over the page, TalkBack reads only them, as a tap reaches only them.
  */
 @Composable
 internal fun TapZonesOnce(
     reading: Boolean,
     modifier: Modifier = Modifier,
     rightToLeft: Boolean = false,
+    sides: TapSides = TapSides.Sides,
     room: PaddingValues = PaddingValues(bottom = FOOTER_ROOM),
     viewModel: TapZonesViewModel = viewModel(factory = TapZonesViewModel.Factory),
     content: @Composable () -> Unit,
@@ -64,21 +66,23 @@ internal fun TapZonesOnce(
     val over = shown && reading
     Box(modifier) {
         Box(if (over) Modifier.clearAndSetSemantics {} else Modifier) { content() }
-        if (over) TapZones(rightToLeft, onDone = viewModel::seen, room = room)
+        if (over) TapZones(rightToLeft, onDone = viewModel::seen, sides = sides, room = room)
     }
 }
 
 /**
  * Where to tap to turn pages, over the page, as on the E-ink reader board: the zones for back, the
- * menu and next, in the readers' own shares of the width and clear of the [room] kept for their
- * bars, and a card saying so, which Got it or Back puts away ([onDone]). Until then, taps land here
- * rather than on the page.
+ * menu and next, as Settings has the [sides], in the readers' own shares of the width and clear of
+ * the [room] kept for their bars, and a card saying so, which Got it or Back puts away ([onDone]).
+ * With neither side turning, the whole page is the menu's. Until then, taps land here rather than
+ * on the page.
  */
 @Composable
 internal fun TapZones(
     rightToLeft: Boolean,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    sides: TapSides = TapSides.Sides,
     room: PaddingValues = PaddingValues(bottom = FOOTER_ROOM),
 ) {
     val colors = MaterialTheme.colorScheme
@@ -100,17 +104,7 @@ internal fun TapZones(
             // Clear of the reader's bars, which stay as they were.
             .padding(room)
     ) {
-        // The readers take a tap by where it is on the screen, whatever language the phone is in.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                Modifier.fillMaxSize().padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Zone(if (rightToLeft) TapZone.Next else TapZone.Back, Modifier.weight(SIDE_SHARE))
-                Zone(TapZone.Menu, Modifier.weight(1 - 2 * SIDE_SHARE))
-                Zone(if (rightToLeft) TapZone.Back else TapZone.Next, Modifier.weight(SIDE_SHARE))
-            }
-        }
+        Zones(sides, rightToLeft)
         Column(
             Modifier.align(Alignment.BottomCenter)
                 .padding(start = 24.dp, end = 24.dp, bottom = 28.dp)
@@ -126,7 +120,10 @@ internal fun TapZones(
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                stringResource(R.string.tap_zones_body),
+                stringResource(
+                    if (sides == TapSides.Neither) R.string.tap_zones_body_menu
+                    else R.string.tap_zones_body
+                ),
                 style = MaterialTheme.typography.bodyMedium,
             )
             SealButton(
@@ -138,11 +135,46 @@ internal fun TapZones(
     }
 }
 
+/**
+ * The zones across the page, as the [sides] are in a book read [rightToLeft] or not: one for each
+ * side either side of the menu's, or the menu's alone if neither side turns.
+ */
+@Composable
+private fun Zones(sides: TapSides, rightToLeft: Boolean, modifier: Modifier = Modifier) {
+    val left = zoneOf(sides.left, rightToLeft)
+    val right = zoneOf(sides.right, rightToLeft)
+    // The readers take a tap by where it is on the screen, whatever language the phone is in.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier.fillMaxSize().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (left == null || right == null) {
+                Zone(TapZone.Page, Modifier.weight(1f))
+            } else {
+                Zone(left, Modifier.weight(SIDE_SHARE))
+                Zone(TapZone.Menu, Modifier.weight(1 - 2 * SIDE_SHARE))
+                Zone(right, Modifier.weight(SIDE_SHARE))
+            }
+        }
+    }
+}
+
+/** The zone a side is, if a tap there makes [turn] in a book read [rightToLeft] or not. */
+private fun zoneOf(turn: PageTurn?, rightToLeft: Boolean): TapZone? =
+    when {
+        turn == null -> null
+        turn.isForward(rightToLeft) -> TapZone.Next
+        else -> TapZone.Back
+    }
+
 /** A zone of the page: its name, and what TalkBack says a tap there does. */
 private enum class TapZone(@param:StringRes val named: Int, @param:StringRes val said: Int) {
     Back(R.string.tap_zones_back, R.string.tap_zones_back_said),
     Menu(R.string.tap_zones_menu, R.string.tap_zones_menu_said),
     Next(R.string.tap_zones_next, R.string.tap_zones_next_said),
+    /** The whole page, where neither side turns. */
+    Page(R.string.tap_zones_menu, R.string.tap_zones_page_said),
 }
 
 /** A [zone] a tap turns the page in, or brings the menu in, ringed with a dashed rule and named. */

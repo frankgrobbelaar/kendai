@@ -505,11 +505,10 @@ Tablets and e-ink come in slices, each released on its own:
   to drag. Choosing words a line or a sentence at a time can come with iteration 13.
 - **A PDF's link to a place on a page** goes to the top of that page, as PDFium says only which
   page a link goes to. Polish, if real guides need it.
-- **Reading defaults, the rest:** the board's tap zones row has a Change whose choices aren't
-  drawn, so it waits for the owner's say on what they are; the read-aloud voice is chosen as a
-  book is read, and its default comes with read-aloud's own work. Guides keep the screen on
-  unless that's changed there; they always scroll, so there's no choice of pages or scrolling for
-  them. Comics only turn pages. Iteration 7.
+- **Reading defaults, the rest:** the read-aloud voice is chosen as a book is read, and its default
+  comes with read-aloud's own work. Guides keep the screen on unless that's changed there; they
+  always scroll, so there's no choice of pages or scrolling for them. Comics only turn pages.
+  Iteration 7.
 - **Share, open with, show in folder, clear reading data and export, beyond the spec:**
   - A book on a server is fetched for Share and Open with while the library waits, with its
     progress and Cancel, as the reader fetches one, not as a job in Jobs: it's wanted only while
