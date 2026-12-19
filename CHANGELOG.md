@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- With two pages side by side, a comic's double page, or any page wider than it's tall, has the
+  screen to itself, and the pages after it pair up from the next.
 - Swiping to a book's very first or last screen no longer leaves the page resting between two
   screens: once your finger's up, it settles on the nearer one.
 - A book whose file holds several chapters names the one you're reading in its bars, rather than

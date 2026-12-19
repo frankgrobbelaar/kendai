@@ -390,8 +390,13 @@ second `FetchedBooks`), until the user frees its room.
   only its part on the screen. A PDF scrolls down the screen in a lazy column of rows, one page or
   two side by side after the cover, fitted to the width or so a page fits whole; a comic, a PDF in
   e-ink, and every PDF while Settings › Reading defaults has PDFs turn pages, turns a spread at a
-  time in a pager. A comic can't scroll: the column needs each page's shape before it's drawn,
-  which a PDF says and a comic's pictures don't. Zooming (1 to 5 times, by pinching or a double
+  time in a pager. Where pages go two by two, a page wider than it's tall, as a comic's double
+  page is, has a spread or row of its own, the screen's width, and the pages after it pair up from
+  the next (`Spreads`): a PDF's are known as it opens, a comic's as each is drawn
+  (`PagePictures.wide`), and the spreads are laid out anew with them, at the page being read, while
+  the pages are still, as doing it during a turn would stop it. A comic can't scroll: the column
+  needs each page's shape before it's drawn, which a PDF says and a comic's pictures don't. Zooming
+  (1 to 5 times, by pinching or a double
   tap) stretches the page's picture at once, and once the page has been still for 150 ms its part
   on the screen is drawn again at the size it's shown, so it's sharp. A whole page's picture is at
   most 8,192 pixels on a side and about 8 megapixels, and is stretched to its size if the page is

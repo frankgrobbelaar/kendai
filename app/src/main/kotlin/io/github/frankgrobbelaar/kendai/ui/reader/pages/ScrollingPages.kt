@@ -75,7 +75,7 @@ internal fun ScrollingPages(
                 with(density) {
                     PageColumn(
                         aspects = aspects,
-                        spreads = Spreads(aspects.size, twoPages),
+                        spreads = Spreads(aspects.size, twoPages, Spreads.wideOf(aspects)),
                         fit = fit,
                         width = width,
                         height = height,

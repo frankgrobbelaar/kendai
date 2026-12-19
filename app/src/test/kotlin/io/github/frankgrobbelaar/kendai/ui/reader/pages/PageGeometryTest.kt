@@ -28,6 +28,48 @@ class PageGeometryTest {
     }
 
     @Test
+    fun `a wide page has a spread of its own, and the pages after it pair up from the next`() {
+        // A comic's double page is page 4, a wide cover page 0.
+        val spreads = Spreads(pages = 9, two = true, wide = setOf(0, 4))
+
+        assertEquals(
+            listOf(0..0, 1..2, 3..3, 4..4, 5..6, 7..8),
+            (0 until spreads.count).map(spreads::pagesOf),
+        )
+        assertEquals(listOf(0, 1, 1, 2, 3, 4, 4, 5, 5), (0 until 9).map(spreads::indexOf))
+        // A page alone takes half the width, as one of a pair, but not a wide one.
+        assertEquals(
+            listOf(false, true, true, false, true, true),
+            (0 until spreads.count).map(spreads::halves),
+        )
+        // One page at a time, a wide page is as any other.
+        assertEquals(9, Spreads(pages = 9, two = false, wide = setOf(4)).count)
+        assertFalse(Spreads(pages = 9, two = false, wide = setOf(4)).halves(4))
+    }
+
+    @Test
+    fun `a wide page in a column of two by two is as big as a pair`() {
+        val aspects = listOf(0.5f, 0.5f, 0.5f, 1.4f, 0.5f)
+        val column =
+            PageColumn(
+                aspects = aspects,
+                spreads = Spreads(aspects.size, two = true, Spreads.wideOf(aspects)),
+                fit = Fit.Width,
+                width = 1000f,
+                height = 2000f,
+                side = 10f,
+                gap = 20f,
+                top = 30f,
+                bottom = 20f,
+            )
+
+        // The cover, the pair, the wide page and the last page alone.
+        assertEquals(4, column.rows)
+        assertEquals(980f, column.pageWidth(3), 0.01f)
+        assertEquals(490f, column.pageWidth(4), 0.01f)
+    }
+
+    @Test
     fun `one page at a time, each is its own spread`() {
         val spreads = Spreads(pages = 3, two = false)
 

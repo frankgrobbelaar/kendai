@@ -521,8 +521,10 @@ Tablets and e-ink come in slices, each released on its own:
   has no text; a drop cap drawn as a picture loses its letter, and one that's a word of its own,
   as "I" is, runs into the next word, as PDFs don't say there's a space. Polish, if real books
   need it.
-- **A comic's double pages** are shown as one picture, as big as fits. Splitting a double page
-  into its halves, or giving it a spread of its own, can come with polish.
+- **A comic's double pages**, a page at a time, are shown as one picture, as big as fits, which
+  on an upright phone is small; two by two, each has a spread of its own. Splitting one into its
+  halves would change what a page is for places, bookmarks and the page count, so it's the
+  owner's call whether an upright phone should.
 - **A PDF's highlights in its EPUB:** converting a PDF carries its highlights over, but they're
   on the PDF's pages, which the EPUB doesn't have, so they don't show there. Finding their words
   in the EPUB's chapters can come with polish, if they're wanted there.

@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -32,6 +33,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.pageActionLabels
 import io.github.frankgrobbelaar.kendai.ui.reader.pageActions
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 
 /**
  * Pages turned one spread at a time, as on the design's comic board: each spread as big as fits, a
@@ -56,7 +58,7 @@ internal fun TurningPages(
     onTap: (PageTurn?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val spreads = remember(pages, twoPages) { Spreads(pages, twoPages) }
+    val spreads = rememberSpreads(state, pages, twoPages, aspects, pictures)
     LayOutOnApply(state, spreads) { state.layOut(spreads) }
     SideEffect {
         state.rightToLeft = rightToLeft
@@ -108,7 +110,7 @@ internal fun TurningPages(
         val current = spread == state.pager.currentPage
         Spread(
             pages = spreads.pagesOf(spread),
-            twoPages = twoPages,
+            halves = spreads.halves(spread),
             rightToLeft = rightToLeft,
             state = state.takeIf { current },
             aspects = aspects,
@@ -121,13 +123,39 @@ internal fun TurningPages(
 }
 
 /**
+ * The spreads of a book's [pages], two by two or not. Where they go two by two, a page wider than
+ * it's tall, as a comic's double page is, has a spread of its own: a PDF's are known from its
+ * [aspects] as it opens, a comic's as [pictures] draws each, and those are laid out as they were
+ * when the pages [state] turns were last still, as laying them out anew would stop a turn.
+ */
+@Composable
+private fun rememberSpreads(
+    state: TurningPagesState,
+    pages: Int,
+    twoPages: Boolean,
+    aspects: ImmutableList<Float>?,
+    pictures: PagePictures,
+): Spreads {
+    val known = remember(aspects) { aspects?.let(Spreads::wideOf) }
+    val drawn by
+        produceState(pictures.wide, state, pictures) {
+            snapshotFlow { pictures.wide.takeUnless { state.pager.isScrollInProgress } }
+                .filterNotNull()
+                .collect { value = it }
+        }
+    val wide = if (twoPages) known ?: drawn else emptySet()
+    return remember(pages, twoPages, wide) { Spreads(pages, twoPages, wide) }
+}
+
+/**
  * One spread, as big as fits with a little room around it: a page alone in the middle, or two
- * meeting at the spine. The spread being read zooms as [state] has it; the others don't.
+ * meeting at the spine, each in [halves] of the width, as the cover is too; but a wide page alone
+ * has the whole width. The spread being read zooms as [state] has it; the others don't.
  */
 @Composable
 private fun Spread(
     pages: IntRange,
-    twoPages: Boolean,
+    halves: Boolean,
     rightToLeft: Boolean,
     state: TurningPagesState?,
     aspects: ImmutableList<Float>?,
@@ -151,7 +179,7 @@ private fun Spread(
     ) {
         val slot =
             IntSize(
-                if (twoPages) constraints.maxWidth / 2 else constraints.maxWidth,
+                if (halves) constraints.maxWidth / 2 else constraints.maxWidth,
                 constraints.maxHeight,
             )
         val shown = pages.toList().let { if (rightToLeft) it.reversed() else it }

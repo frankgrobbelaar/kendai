@@ -8,27 +8,51 @@ import kotlin.math.roundToInt
 
 /**
  * Which pages share the screen: one each, or two side by side after the cover, as a printed book
- * opens. Spreads and pages are counted from 0.
+ * opens. A page wider than it's tall ([wide]), as a comic's double page is, has a spread of its own
+ * there, and the pages after it pair up again from the next. Spreads and pages are counted from 0.
  */
-internal class Spreads(val pages: Int, val two: Boolean) {
-    val count: Int =
-        when {
-            pages <= 0 -> 0
-            two -> 1 + pages / 2
-            else -> pages
+internal class Spreads(val pages: Int, val two: Boolean, private val wide: Set<Int> = emptySet()) {
+    /** The first page of each spread, and then the page count. */
+    private val starts: IntArray = buildList {
+        var page = 0
+        while (page < pages) {
+            add(page)
+            page += if (two && page > 0 && pairs(page)) 2 else 1
         }
+        add(pages.coerceAtLeast(0))
+    }
+        .toIntArray()
+
+    val count: Int = starts.size - 1
+
+    /** Whether [page] shares its spread with the page after it, as neither is wide. */
+    private fun pairs(page: Int): Boolean = page + 1 < pages && page !in wide && page + 1 !in wide
 
     /** The spread [page] is in. */
-    fun indexOf(page: Int): Int =
-        (if (two) (page + 1) / 2 else page).coerceIn(0, (count - 1).coerceAtLeast(0))
+    fun indexOf(page: Int): Int {
+        if (count <= 0) return 0
+        val found = starts.binarySearch(page.coerceIn(0, pages - 1), toIndex = count)
+        return if (found >= 0) found else -found - 2
+    }
 
     /** The pages of [spread], left to right in a book read that way. */
     fun pagesOf(spread: Int): IntRange =
-        when {
-            !two -> spread..spread
-            spread == 0 -> 0..0
-            else -> (2 * spread - 1)..minOf(2 * spread, pages - 1)
-        }
+        if (spread in 0 until count) starts[spread] until starts[spread + 1] else spread..spread
+
+    /**
+     * Whether the pages of [spread] each take half the screen's width: two side by side, or a page
+     * alone where they go two by two, as the cover is, unless it's wide.
+     */
+    fun halves(spread: Int): Boolean {
+        val shown = pagesOf(spread)
+        return two && (shown.first != shown.last || shown.first !in wide)
+    }
+
+    companion object {
+        /** The pages wider than they're tall, of a book whose pages are [aspects] wide to tall. */
+        fun wideOf(aspects: List<Float>): Set<Int> =
+            aspects.indices.filterTo(HashSet()) { aspects[it] > 1f }
+    }
 }
 
 /** Where a list of rows is scrolled to: the row at the top, and how far past its top. */
@@ -39,9 +63,10 @@ internal data class Zoomed(val scroll: Scroll, val panX: Float)
 
 /**
  * A PDF's pages down the screen, as they're laid out before any zoom: in rows of one page, or of
- * two side by side as tall as each other, the cover as big as one of them, fitted to the screen's
- * width or so a whole page fits on it. Sizes are in pixels. Zooming scales the rows, the gaps and
- * the room at the sides, but not the room above the first row and below the last.
+ * two side by side as tall as each other, the cover as big as one of them and a wide page as big as
+ * both, fitted to the screen's width or so a whole page fits on it. Sizes are in pixels. Zooming
+ * scales the rows, the gaps and the room at the sides, but not the room above the first row and
+ * below the last.
  */
 internal class PageColumn(
     /** Each page's width over its height. */
@@ -73,8 +98,8 @@ internal class PageColumn(
         for (row in 0 until rows) {
             val pages = spreads.pagesOf(row)
             // A page alone where pages go two by two, as the cover does, is as big as one of a
-            // pair.
-            val alone = if (spreads.two && pages.first == pages.last) 2 else 1
+            // pair, unless it's wide.
+            val alone = if (spreads.halves(row) && pages.first == pages.last) 2 else 1
             val shape = pages.sumOf { aspects[it].toDouble() }.toFloat() * alone
             val byWidth = across / shape
             val rowHeight = if (fit == Fit.Page) minOf(byWidth, down) else byWidth

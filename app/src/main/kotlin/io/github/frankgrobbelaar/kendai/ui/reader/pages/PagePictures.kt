@@ -38,6 +38,13 @@ class PagePictures internal constructor(private val book: PagedBook) {
     var drawnOne by mutableStateOf(false)
         private set
 
+    /**
+     * The pages drawn so far that are wider than they're tall, as a comic's double page is, whose
+     * shape isn't known till then.
+     */
+    var wide: Set<Int> by mutableStateOf(emptySet())
+        private set
+
     /** Page [page] as big as fits in [box], if it's been drawn at that size and is still kept. */
     internal fun kept(page: Int, box: IntSize): ImageBitmap? = kept[Key(page, box)]
 
@@ -45,6 +52,7 @@ class PagePictures internal constructor(private val book: PagedBook) {
     internal suspend fun page(page: Int, box: IntSize): Picture {
         val key = Key(page, box)
         val image = kept[key] ?: drawn(page, box)?.also { kept.put(key, it) }
+        if (image != null && image.width > image.height && page !in wide) wide = wide + page
         drawnOne = true
         return if (image != null) Picture.Ready(image) else Picture.Broken
     }
