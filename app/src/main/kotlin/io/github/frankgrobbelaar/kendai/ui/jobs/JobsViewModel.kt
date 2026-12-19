@@ -15,16 +15,24 @@ import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.jobs.SaveFailure
 import io.github.frankgrobbelaar.kendai.jobs.SaveOutcome
 import io.github.frankgrobbelaar.kendai.jobs.Saving
+import io.github.frankgrobbelaar.kendai.library.Fingerprint
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
+import io.github.frankgrobbelaar.kendai.ui.reader.cleanedBy
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
@@ -39,11 +47,15 @@ enum class JobSection {
     Earlier,
 }
 
-/** The jobs, by section, and the save sheet when it's open. */
+/**
+ * The jobs, by section, the save sheet when it's open, and the book just saved to [read], once, as
+ * a cleaned-up one opens in the reader.
+ */
 @Immutable
 data class JobsUiState(
     val sections: Map<JobSection, List<Job>> = emptyMap(),
     val saving: SaveSheetState? = null,
+    val read: ReadBook? = null,
 )
 
 /**
@@ -63,17 +75,24 @@ data class SaveSheetState(
     val failure: SaveFailure? = null,
 )
 
-class JobsViewModel(private val jobs: Jobs, private val saved: SavedStateHandle) : ViewModel() {
+class JobsViewModel(
+    private val jobs: Jobs,
+    private val saved: SavedStateHandle,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : ViewModel() {
     // What the sheet says outlives kendai being closed behind Android's folder picker.
     private val sheet = MutableStateFlow(saved.get<String>(SHEET)?.let(::sheetOf))
 
+    /** The cleaned-up book just saved, to open in the reader, until it's opened. */
+    private val toRead = MutableStateFlow<ReadBook?>(null)
+
     val state: StateFlow<JobsUiState> =
-        combine(jobs.all, sheet) { all, sheet ->
+        combine(jobs.all, sheet, toRead) { all, sheet, read ->
                 // The sheet goes once its job is saved, or gone some other way.
                 val job = sheet?.let {
                     all.find { it.id == sheet.id && it.status == Job.Status.Ready }
                 }
-                JobsUiState(sectionsOf(all), job?.let { sheet.stateFor(it) })
+                JobsUiState(sectionsOf(all), job?.let { sheet.stateFor(it) }, read)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MILLIS), JobsUiState())
 
@@ -154,7 +173,16 @@ class JobsViewModel(private val jobs: Jobs, private val saved: SavedStateHandle)
         }
     }
 
-    /** Saves as the sheet says; it closes once saved, or says why it couldn't. */
+    /** The book saved is open in the reader. */
+    fun readOpened() {
+        toRead.value = null
+    }
+
+    /**
+     * Saves as the sheet says; it closes once saved, or says why it couldn't. A cleaned-up book
+     * whose text was recognised, or that was shrunk smaller, opens in the reader once it's saved,
+     * if the sheet's still open for it.
+     */
     fun save() {
         val asked = sheet.value?.takeIf { it.started == null } ?: return
         val job =
@@ -167,8 +195,9 @@ class JobsViewModel(private val jobs: Jobs, private val saved: SavedStateHandle)
             else Saving.NewFiles(folder = asked.folder, name = asked.name.ifBlank { null })
         viewModelScope.launch {
             val outcome = jobs.save(asked.id, saving)
+            val read = (outcome as? SaveOutcome.Saved)?.let { readAfter(asked.id, it.files) }
             // The sheet may have been closed meanwhile, or opened for another job.
-            sheet.update { open ->
+            val before = sheet.getAndUpdate { open ->
                 if (open == null || open.id != asked.id) {
                     open
                 } else {
@@ -178,6 +207,24 @@ class JobsViewModel(private val jobs: Jobs, private val saved: SavedStateHandle)
                     }
                 }
             }
+            if (before?.id == asked.id) toRead.value = read
+        }
+    }
+
+    /**
+     * The book the job with [id] saved as [files], to open in the reader, if it's a cleaned-up one
+     * the board opens: null for any other, or if its file can't be read just now.
+     */
+    private suspend fun readAfter(id: Long, files: List<String>): ReadBook? {
+        val job = jobs.all.value.find { it.id == id } ?: return null
+        val cleaned = cleanedBy(job) ?: return null
+        val title = job.books.singleOrNull()?.title ?: return null
+        val path = files.singleOrNull() ?: return null
+        return try {
+            ReadBook(withContext(io) { Fingerprint.of(File(path)) }, path, title, cleaned)
+        } catch (_: IOException) {
+            // Moved or deleted already: it's in Jobs, saved, all the same.
+            null
         }
     }
 

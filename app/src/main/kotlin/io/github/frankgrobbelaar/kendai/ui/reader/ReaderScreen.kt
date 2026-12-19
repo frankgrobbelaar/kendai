@@ -105,10 +105,15 @@ import org.readium.r2.shared.util.Url
 
 /**
  * A book open in the reader: the file at [path], known by its [fingerprint], and by the [title] the
- * library shows it by, if it has one, while it opens.
+ * library shows it by, if it has one, while it opens; one just [cleaned] up says what that did.
  */
 @Serializable
-data class ReadBook(val fingerprint: String, val path: String, val title: String = "") : NavKey {
+data class ReadBook(
+    val fingerprint: String,
+    val path: String,
+    val title: String = "",
+    val cleaned: Cleaned? = null,
+) : NavKey {
     /** The file's name, for saying which book couldn't be opened. */
     val name: String
         get() = nameOf(path)
@@ -199,7 +204,7 @@ class ReadAloudActions(
 /**
  * The reader for [book]. One on a server is fetched first, and read from its copy; if it can't be,
  * the server can be edited ([onEditServer]). A guide on the device kendai can't read, as UTF-16,
- * can be converted to UTF-8 ([onConvertGuide]).
+ * can be converted to UTF-8 ([onConvertGuide]). A book just cleaned up says what that did, over it.
  */
 @Composable
 fun ReaderRoute(
@@ -209,15 +214,25 @@ fun ReaderRoute(
     modifier: Modifier = Modifier,
     onConvertGuide: (() -> Unit)? = null,
 ) {
-    if (book.onServer) {
-        ServerBookRoute(
-            book = book,
-            onBack = onBack,
-            onEditServer = onEditServer,
-            modifier = modifier,
-        )
-    } else {
-        BookRoute(book = book, onBack = onBack, modifier = modifier, onConvert = onConvertGuide)
+    Box(modifier.fillMaxSize()) {
+        if (book.onServer) {
+            ServerBookRoute(
+                book = book,
+                onBack = onBack,
+                onEditServer = onEditServer,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            BookRoute(
+                book = book,
+                onBack = onBack,
+                modifier = Modifier.fillMaxSize(),
+                onConvert = onConvertGuide,
+            )
+        }
+        book.cleaned?.let {
+            CleanedNotice(book.title, it, Modifier.align(Alignment.BottomCenter))
+        }
     }
 }
 

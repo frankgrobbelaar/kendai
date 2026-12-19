@@ -393,9 +393,6 @@ Tablets and e-ink come in slices, each released on its own:
   drawn. JPEG 2000 pictures can't be read for a page's resolution, so it's drawn at 300 dpi.
   Polish, if real scans need it.
 - **Clean up, from Shrink:**
-  - The board's done notice, the cleaned book opening in the reader on the same page with "Router
-    manual is searchable now · 18 MB to 4.1 MB", isn't built; the size change is on the job's
-    Saved line, in Jobs and the notification. Polish.
   - A comic's WebP page drawn again becomes a JPEG at 90. Polish.
   - Shrink measures a PDF's picture only where the pages' drawing places it: one also drawn bigger
     by a link's or a note's own look could come out under 300 dpi there. Polish, if it's seen.

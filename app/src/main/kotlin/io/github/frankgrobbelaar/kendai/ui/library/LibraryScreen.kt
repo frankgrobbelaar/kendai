@@ -56,19 +56,14 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -96,6 +91,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
 import io.github.frankgrobbelaar.kendai.ui.kit.IconTile
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSnackbar
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
@@ -1261,7 +1257,7 @@ private fun AddedSnackbar(
                 added.books,
             )
         }
-    LibrarySnackbar(
+    KendaiSnackbar(
         text = pluralStringResource(R.plurals.server_added, added.books, added.name, added.books),
         said = said,
         action = stringResource(R.string.server_added_view),
@@ -1309,52 +1305,13 @@ private fun LookFailedSnackbar(
                     stringResource(R.string.look_out_of_reach_on, failed.server)
                 }
         }
-    LibrarySnackbar(
+    KendaiSnackbar(
         text = text,
         said = text,
         action = stringResource(R.string.look_retry),
         onAction = onRetry,
         modifier = modifier,
     )
-}
-
-/** A snackbar over the library, as the Kit's: [text], said as [said], and an [action]. */
-@Composable
-private fun LibrarySnackbar(
-    text: String,
-    said: String,
-    action: String,
-    onAction: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    // Coming into sight is said as a pane is, as a live region says only how it changes.
-    val title = remember { said }
-    Row(
-        modifier
-            .semantics { paneTitle = title }
-            .padding(12.dp)
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .shadow(if (Washi.eink) 0.dp else 8.dp, WashiCorners.Tile)
-            .background(colors.inverseSurface, WashiCorners.Tile)
-            .padding(start = 16.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.inverseOnSurface,
-            modifier =
-                Modifier.weight(1f).clearAndSetSemantics {
-                    contentDescription = said
-                    liveRegion = LiveRegionMode.Polite
-                },
-        )
-        LinkButton(text = action, onClick = onAction, color = colors.inversePrimary)
-    }
 }
 
 /**

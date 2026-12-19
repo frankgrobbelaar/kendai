@@ -21,6 +21,8 @@ Polish: more of the small things a reader would notice.
   stopped answering, rather than waiting for it to give up.
 - Deleting or renaming books on the phone happens at once, rather than waiting behind a long job
   such as a Clean up. A book a job is busy with still waits for that job.
+- A book Clean up made searchable or smaller opens in the reader once it's saved, on the page you
+  were on, saying what changed: "Router manual is searchable now · 18 MB to 4.1 MB".
 
 ## 0.38.0 - 2026-12-19
 

@@ -2592,6 +2592,15 @@ asks for a language, and fixing details.
     saved, its line says by how much, in the board's words for its done notice: "Saved as Router
     manual (clean).pdf · 18 MB to 4.1 MB", in Jobs and in the notification. The job keeps the size
     of what it saved for that, as saving a book lets go of what it made.
+  - Saved from the save sheet, a book whose text was recognised, or that was shrunk smaller, opens
+    in the reader on the page it was on, as its places followed it, saying so over the page as the
+    board's done notice does: "Router manual is searchable now · 18 MB to 4.1 MB", or "is smaller
+    now" for one only shrunk (`cleanedBy`). `JobsViewModel` hands the Jobs screen the book to open,
+    its `ReadBook` carrying what cleaning it up did, and `ReaderRoute` shows `CleanedNotice` over
+    whichever reader opens it, in the Kit's snackbar (`KendaiSnackbar`), which the library's use
+    too. The notice goes after ten seconds, longer if accessibility settings ask for more time, and
+    isn't said again as the reader comes back. A book cleaned up any other way, which the board has
+    no words for, or saved by its job by itself, in place of its original, doesn't open.
 
   PDFBox's fonts, character maps and glyph lists, 4.6 MB, are left out of the APK: only reading a
   PDF's text with PDFBox, or writing it in PDFBox's fonts, needs them. The text layer is written in

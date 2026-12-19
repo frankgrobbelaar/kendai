@@ -394,7 +394,7 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
             )
         }
         bookScreens(keyIn, history, crossings)
-        entry<JobsHome>(keyIn) { JobsRoute() }
+        entry<JobsHome>(keyIn) { JobsRoute(onRead = { history.open(it, from = JobsHome) }) }
         entry<SettingsHome>(keyIn) {
             SettingsRoute(
                 onReadingDefaults = { history.open(ReadingDefaultsPage, from = SettingsHome) },

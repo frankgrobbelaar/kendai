@@ -873,6 +873,9 @@
     <string name="job_ready">Ready to save · %s</string>
     <string name="job_ready_not_smaller">Ready to save · %s, no smaller than it was</string>
     <string name="job_size_change">%1$s to %2$s</string>
+    <!-- Over a cleaned-up book as it opens in the reader, with how much smaller it is, if it is. -->
+    <string name="cleaned_searchable">%s is searchable now</string>
+    <string name="cleaned_smaller">%s is smaller now</string>
     <string name="job_saving">Saving…</string>
     <plurals name="job_failed_some">
         <item quantity="one">%d couldn\'t be converted</item>

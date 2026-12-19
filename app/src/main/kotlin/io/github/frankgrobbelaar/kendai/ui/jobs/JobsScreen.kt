@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,15 +52,25 @@ import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
 import io.github.frankgrobbelaar.kendai.ui.kit.RuleButton
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
+/** Jobs, opening a cleaned-up book it saved in the reader ([onRead]). */
 @Composable
 fun JobsRoute(
+    onRead: (ReadBook) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: JobsViewModel = viewModel(factory = JobsViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val read by rememberUpdatedState(onRead)
+    LaunchedEffect(state.read) {
+        state.read?.let {
+            read(it)
+            viewModel.readOpened()
+        }
+    }
     // A converted job's notification opens its save sheet.
     val requests = appContainer().jobRequests
     val request by requests.collectAsStateWithLifecycle()
