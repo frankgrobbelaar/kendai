@@ -20,7 +20,21 @@ internal class ChapterText(
     val text: String,
     /** Where each letter of the [text] is in the [raw] text. */
     private val rawAt: IntArray,
+    /**
+     * Where each element asked for ([of]) starts, by its id, or an anchor's name: the letters
+     * before it, as [lettersOf] counts them.
+     */
+    val places: Map<String, Int> = emptyMap(),
+    /** Where each of those elements starts in the [text]. */
+    val placesInText: Map<String, Int> = emptyMap(),
 ) {
+    /** The letters of the [raw] text, as [lettersOf] counts them. */
+    private val letters by lazy { lettersIn(raw) }
+
+    /** How many letters the [raw] text has, as [lettersOf] counts them. */
+    val letterCount: Int
+        get() = letters.length
+
     /**
      * The words at [range] of the [text], which neither start nor end with a space, as the [raw]
      * text has them, with the raw text either side that Readium tells them from the same words
@@ -47,31 +61,57 @@ internal class ChapterText(
         val words = lettersIn(quote.highlight.orEmpty())
         if (words.isEmpty()) return null
         val before = lettersIn(quote.before.orEmpty())
-        val at = lettersIn(raw).indexOf(before + words + lettersIn(quote.after.orEmpty()))
+        val at = letters.indexOf(before + words + lettersIn(quote.after.orEmpty()))
         if (at < 0) return null
         val start = at + before.length
         return start until start + words.length
     }
 
     companion object {
-        /** The text of a chapter's [body]. */
-        fun of(body: Element): ChapterText =
-            TextReader().also { NodeTraversor.traverse(it, body) }.read()
+        /** The text of a chapter's [body], and where in it the elements [ids] name start. */
+        fun of(body: Element, ids: Set<String> = emptySet()): ChapterText =
+            TextReader(ids).also { NodeTraversor.traverse(it, body) }.read()
     }
 }
 
-/** Reads a chapter's text, a letter at a time, into the two ways [ChapterText] has it. */
-private class TextReader : NodeVisitor {
+/**
+ * Reads a chapter's text, a letter at a time, into the two ways [ChapterText] has it, noting where
+ * the elements [ids] name start.
+ */
+private class TextReader(private val ids: Set<String>) : NodeVisitor {
     private val raw = StringBuilder()
     private val text = StringBuilder()
     private var rawAt = IntArray(ROOM)
+
+    /** The letters of the raw text so far, as [ChapterText.lettersOf] counts them. */
+    private var rawLetters = 0
+    private val places = mutableMapOf<String, Int>()
+    private val placesInText = mutableMapOf<String, Int>()
 
     override fun head(node: Node, depth: Int) {
         when (node) {
             is TextNode -> add(node.wholeText)
             // A script or a style in the body is in its text too, though not in what's read.
-            is DataNode -> raw.append(node.wholeData)
-            is Element -> if (node.breaksLine()) space(at = raw.length)
+            is DataNode -> {
+                raw.append(node.wholeData)
+                rawLetters += lettersIn(node.wholeData).length
+            }
+            is Element -> {
+                place(node)
+                if (node.breaksLine()) space(at = raw.length)
+            }
+        }
+    }
+
+    /** Notes where [element] starts, if it's asked for: by its id or, an anchor, by its name. */
+    private fun place(element: Element) {
+        if (ids.isEmpty()) return
+        val name = element.attr("name").takeIf { element.normalName() == "a" }
+        for (id in listOfNotNull(element.id(), name)) {
+            if (id in ids && id !in places) {
+                places[id] = rawLetters
+                placesInText[id] = text.length
+            }
         }
     }
 
@@ -83,7 +123,10 @@ private class TextReader : NodeVisitor {
         for (c in words) {
             when {
                 c.isWhitespace() -> space(at = raw.length)
-                c !in UNSEEN -> letter(c, at = raw.length)
+                c !in UNSEEN -> {
+                    letter(c, at = raw.length)
+                    rawLetters++
+                }
             }
             raw.append(c)
         }
@@ -103,7 +146,13 @@ private class TextReader : NodeVisitor {
     /** What's been read, without a space at the end. */
     fun read(): ChapterText {
         val length = if (text.endsWith(' ')) text.length - 1 else text.length
-        return ChapterText(raw.toString(), text.substring(0, length), rawAt.copyOf(length))
+        return ChapterText(
+            raw.toString(),
+            text.substring(0, length),
+            rawAt.copyOf(length),
+            places,
+            placesInText,
+        )
     }
 }
 

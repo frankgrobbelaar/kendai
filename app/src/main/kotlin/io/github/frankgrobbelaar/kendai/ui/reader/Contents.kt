@@ -357,9 +357,12 @@ private fun ContentsItem.placeIn(shown: TextOnScreen): Int? {
     return shown.places[id]
 }
 
-/** The chapter somewhere in [resource] is in, from [contents], if they say. */
-fun chapterAt(resource: Int, contents: List<ContentsItem>): String? =
-    contents.getOrNull(chapterOf(resource, contents, shown = null))?.title
+/**
+ * The chapter somewhere in [resource] is in, from [contents], if they say: where [text] is, if
+ * that's known, as the screen's place is.
+ */
+fun chapterAt(resource: Int, contents: List<ContentsItem>, text: TextOnScreen? = null): String? =
+    contents.getOrNull(chapterOf(resource, contents, shown = text))?.title
 
 /**
  * Which line of [contents] somewhere in [resource] is in. Once the page has placed a line that

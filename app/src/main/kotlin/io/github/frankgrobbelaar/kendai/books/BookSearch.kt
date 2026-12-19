@@ -158,17 +158,21 @@ private const val ELLIPSIS = "…"
 private val SENTENCE_END = Regex("""[.!?][”’"')\]]*\s|[。！？][」』”’）)]*""")
 
 /**
- * What [read] finds in the text of the page [locator] is on, the text read from the book and gone
- * through off the main thread; null if the page has none, or isn't a page of HTML, as a picture
- * isn't, or can't be read.
+ * What [read] finds in the text of the page [locator] is on, with where the elements [ids] name
+ * start in it, the text read from the book and gone through off the main thread; null if the page
+ * has none, or isn't a page of HTML, as a picture isn't, or can't be read.
  */
-internal suspend fun <T> Publication.withTextAt(locator: Locator, read: (ChapterText) -> T): T? {
+internal suspend fun <T> Publication.withTextAt(
+    locator: Locator,
+    ids: Set<String> = emptySet(),
+    read: (ChapterText) -> T,
+): T? {
     val link = linkWithHref(locator.href.removeFragment()) ?: return null
     // A picture's bytes aren't a page to read words from.
     if (link.mediaType?.isHtml != true) return null
     return withContext(Dispatchers.IO) {
         try {
-            textOf(link)?.let(read)
+            textOf(link, ids)?.let(read)
         } catch (_: ReadException) {
             null
         }
@@ -176,13 +180,14 @@ internal suspend fun <T> Publication.withTextAt(locator: Locator, read: (Chapter
 }
 
 /**
- * The text of the chapter at [link], a page of HTML, or null if it has none, decoded as the page
- * says it's encoded. Throws a [ReadException] if the chapter can't be read.
+ * The text of the chapter at [link], a page of HTML, with where the elements [ids] name start in
+ * it, or null if it has none, decoded as the page says it's encoded. Throws a [ReadException] if
+ * the chapter can't be read.
  */
-internal suspend fun Publication.textOf(link: Link): ChapterText? {
+internal suspend fun Publication.textOf(link: Link, ids: Set<String> = emptySet()): ChapterText? {
     val resource =
         get(link) ?: throw ReadException(ReadError.Decoding("${link.href} isn't in the book"))
     val bytes = resource.use { it.read().getOrElse { error -> throw ReadException(error) } }
     val body = Jsoup.parse(ByteArrayInputStream(bytes), null, "").body()
-    return ChapterText.of(body).takeIf { it.text.isNotEmpty() }
+    return ChapterText.of(body, ids).takeIf { it.text.isNotEmpty() }
 }

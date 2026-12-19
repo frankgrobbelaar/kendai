@@ -1657,7 +1657,10 @@ the one before the file, as the end of a chapter split across files by size is, 
 file's first and the file's first line starts on it, as when a chapter's number comes before the
 place its heading is. The time left runs to where the next line in the file starts, that far through
 the file's pages as its letters are, or else to the file's end. Until the page says, or if it has
-none of the places, the file is in its first chapter to its end.
+none of the places, the file is in its first chapter to its end. The Bookmarks and Highlights tabs
+and the search name a mark's chapter the same way, from the file read through once for all the marks
+in it (`MarkChapters`): where its words are, as a find quotes them, a bookmark's by the first words
+on its screen, or else as far through the file as it is.
 
 The guide reader is read beside a game, so it keeps its bar over the guide and Android's bars, as
 the design's guide boards show, with a strip at the foot saying how far through it is and that the

@@ -3,7 +3,9 @@
 package io.github.frankgrobbelaar.kendai.ui
 
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import io.github.frankgrobbelaar.kendai.savedSoon
+import io.github.frankgrobbelaar.kendai.ui.reader.ReaderUiState
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderViewModel
 import io.github.frankgrobbelaar.kendai.ui.reader.TextOnScreen
 import java.io.File
@@ -25,20 +27,21 @@ import org.robolectric.RobolectricTestRunner
 /** Where the reader is in a book, as the bars and the footer say it. */
 @RunWith(RobolectricTestRunner::class)
 class ReaderWhereaboutsTest : ReaderTests() {
+    /** A book whose one file holds two chapters, each where the contents point inside it. */
+    private fun twoChapters(): File =
+        Samples.epub(
+            File(folder.root, "Moby-Dick.epub"),
+            chapters =
+                listOf(
+                    "<h1 id='one'>Loomings</h1><p>Call me Ishmael.</p>" +
+                        "<h1 id='two'>The Carpet-Bag</h1><p>I stuffed a shirt or two.</p>"
+                ),
+            contents = listOf("text.xhtml#one" to "Loomings", "text.xhtml#two" to "The Carpet-Bag"),
+        )
+
     @Test
     fun `the chapter in the bars is the one the page says the screen has reached`() = readingTest {
-        val book =
-            Samples.epub(
-                File(folder.root, "Moby-Dick.epub"),
-                chapters =
-                    listOf(
-                        "<h1 id='one'>Loomings</h1><p>Call me Ishmael.</p>" +
-                            "<h1 id='two'>The Carpet-Bag</h1><p>I stuffed a shirt or two.</p>"
-                    ),
-                contents =
-                    listOf("text.xhtml#one" to "Loomings", "text.xhtml#two" to "The Carpet-Bag"),
-            )
-        val reader = reader(book)
+        val reader = reader(twoChapters())
         reader.reading()
         reader.onLocation(checkNotNull(reader.locatorAt(0.0)))
         assertEquals("Loomings", reading(reader).whereabouts.chapter)
@@ -73,6 +76,33 @@ class ReaderWhereaboutsTest : ReaderTests() {
         onLocation(start.onPage(2))
         onLocation(start.onPage(3))
     }
+
+    @Test
+    fun `bookmarks, highlights and finds are listed in the chapter their words are in`() =
+        readingTest {
+            val reader = reader(twoChapters())
+            reader.reading()
+            val start = checkNotNull(reader.locatorAt(0.0))
+            val shirt =
+                Locator.Text(before = "I stuffed a ", highlight = "shirt", after = " or two.")
+
+            // A bookmark further down, which starts with the second chapter's words.
+            reader.bookmarks.add(start.at(progression = 0.9), "I stuffed a shirt or two.")
+            marks.highlight("fingerprint", start.copy(text = shirt), HighlightColour.Sage, "")
+            reader.search.start("stuffed")
+
+            val listed =
+                reader.state.first { state ->
+                    val reading = state as? ReaderUiState.Reading
+                    reading != null &&
+                        reading.bookmarks.size == 1 &&
+                        reading.highlights.orEmpty().size == 1 &&
+                        reading.search.found.size == 1
+                } as ReaderUiState.Reading
+            assertEquals("The Carpet-Bag", listed.bookmarks.single().chapter)
+            assertEquals("The Carpet-Bag", listed.highlights.orEmpty().single().chapter)
+            assertEquals("The Carpet-Bag", listed.search.found.single().chapter)
+        }
 
     @Test
     fun `the time left in a chapter comes at the reader's own pace, learned as they read`() =

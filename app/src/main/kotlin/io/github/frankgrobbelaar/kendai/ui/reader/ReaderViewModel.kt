@@ -286,7 +286,7 @@ class ReaderViewModel(
             scope = appScope,
             documents = application.contentResolver,
             place = ::placedFinely,
-            rowOf = ::rowOf,
+            rowOf = ::draftRowOf,
             text = ::highlightsText,
             lettersOf = ::lettersOf,
         )
@@ -422,11 +422,12 @@ class ReaderViewModel(
         this.resources = resources
         // No page is shown until nothing on it can reach the internet.
         webViews.ready()
+        val contents = contentsOf(opened.tableOfContents, opened.readingOrder, bookPages)
         mutableState.value =
             ReaderUiState.Reading(
                     title = title,
                     rendition = rendition,
-                    contents = contentsOf(opened.tableOfContents, opened.readingOrder, bookPages),
+                    contents = contents,
                     whereabouts = Whereabouts(pages = bookPages.total),
                     look = choices.reading,
                     eink = eink,
@@ -442,7 +443,7 @@ class ReaderViewModel(
             if (waitedOnScreen(started, LATE_AFTER_MILLIS) { located })
                 reading { it.copy(late = true) }
         }
-        listMarks(opened, resources, bookPages)
+        listMarks(opened, resources, contents, bookPages)
     }
 
     /**
@@ -506,28 +507,31 @@ class ReaderViewModel(
         if (!located) fail(OpenFailure.Damaged)
     }
 
-    /** Lists the reader's bookmarks and highlights in [opened] as they change, while it's open. */
-    private suspend fun listMarks(opened: Publication, resources: List<Url>, bookPages: Pages) =
-        coroutineScope {
-            launch {
-                bookmarks.all.collect { bookmarks ->
-                    reading { reading ->
-                        val rows = bookmarks.mapNotNull {
-                            rowOf(it, opened, resources, reading.contents, bookPages)
-                        }
-                        reading.copy(bookmarks = rows.toImmutableList())
-                    }
+    /**
+     * Lists the reader's bookmarks and highlights in [opened] as they change, while it's open, each
+     * in its chapter from the book's [contents].
+     */
+    private suspend fun listMarks(
+        opened: Publication,
+        resources: List<Url>,
+        contents: List<ContentsItem>,
+        bookPages: Pages,
+    ) = coroutineScope {
+        launch {
+            bookmarks.all.collect { bookmarks ->
+                val chapters = MarkChapters(opened, contents)
+                val rows = bookmarks.mapNotNull {
+                    rowOf(it, opened, resources, bookPages, chapters)
                 }
-            }
-            highlights.all.collect { highlights ->
-                reading { reading ->
-                    val rows = highlights.mapNotNull {
-                        rowOf(it, opened, reading.contents, bookPages)
-                    }
-                    reading.copy(highlights = rows.toImmutableList())
-                }
+                reading { it.copy(bookmarks = rows.toImmutableList()) }
             }
         }
+        highlights.all.collect { highlights ->
+            val chapters = MarkChapters(opened, contents)
+            val rows = highlights.mapNotNull { rowOf(it, opened, bookPages, chapters) }
+            reading { it.copy(highlights = rows.toImmutableList()) }
+        }
+    }
 
     /**
      * The book's text reflowed in the look [choices] give, at [place], in pages or scrolling as
@@ -613,12 +617,19 @@ class ReaderViewModel(
         return locator.copy(locations = locator.locations.copy(totalProgression = total))
     }
 
-    /** [highlight] as the Highlights tab lists it; null until the book is open. */
-    private fun rowOf(highlight: Highlight): HighlightRow? {
+    /**
+     * [highlight], of words selected on the screen, as the Highlights tab will list it: in the
+     * chapter the bars name, if the screen is in its file; null until the book is open.
+     */
+    private fun draftRowOf(highlight: Highlight): HighlightRow? {
         val reading = state.value as? ReaderUiState.Reading ?: return null
         val publication = publication ?: return null
         val bookPages = pages ?: return null
-        return rowOf(highlight, publication, reading.contents, bookPages)
+        val resource = publication.indexOf(highlight.locator) ?: return null
+        val shown = latest.value?.let { publication.indexOf(it) } == resource
+        val chapter =
+            if (shown) reading.whereabouts.chapter else chapterAt(resource, reading.contents)
+        return highlightRow(highlight, resource, bookPages, chapter)
     }
 
     /**
@@ -628,7 +639,16 @@ class ReaderViewModel(
      */
     private suspend fun highlightsText(): String {
         val reading = state.filterIsInstance<ReaderUiState.Reading>().first()
-        val rows = highlights.all.first().mapNotNull(::rowOf)
+        val opened = publication
+        val bookPages = pages
+        // A book that failed meanwhile has no highlights to place.
+        val rows =
+            if (opened == null || bookPages == null) {
+                emptyList()
+            } else {
+                val chapters = MarkChapters(opened, reading.contents)
+                highlights.all.first().mapNotNull { rowOf(it, opened, bookPages, chapters) }
+            }
         return exportText(application.resources, reading.title, rows)
     }
 
@@ -715,11 +735,12 @@ class ReaderViewModel(
         val opened = publication ?: return null
         val bookPages = pages ?: return null
         val contents = (state.value as? ReaderUiState.Reading)?.contents ?: return null
+        val chapters = MarkChapters(opened, contents)
         return BookSearch(opened)
             .find(words)
             .map { searched ->
                 Searched(
-                    found = searched.found.map { foundRowOf(it, contents, bookPages) },
+                    found = searched.found.map { foundRowOf(it, bookPages, chapters) },
                     done = searched.done,
                     full = searched.full,
                 )
@@ -957,16 +978,16 @@ private fun Publication.resourceOf(locator: Locator): Int =
         .coerceAtLeast(0)
 
 /**
- * [bookmark] as the Bookmarks tab shows it, with its page and its chapter from [contents]: where it
- * is in this book, whose resources are [resources], as a book converted from a PDF has the PDF's
- * bookmarks as far through it. Null if that can't be told.
+ * [bookmark] as the Bookmarks tab shows it, with its page and its chapter, by its first words, from
+ * [chapters]: where it is in this book, whose resources are [resources], as a book converted from a
+ * PDF has the PDF's bookmarks as far through it. Null if that can't be told.
  */
-private fun rowOf(
+private suspend fun rowOf(
     bookmark: Bookmark,
     publication: Publication,
     resources: List<Url>,
-    contents: List<ContentsItem>,
     pages: Pages,
+    chapters: MarkChapters,
 ): BookmarkRow? {
     val locator = pages.placeOf(bookmark.locator, resources) ?: return null
     val locations = locator.locations
@@ -976,40 +997,58 @@ private fun rowOf(
         name = bookmark.name,
         excerpt = bookmark.excerpt,
         page = locations.position ?: pageAt(locations.totalProgression ?: 0.0, pages.total),
-        chapter = chapterAt(publication.resourceOf(locator), contents),
+        chapter =
+            chapters.of(
+                publication.resourceOf(locator),
+                locator,
+                bookmark.excerpt
+                    .removeSuffix("…")
+                    .takeIf { it.isNotBlank() }
+                    ?.let { Locator.Text(highlight = it) },
+            ),
     )
 }
 
 /**
- * [highlight] as the Highlights tab lists it, with its page and its chapter from [contents]. Null
- * if its words aren't in this book.
+ * [highlight] as the Highlights tab lists it, with its page and its chapter, by its words, from
+ * [chapters]. Null if its words aren't in this book.
  */
-private fun rowOf(
+private suspend fun rowOf(
     highlight: Highlight,
     publication: Publication,
-    contents: List<ContentsItem>,
     pages: Pages,
+    chapters: MarkChapters,
 ): HighlightRow? {
-    val href = highlight.locator.href.removeFragment()
-    val resource = publication.readingOrder.indexOfFirst { it.url().removeFragment() == href }
-    if (resource < 0) return null
-    return HighlightRow(
+    val resource = publication.indexOf(highlight.locator) ?: return null
+    return highlightRow(highlight, resource, pages, chapters.of(resource, highlight.locator))
+}
+
+/** [highlight], in [resource], as the Highlights tab lists it, with its page and its [chapter]. */
+private fun highlightRow(highlight: Highlight, resource: Int, pages: Pages, chapter: String?) =
+    HighlightRow(
         id = highlight.id,
         locator = highlight.locator,
         colour = highlight.colour,
         note = highlight.note,
         page = pages.pageIn(resource, highlight.locator.locations.progression ?: 0.0),
-        chapter = chapterAt(resource, contents),
+        chapter = chapter,
     )
+
+/** Which of the book's resources [locator] is in, in reading order; null if it isn't in one. */
+private fun Publication.indexOf(locator: Locator): Int? {
+    val href = locator.href.removeFragment()
+    return readingOrder.indexOfFirst { it.url().removeFragment() == href }.takeIf { it >= 0 }
 }
 
-/** [found] as the search lists it, with its page and its chapter from [contents]. */
-private fun foundRowOf(found: Found, contents: List<ContentsItem>, pages: Pages) =
+/**
+ * [found] as the search lists it, with its page and its chapter, by where it is, from [chapters].
+ */
+private suspend fun foundRowOf(found: Found, pages: Pages, chapters: MarkChapters) =
     FoundRow(
         key = "${found.chapter}:${found.at}",
         at = found.locator,
         page = pages.pageIn(found.chapter, found.locator.locations.progression ?: 0.0),
-        chapter = chapterAt(found.chapter, contents),
+        chapter = chapters.ofFind(found.chapter, found.locator, found.at),
         snippet = found.snippet,
     )
 
