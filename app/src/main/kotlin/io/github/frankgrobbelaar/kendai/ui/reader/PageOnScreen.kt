@@ -10,13 +10,17 @@ import androidx.compose.ui.geometry.Rect as ScreenRect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntOffset
+import androidx.core.animation.doOnEnd
 import androidx.core.net.toUri
 import androidx.core.view.children
 import androidx.core.view.drawToBitmap
 import io.github.frankgrobbelaar.kendai.speech.CSS_SELECTOR
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -215,14 +219,47 @@ internal object PageSettling {
         if (width <= 0) scrollX else (scrollX.toFloat() / width).roundToInt() * width
 
     /** Scrolls across to [x], sliding there as a page turns, if it may [slide], or else at once. */
-    private fun WebView.settleAt(x: Int, slide: Boolean) {
-        if (!slide) return scrollTo(x, scrollY)
-        ValueAnimator.ofInt(scrollX, x)
-            .apply {
+    private suspend fun WebView.settleAt(x: Int, slide: Boolean) {
+        if (slide) slideAcross(x) else scrollTo(x, scrollY)
+    }
+
+    /**
+     * Slides this view across to [x], as a page turns, till it's there. Cancelled, it stops where
+     * it is, as when a finger touches the page again.
+     */
+    internal suspend fun View.slideAcross(x: Int) {
+        val slider =
+            ValueAnimator.ofInt(scrollX, x).apply {
                 duration = SLIDE_MILLIS
                 addUpdateListener { scrollTo(it.animatedValue as Int, scrollY) }
             }
-            .start()
+        suspendCancellableCoroutine { slid ->
+            slider.doOnEnd { if (slid.isActive) slid.resume(Unit) }
+            slid.invokeOnCancellation { slider.cancel() }
+            slider.start()
+        }
+    }
+}
+
+/**
+ * Settles a page, in [scope], once every finger is up ([lifted]), as [settle] does, till the next
+ * touch ([touched]), which stops it, as the page is the finger's again: settling waits for the page
+ * to stay put a moment and then slides it, either of which would move it under the finger.
+ */
+internal class PageSettler(
+    private val scope: CoroutineScope,
+    private val settle: suspend () -> Unit,
+) {
+    private var settling: Job? = null
+
+    /** A finger touches the page. */
+    fun touched() {
+        settling?.cancel()
+    }
+
+    /** Every finger is up. */
+    fun lifted() {
+        settling = scope.launch { settle() }
     }
 }
 

@@ -1148,7 +1148,7 @@ internal suspend fun OverflowController.turn(turn: PageTurn) =
  * The reader's own touches on the page. As a finger touches down, before what's under it takes the
  * touch, the [keeper] lets go of the place it keeps; and once every finger is up, a page of
  * [turned] pages is settled on a [screen], should Readium have left it between two
- * ([PageSettling]), as scrolling text rests anywhere.
+ * ([PageSettling]), as scrolling text rests anywhere, till the next touch ([PageSettler]).
  */
 private fun Modifier.ownTouches(
     keeper: PlaceKeeper?,
@@ -1158,14 +1158,16 @@ private fun Modifier.ownTouches(
 ): Modifier =
     pointerInput(keeper, turned, eink, screen) {
         coroutineScope {
+            val settler = PageSettler(this) { PageSettling.settle(screen, eink) }
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                settler.touched()
                 keeper?.letGo()
                 if (turned) {
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                     } while (event.changes.any { it.pressed })
-                    launch { PageSettling.settle(screen, eink) }
+                    settler.lifted()
                 }
             }
         }
