@@ -184,6 +184,40 @@ class EpubToMobiTest {
     }
 
     @Test
+    fun `the characters kendai's marks are made of are left out, written as references too`() {
+        val epub =
+            EpubSamples.write(
+                file("Marked.epub"),
+                chapters =
+                    listOf(
+                        Page(
+                            "one.xhtml",
+                            "<p>Warning &#xE002; hot, <a href='#n&#xE000;'>to the note</a>.</p>" +
+                                "<p><img src='images/plate.jpg' alt='a&#xE000;b'/>" +
+                                "<a href='https://example.com/&#xE001;x'>outside</a></p>" +
+                                "<p id='n&#xE000;'>The note.</p>",
+                        )
+                    ),
+                pictures = mapOf("plate.jpg" to EpubSamples.jpeg(Color.BLUE)),
+                contents = "<li><a href='one.xhtml'>One &#xE000;</a></li>",
+                title = "A &#xE000; B",
+            )
+
+        val text = KindleFile.open(mobiOf(epub)).use { String(KindleText.read(it, it.first)) }
+        val book = readBack(epub)
+
+        // Where one was, in the title, the words, a picture's words and a link, it's left out.
+        assertTrue(text, text.contains("<title>A  B</title>"))
+        assertTrue(text, text.contains("Warning hot, "))
+        assertTrue(text, text.contains("alt=\"ab\""))
+        assertTrue(text, text.contains("<a href=\"https://example.com/x\">outside</a>"))
+        val one = Jsoup.parse(book.chapters[1].body)
+        val links = one.select("a[href]").associate { it.text() to it.attr("href") }
+        assertEquals(1 to "The note.", landing(book, links.getValue("to the note")))
+        assertEquals(listOf("One"), outline(book.contents))
+    }
+
+    @Test
     fun `the contents are indexed for a Kindle's Go to menu, nested as the book nests them`() {
         val epub =
             EpubSamples.write(

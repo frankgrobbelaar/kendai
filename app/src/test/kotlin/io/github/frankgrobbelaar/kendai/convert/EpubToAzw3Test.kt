@@ -173,6 +173,32 @@ class EpubToAzw3Test {
     }
 
     @Test
+    fun `the characters kendai's marks are made of are left out, written as references too`() {
+        val epub =
+            EpubSamples.write(
+                file("Marked.epub"),
+                chapters =
+                    listOf(
+                        Page(
+                            "one.xhtml",
+                            "<p>Warning &#xE002; hot, <a href='#n&#xE000;'>to the note</a>.</p>" +
+                                "<p title='a&#xE001;b' id='n&#xE000;'>The note.</p>",
+                        )
+                    ),
+                contents = "<li><a href='one.xhtml#n&#xE000;'>Note &#xE000;</a></li>",
+            )
+
+        val book = readBack(epub)
+
+        val one = Jsoup.parse(book.chapters.single().body)
+        assertEquals("Warning hot, to the note. The note.", one.text())
+        assertEquals("ab", checkNotNull(one.selectFirst("p[title]")).attr("title"))
+        val link = checkNotNull(one.selectFirst("a[href]")).attr("href")
+        assertEquals(0 to "The note.", landing(book, link))
+        assertEquals(listOf("Note"), outline(book.contents))
+    }
+
+    @Test
     fun `a long chapter is cut into fragments a Kindle puts back in place`() {
         val paragraphs = (1..400).map { "Paragraph $it, “with quotes” and café, ünïcode too." }
         val body = "<div class='chapter'>" + paragraphs.joinToString("") { "<p>$it</p>" } + "</div>"

@@ -496,7 +496,10 @@ internal class MobiMarkup(
         inline("<a filepos=$mark>", "</a>", element, style)
     }
 
-    private fun escaped(text: String): String = buildString { text.forEach { append(escaped(it)) } }
+    /** [text] as HTML writes it, without the characters the marks are made of. */
+    private fun escaped(text: String): String = buildString {
+        MobiOffsets.withoutMarks(text).forEach { append(escaped(it)) }
+    }
 
     private fun escaped(c: Char): String =
         when (c) {

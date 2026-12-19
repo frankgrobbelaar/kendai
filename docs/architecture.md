@@ -2750,8 +2750,11 @@ UTF-8.
     isn't known until it's whole. The markup carries marks for where a link can land (an element's
     `id`, a chapter's start) and for each link, a placeholder as wide as `filepos`'s ten digits;
     `MobiOffsets` then turns the text into UTF-8 bytes, taking the marks out and noting where each
-    anchor fell, and fills in each link, so nothing moves after. A link to an id the book doesn't
-    have lands at its chapter's start; one to a file outside the book shows only its text.
+    anchor fell, and fills in each link, so nothing moves after. The marks are characters for
+    private use, U+E000 to U+E002, which a book never means, so they're taken out of what the book
+    holds first: its words, its attributes and its contents' titles, those written as character
+    references too. A link to an id the book doesn't have lands at its chapter's start; one to a
+    file outside the book shows only its text.
   - The contents are also an index, the NCX, which a Kindle's Go to menu and its marks for the
     chapters read (`ContentsIndex`): a line for each of the contents page's, with its title, its
     depth, the byte it starts at, from where its link landed, and how far it runs, to the next

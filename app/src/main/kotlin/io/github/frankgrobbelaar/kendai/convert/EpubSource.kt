@@ -237,7 +237,7 @@ private constructor(
 
         private fun entry(title: String, at: String, href: String, depth: Int) =
             ContentsEntry(
-                title,
+                MobiOffsets.withoutMarks(title).trim(),
                 Epub.resolve(at, href.substringBefore('#')),
                 Epub.percentDecoded(href.substringAfter('#', "")),
                 depth,

@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.convert
 import io.github.frankgrobbelaar.kendai.library.Epub
 import io.github.frankgrobbelaar.kendai.library.local
 import org.jsoup.Jsoup
+import org.jsoup.nodes.DataNode
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Entities
@@ -50,6 +51,7 @@ internal class Kf8Markup(
         val bytes = epub.bytesOf(path) ?: return null
         // A book never means the characters the marks are made of.
         val document = Jsoup.parse(MobiOffsets.withoutMarks(textOf(bytes)), "", Parser.xmlParser())
+        withoutMarks(document)
         document
             .outputSettings()
             .prettyPrint(false)
@@ -82,6 +84,18 @@ internal class Kf8Markup(
         val (before, after) =
             (XML_DECLARATION + document.outerHtml()).split(MobiOffsets.anchor(INSERT), limit = 2)
         return Kf8File(chapter, before, after, fragments, container.attr(AID), heading)
+    }
+
+    /** Takes the marks' characters out of [page]'s words, which character references can make. */
+    private fun withoutMarks(page: Document) {
+        page.traverse { node, _ ->
+            when (node) {
+                is TextNode -> node.text(MobiOffsets.withoutMarks(node.wholeText))
+                is DataNode -> node.setWholeData(MobiOffsets.withoutMarks(node.wholeData))
+                is Element ->
+                    node.attributes().forEach { it.setValue(MobiOffsets.withoutMarks(it.value)) }
+            }
+        }
     }
 
     /**

@@ -40,6 +40,9 @@ Converting: more for Kindles.
   since 2012, which keeps the book's own look: its styles, fonts, pictures, cover, links and
   contents. It runs as a job and saves as a MOBI does. Convert to MOBI is still the one for any
   Kindle, older ones too.
+- Converting to MOBI or AZW3 no longer comes out damaged, or fails, when a book holds one of the
+  three characters kendai keeps for marking places as it converts, written as a character
+  reference: its title, its words, a picture's description or a link.
 - Neither has been tried on a Kindle yet, as there's none to hand: kendai reads back what it writes
   to check it.
 
