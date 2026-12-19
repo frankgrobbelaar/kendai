@@ -254,13 +254,16 @@ class ChooseFoldersScreenTest {
     }
 
     @Test
-    fun `once the server stops answering, the folders after aren't asked about`() {
+    fun `once the server stops answering, the folders not yet asked about aren't`() {
         show()
         compose.waitForText("3 books")
-        // Those listed counting Media aren't asked about again, but those made since are.
+        // Those listed counting Media aren't asked about again, but those made since are, four
+        // folders at once: Comics, which stops the server answering, and the three after it.
+        val made = listOf("Comics", "Drama", "Essays", "Fables", "Ghosts", "Hymns")
         with(app.serverFiles) {
-            put("/Media/Comics/Nemo.cbz", byteArrayOf(5))
-            put("/Media/Drama/Hamlet.epub", byteArrayOf(6))
+            made.forEachIndexed { i, folder ->
+                put("/Media/$folder/$i.epub", byteArrayOf(i.toByte()))
+            }
             listed.clear()
             stopsAnsweringAt = "/Media/Comics"
         }
@@ -269,9 +272,10 @@ class ChooseFoldersScreenTest {
 
         compose.waitForText("2 books")
         compose.waitUntil(timeoutMillis = 10_000) {
-            compose.onAllNodesWithText("Couldn't look inside").fetchSemanticsNodes().size == 3
+            compose.onAllNodesWithText("Couldn't look inside").fetchSemanticsNodes().size == 7
         }
-        assertFalse("/Media/Drama" in app.serverFiles.listed)
+        assertFalse("/Media/Ghosts" in app.serverFiles.listed)
+        assertFalse("/Media/Hymns" in app.serverFiles.listed)
     }
 
     @Test

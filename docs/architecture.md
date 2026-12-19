@@ -1497,8 +1497,10 @@ second `FetchedBooks`), until the user frees its room.
   counting a folder again once a tick's changed what's left out in it, doesn't ask again
   (`KeptListings`). On a server it stops past 999 books or 200 folders listed, those listed by then
   all counted, showing "999+ books", or "Too many folders to count" with none found yet; the
-  device's folders, quick to list, are all counted. Once the server stops answering, the folders
-  still to count aren't asked about. One that can't be looked in says so rather than that it has no
+  device's folders, quick to list, are all counted. The folders shown are counted four at once,
+  each shown as it's known (`countEach`), so a folder of many small folders doesn't wait for each
+  answer in turn; once one finds the server's stopped answering, those still counting say their
+  books are unknown, and the rest aren't asked about, as each would wait out the timeout. One that can't be looked in says so rather than that it has no
   books, and a folder that can't be listed says why (`ListingFailure`): the server didn't answer,
   the folder's gone or locked, the share it's on is gone, or the server turned kendai away as it's
   set up, which Settings can show. Those the library holds already are ticked, and TalkBack says
@@ -1975,8 +1977,10 @@ moving and copying books' files run as jobs.
   differs from the old only in case passes through a hidden name, as storage that doesn't tell cases
   apart takes one for the other. A file moved or copied keeps its name, made one any storage takes
   (`portableName`), as a renamed one's is. A move within one volume is a rename; anything else,
-  including a move to another of a server's disks, is copied to a hidden part file in the folder it's going to (`.kendai-<job>.part`), checked to be
-  as big as the original and to have its fingerprint, and given its name. Only then, for a move, is
+  including a move to another of a server's disks, is copied to a hidden part file in the folder
+  it's going to (`.kendai-<job>.part`), checked to be as big as the original and to have its
+  fingerprint, its five samples rather than every byte, as reading a copy on a server back whole
+  would fetch it all again, and given its name. Only then, for a move, is
   the original deleted, once it's found as it was when the copy began: one that changed meanwhile,
   in size or when it was changed, is kept, and so is the copy, the book saying so. A delete that
   finds it gone counts as done, as when a delete went through but its answer was lost. A delete that
@@ -1996,7 +2000,9 @@ moving and copying books' files run as jobs.
   open, saying so; a copy doesn't. A book whose file can't be changed is passed over, saying why
   (gone, not allowed, read-only, or anything else); a server out of reach or turning kendai away, or
   no room left, stops the job, as the rest would fail the same way, and Try again carries on with
-  what's left. A file change can be cancelled but not paused; one Android pauses, with every job at
+  what's left. Its progress counts the files, a book's one by one ("Book 2 of 3"). Books moved out
+  of the library's folders leave the library, as Move or copy's foot says, their reading data kept
+  by their fingerprints, should the folder be added. A file change can be cancelled but not paused; one Android pauses, with every job at
   the end of a day's data sync, starts its book again. As each file changes, `FileShelf` tells the
   library at once, so it shows the new path without waiting for its next look
   (`Library.filesChanged`: a file where the library doesn't look, in none of its folders or in one

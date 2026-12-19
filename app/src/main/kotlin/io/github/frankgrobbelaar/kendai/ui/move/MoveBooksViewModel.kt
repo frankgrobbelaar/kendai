@@ -22,11 +22,11 @@ import io.github.frankgrobbelaar.kendai.jobs.FileChange
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.FolderTree
-import io.github.frankgrobbelaar.kendai.library.meansOutOfReach
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.folders.FolderChoice
 import io.github.frankgrobbelaar.kendai.ui.folders.Holding
 import io.github.frankgrobbelaar.kendai.ui.folders.ListingFailure
+import io.github.frankgrobbelaar.kendai.ui.folders.countEach
 import io.github.frankgrobbelaar.kendai.ui.folders.listingFailureOf
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import kotlinx.coroutines.Job
@@ -218,25 +218,10 @@ class MoveBooksViewModel(
         }
     }
 
-    /**
-     * Counts the books in [folders], one at a time, each shown as it's known. Once a server stops
-     * answering, the rest aren't asked about, as each would wait out the timeout.
-     */
+    /** Counts the books in [folders], a few at once ([countEach]), each shown as it's known. */
     private suspend fun count(folders: List<FolderChoice>, onServer: Boolean) {
         val counter = if (onServer) serverCounter else deviceCounter
-        for (folder in folders) {
-            val holding =
-                try {
-                    Holding.Books(counter.count(folder.location))
-                } catch (e: FileSystemException) {
-                    if (e.meansOutOfReach) {
-                        show(Holding.Unknown) { it.holding == Holding.Counting }
-                        return
-                    }
-                    Holding.Unknown
-                }
-            show(holding) { it.location == folder.location }
-        }
+        countEach(folders, count = { counter.count(it.location) }, shows = ::show)
     }
 
     /** Shows the folders that match [which] holding [holding]. */

@@ -25,7 +25,6 @@ import io.github.frankgrobbelaar.kendai.library.FolderChanges
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.FolderTree
 import io.github.frankgrobbelaar.kendai.library.Library
-import io.github.frankgrobbelaar.kendai.library.meansOutOfReach
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -434,29 +433,18 @@ class ChooseFoldersViewModel(
     }
 
     /**
-     * Counts the books in [folders], known by their [ids], one at a time, each shown as it's known,
-     * but for those in the folders left out inside them. Once the server stops answering, the rest
-     * aren't asked about, as each would wait out the timeout.
+     * Counts the books in [folders], known by their [ids], a few at once ([countEach]), each shown
+     * as it's known, but for those in the folders left out inside them.
      */
-    private suspend fun count(folders: List<FolderChoice>, ids: Map<String, String>) {
-        for (folder in folders) {
-            val holding =
-                try {
-                    val tree = mutableState.value.tree
-                    Holding.Books(counter.count(folder.location, ids[folder.location], tree))
-                } catch (e: FileSystemException) {
-                    if (e.meansOutOfReach) {
-                        show { it.holding == Holding.Counting }
-                        return
-                    }
-                    Holding.Unknown
-                }
-            show(holding) { it.location == folder.location }
-        }
-    }
+    private suspend fun count(folders: List<FolderChoice>, ids: Map<String, String>) =
+        countEach(
+            folders,
+            count = { counter.count(it.location, ids[it.location], mutableState.value.tree) },
+            shows = ::show,
+        )
 
     /** Shows the folders that match [which] holding [holding]. */
-    private fun show(holding: Holding = Holding.Unknown, which: (FolderChoice) -> Boolean) {
+    private fun show(holding: Holding, which: (FolderChoice) -> Boolean) {
         mutableState.update { state ->
             state.copy(
                 folders = state.folders?.map { if (which(it)) it.copy(holding = holding) else it }

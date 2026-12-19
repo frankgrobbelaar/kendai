@@ -527,33 +527,19 @@ Tablets and e-ink come in slices, each released on its own:
     app opens it by its own, so an app that takes any file, `*/*`, or any `application/*`, as a
     file manager may, answers first, and a comic reader that knows only the older type isn't
     offered. Polish, if it's seen.
-- **Delete, rename, and move or copy, beyond the design's boards:**
-  - Rename has no board: it's a dialog, as Edit details' question is. A name that's taken, by
-    another file or by another book renamed alike, gets its number as the job runs, so the dialog
-    doesn't show it. Several books are named "Author – Title" or by title; series and numbers in
-    names can come with polish.
-  - A book chosen is the whole book, all its files, in every view but Folders, where a row is the
-    file in that folder: Delete and Rename take every file, each listed with its place, and Move or
-    copy one, the one already in the folder or on its file system, or else the device's, or else
-    the first, the others staying where they are, as its foot says. The board shows one place a
-    book; a book with several files shows a row for each. To revisit once it's been lived with:
-    choosing which of a book's files, or moving them all, may suit better. A job's progress counts
-    a book's files one by one, as "Book 2 of 3".
-  - A book open in the reader isn't asked about again: its job waits until the reader closes it.
-  - Move or copy's Device tab is the main storage: an SD card isn't offered. Polish.
-  - Its folders' books are counted as Choose folders counts them, one folder after another, though
-    four of the folders inside each are listed at once. A folder of many small folders, opened for
-    the first time, could count a few of them at once too; the folders after one that finds the
-    server's stopped answering would then be asked about all the same. Polish.
-  - Moving books out of the library's folders takes them out of the library, as the screen's foot
-    says; their reading data stays, should the folder be added.
-  - A copy is checked by its size and fingerprint, which samples five places in it; comparing every
-    byte could come with polish.
+- **Delete, rename, and move or copy, the rest:**
+  - For the owner: naming several books with their series and numbers too, beside "Author – Title"
+    and the title alone; and whether Move or copy, which takes one of a book's files and leaves the
+    others where they are, should take them all, or ask which, once it's been lived with.
+  - Move or copy's Device tab is the main storage: an SD card isn't offered, and the S24 has none
+    to try one on. Polish.
   - A name freed later in the same job, as when two books swap names, still gets a number, "(1)",
-    though it wouldn't need one by then. Polish.
+    though it wouldn't need one by then: a swap needs one of them to pass through a hidden name.
+    Polish.
   - A copy made just as kendai is killed, before the journal says it was, is made again when the
     job carries on, as "Kokoro (1).epub" beside the first; a move's original is deleted all the
-    same. Writing it down first and checking for it would save it. Polish.
+    same. Writing its name down before it's given it, and looking for it as the job carries on,
+    would save it. Polish.
 - **Details, beyond the design's board:**
   - Its bar has Edit details but no More: what's done to the book is in the actions sheet.
   - Kind and Language rows are added, as Edit details edits them.
@@ -599,6 +585,8 @@ Tablets and e-ink come in slices, each released on its own:
     of its choices.
   - The actions sheet's Mark reading, Mark new and Remove from favourites, and hiding a folder from a
     long press on it in Folders.
+  - Rename, a dialog, as Edit details' question is; and Delete's and Rename's row for each of a
+    book's files, with its place, where the boards show one place a book.
 - **Keyboard on turning,** polish: turning the phone while typing in the library's search still puts
   the keyboard away. The search keeps that it was up, but it doesn't come back on the emulator; find
   out why.
