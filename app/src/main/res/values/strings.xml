@@ -1388,6 +1388,13 @@
     <string name="missing_finding">Looking for it…</string>
     <string name="missing_not_found">It isn\'t in any of the library\'s folders. If it\'s somewhere else, add that folder in Settings › Library folders.</string>
     <string name="missing_remove">Remove from library</string>
+    <string name="missing_out_of_reach_on">It isn\'t in the folders kendai could look in, but it couldn\'t reach %1$s, where it may be.</string>
+    <plurals name="missing_out_of_reach">
+        <item quantity="one">It isn\'t in the folders kendai could look in, but it couldn\'t reach %d server, where it may be.</item>
+        <item quantity="other">It isn\'t in the folders kendai could look in, but it couldn\'t reach %d servers, where it may be.</item>
+    </plurals>
+    <string name="missing_unfinished">Kendai couldn\'t finish looking for it. Try again in a moment.</string>
+    <string name="missing_open">Find it or remove it</string>
     <string name="group_options">Pin, rename, move or delete</string>
     <string name="group_pin">Pin to home</string>
     <string name="group_pin_body">Shown under Pinned groups</string>

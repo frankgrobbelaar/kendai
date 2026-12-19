@@ -1229,22 +1229,28 @@ second `FetchedBooks`), until the user frees its room.
   path): not when kendai let it go, deleting or moving it, replacing it with a cleaned-up or
   converted copy, even one of another name, as in another format (the job tells the library the
   original's gone, `FileShelf.deleted`), or with its folder taken or left out of the library, nor
-  while its server is out of reach, as a look keeps a server's files then. A look takes the files
-  it found gone out, and marks their books, in one transaction, by the library as it is then, not as
-  it was when the look started: a file kendai deleted, moved or renamed meanwhile was taken care of
+  while its server is out of reach, as a look keeps a server's files then. A look takes the files it
+  found gone out, and marks their books, in one transaction, by the library as it is then, not as it
+  was when the look started: a file kendai deleted, moved or renamed meanwhile was taken care of
   then, and one in a folder the look didn't go through, put back meanwhile, as by Undo, waits for
   the next look. A book whose file kendai takes away isn't missing, though a look found it gone just
   before (`replaceCopy`). A file of it put in the library again, by a look or by kendai, finds it
-  (`putCopy`). A group lists its own books missing after its others, by title,
-  dimmed with a Missing badge and not counted, as on the design's board 10.5 (`MissingBooks.kt`);
-  in e-ink they aren't dimmed, as a grey ghosts, and the badge has a rule round it. A tap opens
-  its sheet: where it was last seen, named as Details names a place (`foldersOf`), Find it, which
-  looks through the device and every server as a pull does, saying so on its button and, when the
-  look's done and it's still missing, that it isn't in the library's folders; and Remove from
-  library, which takes it out of every group (`GroupsDao.removeEverywhere`, so sync takes it out
-  on other devices too) and forgets it's missing, keeping its reading data, so it's back where it
-  was if it turns up. A book found closes its sheet. Missing books show nowhere else: every other
-  view shows the library's files.
+  (`putCopy`). A group lists its own books missing after its others, by title, dimmed with a Missing
+  badge and not counted, as on the design's board 10.5 (`MissingBooks.kt`); in e-ink they aren't
+  dimmed, as a grey ghosts, and the badge has a rule round it. A row keeps the badge's room, so a
+  long title ends before it, though the badge is drawn over the row, as it isn't dimmed. A tap,
+  which TalkBack says finds it or removes it, opens its sheet: where it was last seen, named as
+  Details names a place (`foldersOf`); Find it, which looks through the device and every server as a
+  pull does, saying so on its button, then, by the books missing as they are once the look's done,
+  read afresh, as the group may not have caught up with it, that it found the book, whose sheet
+  closes as its group shows it found, or that it isn't in the folders kendai could look in, naming
+  the server it couldn't reach, where the book may be, or saying the look couldn't finish
+  (`MissingFinder`, `Sought`), in words TalkBack reads out as they show; and Remove from library,
+  which stops showing it as missing on this device alone, if it still is
+  (`LibraryDao.removeMissing`): nothing else of it goes, not even from its groups, which sync shares
+  with the user's other devices, where its file may still be, so it's back in them, with its reading
+  data, if a file of it turns up. Missing books show nowhere else: every other view shows the
+  library's files.
 - **Statuses:** a book is new, being read or finished (`ReadingStatus`). Reading sets it: a book
   with no place is new, one whose reader counted its last screen or page is finished, any other is
   being read (`readingStatusOf`). A status marked by hand comes first, kept with when it was marked,

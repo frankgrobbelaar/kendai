@@ -323,9 +323,18 @@ abstract class LibraryDao : FoldersDao() {
     )
     protected abstract suspend fun markOneMissing(fingerprint: String, path: String)
 
-    /** Stops the book [fingerprint] being missing, as it's found, or taken out of the library. */
+    /**
+     * Stops the book [fingerprint] being missing, as a file of it is found, or kendai let it go.
+     */
     @Query("DELETE FROM missing WHERE fingerprint = :fingerprint")
-    abstract suspend fun forgetMissing(fingerprint: String)
+    protected abstract suspend fun forgetMissing(fingerprint: String)
+
+    /** Stops the book [fingerprint] being missing, if it still is, with no file in the library. */
+    @Query(
+        "DELETE FROM missing WHERE fingerprint = :fingerprint " +
+            "AND NOT EXISTS (SELECT 1 FROM copies WHERE fingerprint = :fingerprint)"
+    )
+    abstract suspend fun removeMissing(fingerprint: String)
 
     /**
      * The books missing, each with where its last file was, as the library shows them, leaving out

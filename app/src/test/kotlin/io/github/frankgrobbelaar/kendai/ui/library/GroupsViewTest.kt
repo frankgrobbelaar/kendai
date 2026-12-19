@@ -3,6 +3,12 @@ package io.github.frankgrobbelaar.kendai.ui.library
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -93,13 +99,13 @@ class GroupsViewTest {
         compose.onNodeWithText("Every book here is finished").assertDoesNotExist()
     }
 
-    @Test
-    fun `a book missing is listed with its badge, and a tap opens its sheet`() {
+    /** Games, with only [missing] in it. */
+    private fun showMissing(missing: MissingBook) {
         val shelf =
             GroupShelf(
                 group = games,
                 crumbs = listOf(games),
-                missing = listOf(valley),
+                missing = listOf(missing),
                 ownCount = 0,
             )
         compose.setContent {
@@ -118,15 +124,37 @@ class GroupsViewTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun `a book missing is listed with its badge, and a tap opens its sheet`() {
+        showMissing(valley)
 
         compose.onNodeWithText("Nothing in Games yet").assertDoesNotExist()
         compose.onNodeWithText("IN GAMES").assertIsDisplayed()
         compose.onNodeWithText("Missing").assertIsDisplayed()
-        compose.onNodeWithText("The Valley of Fear").performClick()
+        compose
+            .onNodeWithText("The Valley of Fear")
+            .assert(
+                SemanticsMatcher("taps to find it or remove it") {
+                    it.config.getOrNull(SemanticsActions.OnClick)?.label == "Find it or remove it"
+                }
+            )
+            .performClick()
         compose.onNodeWithText("Last seen in Device › Books").assertIsDisplayed()
         compose.onNodeWithText("Find it").performClick()
 
         assertEquals(listOf("find valley"), shown)
+    }
+
+    @Test
+    fun `a book missing's long title ends before its badge`() {
+        val title = List(4) { "The Valley of Fear" }.joinToString(", ")
+        showMissing(valley.copy(book = valley.book.copy(title = title)))
+
+        val words = compose.onNodeWithText(title, useUnmergedTree = true)
+        val badge = compose.onNodeWithText("Missing", useUnmergedTree = true)
+        assertTrue(words.getUnclippedBoundsInRoot().right <= badge.getUnclippedBoundsInRoot().left)
     }
 
     @Test
@@ -148,9 +176,23 @@ class GroupsViewTest {
         compose.onNodeWithText("Find it").performClick()
         seeking = Seeking("valley")
         compose.onNodeWithText("Looking for it…").assertIsNotEnabled()
-        seeking = Seeking("valley", done = true)
+        seeking = Seeking("valley", Sought.NotFound())
         compose.onNodeWithText("Find it").assertIsEnabled()
-        compose.onNodeWithText("It isn't in any", substring = true).assertIsDisplayed()
+        // Said by TalkBack as it shows.
+        compose
+            .onNodeWithText("It isn't in any", substring = true)
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+            )
+        // A server it couldn't reach may have it.
+        seeking = Seeking("valley", Sought.NotFound(LookFailed.OutOfReach("NAS")))
+        compose
+            .onNodeWithText("but it couldn't reach NAS, where it may be", substring = true)
+            .assertIsDisplayed()
+        // Found, it's looking until its group shows it found, closing the sheet.
+        seeking = Seeking("valley", Sought.Found)
+        compose.onNodeWithText("Looking for it…").assertIsNotEnabled()
         compose.onNodeWithText("Remove from library").performClick()
 
         assertEquals(listOf("find", "remove"), shown)

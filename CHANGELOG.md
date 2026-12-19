@@ -40,8 +40,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   hardly changes it, and two books open at once both teach it.
 - A book whose file was deleted or moved away outside kendai stays in its groups, dimmed and marked
   Missing, rather than vanishing from them. Tap it to see where it was last seen, look for it
-  through the library's folders and servers, or remove it from the library. Found again, anywhere
-  kendai looks, it's back in its groups with its place and highlights.
+  through the library's folders and servers, or remove it from the library on this device, which
+  leaves it in its groups on your other devices. Found again, anywhere kendai looks, it's back in
+  its groups with its place and highlights.
 - Removing a folder in Settings › Library folders offers Undo for a few seconds, which puts it back
   as it was, with its books, the folders hidden in it and those left out of it.
 - Each book in a list now ends with a More button, as in the design, which opens the actions sheet

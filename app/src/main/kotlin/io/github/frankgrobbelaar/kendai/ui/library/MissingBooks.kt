@@ -24,8 +24,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -75,11 +79,19 @@ internal fun LazyGridScope.missingItems(
     }
 }
 
-/** A book missing in a list: its row dimmed, as on the design's board 10.5, then the badge. */
+/**
+ * A book missing in a list: its row dimmed, as on the design's board 10.5, but for the badge at its
+ * end. The row keeps the badge's room, so a long title ends before it, while the badge itself is
+ * drawn over the row, as the row's dimmed and it isn't.
+ */
 @Composable
 private fun MissingRow(missing: MissingBook, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.clickable(role = Role.Button, onClick = onClick)) {
-        BookRow(missing.book, Modifier.dimmed())
+    Box(modifier.missingClick(onClick)) {
+        BookRow(
+            missing.book,
+            Modifier.dimmed(),
+            trailing = { MissingBadge(Modifier.alpha(0f).clearAndSetSemantics {}) },
+        )
         MissingBadge(Modifier.align(Alignment.CenterEnd))
     }
 }
@@ -87,11 +99,20 @@ private fun MissingRow(missing: MissingBook, onClick: () -> Unit, modifier: Modi
 /** A book missing in a grid of covers: its tile dimmed, with the badge on its cover. */
 @Composable
 private fun MissingTile(missing: MissingBook, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.clickable(role = Role.Button, onClick = onClick)) {
+    Box(modifier.missingClick(onClick)) {
         BookTile(missing.book, Modifier.dimmed())
         MissingBadge(Modifier.align(Alignment.TopEnd).padding(6.dp))
     }
 }
+
+/** A tap on a book missing, which asks what to do about it, as TalkBack says. */
+@Composable
+private fun Modifier.missingClick(onClick: () -> Unit): Modifier =
+    clickable(
+        onClickLabel = stringResource(R.string.missing_open),
+        role = Role.Button,
+        onClick = onClick,
+    )
 
 /**
  * Dimmed, as a book missing is on the design's board 10.5; not in e-ink, where a grey ghosts, and
@@ -152,9 +173,9 @@ internal fun MissingQuestion(
 /**
  * What to do about a book [missing], as on the design's board 10.5: where it was last seen, then
  * Find it, which looks through every folder of the library's for it ([onFind]), saying so as it
- * does and, with the book still missing once it's [seeking] done, that it isn't there; and Remove
- * from library ([onRemove]), which takes it out of its groups. A book found is no longer missing,
- * and its sheet closes ([onDismiss]).
+ * does and, once it's [seeking] done without finding it, that it isn't in the folders it could look
+ * in, and those it couldn't; and Remove from library ([onRemove]), which stops showing it on this
+ * device. A book found is no longer missing, and its sheet closes ([onDismiss]).
  */
 @Composable
 internal fun MissingSheet(
@@ -188,16 +209,33 @@ internal fun MissingSheet(
                     color = colors.onSurfaceVariant,
                 )
             }
-            if (seeking?.done == true) {
+            val notFound = seeking?.outcome as? Sought.NotFound
+            if (notFound != null) {
                 Text(
-                    text = stringResource(R.string.missing_not_found),
+                    text = notFoundText(notFound.why),
                     style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
-            MissingButtons(looking = seeking != null && !seeking.done, onFind, onRemove)
+            // Found, it's still looking until its group shows it found, closing the sheet.
+            MissingButtons(looking = seeking != null && notFound == null, onFind, onRemove)
         }
     }
 }
+
+/**
+ * That Find it didn't find the book in the folders it looked in: all of them, or not those [why]
+ * says it couldn't.
+ */
+@Composable
+private fun notFoundText(why: LookFailed?): String =
+    when (why) {
+        null -> stringResource(R.string.missing_not_found)
+        is LookFailed.Unfinished -> stringResource(R.string.missing_unfinished)
+        is LookFailed.OutOfReach ->
+            why.server?.let { stringResource(R.string.missing_out_of_reach_on, it) }
+                ?: pluralStringResource(R.plurals.missing_out_of_reach, why.count, why.count)
+    }
 
 /** A book missing's dimmed cover, its title and line, then the badge, atop its sheet. */
 @Composable

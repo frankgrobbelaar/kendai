@@ -183,11 +183,13 @@ class Library(
     fun coverOf(name: String): File = covers.fileOf(name)
 
     /**
-     * Stops the book [fingerprint] being missing, as it's taken out of the library: it's no longer
-     * looked for, though it's still found if a file of it turns up.
+     * Stops showing the book [fingerprint] as missing on this device, if it still is, as Remove
+     * from library does. Nothing else of it goes: its groups, place, bookmarks and highlights stay,
+     * here and on the user's other devices, where its file may still be, so it's back as it was if
+     * a file of it turns up.
      */
-    suspend fun forgetMissing(fingerprint: String) =
-        withContext(io) { dao.forgetMissing(fingerprint) }
+    suspend fun removeMissing(fingerprint: String) =
+        withContext(io) { dao.removeMissing(fingerprint) }
 
     /**
      * The book [fingerprint] as the library shows it, for where it's shown outside the library, as

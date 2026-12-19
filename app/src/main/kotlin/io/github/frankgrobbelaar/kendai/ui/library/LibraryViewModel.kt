@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -404,9 +405,22 @@ private fun LibraryUiState.reaching(reach: Reach): LibraryUiState {
 
 /**
  * The missing book [fingerprint], which Find it looks for through every folder of the library's,
- * and whether that look's [done], which, with the book still missing, didn't find it.
+ * and how that went, once the look's done: null while it's under way.
  */
-@Immutable data class Seeking(val fingerprint: String, val done: Boolean = false)
+@Immutable data class Seeking(val fingerprint: String, val outcome: Sought? = null)
+
+/** How Find it went. */
+@Immutable
+sealed interface Sought {
+    /** It found the book, which its group shows found as it catches up, closing its sheet. */
+    data object Found : Sought
+
+    /**
+     * It didn't find the book in the folders it looked in: all of them, or not those [why] says it
+     * couldn't, as on a server out of reach, where the book may be.
+     */
+    data class NotFound(val why: LookFailed? = null) : Sought
+}
 
 /** Something that went wrong looking for books, as Home says it, with Try again. */
 @Immutable
@@ -660,32 +674,49 @@ private fun organisedFrom(
 
 /**
  * The books missing from their groups, as on the design's board 10.5: Find it looks for one, and
- * Remove from library takes it out of its groups.
+ * Remove from library stops showing it on this device.
  */
 class MissingFinder
 internal constructor(
     private val scope: CoroutineScope,
     private val library: Library,
-    private val groups: Groups,
+    /** The servers, to name those a look couldn't reach. */
+    private val servers: Flow<List<Server>>,
     /** Looks through the device and every server, as a pull does, done once the look is. */
     private val look: () -> Deferred<Unit>,
 ) {
     private val looking = MutableStateFlow<Seeking?>(null)
 
-    /** The missing book Find it is looking for, and whether the look it asked for is done. */
+    /** The missing book Find it is looking for, and how the look it asked for went. */
     internal val seeking: StateFlow<Seeking?> = looking.asStateFlow()
 
     /**
-     * Looks through the device and every server for the missing book [fingerprint], then says the
-     * look's done ([seeking]): it found the book if it's no longer missing.
+     * Looks through the device and every server for the missing book [fingerprint], then says how
+     * that went ([seeking]).
      */
     fun find(fingerprint: String) {
         looking.value = Seeking(fingerprint)
         val asked = look()
         scope.launch {
             asked.await()
-            looking.update { if (it?.fingerprint == fingerprint) it.copy(done = true) else it }
+            val outcome = outcomeFor(fingerprint)
+            looking.update {
+                if (it?.fingerprint == fingerprint) it.copy(outcome = outcome) else it
+            }
         }
+    }
+
+    /**
+     * How the look for the book [fingerprint] went, by the books missing as they are now, read
+     * afresh, as those its group shows may not have caught up with the look yet; and, if it wasn't
+     * found, what kept the look from going through every folder, if anything did.
+     */
+    private suspend fun outcomeFor(fingerprint: String): Sought {
+        val missing = library.missing.first()
+        if (missing.none { it.book.fingerprint == fingerprint }) return Sought.Found
+        return Sought.NotFound(
+            wrongOf(library.looks.value)?.let { lookFailedOf(it, servers.first()) }
+        )
     }
 
     /** Stops saying how Find it went, as its sheet closes. */
@@ -694,15 +725,13 @@ internal constructor(
     }
 
     /**
-     * Takes the missing book [fingerprint] out of every group it's in, the only places it shows,
-     * and stops it being missing. Its place, bookmarks and highlights stay, should it turn up.
+     * Stops showing the missing book [fingerprint] on this device, if it's still missing. Its
+     * groups keep it, here and on the user's other devices, where its file may still be, and its
+     * place, bookmarks and highlights stay: it's back in them as it was if it turns up.
      */
     fun remove(fingerprint: String) {
         forget()
-        scope.launch {
-            groups.removeEverywhere(fingerprint)
-            library.forgetMissing(fingerprint)
-        }
+        scope.launch { library.removeMissing(fingerprint) }
     }
 }
 
@@ -740,7 +769,7 @@ class LibraryViewModel(
     private val refreshing = MutableStateFlow(false)
 
     /** Looks for the books missing from their groups, or takes them out. */
-    val missing = MissingFinder(viewModelScope, library, groups) { askShowing(everyServer()) }
+    val missing = MissingFinder(viewModelScope, library, serverList) { askShowing(everyServer()) }
 
     // The books chosen, in memory, and in the saved state as far as it takes them.
     private val choice = Choosing(saved)

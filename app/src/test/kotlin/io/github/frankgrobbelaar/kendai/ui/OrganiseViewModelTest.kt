@@ -36,9 +36,7 @@ import io.github.frankgrobbelaar.kendai.ui.library.HomeList
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryUiState
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryView
 import io.github.frankgrobbelaar.kendai.ui.library.LibraryViewModel
-import io.github.frankgrobbelaar.kendai.ui.library.MissingBook
 import io.github.frankgrobbelaar.kendai.ui.library.Progress
-import io.github.frankgrobbelaar.kendai.ui.library.Seeking
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.flow.first
@@ -392,65 +390,6 @@ class OrganiseViewModelTest {
             val back = screen.until { it.groups.size == 1 }
             assertEquals("group-1", back.group?.id)
             assertEquals(listOf("Japan"), back.groups.map { it.group.name })
-        }
-
-    @Test
-    fun `a book whose files have gone stays in its groups, missing, until it's found or removed`() =
-        runTest {
-            val screen = libraryScreen()
-            val books = screen.books()
-            val kokoro = books.getValue("Kokoro")
-            read(kokoro, page = 3, progression = 0.5, at = 1)
-            screen.toggle(kokoro)
-            screen.toggle(books.getValue("Botchan"))
-            screen.until { it.selected.size == 2 }
-            screen.makeGroup("Japan", parent = null, forChosen = ForChosen.Add)
-            screen.until { it.ticked.isNotEmpty() }
-            screen.clearSelection()
-            screen.show(LibraryView.Groups)
-            screen.openGroup("group-1")
-            screen.until { it.group?.id == "group-1" && it.books.size == 2 }
-            val file = File(folder.root, "Books/Classics/Kokoro.epub")
-            val bytes = file.readBytes()
-
-            file.delete()
-            screen.refresh()
-
-            val japan = screen.until { it.groupShelf?.missing.orEmpty().isNotEmpty() }
-            assertEquals(listOf("Botchan"), japan.books.map { it.title })
-            val missing = japan.groupShelf?.missing.orEmpty().single()
-            assertEquals("Kokoro", missing.book.title)
-            assertEquals("Natsume Sōseki · EPUB", missing.book.meta)
-            assertEquals("Device › Books › Classics", missing.lastSeen)
-            // It isn't counted, as it can't be read.
-            assertEquals(1, japan.group?.count?.books)
-
-            // Find it looks through the library's folders, then says it's done, not finding it.
-            screen.missing.find(kokoro.fingerprint)
-            assertEquals(
-                Seeking(kokoro.fingerprint, done = true),
-                screen.until { it.seeking?.done == true }.seeking,
-            )
-            screen.missing.forget()
-            assertNull(screen.until { it.seeking == null }.seeking)
-
-            // Back anywhere the library looks, it's found.
-            file("Books/Found/Kokoro.epub").writeBytes(bytes)
-            screen.missing.find(kokoro.fingerprint)
-            val found = screen.until { it.books.size == 2 && it.seeking?.done == true }
-            assertEquals(emptyList<MissingBook>(), found.groupShelf?.missing)
-
-            // Gone again, Remove from library takes it out of its groups, keeping its place.
-            File(folder.root, "Books/Found/Kokoro.epub").delete()
-            screen.refresh()
-            screen.until { it.groupShelf?.missing.orEmpty().isNotEmpty() }
-            screen.missing.remove(kokoro.fingerprint)
-            val removed = screen.until {
-                it.groupShelf?.missing.orEmpty().isEmpty() && it.books.size == 1
-            }
-            assertEquals(1, removed.group?.count?.books)
-            assertEquals(emptyList<Any>(), database.library().missing().first())
-            assertEquals(0.5, database.places().place(kokoro.fingerprint)?.progression)
         }
 
     /** Leaves [book] on [page], as far through as [progression], [at] a time. */
