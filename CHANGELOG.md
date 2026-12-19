@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.39.1 - 2026-12-19
+
 Fixes: sorting titles, pages and folders with numbers written in other ways.
 
 - Titles numbered in other scripts' digits, as fullwidth "２", Arabic-Indic "٣" or mathematical bold
