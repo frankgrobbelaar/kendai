@@ -5,16 +5,6 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
-## 0.38.1 - 2026-12-19
-
-Fixes: unticking a server's folders, and Sepia's contrast.
-
-- In Choose folders, unticking a server's folder that's already in the library now takes it out of
-  the library when you save, as Remove in Settings does. Before, its tick did nothing. Its tick
-  shows straight away, too, without waiting for its books to be counted.
-- On the Sepia page, the reader's seal-red words and marks and its outlines are a shade darker, so
-  they stand out from the page as well as they do on the others.
-
 Polish: more of the small things a reader would notice.
 
 - Pause and Cancel on a job keeping books offline take effect at once, even when the server has
@@ -27,6 +17,16 @@ Polish: more of the small things a reader would notice.
   read a scan's text in: fewer is faster, and often more accurate. The next Clean up remembers.
 - A comic in a RAR or 7z whose pages aren't stored in order turns its pages without unpacking the
   archive from its start again, and one that takes a while to open says how far it's got.
+
+## 0.38.1 - 2026-12-19
+
+Fixes: unticking a server's folders, and Sepia's contrast.
+
+- In Choose folders, unticking a server's folder that's already in the library now takes it out of
+  the library when you save, as Remove in Settings does. Before, its tick did nothing. Its tick
+  shows straight away, too, without waiting for its books to be counted.
+- On the Sepia page, the reader's seal-red words and marks and its outlines are a shade darker, so
+  they stand out from the page as well as they do on the others.
 
 ## 0.38.0 - 2026-12-19
 
