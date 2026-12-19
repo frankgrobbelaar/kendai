@@ -575,8 +575,10 @@ Tablets and e-ink come in slices, each released on its own:
     a book's files one by one, as "Book 2 of 3".
   - A book open in the reader isn't asked about again: its job waits until the reader closes it.
   - Move or copy's Device tab is the main storage: an SD card isn't offered. Polish.
-  - Its folders' books are counted as Choose folders counts them, a folder at a time, which on a big
-    server takes a while.
+  - Its folders' books are counted as Choose folders counts them, one folder after another, though
+    four of the folders inside each are listed at once. A folder of many small folders, opened for
+    the first time, could count a few of them at once too; the folders after one that finds the
+    server's stopped answering would then be asked about all the same. Polish.
   - Moving books out of the library's folders takes them out of the library, as the screen's foot
     says; their reading data stays, should the folder be added.
   - A copy is checked by its size and fingerprint, which samples five places in it; comparing every

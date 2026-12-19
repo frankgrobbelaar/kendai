@@ -1,9 +1,13 @@
 package io.github.frankgrobbelaar.kendai.library
 
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.FileSystem
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -67,6 +71,61 @@ class FolderSuggestionsTest {
 
         assertEquals(BookCount(199, BookKind.Book, atLeast = true), count)
         assertEquals(200, nas.listed.size)
+    }
+
+    @Test
+    fun `the folders listed ahead are counted, though counting stopped short before them`() =
+        runTest {
+            val nas = FakeServer()
+            repeat(250) { nas.folder("/Media/Archive/$it") }
+            nas.put("/Media/Books/Moby-Dick.epub", byteArrayOf(1))
+
+            val count = FolderSuggestions(nas, root = "", onServer = true).count("/Media")
+
+            assertEquals(BookCount(1, BookKind.Book, atLeast = true), count)
+            assertEquals(200, nas.listed.size)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `on a server, the next folders are listed while one's counted, four at once`() = runTest {
+        val nas = FakeServer()
+        repeat(12) { nas.put("/Books/$it/Book.epub", byteArrayOf(1)) }
+        val far = FarAway(nas)
+
+        val count = FolderSuggestions(far, root = "", onServer = true).count("/Books")
+
+        assertEquals(BookCount(12, BookKind.Book), count)
+        // One after another, the thirteen folders would take thirteen seconds.
+        assertEquals(4_000, testScheduler.currentTime)
+        assertEquals(4, far.most)
+    }
+
+    @Test
+    fun `however deep the folders, no more than four are listed at once`() = runTest {
+        val nas = FakeServer()
+        for (author in 1..6) repeat(4) { nas.put("/Books/$author/$it/Book.epub", byteArrayOf(1)) }
+        val far = FarAway(nas)
+
+        val count = FolderSuggestions(far, root = "", onServer = true).count("/Books")
+
+        // The fifth author's listed ahead as the second's four folders are.
+        assertEquals(BookCount(24, BookKind.Book), count)
+        assertEquals(4, far.most)
+    }
+
+    @Test
+    fun `on a server, a folder listed once isn't asked for again`() = runTest {
+        val nas = FakeServer()
+        nas.put("/Books/Moby-Dick.epub", byteArrayOf(1))
+        nas.put("/Books/Novels/Typee.epub", byteArrayOf(2))
+        val counter = FolderSuggestions(nas, root = "", onServer = true)
+
+        assertEquals(BookCount(2, BookKind.Book), counter.count("/Books"))
+        assertEquals(BookCount(1, BookKind.Book), counter.count("/Books/Novels"))
+        assertEquals(BookCount(2, BookKind.Book), counter.count("/Books"))
+
+        assertEquals(listOf("/Books", "/Books/Novels"), nas.listed)
     }
 
     @Test
@@ -197,4 +256,21 @@ class FolderSuggestionsTest {
             // A folder left out itself is counted as if it weren't, with what's left out in it.
             assertEquals(BookCount(1, BookKind.Book), counter.count("/Books/Films", tree = tree))
         }
+}
+
+/** [nas] far away: each folder takes a second to list, and the most listed at once is watched. */
+private class FarAway(private val nas: FakeServer) : FileSystem by nas {
+    private var listing = 0
+    var most = 0
+        private set
+
+    override suspend fun list(path: String): List<Entry> {
+        most = maxOf(most, ++listing)
+        try {
+            delay(1_000)
+            return nas.list(path)
+        } finally {
+            listing--
+        }
+    }
 }

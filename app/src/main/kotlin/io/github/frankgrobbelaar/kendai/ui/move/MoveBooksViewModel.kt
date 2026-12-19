@@ -106,6 +106,13 @@ class MoveBooksViewModel(
     private var listing: Job? = null
     private var starting = false
 
+    /**
+     * Counting on the device, and on servers, where what's listed is kept while the screen's open,
+     * so going back up a folder doesn't ask a server again.
+     */
+    private val deviceCounter = FolderSuggestions(files, root = root)
+    private val serverCounter = FolderSuggestions(files, root = root, onServer = true)
+
     init {
         viewModelScope.launch {
             moving = books().filter { it.isNotEmpty() }
@@ -216,7 +223,7 @@ class MoveBooksViewModel(
      * answering, the rest aren't asked about, as each would wait out the timeout.
      */
     private suspend fun count(folders: List<FolderChoice>, onServer: Boolean) {
-        val counter = FolderSuggestions(files, root = root, onServer = onServer)
+        val counter = if (onServer) serverCounter else deviceCounter
         for (folder in folders) {
             val holding =
                 try {

@@ -5,6 +5,9 @@ import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.join
 import io.github.frankgrobbelaar.kendai.files.pathWithin
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /**
  * How many books there are somewhere, and their kind when they're all of one kind; [atLeast] when
@@ -19,15 +22,20 @@ data class Suggestion(val path: String, val name: String, val count: BookCount)
  * The folders on the device that hold books, for the first run to suggest, and the books in any
  * folder. Counting goes as deep as the library looks ([DEEPEST]), so it counts what the library
  * would find, each book once however it's reached, and never round a loop ([Trail]). A folder's own
- * books are counted before the folders in it. On a server, where each folder listed is a request,
- * counting stops past [MOST_BOOKS] books or [MOST_FOLDERS] folders listed ([onServer]), so a huge
- * folder doesn't keep it asking for ever; the device's folders are quick to list, and all counted.
+ * books are counted before the folders in it, and the next few of those are listed while one is
+ * counted, so a server's answers don't wait on each other. On a server, where each folder listed is
+ * a request, counting stops past [MOST_BOOKS] books or [MOST_FOLDERS] folders listed ([onServer]),
+ * so a huge folder doesn't keep it asking for ever, and what it lists is kept for counting again
+ * ([KeptListings]); the device's folders are quick to list, and all counted.
  */
 class FolderSuggestions(
     private val files: FileSystem,
     private val root: String,
     private val onServer: Boolean = false,
 ) {
+    /** Where counting lists folders from. */
+    private val listing: FileSystem = if (onServer) KeptListings(files) else files
+
     /** The folders at the top of the device's storage with books in, the fullest first. */
     suspend fun find(): List<Suggestion> =
         files
@@ -49,7 +57,7 @@ class FolderSuggestions(
         id: String? = null,
         tree: FolderTree = FolderTree(emptySet()),
     ): BookCount {
-        val entries = files.list(path)
+        val entries = listing.list(path)
         val tally = Tally(tree.within(path))
         tally.add(path, id ?: files.idOf(path) ?: pathWithin(path), entries, depth = 0)
         return BookCount(tally.books.size, tally.kinds.singleOrNull(), atLeast = tally.stopped)
@@ -76,7 +84,7 @@ class FolderSuggestions(
         /** The folders listed, the one counted too. */
         private var folders = 1
 
-        private val trail = Trail(files.takeIf { onServer })
+        private val trail = Trail(listing.takeIf { onServer })
 
         /**
          * Counts what the folder at [path], known by [id], holds, [entries], unless counting is
@@ -91,31 +99,50 @@ class FolderSuggestions(
                 for (file in own) {
                     BookFormat.of(file.name)?.let { addBook(join(id, file.name), it.kind) }
                 }
-                if (depth < DEEPEST) {
-                    for (entry in shown) if (entry.isFolder) addFolder(entry, id, depth + 1)
-                }
+                if (depth < DEEPEST) addFolders(shown.filter { it.isFolder }, id, depth + 1)
             } finally {
                 trail.leave()
             }
         }
 
         /**
-         * Counts the folder [entry], in the one known by [inside], unless counting is inside it.
+         * Counts [folders], in the one known by [inside], but those counting is inside, one after
+         * another, listing the next few while it counts one. Those listed are all counted, even
+         * once counting's stopped short, as that asks nothing more of the server; the first there
+         * wasn't room to list ends it.
          */
-        private suspend fun addFolder(entry: Entry, inside: String, depth: Int) {
-            val id = entry.id ?: join(inside, entry.name)
-            if (stopped || id in trail || !tree.reaches(entry.path)) return
-            if (onServer && folders == MOST_FOLDERS) {
-                stopped = true
-                return
+        private suspend fun addFolders(folders: List<Entry>, inside: String, depth: Int) =
+            coroutineScope {
+                val going =
+                    folders
+                        .map { it to (it.id ?: join(inside, it.name)) }
+                        .filter { (folder, id) -> id !in trail && tree.reaches(folder.path) }
+                val ahead = ArrayDeque<Deferred<List<Entry>>>()
+                var next = 0
+                for ((folder, id) in going) {
+                    while (next < going.size && ahead.size < AHEAD && roomForAnother()) {
+                        val path = going[next++].first.path
+                        ahead += async { listed(path) }
+                    }
+                    val entries = ahead.removeFirstOrNull() ?: break
+                    add(folder.path, id, entries.await(), depth)
+                }
             }
+
+        /**
+         * Whether there's room to list another folder, which it then takes: on a server, none once
+         * [MOST_FOLDERS] are listed, or once there are more books than are counted.
+         */
+        private fun roomForAnother(): Boolean {
+            if (onServer && folders == MOST_FOLDERS) stopped = true
+            if (stopped) return false
             folders++
-            add(entry.path, id, listed(entry.path), depth)
+            return true
         }
 
         /** Counts the book known by [id], unless it's been counted already. */
         private fun addBook(id: String, kind: BookKind) {
-            if (stopped || id in books) return
+            if (id in books) return
             if (onServer && books.size == MOST_BOOKS) {
                 stopped = true
                 return
@@ -129,7 +156,7 @@ class FolderSuggestions(
          */
         private suspend fun listed(path: String): List<Entry> =
             try {
-                files.list(path)
+                listing.list(path)
             } catch (e: FileSystemException) {
                 if (e.meansOutOfReach) throw e
                 emptyList()
@@ -139,5 +166,8 @@ class FolderSuggestions(
     private companion object {
         const val MOST_BOOKS = 999
         const val MOST_FOLDERS = 200
+
+        /** How many folders are listed ahead of the one being counted. */
+        const val AHEAD = 4
     }
 }

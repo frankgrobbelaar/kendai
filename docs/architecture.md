@@ -1322,14 +1322,19 @@ second `FetchedBooks`), until the user frees its room.
   reading them, while the library counts a book once however many copies of it there are, by its
   fingerprint, so the library can find fewer. What identifies each folder shown comes from its
   listing, or from what identifies the folder it's in, which the server is asked once for each
-  listing rather than once for each folder. On a server it stops past 999 books or 200 folders
-  listed, showing "999+ books", or "Too many folders to count" with none found yet; the device's
-  folders, quick to list, are all counted. Once the server stops answering, the folders still to
-  count aren't asked about. One that can't be looked in says so rather than that it has no books,
-  and a folder that can't be listed says why (`ListingFailure`): the server didn't answer, the
-  folder's gone or locked, the share it's on is gone, or the server turned kendai away as it's set
-  up, which Settings can show. Those the library holds already are ticked, and TalkBack says why;
-  their ticks show before their books are counted, so they can be unticked at once on a big
+  listing rather than once for each folder. Inside a folder counted, the next four of its folders
+  are listed while one is counted, so a server's answers don't wait on each other, though no more
+  than four are asked for at once, as a server answers them one after another anyway; and what a
+  server lists is kept while the screen's open, the 20,000 entries listed last, so going back up, or
+  counting a folder again once a tick's changed what's left out in it, doesn't ask again
+  (`KeptListings`). On a server it stops past 999 books or 200 folders listed, those listed by then
+  all counted, showing "999+ books", or "Too many folders to count" with none found yet; the
+  device's folders, quick to list, are all counted. Once the server stops answering, the folders
+  still to count aren't asked about. One that can't be looked in says so rather than that it has no
+  books, and a folder that can't be listed says why (`ListingFailure`): the server didn't answer,
+  the folder's gone or locked, the share it's on is gone, or the server turned kendai away as it's
+  set up, which Settings can show. Those the library holds already are ticked, and TalkBack says
+  why; their ticks show before their books are counted, so they can be unticked at once on a big
   server. Unticking one takes it out of the library as it's saved, as Remove in Settings does, its
   books, what's left out of it and what's hidden in it going with it, and ticking it again before
   then undoes that; one inside a folder chosen is left out of that too. Until 0.38.1 they couldn't

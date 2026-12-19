@@ -17,6 +17,9 @@ Polish: more of the small things a reader would notice.
   read a scan's text in: fewer is faster, and often more accurate. The next Clean up remembers.
 - A comic in a RAR or 7z whose pages aren't stored in order turns its pages without unpacking the
   archive from its start again, and one that takes a while to open says how far it's got.
+- Choose folders and Move or copy count the books in a big server's folders faster: they look in a
+  few folders at once, and in none twice, so going back up a folder, or ticking one, shows the
+  books in it straight away.
 
 ## 0.38.1 - 2026-12-19
 

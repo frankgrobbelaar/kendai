@@ -240,8 +240,9 @@ class ChooseFoldersScreenTest {
     fun `a folder with more folders than are counted shows its own books, and can be opened`() {
         repeat(200) { app.serverFiles.folder("/Media/Archive/$it") }
         show()
-        // Media's own book is counted before Archive's folders, too many to count, stop it.
-        compose.waitForText("1+ books")
+        // Archive's folders, too many to count, stop it, but not before Media's own book, nor
+        // those in the folders listed with Archive.
+        compose.waitForText("3+ books")
         compose.onNodeWithText("Media").performClick()
         compose.waitForText("Books in Media")
         compose.waitForText("Too many folders to count")
@@ -254,19 +255,23 @@ class ChooseFoldersScreenTest {
 
     @Test
     fun `once the server stops answering, the folders after aren't asked about`() {
-        app.serverFiles.put("/Media/Comics/Nemo.cbz", byteArrayOf(5))
         show()
-        compose.waitForText("4 books")
-        app.serverFiles.listed.clear()
-        app.serverFiles.stopsAnsweringAt = "/Media/Books"
+        compose.waitForText("3 books")
+        // Those listed counting Media aren't asked about again, but those made since are.
+        with(app.serverFiles) {
+            put("/Media/Comics/Nemo.cbz", byteArrayOf(5))
+            put("/Media/Drama/Hamlet.epub", byteArrayOf(6))
+            listed.clear()
+            stopsAnsweringAt = "/Media/Comics"
+        }
 
         compose.onNodeWithText("Media").performClick()
 
+        compose.waitForText("2 books")
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("Couldn't look inside").fetchSemanticsNodes().size == 3
         }
-        assertFalse("/Media/Comics" in app.serverFiles.listed)
-        assertFalse("/Media/Films" in app.serverFiles.listed)
+        assertFalse("/Media/Drama" in app.serverFiles.listed)
     }
 
     @Test
