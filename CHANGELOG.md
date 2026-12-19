@@ -15,6 +15,11 @@ Fixes: unticking a server's folders, and Sepia's contrast.
 - On the Sepia page, the reader's seal-red words and marks and its outlines are a shade darker, so
   they stand out from the page as well as they do on the others.
 
+Polish: more of the small things a reader would notice.
+
+- Pause and Cancel on a job keeping books offline take effect at once, even when the server has
+  stopped answering, rather than waiting for it to give up.
+
 ## 0.38.0 - 2026-12-19
 
 Converting: EPUB to MOBI, for Kindles.

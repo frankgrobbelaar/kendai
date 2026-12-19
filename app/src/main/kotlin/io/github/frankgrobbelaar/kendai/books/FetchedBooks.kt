@@ -25,8 +25,11 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -101,6 +104,12 @@ class FetchedBooks(
      * [open], held across the disk's work, would hold the screen up.
      */
     private val fetching = ConcurrentHashMap.newKeySet<File>()
+
+    /**
+     * The downloads under way, by the partial files they write to, so one let go of while it waited
+     * on its server ends before another writes the same file.
+     */
+    private val downloads = ConcurrentHashMap<File, Job>()
 
     /** The books on their way to be opened ([fetch]), and how far each has got. */
     val opening: StateFlow<List<Opening>> = openingNow.asStateFlow()
@@ -180,9 +189,10 @@ class FetchedBooks(
                 progress(done, size)
             }
             val (from, synced) = carryOn(location, partial)
+            val asking = currentCoroutineContext().job
             val copy =
                 copy(location, partial, from, told, synced, known, record = recordOf(partial)) {
-                    number in calledOff
+                    asking.isActive && number !in calledOff
                 }
             // Called off as it came, after it last looked: kept for the next time, but not handed.
             if (number in calledOff) {
@@ -322,7 +332,15 @@ class FetchedBooks(
      * download that stops part-way leaves [partial] as it is. A book fetched to be read already is
      * copied from the cache's copy ([cached]) instead, while the server's file is still the one the
      * library last found, of [size] bytes changed at [modified], or while it's out of reach.
+     *
+     * It's done in the background while whatever asked waits for it, so whatever asked can stop
+     * waiting at once, as a job paused or cancelled does, even on a link that's gone bad, where a
+     * server can take until its timeout to answer. The download, let go of, stops as soon as the
+     * server answers, closing what it opened, and a copy it keeps all the same is closed. One
+     * carried on into the same [partial] waits for it to stop first.
      */
+    // Deferred.getCompleted, for a copy kept as whatever asked stopped waiting.
+    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun download(
         location: String,
         partial: File,
@@ -332,11 +350,28 @@ class FetchedBooks(
         modified: Long = 0,
         progress: (done: Long, size: Long) -> Unit = { _, _ -> },
         synced: (Long) -> Unit = {},
-    ): FetchedCopy =
-        // Open while it's copied, so the cache doesn't drop it to make room meanwhile.
-        cachedFor(location, fingerprint, size, modified).use { there ->
-            copy(location, partial, from, progress, synced, fingerprint, there?.file)
+    ): FetchedCopy {
+        // One let go of may still be waiting on its server, and both would write [partial].
+        downloads[partial]?.join()
+        val asking = currentCoroutineContext().job
+        val work = background.async {
+            // Open while it's copied, so the cache doesn't drop it to make room meanwhile.
+            cachedFor(location, fingerprint, size, modified).use { there ->
+                copy(location, partial, from, progress, synced, fingerprint, there?.file) {
+                    asking.isActive
+                }
+            }
         }
+        downloads[partial] = work
+        work.invokeOnCompletion { downloads.remove(partial, work) }
+        return try {
+            work.await()
+        } catch (e: CancellationException) {
+            // Kept just as whatever asked stopped waiting: closed, as nothing else will close it.
+            work.invokeOnCompletion { cause -> if (cause == null) work.getCompleted().close() }
+            throw e
+        }
+    }
 
     /**
      * The cache's copy of the book with [fingerprint], opened, if it has one and the server's file
@@ -371,7 +406,7 @@ class FetchedBooks(
      * it, goes as it stops, but waits for Try again to carry on from it if it fails with a record
      * to carry on from. It's read from [cachedCopy], the book's copy in the cache, if there's one.
      * It's all done before whatever asked hears of it, so a copy kept is always handed over, to be
-     * closed. It stops too once it's [calledOff].
+     * closed. It stops as soon as it isn't [wanted] any more, and [progress] isn't told after that.
      */
     private suspend fun copy(
         location: String,
@@ -382,16 +417,15 @@ class FetchedBooks(
         fingerprint: String? = null,
         cachedCopy: File? = null,
         record: File? = null,
-        calledOff: () -> Boolean = { false },
+        wanted: () -> Boolean,
     ): FetchedCopy {
-        val asking = currentCoroutineContext().job
-        val wanted = { asking.isActive && !calledOff() }
+        val told = { done: Long, size: Long -> if (wanted()) progress(done, size) }
         return withContext(NonCancellable) {
             withContext(io) {
                 var kept = false
                 try {
                     val (copy, start) =
-                        copyOnce(location, partial, from, wanted, progress, synced, cachedCopy)
+                        copyOnce(location, partial, from, wanted, told, synced, cachedCopy)
                     if (start == 0L || fingerprint == null || copy.fingerprint == fingerprint) {
                             copy
                         } else {
@@ -399,8 +433,7 @@ class FetchedBooks(
                             copy.close()
                             remove(copy.fingerprint)
                             record?.delete()
-                            copyOnce(location, partial, 0, wanted, progress, synced, cachedCopy)
-                                .first
+                            copyOnce(location, partial, 0, wanted, told, synced, cachedCopy).first
                         }
                         .also { kept = true }
                 } finally {
@@ -819,11 +852,6 @@ class NoRoom(val size: Long, cause: Throwable? = null) :
     IOException("No room for $size bytes", cause)
 
 /**
- * Does [block] on the phone's own storage, for a book of [size] bytes. What fails there is out of
- * room, as good as always, or else the storage failing, which a job stops for as surely: never the
- * server's trouble, or the file's.
- */
-/**
  * Fails unless [fingerprint] is one: anything else, such as nothing at all, would name the copies'
  * own folder, holding partial files still being written, or a folder beside it.
  */
@@ -832,6 +860,11 @@ private fun requireFingerprint(fingerprint: String) =
         "Not a fingerprint: $fingerprint"
     }
 
+/**
+ * Does [block] on the phone's own storage, for a book of [size] bytes. What fails there is out of
+ * room, as good as always, or else the storage failing, which a job stops for as surely: never the
+ * server's trouble, or the file's.
+ */
 private inline fun <T> onPhone(size: Long, block: () -> T): T =
     try {
         block()

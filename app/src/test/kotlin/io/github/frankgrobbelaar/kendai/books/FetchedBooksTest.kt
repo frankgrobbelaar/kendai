@@ -14,10 +14,12 @@ import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
 import kotlin.random.Random
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -396,7 +398,8 @@ class FetchedBooksTest {
     fun `a download carries on from what it had safely written when it stopped`() = runTest {
         val bytes = put("/Books/Little Nemo.cbz", 3 * MB)
         val partial = File(temporary.newFolder("job"), "1.partial")
-        val fetched = fetched()
+        // On the test's scheduler, so it's stopped by the time whatever asked has.
+        val fetched = fetched(io = StandardTestDispatcher(testScheduler))
         var synced = 0L
         lateinit var downloading: Job
 
@@ -431,7 +434,7 @@ class FetchedBooksTest {
     fun `a download of a file that's changed size since starts again`() = runTest {
         val before = put("/Books/Little Nemo.cbz", 3 * MB)
         val partial = File(temporary.newFolder("job"), "1.partial")
-        val fetched = fetched()
+        val fetched = fetched(io = StandardTestDispatcher(testScheduler))
         var synced = 0L
         lateinit var downloading: Job
         downloading = launch {
@@ -455,6 +458,63 @@ class FetchedBooksTest {
                 fingerprint = fingerprintOf(before),
             )
             .use { assertArrayEquals(bytes, it.file.readBytes()) }
+    }
+
+    @Test
+    fun `a download let go of as its server stops answering stops waiting at once`() = runTest {
+        val bytes = put("/Books/Little Nemo.cbz", 2 * MB)
+        val partial = File(temporary.newFolder("job"), "1.partial")
+        val answer = CompletableDeferred<Unit>()
+        val fetched =
+            fetched(files = slowToOpen(answer), io = StandardTestDispatcher(testScheduler))
+        val nemo = "server:nas/Books/Little Nemo.cbz"
+
+        val first = launch {
+            fetched.download(nemo, partial, from = 0, fingerprint = fingerprintOf(bytes))
+        }
+        testScheduler.advanceUntilIdle()
+        first.cancel()
+        testScheduler.advanceUntilIdle()
+        assertTrue(first.isCompleted)
+
+        // Carried on, it waits for the first to stop, as both would write the one file.
+        val second = async {
+            fetched.download(nemo, partial, from = 0, fingerprint = fingerprintOf(bytes))
+        }
+        testScheduler.advanceUntilIdle()
+        assertFalse(second.isCompleted)
+        answer.complete(Unit)
+
+        second.await().use { assertArrayEquals(bytes, it.file.readBytes()) }
+        // The first stopped as its file opened, and closed it, reading none of it.
+        val firstOpened = nas.opened.first().second
+        assertEquals(0L, firstOpened.read)
+        assertEquals(1, firstOpened.closes)
+        assertEquals(2, nas.opened.size)
+    }
+
+    @Test
+    fun `a download kept just as whatever asked stops waiting is closed, to make room`() = runTest {
+        val kokoro = put("/Books/Kokoro.epub", 2 * MB)
+        put("/Books/Little Nemo.cbz", 2 * MB)
+        val fetched = fetched(cap = 3L * MB, io = StandardTestDispatcher(testScheduler))
+        lateinit var downloading: Job
+
+        downloading = launch {
+            fetched.download(
+                "server:nas/Books/Kokoro.epub",
+                File(temporary.newFolder("job"), "1.partial"),
+                from = 0,
+                fingerprint = fingerprintOf(kokoro),
+                progress = { done, size -> if (done == size) downloading.cancel() },
+            )
+        }
+        downloading.join()
+
+        // Kept, but closed, so it goes to make room as it couldn't while it was open.
+        assertEquals(setOf(fingerprintOf(kokoro)), fetched.fingerprints.value)
+        fetched.fetchAndClose("/Books/Little Nemo.cbz")
+        assertNull(fetched.kept(fingerprintOf(kokoro)))
     }
 
     @Test
@@ -692,6 +752,17 @@ class FetchedBooksTest {
             assertEquals(emptyList<String>(), leftovers())
             assertFalse(File(folder, "an-emptied-copy").exists())
             next.kept(a).use { assertNotNull(it) }
+        }
+
+    /** The NAS, whose first file opens only once [answer] comes, as on a link that's gone bad. */
+    private fun slowToOpen(answer: CompletableDeferred<Unit>): FileSystem =
+        object : FileSystem by locations {
+            private var opens = 0
+
+            override suspend fun open(path: String): Source {
+                if (opens++ == 0) answer.await()
+                return locations.open(path)
+            }
         }
 
     /** The NAS, whose files call off what [fetching] gives as their connection drops. */
