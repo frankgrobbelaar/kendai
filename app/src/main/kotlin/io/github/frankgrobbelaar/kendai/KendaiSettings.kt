@@ -366,8 +366,12 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
      */
     val readingPace: Flow<Double?> = store.data.map { it[READING_PACE] }.distinctUntilChanged()
 
-    suspend fun setReadingPace(secondsPerPage: Double) {
-        store.edit { it[READING_PACE] = secondsPerPage }
+    /**
+     * Keeps the pace as [learning] makes it from the one kept, or from none: in one step, so
+     * readers open at once each learn into it, rather than the last to save keeping only its own.
+     */
+    suspend fun updateReadingPace(learning: (kept: Double?) -> Double) {
+        store.edit { it[READING_PACE] = learning(it[READING_PACE]) }
     }
 
     /** The newer release the last check found, as the updater keeps it; null when there's none. */

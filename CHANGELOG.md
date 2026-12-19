@@ -17,8 +17,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - A book whose file holds several chapters names the one you're reading in its bars, rather than
   the file's first throughout, and the time left in it runs to the next one.
 - The time left in a chapter, under a book's page, learns how fast you read as you turn its pages,
-  rather than going by an average reader's pace. Skimming, jumping about and pages read aloud don't
-  count.
+  rather than going by an average reader's pace. Skimming, putting the book down, jumping about,
+  pages the voice turns as it reads aloud and a fixed-layout book's pages don't count, one slow page
+  hardly changes it, and two books open at once both teach it.
 - A book whose file was deleted or moved away outside kendai stays in its groups, dimmed and marked
   Missing, rather than vanishing from them. Tap it to see where it was last seen, look for it
   through the library's folders and servers, or remove it from the library. Found again, anywhere

@@ -2,6 +2,9 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.toLocator
+import io.github.frankgrobbelaar.kendai.speech.SpeechState
+import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -158,8 +161,8 @@ class ContentsTest {
         assertEquals(1, inChapter2.contentsIndex)
         assertEquals(8, inChapter2.pages)
         assertEquals(70, inChapter2.percent)
-        // Pages 7 and 8 are left after page 6.
-        assertEquals(2, inChapter2.minutesLeft)
+        // Pages 7 and 8 are left after page 6, at an average reader's 1.6 minutes a page.
+        assertEquals(4, inChapter2.minutesLeft)
     }
 
     @Test
@@ -234,11 +237,11 @@ class ContentsTest {
 
         assertEquals("Chapter 1", atStart.chapter)
         // Its time left runs to where Chapter 2 starts, ten pages in: nine pages after this one.
-        assertEquals(6, atStart.minutesLeft)
+        assertEquals(15, atStart.minutesLeft)
         assertEquals("Chapter 2", further.chapter)
         assertEquals(1, further.contentsIndex)
         // 12,000 letters in is the start of page 13: seven pages are left after it, to the end.
-        assertEquals(5, further.minutesLeft)
+        assertEquals(12, further.minutesLeft)
         // A chapter starting at the top of the screen is the one it's in.
         assertEquals("Chapter 2", turnedTo.chapter)
     }
@@ -252,7 +255,7 @@ class ContentsTest {
         val placeless = whereaboutsOf(13, 0, 0.4, twoInOne, long, text = screenAt(12_000, mapOf()))
 
         assertEquals("Chapter 1", unknown.chapter)
-        assertEquals(5, unknown.minutesLeft)
+        assertEquals(12, unknown.minutesLeft)
         assertEquals(unknown, elsewhere)
         assertEquals(unknown, placeless)
     }
@@ -268,7 +271,52 @@ class ContentsTest {
         assertNull(before.chapter)
         assertEquals("Chapter 1", missing.chapter)
         // Where Chapter 2 starts isn't known, so the time left runs to the file's end.
-        assertEquals(5, missing.minutesLeft)
+        assertEquals(12, missing.minutesLeft)
+    }
+
+    private val voice = VoiceChoice("en-x-test-local", Locale.US, number = 1)
+
+    /** The voice reading the book aloud, [playing] or paused, skipped [skips] times. */
+    private fun speech(playing: Boolean, skips: Int = 0) =
+        SpeechState(
+            playing = playing,
+            sentence = Locator(href = url("ch1.xhtml"), mediaType = MediaType.XHTML),
+            voice = voice,
+            speed = 1.0,
+            minutesLeft = null,
+            voices = listOf(voice),
+            language = Locale.US,
+            failed = false,
+            skips = skips,
+        )
+
+    @Test
+    fun `pages the voice turns aren't timed, but those the reader turns while it's paused are`() {
+        var time = 0L
+        var kept: Double? = null
+        val gauge =
+            WhereaboutsGauge(now = { time }, keep = { learning -> kept = learning(kept) }) {}
+        gauge.on(10, Move.Moved, speech(playing = true))
+        time += 120_000L
+        gauge.on(11, Move.Moved, speech(playing = true))
+        assertNull(kept)
+
+        // Paused, the reader reads on by themselves, timed from the page they turn to.
+        gauge.on(12, Move.Moved, speech(playing = false))
+        time += 120_000L
+        gauge.on(13, Move.Moved, speech(playing = false))
+        val learned = Pace.learnedFrom(kept = null, seconds = 120.0)
+        assertEquals(learned, kept)
+
+        // Skipped while it's paused, the voice turns the page, and the next is timed afresh.
+        time += 120_000L
+        gauge.on(14, Move.Moved, speech(playing = false, skips = 1))
+        time += 120_000L
+        gauge.on(15, Move.Moved, speech(playing = false, skips = 1))
+        assertEquals(learned, kept)
+        time += 120_000L
+        gauge.on(16, Move.Moved, speech(playing = false, skips = 1))
+        assertEquals(Pace.learnedFrom(learned, seconds = 120.0), kept)
     }
 
     @Test

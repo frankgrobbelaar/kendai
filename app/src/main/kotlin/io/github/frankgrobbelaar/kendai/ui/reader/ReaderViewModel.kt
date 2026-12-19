@@ -254,8 +254,7 @@ class ReaderViewModel(
     val gauge =
         WhereaboutsGauge(
             now = now,
-            keep =
-                LatestSave<Pace>(appScope) { settings.setReadingPace(it.secondsPerPage) }::invoke,
+            keep = { learning -> appScope.launch { settings.updateReadingPace(learning) } },
             onShown = ::retell,
         )
 
@@ -401,7 +400,9 @@ class ReaderViewModel(
         // This device's own place, before the place it opens at is kept.
         val here = places.here(book.fingerprint)
         markedFinished = places.markedFinished(book.fingerprint)
-        gauge.startFrom(settings.readingPace.first())
+        gauge.paceKept(settings.readingPace.first())
+        // Another reader open at once learns into the pace kept too.
+        viewModelScope.launch { settings.readingPace.collect(gauge::paceKept) }
         val start = startOf(opened, saved, resources)
         val place = startingPlace(opened, saved, start)
         standIn = place.takeIf { saved != null && it != saved }
@@ -651,7 +652,11 @@ class ReaderViewModel(
         screen = location to shows
         val page = bookPages.pageOf(location, resources) ?: 1
         val move = moves.on(page, location)
-        gauge.on(page, move, aloud = (state.value as? ReaderUiState.Reading)?.readAloud != null)
+        // A fixed-layout book's pages aren't Readium's thousand-odd bytes, so only reflowed pages
+        // teach the pace.
+        (state.value as? ReaderUiState.Reading)
+            ?.takeIf { it.rendition is Rendition.Reflowed }
+            ?.let { gauge.on(page, move, (it.readAloud as? ReadAloudUi.On)?.speech) }
         if (move == Move.Moved) furtherOffer.readOn() else furtherOffer.laidOut()
         val finished = location.atTheEnd || markedFinished && move != Move.Moved && page > 1
         reading { reading ->

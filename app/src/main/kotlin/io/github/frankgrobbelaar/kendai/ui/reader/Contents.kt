@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.runtime.Immutable
 import io.github.frankgrobbelaar.kendai.places.startProgression
+import io.github.frankgrobbelaar.kendai.speech.SpeechState
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import org.readium.r2.shared.publication.Link
@@ -191,29 +192,39 @@ data class TextOnScreen(
 
 /**
  * What a reflowed book's whereabouts go by besides its page ([of]): the reader's pace, learned as
- * they turn pages ([on]) and kept by [keep] each time; and where the screen is in its chapter's
- * text, as the page last said it ([shown]), after which [onShown] tells where the reader is again.
+ * they turn pages ([on]), and learned into the pace kept by [keep], as [learning] makes it from the
+ * one kept, which readers open at once each learn into, and which it follows ([paceKept]); and
+ * where the screen is in its chapter's text, as the page last said it ([shown]), after which
+ * [onShown] tells where the reader is again.
  */
 class WhereaboutsGauge(
     now: () -> Long,
-    private val keep: (Pace) -> Unit,
+    private val keep: (learning: (kept: Double?) -> Double) -> Unit,
     private val onShown: () -> Unit,
 ) {
     private var pace = Pace()
     private val timer = PageTimer(now)
     private var text: TextOnScreen? = null
 
-    /** Starts from the pace [kept] before, if there is one. */
-    fun startFrom(kept: Double?) {
+    /** How many times the voice had been skipped as the reader last came to a page. */
+    private var skipsSeen = 0
+
+    /** The pace is kept as [kept] now, by this reader or another open at once; null if not yet. */
+    fun paceKept(kept: Double?) {
         kept?.let { pace = Pace(it) }
     }
 
-    /** Times the reader's [page], after [move], unless the voice reading [aloud] turned to it. */
-    fun on(page: Int, move: Move, aloud: Boolean) {
-        if (aloud) return timer.lost()
+    /**
+     * Times the reader's [page], after [move], unless the voice reading the book aloud ([speech])
+     * turned to it, as it does while it plays, or as it's skipped while it's paused.
+     */
+    fun on(page: Int, move: Move, speech: SpeechState?) {
+        val skipped = speech != null && speech.skips != skipsSeen
+        skipsSeen = speech?.skips ?: 0
+        if (speech?.playing == true || skipped) return timer.lost()
         val seconds = timer.on(page, move) ?: return
         pace = pace.learned(seconds)
-        keep(pace)
+        keep { kept -> Pace.learnedFrom(kept, seconds) }
     }
 
     /** The page being read is lost track of, as on a jump: the next one is timed afresh. */

@@ -3,8 +3,9 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 import android.os.SystemClock
 
 /**
- * How long the reader takes over one of Readium's pages, about a thousand characters of a book's
- * HTML: an average reader's pace to begin with, which becomes the reader's own as they read.
+ * How long the reader takes over one of Readium's pages, which it counts a kilobyte of each
+ * chapter's share of the book's zip to, about 400 words: an average reader's pace to begin with,
+ * which becomes the reader's own as they read.
  */
 @JvmInline
 value class Pace(val secondsPerPage: Double = AVERAGE_SECONDS_PER_PAGE) {
@@ -13,16 +14,26 @@ value class Pace(val secondsPerPage: Double = AVERAGE_SECONDS_PER_PAGE) {
 
     /**
      * This pace, a step towards [seconds] a page, as a page just took: a tenth of the way, so it
-     * comes to the reader's own over a chapter or so, and one page read slowly hardly moves it.
+     * comes to the reader's own over a chapter or so. A page counts as taking at most half as long
+     * again as the pace, and at least half of it, so one read slowly, or skimmed, moves the pace a
+     * twentieth at most, while pages read at another pace still bring it there.
      */
-    fun learned(seconds: Double): Pace =
-        Pace(secondsPerPage + (seconds - secondsPerPage) * LEARNING)
+    fun learned(seconds: Double): Pace {
+        val counted = seconds.coerceIn(secondsPerPage * LEAST_SHARE, secondsPerPage * MOST_SHARE)
+        return Pace(secondsPerPage + (counted - secondsPerPage) * LEARNING)
+    }
 
-    private companion object {
-        /** About 140 words, a thousand-odd bytes of a book's HTML, read at about 230 a minute. */
-        const val AVERAGE_SECONDS_PER_PAGE = 36.0
-        const val SECONDS_PER_MINUTE = 60.0
-        const val LEARNING = 0.1
+    companion object {
+        /** About 400 words, read at about 250 a minute. */
+        private const val AVERAGE_SECONDS_PER_PAGE = 96.0
+        private const val SECONDS_PER_MINUTE = 60.0
+        private const val LEARNING = 0.1
+        private const val LEAST_SHARE = 0.5
+        private const val MOST_SHARE = 1.5
+
+        /** The pace [kept], or an average reader's if none is, learned from a page of [seconds]. */
+        fun learnedFrom(kept: Double?, seconds: Double): Double =
+            (kept?.let(::Pace) ?: Pace()).learned(seconds).secondsPerPage
     }
 }
 
@@ -63,10 +74,10 @@ class PageTimer(private val now: () -> Long = SystemClock::elapsedRealtime) {
         const val MOST_PAGES = 4
         const val MILLIS_PER_SECOND = 1_000.0
 
-        /** Faster than 1,600 words a minute is skimming. */
-        const val FASTEST = 5.0
+        /** Faster than 1,500 words a minute is skimming. */
+        const val FASTEST = 16.0
 
-        /** Slower than 30 words a minute, the book was put down. */
-        const val SLOWEST = 300.0
+        /** Slower than 40 words a minute, the book was put down. */
+        const val SLOWEST = 600.0
     }
 }

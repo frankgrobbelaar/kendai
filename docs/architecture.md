@@ -1629,12 +1629,17 @@ of turned pages resting between two screens slides to the nearer (`PageSettling`
 once in e-ink.
 
 A reflowed book's page bar says how long the rest of the chapter takes to read: Readium's pages
-left, about a thousand characters each, at the reader's own pace (`Pace`). That starts as an
-average reader's 36 s a page, and each page they read on from moves it a tenth of the way to the
-time that page took, from the turn that brought them to it (`PageTimer`), shared by the pages of a
-screen that holds several. It's kept in DataStore, one for every book. A page read in under 5 s was
-skimmed and one that took over five minutes was put down, so neither counts; nor does a move back
-or a jump, the book laid out again, time out of sight, or a page the voice reading aloud turned.
+left, which it counts a kilobyte of each chapter's share of the book's zip to, some 400 words, at
+the reader's own pace (`Pace`). That starts as an average reader's 96 s a page, and each page they
+read on from moves it a tenth of the way to the time that page took, from the turn that brought them
+to it (`PageTimer`), shared by the pages of a screen that holds several. A page counts as taking at
+most half as long again as the pace, and at least half of it, so one read slowly, or skimmed, moves
+the pace a twentieth at most. It's kept in DataStore, one for every book: each page is learned into
+the pace kept, in one step, so two books open at once both teach it, and each follows it. A page
+read in under 16 s was skimmed and one that took over ten minutes was put down, so neither counts;
+nor does a move back or a jump, the book laid out again, time out of sight, a page the voice reading
+aloud turned, as it does while it plays or as it's skipped, or a fixed-layout book's page, which
+isn't one of Readium's kilobytes.
 
 The bars name the chapter the page is in, from the book's contents: the file's last line that
 points at its start, else its first. Where a line pointing inside a file (`#scene-2`) starts is the
