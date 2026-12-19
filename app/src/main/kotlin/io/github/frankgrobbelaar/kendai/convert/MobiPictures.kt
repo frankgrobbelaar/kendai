@@ -12,8 +12,8 @@ import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
 /**
- * Pictures as a MOBI holds them: JPEGs and GIFs, the only kinds every Kindle shows, each small
- * enough for the older readers, which don't take one over [LIMIT] bytes.
+ * Pictures as a MOBI holds them: baseline JPEGs and GIFs, the only kinds every Kindle shows, each
+ * small enough for the older readers, which don't take one over [LIMIT] bytes.
  */
 internal object MobiPictures {
     /** The most bytes a picture can have: what Amazon's guidelines for Kindle books allow. */
@@ -26,8 +26,11 @@ internal object MobiPictures {
      */
     fun fit(bytes: ByteArray): ByteArray? {
         val type = pictureTypeOf(bytes) ?: return null
-        if (type in KEPT && bytes.size <= LIMIT) return bytes
-        return jpegWithin(bytes, LIMIT)
+        val plain = type == "image/gif" || type == "image/jpeg" && !JpegLook.needsRedrawing(bytes)
+        if (plain && bytes.size <= LIMIT) return bytes
+        // A picture that can't be drawn again goes as it is if it's small enough: one the Kindle
+        // may not show right is still better than none.
+        return jpegWithin(bytes, LIMIT) ?: bytes.takeIf { type == "image/jpeg" && it.size <= LIMIT }
     }
 
     /** A small JPEG of [bytes], for the library's grid; null if it can't be read. */
@@ -98,5 +101,4 @@ internal object MobiPictures {
     private const val SMALLEST_SIDE = 64
     private const val SHRINK = 0.75f
     private val QUALITIES = listOf(85, 70, 55, 40)
-    private val KEPT = setOf("image/jpeg", "image/gif")
 }

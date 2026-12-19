@@ -1,5 +1,7 @@
 package io.github.frankgrobbelaar.kendai.convert
 
+import java.io.IOException
+
 /**
  * The pictures a MOBI holds, each fitted for it ([MobiPictures.fit]) and kept once, whichever page
  * shows it. Numbered from 1, as the book's `recindex` counts them. The cover comes first, and the
@@ -33,11 +35,26 @@ internal class MobiImages(private val epub: EpubSource) {
     }
 
     /** The number of the picture at [path] in the EPUB, or null if there's none to show. */
-    fun numberOf(path: String): Int? =
-        numbers.getOrPut(path) {
-            epub.bytesOf(path)?.let(MobiPictures::fit)?.let {
+    fun numberOf(path: String): Int? {
+        if (path in numbers) return numbers.getValue(path)
+        val number =
+            load(path)?.let {
                 fitted += it
                 fitted.size
             }
+        // Remembered even if there's none, so a picture that can't be shown isn't tried again.
+        numbers[path] = number
+        return number
+    }
+
+    /**
+     * The picture at [path] fitted for a MOBI, or null if it's missing, too big to read or not one.
+     */
+    private fun load(path: String): ByteArray? =
+        try {
+            epub.bytesOf(path)?.let(MobiPictures::fit)
+        } catch (_: IOException) {
+            // A picture too big to read is left out, as one that's missing is.
+            null
         }
 }

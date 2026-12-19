@@ -104,6 +104,16 @@ internal object EpubSamples {
     fun jpeg(color: Int, size: Int = 16): ByteArray =
         picture(color, size, Bitmap.CompressFormat.JPEG)
 
+    /** [jpeg] with an EXIF segment after its start saying its [orientation]. */
+    fun oriented(jpeg: ByteArray, orientation: Int): ByteArray {
+        val exif =
+            "Exif\u0000\u0000MM".toByteArray(Charsets.ISO_8859_1) +
+                byteArrayOf(0, 0x2A, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1) +
+                byteArrayOf(0, orientation.toByte(), 0, 0, 0, 0, 0, 0)
+        val segment = byteArrayOf(0xFF.toByte(), 0xE1.toByte(), 0, (exif.size + 2).toByte()) + exif
+        return jpeg.copyOf(2) + segment + jpeg.copyOfRange(2, jpeg.size)
+    }
+
     /** A small PNG of one colour. */
     fun png(color: Int, size: Int = 16): ByteArray = picture(color, size, Bitmap.CompressFormat.PNG)
 

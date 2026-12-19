@@ -124,7 +124,8 @@ internal object MobiWriter {
             writeInt(layout.firstPicture)
             writeInt(RECORD_ZERO_HEADERS + exth.size)
             writeInt(name.size)
-            repeat(LANGUAGES) { writeInt(0) }
+            writeInt(localeOf(details.language))
+            repeat(INPUT_OUTPUT_LANGUAGES) { writeInt(0) }
             writeInt(VERSION)
             writeInt(if (layout.pictures > 0) layout.firstPicture else NONE)
             repeat(HUFFMAN_FIELDS) { writeInt(0) }
@@ -156,6 +157,13 @@ internal object MobiWriter {
         }
     }
 
+    /**
+     * The Windows language number for [language], a tag such as "en" or "pt-BR", for the common
+     * languages; 0 for any other. The region isn't written, as the EXTH language says it.
+     */
+    private fun localeOf(language: String): Int =
+        LOCALES[language.substringBefore('-').substringBefore('_').lowercase()] ?: 0
+
     /** The EXTH records: what the book says about itself. */
     private fun exth(details: EpubDetails, images: MobiImages): ByteArray {
         val records = mutableListOf<Pair<Int, ByteArray>>()
@@ -178,7 +186,8 @@ internal object MobiWriter {
         val size = EXTH_HEADER + records.sumOf { RECORD_HEADER + it.second.size }
         return build {
             writeBytes("EXTH")
-            writeInt(size + (WORD - size % WORD) % WORD)
+            // The length the wiki gives: the records, without the padding after them.
+            writeInt(size)
             writeInt(records.size)
             for ((type, data) in records) {
                 writeInt(type)
@@ -247,6 +256,39 @@ internal object MobiWriter {
     private val END_OF_FILE = byteArrayOf(0xE9.toByte(), 0x8E.toByte(), 0x0D, 0x0A)
 
     private const val MILLIS = 1000L
+    private val LOCALES =
+        mapOf(
+            "ar" to 1,
+            "bg" to 2,
+            "zh" to 4,
+            "cs" to 5,
+            "da" to 6,
+            "de" to 7,
+            "el" to 8,
+            "en" to 9,
+            "es" to 10,
+            "fi" to 11,
+            "fr" to 12,
+            "he" to 13,
+            "hu" to 14,
+            "is" to 15,
+            "it" to 16,
+            "ja" to 17,
+            "ko" to 18,
+            "nl" to 19,
+            "no" to 20,
+            "nb" to 20,
+            "pl" to 21,
+            "pt" to 22,
+            "ro" to 24,
+            "ru" to 25,
+            "hr" to 26,
+            "sk" to 27,
+            "sv" to 29,
+            "th" to 30,
+            "tr" to 31,
+            "uk" to 34,
+        )
     private const val RECORD_TEXT = 4096
     private const val DATABASE_HEADER = 78
     private const val LIST_ENTRY = 8
@@ -265,7 +307,7 @@ internal object MobiWriter {
     private const val VERSION = 6
     private const val NONE = -1
     private const val INDEXES = 10
-    private const val LANGUAGES = 3
+    private const val INPUT_OUTPUT_LANGUAGES = 2
     private const val HUFFMAN_FIELDS = 4
     private const val EXTH_PRESENT = 0x50
     private const val UNKNOWN_BEFORE_DRM = 32

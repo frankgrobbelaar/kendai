@@ -264,8 +264,8 @@ internal class MobiMarkup(
             element.childNodes().forEach(::node)
             return
         }
-        val mark =
-            MobiOffsets.link(link(key(target, href.substringAfter('#', "")), key(target, "")))
+        val fragment = Epub.percentDecoded(href.substringAfter('#', ""))
+        val mark = MobiOffsets.link(link(key(target, fragment), key(target, "")))
         wrap("<a filepos=$mark>", "</a>", element, block = false)
     }
 

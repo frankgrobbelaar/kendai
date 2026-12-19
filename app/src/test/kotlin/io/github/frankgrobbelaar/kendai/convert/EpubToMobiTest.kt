@@ -5,7 +5,9 @@ import io.github.frankgrobbelaar.kendai.convert.EpubSamples.Page
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.KindleFile
 import java.io.File
-import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.jsoup.Jsoup
 import org.junit.Assert.assertArrayEquals
@@ -393,18 +395,97 @@ class EpubToMobiTest {
     }
 
     @Test
-    fun `Cancel stops it as it's writing`() {
+    fun `a picture too big to read is left out, and the book still converts`() {
+        val epub =
+            EpubSamples.write(
+                file("Huge.epub"),
+                listOf(Page("one.xhtml", "<p>Words.<img src='images/huge.jpg'/></p>")),
+                mapOf("huge.jpg" to ByteArray(17 * 1024 * 1024)),
+            )
+
+        val book = readBack(epub)
+
+        assertEquals("Words.", textOf(book.chapters.single()))
+        assertTrue(book.resources.isEmpty())
+    }
+
+    @Test
+    fun `a stray percent sign leaves a picture out and a link as its text`() {
+        val epub =
+            EpubSamples.write(
+                file("Percent.epub"),
+                listOf(
+                    Page(
+                        "one.xhtml",
+                        "<p>Look <img src='images/50%.png'/> and <a href='50%.xhtml#x%'>here</a>.</p>",
+                    )
+                ),
+            )
+
+        val book = readBack(epub)
+
+        assertEquals("Look and here.", textOf(book.chapters.single()))
+        assertFalse(book.chapters.single().body, "href" in book.chapters.single().body)
+    }
+
+    @Test
+    fun `percent-encoded fragments find their ids, in links and in the contents`() {
+        val epub =
+            EpubSamples.write(
+                file("Encoded.epub"),
+                listOf(
+                    Page("one.xhtml", "<p><a href='two.xhtml#a%20b'>go</a></p>"),
+                    Page("two.xhtml", "<h1>Two</h1><h2 id='a b'>Spaced</h2>"),
+                ),
+                contents =
+                    "<li><a href='one.xhtml'>One</a></li><li><a href='two.xhtml#a%20b'>Spaced</a></li>",
+            )
+
+        val book = readBack(epub)
+
+        val link =
+            Jsoup.parse(book.chapters[1].body).select("a[href]").singleOrNull()?.attr("href")
+                ?: error(book.chapters.joinToString("\n") { it.body })
+        assertEquals("Spaced", landing(book, link).second)
+        assertEquals("Spaced", landing(book, book.contents.last().href).second)
+    }
+
+    @Test
+    fun `a picture turned by its EXIF orientation is drawn again`() {
+        val turned = EpubSamples.oriented(EpubSamples.jpeg(Color.RED), 6)
+        val epub =
+            EpubSamples.write(
+                file("Turned.epub"),
+                listOf(Page("one.xhtml", "<p><img src='images/t.jpg'/></p>")),
+                mapOf("t.jpg" to turned),
+            )
+
+        val book = readBack(epub)
+
+        val shown = book.pictureOf(book.chapters.single()).single()
+        assertFalse(JpegLook.needsRedrawing(shown))
+    }
+
+    @Test
+    fun `Cancel while it's writing stops it and takes the file away`() {
         val epub = EpubSamples.write(file("Cancelled.epub"), tale)
-        var reports = 0
+        val to = file("Cancelled.mobi")
 
-        val stopped = runCatching {
-            EpubToMobi.write(epub, file("Cancelled.mobi")) {
-                if (++reports == 3) throw CancellationException("Cancelled")
-            }
+        val stopped = runBlocking {
+            lateinit var job: Job
+            job =
+                launch(Dispatchers.IO) {
+                    BookConverter().convert(epub, BookFormat.Mobi, to) {
+                        // Past the text and its links, in the writing.
+                        if (it > 0.6f) job.cancel()
+                    }
+                }
+            job.join()
+            job.isCancelled
         }
-            .exceptionOrNull()
 
-        assertTrue("$stopped", stopped is CancellationException)
+        assertTrue(stopped)
+        assertFalse(to.exists())
     }
 
     @Test

@@ -60,8 +60,8 @@ Converting comes in slices:
    contents page; it's checked by reading the MOBIs back through kendai's own Kindle reader, since
    neither a Kindle nor another reader is at hand, so a try on a real Kindle is still due. Left for
    later: the NCX index (the INDX records that give newer Kindles their Go to menu and reading
-   progress), the book's styles beyond what its tags say, tables as tables and a list's
-   numbering; and AZW3, as slice 4 says.
+   progress), the book's styles beyond what its tags say, tables as tables and an
+   ordered list's start and style (its tags are kept, so it counts from 1); and AZW3, as slice 4 says.
 
 Read-aloud, from iteration 7, is done in 0.5.0: EPUB, FB2 and Kindle books are read aloud in the
 phone's own voices from the page on the screen, with the sentence marked and the page following,
@@ -504,7 +504,7 @@ Tablets and e-ink come in slices, each released on its own:
 - **EPUB to MOBI, the rest:** the NCX index (INDX records) newer Kindles use for Go to and reading
   progress, so a Kindle opens a converted book with its contents page, not its own menu; CSS beyond
   the tags it maps, such as a paragraph's indent, small caps and a font's weight; tables as tables,
-  where their cells run on, and an ordered list's own numbers; a picture's size and a drawing's
+  where their cells run on; a picture's size and a drawing's
   (SVG) own markup, of which only an `image` inside is kept; fonts; a server's EPUBs, as for every
   conversion; and a try on a real Kindle, which has never been done. The pictures are kept in
   memory until written, which a book of a thousand big ones would feel. AZW3 stays on hold, as

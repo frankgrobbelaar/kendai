@@ -27,7 +27,10 @@ class MobiFileTest {
     private val cover = EpubSamples.jpeg(Color.RED)
     private val plate = EpubSamples.jpeg(Color.BLUE)
 
-    /** Each text record's text is 3-byte characters, so 4,096 bytes can't end between them. */
+    /**
+     * A book whose first chapter is 3-byte characters, so a record of 4,096 bytes ends inside one,
+     * with a cover and a picture.
+     */
     private val mobi: ByteArray by lazy {
         val epub =
             EpubSamples.write(
@@ -66,9 +69,12 @@ class MobiFileTest {
     /** The text records, each as the text it holds and what follows it in the record. */
     private fun textRecords(): List<Pair<ByteArray, ByteArray>> =
         (1..zero.u16(8)).map { i ->
+            // The entry's last byte says in its low two bits how many bytes come before it; the
+            // text is what's left, worked out here, not by the reader's own code.
             val data = record(i)
-            val text = KindleText.withoutTrailingEntries(data, 1)
-            PalmDoc.unpack(text) to data.copyOfRange(text.size, data.size)
+            val entry = (data.last().toInt() and 3) + 1
+            PalmDoc.unpack(data.copyOf(data.size - entry)) to
+                data.copyOfRange(data.size - entry, data.size)
         }
 
     @Test
@@ -114,6 +120,8 @@ class MobiFileTest {
         assertEquals(2L, zero.u32(24))
         assertEquals(65001L, zero.u32(28))
         assertEquals(6L, zero.u32(36))
+        // English is Windows language 9.
+        assertEquals(9L, zero.u32(92))
         assertTrue((40 until 80 step 4).all { zero.u32(it) == 0xFFFFFFFFL })
         val firstImage = textRecords + 1L
         assertEquals(firstImage, zero.u32(80))
@@ -149,7 +157,8 @@ class MobiFileTest {
         assertEquals("EXTH", String(zero, exth, 4))
         val length = zero.u32(exth + 4).toInt()
         val records = zero.u32(exth + 8).toInt()
-        assertEquals(0, length % 4)
+        // The length leaves out the padding, which makes the records a whole number of words.
+        val padded = (length + 3) / 4 * 4
         val found = mutableMapOf<Int, ByteArray>()
         var at = exth + 12
         repeat(records) {
@@ -157,7 +166,7 @@ class MobiFileTest {
             found[zero.u32(at).toInt()] = zero.copyOfRange(at + 8, at + size)
             at += size
         }
-        assertTrue(zero.copyOfRange(at, exth + length).all { it.toInt() == 0 })
+        assertTrue(zero.copyOfRange(at, exth + padded).all { it.toInt() == 0 })
         fun text(type: Int) = String(found.getValue(type))
         assertEquals("Ada Lovelace", text(100))
         assertEquals("Analytical Press", text(101))
@@ -172,7 +181,7 @@ class MobiFileTest {
         assertEquals(null, found[527])
         // The title, where the header says, with two zero bytes at least after it.
         val nameAt = zero.u32(84).toInt()
-        assertEquals(exth + length, nameAt)
+        assertEquals(exth + padded, nameAt)
         assertEquals("A Tale", String(zero, nameAt, zero.u32(88).toInt()))
         assertTrue(zero.size >= nameAt + 6 + 2)
         assertEquals(0, zero.size % 4)

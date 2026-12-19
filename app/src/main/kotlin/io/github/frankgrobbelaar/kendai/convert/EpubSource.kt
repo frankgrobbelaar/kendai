@@ -209,7 +209,7 @@ private constructor(
             ContentsEntry(
                 title,
                 Epub.resolve(at, href.substringBefore('#')),
-                href.substringAfter('#', ""),
+                Epub.percentDecoded(href.substringAfter('#', "")),
                 depth,
             )
 

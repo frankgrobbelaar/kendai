@@ -2659,7 +2659,8 @@ in Amazon's Kindle Previewer, and neither is at hand.
   It's written from the MobileRead wiki's pages on the Palm database, MOBI, EXTH and PalmDOC, and
   from nothing else; none of Calibre's or KindleUnpack's code, which is GPL, was looked at. It's
   checked only through kendai's own Kindle reader (the tests convert generated EPUBs and read the
-  MOBIs back) and against the headers of real MOBIs, never on a Kindle.
+  MOBIs back); its header layout was compared by hand with real MOBIs' while it was built. It has
+  never been tried on a Kindle.
   - `EpubSource` reads the EPUB: the container and package document, the spine's chapters, the
     contents from EPUB 3's navigation document or EPUB 2's NCX, the cover and the details. A book
     whose `encryption.xml` names anything but font obfuscation is locked; a book without a
@@ -2679,8 +2680,9 @@ in Amazon's Kindle Previewer, and neither is at hand.
     have lands at its chapter's start; one to a file outside the book shows only its text.
   - `MobiImages` numbers the pictures as `recindex` counts them, each once, the cover first and its
     thumbnail after it. `MobiPictures` keeps a JPEG or GIF of at most 127 KB, the limit in Amazon's
-    guidelines for the older readers, and draws any other picture, or a bigger one, again as a
-    JPEG: at most 1,600 pixels a side, on white where it was clear, at lower quality and then a
+    guidelines for the older readers, and draws any other picture, a bigger one, and a JPEG that
+    is progressive, CMYK or turned by its EXIF orientation (`JpegLook`; Kindles ignore it) again
+    as a baseline JPEG: at most 1,600 pixels a side, on white where it was clear, at lower quality and then a
     quarter smaller each time until it fits. One Android can't read is left out.
   - `MobiWriter` writes the file: the Palm database header and its record list, record 0 (the
     PalmDOC header, a 232-byte MOBI header for version 6 in UTF-8, EXTH, and the title), the text in
@@ -2689,10 +2691,12 @@ in Amazon's Kindle Previewer, and neither is at hand.
     bytes that can't stand for themselves), the pictures, and the FLIS, FCIS and end-of-file
     records. Each text record ends with the multibyte entry the extra-data flags (1) ask for: the
     bytes of the character that carries over into the next record, up to three, and their number,
-    so a character split between records reads right. EXTH holds the authors (100), publisher
+    so a character split between records reads right. The MOBI header's locale is the Windows
+    number of the book's language for the common ones (English is 9), else 0. EXTH holds the authors (100), publisher
     (101), description (103), ISBN (104), date (106), cover and thumbnail offsets (201, 202), title
     (503), language (524) and, for a book that turns right to left, its direction (527). More than
-    65,535 records is too big. The pictures are kept in memory until they're written; the text goes
+    65,535 records is too big, and a picture over 16 MB, which the ZIP reader refuses, is left out
+    like a missing one. The pictures are kept in memory until they're written; the text goes
     out a record at a time and the header is written last, once every record has its place.
 
 - **Comics to CBZ** (`ComicConverter`): Convert to CBZ, in the library's actions for CBR, CB7 and

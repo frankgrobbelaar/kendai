@@ -188,7 +188,7 @@ internal object Epub {
 
     /** [href], relative to the package document at [opfPath], as a path in the zip. */
     fun resolve(opfPath: String, href: String): String {
-        val decoded = URLDecoder.decode(href.replace("+", "%2B"), "UTF-8")
+        val decoded = percentDecoded(href)
         val folder = opfPath.substringBeforeLast('/', "")
         val parts = ArrayDeque<String>()
         for (part in (if (folder.isEmpty()) decoded else "$folder/$decoded").split('/')) {
@@ -201,6 +201,14 @@ internal object Epub {
         }
         return parts.joinToString("/")
     }
+
+    /** [text] with its `%20`s and the like read, or as it is if a stray `%` makes it not one. */
+    fun percentDecoded(text: String): String =
+        try {
+            URLDecoder.decode(text.replace("+", "%2B"), "UTF-8")
+        } catch (_: IllegalArgumentException) {
+            text
+        }
 
     private fun parserOf(xml: String): XmlPullParser =
         bookXmlParser().apply { setInput(StringReader(xml)) }
